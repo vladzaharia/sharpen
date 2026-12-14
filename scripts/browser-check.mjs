@@ -1454,7 +1454,7 @@ try {
     }
     assert.deepEqual(order, [
       "Skip to content",
-      "Sharpen",
+      "Sharpen Auth",
       "Theme",
       "Continue with Discord",
       "Guides",

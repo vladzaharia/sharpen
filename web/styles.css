@@ -1271,49 +1271,27 @@
     background: var(--surface);
     color: var(--ink);
   }
-  .wardrobe :is(.app-header, .site-top) {
-    display: flex;
+  /* The brand and Theme stay pinned to the same slots on Home and Auth,
+     including while Home waits for the server list. */
+  .wardrobe .site-top {
+    container: entry-nav / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
     gap: 2px var(--space-sm);
-    padding: max(9px, env(safe-area-inset-top))
+    padding: max(10px, env(safe-area-inset-top))
       max(var(--pad), env(safe-area-inset-right)) 9px
       max(var(--pad), env(safe-area-inset-left));
     min-block-size: var(--app-header-height);
     background: var(--surface);
     border-block-end: 1px solid var(--line);
   }
-  .wardrobe .site-top:has(.theme-trigger) {
-    container: app-header / inline-size;
-  }
-  .wardrobe .site-top:has(.theme-trigger),
-  .launcher-screen .wardrobe .app-header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .wardrobe :is(.app-header, .site-top) .theme-trigger {
-    color: var(--accent);
-    grid-column: 3;
-    grid-row: 1;
-  }
-  @container app-header (inline-size < 13rem) {
-    .wardrobe .site-top .entry-server,
-    .wardrobe .app-header .app-context {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      margin-inline-start: 0;
-    }
-    .launcher-screen:has(.launcher-pending) .app-context:empty {
-      display: block;
-      min-block-size: max(var(--control-height), 2.4 * var(--text-action));
-    }
-  }
-  .wardrobe .app-context {
-    max-inline-size: 100%;
-  }
-  .wardrobe :is(.app-wordmark, .site-lockup) {
+  .wardrobe .site-lockup {
     gap: var(--space-sm);
+    min-inline-size: 0;
+    min-block-size: max(var(--control-height), 2.4 * var(--text-action));
+    color: var(--snow);
+    word-spacing: 0.08em;
     font-family: var(--heading);
     font-weight: var(--display-weight);
     font-stretch: 96%;
@@ -1321,55 +1299,18 @@
     letter-spacing: -0.035em;
     line-height: var(--leading-tight);
   }
-  .wardrobe a.site-lockup {
-    min-inline-size: var(--control-height);
-  }
-  /* Reserve two lines for the server before membership arrives. The compact
-     mark leaves the full server button within reach at large text sizes. */
-  .launcher-screen .wardrobe .app-wordmark {
+  .wardrobe .site-lockup > img {
     flex: none;
-    min-block-size: max(var(--control-height), 2.4 * var(--text-action));
-  }
-  .wardrobe .server-current > :last-child {
-    line-height: 1.2;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-  }
-  @container app-header (inline-size < 24rem) {
-    .wardrobe .site-top:has(.entry-server) .site-lockup > span,
-    .wardrobe .app-wordmark > strong {
-      position: absolute;
-      clip-path: inset(50%);
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-    }
-  }
-  @container app-header (inline-size >= 24rem) {
-    .wardrobe .app-wordmark > strong {
-      position: static;
-      overflow: visible;
-      clip-path: none;
-      inline-size: auto;
-      block-size: auto;
-      font: inherit;
-      white-space: normal;
-    }
-  }
-  @container app-header (inline-size < 14rem) {
-    .wardrobe .site-lockup > span {
-      position: absolute;
-      clip-path: inset(50%);
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-    }
-  }
-  .wardrobe :is(.app-wordmark, .site-lockup) > img {
     inline-size: 30px;
     block-size: 30px;
+  }
+  .entry-auth {
+    color: var(--auth-mark);
+  }
+  .wardrobe .theme-trigger {
+    grid-column: 3;
+    grid-row: 1;
+    color: var(--accent);
   }
   .entry-server {
     display: flex;
@@ -1380,29 +1321,75 @@
     text-align: start;
     overflow-wrap: anywhere;
   }
-  .wardrobe .app-context,
-  .wardrobe .app-context > .server-switch,
-  .wardrobe .entry-server {
-    font-size: var(--text-action);
-  }
-  .wardrobe .app-context:empty {
-    display: none;
-  }
   .entry-body .entry-server > img {
     inline-size: 28px;
     block-size: 28px;
     border-radius: 50%;
   }
-  .wardrobe .entry-server {
-    margin-inline-start: auto;
-  }
-  .wardrobe .entry-server > img {
-    inline-size: 24px;
-    block-size: 24px;
-  }
   .entry-body > .entry-server {
     margin-block-start: 18px;
     color: var(--muted);
+  }
+  .wardrobe .entry-server {
+    margin-inline-start: auto;
+    max-inline-size: 100%;
+    font-size: var(--text-action);
+  }
+  .wardrobe .entry-server:empty {
+    display: none;
+  }
+  .wardrobe .entry-server > img {
+    inline-size: 22px;
+    block-size: 22px;
+    border-radius: 50%;
+  }
+  .wardrobe .server-current > :last-child,
+  .wardrobe .entry-server:not(.app-context) > :last-child {
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  @container entry-nav (inline-size < 26rem) {
+    .wardrobe .theme-trigger {
+      min-inline-size: var(--control-height);
+      padding-inline: 0;
+    }
+    .wardrobe .theme-trigger > span {
+      display: none;
+    }
+    .wardrobe .site-lockup {
+      font-size: clamp(1rem, 6.25cqi, 1.38rem);
+      gap: 5px;
+    }
+    .wardrobe .entry-server {
+      font-size: var(--text-sm);
+    }
+    .wardrobe .entry-server > .server-switch {
+      padding-inline: 0;
+      gap: 4px;
+    }
+  }
+  @container entry-nav (inline-size < 21rem) {
+    .wardrobe .site-lockup > img {
+      inline-size: 26px;
+      block-size: 26px;
+    }
+    .wardrobe .entry-server > img {
+      display: none;
+    }
+  }
+  @container entry-nav (inline-size < 18rem) {
+    .wardrobe .entry-server {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      margin-inline-start: 0;
+      min-block-size: max(var(--control-height), 2.4 * var(--text-sm));
+    }
+    .launcher-screen:has(.launcher-pending) .entry-server:empty {
+      display: block;
+    }
   }
   .sweater-rack {
     display: grid;
@@ -1418,7 +1405,6 @@
     --sweater-fabric: #252a30;
     --accent: var(--team-color);
     --yoke: var(--team-color);
-    --sweater-stroke: var(--inverse);
     display: block;
     block-size: clamp(158px, 28dvh, 350px);
     inline-size: auto;
@@ -1434,8 +1420,10 @@
   .sweater[data-kit="light"] {
     --sweater-fabric: var(--frost);
     --yoke: #20252a;
-    --sweater-stroke: var(--snow);
     color: var(--inverse);
+  }
+  .wardrobe .sweater {
+    transform-origin: 50% 2%;
   }
   .sweater-body {
     fill: var(--sweater-fabric);
@@ -1612,22 +1600,21 @@
       content: "";
       position: absolute;
       inset: auto auto -0.15em 0;
-      block-size: 2px;
-      inline-size: min(2rem, 80%);
+      block-size: max(3px, 0.1em);
+      inline-size: min(3rem, 90%);
       background: var(--accent);
       transform: var(--blade-cut);
       transform-origin: left;
       scale: 0 1;
       pointer-events: none;
+      transition: scale var(--motion-enter) var(--motion-ease);
     }
     .entry-body .app-row:focus-visible .display::after {
       scale: 1 1;
-      transition: scale var(--motion-enter) var(--motion-ease);
     }
     @media (hover: hover) {
       .entry-body .app-row:hover .display::after {
         scale: 1 1;
-        transition: scale var(--motion-enter) var(--motion-ease);
       }
     }
   }
@@ -1681,27 +1668,16 @@
     text-decoration: underline;
     color: var(--ink);
   }
-  @media (max-width: 23rem), (min-width: 34rem) and (max-height: 32rem) {
-    .wardrobe :is(.app-wordmark, .site-lockup) {
-      font-size: 1.25rem;
-      gap: 5px;
-    }
-    .wardrobe :is(.app-wordmark, .site-lockup) > img {
-      inline-size: 26px;
-      block-size: 26px;
-    }
-    .wardrobe .app-context,
-    .wardrobe .app-context > .server-switch,
-    .wardrobe .entry-server {
-      font-size: var(--text-sm);
-    }
-  }
   @media (max-width: 23rem) and (max-height: 43rem) {
     .sweater {
       block-size: clamp(130px, 23dvh, 158px);
     }
     .access-surface .sweater {
       block-size: clamp(166px, 32dvh, 220px);
+    }
+    /* A scoped account adds My profile between Open my apps and Sign out. */
+    .access-surface:has(.access-actions > :nth-child(3)) .sweater {
+      block-size: clamp(144px, 27dvh, 220px);
     }
     .entry-body {
       padding-block: 12px;
@@ -1746,16 +1722,8 @@
       grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
       grid-template-rows: auto;
     }
-    .wardrobe :is(.app-header, .site-top) {
-      min-block-size: 84px;
-    }
-    .wardrobe :is(.app-wordmark, .site-lockup) {
-      font-size: 1.78rem;
-      gap: 10px;
-    }
-    .wardrobe :is(.app-wordmark, .site-lockup) > img {
-      inline-size: 34px;
-      block-size: 34px;
+    .wardrobe {
+      border-inline-end: 1px solid var(--rule);
     }
     .sweater-rack {
       padding-block: 30px clamp(55px, 8dvh, 100px);
@@ -1777,15 +1745,6 @@
       --mark-size: 38px;
       --app-name: clamp(1.75rem, 1.44rem + 0.8dvw, 2.14rem);
       --utility-gap: 24px;
-    }
-    .launcher-screen .wardrobe {
-      border-inline-end: 1px solid var(--rule);
-    }
-    .launcher-screen .wardrobe .app-header {
-      min-block-size: var(--app-header-height);
-    }
-    .launcher-screen .wardrobe .app-wordmark {
-      font-size: 1.48rem;
     }
     .launcher-identity {
       padding-block: 32px clamp(38px, 9dvh, 100px);
@@ -1828,17 +1787,23 @@
       grid-template-rows: auto;
     }
     .wardrobe {
+      --hanger-height: min(34dvw, 56dvh);
       align-self: start;
-      min-block-size: 100dvh;
+      block-size: 100dvh;
       position: sticky;
       inset-block-start: 0;
     }
-    .sweater-rack {
+    /* Leave room for a second server line and the player's name. */
+    .wardrobe .sweater-rack {
+      min-block-size: 0;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .wardrobe > .sweater-rack,
+    .launcher-identity {
       padding-block: 6px max(12px, env(safe-area-inset-bottom));
     }
     .wardrobe .sweater {
-      inline-size: min(32dvw, 52dvh);
-      block-size: auto;
+      block-size: min(var(--hanger-height), 100%);
     }
     .entry-content {
       padding-block-start: env(safe-area-inset-top);
@@ -1857,7 +1822,8 @@
       padding-block: 6px;
     }
     .launcher-identity {
-      padding-block: 6px max(12px, env(safe-area-inset-bottom));
+      min-block-size: 0;
+      grid-template-rows: minmax(0, var(--hanger-height)) auto;
     }
     .entry-body > h1:has(> span) {
       font-size: 2.4rem;

@@ -167,6 +167,9 @@ export async function checkAuthHandoff(browser, origin) {
             }
             return {
               sides: ["front", "edge", "back"].map(opacity),
+              fabric: getComputedStyle(
+                document.querySelector(".sweater[data-kit]"),
+              ).opacity,
               action: document
                 .querySelector("#continue")
                 .getBoundingClientRect()
@@ -175,8 +178,13 @@ export async function checkAuthHandoff(browser, origin) {
           });
         });
         assert.deepEqual(frames[0].sides, ["1", "0", "0"]);
+        assert.deepEqual(
+          frames.map(({ fabric }) => fabric),
+          ["1", "0", "1"],
+        );
         assert.equal(frames[1].sides[1], "1");
         assert.deepEqual(frames[2].sides, ["0", "0", "1"]);
+        assert.deepEqual(frames[0].action, frames[1].action);
         assert.deepEqual(frames[0].action, frames[2].action);
         await page.clock.fastForward(5000);
       } else if (mode === "continue" || mode === "blocked") {

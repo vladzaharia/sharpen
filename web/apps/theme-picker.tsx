@@ -48,7 +48,7 @@ export function ThemeButton({ theme }: { theme: ProductTheme }) {
         }
       >
         <Palette size={18} aria-hidden />
-        Theme
+        <span>Theme</span>
       </Button>
       {open && (
         <ChoiceDialog

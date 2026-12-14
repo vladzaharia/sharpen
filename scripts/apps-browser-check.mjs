@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { signedInPage } from "../src/web-routes.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import {
@@ -136,6 +137,21 @@ const themeFill = (page, fill) =>
     fill,
   );
 
+// Both the client and script-free account pages must keep the full mark,
+// wordmark and Theme trigger in the same slots as server details arrive.
+async function entryHeader(page, brand) {
+  const header = page.locator(".wardrobe .site-top");
+  await page.evaluate(() => document.fonts.ready);
+  const label = header.locator(".site-lockup > span");
+  assert.equal(await label.textContent(), brand);
+  assert.ok((await label.boundingBox()).width > 40, `${brand} must be visible`);
+  return Promise.all([
+    header.boundingBox(),
+    header.locator(".site-lockup img").boundingBox(),
+    pickerTrigger(page).boundingBox(),
+  ]);
+}
+
 const engine = process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium;
 const browser = await engine.launch({ headless: true });
 const failures = [];
@@ -188,6 +204,7 @@ try {
         const title = page.locator(".launcher-title");
         await page.evaluate(() => document.fonts.ready);
         const before = [await title.boundingBox(), await account.boundingBox()];
+        const header = await entryHeader(page, "Sharpen");
         assert.equal(await account.getAttribute("href"), null);
         assert.equal(await stitches(page).locator("text, use").count(), 0);
         assert.equal(await page.locator(".app-row").count(), 0);
@@ -206,6 +223,7 @@ try {
           before,
           `${size}: My apps and Account stay put through sign-in`,
         );
+        assert.deepEqual(await entryHeader(page, "Sharpen"), header);
       }
       if (name === "none") {
         await page.getByText("No apps available for this account.").waitFor();
@@ -300,14 +318,17 @@ try {
         await checkLargeText(page, ".entry-body", `launcher-${size}`);
       }
       if (name === "several" && size === "phone") {
-        // Record actual stitch animations without relying on their running time.
-        await stitches(page).evaluate((node) => {
-          const animate = node.animate.bind(node);
-          node.animate = (...args) => {
-            node.dataset.changed = "true";
-            return animate(...args);
-          };
-        });
+        // Record the hang and stitch animations without relying on their running time.
+        const shirt = page.locator(".launcher-identity .sweater");
+        for (const detail of [shirt, stitches(page)]) {
+          await detail.evaluate((node) => {
+            const animate = node.animate.bind(node);
+            node.animate = (...args) => {
+              node.dataset.changed = "true";
+              return animate(...args);
+            };
+          });
+        }
         await switcher(page).focus();
         await page.keyboard.press("Enter");
         const dialog = picker(page);
@@ -352,6 +373,7 @@ try {
         }
         await jersey(page, "BENNETT", "0");
         await switcher(page).and(page.locator(":focus")).waitFor();
+        assert.equal(await shirt.getAttribute("data-changed"), null);
         assert.equal(await stitches(page).getAttribute("data-changed"), null);
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await switcher(page).click();
@@ -361,6 +383,7 @@ try {
         await playerName(page, "Morgan Lee", "00").waitFor();
         await profileLink(page).waitFor();
         await jersey(page, "LEE", "00");
+        assert.equal(await shirt.getAttribute("data-changed"), "true");
         assert.equal(await stitches(page).getAttribute("data-changed"), "true");
         await switcher(page).click();
         await picker(page)
@@ -405,11 +428,21 @@ try {
         // A short phone must show the task beside the sweater before scrolling.
         const checkLandscape = async (action) => {
           for (const [width, height] of [
+            [568, 320],
             [667, 375],
             [844, 390],
           ]) {
             await page.setViewportSize({ width, height });
             const box = await action.boundingBox();
+            const shirt = await page
+              .locator(".wardrobe .sweater")
+              .boundingBox();
+            assert.ok(shirt.height > 0 && shirt.y + shirt.height <= height);
+            const player = page.locator(".launcher-identity figcaption");
+            if (await player.count()) {
+              const name = await player.boundingBox();
+              assert.ok(name.y + name.height <= height);
+            }
             assert.ok(
               box && box.y >= 0 && box.y + box.height <= height,
               `${action} at ${width}`,
@@ -433,6 +466,30 @@ try {
         await refreshed;
         await playerName(page, "Morgan Lee", "00").waitFor();
         await profileLink(page).waitFor();
+        const home = await entryHeader(page, "Sharpen");
+        const body = await signedInPage(
+          { id: first, name: "Morgan", csrf: "fixture" },
+          origin,
+          {
+            guild: first,
+            identity: { name: "Morgan Lee", number: "00" },
+            server: { name: "North Shore Ice Arena", icon: serverIcon },
+          },
+        ).text();
+        const account = await page
+          .locator(".launcher-account")
+          .getAttribute("href");
+        const target = new URL(account, origin).href;
+        await page.route(target, (route) =>
+          route.fulfill({ contentType: "text/html", body }),
+        );
+        await page.goto(target);
+        await page.getByText("North Shore Ice Arena").waitFor();
+        assert.deepEqual(await entryHeader(page, "Sharpen Auth"), home);
+        const footer = await page.locator(".entry-footer").boundingBox();
+        assert.ok(footer.y + footer.height <= height, `${size} account footer`);
+        await page.goto(`${origin}/signin`);
+        assert.deepEqual(await entryHeader(page, "Sharpen Auth"), home);
       }
       await context.close();
     }
@@ -1318,16 +1375,23 @@ async function checkAuthTheme() {
   const choice = (name) => dialog.getByRole("button", { name, exact: true });
   const login = page.getByRole("link", { name: "Continue with Discord" });
   const enter = async (name) => {
+    const ink = await page
+      .locator(".site-lockup > span")
+      .evaluate((label) => [
+        getComputedStyle(label).color,
+        getComputedStyle(label.lastElementChild).color,
+      ]);
+    assert.deepEqual(ink, ["rgb(243, 247, 248)", "rgb(255, 135, 61)"]);
     await trigger.focus();
     await page.keyboard.press("Enter");
     await choice(name).and(page.locator(":focus")).waitFor();
     assert.equal(await choice(name).getAttribute("aria-pressed"), "true");
   };
   await page.goto(target);
-  // The brand stays tappable when only the icon fits in the header.
+  // The full lockup stays visible and tappable at large text sizes.
   await setTextScale(page, 200);
   await assertTapTargets(
-    page.getByRole("link", { name: "Sharpen", exact: true }),
+    page.getByRole("link", { name: "Sharpen Auth", exact: true }),
   );
   await setTextScale(page, null);
   const destination = await login.getAttribute("href");
