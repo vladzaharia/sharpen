@@ -10,10 +10,22 @@ export async function checkRail(page) {
   const screen = page.locator(".app > .app-page");
   const nav = page.locator(".app-nav");
   await nav.waitFor();
+  await page.evaluate(() => document.fonts.ready);
   const address = page.url();
   await page.setViewportSize({ width: 466, height: 678 });
-  for (const side of ["right", "left"]) {
-    await page.evaluate((side) => {
+  // The native shell accepts a continuous gap as short as 340 points.
+  for (const pose of [
+    ["right", 84, 174],
+    ["left", 84, 174],
+    ["right", 72, 304],
+    ["left", 72, 304],
+    ["right", 84, 304],
+    ["left", 84, 304],
+    ["left", 72, 304, true],
+    ["right", 84, 304, true],
+  ]) {
+    const [side, width, top, enlarged] = pose;
+    await page.evaluate(([side, width, top, enlarged]) => {
       const root = document.documentElement;
       if (
         getComputedStyle(root)
@@ -22,39 +34,56 @@ export async function checkRail(page) {
       )
         throw Error("App did not opt into adaptive edges");
       root.dataset.sharpenRail = side;
+      root.style.fontSize = enlarged ? "200%" : "";
       for (const edge of ["left", "right"])
         root.style.setProperty(
           `--sharpen-inset-${edge}`,
-          edge === side ? "84px" : "0px",
+          edge === side ? `${width}px` : "0px",
         );
-      root.style.setProperty("--sharpen-rail-top", "174px");
+      root.style.setProperty("--sharpen-rail-top", `${top}px`);
       root.style.setProperty("--sharpen-rail-bottom", "34px");
-    }, side);
+    }, pose);
     await page.waitForFunction(
-      () =>
-        !document.documentElement.style.getPropertyValue("--app-nav-clearance"),
+      (bottom) =>
+        !!document.documentElement.style.getPropertyValue(
+          "--app-nav-clearance",
+        ) === bottom,
+      !!enlarged,
     );
     const box = await nav.boundingBox();
-    assert.deepEqual(box, {
-      x: side === "left" ? 0 : 382,
-      y: 174,
-      width: 84,
-      height: 470,
-    });
     const content = await screen.boundingBox();
-    assert.equal(content.width, 382);
-    assert.equal(content.x, side === "left" ? 84 : 0);
-    assert.equal(content.height + content.y, 678);
+    assert.equal(content.width, 466 - width);
+    assert.equal(content.x, side === "left" ? width : 0);
+    if (enlarged) {
+      assert.equal(box.x, content.x);
+      assert.equal(box.width, content.width);
+      assert.equal(box.y + box.height, 678);
+      assert.equal(content.y + content.height, box.y);
+    } else {
+      assert.deepEqual(box, {
+        x: side === "left" ? 0 : 466 - width,
+        y: top,
+        width,
+        height: 644 - top,
+      });
+      assert.equal(content.y + content.height, 678);
+    }
     const targets = await nav
       .locator(":scope > a, :scope > button")
       .evaluateAll((elements) =>
         elements.map((element) => {
+          const rail = element.parentElement.getBoundingClientRect();
           const rect = element.getBoundingClientRect();
+          const label = element.querySelector("span");
           return (
+            label.getBoundingClientRect().height <=
+              parseFloat(getComputedStyle(label).lineHeight) + 0.5 &&
+            rect.left >= rail.left &&
+            rect.right <= rail.right &&
             rect.width >= 44 &&
             rect.height >= 44 &&
-            rect.top >= 174 &&
-            rect.bottom <= 644 &&
+            rect.top >= rail.top &&
+            rect.bottom <= rail.bottom &&
             element.contains(
               document.elementFromPoint(
                 rect.x + rect.width / 2,
@@ -64,14 +93,16 @@ export async function checkRail(page) {
           );
         }),
       );
+    assert.equal(targets.length, 5, "All five destinations are present");
     assert.ok(
-      targets.length >= 3 && targets.every(Boolean),
-      "The system indicators and home gesture leave every link reachable",
+      targets.every(Boolean),
+      `${side} ${width}×${644 - top} at ${enlarged ? 200 : 100}%: every link and label fits`,
     );
   }
   await page.evaluate(() => {
     const root = document.documentElement;
     delete root.dataset.sharpenRail;
+    root.style.removeProperty("font-size");
     for (const key of ["inset-left", "inset-right", "rail-top", "rail-bottom"])
       root.style.removeProperty(`--sharpen-${key}`);
   });

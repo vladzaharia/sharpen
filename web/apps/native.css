@@ -71,34 +71,44 @@
     --layer-start: var(--layer-pad);
     --layer-end: var(--layer-pad);
   }
+  /* When text outgrows the side column, use the regular bottom links
+     inside the safe width. The frame reserves their measured height. */
   :root[data-sharpen-rail] .app .app-nav {
-    position: fixed;
-    inset: var(--sharpen-rail-top) var(--rail-right) var(--sharpen-rail-bottom)
-      var(--rail-left);
-    inline-size: var(--rail-width-available);
-    max-block-size: none;
-    padding: 0;
-    border: 0;
-    flex-flow: column nowrap;
-    align-items: stretch;
-    justify-content: safe center;
-    gap: 0;
-    --nav-action-y: 6px;
-    --nav-safe-bottom: 0px;
+    left: var(--sharpen-inset-left);
+    right: var(--sharpen-inset-right);
+    padding: 0 4px env(safe-area-inset-bottom);
   }
-  :root[data-sharpen-rail] .app .app-nav > :is(a, button) {
-    flex: 0 0 auto;
-    flex-direction: column;
-    min-inline-size: 0;
-    min-block-size: clamp(60px, 11dvh, 80px);
-    padding-inline: 3px;
-    overflow-wrap: anywhere;
-  }
-  :root[data-sharpen-rail] .app .app-nav > :is(a, button)::before {
-    inset: 0 var(--rail-left) 0 var(--rail-right);
-    inline-size: 4px;
-    block-size: min(32px, 60%);
-    transform: skewY(-16deg);
-    margin: auto 0;
+  @container app-header (inline-size >= 21rem) {
+    :root[data-sharpen-rail] .app .app-nav {
+      position: fixed;
+      inset: var(--sharpen-rail-top) var(--rail-right)
+        var(--sharpen-rail-bottom) var(--rail-left);
+      inline-size: var(--rail-width-available);
+      max-block-size: none;
+      padding: 0;
+      border: 0;
+      flex-flow: column nowrap;
+      align-items: stretch;
+      justify-content: safe center;
+      gap: 0;
+      --nav-action-y: 6px;
+      --nav-safe-bottom: 0px;
+    }
+    :root[data-sharpen-rail] .app .app-nav > :is(a, button) {
+      flex: 0 0 auto;
+      flex-direction: column;
+      min-inline-size: 0;
+      /* All five destinations fit the shortest supported gap. */
+      min-block-size: clamp(60px, 11dvh, min(80px, 20%));
+      padding-inline: 2px;
+      overflow-wrap: anywhere;
+    }
+    :root[data-sharpen-rail] .app .app-nav > :is(a, button)::before {
+      inset: 0 var(--rail-left) 0 var(--rail-right);
+      inline-size: 4px;
+      block-size: min(32px, 60%);
+      transform: skewY(-16deg);
+      margin: auto 0;
+    }
   }
 }
