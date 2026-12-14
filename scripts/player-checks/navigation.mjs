@@ -259,6 +259,12 @@ async function pendingTabs(browser, origin) {
     });
     await fixtureMedia(page);
     await mockPlayer(page, origin);
+    const ice = Promise.withResolvers();
+    if (from === "/schedule")
+      await page.route(`${origin}/api/player/ice?*`, async (route) => {
+        await ice.promise;
+        return route.fallback();
+      });
     const read = Promise.withResolvers();
     const pattern = `${origin}/api/player${from}?*`;
     await page.route(pattern, async (route) => {
@@ -269,6 +275,17 @@ async function pendingTabs(browser, origin) {
       page.waitForRequest(pattern),
       page.goto(playerUrl(origin, from) + query),
     ]);
+    if (from === "/schedule") {
+      // A first rink listing must not hide the app and drop keyboard focus.
+      const current = page.locator(".app-nav [aria-current=page]");
+      await current.focus();
+      ice.resolve();
+      await page.locator('[data-calendar-key^="ice-"]').first().waitFor();
+      assert.ok(
+        await current.evaluate((node) => document.activeElement === node),
+        "Rink times arriving took focus from the Calendar tab",
+      );
+    }
     await whileTabLoads(page, next, async () => {
       read.resolve();
       await page.locator(loaded).first().waitFor();
