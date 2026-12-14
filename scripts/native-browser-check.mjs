@@ -171,6 +171,12 @@ export async function checkKeyboardDraft(page) {
     [867, 337, 144, 1, 23],
     [867, 337, 144, 1, 17],
     [382, 306, 0, 1],
+    // In the narrow view both the audience and the actions fit alongside
+    // two lines at the largest regular text sizes.
+    [382, 306, 144, 1, 14],
+    [382, 306, 144, 1, 21],
+    [382, 306, 144, 1, 23],
+    [382, 306, 0, 1, 17],
     [382, 306, 0, 2],
     // At maximum type this message fits in the unfolded field. Folding
     // scrolls the text to the caret without displacing the panel.
@@ -231,7 +237,15 @@ export async function checkKeyboardDraft(page) {
               node.contains(document.elementFromPoint(x, y)),
           );
         };
+        const audience = layer.querySelector(".pgame-who-sees");
+        const style = getComputedStyle(field);
         return {
+          context: visible(field.labels[0]) && (!audience || visible(audience)),
+          twoLines:
+            field.clientHeight + 1 >=
+            parseFloat(style.lineHeight) * 2 +
+              parseFloat(style.paddingTop) +
+              parseFloat(style.paddingBottom),
           focused: document.activeElement === field && visible(field),
           receiptRoom: frame.top >= top + 48,
           aboveKeyboard: Math.abs(frame.bottom - bottom) < 1,
@@ -267,6 +281,11 @@ export async function checkKeyboardDraft(page) {
         );
     } else if (scale === 1) {
       assert.ok(layout.actions, "Show the full action");
+      if (width === 382 && (points === 21 || points === 23))
+        assert.ok(
+          layout.context && layout.twoLines,
+          "Show the label, audience and two lines",
+        );
       continue;
     }
     // At 2× and at maximum type a swipe must still reach the actions.

@@ -10,6 +10,7 @@
     /* A zoomed page still needs its real pan offset. */
     &:not([data-sharpen-keyboard-zoomed]) body {
       --layer-top: 0px;
+      --docked-keyboard: 1;
     }
     /* Rewrapping a draft can scroll inside the textarea. Anchoring the
        panel to that text can move the whole field behind the keyboard. */
@@ -19,8 +20,9 @@
   }
 
   /* A multiline draft needs room for its text and the keyboard. On a
-     short editing sheet, let the title and actions scroll with it. */
-  @container layer-screen (height < 16rem) {
+     short editing sheet, let the title and actions scroll with it. The
+     fixed minimum accounts for action targets even at the smallest type. */
+  @container layer-screen (height < max(16rem, 224px)) {
     /* Leave the same clearance at both ends, even at large text sizes. */
     :root[data-native="iOS"] .layer-body textarea {
       max-block-size: calc(100cqh - 24px);
@@ -47,6 +49,16 @@
       :is(.modal, .sheet)[data-scrollable]:has(textarea)
       > :is(.layer-heading, .layer-footer) {
       position: static;
+    }
+  }
+  /* A small editing area can fit the audience, two lines and actions.
+     Leave the larger scrolling editor in place for accessibility sizes. */
+  @container layer-screen (width <= 600px) and (
+    9rem <= height < 224px
+  ) and style(--docked-keyboard: 1) {
+    :root[data-native="iOS"] .layer-body textarea {
+      --draft-room: calc(100cqh - var(--layer-foot) - 2 * var(--space-sm));
+      max-block-size: max(2lh + 14px, var(--draft-room) - 1lh - 12px);
     }
   }
   :root[data-native="iOS"] .player-ice__summary .player-count {
