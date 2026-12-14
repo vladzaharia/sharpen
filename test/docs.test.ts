@@ -308,16 +308,17 @@ describe("the guides under /docs", () => {
       ["inputs", "SelectField"],
       ["navigation", "ConfirmDialog"],
       ["display", "Stack"],
+      ["dates", "Calendar"],
+      ["dates", "Agenda"],
       ["hockey", "JerseyDisc"],
     ] as const) {
       const path = `${guide}/${group}`;
       expect(docs.index).toContain(path);
       expect(index).toContain(`href="${path}#${name}"`);
-      expect(pages[path]).toContain(`id="${name}"`);
-      expect(markdown).toContain(
-        `(${publicUrl(`${path}#${name}`, "https://sharpen.here")})`,
-      );
-      expect(docs.files["/docs/llms.txt"]).toContain(name);
+      expect(pages[path]).toContain(`<h2 id="${name}"`);
+      const link = `[${name}](${publicUrl(`${path}#${name}`, "https://sharpen.here")})`;
+      expect(markdown).toContain(link);
+      expect(docs.files["/docs/llms.txt"]).toContain(link);
     }
     for (const [group, name] of [
       ["navigation", "LayerProps"],
@@ -326,8 +327,11 @@ describe("the guides under /docs", () => {
     ] as const) {
       const path = `${guide}/${group}`;
       expect(index).not.toContain(`href="${path}#${name}"`);
-      expect(pages[path]).toContain(`id="${name}"`);
-      expect(docs.files["/docs/llms.txt"]).toContain(name);
+      expect(pages[path]).toContain(`<dt id="${name}"`);
+      expect(pages[path]).not.toContain(`href="#${name}"`);
+      expect(markdown).toContain(`- \`${name}\` —`);
+      expect(markdown).not.toContain(`[${name}](`);
+      expect(docs.files["/docs/llms.txt"]).not.toContain(name);
     }
     expect(index).toContain(docs.archive.name);
   });

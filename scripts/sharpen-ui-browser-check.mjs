@@ -129,7 +129,18 @@ async function checkReference(page, response, { key, examples }) {
     assert(markdown.includes(`\`\`\`tsx\n${source}\`\`\``), example.file);
     for (const name of names(example)) {
       assert.equal(await page.locator(`#${name}`).textContent(), name);
-      assert(markdown.includes(`(${url(articlePath(key)).href}#${name})`));
+      const component = name in example.api && /^[A-Z]/.test(name);
+      const link = `(${url(articlePath(key)).href}#${name})`;
+      assert.equal(markdown.includes(link), component, name);
+      if (!component) {
+        assert(markdown.includes(`- \`${name}\` —`), name);
+        assert.equal(await page.locator(`a[href="#${name}"]`).count(), 0, name);
+        assert.equal(
+          await page.locator(`.kit-detail dt#${name}`).count(),
+          1,
+          name,
+        );
+      }
     }
   }
 }
@@ -401,7 +412,12 @@ async function checkMissingScripts(page) {
       assert(await source.isVisible());
       assert.match(await source.textContent(), /<AnswerControl/);
       await example.locator('.kit-names a[href="#AnswerControl"]').click();
-      await example.locator("dt:has(#AnswerControl:target) + dd").waitFor();
+      await example.locator("h2#AnswerControl:target").waitFor();
+      await example
+        .getByText("AnswerControl", { exact: true })
+        .and(example.locator("dt"))
+        .waitFor();
+      assert(await source.isVisible());
       assert.deepEqual(errors, [], missing);
 
       await reader.reload();
@@ -473,6 +489,89 @@ async function checkInstall(page, scripts) {
   assert.equal(await page.evaluate(() => getSelection().toString()), "");
   assert(await page.getByText("Copied.", { exact: true }).isVisible());
 }
+
+// Several components use this example. Each link should focus its own
+// name and expose only its examples, even in the static article.
+async function checkComponentViews(page, scripts, width) {
+  const title = (name) => page.locator(`.kit-topic h2#${name}:target`);
+  const group = page.getByRole("link", { name: "All in this group" });
+  const examples = page.locator(".kit-example > h3:visible");
+  const travel = page.getByRole("form", { name: "Travel dates" });
+  await page.locator("#Agenda a").press("Enter");
+  await title("Agenda").waitFor();
+  if (scripts) assert(await bookmarkVisible(title("Agenda")));
+  assert.deepEqual(await examples.allTextContents(), [
+    "Practice plan",
+    "Road trip",
+  ]);
+  const agenda = page.getByRole("region", { name: "Ice plan" });
+  const calendar = page.getByRole("grid", { name: "Practice day" });
+  assert((await agenda.boundingBox()).y <= (await calendar.boundingBox()).y);
+  assert.equal(
+    await page.locator("#import-Agenda").textContent(),
+    'import { Agenda } from "@sharpen/ui";',
+  );
+  await checkLayout(page, scripts);
+  if (scripts) {
+    const copy = button(page, "Copy Agenda import");
+    await copy.press("Enter");
+    await page.getByText("Copied.", { exact: true }).waitFor();
+    assert.equal(
+      await page.evaluate(() => window.lastCopy),
+      'import { Agenda } from "@sharpen/ui";',
+    );
+    await focused(page, copy);
+    await button(travel, "Plan travel").press("Enter");
+    await page.getByText("Outbound bus", { exact: true }).waitFor();
+  }
+  if (width === 1440) {
+    const contents = page.locator(".toc");
+    await contents.locator('a[href="#Agenda"][aria-current]').waitFor();
+    await contents.locator('a[href="#Calendar"]').click();
+  } else {
+    await group.press("Enter");
+    await page.locator("#Calendar a").press("Enter");
+  }
+  await title("Calendar").waitFor();
+  if (scripts) assert(await bookmarkVisible(title("Calendar")));
+  if (width === 1440) {
+    for (const rail of await page.locator(".side, .toc").all())
+      assert(
+        await bookmarkVisible(rail),
+        "A short preview put the navigation under the header",
+      );
+  }
+  assert.deepEqual(await examples.allTextContents(), ["Practice plan"]);
+  assert(await calendar.isVisible());
+  assert(!(await travel.isVisible()));
+  await page.locator(".kit-example:visible .kit-source summary").press("Enter");
+  await page.locator("#code-practice-day").waitFor();
+  if (scripts) {
+    await button(page, "Copy PracticeDay.tsx").press("Enter");
+    await page.waitForFunction(
+      () =>
+        window.lastCopy ===
+        document.getElementById("code-practice-day").textContent,
+    );
+  }
+  await page.goBack();
+  if (width !== 1440) await page.goBack();
+  await title("Agenda").waitFor();
+  if (scripts)
+    assert(await page.getByText("Outbound bus", { exact: true }).isVisible());
+  await group.click();
+  assert.deepEqual(await examples.allTextContents(), [
+    "Practice plan",
+    "Road trip",
+    "Pacific ice time",
+    "Shift clock",
+  ]);
+  // A bookmarked type remains reachable inside its source disclosure.
+  await page.goto("about:blank");
+  await page.goto(url(`${articlePath("dates")}#AgendaEntry`).href);
+  await page.locator(".kit-source[open] dt#AgendaEntry:target").waitFor();
+}
+
 async function checkDirectory(page) {
   const directory = page.getByRole("navigation", { name: "Components" });
   const input = directory.getByRole("searchbox", { name: "Find a component" });
@@ -578,10 +677,10 @@ function bookmarkVisible(heading) {
 // A shorter article can clamp the scroll position to its new maximum
 // and put an API bookmark behind the header. The reader hasn't scrolled.
 async function checkApiBookmark(page, width) {
-  const anchor = width === 820 ? "EnvironmentProvider" : "useContainerQuery";
+  const anchor = width === 820 ? "useEnvironment" : "useContainerQuery";
   await page.goto(url(`${articlePath("utilities")}#${anchor}`).href);
   const target = page.locator(`#${anchor}:target`);
-  const checklist = page.locator("#bag-check + nav + fieldset:enabled");
+  const checklist = page.locator("#bag-check + fieldset:enabled");
   await checklist.waitFor();
   assert(await bookmarkVisible(target), `${anchor} hidden on load`);
   await checklist.evaluate((node) => {
@@ -591,7 +690,7 @@ async function checkApiBookmark(page, width) {
   assert(await bookmarkVisible(target), `${anchor} hidden after resize`);
   assert.equal(
     await page.locator(".toc a[aria-current]").getAttribute("href"),
-    "#bag-check",
+    "#ClientOnly",
   );
 
   // A scrollbar or assistive technology can also move to the end without
@@ -619,7 +718,7 @@ async function checkApiBookmark(page, width) {
 async function checkBookmark(page) {
   const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
   const heading = page.locator("#sharpen-queue");
-  const grid = page.locator("#bench-picks + nav + fieldset");
+  const grid = page.locator("#bench-picks + fieldset");
   for (const arrival of ["native", "late", "partial"]) {
     const held = Promise.withResolvers();
     await page.route(bundle, async (route) => {
@@ -756,14 +855,35 @@ try {
           await page.locator("#ui-examples fieldset:enabled").first().waitFor();
       }
       await checkLayout(page, scripts);
+      if (key === "setup") {
+        await page
+          .locator('.kit-directory li a[href="#ComponentProvider"]')
+          .press("Enter");
+        await page.locator("#ComponentProvider:target").waitFor();
+        await checkLayout(page, scripts);
+        if (scripts)
+          await checkReply(
+            page.locator('fieldset[aria-labelledby="starter"]'),
+            3,
+          );
+      }
       await checkFields(page);
+      if (key === "setup") await page.locator(".kit-topic > a").click();
       if (scripts && width === 390 && key === "hockey")
         await checkMissingScripts(page);
-      assert.equal(
-        await page.locator(".kit-names:not(:has(a))").count(),
-        0,
-        "An API list needs links",
-      );
+      if (key !== "setup") {
+        const names = article.examples.flatMap(({ api }) =>
+          Object.keys(api).filter((name) => /^[A-Z]/.test(name)),
+        );
+        assert.deepEqual(
+          await page.locator(".kit-names h2 a").allTextContents(),
+          names,
+        );
+        assert.deepEqual(
+          await page.locator(".toc li a").allTextContents(),
+          names,
+        );
+      }
       if (width === 1440) await checkHeaderClearance(page);
       if (!scripts) {
         await checkReference(page, response, article);
@@ -813,6 +933,12 @@ try {
           });
         await checkSourceLinks(page, scripts);
       }
+      if (key === "dates") {
+        await page.locator("details.kit-source").evaluateAll((list) => {
+          for (const item of list) item.open = false;
+        });
+        await checkComponentViews(page, scripts, width);
+      }
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);
     }
     if (
@@ -824,7 +950,7 @@ try {
       await page.locator("#ui-examples fieldset:enabled").first().waitFor();
       await button(page, "Update game").waitFor();
       await page
-        .locator('.toc a[href="#period-tools"][aria-current]')
+        .locator('.toc a[href="#Menubar"][aria-current]')
         .waitFor({ state: "attached" });
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
@@ -839,6 +965,7 @@ try {
         `${guide.href}#LayerProps`,
         url(`${articlePath("navigation")}#LayerProps`).href,
       );
+      await page.locator(".kit-source[open] dt#LayerProps:target").waitFor();
       await page.goto(`${guide.href}#constructor`);
       await button(page, "Copy package.json").waitFor();
       assert.equal(page.url(), `${guide.href}#constructor`);
@@ -856,15 +983,15 @@ try {
         page.url(),
         url(`${articlePath("setup")}#code-SelectField`).href,
       );
-      for (const [key, id] of [
-        ["inputs", "forms"],
-        ["display", "motion"],
+      for (const [key, id, component] of [
+        ["inputs", "forms", "SelectField"],
+        ["display", "motion", "Person"],
       ]) {
         await page.goto(url(`${articlePath(key)}#${id}`).href);
         await page.locator(`#${id}:target`).waitFor();
         assert.equal(
           await page.locator(".toc a[aria-current]").getAttribute("href"),
-          `#${id}`,
+          `#${component}`,
         );
       }
       assert.deepEqual(problems, []);

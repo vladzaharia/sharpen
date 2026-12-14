@@ -1,4 +1,4 @@
-import { Button, Field, Modal, Options, palette } from "@sharpen/ui";
+import { Button, Field, Modal, Options, palette, Stack } from "@sharpen/ui";
 import { useEffect, useState } from "react";
 
 export default function TeamColor() {
@@ -22,7 +22,7 @@ export default function TeamColor() {
   }, [applied]);
 
   return (
-    <div className="stack" style={tokens}>
+    <Stack style={tokens}>
       <div className="inline-form">
         <Field label="Accent">
           <Options
@@ -60,6 +60,6 @@ export default function TeamColor() {
         <span>Accent {tokens["--accent"]}</span>
         <span>Edge {tokens["--primary-edge"]}</span>
       </div>
-    </div>
+    </Stack>
   );
 }

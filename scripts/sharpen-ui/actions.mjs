@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { text } from "node:stream/consumers";
 import { button, checkLayout, focused } from "./shared.mjs";
 
-const example = (page, id) =>
-  page.locator(`section.kit-example:has(> h2#${id}) > fieldset`);
+const example = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
 const menu = (page, name) => page.getByRole("menu", { name, exact: true });
 const option = (root, name) =>
   root.getByRole("menuitem", { name, exact: true });
