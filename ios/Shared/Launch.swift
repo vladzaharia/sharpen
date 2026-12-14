@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -6,6 +7,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        let notifications = UNUserNotificationCenter.current()
+        notifications.delegate = self
+        notifications.setNotificationCategories(PlanNotice.categories())
         application.shortcutItems = Product.current.shortcuts.map {
             UIApplicationShortcutItem(
                 type: $0.id, localizedTitle: $0.name,
@@ -20,6 +24,31 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private static weak var connected: SceneDelegate?
     private static var pendingCalendar = false
+    private static var pendingURL: URL?
+    private var privacyScreen: UIView?
+
+    static func open(_ url: URL) {
+        guard Product.current.accepts(url) else { return }
+        if let app = connected?.app {
+            app.open(url)
+        } else {
+            pendingURL = url
+        }
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        guard let window, privacyScreen == nil else { return }
+        let shield = UIView(frame: window.bounds)
+        shield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        shield.backgroundColor = UIColor(named: "Ink")
+        window.addSubview(shield)
+        privacyScreen = shield
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        privacyScreen?.removeFromSuperview()
+        privacyScreen = nil
+    }
 
     static func openCalendar() {
         pendingCalendar = connected?.app?.openShortcut("calendar") != true
@@ -50,9 +79,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let shortcut = connectionOptions.shortcutItem.flatMap { Product.current.shortcut($0.type) }
         let calendar = Self.pendingCalendar ? Product.current.shortcut("calendar") : nil
         Self.pendingCalendar = false
-        window.rootViewController = AppController(start: link ?? shortcut ?? calendar ?? Product.current.home)
+        window.rootViewController = AppController(start: link ?? shortcut ?? Self.pendingURL ?? calendar ?? Product.current.home)
+        Self.pendingURL = nil
         Self.connected = self
         window.makeKeyAndVisible()
+        if let response = connectionOptions.notificationResponse, let action = NotificationAction(response) {
+            Task { await action.perform() }
+        }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {

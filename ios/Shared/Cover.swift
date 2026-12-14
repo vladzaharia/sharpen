@@ -5,6 +5,9 @@ import UIKit
 @MainActor
 final class Cover: UIView {
     private let stack = UIStackView()
+    private let mark = UIImageView(image: UIImage(named: "Mark"))
+    private weak var card: UIView?
+    private var expiry: Task<Void, Never>?
     private let indicator = UIActivityIndicatorView(style: .medium)
     private let title = UILabel()
     private let retry = UIButton(configuration: .filled())
@@ -13,6 +16,7 @@ final class Cover: UIView {
     init(reload: @escaping () -> Void, start: @escaping () -> Void) {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
+        overrideUserInterfaceStyle = .dark
         backgroundColor = UIColor(named: "Ink")
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -26,7 +30,6 @@ final class Cover: UIView {
         stack.alignment = .center
         stack.spacing = 12
         contents.addSubview(stack)
-        let mark = UIImageView(image: UIImage(named: "Mark"))
         mark.contentMode = .scaleAspectFit
         mark.isAccessibilityElement = false
         title.font = .preferredFont(forTextStyle: .title2)
@@ -52,6 +55,10 @@ final class Cover: UIView {
         let content = scroll.contentLayoutGuide
         let center = contents.heightAnchor.constraint(equalTo: frame.heightAnchor)
         center.priority = .defaultLow
+        let markHeight = mark.heightAnchor.constraint(equalToConstant: 88)
+        let retryHeight = retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+        let homeHeight = home.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+        for height in [markHeight, retryHeight, homeHeight] { height.priority = .defaultHigh }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
@@ -67,9 +74,7 @@ final class Cover: UIView {
             stack.topAnchor.constraint(greaterThanOrEqualTo: contents.topAnchor, constant: 16),
             stack.leadingAnchor.constraint(equalTo: contents.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: contents.trailingAnchor, constant: -20),
-            mark.widthAnchor.constraint(equalToConstant: 88), mark.heightAnchor.constraint(equalToConstant: 88),
-            retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
-            home.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
+            mark.widthAnchor.constraint(equalToConstant: 88), markHeight, retryHeight, homeHeight,
         ])
         loading()
     }
@@ -77,7 +82,20 @@ final class Cover: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    func removeCard() {
+        expiry?.cancel()
+        expiry = nil
+        if let card {
+            retry.removeFromSuperview()
+            card.removeFromSuperview()
+            stack.insertArrangedSubview(retry, at: 3)
+            title.isHidden = false
+            mark.isHidden = false
+        }
+    }
+
     func loading() {
+        removeCard()
         isHidden = false
         indicator.startAnimating()
         title.isHidden = true
@@ -85,13 +103,28 @@ final class Cover: UIView {
         home.isHidden = true
     }
 
-    func fail(_ message: String, showHome: Bool) {
+    func fail(_ message: String, showHome: Bool, offline: OfflinePlan? = nil) {
+        removeCard()
+        if let offline {
+            mark.isHidden = true
+            retry.removeFromSuperview()
+            let details = offline.details(retry: retry)
+            stack.insertArrangedSubview(details, at: 3)
+            let width = details.widthAnchor.constraint(equalToConstant: 430)
+            width.priority = .defaultHigh
+            width.isActive = true
+            card = details
+            expiry = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(offline.remaining))
+                if !Task.isCancelled { self?.removeCard() }
+            }
+        }
         isHidden = false
         indicator.stopAnimating()
         title.text = message
-        title.isHidden = false
+        title.isHidden = offline != nil
         retry.isHidden = false
         home.isHidden = !showHome
-        UIAccessibility.post(notification: .screenChanged, argument: title)
+        UIAccessibility.post(notification: .screenChanged, argument: card ?? title)
     }
 }

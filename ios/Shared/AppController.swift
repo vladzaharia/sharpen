@@ -5,6 +5,7 @@ import WebKit
 final class AppController: UIViewController {
     private let product = Product.current
     private let signIn = BrowserSession()
+    private let device = DeviceBridge()
     private let web: WKWebView
     private var edges: AdaptiveEdges?
     private let reauthentication: Bool
@@ -41,6 +42,7 @@ final class AppController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Ink")
         web.navigationDelegate = self
+        if !reauthentication { device.attach(to: web, owner: self) }
         web.allowsBackForwardNavigationGestures = true
         web.allowsLinkPreview = false
         web.isOpaque = false
@@ -92,6 +94,7 @@ final class AppController: UIViewController {
 
     func open(_ url: URL) {
         guard product.accepts(url) else { return }
+        device.dismiss()
         if let modal = presentedViewController {
             modal.dismiss(animated: false)
         }
@@ -131,10 +134,20 @@ final class AppController: UIViewController {
     private func failure(_ message: String? = nil) {
         exchanging = false
         var home = product.home
+        var requested = retryURL
         #if DEBUG && targetEnvironment(simulator)
             home = SimulatorPreview.local(product, target: home) ?? home
+            if SimulatorPreview.accepts(requested),
+                var route = URLComponents(url: requested, resolvingAgainstBaseURL: false) {
+                route.scheme = "https"
+                route.host = product.host
+                route.port = nil
+                requested = route.url ?? requested
+            }
         #endif
-        cover.fail(message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home)
+        let offline = reauthentication || !UIApplication.shared.isProtectedDataAvailable ? nil
+            : OfflinePlan(card: PhoneStore.current.card(), for: requested, now: Date().milliseconds)
+        cover.fail(message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home, offline: offline)
     }
 
     private func authenticate(next: String) {
@@ -228,6 +241,10 @@ extension AppController: WKNavigationDelegate {
         let method = action.request.httpMethod ?? "GET"
         switch product.navigation(to: url, method: method, tapped: tapped, exchanging: exchanging) {
         case .page:
+            if method == "POST" && url.secureHost == product.auth && url.path == "/auth/logout" {
+                device.clear()
+                cover.removeCard()
+            }
             if action.targetFrame == nil {
                 decisionHandler(.cancel)
                 if tapped && method == "GET" && url.secureHost == product.auth { presentSignIn(url) }
@@ -285,6 +302,8 @@ extension AppController: WKNavigationDelegate {
         #endif
         edges?.document(eligible: eligible && !reauthentication)
         edges?.update(force: true)
+        if !reauthentication, webView.url?.secureHost == product.auth { device.clear() }
+        cover.removeCard()
         cover.isHidden = true
     }
 

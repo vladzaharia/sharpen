@@ -1,0 +1,222 @@
+import EventKit
+import UIKit
+import WebKit
+
+@MainActor
+final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
+    private let sheets = PlanSheets()
+    private let store = PhoneStore.current
+    private weak var web: WKWebView?
+    private var queue: Task<Void, Never>?
+    private var generation = 0
+
+    func attach(to web: WKWebView, owner: UIViewController) {
+        self.web = web
+        sheets.presenter = owner
+        web.configuration.userContentController.addScriptMessageHandler(
+            self, contentWorld: .page, name: "sharpenDevice")
+    }
+
+    static func accepts(
+        mainFrame: Bool, scheme: String, host: String, port: Int, document: URL?, current: URL?
+    ) -> Bool {
+        guard mainFrame, let document, let current else { return false }
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled {
+                return scheme == "http" && host == "127.0.0.1" && port == SimulatorPreview.port
+                    && SimulatorPreview.accepts(document) && SimulatorPreview.accepts(current)
+            }
+        #endif
+        let product = Product.current
+        return scheme == "https" && host == product.host && (port == 0 || port == 443)
+            && product.accepts(document) && product.accepts(current)
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor (Any?, String?) -> Void
+    ) {
+        let frame = message.frameInfo
+        let origin = frame.securityOrigin
+        guard let web, message.webView === web,
+            Self.accepts(
+                mainFrame: frame.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port,
+                document: frame.request.url, current: web.url),
+            let request = try? DeviceRequest.decode(message.body)
+        else {
+            replyHandler(nil, "Unavailable")
+            return
+        }
+        if request.action == "clear" {
+            clear()
+            replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            return
+        }
+        // Serialize overlapping page refreshes and explicit actions. A sign-out invalidates
+        // queued work immediately, including the result of a pending permission sheet.
+        let previous = queue
+        let generation = generation
+        queue = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self, generation == self.generation else {
+                replyHandler(nil, "Expired")
+                return
+            }
+            var reply = DeviceReply(id: request.id)
+            do {
+                reply = try await self.handle(request, generation: generation)
+            } catch {
+                reply.ok = false
+                reply.error = error as? DeviceFailure ?? .failed
+                if reply.error == .managed { reply.calendar = false }
+            }
+            replyHandler(try? reply.encoded(), nil)
+        }
+    }
+
+    func clear() {
+        generation += 1
+        sheets.cancel()
+        store.clear()
+        PlanNotifications.clear()
+    }
+
+    func dismiss() { sheets.cancel() }
+
+    private func handle(_ request: DeviceRequest, generation: Int) async throws -> DeviceReply {
+        var result = DeviceReply(id: request.id)
+        let deviceTime = Date().milliseconds
+        var previous = store.card(at: deviceTime)
+        let schedule: PhoneSchedule
+        let now: Int64
+        if request.action == "sync", let incoming = request.snapshot {
+            if let prior = previous?.schedule, prior.scope != incoming.scope {
+                store.clear()
+                PlanNotifications.clear()
+                previous = nil
+            }
+            try store.save(incoming, at: deviceTime)
+            schedule = incoming
+            now = incoming.at
+        } else {
+            guard let previous, request.scope == previous.schedule.scope else { throw DeviceFailure.stale }
+            schedule = previous.schedule
+            now = previous.time(at: deviceTime)
+        }
+        var settings = store.settings(schedule)
+        settings.lastRead = max(settings.lastRead, schedule.at)
+        switch request.action {
+        case "sync":
+            break
+        case "save":
+            try await sheets.saveOnce(schedule.plan(request.plan))
+            return result
+        case "directions":
+            let plan = try schedule.plan(request.plan)
+            guard let url = plan.directionsURL, await UIApplication.shared.open(url) else {
+                throw DeviceFailure.unavailable
+            }
+            return result
+        case "calendar":
+            guard let enabled = request.enabled else { throw DeviceFailure.failed }
+            if enabled {
+                if settings.calendar?.active != true {
+                    settings.calendar = try await sheets.destination(previous: settings.calendar)
+                }
+            } else if let current = settings.calendar, current.active {
+                let removal = try await sheets.ask(
+                    "Keep future hockey events?", ["Keep events", "Remove events"], destructive: 1)
+                if removal == 1 {
+                    let update = try await HockeyCalendar.shared.refresh(
+                        schedule, destination: current, removing: true)
+                    guard !update.failed else { throw DeviceFailure.failed }
+                    settings.calendar = update.destination
+                }
+                settings.calendar?.active = false
+            }
+        case "alerts":
+            guard let enabled = request.enabled else { throw DeviceFailure.failed }
+            if enabled {
+                guard try await PlanNotifications.allowed(request: true) else { throw DeviceFailure.denied }
+                if !settings.alerts { previous = nil }
+            } else {
+                PlanNotifications.clear()
+            }
+            settings.alerts = enabled
+        #if STRIDE
+            case "conflicts":
+                guard let ranges = request.ranges, ranges.count <= 128,
+                    ranges.allSatisfy({ $0.valid(for: schedule) })
+                else { throw DeviceFailure.failed }
+                if request.enabled == true {
+                    settings.conflictCalendars = try await sheets.conflictCalendars(
+                        previous: settings.conflictCalendars ?? [])
+                    guard self.generation == generation else { throw DeviceFailure.stale }
+                    try store.save(settings, for: schedule)
+                }
+                guard let calendars = settings.conflictCalendars else { throw DeviceFailure.denied }
+                result.busy = try await HockeyCalendar.shared.busy(ranges, in: calendars, schedule: schedule)
+                guard self.generation == generation else { throw DeviceFailure.stale }
+                return result
+        #endif
+        default:
+            throw DeviceFailure.unsupported
+        }
+
+        guard self.generation == generation else { throw DeviceFailure.stale }
+        // Save the random writer before putting its first marker in Calendar.
+        try store.save(settings, for: schedule)
+        var departures = Set<String>()
+        if let calendar = settings.calendar, calendar.active {
+            do {
+                let update = try await HockeyCalendar.shared.refresh(schedule, destination: calendar)
+                settings.calendar = update.destination
+                departures = update.departures
+                if update.failed { result.error = .failed }
+            } catch let failure as DeviceFailure {
+                settings.calendar?.active = false
+                result.error = failure
+            }
+        }
+        guard self.generation == generation else { throw DeviceFailure.stale }
+        if settings.alerts {
+            if try await PlanNotifications.allowed() {
+                let dutyIDs = Set(
+                    schedule.plans.filter { $0.canOpen && $0.duties?.isEmpty == false }
+                        .map { schedule.key($0.id) })
+                settings.duties = settings.duties.filter { dutyIDs.contains($0.key) }
+                try await PlanNotifications.update(
+                    schedule, previous: previous?.schedule, settings: settings, departures: departures, now: now)
+            } else {
+                settings.alerts = false
+            }
+        }
+        guard self.generation == generation else {
+            PlanNotifications.clear()
+            throw DeviceFailure.stale
+        }
+        try store.save(settings, for: schedule)
+        result.calendar = settings.calendar?.active == true
+        result.alerts = settings.alerts
+        result.ok = result.error == nil
+        result.features = ["calendar", "alerts", "save", "directions"]
+        #if STRIDE
+            result.features?.append("conflicts")
+        #endif
+        return result
+    }
+}
+
+extension PhonePlan {
+    var directionsURL: URL? {
+        guard !place.isEmpty else { return nil }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "maps.apple.com"
+        components.path = "/"
+        components.queryItems = [
+            URLQueryItem(name: "daddr", value: place), URLQueryItem(name: "dirflg", value: "d"),
+        ]
+        return components.url
+    }
+}
