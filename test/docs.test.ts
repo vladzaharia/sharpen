@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { ROLE_SLOT_COPY, SLOT_COPY } from "../src/copy";
 import {
   APP_ACCENT,
   APP_NAMES,
@@ -10,6 +11,7 @@ import {
   interfaceMarkPath,
 } from "../src/core/app-names";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
+import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import docs from "../web/generated/docs.json";
 import { image, photos } from "../web/site/ice/photos";
 import studies from "../web/site/page.html?raw";
@@ -59,6 +61,62 @@ const fetchPage = async (path: string, base = origin) => {
 };
 
 describe("the guides under /docs", () => {
+  it("covers every role and channel before installation", () => {
+    const setup = pages["/docs/start"] ?? "";
+    const path = "/docs/start/requirements";
+    expect(setup).toContain(`href="${path}"`);
+    const html = pages[path] ?? "";
+    const roles = html.split('id="roles"')[1]?.split('id="channels"')[0] ?? "";
+    const channels =
+      html.split('id="channels"')[1]?.split('id="permissions"')[0] ?? "";
+    for (const { label } of Object.values(ROLE_SLOT_COPY))
+      expect(roles).toContain(`>${label}<`);
+    for (const { label } of Object.values(SLOT_COPY))
+      expect(channels).toContain(`>${label}<`);
+    for (const permission of [
+      "Manage Server",
+      "Administrator",
+      "View Channels",
+      "Send Messages",
+      "Embed Links",
+      "Pin Messages",
+      "Create Private Threads",
+      "Send Messages in Threads",
+    ])
+      expect(html).toContain(`>${permission}<`);
+  });
+  it("shows each message in its destination without working Discord controls", () => {
+    const entries = Object.entries(pages).filter(([path]) =>
+      path.startsWith("/docs/discord"),
+    );
+    const samples = entries.flatMap(([, html]) => [
+      ...html.matchAll(
+        /<figure class="dc example" data-message="(\w+)">[\s\S]*?<\/figure>/g,
+      ),
+    ]);
+    expect(samples.map((match) => match[1]).sort()).toEqual(
+      Object.keys(messages).sort(),
+    );
+    for (const [figure, name] of samples) {
+      expect(figure, name).toContain('<figcaption class="dc-head">');
+      expect(figure, name).toContain('class="title"');
+      expect(figure, name).toContain('class="btns"');
+      expect(figure, name).not.toMatch(
+        /<button|<a\s|custom_id|discord\.com|\d{16,}/,
+      );
+    }
+    const requirements =
+      (pages["/docs/start/requirements"] ?? "")
+        .split('id="channels"')[1]
+        ?.split('id="permissions"')[0] ?? "";
+    const rows = Array.from(
+      requirements.matchAll(/<tr>(.*?)<\/tr>/g),
+      (match) => match[1] ?? "",
+    ).filter((row) => row.includes("<td"));
+    expect(rows.length).toBe(Object.keys(SLOT_COPY).length);
+    for (const row of rows) expect(row).toContain('href="/docs/discord');
+  });
+
   it("serves every page with its own hash policy and no leftover token", async () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");

@@ -1,0 +1,47 @@
+<!--
+title: Captain alerts
+description: Compare the private team thread and the messages Captains and Alternates receive when the team needs a decision.
+group: discord
+order: 2
+-->
+<p>Sharpen uses a private thread per team in <a href="/docs/start/requirements#channels">Captains</a>, then tries the team channel. Only that team’s Captains and Alternates receive the fallback messages.</p>
+<h2 id="status">Game status</h2>
+{{post:status:captains}}
+
+<h2 id="attendance">Short bench</h2>
+<p>With a goalie out, use <a href="/docs/captain/discord#goalie-out">Manage game</a> to find cover.</p>
+{{post:missingGoalie:captains}}
+<h3 id="short">Below the team’s target</h3>
+{{post:short:captains}}
+<h3 id="minimum">Below the league minimum</h3>
+<p>Only eligible players count toward a league minimum. Check the rulebook before filling the gap.</p>
+{{post:minimum:captains}}
+
+<h2 id="replies">Replies after publication</h2>
+<h3 id="late-out">A player drops out</h3>
+{{post:lateOut:captains}}
+<h3 id="late-in">A player becomes available</h3>
+{{post:lateIn:captains}}
+
+<h2 id="schedule">Game changes</h2>
+<h3 id="moved">New start time</h3>
+{{post:changed:captains}}
+<h3 id="called-off">Game called off</h3>
+{{post:called:captains}}
+<h3 id="review">Schedule conflict</h3>
+<p>When the league or rink differs from an edit, check both values before choosing which one to keep.</p>
+{{post:channelChange:captains}}
+
+<h2 id="access">Access request</h2>
+{{post:access:captains}}
+<h2 id="sheet">Roll call and the game sheet</h2>
+{{post:sheet:captains}}
+
+<h2 id="routing">Where alerts go</h2>
+<h3 id="moved-thread">A new thread</h3>
+<p>The old thread points to its replacement.</p>
+{{post:thread:captains}}
+<h3 id="direct">No private thread available</h3>
+<p>Each team lead receives a direct message. Choose <strong>I'm on it</strong> to claim the alert.</p>
+{{post:fallback:dm}}
+<p>See <a href="/docs/captain/discord#captain-alerts">how to handle each alert</a> and <a href="/docs/discord/league">league decisions</a>.</p>

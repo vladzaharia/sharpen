@@ -44,6 +44,7 @@ const GROUPS = [
   ["captain", "Captains and Alternates"],
   ["player", "Players"],
   ["sharpeners", "Sharpeners"],
+  ["discord", "Discord messages"],
   ["development", "Development"],
 ];
 const GROUP_NAMES = new Map(GROUPS);
@@ -143,7 +144,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { directory, frame, replay, symbols } = await renderer();
+const { directory, frame, replay, symbols, messageExamples } = await renderer();
 const { pages: examples, files, archive, starter } = await buildDevelopment(ui);
 const resources = new Set([archive.path, starter.path, ...Object.keys(files)]);
 const pages = [
@@ -489,7 +490,7 @@ for (const page of pages) {
   const shown = new Set();
   const { html: withEmoji, used } = dev
     ? { html: page.body, used: new Set() }
-    : expandEmoji(page.file, page.body);
+    : expandEmoji(page.file, messageExamples(page.body));
   function draw(name) {
     shown.add(name);
     const drawing = expandEmoji(page.file, renderIceScene(name));

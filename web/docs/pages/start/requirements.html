@@ -1,0 +1,70 @@
+<!--
+title: Server requirements
+description: Choose Discord roles, posting channels and bot permissions for the parts of Sharpen your server uses.
+aliases: server requirements, server recommendations, bot permissions, channels, role mapping, channel permissions
+group: start
+order: 1
+-->
+<p><strong>Required to install</strong> · A Discord server and either <strong>Manage Server</strong> or <strong>Administrator</strong> on your account. You can reuse existing roles and channels. Create any new ones in Discord before you <a href="/docs/start#add-sharpen-to-your-server">start setup</a>.</p>
+
+<h2 id="recommended">Recommended setup</h2>
+<p>For one team, create a role and a text channel named after the team. For example, link <strong>Ice Owls</strong> and <strong>#ice-owls</strong> to the team in Front Office. Give players the role, then assign a Captain and an Alternate on the roster.</p>
+<dl class="defs">
+<div><dt>More teams</dt><dd>Give each team its own role and channel. Reserve <strong>#captains</strong> for team leads and <strong>#league-alerts</strong> for the people checking schedules.</dd></div>
+<div><dt>Skate work</dt><dd>Give the <strong>Sharpeners</strong> role to the people running sessions. Use <strong>#sharpening</strong> for both session posts and the pinned booking panel.</dd></div>
+<div><dt>Public skates</dt><dd>Use <strong>#ice-times</strong> for both weekly lists. Split the channels if different groups want each list.</dd></div>
+</dl>
+<p>Turn off modules you don’t use. Under <strong>Server basics</strong>, check the time zone before scheduling posts. It starts on Los Angeles time.</p>
+
+<h2 id="roles">Discord roles</h2>
+<p>Every custom role is optional. Pick roles members can hold. Discord’s <strong>@everyone</strong> and roles managed by bots aren’t available.</p>
+<table>
+<caption>Access with and without each Discord role</caption>
+<thead><tr><th>Role</th><th>What it grants</th><th>Without it</th></tr></thead>
+<tbody>
+<tr><td>Managers</td><td>Manage teams, games and posts in Front Office. Choose up to five roles.</td><td>Administrators handle those tasks.</td></tr>
+<tr><td>Team role</td><td>Join a team through Discord and receive team mentions. Recommended for each team.</td><td>Add players manually or link their league entries. The card has no team mention.</td></tr>
+<tr><td>Captains</td><td>Captain access on teams where the person holds the team role.</td><td>Set the Captain rank per player.</td></tr>
+<tr><td>Alternates</td><td>Alternate access on those teams. Choose a different role from Captains.</td><td>Set the Alternate rank per player.</td></tr>
+<tr><td>Sharpeners</td><td>Run sessions, see bookings and record work in Grind.</td><td>Only administrators can run sessions.</td></tr>
+<tr><td>Organizers</td><td>Schedule sessions. Choose this to separate scheduling from sharpening.</td><td>Sharpeners can schedule. Managers and administrators can always schedule.</td></tr>
+<tr><td>Can reserve</td><td>Limit booking to people with this role.</td><td>Booking is open to everyone.</td></tr>
+<tr><td>Priority</td><td>Let eligible members <a href="/docs/discord/sharpening#priority">book early</a>.</td><td>Everyone gets the same opening time.</td></tr>
+</tbody>
+</table>
+<p>With <strong>Every member can create sessions</strong> on, anyone can schedule in Discord. See <a href="/docs/start/roles">who can open each app</a> before assigning roles.</p>
+
+<h2 id="channels">Discord channels</h2>
+<p>No channel is required to install Sharpen. For a post to reach Discord, it needs a channel Sharpen can use. Several choices can share one channel. Check who can see it before sending team information there.</p>
+<table>
+<caption>Posting destinations and alternatives</caption>
+<thead><tr><th>Channel</th><th>What appears there</th><th>When you need it</th></tr></thead>
+<tbody>
+<tr><td>Announcements</td><td><a href="/docs/discord">Game cards</a>, results and <a href="/docs/discord/sharpening">sharpening posts</a> without another destination.</td><td>Optional. Use a shared channel only for posts the whole group can see.</td></tr>
+<tr><td>Team channel</td><td>A team’s game cards, <a href="/docs/discord#lineup">published lineups</a> and <a href="/docs/discord#result">results</a>.</td><td>Recommended per team. Otherwise posts go to Game posts, then Announcements.</td></tr>
+<tr><td>Game posts</td><td><a href="/docs/discord#replies">Game cards</a> for teams without their own channel.</td><td>Optional. If all three destinations are blank, there’s no game post.</td></tr>
+<tr><td>Captains</td><td><a href="/docs/discord/captains">Private alerts</a> in one thread per team.</td><td>Optional. Sharpen tries a private thread in the team channel, then direct messages.</td></tr>
+<tr><td>League alerts</td><td><a href="/docs/discord/league#season">New seasons</a> and problems with schedule updates.</td><td>Required for these channel alerts. There’s no fallback.</td></tr>
+<tr><td>Sessions</td><td><a href="/docs/discord/sharpening#session">Session posts</a> with open slots and booking controls.</td><td>Optional if Announcements takes these posts.</td></tr>
+<tr><td>Service panel</td><td>A <a href="/docs/discord/sharpening#panel">pinned menu</a> for booking and checking hollows.</td><td>Optional. Sharpen tries Sessions, then Announcements. Confirm the destination in Final checks.</td></tr>
+<tr><td>Stick and Puck channel</td><td>The weekly <a href="/docs/discord/ice-times#practice">Stick and Puck schedule</a>.</td><td>Required for this weekly post only.</td></tr>
+<tr><td>Drop in channel</td><td>The weekly <a href="/docs/discord/ice-times#drop">Drop-In schedule</a>.</td><td>Required for this weekly post only. Both schedules can use the same channel.</td></tr>
+</tbody>
+</table>
+<p>For weekly posts, also <a href="/docs/admin/ice-times">choose an area and at least one rink</a>. Calendar works without weekly Discord posts.</p>
+
+<h2 id="permissions">Sharpen’s permissions</h2>
+<p>Discord asks for six permissions when you add Sharpen. Allow <strong>View Channels</strong> and <strong>Send Messages</strong> wherever you post. Pins and private threads need extra permissions only where you use them. Check the permissions in each destination, especially in private channels. Sharpen doesn’t need Administrator.</p>
+<table>
+<caption>Permissions for the Sharpen bot in each channel</caption>
+<thead><tr><th>Permission</th><th>Needed for</th></tr></thead>
+<tbody>
+<tr><td>View Channels</td><td>Access to every destination, including the channel that holds a private thread.</td></tr>
+<tr><td>Send Messages</td><td>Posting cards, results, alerts and schedules in a channel.</td></tr>
+<tr><td>Embed Links</td><td>Link previews and images in posts.</td></tr>
+<tr><td>Pin Messages</td><td>Keeping the service panel pinned in its final channel.</td></tr>
+<tr><td>Create Private Threads</td><td>Starting a private Captains thread. Choose a regular text channel that team leads can see.</td></tr>
+<tr><td>Send Messages in Threads</td><td>Delivering alerts inside that private thread.</td></tr>
+</tbody>
+</table>
+<p>Open <a href="/docs/start#final-steps">Final checks</a> to review access. After a change in Discord, choose <strong>Recheck</strong>. Later, open <a href="/docs/admin/settings#channels">Server settings</a> to change destinations.</p>

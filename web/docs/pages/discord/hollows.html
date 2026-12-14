@@ -1,0 +1,21 @@
+<!--
+title: Skate notifications
+description: See what a player receives about finished pairs, newly available hollows and requests.
+group: discord
+order: 5
+-->
+<p>These messages go to the player who <a href="/docs/player/sharpening">booked a slot or requested a hollow</a>.</p>
+
+<h2 id="result">Finished pairs</h2>
+<p>The result depends on what the Sharpener records for each reservation.</p>
+{{post:sharpened:dm}}
+{{post:notSharpened:dm}}
+
+<h2 id="requests">Hollow requests</h2>
+<p>Players hear when a hollow becomes available or when someone <a href="/docs/admin/sharpening#requests">answers their request</a>.</p>
+<h3 id="available">Back in stock</h3>
+{{post:hollowAvailable:dm}}
+<h3 id="resolved">Fulfilled</h3>
+{{post:requestDone:dm}}
+<h3 id="dismissed">Dismissed</h3>
+{{post:requestDismissed:dm}}
