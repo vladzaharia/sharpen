@@ -4,6 +4,7 @@ import {
   type Agenda,
   type Commitment,
   type DeviceApp,
+  deviceKey,
   PLAN_LIMIT,
   type Plan,
   type PlanKind,
@@ -29,7 +30,12 @@ export type Trip = {
   pack: number;
   breakfast: number;
 };
+export type Estimate = { id: string; minutes: number; at?: number };
+export const driveKey = (
+  plan: Pick<Plan, "id" | "start" | "place" | "arrive">,
+) => deviceKey(plan.id, plan.start, plan.place, plan.arrive);
 export type Preferences = {
+  drives?: Estimate[];
   trip: Trip;
   teamIds: string[] | null;
   kinds: PersonalKind[];
@@ -82,6 +88,26 @@ export function readPreferences(
     return value;
   }
   if (!input || typeof input !== "object") return value;
+  if (Array.isArray(input.drives)) {
+    value.drives = input.drives.slice(0, 16).flatMap((item) => {
+      if (
+        !item ||
+        typeof item.id !== "string" ||
+        !/^[a-f0-9]{32}$/.test(item.id) ||
+        !Number.isInteger(item.minutes) ||
+        item.minutes < 1 ||
+        item.minutes > limits.drive
+      )
+        return [];
+      return [
+        {
+          id: item.id,
+          minutes: item.minutes,
+          ...(Number.isSafeInteger(item.at) && { at: item.at }),
+        },
+      ];
+    });
+  }
   for (const name of Object.keys(limits) as (keyof Trip)[]) {
     const n = input.trip?.[name];
     if (
@@ -245,7 +271,16 @@ export function refreshOptions(settings: Preferences) {
     confirmedOnly,
     protect,
   } = settings;
-  return JSON.stringify({ trip, teamIds, kinds, confirmedOnly, protect });
+  return JSON.stringify({
+    trip,
+    teamIds,
+    kinds,
+    confirmedOnly,
+    protect,
+    ...(settings.drives?.length && {
+      drives: settings.drives.map(({ id, minutes }) => ({ id, minutes })),
+    }),
+  });
 }
 export function planned(data: Agenda, settings: Preferences): Snapshot {
   const { guild, scope, at, expires, from, to, entries } = data;
@@ -293,12 +328,23 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
       earlier < plan.start
         ? earlier
         : undefined;
-    const times = tripTimes(entry, settings.trip, linked);
+    let times = tripTimes(entry, settings.trip, linked);
+    if (settings.drives?.length) {
+      const id = driveKey({ ...plan, arrive: times.arrive });
+      const estimate = settings.drives.find((item) => item.id === id);
+      if (estimate)
+        times = tripTimes(
+          entry,
+          { ...settings.trip, drive: estimate.minutes },
+          linked,
+        );
+    }
     const trip =
       plan.cancelled || (!isGame && plan.kind !== "ice") ? undefined : times;
     // With all allowances at zero, there is no advance alarm.
     plans.push({
       ...plan,
+      ...(teamId && { teamId: deviceKey(data.guild, teamId) }),
       path,
       include,
       ...trip,

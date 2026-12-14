@@ -4,9 +4,11 @@ import {
   checkRange,
   clashes,
   defaults,
+  driveKey,
   minutes,
   planned,
   readPreferences,
+  refreshOptions,
   tripTimes,
 } from "../../../src/mobile/planner";
 
@@ -75,6 +77,37 @@ describe("Personal trip times", () => {
     expect(tripTimes({ ...game, dressMinutes: 0 }, prefs.trip).dress).toBe(
       start,
     );
+  });
+  it("uses a confirmed drive estimate only for the same arrival, start and rink", () => {
+    const id = driveKey({
+      ...game.plan,
+      arrive: tripTimes(game, prefs.trip).arrive,
+    });
+    const selected = { ...prefs, drives: [{ id, minutes: 45, at }] };
+    const wire = refreshOptions(selected);
+    expect(wire).not.toContain(String(at));
+    expect(wire).not.toContain(game.plan.place);
+    const background = readPreferences(wire, "player");
+    expect(refreshOptions(background)).toBe(wire);
+    expect(planned(data(game), background).plans[0]?.leave).toBe(
+      start - 85 * minutes,
+    );
+    expect(
+      planned(data(game, book), background).plans.find((p) => p.kind === "game")
+        ?.leave,
+    ).toBe(start - 95 * minutes);
+    expect(
+      planned(
+        data({ ...game, plan: { ...game.plan, place: "Other" } }),
+        background,
+      ).plans[0]?.leave,
+    ).toBe(start - 65 * minutes);
+    expect(
+      planned(
+        data({ ...game, plan: { ...game.plan, start: start + minutes } }),
+        background,
+      ).plans[0]?.leave,
+    ).toBe(start - 64 * minutes);
   });
   it("uses only an earlier, booked, linked drop-off", () => {
     const leave = (b: Commitment) =>

@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { REQUEST_OUT_OF_DATE, RUNNING_LATE_GAME_DAY } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { fixtureKey } from "../mobile/model";
 import {
   ANSWERS,
   type Answer,
@@ -30,6 +31,7 @@ import {
   dropOutSpot,
 } from "../team/offer-store";
 import { setPhone } from "../team/phone";
+import { placeLine } from "../team/place";
 import {
   type SubWindow,
   savePlayerPrefs,
@@ -88,6 +90,7 @@ const POSITION_KEYS = [
 ];
 
 type ObservedAnswer = {
+  expectedFixture?: string;
   expectedVersion?: number | null;
   expectedStartsAt?: number;
 };
@@ -214,7 +217,13 @@ function observedMemberships(raw: unknown) {
 }
 
 function observedAnswer(body: Record<string, unknown>): ObservedAnswer {
-  const { expectedVersion, expectedStartsAt } = body;
+  const { expectedVersion, expectedStartsAt, expectedFixture } = body;
+  if (
+    expectedFixture !== undefined &&
+    (typeof expectedFixture !== "string" ||
+      !/^[0-9a-f]{32}$/.test(expectedFixture))
+  )
+    throw new InputError(REQUEST_OUT_OF_DATE, "expectedFixture");
   if (
     expectedVersion !== undefined &&
     expectedVersion !== null &&
@@ -235,6 +244,7 @@ function observedAnswer(body: Record<string, unknown>): ObservedAnswer {
   return {
     ...(expectedVersion === undefined ? {} : { expectedVersion }),
     ...(expectedStartsAt === undefined ? {} : { expectedStartsAt }),
+    ...(expectedFixture === undefined ? {} : { expectedFixture }),
   };
 }
 
@@ -583,7 +593,20 @@ function answerGame(
   },
 ) {
   const sql = env.storage.sql;
-  const { confirmed, expectedStartsAt, ...input } = change;
+  const { confirmed, expectedStartsAt, expectedFixture, ...input } = change;
+  if (
+    expectedFixture &&
+    expectedFixture !==
+      fixtureKey({
+        id: game.id,
+        teamId: game.team_id,
+        opponent: game.opponent,
+        startsAt: game.starts_at,
+        endsAt: game.ends_at,
+        place: placeLine(game, "plain"),
+      })
+  )
+    throw new InputError("Answers changed.");
   // Moving the game does not change the answer version. Check the time inside
   // the mutation so an acknowledged reply still replays after another move.
   if (expectedStartsAt !== undefined && expectedStartsAt !== game.starts_at)
@@ -633,6 +656,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         ...(action.note === undefined ? {} : { note: action.note }),
         expectedVersion: action.expectedVersion,
         expectedStartsAt: action.expectedStartsAt,
+        expectedFixture: action.expectedFixture,
         confirmed: action.confirmed,
       });
     }
@@ -647,6 +671,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         status: kept,
         expectedVersion: action.expectedVersion,
         expectedStartsAt: action.expectedStartsAt,
+        expectedFixture: action.expectedFixture,
       });
     }
     case "note": {
@@ -656,6 +681,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       return answerGame(env, game, {
         expectedVersion: action.expectedVersion,
         expectedStartsAt: action.expectedStartsAt,
+        expectedFixture: action.expectedFixture,
         status: mine.status,
         note: action.note,
         ...(action.timing === undefined
@@ -675,6 +701,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       return answerGame(env, game, {
         expectedVersion: action.expectedVersion,
         expectedStartsAt: action.expectedStartsAt,
+        expectedFixture: action.expectedFixture,
         status: "in",
         late: true,
         ...(action.minutes === undefined
@@ -693,6 +720,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       return answerGame(env, game, {
         expectedVersion: action.expectedVersion,
         expectedStartsAt: action.expectedStartsAt,
+        expectedFixture: action.expectedFixture,
         status: "in",
         late: false,
         lateMinutes: null,

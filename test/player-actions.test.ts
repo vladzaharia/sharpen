@@ -14,6 +14,7 @@ import {
   RUNNING_LATE_GAME_DAY,
   SERVER_PAUSED,
 } from "../src/copy";
+import { fixtureKey } from "../src/mobile/model";
 import { parsePlayerAction } from "../src/player/actions";
 import type {
   PlayerGame,
@@ -403,6 +404,28 @@ describe("player actions", () => {
         expect((await detail(id)).game.reconfirm).toBe(false);
       },
     );
+
+    it("checks a notification's rink and start inside the reply transaction", async () => {
+      const id = await gameDay();
+      const before = (await detail(id)).game;
+      const reply = {
+        action: "answer",
+        gameId: id,
+        status: "in",
+        expectedVersion: null,
+        expectedStartsAt: before.startsAt,
+        expectedFixture: fixtureKey(before),
+      };
+      await inServer((sql) => {
+        sql.exec("UPDATE games SET rink='West rink' WHERE id=?", id);
+      });
+      expect(await refusal("player", reply)).toBe("Answers changed.");
+      expect(await mine("player", id)).toBeFalsy();
+      const latest = (await detail(id)).game;
+      expect(
+        await act("player", { ...reply, expectedFixture: fixtureKey(latest) }),
+      ).toMatchObject({ result: { answer: { status: "in" } } });
+    });
 
     it("allows one reply across simultaneous confirmation and withdrawal", async () => {
       const id = await gameDay();

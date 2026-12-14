@@ -46,6 +46,7 @@ export type Plan = {
   cancelled: boolean;
   include: boolean;
   team?: string;
+  teamId?: string;
   leave?: number;
   arrive?: number;
   dress?: number;
@@ -55,6 +56,7 @@ export type Plan = {
   spot?: string;
   room?: string;
   duties?: string[];
+  dutyIds?: string[];
   reply?: string;
   /** One row per published line. No drafts, notes or contact details. */
   bench?: string[];
@@ -103,6 +105,39 @@ export const PLAN_LIMIT = 512;
 export const startsIn = (start: number, from: number, to: number) =>
   start >= from && start < to;
 export const gameKey = (id: string) => `game-${id}`;
+
+type Fixture = {
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  place: string;
+  opponent: string;
+  teamId: string;
+};
+export const fixtureKey = (game: Fixture) =>
+  deviceKey(
+    game.id,
+    game.teamId,
+    game.opponent,
+    game.startsAt,
+    game.endsAt,
+    game.place,
+  );
+export const replyKey = (
+  scope: string,
+  game: Fixture & {
+    mine?: { version: number } | null;
+    reconfirm: boolean;
+    waitlist?: { place: number } | null;
+  },
+) =>
+  deviceKey(
+    scope,
+    fixtureKey(game),
+    game.mine?.version ?? null,
+    game.reconfirm,
+    game.waitlist?.place ?? null,
+  );
 /** Keep user-supplied text single-line. Do not split a UTF-16 surrogate pair. */
 export function shortText(text: string, length = 300) {
   return text

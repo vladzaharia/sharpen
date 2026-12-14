@@ -13,7 +13,11 @@ export const features = [
   "directions",
   "print",
   "wake",
+  "wakeReminder",
   "follow",
+  "widget",
+  "drive",
+  "reminders",
 ] as const;
 export type Feature = (typeof features)[number];
 type FailureCode =
@@ -33,6 +37,10 @@ export type Reply = {
   background?: boolean;
   search?: boolean;
   following?: string;
+  reminders?: boolean;
+  driveMinutes?: number;
+  estimatedAt?: number;
+  alarms?: { plan: string; time: number; reminder?: boolean }[];
   busy?: string[];
 };
 type DeviceCommand =
@@ -126,6 +134,28 @@ function receive(input: unknown) {
       search: typeof data.search === "boolean" ? data.search : undefined,
       following:
         typeof data.following === "string" ? data.following : undefined,
+      reminders:
+        typeof data.reminders === "boolean" ? data.reminders : undefined,
+      driveMinutes:
+        Number.isInteger(data.driveMinutes) &&
+        data.driveMinutes > 0 &&
+        data.driveMinutes <= 360
+          ? data.driveMinutes
+          : undefined,
+      estimatedAt:
+        Number.isSafeInteger(data.estimatedAt) &&
+        data.estimatedAt > 0 &&
+        data.estimatedAt < 8640000000000000
+          ? data.estimatedAt
+          : undefined,
+      alarms:
+        Array.isArray(data.alarms) &&
+        data.alarms.every(
+          (a: { plan?: unknown; time?: unknown }) =>
+            a && typeof a.plan === "string" && Number.isSafeInteger(a.time),
+        )
+          ? data.alarms
+          : undefined,
       busy:
         Array.isArray(data.busy) &&
         data.busy.every((id: unknown) => typeof id === "string")

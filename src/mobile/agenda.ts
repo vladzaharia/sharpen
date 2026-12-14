@@ -12,6 +12,7 @@ import { sharpeningView } from "../player/sharpening";
 import { eventsFor } from "../team/game-extras";
 import { gamedayTeams } from "../team/gameday";
 import { sessionConfig } from "../team/offer-store";
+import { playerPrefs } from "../team/player-prefs";
 import { boundSets, listRules, rulesReady } from "../team/rules/store";
 import { seated, seatIn } from "../team/waitlist";
 import { benchSheet, rollCounts } from "./bench";
@@ -24,6 +25,7 @@ import {
   deviceKey as key,
   PLAN_LIMIT,
   type PlanKind,
+  replyKey,
   ruleKey,
   shortText,
   startsIn,
@@ -76,16 +78,7 @@ function games(
       !cancelled &&
       startsAt > now &&
       (!game.mine || game.reconfirm)
-        ? key(
-            scope,
-            id,
-            startsAt,
-            endsAt,
-            game.place,
-            game.mine?.version ?? null,
-            game.reconfirm,
-            game.waitlist?.place ?? null,
-          )
+        ? replyKey(scope, game)
         : undefined;
     const counts =
       rally && upcoming && (!next.has(teamId) || startsAt - now <= 86400);
@@ -112,6 +105,9 @@ function games(
         ...(game.spot && { spot: shortText(game.spot) }),
         ...(!rally &&
           game.duties.length && {
+            dutyIds: game.duties
+              .slice(0, 32)
+              .map((duty) => key(scope, id, duty)),
             duties: game.duties
               .slice(0, 32)
               .map((duty) =>
@@ -291,9 +287,15 @@ export function deviceAgenda(
             };
           })
       : [];
+  const available =
+    !rally &&
+    ctx.teamOn &&
+    ctx.personId &&
+    playerPrefs(ctx.sql, ctx.personId, ctx.now).subAvailableUntil;
   return {
     app,
     guild,
+    ...(available && { subAvailableUntil: available * 1000 }),
     scope,
     rules,
     at,

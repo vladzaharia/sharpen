@@ -13,6 +13,7 @@ import { isReviewGuild } from "../../../src/core/review-scope";
 import {
   type Agenda,
   type DeviceApp,
+  deviceKey,
   deviceScope,
   type Snapshot,
 } from "../../../src/mobile/model";
@@ -24,6 +25,7 @@ import {
   readPreferences,
 } from "../../../src/mobile/planner";
 import { ApiError, get, workspaceKey } from "../../client";
+import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
   clearDevice,
   type Feature,
@@ -47,6 +49,7 @@ export type Phone = {
   refresh: () => void;
   loading: boolean;
   failed: boolean;
+  refreshing: boolean;
   supports: (feature: Feature) => boolean;
   request: (feature: Feature, options: Options) => Promise<Reply>;
   status?: Reply;
@@ -107,9 +110,24 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
     !denied && query.isFetchedAfterMount && query.data?.scope === scope
       ? query.data
       : undefined;
+  const [skates, setSkates] = useState<Snapshot["skates"]>();
+  useEffect(() => {
+    if (!native || app !== "player") return;
+    const read = () =>
+      setSkates(
+        skatePairs(guild, actor)
+          .slice(0, 12)
+          .map(({ dueKey, ...pair }) => ({
+            ...pair,
+            ...(dueKey && { dueKey: deviceKey(dueKey) }),
+          })),
+      );
+    read();
+    return subscribeSkates(read);
+  }, [native, app, guild, actor]);
   const snapshot = useMemo(
-    () => agenda && planned(agenda, settings),
-    [agenda, settings],
+    () => agenda && { ...planned(agenda, settings), ...(skates && { skates }) },
+    [agenda, settings, skates],
   );
   const sequence = useRef(0);
   useEffect(() => {
@@ -157,12 +175,16 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
         action === "alerts" ||
         action === "background" ||
         action === "search" ||
+        action === "wake" ||
+        action === "reminders" ||
         action === "follow"
       ) {
         if (result.ok || result.features)
           setStatus((previous) => ({
             ...previous,
             ...result,
+            reminders: result.reminders ?? previous?.reminders,
+            alarms: result.alarms ?? previous?.alarms,
             calendar: result.calendar ?? previous?.calendar,
             alerts: result.alerts ?? previous?.alerts,
             background: result.background ?? previous?.background,
@@ -202,6 +224,7 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
     refresh,
     checkedAt,
     loading: query.isLoading || (!!snapshot && native && !status),
+    refreshing: query.isFetching,
     failed: query.isPaused || query.isError,
   };
   return (

@@ -12,6 +12,11 @@ import { searchRules } from "../../../../src/team/rules/search";
 import { ApiError, get } from "../../../client";
 import { RuleLibrary, RuleLookup } from "../../../team/rule-library";
 import { Button, Empty, Pending } from "../../../ui";
+import {
+  AllRules,
+  useLinkedEntries,
+  useRuleLink,
+} from "../../device/rule-link";
 import { retryRead } from "../data";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
@@ -24,6 +29,7 @@ type Read = ReturnType<typeof rulesView>;
 /** The rules a team plays under: league rules first, then USA Hockey's; read from the last load when offline. */
 export default function Rules({ team, guild }: ViewProps) {
   const online = useOnline();
+  const { target, clear } = useRuleLink();
   const read = useQuery({
     queryKey: [...todayKey(guild), "rules", team.id],
     queryFn: ({ signal }) =>
@@ -33,6 +39,7 @@ export default function Rules({ team, guild }: ViewProps) {
         signal,
       }),
     retry: retryRead,
+    ...(target && { refetchOnMount: "always" as const }),
   });
   const [text, setText] = useState("");
   const [topic, setTopic] = useState("");
@@ -54,18 +61,23 @@ export default function Rules({ team, guild }: ViewProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const entries = read.data?.entries;
+  const entries = useLinkedEntries(read.data?.entries, target);
   const found = useMemo(
     () =>
-      searchRules(
-        topic
-          ? (entries ?? []).filter((e) => e.topic === topic)
-          : (entries ?? []),
-        text,
-      ),
-    [entries, text, topic],
+      target
+        ? (entries ?? [])
+        : searchRules(
+            topic
+              ? (entries ?? []).filter((e) => e.topic === topic)
+              : (entries ?? []),
+            text,
+          ),
+    [entries, text, topic, target],
   );
-  if (!read.data) {
+  if (
+    !read.data ||
+    (target && (!read.isFetchedAfterMount || read.isError || read.isPaused))
+  ) {
     if (read.error || read.isPaused)
       return (
         <ListFailure
@@ -87,12 +99,19 @@ export default function Rules({ team, guild }: ViewProps) {
   return (
     <RuleLookup
       inputRef={search}
-      search={text}
-      onSearch={setText}
+      search={target ? "" : text}
+      onSearch={(v) => {
+        clear();
+        setText(v);
+      }}
       topics={topics}
-      topic={topic}
-      onTopic={setTopic}
+      topic={target ? "" : topic}
+      onTopic={(v) => {
+        clear();
+        setTopic(v);
+      }}
     >
+      {target && <AllRules clear={clear} />}
       {found.length === 0 ? (
         <Empty
           action={
@@ -112,7 +131,7 @@ export default function Rules({ team, guild }: ViewProps) {
         <RuleLibrary
           groups={read.data.groups}
           entries={found}
-          expanded={!!(text.trim() || topic)}
+          expanded={!!(target || text.trim() || topic)}
           entryClassName="gd-rule"
         />
       )}

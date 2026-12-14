@@ -195,6 +195,7 @@ export type IcePicked = {
 };
 
 type GameChange = {
+  expectedFixture?: string;
   gameId: string;
   expectedVersion?: number | null;
   expectedStartsAt?: number;

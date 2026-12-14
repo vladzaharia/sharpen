@@ -1,0 +1,266 @@
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { encode } from "uqr";
+import { CopyButton, QRCode } from "../../../packages/ui/src";
+import { publicUrl } from "../../../src/hosts";
+import { type Agenda, deviceKey, type Plan } from "../../../src/mobile/model";
+import { nextPlan } from "../../../src/mobile/planner";
+import { playerPaths } from "../../routes";
+import {
+  Button,
+  Checkbox,
+  Empty,
+  Failure,
+  Fieldset,
+  Notice,
+  Pending,
+  SelectField,
+  toast,
+} from "../../ui";
+import { usePhone } from "./context";
+import styles from "./device.css?url";
+import { clock, planLabel } from "./timeline";
+
+type Tag = "bag" | "rink";
+const labels: Record<Tag, string> = { bag: "Pack my bag", rink: "At the rink" };
+export function Tags() {
+  const [kind, setKind] = useState<Tag>("bag");
+  const link = new URL(
+    publicUrl(`${playerPaths.schedule}?kit=${kind}`, location.origin),
+    location.origin,
+  ).href;
+  return (
+    <div className="trip-stack">
+      <SelectField
+        label="Tag"
+        hideLabel
+        value={kind}
+        onValueChange={(v) => setKind(v === "bag" ? "bag" : "rink")}
+        options={Object.entries(labels).map(([value, label]) => ({
+          value,
+          label,
+        }))}
+      />
+      <figure className="trip-tag">
+        <QRCode
+          label={labels[kind]}
+          size={216}
+          matrix={encode(link, { border: 0, ecc: "M" }).data}
+        />
+        <CopyButton text={link}>Copy NFC link</CopyButton>
+      </figure>
+      <Link
+        className="button button--primary"
+        to={playerPaths.schedule}
+        search={{ kit: kind }}
+      >
+        {labels[kind]}
+      </Link>
+    </div>
+  );
+}
+
+function kitItems(plan: Plan, agenda: Agenda) {
+  const entry = agenda.entries.find((e) => e.plan.id === plan.id);
+  const booking = agenda.entries.find(
+    (e) =>
+      e.gameId === entry?.gameId &&
+      !!e.gameId &&
+      e.plan.kind === "sharpening" &&
+      e.plan.confirmed &&
+      !e.plan.cancelled,
+  );
+  const goalie = entry?.role === "goalie";
+  return [
+    ...new Set([
+      plan.jersey ? `Jersey · ${plan.jersey}` : "Jersey",
+      goalie ? "Mask and throat guard" : "Helmet and gloves",
+      goalie ? "Pads, blocker and catcher" : "Shoulder, elbow and shin pads",
+      "Pants, socks and protection",
+      goalie ? "Goalie skates" : "Skates",
+      goalie ? "Goalie sticks" : "Sticks",
+      "Water and tape",
+      ...(plan.duties ?? []),
+      ...(booking
+        ? [`Drop off skates · ${clock(plan, booking.plan.start)}`]
+        : []),
+    ]),
+  ];
+}
+
+// Store only opaque item keys. A new fixture, jersey or duty gets an unchecked box.
+function readPacked(key: string, now: number): Record<string, number> {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return Object.fromEntries(
+      Object.entries(data).filter(
+        ([id, end]) =>
+          /^[a-f0-9]{32}$/.test(id) && typeof end === "number" && end > now,
+      ),
+    ) as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+function Checklist({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
+  const key = `packed.1.${agenda.scope}`;
+  const items = kitItems(plan, agenda);
+  const [packed, update] = useState(() => readPacked(key, agenda.at));
+  return (
+    <Fieldset label="Equipment">
+      {items.map((label) => {
+        const id = deviceKey(plan.id, plan.start, label);
+        return (
+          <Checkbox
+            key={id}
+            label={label}
+            checked={!!packed[id]}
+            onCheckedChange={(checked) => {
+              const current = readPacked(key, agenda.at);
+              if (checked) current[id] = plan.end;
+              else delete current[id];
+              try {
+                localStorage.setItem(key, JSON.stringify(current));
+                update(current);
+              } catch {
+                toast("Couldn’t save your checklist.", "error");
+              }
+            }}
+          />
+        );
+      })}
+    </Fieldset>
+  );
+}
+
+export function Kit({ kind }: { kind: Tag }) {
+  const phone = usePhone();
+  const [selected, select] = useState<string>();
+  if (!phone) return <Empty>Open your team to see your next game.</Empty>;
+  const { agenda, snapshot, failed } = phone;
+  if (failed)
+    return (
+      <Failure
+        error={new Error("Couldn’t load your games.")}
+        retry={phone.refresh}
+      />
+    );
+  if (!agenda || !snapshot) return <Pending />;
+  const games = snapshot.plans.filter(
+    (p) =>
+      (p.kind === "game" || p.kind === "practice") &&
+      !p.cancelled &&
+      p.end > snapshot.at,
+  );
+  const game = selected
+    ? games.find((p) => p.id === selected)
+    : nextPlan(snapshot, snapshot.at);
+  const id = game && agenda.entries.find((e) => e.plan.id === game.id)?.gameId;
+  if (!games.length)
+    return (
+      <Empty
+        action={
+          <Link
+            className="button"
+            to={playerPaths.schedule}
+            search={{ guild: agenda.guild }}
+          >
+            Calendar
+          </Link>
+        }
+      >
+        No upcoming games or practices.
+      </Empty>
+    );
+  return (
+    <div className="trip-stack trip-kit">
+      <link rel="stylesheet" href={styles} precedence="trip" />
+      <SelectField
+        label="Game or practice"
+        hideLabel
+        value={game?.id ?? ""}
+        options={games.map((p) => ({ value: p.id, label: planLabel(p) }))}
+        onValueChange={select}
+      />
+      {game && id ? (
+        <>
+          {game.place && <b>{game.place}</b>}
+          {!game.confirmed && <Notice>Place unconfirmed.</Notice>}
+          {kind === "bag" ? (
+            <Checklist key={game.id} plan={game} agenda={agenda} />
+          ) : (
+            <dl className="trip-timeline">
+              {game.room && (
+                <>
+                  <dt>Room</dt>
+                  <dd>{game.room}</dd>
+                </>
+              )}
+              {game.jersey && (
+                <>
+                  <dt>Jersey</dt>
+                  <dd>{game.jersey}</dd>
+                </>
+              )}
+              {game.spot && (
+                <>
+                  <dt>Assignment</dt>
+                  <dd>{game.spot}</dd>
+                </>
+              )}
+              {game.dress !== undefined && (
+                <>
+                  <dt>Dressed by</dt>
+                  <dd>{clock(game, game.dress)}</dd>
+                </>
+              )}
+              {!!game.duties?.length && (
+                <>
+                  <dt>Duties</dt>
+                  <dd>{game.duties.join(" · ")}</dd>
+                </>
+              )}
+            </dl>
+          )}
+          <div className="actions">
+            <Link
+              className="button button--primary"
+              to={playerPaths.game}
+              params={{ gameId: id }}
+              search={{ guild: agenda.guild }}
+            >
+              Open game
+            </Link>
+            {game.place && phone.supports("directions") && (
+              <Button
+                onClick={() =>
+                  void phone
+                    .request("directions", { plan: game.id })
+                    .then((reply) => {
+                      if (!reply.ok)
+                        toast("Couldn’t open directions.", "error");
+                    })
+                }
+              >
+                Directions
+              </Button>
+            )}
+            <Link
+              className="button"
+              to={playerPaths.schedule}
+              search={{
+                guild: agenda.guild,
+                kit: kind === "bag" ? "rink" : "bag",
+              }}
+            >
+              {kind === "bag" ? labels.rink : labels.bag}
+            </Link>
+          </div>
+        </>
+      ) : (
+        <Empty>That game changed. Choose another.</Empty>
+      )}
+    </div>
+  );
+}
