@@ -18,6 +18,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, transformSync } from "esbuild";
 import postcss from "postcss";
+import { renderToStaticMarkup } from "react-dom/server";
 import { resources as uiResources } from "../../packages/ui/llms.mjs";
 import { buildUi } from "../../scripts/build-ui.mjs";
 import {
@@ -32,6 +33,7 @@ import {
 } from "../../src/core/downloads.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
+import { downloadLinks, platformMark } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icePlayback, renderIceScene, sceneStyles } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
@@ -312,6 +314,9 @@ function blocks(page, html) {
   if (/<h1[\s>]/.test(html))
     fail(file, "the h1 comes from the title field; use h2 and h3 in the body");
 
+  html = html.replace(/\{\{platform:(ios|android)\}\}/g, (_, platform) =>
+    renderToStaticMarkup(platformMark(platform)),
+  );
   // A link target for every heading, focusable when reached by keyboard.
   const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
   const toc = [];
@@ -390,6 +395,9 @@ function blocks(page, html) {
     return interfaceMarkPath(app, "snow");
   });
   html = html
+    .replace(/\{\{downloads:(player|gameday)\}\}/g, (_, app) =>
+      renderToStaticMarkup(downloadLinks(app)),
+    )
     .replaceAll("{{downloads}}", DOWNLOADS_URL)
     .replaceAll("{{fdroid}}", FDROID_URL)
     .replaceAll("{{testflight:player}}", TESTFLIGHT.player)
@@ -444,6 +452,7 @@ function blocks(page, html) {
 const template = readFileSync(join(DIR, "layout.html"), "utf8");
 const css = readFileSync(join(DIR, "docs.css"), "utf8");
 const discord = readFileSync(join(DIR, "discord.css"), "utf8");
+const downloads = readFileSync(join(DIR, "../brand/css/downloads.css"), "utf8");
 const script = readFileSync(join(DIR, "docs.js"), "utf8");
 // The Guide already opts the full document into the same published styles.
 // Keep the guard on universal and pseudo selectors that can match html itself.
@@ -553,6 +562,7 @@ for (const page of pages) {
         dev ? guideStyles(page.styles) : articleStyles.toString(),
         css,
         body.includes('class="dc') && discord,
+        body.includes('class="download-links"') && downloads,
         body.includes("ice-digits") && clockFaces,
         shown.size && sceneStyles(shown),
         page.css,

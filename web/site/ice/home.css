@@ -654,20 +654,7 @@ h1 em {
   height: 1em;
 }
 .download-links {
-  container-type: inline-size;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  inline-size: min(100%, 22rem);
   margin-block-start: 1rem;
-}
-.download-links .button {
-  flex: 1 1 auto;
-}
-@container (inline-size < 17rem) {
-  .download-links .button {
-    flex-basis: 100%;
-  }
 }
 .shot {
   display: grid;

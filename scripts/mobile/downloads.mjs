@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { BookOpen, Plus } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { APP_NAMES } from "../../src/core/app-names.ts";
@@ -18,6 +18,7 @@ import certificates from "../../src/native-certificates.json" with {
   type: "json",
 };
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
+import { downloadLink } from "../../web/download-links.ts";
 import { buildUi } from "../build-ui.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -42,7 +43,6 @@ function asset(role, file, name) {
   copyFileSync(join(root, "public/app-icons", role, file), join(site, name));
 }
 asset("launcher", "favicon.svg", "favicon.svg");
-const icon = (element) => h(element, { size: 18, "aria-hidden": true });
 function row(role) {
   const name = APP_NAMES[role];
   const slug = name.toLowerCase();
@@ -87,30 +87,20 @@ function row(role) {
     h(
       "div",
       { className: "downloads" },
-      h(
-        "a",
-        {
-          className: "button button--secondary",
-          href: TESTFLIGHT[role],
-          "aria-label": `TestFlight for ${name}`,
-        },
-        "TestFlight",
-      ),
-      h(
-        "a",
-        {
-          className: "button button--secondary",
-          id: slug,
-          download: direct || undefined,
-          href: direct
-            ? file
-            : `https://play.google.com/store/apps/details?id=${packageName}`,
-          "aria-label": direct
-            ? `Download APK for ${name}`
-            : `Google Play for ${name}`,
-        },
-        direct ? "APK" : "Google Play",
-      ),
+      downloadLink("ios", "TestFlight", {
+        href: TESTFLIGHT[role],
+        "aria-label": `TestFlight for ${name}`,
+      }),
+      downloadLink("android", direct ? "APK" : "Google Play", {
+        id: slug,
+        download: direct || undefined,
+        href: direct
+          ? file
+          : `https://play.google.com/store/apps/details?id=${packageName}`,
+        "aria-label": direct
+          ? `Download APK for ${name}`
+          : `Google Play for ${name}`,
+      }),
     ),
   );
 }
@@ -129,7 +119,7 @@ function page(repositoryOnly) {
     h(
       "a",
       { className: "button button--quiet", href: url("/docs/start/apps") },
-      icon(BookOpen),
+      h(BookOpen, { size: 18, "aria-hidden": true }),
       "Guide",
     ),
   );
@@ -146,17 +136,12 @@ function page(repositoryOnly) {
       "div",
       null,
       h("h2", null, repositoryOnly ? "Stride and Rally" : "F-Droid"),
-      h(
-        "a",
-        {
-          className: repositoryOnly
-            ? "button button--primary"
-            : "button button--secondary",
-          href: add,
-        },
-        icon(Plus),
-        "Add repository",
-      ),
+      downloadLink("fdroid", "Add repository", {
+        className: repositoryOnly
+          ? "button button--primary"
+          : "button button--secondary",
+        href: add,
+      }),
     ),
     h("img", {
       width: 156,

@@ -13,12 +13,8 @@ import {
   APP_NAMES,
   type AppId,
 } from "../../../src/core/app-names";
-import {
-  DOWNLOADS_URL,
-  FDROID_URL,
-  TESTFLIGHT,
-} from "../../../src/core/downloads";
 import { SegmentTime } from "../../brand/segment";
+import { downloadLinks } from "../../download-links";
 import { Emoji, linkTo, mark } from "./common";
 import { Example, type ExampleName } from "./example";
 import { backup, Replay, type Story } from "./replay";
@@ -230,24 +226,7 @@ function Product({
           {name}
         </h2>
         <p className="lead">{summary}</p>
-        {(app === "player" || app === "gameday") && (
-          <nav className="download-links" aria-label={`${name} downloads`}>
-            {[
-              ["TestFlight", TESTFLIGHT[app]],
-              ["APK", `${DOWNLOADS_URL}#${id}`],
-              ["F-Droid", FDROID_URL],
-            ].map(([label, href]) => (
-              <a
-                className="button button--secondary"
-                key={label}
-                href={href}
-                aria-label={`${label} for ${name}`}
-              >
-                {label}
-              </a>
-            ))}
-          </nav>
-        )}
+        {(app === "player" || app === "gameday") && downloadLinks(app)}
         <Notes items={facts} />
         <div className="links">
           {links.map(([path, label]) => jump(path, label))}
