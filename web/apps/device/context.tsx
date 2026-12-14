@@ -79,7 +79,7 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
   const client = useQueryClient();
   const [settings, setSettings] = useState(() => read(key, app));
   const [status, setStatus] = useState<Reply>();
-  const [checkedAt, setCheckedAt] = useState<number>();
+  const [synced, setSynced] = useState<Snapshot>();
   const queryKey = useMemo(
     () => [...workspaceKey(guild), app, "device", scope],
     [guild, app, scope],
@@ -102,9 +102,11 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
   const denied =
     query.error instanceof ApiError &&
     [401, 403, 404].includes(query.error.status);
+  const revoked =
+    denied && query.error instanceof ApiError && query.error.status !== 401;
   useEffect(() => {
-    if (denied && native) void clearDevice();
-  }, [denied, native]);
+    if (denied && native) void clearDevice({ revoked, scope });
+  }, [denied, native, revoked, scope]);
   const agenda =
     !denied && query.isFetchedAfterMount && query.data?.scope === scope
       ? query.data
@@ -135,7 +137,7 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
     void send({ action: "sync", snapshot }).then((result) => {
       if (sequence.current !== request) return;
       setStatus(result);
-      if (result.ok) setCheckedAt(snapshot.at);
+      if (result.ok) setSynced(snapshot);
     });
     return () => {
       sequence.current++;
@@ -221,7 +223,8 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
     supports,
     request,
     refresh,
-    checkedAt,
+    // Editing a trip changes the plan without changing the server timestamp.
+    checkedAt: synced === snapshot ? synced?.at : undefined,
     loading: query.isLoading || (!!snapshot && native && !status),
     refreshing: query.isFetching,
     failed: query.isPaused || query.isError,

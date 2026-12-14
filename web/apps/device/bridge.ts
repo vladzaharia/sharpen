@@ -2,6 +2,7 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { nativeClient } from "../../../src/core/native-client";
 import type { DeviceApp, Snapshot } from "../../../src/mobile/model";
 import type { CheckRange } from "../../../src/mobile/planner";
+import { forgetCalendarChecks } from "./privacy";
 
 export const features = [
   "calendar",
@@ -46,7 +47,7 @@ export type Reply = {
 };
 type DeviceCommand =
   | { action: "sync"; snapshot: Snapshot }
-  | { action: "clear"; signedOut?: boolean }
+  | ({ action: "clear" } & ClearOptions)
   | {
       action: Feature;
       scope: string;
@@ -202,6 +203,18 @@ export function send(command: DeviceCommand): Promise<Reply> {
   });
 }
 
-export async function clearDevice(signedOut?: boolean) {
-  if (channel()) await send({ action: "clear", signedOut });
+type ClearOptions = { signedOut?: boolean; revoked?: boolean; scope?: string };
+
+export async function clearDevice(options: ClearOptions = {}) {
+  if (options.signedOut || options.revoked) {
+    try {
+      forgetCalendarChecks(
+        localStorage,
+        options.signedOut ? undefined : options.scope,
+      );
+    } catch {
+      // Unavailable web storage must never block revocation on the device.
+    }
+  }
+  if (channel()) await send({ action: "clear", ...options });
 }

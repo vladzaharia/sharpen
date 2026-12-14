@@ -27,6 +27,7 @@ import type { StaffGrants } from "../src/core/access";
 import type { AppTeam } from "../src/core/apps";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { entryApp } from "../src/core/sweater";
+import { deviceScope as phoneScope } from "../src/mobile/model";
 import { isSnowflake } from "../src/protocol";
 import { AccessCard } from "./access-card";
 import { clearDevice } from "./apps/device/bridge";
@@ -221,7 +222,7 @@ export function useSignOut() {
     // Nothing one person queued is sent under the next person's session.
     await Promise.all([
       clearQueues().catch(() => undefined),
-      clearDevice(true),
+      clearDevice({ signedOut: true }),
     ]);
     location.assign(signedOutHref(location));
   }
@@ -736,21 +737,25 @@ function WorkspaceScope() {
   };
   const server = own.data?.server?.name ? own.data.server : selected;
   const deviceScope = useRef("");
+  const deviceActor = own.data?.profile.discord_id;
   useEffect(() => {
     if (embedded || !gameday) return;
     if (
-      (error instanceof ApiError &&
-        (error.status === 401 || error.status === 403)) ||
+      (error instanceof ApiError && [401, 403, 404].includes(error.status)) ||
       (!guild && needMembers && members.isSuccess)
     ) {
       deviceScope.current = "";
-      void clearDevice();
+      void clearDevice({
+        revoked: !(error instanceof ApiError && error.status === 401),
+        scope:
+          guild && deviceActor ? phoneScope(guild, deviceActor) : undefined,
+      });
     } else if (guild) {
       if (deviceScope.current && deviceScope.current !== guild)
         void clearDevice();
       deviceScope.current = guild;
     }
-  }, [gameday, guild, error, needMembers, members.isSuccess]);
+  }, [gameday, guild, error, needMembers, members.isSuccess, deviceActor]);
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
