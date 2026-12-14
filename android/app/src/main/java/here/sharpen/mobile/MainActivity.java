@@ -77,6 +77,8 @@ public class MainActivity extends ComponentActivity {
     private WebView web;
     private ProgressBar progress;
     private View recovery;
+    private OfflineGame offline;
+    private DeviceBridge device;
     private Updates updates;
     private String destination = routes.home;
     private boolean signingIn;
@@ -100,6 +102,8 @@ public class MainActivity extends ComponentActivity {
         recovery.findViewById(R.id.retry).setOnClickListener(v -> open(destination));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
         frame.addView(recovery);
+        device = new DeviceBridge(this);
+        offline = new OfflineGame(this, recovery);
         auth = new SignIn(routes, new SignInStore(this));
         updates = attachUpdates();
         getOnBackPressedDispatcher().addCallback(this, back);
@@ -124,7 +128,7 @@ public class MainActivity extends ComponentActivity {
         web.setBackgroundColor(getColor(R.color.canvas));
         web.setSaveEnabled(false);
         WebSettings settings = web.getSettings();
-        // The product is a web app. No native objects or message ports are exposed to scripts.
+        // Only the product's main frame can request a validated device action.
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -139,6 +143,7 @@ public class MainActivity extends ComponentActivity {
         settings.setDisplayZoomControls(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(client());
+        device.bind(web);
         frame.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -224,11 +229,16 @@ public class MainActivity extends ComponentActivity {
 
     private void prepare() {
         if (web == null) createWebView();
+        offline.hide();
         recovery.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         web.setVisibility(View.INVISIBLE);
         frame.removeCallbacks(timeout);
         frame.postDelayed(timeout, 30000);
+    }
+
+    void started(String url) {
+        device.started(url);
     }
 
     void visited(String url) {
@@ -258,6 +268,8 @@ public class MainActivity extends ComponentActivity {
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
         recovery.setVisibility(View.VISIBLE);
+        if (message == R.string.cant_open) offline.load();
+        else offline.hide();
         back.setEnabled(home);
     }
 
@@ -269,6 +281,7 @@ public class MainActivity extends ComponentActivity {
 
     private void discardWebView() {
         if (web == null) return;
+        device.retire();
         frame.removeView(web);
         web.destroy();
         web = null;
@@ -310,6 +323,7 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        if (recovery.isShown() && recovery.findViewById(R.id.offline_game).isShown()) offline.load();
         auth.expire(System.currentTimeMillis());
         if (updates != null) updates.foreground();
     }
@@ -325,6 +339,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        offline.hide();
         frame.removeCallbacks(timeout);
         if (updates != null) updates.close();
         discardWebView();

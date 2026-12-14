@@ -7,5 +7,23 @@
     <string name="no_handler">Can’t open link</string>
     <string name="retry">Try again</string>
     <string name="home">Home</string>
+    <string name="hockey">Hockey</string>
+    <string name="hockey_here">Hockey on this phone</string>
+    <string name="wake_hockey">Hockey · %1$s</string>
+    <string name="select_calendar">Choose a calendar</string>
+    <string name="calendar_details">What should others see?</string>
+    <string name="times_only">Hockey and times</string>
+    <string name="team_place">Team and rink</string>
+    <string name="keep_calendar">Keep upcoming events in Calendar?</string>
+    <string name="keep">Keep</string>
+    <string name="remove">Remove</string>
+    <string name="directions">Directions</string>
+    <string name="game_offline">Offline · Updated %1$s</string>
+    <string name="game_leave">Leave %1$s</string>
+    <string name="game_arrive">Arrive %1$s</string>
+    <string name="game_dress">Dressed by %1$s</string>
+    <string name="game_jersey">Jersey · %1$s</string>
+    <string name="game_published">Published %1$s</string>
+    <string name="game_room">Room · %1$s</string>
     <item name="web" type="id" />
 </resources>

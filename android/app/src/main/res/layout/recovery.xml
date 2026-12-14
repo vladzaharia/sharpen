@@ -7,6 +7,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:padding="24dp" android:orientation="vertical" android:gravity="center">
         <ImageView
+            android:id="@+id/recovery_mark"
             android:layout_width="56dp" android:layout_height="56dp"
             android:contentDescription="@null" android:src="@drawable/app_mark" />
         <TextView
@@ -15,6 +16,39 @@
             android:layout_marginTop="16dp" android:layout_marginBottom="24dp"
             android:textSize="26sp" android:gravity="center" android:fontFamily="sans-serif-condensed"
             android:textStyle="bold" android:accessibilityLiveRegion="polite" />
+        <LinearLayout
+            android:id="@+id/offline_game"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp" android:orientation="vertical"
+            android:gravity="center_horizontal" android:visibility="gone">
+            <TextView
+                android:id="@+id/game_title"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-condensed" android:textSize="26sp"
+                android:textStyle="bold" android:gravity="center" />
+            <TextView
+                android:id="@+id/game_start"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/accent" android:textSize="18sp" android:gravity="center"
+                android:layout_marginTop="8dp" />
+            <TextView
+                android:id="@+id/game_place"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" android:textSize="16sp" android:layout_marginTop="8dp" />
+            <Button
+                android:id="@+id/directions"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:textAllCaps="false" android:text="@string/directions" />
+            <TextView
+                android:id="@+id/game_details"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginVertical="12dp" android:lineSpacingExtra="5sp" android:textSize="16sp" />
+            <TextView
+                android:id="@+id/game_updated"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" android:textSize="14sp" android:textColor="@color/muted" />
+        </LinearLayout>
         <Button
             android:id="@+id/retry"
             android:layout_width="wrap_content" android:layout_height="wrap_content"

@@ -1,0 +1,152 @@
+package here.sharpen.mobile;
+
+import static org.junit.Assert.*;
+
+import android.view.View;
+import android.webkit.WebView;
+import android.widget.TextView;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import here.sharpen.mobile.OfflineRunner.Shell;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+@RunWith(AndroidJUnit4.class)
+public class DeviceBridgeTest {
+    private static final String SCOPE = "0123456789abcdef0123456789abcdef";
+    private static final long NOW = 1_800_000_000_000L;
+    private final Routes routes = new Routes(BuildConfig.PRODUCT);
+    private ActivityScenario<MainActivity> scenario;
+    private Shell shell;
+    private int sequence;
+
+    @Before public void start() throws Exception {
+        scenario = ActivityScenario.launch(MainActivity.class);
+        AtomicReference<Shell> active = new AtomicReference<>();
+        scenario.onActivity(activity -> active.set((Shell) activity));
+        shell = active.get();
+        assertEquals(routes.home, shell.loaded.poll(15, TimeUnit.SECONDS));
+        new PlanStore(shell).clear();
+    }
+
+    @After public void close() {
+        if (scenario != null) scenario.close();
+        if (shell != null) new PlanStore(shell).clear();
+    }
+
+    private JSONObject send(JSONObject request) throws Exception {
+        String id = "request-" + (++sequence);
+        request.put("v", 1).put("id", id);
+        String script = "window.sharpenDevice.onmessage = function(e){document.title=e.data};"
+                + "window.sharpenDevice.postMessage(" + JSONObject.quote(request.toString()) + ")";
+        scenario.onActivity(activity -> {
+            WebView web = activity.findViewById(R.id.web);
+            web.evaluateJavascript(script, null);
+        });
+        String json = shell.answers.poll(15, TimeUnit.SECONDS);
+        assertNotNull("The trusted document should receive a device reply", json);
+        JSONObject reply = new JSONObject(json);
+        assertEquals(id, reply.getString("id"));
+        assertEquals(1, reply.getInt("v"));
+        return reply;
+    }
+
+    private JSONObject snapshot(String scope, long at) throws JSONException {
+        JSONObject game = new JSONObject().put("id", "game-34").put("kind", "game")
+                .put("place", "West arena · North entrance").put("title", "Owls at Blue")
+                .put("start", at + 120 * DeviceMessage.MINUTE).put("end", at + 180 * DeviceMessage.MINUTE)
+                .put("leave", at + 55 * DeviceMessage.MINUTE).put("arrive", at + 90 * DeviceMessage.MINUTE)
+                .put("dress", at + 110 * DeviceMessage.MINUTE).put("zone", "America/Los_Angeles")
+                .put("path", routes.root + "?guild=42").put("confirmed", true)
+                .put("include", true).put("cancelled", false).put("room", "3");
+        if (routes.product.equals("stride")) {
+            game.put("jersey", "Blue").put("spot", "Left wing").put("duties", new JSONArray().put("Pack the pucks"));
+        } else {
+            game.put("published", at).put("bench", new JSONArray().put("Line 1 · Hall 6, Jo 9, Reed 27")
+                    .put("Pair 1 · Pat 3, Kelly 18").put("Goal · Dana 31"));
+        }
+        return new JSONObject().put("action", "sync").put("snapshot", new JSONObject()
+                .put("scope", scope).put("guild", "42").put("from", at).put("to", at + 56 * DeviceMessage.DAY)
+                .put("at", at).put("expires", at + DeviceMessage.DAY).put("plans", new JSONArray().put(game)));
+    }
+
+    private void drain() throws Exception {
+        CountDownLatch saved = new CountDownLatch(1);
+        PlanStore.SERIAL.execute(saved::countDown);
+        assertTrue(saved.await(15, TimeUnit.SECONDS));
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    }
+
+    @Test public void documentCanSaveOnlyItsOwnCurrentClubAndNeverGetsPersonalFieldsBack() throws Exception {
+        JSONObject sync = send(snapshot(SCOPE, NOW));
+        assertTrue(sync.toString(), sync.getBoolean("ok"));
+        assertFalse(sync.getBoolean("calendar"));
+        assertFalse(sync.getBoolean("alerts"));
+        assertFalse(sync.toString().contains("Blue"));
+        assertEquals("stale", send(snapshot(SCOPE, NOW - 1)).getString("error"));
+        JSONObject invalid = snapshot(SCOPE, NOW + 1);
+        invalid.getJSONObject("snapshot").getJSONArray("plans").getJSONObject(0)
+                .put("path", routes.root + "?guild=42&sig=private");
+        assertFalse(send(invalid).getBoolean("ok"));
+        String next = "11111111111111111111111111111111";
+        assertTrue(send(snapshot(next, NOW + 2)).getBoolean("ok"));
+        assertEquals("stale", send(new JSONObject().put("action", "save").put("scope", SCOPE)
+                .put("plan", "game-34")).getString("error"));
+        assertEquals(next, new PlanStore(shell).read().snapshot().scope());
+        assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
+        assertNull(new PlanStore(shell).read());
+    }
+
+    @Test public void recoveryShowsALastConfirmedReadOnlyCardAfterRelaunch() throws Exception {
+        assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
+        scenario.close();
+        scenario = ActivityScenario.launch(MainActivity.class);
+        scenario.onActivity(activity -> shell = (Shell) activity);
+        assertEquals(routes.home, shell.loaded.poll(15, TimeUnit.SECONDS));
+        scenario.onActivity(activity -> activity.rendererGone(activity.findViewById(R.id.web)));
+        drain();
+        scenario.onActivity(activity -> {
+            assertTrue(activity.findViewById(R.id.offline_game).isShown());
+            assertFalse(activity.findViewById(R.id.problem).isShown());
+            TextView title = activity.findViewById(R.id.game_title);
+            TextView details = activity.findViewById(R.id.game_details);
+            assertEquals("Owls at Blue", title.getText().toString());
+            assertTrue(details.getText().toString().contains(
+                    routes.product.equals("stride") ? "Pack the pucks" : "Kelly 18"));
+            View retry = activity.findViewById(R.id.retry);
+            assertTrue(retry.isShown());
+            retry.performClick();
+            assertFalse(activity.findViewById(R.id.offline_game).isShown());
+            assertEquals("", details.getText().toString());
+        });
+        assertEquals(routes.home, shell.loaded.poll(15, TimeUnit.SECONDS));
+    }
+
+    @Test public void signInNeverReceivesTheBridgeAndClearsThePreviousCopy() throws Exception {
+        assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
+        String auth = Routes.publicUrl(Routes.AUTH, "/signin");
+        scenario.onActivity(activity -> {
+            WebView web = activity.findViewById(R.id.web);
+            web.loadUrl(auth);
+        });
+        assertEquals(auth, shell.loaded.poll(15, TimeUnit.SECONDS));
+        LinkedBlockingQueue<String> answer = new LinkedBlockingQueue<>();
+        scenario.onActivity(activity -> {
+            WebView web = activity.findViewById(R.id.web);
+            web.evaluateJavascript("typeof window.sharpenDevice", answer::add);
+        });
+        assertEquals("\"undefined\"", answer.poll(15, TimeUnit.SECONDS));
+        drain();
+        assertNull(new PlanStore(shell).read());
+    }
+}

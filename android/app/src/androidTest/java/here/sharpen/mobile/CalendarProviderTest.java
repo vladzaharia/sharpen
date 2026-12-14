@@ -1,0 +1,205 @@
+package here.sharpen.mobile;
+
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+import android.Manifest;
+import android.app.UiAutomation;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.CalendarContract;
+import android.provider.CalendarContract.Calendars;
+import android.provider.CalendarContract.Events;
+import android.provider.CalendarContract.Reminders;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
+import androidx.test.platform.app.InstrumentationRegistry;
+import here.sharpen.mobile.DeviceMessage.Range;
+import here.sharpen.mobile.DeviceMessage.Snapshot;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+@RunWith(AndroidJUnit4.class)
+@SdkSuppress(minSdkVersion = 28)
+public class CalendarProviderTest {
+    private static final String SCOPE = "0123456789abcdef0123456789abcdef";
+    private static final long START = Instant.parse("2027-01-08T05:30:00Z").toEpochMilli();
+    private static final long NOW = START - 300 * DeviceMessage.MINUTE;
+    private static final long HOUR = 60 * DeviceMessage.MINUTE;
+    private final Routes routes = new Routes(BuildConfig.PRODUCT);
+    private Context context;
+    private ContentResolver resolver;
+    private HockeyCalendars calendars;
+    private HockeyCalendars.Destination destination;
+    private HockeyCalendars.Choice choice;
+
+    @Before public void create() {
+        // Never touch, or request access to, calendars on physical devices.
+        assumeTrue(Build.PRODUCT.startsWith("sdk_") || Build.MODEL.contains("Emulator"));
+        context = new ContextWrapper(ApplicationProvider.getApplicationContext()) {
+            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
+                return super.getSharedPreferences("provider-test-" + name, mode);
+            }
+        };
+        UiAutomation ui = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        ui.grantRuntimePermission(context.getPackageName(), Manifest.permission.READ_CALENDAR);
+        ui.grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_CALENDAR);
+        resolver = context.getContentResolver();
+        calendars = new HockeyCalendars(context);
+        assertTrue(calendars.preferences.edit().clear().commit());
+        assumeTrue(calendars.writableCalendars().stream().noneMatch(HockeyCalendars.Destination::local));
+        destination = calendars.local();
+        choice = new HockeyCalendars.Choice(destination, true);
+    }
+
+    @After public void cleanup() {
+        if (destination == null) return;
+        Uri disposable = ContentUris.withAppendedId(Calendars.CONTENT_URI, destination.id()).buildUpon()
+                .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+                .appendQueryParameter(Calendars.ACCOUNT_NAME, "Hockey")
+                .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build();
+        assertEquals(1, resolver.delete(disposable, null, null));
+        // Instrumentation can kill its process before an asynchronous SharedPreferences write.
+        assertTrue(calendars.preferences.edit().clear().commit());
+    }
+
+    private JSONObject game(long at) throws JSONException {
+        return new JSONObject().put("id", "owls-4").put("title", "Owls at Blue").put("place", "North gate")
+                .put("kind", "game").put("start", at).put("end", at + HOUR).put("zone", "America/Los_Angeles")
+                .put("leave", at - 65 * DeviceMessage.MINUTE).put("path", routes.root + "?guild=123")
+                .put("confirmed", true).put("include", true).put("cancelled", false);
+    }
+
+    private Snapshot snapshot(JSONArray plans, String... missing) throws JSONException {
+        return DeviceMessage.snapshot(new JSONObject().put("scope", SCOPE).put("at", NOW)
+                .put("expires", NOW + HOUR).put("from", NOW - HOUR).put("to", NOW + 3 * DeviceMessage.DAY)
+                .put("plans", plans).put("incomplete", new JSONArray(Arrays.asList(missing))), routes);
+    }
+
+    private CalendarEntries.Result apply(JSONObject... plans) throws JSONException {
+        HockeyCalendars reloaded = new HockeyCalendars(context);
+        return new CalendarEntries(reloaded, SCOPE, choice)
+                .update(snapshot(new JSONArray(Arrays.asList(plans))), NOW, false);
+    }
+
+    private Uri personal(int availability, boolean repeats) {
+        ContentValues values = new ContentValues();
+        values.put(Events.CALENDAR_ID, destination.id());
+        values.put(Events.TITLE, "Owls at Blue");
+        values.put(Events.DTSTART, START);
+        if (repeats) {
+            values.put(Events.DURATION, "PT3600S");
+            values.put(Events.RRULE, "FREQ=DAILY;COUNT=2");
+        } else values.put(Events.DTEND, START + HOUR);
+        values.put(Events.EVENT_TIMEZONE, "America/Los_Angeles");
+        values.put(Events.AVAILABILITY, availability);
+        return resolver.insert(Events.CONTENT_URI, values);
+    }
+
+    private Cursor rows() {
+        return resolver.query(Events.CONTENT_URI,
+                new String[]{Events._ID, Events.DTSTART, Events.DESCRIPTION, Events.TITLE, Events.EVENT_LOCATION},
+                Events.CALENDAR_ID + "=? AND " + Events.DELETED + "=0",
+                new String[]{String.valueOf(destination.id())}, Events._ID);
+    }
+
+    private void reminders(long id, Integer... expected) {
+        try (Cursor alarms = resolver.query(Reminders.CONTENT_URI, new String[]{Reminders.MINUTES},
+                Reminders.EVENT_ID + "=?", new String[]{String.valueOf(id)}, Reminders.MINUTES)) {
+            assertEquals(expected.length, alarms.getCount());
+            for (int n : expected) {
+                assertTrue(alarms.moveToNext());
+                assertEquals(n, alarms.getInt(0));
+            }
+        }
+    }
+
+    @Test public void moveThenCancelPreservesOtherEventsNotesAndAlarms() throws Exception {
+        calendars.choose(SCOPE, choice);
+        assertEquals(choice, new HockeyCalendars(context).chosen(SCOPE));
+        Uri other = personal(Events.AVAILABILITY_BUSY, false);
+        assertTrue(apply(game(START)).departures().contains("owls-4"));
+        long id;
+        try (Cursor events = rows()) {
+            assertEquals(2, events.getCount());
+            assertTrue(events.moveToLast());
+            id = events.getLong(0);
+        }
+        reminders(id, 65);
+        ContentValues note = new ContentValues();
+        note.put(Events.DESCRIPTION, "Bring a spare");
+        resolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, id), note, null, null);
+        ContentValues extra = new ContentValues();
+        extra.put(Reminders.EVENT_ID, id);
+        extra.put(Reminders.MINUTES, 10);
+        extra.put(Reminders.METHOD, Reminders.METHOD_ALERT);
+        assertNotNull(resolver.insert(Reminders.CONTENT_URI, extra));
+        JSONObject moved = game(START + HOUR).put("leave", START - 20 * DeviceMessage.MINUTE);
+        apply(moved);
+        apply(moved);
+        try (Cursor events = rows()) {
+            assertEquals(2, events.getCount());
+            assertTrue(events.moveToLast());
+            assertEquals(id, events.getLong(0));
+            assertEquals(START + HOUR, events.getLong(1));
+            assertEquals("Bring a spare", events.getString(2));
+        }
+        reminders(id, 10, 80);
+        apply(moved.put("cancelled", true));
+        try (Cursor events = rows()) {
+            assertEquals(1, events.getCount());
+            assertTrue(events.moveToFirst());
+            assertEquals(ContentUris.parseId(other), events.getLong(0));
+            assertEquals(START, events.getLong(1));
+        }
+    }
+
+    @Test public void failedSourcesAndDifferentWritersLeaveManagedRowsAlone() throws Exception {
+        choice = new HockeyCalendars.Choice(destination, false);
+        apply(game(START));
+        new CalendarEntries(calendars, SCOPE, choice).update(snapshot(new JSONArray(), "game"), NOW, false);
+        calendars.preferences.edit().putString("writer", "another-installation").apply();
+        assertTrue(apply(game(START + HOUR)).otherWriter());
+        apply();
+        try (Cursor events = rows()) {
+            assertEquals(1, events.getCount());
+            assertTrue(events.moveToFirst());
+            assertEquals(START, events.getLong(1));
+            assertEquals("Hockey", events.getString(3));
+            assertTrue(events.isNull(4) || events.getString(4).isEmpty());
+        }
+    }
+
+    @Test public void privateConflictsIgnoreOwnGameFreeTimeAndTravelButExpandRecurrences() throws Exception {
+        JSONObject trip = game(START - HOUR).put("kind", "busy").put("id", "travel");
+        apply(game(START), trip);
+        Snapshot copy = snapshot(new JSONArray().put(game(START)));
+        List<Range> ranges = Arrays.asList(new Range("owls-4", START - HOUR, START + HOUR),
+                new Range("tomorrow", START + DeviceMessage.DAY, START + DeviceMessage.DAY + HOUR),
+                new Range("edge", START + HOUR, START + HOUR * 2));
+        personal(Events.AVAILABILITY_FREE, false);
+        assertEquals(Collections.emptySet(), CalendarConflicts.check(calendars, copy, ranges));
+        personal(Events.AVAILABILITY_BUSY, true);
+        Set<String> busy = CalendarConflicts.check(calendars, copy, ranges);
+        assertEquals(2, busy.size());
+        assertTrue(busy.containsAll(Arrays.asList("owls-4", "tomorrow")));
+    }
+}

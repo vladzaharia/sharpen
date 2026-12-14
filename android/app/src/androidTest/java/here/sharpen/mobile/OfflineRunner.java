@@ -21,6 +21,7 @@ public final class OfflineRunner extends AndroidJUnitRunner {
 
     public static final class Shell extends MainActivity {
         final LinkedBlockingQueue<String> loaded = new LinkedBlockingQueue<>();
+        final LinkedBlockingQueue<String> answers = new LinkedBlockingQueue<>();
         volatile String exchangeMethod;
         String browserUrl;
 
@@ -63,6 +64,7 @@ public final class OfflineRunner extends AndroidJUnitRunner {
                     web.setWebChromeClient(new WebChromeClient() {
                         @Override public void onReceivedTitle(WebView ignored, String title) {
                             if ("Dismissed".equals(title)) loaded.add(title);
+                            if (title != null && title.startsWith("{")) answers.add(title);
                         }
                     });
                     loaded.add(url);

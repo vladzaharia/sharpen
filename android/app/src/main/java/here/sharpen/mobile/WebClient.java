@@ -48,6 +48,7 @@ class WebClient extends WebViewClient {
     }
 
     @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+        activity.started(url);
         // shouldOverrideUrlLoading is not called for every redirect, nor for POST requests.
         if (!routes.page(Routes.https(url))) {
             view.stopLoading();
