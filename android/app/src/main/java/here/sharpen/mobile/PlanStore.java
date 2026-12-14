@@ -73,6 +73,12 @@ final class PlanStore {
 
     @SuppressLint("ApplySharedPref")
     void clear() {
-        copy.edit().clear().commit();
+        // Android < 11 does not notify preference listeners on clear().
+        copy.edit().remove("copy").remove("last").remove("elapsed").remove("wall").remove("boot").commit();
+    }
+
+    void watch(SharedPreferences.OnSharedPreferenceChangeListener listener, boolean enabled) {
+        if (enabled) copy.registerOnSharedPreferenceChangeListener(listener);
+        else copy.unregisterOnSharedPreferenceChangeListener(listener);
     }
 }

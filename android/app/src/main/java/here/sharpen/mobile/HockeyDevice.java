@@ -6,6 +6,7 @@ import here.sharpen.mobile.HockeyCalendars.Choice;
 import here.sharpen.mobile.PlanStore.Sample;
 import java.util.Collections;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /** Both foreground and opted-in background reads pass through the same ownership and revision checks. */
 final class HockeyDevice {
@@ -21,10 +22,12 @@ final class HockeyDevice {
         alerts = new GameAlerts(this.context);
     }
 
-    void clear() {
+    CompletableFuture<Void> clear() {
         store.clear();
         alerts.clear();
         PlanRefreshService.disable(context);
+        GameWidget.update(context, null);
+        return GameFinder.update(context, null);
     }
 
     record Status(Snapshot snapshot, boolean calendar, String error) {}
@@ -33,6 +36,8 @@ final class HockeyDevice {
         Sample previous = store.read();
         Sample current = store.accept(snapshot);
         if (current == null) return new Status(snapshot, false, "stale");
+        GameWidget.update(context, current);
+        GameFinder.update(context, current);
         if (!PlanRefreshService.enabled(context, snapshot)) PlanRefreshService.disable(context);
         Choice choice;
         try {

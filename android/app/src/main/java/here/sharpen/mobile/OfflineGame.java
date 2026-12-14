@@ -1,7 +1,9 @@
 package here.sharpen.mobile;
 
+import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -9,23 +11,35 @@ import here.sharpen.mobile.DeviceMessage.Plan;
 import here.sharpen.mobile.PlanStore.Sample;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** An expiring, read-only fallback inside the existing recovery view. */
 final class OfflineGame {
-    private final MainActivity activity;
+    private final Activity activity;
     private final PlanStore store;
     private final View recovery;
+    private final Consumer<Plan> glance;
+    private final SharedPreferences.OnSharedPreferenceChangeListener changed = (prefs, key) -> {
+        if ("copy".equals(key)) load();
+    };
     private int request;
     private final Runnable expires = this::load;
 
     OfflineGame(MainActivity activity, View recovery) {
+        this(activity, recovery, null);
+    }
+
+    OfflineGame(Activity activity, View recovery, Consumer<Plan> glance) {
         this.activity = activity;
         this.recovery = recovery;
+        this.glance = glance;
         store = new PlanStore(activity);
     }
 
     void hide() {
         request++;
+        store.watch(changed, false);
+        if (glance != null) glance.accept(null);
         recovery.removeCallbacks(expires);
         recovery.findViewById(R.id.offline_game).setVisibility(View.GONE);
         recovery.findViewById(R.id.problem).setVisibility(View.VISIBLE);
@@ -37,12 +51,14 @@ final class OfflineGame {
 
     void load() {
         hide();
+        store.watch(changed, true);
         int pending = request;
         PlanStore.SERIAL.execute(() -> {
             Sample copy = store.read();
             if (copy == null) return;
             activity.runOnUiThread(() -> {
-                if (pending != request || !recovery.isShown() || !copy.valid()) return;
+                if (pending != request || activity.isDestroyed() || activity.isFinishing()
+                        || recovery.getVisibility() != View.VISIBLE || !copy.valid()) return;
                 Plan game = copy.snapshot().next(copy.now());
                 if (game == null) return;
                 render(copy, game);
@@ -51,11 +67,21 @@ final class OfflineGame {
     }
 
     private void render(Sample copy, Plan game) {
+        if (glance != null) glance.accept(game);
         text(R.id.game_title, game.title());
         text(R.id.game_start, GameTime.when(game, game.start()));
         text(R.id.game_place, game.place());
-        text(R.id.game_updated, activity.getString(R.string.game_offline, GameTime.when(game, copy.snapshot().at())));
+        text(R.id.game_updated, activity.getString(glance == null ? R.string.game_offline : R.string.updated_at,
+                GameTime.when(game, copy.snapshot().at())));
         List<String> rows = new ArrayList<>();
+        if (game.roll() != null) {
+            DeviceMessage.Roll roll = game.roll();
+            rows.add(roll.active() ? activity.getString(R.string.roll_arrivals, roll.arrived(), roll.expected())
+                    : activity.getString(R.string.expected, roll.expected()));
+            rows.add(activity.getResources().getQuantityString(R.plurals.roll_goalies, roll.goalies(), roll.goalies()));
+            if (roll.active() && roll.shortfall() > 0) rows.add(activity.getString(R.string.roll_short, roll.shortfall()));
+            if (roll.missing() > 0) rows.add(activity.getString(R.string.missing_replies, roll.missing()));
+        }
         if (game.leave() > 0) rows.add(activity.getString(R.string.game_leave, GameTime.at(game, game.leave())));
         if (game.arrive() > 0) rows.add(activity.getString(R.string.game_arrive, GameTime.at(game, game.arrive())));
         if (game.dress() > 0) rows.add(activity.getString(R.string.game_dress, GameTime.at(game, game.dress())));

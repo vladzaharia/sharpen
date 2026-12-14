@@ -28,8 +28,12 @@ final class GameTime {
     }
 
     static Intent directions(Plan plan) {
-        if (plan.place().trim().isEmpty()) return null;
-        return new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(plan.place())));
+        return directions(plan.place());
+    }
+
+    static Intent directions(String place) {
+        if (place.trim().isEmpty()) return null;
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)));
     }
 
     /** ACTION_SET_ALARM can't express a one-off date. Never hand off the wrong day or a DST fold. */

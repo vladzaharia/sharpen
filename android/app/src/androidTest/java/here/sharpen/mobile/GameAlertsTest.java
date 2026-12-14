@@ -150,7 +150,8 @@ public class GameAlertsTest {
     @Test public void repliesRequireUnlockAndAHandoffClearsTheDuty() throws Exception {
         if (!routes.product.equals("stride")) return;
         JSONObject game = game().put("confirmed", false).put("reply", SCOPE);
-        save(game, NOW, null);
+        Sample waiting = save(game, NOW, null);
+        assertFalse(alerts.follow(waiting, GAME, true));
         Notification reply = notification(GameNotifications.GAME);
         assertNotNull(reply);
         assertEquals(3, reply.actions.length);
@@ -181,5 +182,32 @@ public class GameAlertsTest {
         assertNotNull(notification(GameNotifications.LEAVE));
         save(game().put("cancelled", true), NOW + 12 * DeviceMessage.MINUTE, Collections.emptySet());
         assertNull(notification(GameNotifications.LEAVE));
+    }
+
+    @Test public void aPairProducesOnePrivatePromptUntilItsNextInterval() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        String id = "spare-skates";
+        String due = "due:" + HockeyLink.hash(SCOPE + ":skates:" + id);
+        var options = context.getSharedPreferences("alert-options", Context.MODE_PRIVATE);
+        options.edit().remove(due).apply();
+        JSONObject pair = new JSONObject().put("id", id).put("name", "Spare pair")
+                .put("count", 8).put("interval", 8).put("dueKey", SCOPE);
+        JSONObject data = new JSONObject().put("scope", SCOPE).put("guild", "42").put("at", NOW)
+                .put("from", NOW).put("to", NOW + 56 * DeviceMessage.DAY).put("expires", NOW + DeviceMessage.DAY)
+                .put("plans", new JSONArray()).put("skates", new JSONArray().put(pair));
+        alerts.refresh(store.accept(DeviceMessage.snapshot(data, routes)), null, null);
+        Notification first = notification(GameNotifications.SKATES);
+        assertNotNull(first);
+        assertEquals(Notification.VISIBILITY_PRIVATE, first.visibility);
+        assertTrue(first.actions[0].isAuthenticationRequired());
+        alerts.refresh(store.read(), null, null);
+        assertSame(first, notification(GameNotifications.SKATES));
+        pair.remove("dueKey");
+        alerts.refresh(store.accept(DeviceMessage.snapshot(data, routes)), null, null);
+        assertNull(notification(GameNotifications.SKATES));
+        pair.put("dueKey", HockeyLink.hash("next interval"));
+        alerts.refresh(store.accept(DeviceMessage.snapshot(data, routes)), null, null);
+        assertNotNull(notification(GameNotifications.SKATES));
+        options.edit().remove(due).apply();
     }
 }

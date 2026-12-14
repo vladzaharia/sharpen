@@ -101,4 +101,27 @@ public class DeviceMessageTest {
         assertNull(first.marker(null, "https://other.example", null));
         assertNull(first.marker(null, null, null));
     }
+
+    @Test public void aWaitlistPromptCarriesOnlyTheCurrentOpaqueConfirmation() throws JSONException {
+        String check = HockeyLink.hash("current place");
+        JSONObject waiting = game().put("confirmed", false).put("kind", "practice").put("reply", check);
+        assertEquals(check, parse(request(snapshot(waiting))).snapshot().next(NOW).reply());
+        assertThrows(JSONException.class, () -> parse(request(snapshot(waiting.put("kind", "event")))));
+        assertThrows(JSONException.class, () -> parse(request(snapshot(game().put("reply", "out")))));
+    }
+
+    @Test public void ruleLinksMustBelongToThisClubAndMatchTheRule() throws JSONException {
+        String id = HockeyLink.hash("rule");
+        String rule = stride.root + "/rules?guild=42&rule=" + id;
+        JSONObject row = new JSONObject().put("id", id).put("title", "Rule 4.2").put("path", rule);
+        JSONObject data = snapshot(game()).put("rules", new JSONArray().put(row));
+        assertEquals(rule, parse(request(data)).snapshot().rules().get(0).path());
+        for (String invalid : new String[]{rule.replace("42&", "43&"), rule + "&action=yes",
+                rule.replace(id, SCOPE), rule.replace("rules", "schedule")}) {
+            row.put("path", invalid);
+            assertThrows(JSONException.class, () -> parse(request(data)));
+        }
+        data.remove("rules");
+        assertTrue(parse(request(data)).snapshot().rules().isEmpty());
+    }
 }

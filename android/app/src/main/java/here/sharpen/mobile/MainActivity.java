@@ -170,6 +170,13 @@ public class MainActivity extends ComponentActivity {
                 || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         URI uri = Routes.https(intent.getDataString());
         if (routes.app(uri)) {
+            if (Routes.is(uri, routes.host, routes.root) && uri.getRawQuery() != null
+                    && uri.getRawQuery().matches("finder=[0-9a-f]{32}")) {
+                startActivity(new Intent(this, GameLookupActivity.class).setAction(Intent.ACTION_SEARCH)
+                        .putExtra("finder", uri.getRawQuery().substring(7)));
+                if (web == null && recovery.getVisibility() != View.VISIBLE) finish();
+                return true;
+            }
             open(uri.toString());
             return true;
         }
@@ -377,7 +384,6 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state);
         // Browser credentials and POSTs are never serialized.
         state.putString("destination", destination);
         if (tabAttempt != null) state.putString("attempt", tabAttempt);

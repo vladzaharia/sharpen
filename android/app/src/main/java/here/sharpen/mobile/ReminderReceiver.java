@@ -26,7 +26,12 @@ public final class ReminderReceiver extends BroadcastReceiver {
         PendingResult result = goAsync();
         PlanStore.SERIAL.execute(() -> {
             try {
-                new GameAlerts(context).receive(new PlanStore(context).read(), intent);
+                PlanStore.Sample sample = new PlanStore(context).read();
+                new GameAlerts(context).receive(sample, intent);
+                GameWidget.update(context, sample);
+                if (sample == null || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                    GameFinder.update(context, sample);
+                }
             } finally {
                 result.finish();
             }

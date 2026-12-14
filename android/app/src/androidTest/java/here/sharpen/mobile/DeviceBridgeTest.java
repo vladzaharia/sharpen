@@ -168,4 +168,34 @@ public class DeviceBridgeTest {
         assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
         assertFalse(send(message).getBoolean("background"));
     }
+
+    @Test public void aNewReviewerSessionCannotInheritSearchOrRefresh() throws Exception {
+        String sample = "90000000000000000001";
+        String first = "22222222222222222222222222222222";
+        String second = "33333333333333333333333333333333";
+        android.content.SharedPreferences search = shell.getSharedPreferences(
+                "finder", android.content.Context.MODE_PRIVATE);
+        search.edit().remove(first).remove(second).apply();
+        JSONObject testClub = snapshot(first, NOW);
+        JSONObject copy = testClub.getJSONObject("snapshot").put("guild", sample).put("refresh", "{}");
+        copy.getJSONArray("plans").getJSONObject(0).put("path", routes.root + "?guild=" + sample);
+        JSONObject saved = send(testClub);
+        assertFalse(saved.toString(), saved.getBoolean("search"));
+        assertEquals(NOW + DeviceMessage.DAY / 2, new PlanStore(shell).read().snapshot().expires());
+        JSONObject command = new JSONObject().put("scope", first).put("enabled", true);
+        assertTrue(send(command.put("action", "search")).getBoolean("search"));
+        assertTrue(send(command.put("action", "background")).getBoolean("background"));
+        assertTrue(send(new JSONObject().put("action", "clear").put("signedOut", true)).getBoolean("ok"));
+        assertNull(new PlanStore(shell).read());
+        copy.put("scope", second);
+        JSONObject reset = send(testClub);
+        assertFalse(reset.getBoolean("background"));
+        assertFalse(reset.getBoolean("search"));
+        assertFalse(reset.getBoolean("alerts"));
+        assertFalse(reset.getBoolean("calendar"));
+        assertEquals("stale", send(command).getString("error"));
+        assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
+        search.edit().remove(first).remove(second).apply();
+        shell.getSharedPreferences("browser-mode", android.content.Context.MODE_PRIVATE).edit().clear().apply();
+    }
 }

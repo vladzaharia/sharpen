@@ -173,8 +173,7 @@ final class DeviceBridge {
         void handle() {
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
-                device.clear();
-                finish(null);
+                device.clear().thenRun(() -> finish(null));
                 return;
             }
             if (request.action().equals("sync")) {
@@ -185,6 +184,11 @@ final class DeviceBridge {
             if (current == null) return;
             switch (request.action()) {
                 case "calendar" -> calendar(current);
+                case "widget" -> show(() -> finish(GameWidget.pin(activity) ? null : "unavailable"));
+                case "search" -> GameFinder.enable(activity, current, request.enabled()).thenRun(() -> work(() -> {
+                    Sample sample = current();
+                    if (sample != null) status(sample);
+                }));
                 case "background" -> {
                     if (!request.enabled()) PlanRefreshService.disable(activity);
                     else if (!PlanRefreshService.schedule(activity, current.snapshot())) {
@@ -213,7 +217,7 @@ final class DeviceBridge {
                         finish(null);
                     }
                 }
-                case "directions", "save", "wake" -> launch(current);
+                case "directions", "save", "wake", "print" -> launch(current);
                 default -> finish("unsupported");
             }
         }
@@ -229,6 +233,11 @@ final class DeviceBridge {
             Plan plan = current.snapshot().plans().get(request.plan());
             if (plan == null || !plan.active(current.now())) {
                 finish("stale");
+                return;
+            }
+            if (request.action().equals("print")) {
+                if (stride) finish("unsupported");
+                else show(() -> finish(BenchSheet.print(activity, request.scope(), plan) ? null : "unavailable"));
                 return;
             }
             Intent intent = switch (request.action()) {
@@ -261,10 +270,15 @@ final class DeviceBridge {
             data.put("calendar", status.calendar());
             data.put("alerts", alerts.enabled(request.scope()));
             data.put("background", PlanRefreshService.enabled(activity, status.snapshot()));
+            data.put("search", GameFinder.enabled(activity, status.snapshot().scope()));
             if (!alerts.following().isEmpty()) data.put("following", alerts.following());
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
-                    "follow", "background"));
+                    "follow", "background", "search"));
+            if (GameWidget.supported(activity)) features.add("widget");
             if (stride) Collections.addAll(features, "conflicts", "wake");
+            else if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
+                features.add("print");
+            }
             data.put("features", features);
             finish(status.error());
         }

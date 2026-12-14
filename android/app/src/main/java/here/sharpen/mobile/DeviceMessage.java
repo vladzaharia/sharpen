@@ -44,7 +44,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
     record Skates(String id, String name, int count, int interval, String due) {}
 
     record Plan(String id, String kind, String title, String place, long start, long end, ZoneId zone,
-                String path, boolean confirmed, boolean include, boolean cancelled, String team,
+                String path, boolean confirmed, boolean include, boolean cancelled, String team, String teamId,
                 long leave, long arrive, long dress, long back, long pack,
                 String jersey, String spot, String room, List<String> duties, String reply,
                 List<String> bench, long published, Roll roll) {
@@ -52,6 +52,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
 
         boolean active(long now) {
             return !busy() && !cancelled && end > now;
+        }
+
+        String group() {
+            return teamId.isEmpty() ? HockeyLink.hash(team) : teamId;
         }
     }
 
@@ -65,9 +69,14 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
 
         /** Match the web planner. A sharpening or a travel block cannot replace the game. */
         Plan next(long now) {
+            return next(now, "");
+        }
+
+        Plan next(long now, String team) {
             Plan next = null;
             for (Plan plan : plans.values()) {
                 if (!plan.active(now) || !(plan.kind().equals("game") || plan.kind().equals("practice"))) continue;
+                if (!team.isEmpty() && !plan.group().equals(team)) continue;
                 if (next == null || plan.confirmed() && !next.confirmed()
                         || plan.confirmed() == next.confirmed() && next.start() > plan.start()) next = plan;
             }
@@ -154,6 +163,11 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             require((guild.isEmpty() || guild.equals(owner)) && plans.put(plan.id(), plan) == null
                     && plan.start() >= from - 2 * DAY && plan.start() <= to + 3 * DAY);
             guild = owner;
+        }
+        // A review club is isolated to one short-lived reviewer session.
+        if (guild.matches("9[0-9]{19}")) {
+            expires = Math.min(expires, at + 12 * 60 * MINUTE);
+            object.put("expires", expires);
         }
         Set<String> incomplete = new HashSet<>();
         for (String key : strings(object, "incomplete", 6, 12)) incomplete.add(kind(key));
@@ -247,11 +261,12 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         long published = optionalTime(object, "published");
         require(bench.isEmpty() || !stride && published > 0);
         keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed",
-                "include", "cancelled", "team", "leave", "arrive", "dress", "back", "pack", "jersey",
+                "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "back", "pack", "jersey",
                 "spot", "room", "duties", "reply", "bench", "published", "roll");
         return new Plan(key, kind, text(object.get("title"), 300), text(object.get("place"), 500),
                 start, end, zone, path, flag(object, "confirmed"), flag(object, "include"),
-                flag(object, "cancelled"), optionalText(object, "team"), optionalTime(object, "leave"),
+                flag(object, "cancelled"), optionalText(object, "team"),
+                object.has("teamId") ? identifier(object, "teamId", DIGEST) : "", optionalTime(object, "leave"),
                 optionalTime(object, "arrive"), optionalTime(object, "dress"), optionalTime(object, "back"),
                 optionalTime(object, "pack"), optionalText(object, "jersey"), optionalText(object, "spot"),
                 optionalText(object, "room"), strings(object, "duties", 32, 180), reply, bench, published, roll);

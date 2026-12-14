@@ -44,6 +44,7 @@
     <string name="arrive_by">Arrive by %1$s</string>
     <string name="game_starts">Start %1$s</string>
     <string name="roll_title">Roll call · %1$s</string>
+    <string name="roll_call">Roll call</string>
     <string name="roll_arrivals">Here · %1$d/%2$d</string>
     <plurals name="roll_goalies">
         <item quantity="one">%1$d goalie</item>
@@ -51,5 +52,25 @@
     </plurals>
     <string name="roll_short">Short · %1$d</string>
     <string name="roll_review">Review</string>
+    <string name="bench_sheet">Bench sheet</string>
+    <string name="bench_unavailable">Can’t print this lineup</string>
+    <string name="next_game">Next game</string>
+    <string name="calendar">Calendar</string>
+    <string name="choose_team">Choose team</string>
+    <string name="all_teams">All teams</string>
+    <string name="open_app">Open %1$s</string>
+    <string name="expected">Expected · %1$d</string>
+    <string name="missing_replies">Missing replies · %1$d</string>
+    <string name="updated_at">Updated %1$s</string>
+    <string name="log_skate">Log a skate</string>
+    <string name="kit">My kit</string>
+    <string name="search_rink_rules">Rinks and rules</string>
+    <string name="no_game">No upcoming game</string>
+    <string name="open_game">Open game</string>
+    <string name="no_matches">No matches</string>
+    <plurals name="skate_count">
+        <item quantity="one">%1$d outing since sharpening</item>
+        <item quantity="other">%1$d outings since sharpening</item>
+    </plurals>
     <item name="web" type="id" />
 </resources>

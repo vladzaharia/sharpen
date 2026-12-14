@@ -64,7 +64,8 @@ final class GameAlerts {
 
     private boolean eligible(Plan plan) {
         return plan != null && plan.active(now) && (stride
-                ? (plan.kind().equals("game") || plan.kind().equals("practice")) && plan.start() > now
+                ? plan.confirmed() && (plan.kind().equals("game") || plan.kind().equals("practice"))
+                        && plan.start() > now
                 : plan.roll() != null && plan.roll().active());
     }
 
@@ -111,6 +112,15 @@ final class GameAlerts {
         }
         if (enabled || followed != null) notifications.channels();
         if (enabled) {
+            for (DeviceMessage.Skates pair : snapshot.skates()) {
+                if (pair.due().isEmpty() || snapshot.guild().isEmpty()) continue;
+                String key = key(scope, "skates:" + pair.id());
+                keep(GameNotifications.SKATES, key);
+                if (!pair.due().equals(options.getString("due:" + key, ""))) {
+                    notifications.skates(key, snapshot.guild(), pair, expires - now);
+                    options.edit().putString("due:" + key, pair.due()).apply();
+                }
+            }
             for (Plan plan : snapshot.plans().values()) {
                 if (plan.busy() || plan.end() <= now) continue;
                 String key = key(scope, plan.id());

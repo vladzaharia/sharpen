@@ -22,7 +22,7 @@ import java.util.Set;
 
 /** All team actions open the authenticated product. A tap never submits an RSVP. */
 class GameNotifications {
-    static final int GAME = 21, LEAVE = 22, DUTY = 23, FOLLOW = 24;
+    static final int GAME = 21, LEAVE = 22, DUTY = 23, FOLLOW = 24, SKATES = 25;
     private static final String CHANGES = "game-changes", ROUTINE = "reminders", LIVE = "following";
     private static final String TAG = "hockey-";
     private final Context context;
@@ -156,6 +156,17 @@ class GameNotifications {
         post(key, LEAVE, builder);
     }
 
+    void skates(String key, String guild, DeviceMessage.Skates pair, long timeout) {
+        String path = routes.root + "/sharpening?guild=" + guild + "&skates=log&pair=" + pair.id();
+        String body = context.getResources().getQuantityString(R.plurals.skate_count, pair.count(), pair.count());
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, ROUTINE)
+                .setSmallIcon(R.drawable.app_mark).setContentTitle(pair.name()).setContentText(body)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true)
+                .setTimeoutAfter(Math.max(1, timeout)).setContentIntent(open(path, key))
+                .addAction(action(R.string.log_skate, open(path, key)));
+        post(key, SKATES, builder);
+    }
+
     void duty(String key, Plan plan, String ticket, long timeout) {
         String body = String.join(", ", plan.duties());
         NotificationCompat.Builder builder = base(ROUTINE, key, plan, timeout)
@@ -186,11 +197,13 @@ class GameNotifications {
                     counts.goalies(), counts.goalies());
             String shortfall = counts.shortfall() > 0
                     ? " · " + context.getString(R.string.roll_short, counts.shortfall()) : "";
+            PendingIntent review = open(plan.path() + "&tab=roll", key);
             builder.setContentTitle(context.getString(R.string.roll_title, GameTime.at(plan, updated)))
+                    .setContentIntent(review)
                     .setContentText(arrivals + " · " + goalies + shortfall)
                     .setShortCriticalText(counts.arrived() + "/" + counts.expected())
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .addAction(action(R.string.roll_review, open(plan.path(), key)));
+                    .addAction(action(R.string.roll_review, review));
         } else {
             String title = context.getString(label, GameTime.at(plan, next));
             builder.setContentTitle(title).setContentText(plan.title())
