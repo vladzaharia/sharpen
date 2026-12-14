@@ -377,7 +377,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .coach-position i {
-      transition: transform 200ms ease-out;
+      transition: transform var(--motion-enter) var(--motion-ease);
     }
   }
   .coach--offer {

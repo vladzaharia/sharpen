@@ -257,12 +257,28 @@ async function checkRoster(page, reduced, tab) {
   });
   assert.equal(await waiting.getAttribute("value"), null);
   assert.equal(await waiting.evaluate((el) => el.position), -1);
+  const stroke = roster.locator(".ui-progress-rail > span");
   assert.equal(
-    await roster
-      .locator(".ui-progress-rail > span")
-      .evaluate((el) => getComputedStyle(el).animationName === "none"),
+    await stroke.evaluate(
+      (el) => getComputedStyle(el).animationName === "none",
+    ),
     reduced,
   );
+  if (!reduced) {
+    const [start, center, end] = await stroke.evaluate((el) => {
+      const rail = el.parentElement.getBoundingClientRect();
+      const [scan] = el.getAnimations();
+      scan.pause();
+      return [0, 0.5, 1].map((fraction) => {
+        scan.currentTime = fraction * scan.effect.getTiming().duration;
+        const { left, right, width } = el.getBoundingClientRect();
+        return { left: left - rail.left, right: rail.right - right, width };
+      });
+    });
+    assert(start.left >= 0 && end.right >= 0, "Keep the ends inside the rail");
+    assert(start.left < center.left && end.right < center.right);
+    assert(center.width > Math.max(start.width, end.width));
+  }
   assert(await start.isDisabled());
   await checkLayout(page);
   await button(roster, "Approve").press("Enter");

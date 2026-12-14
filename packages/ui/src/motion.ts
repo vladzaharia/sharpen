@@ -6,24 +6,33 @@ import {
   useRef,
 } from "react";
 
-/** Shared with css/motion.css. Controls keep their final layout throughout. */
+/** Shared with styles.css. Controls keep their final layout throughout. */
 export const MOTION = {
-  enterMs: 200,
+  enterMs: 180,
   popMs: 220,
-  receiptMs: 200,
-  countMs: 260,
-  iceMs: 420,
+  receiptMs: 160,
+  countMs: 240,
+  iceMs: 360,
   ease: "cubic-bezier(.2,.8,.2,1)",
 } as const;
 
-// All real text stays at full contrast, including at the very first frame.
+// Keep every reading at full contrast. Ease each leg separately so the
+// contact frame lands at its authored offset, even on a short animation.
 const FRAMES = {
-  enter: [{ scale: "0.3 1" }, { scale: "1 1" }],
-  pop: [{ scale: 0.91 }, { scale: 1.035, offset: 0.7 }, { scale: 1 }],
-  receipt: [{ translate: "0 2px" }, { translate: "0 0" }],
-  count: [{ translate: "0 min(.12em, 3px)" }, { translate: "0 0" }],
+  enter: [{ scale: "0.18 1" }, { scale: "1 1" }],
+  pop: [
+    { scale: 0.88, easing: MOTION.ease },
+    { scale: 1.025, offset: 0.55, easing: "ease-in-out" },
+    { scale: 1 },
+  ],
+  receipt: [{ translate: "0 -3px" }, { translate: "0 0" }],
+  count: [
+    { translate: "0 min(.16em, 4px)", scale: "1 .86", easing: MOTION.ease },
+    { translate: "0 -1px", scale: "1 1", offset: 0.6, easing: "ease-in-out" },
+    { translate: "0 0", scale: "1 1" },
+  ],
   ice: [
-    { color: "color-mix(in srgb, var(--accent) 24%, var(--ice))" },
+    { color: "color-mix(in srgb, var(--accent) 28%, var(--ice))" },
     { color: "var(--markings)" },
   ],
 } satisfies Record<string, Keyframe[]>;
@@ -58,7 +67,7 @@ export function play(
     return null;
   const animation = element.animate(FRAMES[kind], {
     duration: MOTION[`${kind}Ms`],
-    easing: MOTION.ease,
+    easing: kind === "count" || kind === "pop" ? "linear" : MOTION.ease,
   });
   return interruptible(animation, media);
 }

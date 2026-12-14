@@ -390,7 +390,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .list-rows .list-row {
-      transition: background-color 0.12s;
+      transition: background-color var(--motion-veil);
     }
   }
 }
