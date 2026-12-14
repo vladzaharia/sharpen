@@ -1,0 +1,95 @@
+/* The answer belongs to Lu. Keep the other skaters and goalie still. */
+.channel .message-line b > span {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+.channel [data-lu],
+.line-demo[data-published="true"] .line-title span {
+  color: var(--accent);
+}
+.channel .teamsheet .players {
+  display: block;
+  align-self: center;
+}
+.teamsheet [data-lu] {
+  display: inline-block;
+  font-weight: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A quick first interaction supersedes any unfinished page entrance. */
+  .channel[data-answered] .teamsheet > div,
+  .channel[data-answered] .tally,
+  .positions-demo[data-choice] .ranking > div,
+  .line-demo:is([data-swapped], [data-published]) .rink-slot {
+    animation: none;
+  }
+  .reply[data-answered] .identity .jersey-disc {
+    animation: sharpen-pop var(--motion-pop) var(--motion-ease);
+  }
+
+  /* The new first choice lands at the same time on the list and the ice. */
+  .positions-demo[data-choice] .line-diagram [data-place] {
+    transition: none;
+  }
+  .positions-demo[data-choice] .line-diagram [data-active] {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: call-position 380ms var(--motion-ease);
+  }
+  @keyframes call-position {
+    from {
+      scale: 0.7;
+      stroke: var(--ink);
+      stroke-width: 3;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .positions-demo[data-choice] .ranking > div:first-child strong {
+    animation: first-choice 520ms ease-out;
+  }
+  @keyframes first-choice {
+    from,
+    54% {
+      color: var(--accent);
+    }
+  }
+  /* A cut under the changed reading. On a swap the two cuts run opposite
+     ways, leaving the names and numbers attached to their own positions. */
+  .channel [data-lu],
+  .line-demo :is([data-place="LW"] .rink-name, .spare strong) {
+    position: relative;
+  }
+  .line-demo .spare {
+    --cut-direction: reverse;
+  }
+  .channel [data-lu]::after,
+  .line-demo[data-swapped="true"]
+    :is([data-place="LW"] .rink-name, .spare strong)::before,
+  .line-demo[data-swapped="false"]
+    :is([data-place="LW"] .rink-name, .spare strong)::after {
+    content: "";
+    position: absolute;
+    inset: auto 1px -3px;
+    block-size: 3px;
+    background: var(--accent);
+    transform: var(--blade-cut);
+    pointer-events: none;
+    clip-path: inset(0 100% 0 0);
+    animation: reply-cut 520ms ease-in-out var(--cut-direction, normal);
+  }
+  @keyframes reply-cut {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    32%,
+    58% {
+      clip-path: inset(0);
+    }
+    to {
+      clip-path: inset(0 0 0 100%);
+    }
+  }
+}

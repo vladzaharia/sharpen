@@ -1,6 +1,6 @@
 import { AnswerControl, JerseyDisc, useChangeMotion } from "@sharpen/ui";
 import { Hash } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { Fragment, useSyncExternalStore } from "react";
 import { CapacityTicks } from "../../brand/capacity-ticks";
 import { Emoji, mark } from "./common";
 import { answers, asReply, result, roster, seats } from "./game";
@@ -30,9 +30,9 @@ export function TryReply() {
   const arrived = useSyncExternalStore(subscribe, count, () => seats);
   const { skating, goalies, tally } = result(value, arrived);
   return (
-    <div className="reply interactive">
+    <div className="reply interactive" data-answered={value ?? undefined}>
       <div className="identity">
-        <JerseyDisc number="27" size={32} variant="me" />
+        <JerseyDisc key={value} number="27" size={32} variant="me" />
         <strong>Try Lu’s reply</strong>
         <span className="discord">
           Discord demo<span> · #ice-owls</span>
@@ -62,7 +62,7 @@ export function TryReply() {
 export function Card() {
   const value = useAnswer();
   const { joining, skating, status, tally } = result(value);
-  const inRef = useChangeMotion<HTMLDivElement>(skating, "count");
+  const inRef = useChangeMotion<HTMLSpanElement>(skating, "count");
   const maybes = value === "Maybe" ? ["Pip", "Lu"] : ["Pip"];
   const names = [
     ["pos_g", "Goalie", roster.goalie],
@@ -72,7 +72,7 @@ export function Card() {
     ["answer_maybe", `Maybe ${maybes.length}`, maybes],
   ] as const;
   return (
-    <article className="channel">
+    <article className="channel" data-answered={value ?? undefined}>
       <div className="channel-heading">
         <Hash size={20} aria-hidden />
         ice-owls <small>Discord demo</small>
@@ -90,9 +90,12 @@ export function Card() {
           <p>
             <Emoji id="jersey_dark" /> Dark jerseys
           </p>
-          <div className="message-line" ref={inRef}>
+          <div className="message-line">
             <Emoji id="answer_in" />
-            <b>Skaters {skating} of 15 · 1 goalie</b>
+            <b>
+              Skaters <span ref={inRef}>{skating}</span> of 15 ·{" "}
+              <span>1 goalie</span>
+            </b>
           </div>
           <div className="teamsheet">
             {names.map(([id, label, players]) => (
@@ -101,7 +104,14 @@ export function Card() {
                   <Emoji id={id} />
                   {label}
                 </span>
-                <span>{players.join(", ")}</span>
+                <span className="players">
+                  {players.map((name, i) => (
+                    <Fragment key={name}>
+                      {i > 0 && ", "}
+                      {name === "Lu" ? <strong data-lu>{name}</strong> : name}
+                    </Fragment>
+                  ))}
+                </span>
               </div>
             ))}
           </div>
@@ -110,7 +120,7 @@ export function Card() {
             Pucks · Jo
           </div>
           <div className="tally">
-            <span>
+            <span data-lu={value === "Out" || undefined}>
               <Emoji id="answer_out" />
               Out {value === "Out" ? 4 : 3}
             </span>
