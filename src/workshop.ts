@@ -7755,9 +7755,6 @@ export class Workshop extends DurableObject<Env> {
       this.memberReads.delete(key);
     }
   }
-  async sessionRevoked(key: string) {
-    return new SignIns(this.ctx.storage.sql).revoked(key);
-  }
   // Reject a misrouted approval before even creating the sign-in table
   // in a server or another session directory.
   private nativeDirectory(key: string) {
@@ -7776,9 +7773,6 @@ export class Workshop extends DurableObject<Env> {
   }
   claimSignInHandoff(key: string, expires: number) {
     return new SignIns(this.ctx.storage.sql).claimHandoff(key, expires);
-  }
-  async revokeSession(key: string, expires: number) {
-    new SignIns(this.ctx.storage.sql).revoke(key, expires);
   }
   async sessionServers(key: string, scope: string) {
     return new SignIns(this.ctx.storage.sql).servers(key, scope);

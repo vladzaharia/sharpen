@@ -1,7 +1,8 @@
 import { env } from "cloudflare:test";
-import { SESSION_COOKIE, randomToken, signCookie } from "../src/auth";
-import { hex } from "../src/bytes";
-import { REVIEW_PREFIX, reviewKey } from "../src/review/access";
+import { accountsContext } from "../src/accounts";
+import { PLACEHOLDER_EMAIL_DOMAIN } from "../src/accounts/lifetimes";
+import { issueSession } from "../src/accounts/session";
+import type { Env } from "../src/env";
 
 export interface TestSession {
   /** Value for a Cookie header; "" for an Activity session. */
@@ -13,35 +14,48 @@ export interface TestSession {
   accountId: string;
 }
 
-/** Signs a person in the way the product does today and returns what a request needs. */
+/** Signs a person in the way the product does and returns what a request needs. A demo session is for a person named REVIEW_USER. */
 export async function signedIn(
   person: { id: string; name?: string; avatar?: string },
   options: { audience?: "activity" | "review"; origin?: string } = {},
 ): Promise<TestSession> {
-  const csrf = randomToken();
   const { audience } = options;
-  const signed = await signCookie(
-    {
-      id: person.id,
-      name: person.name ?? "Skater",
-      ...(person.avatar ? { avatar: person.avatar } : {}),
-      csrf,
-      expires: Date.now() + 600_000,
-      ...(audience ? { audience } : {}),
-    },
-    audience === "review" ? reviewKey(env) : env.SESSION_SECRET,
-  );
-  const token = audience === "review" ? REVIEW_PREFIX + signed : signed;
-  const key = hex(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
-    ),
-  );
+  const origin = options.origin ?? "https://sharpen.example";
+  const { internalAdapter } = await accountsContext(env as Env, origin);
+  const demo = audience === "review";
+  const email = demo
+    ? `${person.id}@sharpen.example`
+    : `${person.id}@${PLACEHOLDER_EMAIL_DOMAIN}`;
+  const user =
+    (await internalAdapter.findUserByEmail(email))?.user ??
+    (await internalAdapter.createUser(
+      {
+        name: person.name ?? "Skater",
+        email,
+        emailVerified: false,
+        ...(person.avatar
+          ? {
+              image: `https://cdn.discordapp.com/avatars/${person.id}/${person.avatar}.png`,
+            }
+          : {}),
+        ...(demo
+          ? { username: email, kind: "demo" }
+          : { discordId: person.id, kind: "person" }),
+      },
+      demo
+        ? { method: "admin" }
+        : { method: "oauth", oauth: { providerId: "discord" } },
+    ));
+  const issued = await issueSession(env as Env, origin, user.id, audience);
+  // The token alone: a stale cache cookie would keep a signed-out session readable for 30 seconds.
+  const cookie = `__Secure-sharpen.session_token=${issued.signed}`;
   return {
-    cookie: audience === "activity" ? "" : `${SESSION_COOKIE}=${token}`,
-    ...(audience === "activity" ? { authorization: `Bearer ${token}` } : {}),
-    csrf,
-    key,
-    accountId: person.id,
+    cookie: audience === "activity" ? "" : cookie,
+    ...(audience === "activity"
+      ? { authorization: `Bearer ${issued.signed}` }
+      : {}),
+    csrf: issued.session.csrf,
+    key: issued.session.key,
+    accountId: user.id,
   };
 }

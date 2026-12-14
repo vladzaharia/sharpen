@@ -1,11 +1,5 @@
 import { appDocument } from "./app-install";
-import {
-  type LoginSession,
-  loginSession,
-  readCookie,
-  sessionToken,
-  validJsonWrite,
-} from "./auth";
+import { loginSession, validJsonWrite } from "./auth";
 import { ACCESS_ERRORS } from "./copy";
 import { readCursor } from "./core/platform";
 import { DiscordError, discordRequest } from "./discord";
@@ -42,14 +36,12 @@ export const platformOperators = (env: Env) =>
 export async function requirePlatformOperator(request: Request, env: Env) {
   const operators = platformOperators(env);
   if (!operators.size) return null;
-  // An Activity token never counts, and the signed cookie is read before any lookup: a visitor
-  // who is not an operator costs nothing more than an unknown path does.
+  // An Activity token never counts, and a request without a session cookie costs no lookup.
   if (/^Bearer /.test(request.headers.get("Authorization") ?? "")) return null;
-  const peek = await readCookie<LoginSession>(
-    sessionToken(request),
-    env.SESSION_SECRET,
-  );
-  if (!peek || peek.audience || !operators.has(peek.id)) return null;
+  if (
+    !request.headers.get("Cookie")?.includes("__Secure-sharpen.session_token=")
+  )
+    return null;
   const session = await loginSession(request, env, true).catch(() => null);
   return session && !session.audience && operators.has(session.id)
     ? session
