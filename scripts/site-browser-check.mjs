@@ -12,6 +12,7 @@ import {
   checkReducedIce,
 } from "./motion-browser-check.mjs";
 import {
+  checkDownloads,
   checkLineup,
   checkPhotos,
   checkPositions,
@@ -64,51 +65,68 @@ async function checkHoneDraft(page, reduce) {
       draft: "0",
     });
   }
-  const poses = await figure.evaluate((art) => {
+  const chart = figure.locator(".np-h-board");
+  assert.deepEqual(
+    await chart
+      .locator("text")
+      .filter({ hasText: /^(LW|C|RW)$/ })
+      .allTextContents(),
+    ["LW", "C", "RW"],
+  );
+  const poses = await chart.evaluate((art) => {
     const animations = art.getAnimations({ subtree: true });
-    const row = (name) =>
-      Math.round(
-        art
-          .querySelector(`[data-hone-player="${name}"] circle`)
-          .getBoundingClientRect().y,
-      );
-    const lineup = () => [
-      row("Bo"),
-      row("Sam"),
-      row("Lu"),
-      row("Moe"),
-      row("Kim"),
-      row("Rae"),
-      row("Tay"),
-    ];
-    if (!animations.length) return [lineup()];
-    return ["np-h-arrive", "np-h-call-up", "np-h-wing-up", "finish"].map(
-      (beat) => {
-        const motion = animations.find(
-          (animation) => animation.animationName === beat,
+    function lineup() {
+      // Read the visible rows and columns, not the SVG drawing order.
+      const rows = new Map();
+      for (const player of art.querySelectorAll("[data-hone-player]")) {
+        const jersey = player.querySelector(".np-h-sweater");
+        const { x, y } = jersey.getBoundingClientRect();
+        const at = Math.round(y);
+        if (!rows.has(at)) rows.set(at, []);
+        rows.get(at).push({ x, name: player.dataset.honePlayer });
+      }
+      return [...rows]
+        .sort(([a], [b]) => a - b)
+        .map(([, players]) =>
+          players.sort((a, b) => a.x - b.x).map(({ name }) => name),
         );
-        for (const animation of animations) {
-          if (motion) {
-            animation.pause();
-            animation.currentTime = motion.effect.getComputedTiming().endTime;
-          } else animation.finish();
-        }
-        return lineup();
-      },
-    );
+    }
+    if (!animations.length) return [lineup()];
+    return [art, art.querySelector(".call-up"), null].map((step) => {
+      const time = step?.getAnimations()[0].effect.getComputedTiming().endTime;
+      for (const animation of animations) {
+        if (step) {
+          animation.pause();
+          animation.currentTime = time;
+        } else animation.finish();
+      }
+      return lineup();
+    });
   });
-  assert.equal(poses.length, reduce ? 1 : 4);
+  assert.equal(poses.length, reduce ? 1 : 3);
   if (!reduce) {
-    const [draft, called, left] = poses;
-    assert.ok(draft[2] > draft[5]); // Lu is still in Spare.
-    assert.equal(called[2], called[5]);
-    assert.equal(called[0], called[5]); // Both left wings are still on the original lines.
-    assert.equal(left[0], left[4]);
-    assert.equal(left[2], left[5]); // The right wings move on the following beat.
+    assert.deepEqual(poses[0], [
+      ["Sam", "Kim", "Moe"],
+      ["Bo", "Rae", "Tay"],
+      ["Lu"],
+    ]);
+    assert.deepEqual(poses[1], [
+      ["Sam", "Kim", "Moe"],
+      ["Bo", "Rae", "Lu"],
+      ["Tay"],
+    ]);
   }
-  const [bo, sam, lu, moe, kim, rae, tay] = poses.at(-1);
-  assert.ok(kim < rae && rae < tay);
-  assert.deepEqual([bo, sam, lu, moe], [kim, rae, kim, rae]);
+  const first = ["Bo", "Kim", "Moe"];
+  assert.deepEqual(poses.at(-1), [first, ["Sam", "Rae", "Lu"], ["Tay"]]);
+  assert.deepEqual(
+    await page
+      .locator(
+        '.line-demo :is([data-place="LW"],[data-place="C"],[data-place="RW"]) .rink-name',
+      )
+      .allTextContents(),
+    first,
+    "The interactive lineup starts with Hone’s first forward line",
+  );
 }
 
 async function checkNapkinReview(page, reduce) {
@@ -445,6 +463,10 @@ async function visit(
         .locator('#week .answer-control input[value="In"]:checked')
         .waitFor({ state: "attached" });
     }
+    if (!zoom) {
+      await checkDownloads(page, "player");
+      await checkDownloads(page, "gameday");
+    }
     if (staticPage) {
       assert.equal(await page.locator(".interactive:visible").count(), 0);
       assert.equal(await page.locator(".stages li:visible").count(), 3);
@@ -488,6 +510,8 @@ async function visit(
           document.documentElement.style.fontSize = "200%";
         });
         assert.equal(await overflow(page), 0);
+        await checkDownloads(page, "player");
+        await checkDownloads(page, "gameday");
         await checkReplies(page);
         await checkPositions(page);
         await checkLineup(page);

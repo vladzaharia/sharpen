@@ -272,8 +272,10 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 }
 
 /* Directory */
+.index .guide-main { container: directory / inline-size; }
 .directory {
   display: grid;
+  align-items: start;
   gap: var(--space);
 }
 .directory .panel { align-content: start; gap: 10px; }
@@ -287,23 +289,16 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
   font-weight: var(--weight-strong);
   padding-block: 10px;
 }
-.directory .role-link { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 1px 14px; padding-block: 12px; }
+.directory .role-link { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 1px 12px; }
 .role-link img { grid-row: 1 / 3; }
 .role-link strong { font-size: var(--text-md); }
 .role-link span { font-weight: var(--weight-regular); color: var(--muted); }
-@container (inline-size >= 26rem) {
-  .directory .role-link { grid-template-columns: auto minmax(0,1fr) auto; }
+@container (inline-size >= 23.5rem) {
+  .directory .role-link { grid-template-columns: auto minmax(0,1fr) auto; padding-block: var(--space-xs); }
   .role-link img { grid-row: auto; }
 }
-@container guide (inline-size >= 46rem) {
-  .directory { grid-template-columns: minmax(0, 1.4fr) minmax(15rem, 1fr); }
-  .directory .panel:first-child { grid-row: span 2; grid-template-rows: auto 1fr; }
-  .directory .panel:first-child ul { display: grid; grid-auto-rows: 1fr; }
-  .directory .role-link { block-size: 100%; padding-block: 18px; }
-  .role-link img { inline-size: 40px; block-size: 40px; }
-}
-@container guide (58rem <= inline-size < 67rem) {
-  .directory { grid-template-columns: minmax(0,1fr); }
+@container directory (inline-size >= 45rem) {
+  .directory { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 }
 
 /* Articles */

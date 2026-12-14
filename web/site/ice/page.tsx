@@ -289,15 +289,15 @@ const fragments = {
   ],
   napkin: [
     "Draft lines with Hone",
-    "The Captains have last week’s lines on a napkin. This week Lu can play and Tay’s the spare. Who should skate together?",
-    "In Rally, Hone suggests lines using position preferences, past games together and linked league game sheets. Lock in the moves you want to keep, then rebuild the rest.",
+    "The Captain moves Moe to Line 1 and pencils Lu in for Tay on Line 2. Who plays on Kim’s left?",
+    "Lock Kim at center in Rally. Hone suggests linemates based on position preferences, past games together and league records.",
     "/docs/captain/lineups",
     "Build a draft",
   ],
   faceoff: [
     "Ready for puck drop",
-    "Kim takes the opening draw. Sam and Moe have the wings. The Captains can schedule the lineup to go out before warmups.",
-    "A reply tells you who expects to play. A published line gives them a position. At the rink, use Roll call to record who actually showed up. Enter the score after the buzzer, including overtime or a shootout.",
+    "The Owls start Sam and Moe on the wings. Kim wins the draw back to Nik, who banks a pass to Moe.",
+    "Schedule the lineup to go out before warmups. At the rink, use Roll call to record who showed up. Enter the score after the buzzer, including overtime or a shootout.",
     "/docs/captain",
     "Run game day",
   ],
@@ -584,8 +584,8 @@ function PositionStory() {
           <span id="skater-h">Where do you play?</span>
         </h2>
         <p className="lead">
-          Lu prefers center. With Kim and Rae already there, Lu’s second choice
-          gives the Captains another option on defense.
+          Lu prefers center, but Kim and Rae have those spots. Wing is Lu’s
+          second choice.
         </p>
         <p>
           Choose Skater to rank Center, Wing and Defense. Pick No for a position
@@ -612,9 +612,9 @@ function LineupStory() {
       <div className="copy">
         <h2 id="lineup-h">Put a line on the ice</h2>
         <p className="lead">
-          Moe moves up from Line 2 to play on Kim’s right. A Captain can swap
-          Sam and Bo on the left before publishing the lineup.{" "}
-          <span className="interactive">Try it in this sample.</span>
+          Hone puts Bo on Kim’s left and Moe on the right. The Captain can swap
+          Bo for Sam from Line 2.{" "}
+          <span className="interactive">Try the swap, then publish.</span>
         </p>
         <p>
           Only a Captain or Alternate can publish or change a lineup for the

@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { NO_FIRST_CHOICE, RANK_TWICE } from "../src/copy.ts";
+import { APP_NAMES } from "../src/core/app-names.ts";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  TESTFLIGHT,
+} from "../src/core/downloads.ts";
 
 const footprint = (target) =>
   target.evaluate((node) => [
@@ -8,6 +14,44 @@ const footprint = (target) =>
     node.offsetHeight,
     node.offsetWidth,
   ]);
+
+export async function checkDownloads(page, app) {
+  const name = APP_NAMES[app];
+  const group = page.getByRole("navigation", { name: `${name} downloads` });
+  const actions = await group.getByRole("link").evaluateAll((links) =>
+    links.map((link) => {
+      const mark = link.querySelector("svg");
+      const box = link.getBoundingClientRect();
+      const icon = mark.getBoundingClientRect();
+      if (
+        !icon.width ||
+        !icon.height ||
+        icon.left < box.left ||
+        icon.right > box.right ||
+        link.scrollWidth > link.clientWidth
+      )
+        throw new Error(`Clipped download action: ${link.textContent}`);
+      return [
+        link.textContent,
+        link.href,
+        [...mark.classList].find((name) => name.startsWith("platform-mark--")),
+      ];
+    }),
+  );
+  assert.deepEqual(
+    actions,
+    [
+      ["TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
+      [
+        "APK",
+        `${DOWNLOADS_URL}#${name.toLowerCase()}`,
+        "platform-mark--android",
+      ],
+      ["F-Droid", FDROID_URL, "platform-mark--fdroid"],
+    ],
+    `${name} downloads`,
+  );
+}
 
 export async function checkReplies(page) {
   const opening = page.getByRole("radiogroup", { name: "Try Lu’s reply" });
@@ -187,7 +231,7 @@ export async function checkPositions(page) {
   const ranks = demo.locator(".ranking strong");
   const original = await ranks.allTextContents();
   const box = await footprint(opener);
-  assert.deepEqual(original, ["Center", "Defense", "Wing"]);
+  assert.deepEqual(original, ["Center", "Wing", "Defense"]);
   await demo.getByRole("button", { name: "Goalie" }).click();
   assert.deepEqual(await footprint(opener), box);
   assert.deepEqual(await ranks.allTextContents(), ["Goalie"]);

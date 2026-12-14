@@ -6,7 +6,7 @@ import {
   Modal,
   useChangeMotion,
 } from "@sharpen/ui";
-import { ArrowLeftRight, Hash, RotateCcw } from "lucide-react";
+import { Hash, RotateCcw } from "lucide-react";
 import { type CSSProperties, type FormEvent, useState } from "react";
 import {
   NO_FIRST_CHOICE,
@@ -95,7 +95,7 @@ function FirstChoice({ position }: { position: keyof Ranking | "G" }) {
 }
 
 export function Positions() {
-  const [ranks, save] = useState<Ranking>({ C: 1, W: 3, D: 2 });
+  const [ranks, save] = useState<Ranking>({ C: 1, W: 2, D: 3 });
   const [draft, edit] = useState<Ranking | null>(null);
   const [choice, choose] = useState<"skater" | "goalie">();
   const goalie = choice === "goalie";
@@ -300,12 +300,8 @@ export function Lineup() {
             } else swap((v) => !v);
           }}
         >
-          {published ? (
-            <RotateCcw size={17} aria-hidden />
-          ) : (
-            <ArrowLeftRight size={18} aria-hidden />
-          )}
-          {published ? "Replay" : swapped ? "Swap back" : "Swap wings"}
+          {published && <RotateCcw size={17} aria-hidden />}
+          {published ? "Replay" : swapped ? "Swap back" : "Swap left wings"}
         </Button>
         <Button
           variant="primary"
