@@ -195,6 +195,7 @@
     border-radius: 50%;
     border: 1px solid var(--line-strong);
     outline: 2px solid transparent;
+    transition-property: none;
   }
   .ui-color-list svg {
     border-radius: inherit;

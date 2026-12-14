@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { button, checkLayout, focused } from "./shared.mjs";
+import { checkInterruptedTransitions } from "./transitions.mjs";
 
 const example = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
 
@@ -30,6 +31,12 @@ async function checkShots(page) {
   await readRange(bar, 4, 9);
   assert.match(await current.textContent(), /Backhand/);
   await log.click();
+  await checkInterruptedTransitions(log, ["stroke-dasharray", "width"]);
+  await readRange(ring, 2, 3);
+  await readRange(bar, 6, 9);
+  await undo.press("Enter");
+  await readRange(ring, 1, 3);
+  await readRange(bar, 5, 9);
   await log.press("Enter");
   await readRange(ring, 2, 3);
   await readRange(bar, 6, 9);

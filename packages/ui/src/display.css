@@ -221,6 +221,7 @@
     min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
     padding: var(--space-sm);
     border-block-start: 1px solid var(--line);
+    transition-property: none;
   }
   .list-rows .list-row:first-child {
     border-block-start: 0;

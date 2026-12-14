@@ -374,6 +374,7 @@
     block-size: 100%;
     background: var(--accent);
     transform-origin: left;
+    transition-property: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .coach-position i {
