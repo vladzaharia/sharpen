@@ -366,7 +366,10 @@ export async function office({
     await next();
     await cue("office-server-channels", "3 of 3");
     await done();
-    const picker = async (labels) => {
+    const picker = async (anchor, labels) => {
+      // Cross-page tours can appear before this page has its own first step.
+      // Wait for the actual control before checking the complete grant list.
+      await target(page, anchor).waitFor();
       const list = await chooseTour(page);
       assert.deepEqual(
         (await list.locator(".tour-list button").allTextContents()).sort(),
@@ -382,7 +385,7 @@ export async function office({
         .getByRole("dialog", { name: "Switch apps" })
         .waitFor({ state: "detached" });
     };
-    const fresh = await picker(["Check server access"]);
+    const fresh = await picker("office-server-roles", ["Check server access"]);
     await shot("server-only");
     await closePicker(fresh);
     await open("/settings", admin, ["stick-puck"]);
@@ -484,8 +487,7 @@ export async function office({
     // shorter jobs use the destination’s real controls and step count.
     if (width === 390) {
       await open("/teams", manager, ["team"], "teams");
-      await target(page, "teams-add").waitFor();
-      const teamJobs = await picker([
+      const teamJobs = await picker("teams-add", [
         "Manage teams",
         "Set up a team",
         "Check the schedule",
@@ -537,8 +539,7 @@ export async function office({
       await done();
 
       await open("/settings", administrator, settings.enabledModules);
-      await target(page, "office-server-roles").waitFor();
-      const all = await picker([
+      const all = await picker("office-server-roles", [
         "Set up a team",
         "Check the schedule",
         "Check ring life",
@@ -552,7 +553,9 @@ export async function office({
       await closePicker(all);
 
       await open("/sessions", scheduler, ["sharpening"], "channels");
-      const schedule = await picker(["Schedule sharpening"]);
+      const schedule = await picker("office-inline-date", [
+        "Schedule sharpening",
+      ]);
       await button(schedule, "Schedule sharpening").click();
       await checkCue(page, "office-inline-date", "1 of 3");
       await next();
@@ -568,7 +571,10 @@ export async function office({
       );
 
       await open("/hollows", operator, ["sharpening"], "rings");
-      const rings = await picker(["Manage sharpening", "Check ring life"]);
+      const rings = await picker("hollows-availability", [
+        "Manage sharpening",
+        "Check ring life",
+      ]);
       await button(rings, "Check ring life").click();
       await checkCue(page, "hollows-availability", "1 of 2");
       await activate("hollows-availability");
