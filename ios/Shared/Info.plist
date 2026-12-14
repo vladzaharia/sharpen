@@ -16,6 +16,8 @@
   <string>Set a wake-up alarm for the early ice times you choose.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>Keep hockey plans up to date on your chosen calendar and check for conflicts on this device.</string>
+  <key>SharpenGlanceGroup</key><string>$(AppIdentifierPrefix)$(SHARPEN_PARENT_ID).glance</string>
+  <key>NSSupportsLiveActivities</key><true/>
   <key>UIBackgroundModes</key>
   <array><string>fetch</string></array>
   <key>BGTaskSchedulerPermittedIdentifiers</key>

@@ -78,6 +78,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
         #endif
         let link = connectionOptions.userActivities.compactMap(destination).first
+            ?? connectionOptions.urlContexts.map(\.url).first(where: Product.current.accepts)
         let shortcut = connectionOptions.shortcutItem.flatMap { Product.current.shortcut($0.type) }
         let calendar = Self.pendingCalendar ? Product.current.shortcut("calendar") : nil
         Self.pendingCalendar = false
@@ -88,6 +89,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let response = connectionOptions.notificationResponse, let action = NotificationAction(response) {
             Task { await action.perform() }
         }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let url = contexts.map(\.url).first(where: Product.current.accepts) { app?.open(url) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {

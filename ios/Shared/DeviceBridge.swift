@@ -89,6 +89,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         #endif
         BackgroundPlans.cancel()
         HockeySearch.clear()
+        GameGlances.clear()
         if let prior = store.card()?.schedule {
             var settings = store.settings(prior)
             settings.background = false
@@ -136,6 +137,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 #endif
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
+                GameGlances.clear()
                 store.clear()
                 PlanNotifications.clear()
                 previous = nil
@@ -155,7 +157,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         settings.lastRead = max(settings.lastRead, schedule.at)
         switch request.action {
         case "sync":
-            break
+            await GameGlances.refresh(schedule, now: now)
+        case "follow":
+            guard let enabled = request.enabled, let plan = request.plan else { throw DeviceFailure.failed }
+            try await GameGlances.change(plan: plan, enabled: enabled, schedule: schedule, now: now)
         case "save":
             try await sheets.saveOnce(schedule.plan(request.plan))
             return result
@@ -313,12 +318,19 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         result.search = settings.search == true
         result.background = settings.background == true
+        result.following = GameGlances.current(schedule)
         if request.action == "sync", settings.background == true, PlanRefresh(schedule) != nil {
             try? BackgroundPlans.schedule()
         }
         result.ok = result.error == nil
         result.features = ["calendar", "alerts", "save", "directions"]
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
+        if GameGlances.available {
+            result.features?.append("follow")
+            #if STRIDE
+                if #available(iOS 26.0, *) { result.features?.append("scheduleFollow") }
+            #endif
+        }
         if HockeySearch.available { result.features?.append("search") }
         #if STRIDE
             result.features?.append(contentsOf: ["conflicts", WakeAlarm.feature])
