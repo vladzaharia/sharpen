@@ -4,8 +4,8 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { signCookie, signIns } from "../src/auth";
+import { beforeEach, describe, expect, it } from "vitest";
+import { endSession } from "../src/accounts/session";
 import {
   listServers,
   markRemoved,
@@ -20,16 +20,16 @@ import {
   requirePlatformOperator,
 } from "../src/platform-routes";
 import { teamModule } from "../src/team/module";
-import { namespace, sessionCookie } from "./helpers";
+import { namespace } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
-const secret = "test-session-secret-at-least-32-characters";
 const operator = "100000000000000900";
 const admin = "100000000000000901";
 const A = "100000000000000011";
 const B = "100000000000000012";
-const csrf = "operator-csrf-token";
+let csrf = "";
 const origin = "https://sharpen.example";
 const withOperators = (value: string | undefined) =>
   ({ ...env, PLATFORM_OPERATORS: value }) as unknown as Env;
@@ -55,14 +55,22 @@ const server = (id: string) =>
     id,
   ).then((found) => found[0]);
 
-const session = async (id: string, extra: object = {}) =>
-  signCookie(
-    { id, name: "Someone", csrf, expires: Date.now() + 600000, ...extra },
-    secret,
-  );
-const cookie = async (id: string) => ({
-  Cookie: sessionCookie(await session(id)),
+// One session per person in a test, so the operator's CSRF token stays the same.
+const sessions = new Map<string, TestSession>();
+beforeEach(() => {
+  sessions.clear();
+  csrf = "";
 });
+const sessionOf = async (id: string) => {
+  const found = sessions.get(id) ?? (await signedIn({ id, name: "Someone" }));
+  sessions.set(id, found);
+  if (id === operator) csrf = found.csrf;
+  return found;
+};
+const activity = async (id: string) =>
+  (await signedIn({ id, name: "Someone" }, { audience: "activity" }))
+    .authorization as string;
+const cookie = async (id: string) => ({ Cookie: (await sessionOf(id)).cookie });
 const asOperator = () => cookie(operator);
 const names: Record<string, string> = {
   [A]: "North Shore",
@@ -136,17 +144,20 @@ describe("platform routes answer only operators", () => {
       [
         "an Activity token of an operator",
         {
-          Authorization: `Bearer ${await session(operator, { audience: "activity" })}`,
+          Authorization: await activity(operator),
         },
       ],
       [
         "an Activity token beside an operator's cookie",
         {
           ...(await asOperator()),
-          Authorization: `Bearer ${await session(operator, { audience: "activity" })}`,
+          Authorization: await activity(operator),
         },
       ],
-      ["a forged cookie", { Cookie: sessionCookie("forged.value") }],
+      [
+        "a forged cookie",
+        { Cookie: "__Secure-sharpen.session_token=forged.value" },
+      ],
     ] as const;
 
   it("answers 404 to every other visitor, as for an unknown page", async () => {
@@ -223,21 +234,30 @@ describe("platform routes answer only operators", () => {
     ).toBeNull();
   });
 
-  it("looks up no revocation for a signed-in visitor who is not an operator", async () => {
+  it("reads no session for a visitor without a session cookie", async () => {
     let touched = 0;
-    const spy = Object.defineProperty({ ...env }, "WORKSHOPS", {
+    const spy = Object.defineProperty({ ...env }, "ACCOUNTS", {
       get() {
         touched++;
-        return env.WORKSHOPS;
+        return env.ACCOUNTS;
       },
       enumerable: true,
     }) as unknown as Env;
-    const request = async (id: string) =>
-      new Request(`${origin}/platform`, { headers: await cookie(id) });
-    expect(await requirePlatformOperator(await request(admin), spy)).toBeNull();
+    const request = (headers: Record<string, string>) =>
+      new Request(`${origin}/platform`, { headers });
+    expect(await requirePlatformOperator(request({}), spy)).toBeNull();
+    expect(
+      await requirePlatformOperator(
+        request({ Authorization: await activity(operator) }),
+        spy,
+      ),
+    ).toBeNull();
     expect(touched).toBe(0);
     expect(
-      await requirePlatformOperator(await request(operator), spy),
+      await requirePlatformOperator(request(await cookie(admin)), spy),
+    ).toBeNull();
+    expect(
+      await requirePlatformOperator(request(await cookie(operator)), spy),
     ).toMatchObject({ id: operator });
     expect(touched).toBeGreaterThan(0);
   });
@@ -265,23 +285,15 @@ describe("platform routes answer only operators", () => {
 });
 
 describe("an operator's pages and API", () => {
-  it("drops a session another isolate signed out, without waiting for this one's cache", async () => {
-    const token = await session(operator);
-    const headers = { Cookie: sessionCookie(token) };
+  it("drops a session that was signed out elsewhere at once", async () => {
+    const headers = await asOperator();
     expect((await get("/api/platform/servers", headers)).status).toBe(200);
-    // The sign-out happens beside this isolate: its own cache is not told.
-    const key = [
-      ...new Uint8Array(
-        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
-      ),
-    ]
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
-    await signIns(env as unknown as Env, key).revokeSession(
-      key,
-      Date.now() + 600000,
+    // The sign-out happens beside this request: it deletes the session's row.
+    await endSession(
+      new Request(`${origin}/api/logout`, { headers }),
+      env as unknown as Env,
     );
-    // The platform check looks the revocation up fresh: the operator is out, and is answered as
+    // The platform check reads the database: the operator is out, and is answered as
     // any other visitor to an unknown path is, never with the list.
     const unknown = await get("/api/nothing-here", headers);
     const platform = await get("/api/platform/servers", headers);

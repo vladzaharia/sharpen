@@ -17,6 +17,8 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
+import { accountsRoute } from "./accounts/routes";
+import { renewedCookies } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps, signedInAccount } from "./apps";
 import {
@@ -27,8 +29,6 @@ import {
   authenticate,
   authRoute,
   browserNavigation,
-  clearPlantedSession,
-  endSession,
   forgetServers,
   HANDOFF_PATH,
   loginSession,
@@ -746,7 +746,8 @@ async function route(
   }
   const platform = await platformRoute(request, env);
   if (platform) return platform;
-  if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
+  if (url.pathname.startsWith("/auth/"))
+    return (await accountsRoute(request, env)) ?? authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
     if (url.pathname === "/api/logout" && request.method === "POST") {
       const session = await apiSession(request, env);
@@ -754,13 +755,15 @@ async function route(
 
       if (!(await validJsonWrite(request, env, session.csrf)))
         return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+      const headers = new Headers();
       try {
-        await revokeSession(session, env);
+        for (const value of await revokeSession(session, request, env))
+          headers.append("Set-Cookie", value);
       } catch {
         return accessUnavailable("logout");
       }
-      const headers = new Headers();
-      endSession(headers, url);
+      // A renewal from the read above must not bring the cookie back.
+      renewedCookies(request, new Headers());
       return Response.json({ signedOut: true }, { headers });
     }
     if (url.pathname === "/api/session" && request.method === "GET") {
@@ -1214,7 +1217,7 @@ export default {
             );
     }
     const secured = new Response(head ? null : response.body, response);
-    clearPlantedSession(secured.headers, request);
+    renewedCookies(request, secured.headers);
     const immutable =
       response.ok &&
       ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(

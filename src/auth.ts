@@ -1,3 +1,9 @@
+import {
+  endSession,
+  type LoginSession,
+  readSession,
+  type SignedIn,
+} from "./accounts/session";
 import { base64url, hex } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
@@ -27,7 +33,7 @@ import {
   isSnowflake,
   type MemberStatus,
 } from "./protocol";
-import { bodyText, isJsonRequest } from "./request-body";
+import { isJsonRequest } from "./request-body";
 import {
   isReviewGuild,
   REVIEW_PREFIX,
@@ -113,10 +119,6 @@ export function cookie(request: Request, name: string): string | undefined {
     .find((v) => v.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
-/** The session token, or undefined when the name arrives more than once: a planted copy with a narrower Path must not win, so such a request is signed out. */
-export function sessionToken(request: Request): string | undefined {
-  return uniqueCookie(request, SESSION_COOKIE);
-}
 function uniqueCookie(request: Request, name: string): string | undefined {
   const found = (request.headers.get("Cookie") ?? "")
     .split(";")
@@ -124,60 +126,8 @@ function uniqueCookie(request: Request, name: string): string | undefined {
     .filter((v) => v.startsWith(`${name}=`));
   return found.length === 1 ? found[0]?.slice(name.length + 1) : undefined;
 }
-// Expire narrower copies along the request path. Duplicates remain signed out even
-// if an unusually deep path exhausts the cleanup response's header budget.
-const COOKIE_CLEANUP_BYTES = 16 * 1024;
-export function clearPlantedSession(headers: Headers, request: Request) {
-  const url = new URL(request.url);
-  if (
-    (request.headers.get("Cookie") ?? "")
-      .split(";")
-      .filter((v) => v.trim().startsWith(`${SESSION_COOKIE}=`)).length < 2
-  )
-    return;
-  if (headers.getSetCookie().some((c) => c.startsWith(`${SESSION_COOKIE}=`)))
-    return;
-  const domain = cookieDomain(url.hostname);
-  const scopes = domain ? [`Domain=${domain}; `, ""] : [""];
-  let budget = COOKIE_CLEANUP_BYTES;
-  const pending: string[] = [];
-  function clear(path: string) {
-    const values = scopes.map(
-      (scope) =>
-        `${SESSION_COOKIE}=; ${scope}Path=${path}; Max-Age=0; Secure; HttpOnly; SameSite=Lax`,
-    );
-    const bytes = values.reduce(
-      (sum, value) => sum + "Set-Cookie: \r\n".length + value.length,
-      0,
-    );
-    if (bytes > budget) return false;
-    budget -= bytes;
-    pending.push(...values);
-    return true;
-  }
-  clear("/");
-  const path = url.pathname;
-  // A semicolon or control cannot be part of a cookie Path attribute.
-  const invalid = path.search(/[^\x20-\x3a\x3c-\x7e]/);
-  for (
-    let end = 1;
-    end <= path.length && (invalid < 0 || end < invalid);
-    end++
-  ) {
-    if (end < path.length && path[end] !== "/") continue;
-    const prefix = path.slice(0, end);
-    if (!prefix.endsWith("/") && !clear(prefix)) return;
-    if (end < path.length || !prefix.endsWith("/")) {
-      if (!clear(`${prefix}/`)) return;
-    }
-  }
-  // Partial cleanup could leave only a narrower planted cookie on the next request.
-  for (const value of pending) headers.append("Set-Cookie", value);
-}
-/** One session for every host: the cookie carries the shared Domain where the host has one. */
-export const SESSION_COOKIE = "__Secure-sharpen_session";
-/** The old host-only cookie. Never read; cleared whenever a session starts or ends. */
-const LEGACY_SESSION_COOKIE = "sharpen_session";
+/** The seam's session cookie: the one the library sets and reads. */
+const SESSION_TOKEN_COOKIE = "__Secure-sharpen.session_token";
 const LOGIN_COOKIE = "__Host-sharpen_login";
 const HANDOFF_COOKIE = "__Host-sharpen_handoff";
 export const HANDOFF_PATH = "/auth/continue";
@@ -195,7 +145,7 @@ export function browserNavigation(request: Request) {
 const handoffSecret = (env: Env, token: string) =>
   `${env.SESSION_SECRET}\0handoff\0${token}`;
 export async function handoffDestination(request: Request, env: Env) {
-  const token = sessionToken(request);
+  const token = uniqueCookie(request, SESSION_TOKEN_COOKIE);
   if (
     !token ||
     token.length > 4096 ||
@@ -211,34 +161,9 @@ export async function handoffDestination(request: Request, env: Env) {
   const next = checkedReturn(approval?.next);
   return next && approval ? { next, expires: approval.expires } : null;
 }
-const LEGACY_CLEAR = `${LEGACY_SESSION_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
-function sessionCookieHeader(url: URL, value: string, maxAge: number): string {
-  const domain = cookieDomain(url.hostname);
-  return `${SESSION_COOKIE}=${value};${domain ? ` Domain=${domain};` : ""} Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
-}
-/** Starts the session on every host, and drops the legacy cookie so nobody carries two. */
-function startSession(headers: Headers, url: URL, signed: string) {
-  headers.append(
-    "Set-Cookie",
-    sessionCookieHeader(url, signed, SESSION_SECONDS),
-  );
-  headers.append("Set-Cookie", LEGACY_CLEAR);
-}
-/** Ends the session on every host, and drops the legacy cookie. */
-export function endSession(headers: Headers, url: URL) {
-  headers.append("Set-Cookie", sessionCookieHeader(url, "", 0));
-  headers.append("Set-Cookie", LEGACY_CLEAR);
-}
-export interface LoginSession {
-  id: string;
-  name: string;
-  avatar?: string;
-  csrf: string;
-  expires: number;
-  audience?: "activity" | "review";
-}
-export type SignedIn = LoginSession & { key: string };
+
+export type { LoginSession, SignedIn };
 export type ServerList = (Partial<StaffGrants> & {
   id: string;
   name: string;
@@ -249,10 +174,9 @@ export type ServerList = (Partial<StaffGrants> & {
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
 const LISTINGS_PER_WINDOW = 10;
-// Signed sessions are stateless, so sign-out records the token's hash until it
-// expires. The same store keeps each session's server list for a few seconds:
-// authorization never reads that list, every server-scoped request rechecks
-// Discord, and a fresh denial or a sign-out drops the session's lists.
+// The store keeps each session's server list for a few seconds: authorization
+// never reads that list, every server-scoped request rechecks Discord, and a
+// fresh denial or a sign-out drops the session's lists.
 export class SignIns {
   constructor(private readonly sql: SqlStorage) {
     sql.exec(
@@ -278,9 +202,6 @@ export class SignIns {
       expiresAt,
     );
   }
-  revoked(session: string) {
-    return Boolean(this.row(`revoked:${session}`));
-  }
   saveNative(key: string, sealed: string) {
     this.put(`native:${key}`, sealed, Date.now() + 90_000);
   }
@@ -297,14 +218,9 @@ export class SignIns {
   }
   claimHandoff(session: string, expires: number) {
     const key = `handoff:${session}`;
-    if (expires <= Date.now() || this.revoked(session) || this.row(key))
-      return false;
+    if (expires <= Date.now() || this.row(key)) return false;
     this.put(key, "", expires);
     return true;
-  }
-  revoke(session: string, expires: number) {
-    this.forget(session);
-    this.put(`revoked:${session}`, "", expires);
   }
   // Returns a fresh cached list, or claims one uncached lookup from the window.
   servers(session: string, scope: string) {
@@ -341,57 +257,25 @@ export const sessionDirectory = (key: string) =>
   `session-directory:${key.slice(0, 2)}`;
 export const signIns = (env: Env, key: string) =>
   env.WORKSHOPS.getByName(sessionDirectory(key));
-// Sessions this isolate saw as not revoked, briefly: a sign-out elsewhere
-// takes effect here within NOT_REVOKED_MS, and at once in this isolate.
-const NOT_REVOKED_MS = 10_000;
-const notRevoked = new Map<string, number>();
 const writes = (request: Request) =>
   request.method !== "GET" && request.method !== "HEAD";
-async function revoked(env: Env, key: string, fresh = false) {
-  if (!fresh && (notRevoked.get(key) ?? 0) > Date.now()) return false;
-  if (await signIns(env, key).sessionRevoked(key)) return true;
-  if (notRevoked.size >= 10_000) notRevoked.clear();
-  notRevoked.set(key, Date.now() + NOT_REVOKED_MS);
-  return false;
-}
+/** Ends the session in the accounts database and returns the Set-Cookie values that clear it. */
 export async function revokeSession(
-  session: Pick<SignedIn, "key" | "expires">,
+  session: Pick<SignedIn, "key">,
+  request: Request,
   env: Env,
-) {
-  notRevoked.delete(session.key);
-  await signIns(env, session.key).revokeSession(session.key, session.expires);
+): Promise<string[]> {
+  const cleared = await endSession(request, env);
+  // Cached server lists lapse on their own within seconds; a failure here must not undo the sign-out.
+  await forgetServers(session, env).catch(() => undefined);
+  return cleared;
 }
 export async function loginSession(
   request: Request,
   env: Env,
   fresh = writes(request),
 ): Promise<SignedIn | null> {
-  const bearer = request.headers
-    .get("Authorization")
-    ?.match(/^Bearer (\S+)$/)?.[1];
-  const token = bearer || sessionToken(request);
-  if (!token) return null;
-  const review = token.startsWith(REVIEW_PREFIX);
-  const secret = review ? reviewKey(env) : env.SESSION_SECRET;
-  if (!secret || (review && !reviewRequest(request))) return null;
-  const session = await readCookie<LoginSession>(
-    review ? token.slice(REVIEW_PREFIX.length) : token,
-    secret,
-  );
-  const audience = review ? "review" : bearer ? "activity" : undefined;
-  if (
-    !session ||
-    session.audience !== audience ||
-    !isSnowflake(session.id) ||
-    (session.id === REVIEW_USER) !== review
-  )
-    return null;
-  const key = hex(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", encoder.encode(token)),
-    ),
-  );
-  return (await revoked(env, key, fresh)) ? null : { ...session, key };
+  return readSession(request, env, fresh);
 }
 export function validOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
@@ -749,9 +633,7 @@ export async function accessPage(
   status: number,
   next?: string,
 ) {
-  const session = sessionToken(request)
-    ? await loginSession(request, env).catch(() => null)
-    : null;
+  const session = await loginSession(request, env).catch(() => null);
   return accessError(
     kind,
     status,
@@ -760,33 +642,6 @@ export async function accessPage(
     new URL(request.url).origin,
     readTheme(request.headers.get("Cookie")),
   );
-}
-async function formLogout(request: Request, env: Env): Promise<Response> {
-  const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
-  if (!validOrigin(request, env)) return invalid();
-  const session = await loginSession(request, env).catch(() => undefined);
-  if (session === undefined)
-    return new Response(ACCESS_ERRORS.session, { status: 503 });
-  if (!session) return invalid();
-  let form: FormData;
-  try {
-    const text = await bodyText(request, 8192);
-    form = await new Response(text, { headers: request.headers }).formData();
-  } catch {
-    return invalid();
-  }
-  const token = form.get("csrf");
-  // The form token is tied to the session, and SameSite=Lax keeps the cookie off cross-site posts.
-  if (typeof token !== "string" || !(await secretMatches(token, session.csrf)))
-    return invalid();
-  try {
-    await revokeSession(session, env);
-  } catch {
-    return new Response(ACCESS_ERRORS.logout, { status: 503 });
-  }
-  const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
-  endSession(headers, new URL(request.url));
-  return new Response(null, { status: 303, headers });
 }
 // A finished or failed attempt leaves nothing to replay.
 function withoutLogin(response: Response) {
@@ -858,7 +713,6 @@ async function finishSignIn(
     Location: loginReturnUrl(next, url.origin),
     "Cache-Control": "no-store",
   });
-  startSession(headers, url, signed);
   headers.append("Set-Cookie", LOGIN_CLEAR);
   if (handoff) {
     const approval = await signCookie(
@@ -932,8 +786,6 @@ async function exchangeNative(request: Request, env: Env, url: URL) {
 
 export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  if (url.pathname === "/auth/logout" && request.method === "POST")
-    return formLogout(request, env);
   // Only the auth host starts or finishes OAuth, whatever the method or framing.
   if (
     (url.pathname === "/auth/discord" ||
@@ -1112,7 +964,7 @@ export function validJsonWrite(request: Request, env: Env, csrf: string) {
     secretMatches(request.headers.get("X-CSRF-Token"), csrf)
   );
 }
-async function secretMatches(
+export async function secretMatches(
   token: string | null | undefined,
   expected: string,
 ): Promise<boolean> {

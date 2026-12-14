@@ -5,9 +5,9 @@ import { PHONE_REFUSED } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
 import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
-import { signedIn, type TestSession } from "./session";
 
 let session: TestSession;
 async function login(operator = true) {
@@ -106,7 +106,7 @@ describe("profile and label HTTP boundaries", () => {
     expect(complete.status).toBe(302);
     expect(complete.headers.get("Location")).toBe(next);
     expect(complete.headers.get("Set-Cookie")).toContain(
-      "__Secure-sharpen_session=",
+      "__Secure-sharpen.session_token=",
     );
   });
   it.each([false, true])(

@@ -1,7 +1,14 @@
-import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
+import {
+  env,
+  evictDurableObject,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { endSession } from "../src/accounts/session";
 import { SCHEDULE_REFUSED } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
+import type { Env } from "../src/env";
 import { dashboardPage } from "../src/web-routes";
 import {
   admin,
@@ -15,8 +22,8 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { expectLogs, outbound } from "./setup";
 import { signedIn, type TestSession } from "./session";
+import { expectLogs, outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
 let operator: TestSession;
@@ -708,25 +715,19 @@ describe("dashboard access control", () => {
           "Content-Type": "application/json",
         },
       });
+    // Signing out deletes only that session's row in the accounts database.
+    const rows = async () =>
+      (
+        await env.ACCOUNTS.prepare(
+          'SELECT count(*) AS n FROM "session" WHERE "userId" = ?',
+        )
+          .bind(operator.accountId)
+          .first<{ n: number }>()
+      )?.n;
+    expect(await rows()).toBe(3);
     expect((await dashboard({ Cookie: cookie })).status).toBe(200);
     expect((await logout({ Cookie: cookie })).status).toBe(200);
-    // Revocations live in a shard chosen by the session key, not in one global object.
-    const sessionKey = async (token: string) =>
-      Array.from(
-        new Uint8Array(
-          await crypto.subtle.digest(
-            "SHA-256",
-            new TextEncoder().encode(token),
-          ),
-        ),
-        (n) => n.toString(16).padStart(2, "0"),
-      ).join("");
-    const key = await sessionKey(
-      cookie.slice("__Secure-sharpen_session=".length),
-    );
-    const shard = namespace().getByName(`session-directory:${key.slice(0, 2)}`);
-    expect(await shard.sessionRevoked(key)).toBe(true);
-    await evictDurableObject(shard);
+    expect(await rows()).toBe(2);
     const lookups = memberLookups();
     expect((await dashboard({ Cookie: cookie })).status).toBe(401);
     expect((await listing(cookie)) as Response).toHaveProperty("status", 401);
@@ -736,13 +737,13 @@ describe("dashboard access control", () => {
     expect((await dashboard({ Authorization: bearer })).status).toBe(200);
     expect((await logout({ Authorization: bearer })).status).toBe(200);
     expect((await dashboard({ Authorization: bearer })).status).toBe(401);
-    // A sign-out handled by another isolate reaches this one once its short cache lapses.
-    const otherKey = await sessionKey(
-      other.slice("__Secure-sharpen_session=".length),
+    // A sign-out handled elsewhere deletes the row, so the next read refuses at once.
+    await endSession(
+      new Request("https://sharpen.example/api/logout", {
+        headers: { Cookie: other },
+      }),
+      env as unknown as Env,
     );
-    await namespace()
-      .getByName(`session-directory:${otherKey.slice(0, 2)}`)
-      .revokeSession(otherKey, Date.now() + 600000);
     expect(
       (
         await write(
@@ -751,7 +752,6 @@ describe("dashboard access control", () => {
         )
       ).status,
     ).toBe(401);
-    vi.setSystemTime(Date.now() + 10_001);
     expect((await dashboard({ Cookie: other })).status).toBe(401);
   });
   it("tells a signed-in browser its CSRF token, and a signed-out one to sign in", async () => {

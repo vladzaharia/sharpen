@@ -1,9 +1,8 @@
 import { createExecutionContext, env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { signIns } from "../src/auth";
+import { endSession } from "../src/accounts/session";
 import type { Env } from "../src/env";
 import worker from "../src/index";
-import { sessionCookie } from "./helpers";
 import { signedIn } from "./session";
 
 const secret = "test-session-secret-at-least-32-characters";
@@ -61,7 +60,8 @@ describe("production HTTPS", () => {
     const request = new Request("http://stride.sharpen.here/api/logout", {
       method: "POST",
       headers: {
-        Cookie: `${sessionCookie("first")}; ${sessionCookie("second")}`,
+        Cookie:
+          "__Secure-sharpen.session_token=first; __Secure-sharpen.session_token=second",
       },
       body: "{}",
     });
@@ -572,9 +572,11 @@ const follow = async (start: string, cookie?: string) => {
 };
 const revokedCookie = async () => {
   const gone = await signedIn({ id: "100000000000000042", name: "Gone" });
-  await signIns(env as unknown as Env, gone.key).revokeSession(
-    gone.key,
-    Date.now() + 600000,
+  await endSession(
+    new Request("https://sharpen.example/api/session", {
+      headers: { Cookie: gone.cookie },
+    }),
+    env as unknown as Env,
   );
   return gone.cookie;
 };

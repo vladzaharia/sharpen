@@ -1,6 +1,5 @@
 import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { sessionEditBase } from "../src/session-state";
 import {
   action,
@@ -9,10 +8,10 @@ import {
   guildId,
   nextId,
   registeredHandle,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { outbound } from "./setup";
 
 const sendOnly = (1n << 10n) | (1n << 11n);
@@ -336,12 +335,7 @@ describe("session edit", () => {
 });
 
 const cookie = async () =>
-  sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
-      "test-session-secret-at-least-32-characters",
-    ),
-  );
+  (await signedIn({ id: userId, name: "Skater" })).cookie;
 const discord = () =>
   outbound.mockImplementation(async (input) => {
     const url = String(input);
