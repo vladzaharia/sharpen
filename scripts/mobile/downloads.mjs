@@ -4,9 +4,15 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { BookOpen, Download, Plus } from "lucide-react";
+import { BookOpen, Plus } from "lucide-react";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { APP_NAMES } from "../../src/core/app-names.ts";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  TESTFLIGHT,
+} from "../../src/core/downloads.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import certificates from "../../src/native-certificates.json" with {
   type: "json",
@@ -17,10 +23,9 @@ import { buildUi } from "../build-ui.mjs";
 const root = resolve(import.meta.dirname, "../..");
 const site = resolve(process.argv[2]);
 const url = (path) => publicUrl(path, CANONICAL_ORIGIN);
-const downloads = "https://vladzaharia.github.io/sharpen/";
 const pin = certificates.fdroid.replaceAll(":", "");
 assert.match(pin, /^[A-F0-9]{64}$/);
-const add = `https://fdroid.link/#${downloads}fdroid/repo?fingerprint=${pin}`;
+const add = `https://fdroid.link/#${FDROID_URL.slice(0, -1)}?fingerprint=${pin}`;
 const repo = (file) => join(site, "fdroid/repo", file);
 assert(readFileSync(repo("index.html"), "utf8").includes(`href="${add}"`));
 const { directory, css } = await buildUi();
@@ -38,7 +43,8 @@ function asset(role, file, name) {
 }
 asset("launcher", "favicon.svg", "favicon.svg");
 const icon = (element) => h(element, { size: 18, "aria-hidden": true });
-function row(name, role) {
+function row(role) {
+  const name = APP_NAMES[role];
   const slug = name.toLowerCase();
   asset(role, "192.png", `${slug}.png`);
   const {
@@ -57,55 +63,68 @@ function row(name, role) {
   const file = `android/${slug}-${versionCode}.apk`;
   const direct = channel === "direct";
   if (direct) {
-    assert.equal(link, downloads + file);
+    assert.equal(link, DOWNLOADS_URL + file);
     const bytes = readFileSync(join(site, file));
     assert.equal(bytes.length, size);
     assert.equal(createHash("sha256").update(bytes).digest("hex"), sha256);
   }
-  const action = direct ? "Download APK" : "Google Play";
   return h(
-    "div",
-    { className: "product" },
+    "section",
+    { className: "product", "aria-labelledby": `${slug}-title` },
     h("img", { src: `${slug}.png`, width: 64, height: 64, alt: "" }),
     h(
       "div",
       null,
-      h("h2", null, name),
+      h("h2", { id: `${slug}-title` }, name),
       h(
         "span",
         null,
-        versionName,
-        direct ? ` · ${Math.ceil(size / 1024)} KB` : "",
+        direct
+          ? `APK ${versionName} (${Math.ceil(size / 1024)}\u00a0KB)`
+          : versionName,
       ),
     ),
     h(
-      "a",
-      {
-        className: "button button--primary",
-        download: direct || undefined,
-        href: direct
-          ? file
-          : `https://play.google.com/store/apps/details?id=${packageName}`,
-        "aria-label": direct
-          ? `Download APK for ${name}`
-          : `Google Play for ${name}`,
-      },
-      direct && icon(Download),
-      action,
+      "div",
+      { className: "downloads" },
+      h(
+        "a",
+        {
+          className: "button button--secondary",
+          href: TESTFLIGHT[role],
+          "aria-label": `TestFlight for ${name}`,
+        },
+        "TestFlight",
+      ),
+      h(
+        "a",
+        {
+          className: "button button--secondary",
+          id: slug,
+          download: direct || undefined,
+          href: direct
+            ? file
+            : `https://play.google.com/store/apps/details?id=${packageName}`,
+          "aria-label": direct
+            ? `Download APK for ${name}`
+            : `Google Play for ${name}`,
+        },
+        direct ? "APK" : "Google Play",
+      ),
     ),
   );
 }
 function page(repositoryOnly) {
   const base = repositoryOnly ? "../../" : "";
-  const title = repositoryOnly ? "F-Droid" : "Android apps";
+  const title = repositoryOnly ? "F-Droid" : "Mobile apps";
   const header = h(
     FrameHeader,
     null,
     h(
       "a",
-      { className: "mark", href: url("/") },
+      { className: "mark", href: url("/"), "aria-label": "Sharpen" },
       h("img", { src: `${base}favicon.svg`, width: 36, height: 36, alt: "" }),
-      "Sharpen",
+      h("span", null, "Sharpen"),
     ),
     h(
       "a",
@@ -117,8 +136,8 @@ function page(repositoryOnly) {
   const choices = h(
     Panel,
     { className: "products" },
-    row("Stride", "player"),
-    row("Rally", "gameday"),
+    row("player"),
+    row("gameday"),
   );
   const repository = h(
     "section",
@@ -162,7 +181,7 @@ function page(repositoryOnly) {
           "footer",
           null,
           repositoryOnly
-            ? h("a", { href: base }, "Android apps")
+            ? h("a", { href: base }, "Mobile apps")
             : h(
                 "a",
                 { href: "android/SHA256SUMS", download: true },
