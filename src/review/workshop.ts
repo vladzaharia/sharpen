@@ -1,7 +1,7 @@
 import type { Env } from "../env";
 import { Workshop } from "../workshop";
-import { SESSION_SECONDS } from "./access";
-import { REVIEW_GUILD, seedReviewClub } from "./club";
+import { reviewGuildId, SESSION_SECONDS } from "./access";
+import { seedReviewClub } from "./club";
 
 // Never pass the Worker's credentials or namespace bindings through to domain code.
 // The object identifier only keys replay checks for inputs inside this one team.
@@ -33,7 +33,7 @@ export class ReviewWorkshop extends Workshop {
   protected override async afterMigrations() {
     const { storage } = this.ctx;
     const now = Date.now();
-    seedReviewClub(storage, now);
+    seedReviewClub(storage, now, reviewGuildId(this.ctx.id));
     if (!storage.kv.get("review-expiry")) {
       const expires = now + SESSION_SECONDS * 1000;
       await storage.setAlarm(expires);
@@ -42,7 +42,8 @@ export class ReviewWorkshop extends Workshop {
   }
 
   override async bootstrap(guildId: string) {
-    if (guildId !== REVIEW_GUILD) throw new Error("Invalid demo selection");
+    if (guildId !== reviewGuildId(this.ctx.id))
+      throw new Error("Invalid demo selection");
   }
 
   override async alarm() {

@@ -10,6 +10,7 @@ import {
   hostMode,
   hostRole,
   loginReturnUrl,
+  publicUrl,
 } from "./hosts";
 import { nativeCallback } from "./native-apps";
 import {
@@ -28,14 +29,16 @@ import {
 } from "./protocol";
 import { bodyText, isJsonRequest } from "./request-body";
 import {
+  isReviewGuild,
   REVIEW_PREFIX,
   reviewDestination,
   reviewDigest,
   reviewKey,
   reviewRequest,
+  reviewServer,
   SESSION_SECONDS,
 } from "./review/access";
-import { REVIEW_GUILD, REVIEW_USER, reviewActor } from "./review/club";
+import { REVIEW_USER, reviewActor } from "./review/club";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
 import {
@@ -535,23 +538,18 @@ function fetchGuildDetails(guildId: string, env: Env) {
   ]);
 }
 export async function guildActor(
-  session: Pick<LoginSession, "id" | "audience">,
+  session: Pick<LoginSession, "id" | "audience"> & { key?: string },
   guildId: string,
   env: Env,
   fresh = false,
 ): Promise<
   (Actor & { server: { id: string; name: string; icon: string | null } }) | null
 > {
-  if (
-    session.audience === "review" ||
-    session.id === REVIEW_USER ||
-    guildId === REVIEW_GUILD
-  )
-    return session.audience === "review" &&
-      session.id === REVIEW_USER &&
-      guildId === REVIEW_GUILD
-      ? reviewActor
-      : null;
+  if (session.audience === "review") {
+    const server = reviewServer(env, session);
+    return server?.id === guildId ? { ...reviewActor, server } : null;
+  }
+  if (session.id === REVIEW_USER || isReviewGuild(guildId)) return null;
   if (!isSnowflake(guildId)) return null;
   try {
     const member = await membershipGet<
@@ -621,9 +619,10 @@ export async function managedServers(
   onMember?: (guildId: string, name: string) => void,
 ): Promise<ServerList | null> {
   if (session.audience === "review") {
-    if (session.id !== REVIEW_USER) return [];
-    onMember?.(REVIEW_GUILD, reviewActor.name);
-    return includeMembers ? [{ ...reviewActor.server, member: true }] : [];
+    const server = reviewServer(env, session);
+    if (!server) return [];
+    onMember?.(server.id, reviewActor.name);
+    return includeMembers ? [{ ...server, member: true }] : [];
   }
   const scope = includeMembers ? "members" : "operators";
   if (session.key) {
@@ -732,7 +731,7 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
       isSnowflake(guildId) &&
       (writes(request) ||
       session.audience === "review" ||
-      guildId === REVIEW_GUILD
+      isReviewGuild(guildId)
         ? await guildActor(session, guildId, env, true)
         : await signIns(env, session.key).readGuildActor(session.id, guildId));
     if (actor) return { actor, csrf: session.csrf, guildId, session };
@@ -891,10 +890,17 @@ export async function signInReview(
     return new Response(null, { status: 400 });
   if (!(await secretMatches(await reviewDigest(form), env.APP_REVIEW_DIGEST)))
     return next;
+  const url = new URL(request.url);
   if (await loginSession(request, env, true))
-    return new Response(null, { status: 409 });
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: publicUrl("/signin", url.origin),
+        "Cache-Control": "no-store",
+      },
+    });
   return finishSignIn(
-    new URL(request.url),
+    url,
     env,
     { id: REVIEW_USER, name: reviewActor.name, next, audience: "review" },
     true,

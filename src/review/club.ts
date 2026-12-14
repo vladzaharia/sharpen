@@ -326,10 +326,10 @@ function gameDay(club: Club, gameId: string, startsAt: number) {
   );
 }
 
-function reservation(sql: SqlStorage, startsAt: number) {
+function reservation(sql: SqlStorage, startsAt: number, guildId: string) {
   const session: SessionConfig = {
     id: crypto.randomUUID(),
-    guildId: REVIEW_GUILD,
+    guildId,
     channelId: "90000000000000000005",
     creatorId: "90000000000000000006",
     description: "Ice Owls sharpening",
@@ -357,10 +357,11 @@ function reservation(sql: SqlStorage, startsAt: number) {
 export function seedReviewClub(
   storage: DurableObjectStorage,
   now: number,
+  guildId = REVIEW_GUILD,
 ): void {
   const { kv, sql } = storage;
   storage.transactionSync(() => {
-    if (kv.get(SEEDED) === true && kv.get("guild-id") === REVIEW_GUILD) return;
+    if (kv.get(SEEDED) === true && kv.get("guild-id") === guildId) return;
     if (!fresh(storage))
       throw new Error("Review club requires a new Workshop.");
     const local =
@@ -378,7 +379,7 @@ export function seedReviewClub(
     const date = local.toPlainDate().add({ days: local.hour >= 22 ? 1 : 0 });
     const teamId = crypto.randomUUID();
     const kim = crypto.randomUUID();
-    kv.put("guild-id", REVIEW_GUILD);
+    kv.put("guild-id", guildId);
     kv.put("settings", {
       ...DEFAULT_SETTINGS,
       captainRoleId: CAPTAIN_ROLE,
@@ -421,7 +422,7 @@ export function seedReviewClub(
     const today = game(club, 0, time, "Lake Lanterns", true);
     gameDay(club, today.id, today.startsAt);
     const next = game(club, 4, "20:30", "Copper Kites", false);
-    reservation(sql, next.startsAt - 3600);
+    reservation(sql, next.startsAt - 3600, guildId);
     game(club, 10, "19:00", "Gullwing Lynx", true);
     kv.put(SEEDED, true);
   });

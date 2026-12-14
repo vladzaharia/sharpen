@@ -2,7 +2,7 @@ import type { SignedIn } from "../auth";
 import { hex } from "../bytes";
 import { entryApp } from "../core/sweater";
 import type { Env } from "../env";
-import { REVIEW_GUILD, REVIEW_USER } from "./club";
+import { REVIEW_USER, reviewActor } from "./club";
 
 const encoder = new TextEncoder();
 export const REVIEW_PREFIX = "review.";
@@ -88,14 +88,41 @@ export function reviewRequest(request: Request) {
   );
 }
 
+// Rally's offline queues use the server ID. A new login on the same device
+// must not inherit unsent edits, even though the reviewer plays the same person.
+// Keep the display ID outside Discord's unsigned 64-bit range. Only the
+// server-side session key below can name the corresponding SQLite object.
+export function reviewGuildId(id: DurableObjectId) {
+  const bits = BigInt(`0x${id.toString().slice(0, 16)}`);
+  return String(90_000_000_000_000_000_000n + BigInt.asUintN(63, bits));
+}
+
+export const isReviewGuild = (id: string) => /^9\d{19}$/.test(id);
+
+export function reviewServer(
+  env: Env,
+  session: Pick<SignedIn, "audience" | "id"> & { key?: string },
+) {
+  if (
+    session.audience !== "review" ||
+    session.id !== REVIEW_USER ||
+    !session.key
+  )
+    return null;
+  return {
+    ...reviewActor.server,
+    id: reviewGuildId(env.REVIEW_WORKSHOPS.idFromName(session.key)),
+  };
+}
+
 /** The hash of the issued cookie selects a fresh, private team. No user-supplied object names. */
 export function sessionWorkshop(env: Env, session: SignedIn, guildId: string) {
   if (session.audience === "review") {
-    if (session.id !== REVIEW_USER || guildId !== REVIEW_GUILD)
+    if (reviewServer(env, session)?.id !== guildId)
       throw new Error("Invalid demo selection");
     return env.REVIEW_WORKSHOPS.getByName(session.key);
   }
-  if (guildId === REVIEW_GUILD || session.id === REVIEW_USER)
+  if (isReviewGuild(guildId) || session.id === REVIEW_USER)
     throw new Error("Reserved identity");
   return env.WORKSHOPS.getByName(guildId);
 }

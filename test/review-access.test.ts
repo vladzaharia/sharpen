@@ -18,7 +18,7 @@ import type { Env } from "../src/env";
 import worker from "../src/index";
 import type { PlayerHome } from "../src/player/views";
 import { REVIEW_PREFIX, sessionWorkshop } from "../src/review/access";
-import { REVIEW_GUILD, REVIEW_USER } from "../src/review/club";
+import { REVIEW_USER } from "../src/review/club";
 import { guildId } from "./helpers";
 import { outbound } from "./setup";
 
@@ -62,14 +62,20 @@ async function signIn(next = credentials.next) {
     issued.find((v) => v.startsWith(`${name}=`))?.split(";")[0] ?? "";
   const cookie = part(SESSION_COOKIE);
   expect(cookie).toContain(`=${REVIEW_PREFIX}`);
-  const headers = { Cookie: cookie, "X-Sharpen-Guild": REVIEW_GUILD };
+  const members = await (
+    await send(`${stride}/api/profile-servers`, { headers: { Cookie: cookie } })
+  ).json<{ servers: { id: string }[] }>();
+  const guild = members.servers[0]?.id;
+  if (!guild || !/^9\d{19}$/.test(guild)) throw new Error("Missing demo team");
+  const headers = { Cookie: cookie, "X-Sharpen-Guild": guild };
   const session = await loginSession(
     new Request(`${stride}/api/session`, { headers }),
     bindings,
   );
   if (session?.audience !== "review") throw new Error("Missing demo");
-  const workshop = sessionWorkshop(bindings, session, REVIEW_GUILD);
+  const workshop = sessionWorkshop(bindings, session, guild);
   return {
+    guild,
     cookie,
     headers,
     session,
@@ -160,7 +166,9 @@ describe("The isolated mobile demo", () => {
   ])(
     "hands off to %s with only the sample player's identity",
     async (app, origin) => {
-      const { get, handoff } = await signIn(`/apps/${app}?guild=${guildId}`);
+      const { get, handoff, guild } = await signIn(
+        `/apps/${app}?guild=${guildId}`,
+      );
       const response = await handoff();
       expect(response.status).toBe(200);
       const html = await response.text();
@@ -173,13 +181,13 @@ describe("The isolated mobile demo", () => {
       }>();
       expect(list.apps.map((a) => a.id).sort()).toEqual(["gameday", "player"]);
       for (const app of list.apps)
-        expect(app.servers.map((s) => s.guildId)).toEqual([REVIEW_GUILD]);
+        expect(app.servers.map((s) => s.guildId)).toEqual([guild]);
       expect(await (await get("/api/servers", origin)).json()).toMatchObject({
         servers: [],
       });
       expect(
         await (await get("/api/profile-servers", origin)).json(),
-      ).toMatchObject({ servers: [{ id: REVIEW_GUILD, member: true }] });
+      ).toMatchObject({ servers: [{ id: guild, member: true }] });
       for (const path of [
         "/api/profile",
         "/api/player",
@@ -251,7 +259,13 @@ describe("The isolated mobile demo", () => {
           .status,
       ).toBe(401);
     }
-    expect((await submit(credentials, { Cookie: cookie })).status).toBe(409);
+    const stale = await submit(credentials, { Cookie: cookie });
+    expect(stale.status).toBe(303);
+    expect(stale.headers.get("Location")).toBe(`${auth}/`);
+    expect(stale.headers.has("Set-Cookie")).toBe(false);
+    expect(
+      (await send(`${auth}/`, { headers: { Cookie: cookie } })).status,
+    ).toBe(200);
     for (const digest of ["", "0".repeat(64), "disabled"]) {
       expect(
         (
@@ -269,6 +283,11 @@ describe("The isolated mobile demo", () => {
 
   it("shares changes between the two roles only within one login, including across restarts", async () => {
     const [a, b] = await Promise.all([signIn(), signIn("/apps/gameday")]);
+    expect(a.guild).not.toBe(b.guild);
+    expect((await b.get(`/api/player?guild=${a.guild}`)).status).toBe(403);
+    expect(
+      (await a.get(`/api/gameday/today?guild=${b.guild}`, rally)).status,
+    ).toBe(403);
     const read = (login: typeof a) =>
       login.get("/api/player").then((r) => r.json<PlayerHome>());
     const { hero } = await read(a);
