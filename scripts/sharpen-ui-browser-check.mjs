@@ -19,7 +19,7 @@ import { check as display } from "./sharpen-ui/display.mjs";
 import { check as editor } from "./sharpen-ui/editor.mjs";
 import { check as fields } from "./sharpen-ui/fields.mjs";
 import { check as files } from "./sharpen-ui/files.mjs";
-import { check as hockey } from "./sharpen-ui/hockey.mjs";
+import { checkReply, check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as maps } from "./sharpen-ui/maps.mjs";
 import { check as media } from "./sharpen-ui/media.mjs";
@@ -181,6 +181,7 @@ async function checkPackage(page) {
     starterName,
   );
   await checkStarter(unzipSync(starter), archive);
+  await checkStarterReply(archive);
 }
 
 async function checkStarter(files, archive) {
@@ -237,6 +238,40 @@ async function checkStarter(files, archive) {
         `${entryPoint} needs ${name} in Starter ZIP dependencies`,
       );
     }
+  }
+}
+
+// Run the verified local entry point against the same unpacked package the
+// Guide uses. The downloaded ZIP never executes and no server is needed.
+async function checkStarterReply(archive) {
+  const hash = createHash("sha256").update(archive).digest("hex").slice(0, 16);
+  const { outputFiles } = await build({
+    entryPoints: [examplePath({ file: "main.tsx" })],
+    alias: {
+      "@sharpen/ui": join(
+        import.meta.dirname,
+        `../web/generated/ui-${hash}/node_modules/@sharpen/ui`,
+      ),
+    },
+    bundle: true,
+    minify: true,
+    loader: { ".woff2": "dataurl" },
+    outdir: "out",
+    write: false,
+  });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route("**/*", (route) => route.abort());
+    await page.setContent(
+      '<!doctype html><html data-sharpen-ui><main id="root"></main></html>',
+    );
+    for (const { path, text: content } of outputFiles) {
+      if (path.endsWith(".css")) await page.addStyleTag({ content });
+      else await page.addScriptTag({ content });
+    }
+    await checkReply(page.getByRole("main"), 1);
+  } finally {
+    await page.close();
   }
 }
 
