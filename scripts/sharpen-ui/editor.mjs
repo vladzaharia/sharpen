@@ -189,6 +189,7 @@ async function checkData({ page, button }, row) {
   const large = '{"id":917654321098765432}';
   await source.fill(large);
   assert.equal(await tree.locator("pre code").textContent(), large);
+  await checkLayout(page);
   await source.fill("false");
   assert.equal(await tree.locator("code").textContent(), "false");
 }
@@ -214,12 +215,28 @@ async function checkDiagnostics({ page, button }, row) {
   const logs = role(row, "region", "roster log");
   const search = role(logs, "searchbox", "Find in roster log");
   const copy = button(logs, "Copy output");
+  const code = logs.locator("code");
+  const broken = await code.evaluate(({ firstChild: text }) => {
+    const range = document.createRange();
+    const words = [];
+    for (const word of text.data.matchAll(/[a-z]+/gi)) {
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (range.getClientRects().length > 1) words.push(word[0]);
+    }
+    return words;
+  });
+  assert.deepEqual(
+    broken,
+    [],
+    "Short words in the roster log should stay whole",
+  );
   await search.fill("zxy");
   await logs.getByText("No matches.").waitFor();
   assert(await copy.isDisabled());
   await search.fill("ERROR");
   const match = "10:13 Error Number 14 repeated";
-  assert.equal(await logs.locator("code").textContent(), match);
+  assert.equal(await code.textContent(), match);
   await copy.click();
   await page.waitForFunction((text) => window.lastCopy === text, match);
   await search.press("Escape");

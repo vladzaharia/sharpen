@@ -5,6 +5,7 @@ import { setTextScale } from "../player-checks/fixture.mjs";
 import { administrator, staffProfile } from "../staff-fixture.mjs";
 import {
   button,
+  checkCounts,
   checkCue,
   chooseTour,
   coach,
@@ -209,10 +210,23 @@ async function staff(page, origin, club, writes) {
           season: "Fall",
           posts: [],
           changes: [],
-          roster: [],
+          roster: [
+            {
+              personId: "p1",
+              name: "Kim Lee",
+              number: "19",
+              position: "C",
+              kind: "member",
+              answer: "none",
+              place: null,
+              answeredAt: null,
+              suspended: false,
+              mark: null,
+            },
+          ],
           counts: {
             in: 0,
-            noReply: 0,
+            noReply: 1,
             hasGoalie: false,
             skaters: { in: 0, max: 12 },
             goalies: { in: 0, max: 2 },
@@ -228,6 +242,58 @@ async function staff(page, origin, club, writes) {
   });
 }
 
+async function checkLateRing(page, origin, open) {
+  // A cross-page job is available while the current inventory is loading.
+  const dashboard = `${origin}/api/dashboard**`;
+  const release = Promise.withResolvers();
+  await page.route(
+    dashboard,
+    async (route) => {
+      await release.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  try {
+    const loading = page.waitForRequest(dashboard);
+    await open("/hollows", operator, ["sharpening"], "rings");
+    await loading;
+    const list = await chooseTour(page);
+    const jobs = list.locator(".tour-list button");
+    const manage = button(list, "Manage sharpening");
+    await manage.focus();
+    await page.evaluate(() => document.fonts.ready);
+    assert.deepEqual(await jobs.allTextContents(), ["Manage sharpening"]);
+    const before = await manage.boundingBox();
+    assert.ok(before);
+    release.resolve();
+    await button(list, "Check ring life").waitFor();
+    assert.deepEqual((await jobs.allTextContents()).sort(), [
+      "Check ring life",
+      "Manage sharpening",
+    ]);
+    assert.deepEqual(
+      await manage.boundingBox(),
+      before,
+      "The focused tour moved",
+    );
+    assert.deepEqual(
+      await manage.evaluate(
+        (el, { x, y, width, height }) => ({
+          focused: document.activeElement === el,
+          hit: el.contains(
+            document.elementFromPoint(x + width / 2, y + height / 2),
+          ),
+        }),
+        before,
+      ),
+      { focused: true, hit: true },
+    );
+  } finally {
+    release.resolve();
+  }
+}
+
 export async function office({
   browser,
   origin,
@@ -235,6 +301,7 @@ export async function office({
   width,
   height,
   scale = 100,
+  filtersOnly,
 }) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -296,6 +363,31 @@ export async function office({
       await button(offer(page), "Start tour").click();
     };
 
+    const schedule = async () => {
+      await open(`/games?team=${team.id}&q=Fog`, manager, ["team"]);
+      await checkCounts(page, ".game-days .button", ["Upcoming", "Past"]);
+    };
+    const roster = () =>
+      checkCounts(page, ".game-roster .nr-headcount li", [
+        "In",
+        "Waitlist",
+        "Maybe",
+        "Out",
+        "No reply",
+      ]);
+    if (filtersOnly) {
+      state.available = [];
+      await schedule();
+      await shot("dates");
+      await open("/games/next", manager, ["team"]);
+      await roster();
+      await page.locator(".game-roster .nr-headcount").scrollIntoViewIfNeeded();
+      await shot("roster");
+      assert.deepEqual(errors, []);
+      assert.deepEqual(writes, []);
+      return;
+    }
+
     await open("/settings", admin, []);
     await offer(page).waitFor();
     assert.deepEqual(state.writes, []);
@@ -326,7 +418,10 @@ export async function office({
     await next();
     await cue("office-server-channels", "3 of 3");
     await done();
-    const picker = async (labels) => {
+    const picker = async (anchor, labels) => {
+      // Cross-page tours can appear before this page has its own first step.
+      // Wait for the actual control before checking the complete grant list.
+      await target(page, anchor).waitFor();
       const list = await chooseTour(page);
       assert.deepEqual(
         (await list.locator(".tour-list button").allTextContents()).sort(),
@@ -342,7 +437,7 @@ export async function office({
         .getByRole("dialog", { name: "Switch apps" })
         .waitFor({ state: "detached" });
     };
-    const fresh = await picker(["Check server access"]);
+    const fresh = await picker("office-server-roles", ["Check server access"]);
     await shot("server-only");
     await closePicker(fresh);
     await open("/settings", admin, ["stick-puck"]);
@@ -361,13 +456,14 @@ export async function office({
     await cue("office-team-ranks", "2 of 2");
     await done();
 
-    await open(`/games?team=${team.id}&q=Fog`, manager, ["team"]);
+    await schedule();
     await start("Check the schedule");
     await cue("office-game-dates", "1 of 3");
     await next();
     await cue("office-next-game", "2 of 3");
     await activate("office-next-game");
     await cue("office-game-facts", "3 of 3");
+    await roster();
     await button(coach(page), "Back").click();
     await checkCue(page, "office-next-game", "2 of 3");
     const filters = new URL(page.url()).searchParams;
@@ -443,8 +539,7 @@ export async function office({
     // shorter jobs use the destination’s real controls and step count.
     if (width === 390) {
       await open("/teams", manager, ["team"], "teams");
-      await target(page, "teams-add").waitFor();
-      const teamJobs = await picker([
+      const teamJobs = await picker("teams-add", [
         "Manage teams",
         "Set up a team",
         "Check the schedule",
@@ -496,8 +591,7 @@ export async function office({
       await done();
 
       await open("/settings", administrator, settings.enabledModules);
-      await target(page, "office-server-roles").waitFor();
-      const all = await picker([
+      const all = await picker("office-server-roles", [
         "Set up a team",
         "Check the schedule",
         "Check ring life",
@@ -511,7 +605,9 @@ export async function office({
       await closePicker(all);
 
       await open("/sessions", scheduler, ["sharpening"], "channels");
-      const schedule = await picker(["Schedule sharpening"]);
+      const schedule = await picker("office-inline-date", [
+        "Schedule sharpening",
+      ]);
       await button(schedule, "Schedule sharpening").click();
       await checkCue(page, "office-inline-date", "1 of 3");
       await next();
@@ -527,13 +623,17 @@ export async function office({
       );
 
       await open("/hollows", operator, ["sharpening"], "rings");
-      const rings = await picker(["Manage sharpening", "Check ring life"]);
+      const rings = await picker("hollows-availability", [
+        "Manage sharpening",
+        "Check ring life",
+      ]);
       await button(rings, "Check ring life").click();
       await checkCue(page, "hollows-availability", "1 of 2");
       await activate("hollows-availability");
       await checkCue(page, "office-common-hollows", "2 of 2");
       await done();
     }
+    await checkLateRing(page, origin, open);
     for (const id of offices.filter((id) => id.startsWith("office")))
       assert.ok(
         state.writes.some(

@@ -68,6 +68,11 @@
     background: transparent;
     color: var(--muted);
   }
+  /* Use the whole count for the flex minimum. With anywhere, Firefox can
+     round a digit up and push the label's last letter onto its own line. */
+  .segmented > .button > :where(b, .game-total, .roster-count) {
+    overflow-wrap: break-word;
+  }
   .segmented--fill {
     display: flex;
     inline-size: 100%;
@@ -710,6 +715,7 @@
      wide screen, and above the device's safe area at the foot of a phone. */
   .choice-dialog {
     container: chooser / inline-size;
+    --choice-pin: bottom;
     --choice-gap: 12px;
     --choice-row: 64px;
     position: fixed;
@@ -1068,6 +1074,7 @@
   }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog {
+      --choice-pin: top;
       --choice-row: 60px;
       --size: min(23rem, 100dvw - 2 * var(--choice-gap));
       --left: calc(var(--trigger-start) - var(--choice-gap));
