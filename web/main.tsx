@@ -10,6 +10,43 @@ import { router } from "./router";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
+/** Measure Dynamic Type independently of rem so updating the root never
+ * changes the measurement. The default iOS body is 17 points. */
+function followDynamicType() {
+  const probe = document.createElement("span");
+  probe.className = "ios-body-size";
+  Object.assign(probe.style, {
+    position: "fixed",
+    inset: "0 auto auto 0",
+    visibility: "hidden",
+    inlineSize: "1em",
+    font: CSS.supports("font", "-apple-system-body")
+      ? "-apple-system-body"
+      : "17px system-ui",
+  });
+  document.body.appendChild(probe);
+  let previous = 17;
+  const update = () => {
+    const points = parseFloat(getComputedStyle(probe).fontSize);
+    if (points === previous) return;
+    previous = points;
+    document.documentElement.style.fontSize = `${(points / 17) * 100}%`;
+    // A live change can move the field being edited below the new footer.
+    const active = document.activeElement;
+    if (
+      active?.matches(
+        '.layer-body :is(textarea, input, select, [role="combobox"])',
+      )
+    )
+      requestAnimationFrame(() => {
+        if (active === document.activeElement)
+          active.scrollIntoView({ block: "center", inline: "nearest" });
+      });
+  };
+  update();
+  new ResizeObserver(update).observe(probe);
+}
+
 const PlatformApp = lazy(async () => ({
   default: (await import("./platform")).PlatformApp,
 }));
@@ -26,6 +63,7 @@ if (root) {
   if (!platform) resetTheme();
   const native = nativeClient(navigator.userAgent);
   if (native) document.documentElement.dataset.native = native.platform;
+  if (native?.platform === "iOS") followDynamicType();
   // React inserts the first route sheet at the start of <head> unless it finds a precedence group.
   // Mark the boot links here because the production build combines them into a new link.
   for (const sheet of document.head.querySelectorAll<HTMLLinkElement>(

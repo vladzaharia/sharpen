@@ -22,33 +22,52 @@ async function checkNoteLayout(page) {
   const note = sheet.getByRole("textbox", { name: "Note" });
   const audience = sheet.getByText("Captains and Alternates see it.");
   await note.waitFor();
-  await settle(page);
+  await audience.waitFor();
   // Measure before interacting. Focusing the textarea scrolls it past the sticky actions.
-  const visible = async () => {
-    const field = await note.boundingBox();
-    const text = await audience.boundingBox();
-    const footer = await sheet.locator(".layer-footer").boundingBox();
+  const layout = async () => {
+    // setViewportSize can resolve before visualViewport.resize updates the
+    // layer. Wait for that resize, then read all boxes in the same layout.
+    const { height } = page.viewportSize();
+    await page.waitForFunction(
+      (target) =>
+        document.querySelector(".modal-viewport")?.getBoundingClientRect()
+          .bottom === target,
+      height,
+    );
+    await settle(page);
+    const { field, text, select, footer } = await sheet.evaluate((dialog) => {
+      const box = (selector) =>
+        dialog.querySelector(selector).getBoundingClientRect().toJSON();
+      return {
+        field: box("textarea"),
+        text: box("#pgame-who-sees"),
+        select: box('[role="combobox"]'),
+        footer: box(".layer-footer"),
+      };
+    });
     assert.ok(
-      Math.max(field.y + field.height, text.y + text.height) < footer.y,
+      [field, text, select, footer].every((box) => box.width && box.height) &&
+        Math.max(field.bottom, text.bottom) < footer.top &&
+        footer.bottom <= height,
       "The note and its audience must be visible above Save",
     );
-    assert.ok(Math.abs((await timing.boundingBox()).y - field.y) < 1);
-    return field;
+    return { field, text, select };
   };
-  const field = await visible();
+  const wide = await layout();
+  assert.ok(Math.abs(wide.select.top - wide.field.top) < 1);
+  assert.ok(wide.text.top > wide.field.bottom);
   await timing.click();
   await page
     .getByRole("option", { name: "Running late, leaves early" })
     .click();
-  await settle(page);
-  assert.deepEqual(await note.boundingBox(), field);
+  assert.deepEqual((await layout()).field, wide.field);
   await page.setViewportSize({ width: 667, height: 320 });
-  await settle(page);
-  await visible();
+  const short = await layout();
+  assert.ok(Math.abs(short.select.top - short.field.top) < 1);
+  assert.ok(short.text.bottom < short.field.top);
   await page.setViewportSize({ width: 390, height: 844 });
-  await settle(page);
-  const compact = await timing.boundingBox();
-  assert.ok((await note.boundingBox()).y >= compact.y + compact.height);
+  const compact = await layout();
+  assert.ok(compact.field.top >= compact.select.bottom);
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "hidden" });
   await page.setViewportSize(original);
