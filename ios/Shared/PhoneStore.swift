@@ -11,6 +11,7 @@ struct PhoneSettings: Codable, Sendable {
     var conflictCalendars: [String]?
     var alerts = false
     var background: Bool?
+    var search: Bool?
     var remindedPairs: [String: String]?
     var duties: [String: Duty] = [:]
 }

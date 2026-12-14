@@ -38,6 +38,7 @@ struct DeviceReply: Encodable {
     var calendar: Bool?
     var alerts: Bool?
     var background: Bool?
+    var search: Bool?
     var busy: [String]?
     var following: String?
     var features: [String]?
@@ -198,6 +199,31 @@ struct PhonePlan: Codable, Sendable {
 }
 
 struct PhoneSchedule: Codable, Sendable {
+    struct Rule: Codable, Sendable {
+        let id: String
+        let title: String
+        let path: String
+
+        func destination(guild: String?) -> URL? {
+            let product = Product.current
+            #if STRIDE
+                let route = product.root + "/rules"
+            #else
+                let route = product.root + "/team/rules"
+            #endif
+            guard id.opaqueID, !title.isEmpty, title.isPlainText(200), let guild,
+                path.utf8.count <= 512, path.hasPrefix(route + "?"),
+                let url = URL(string: path, relativeTo: product.home)?.absoluteURL, product.accepts(url),
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                items.count == Set(items.map(\.name)).count,
+                items.contains(where: { $0.name == "guild" && $0.value == guild }),
+                items.contains(where: { $0.name == "rule" && $0.value == id }),
+                items.allSatisfy({ ["guild", "team", "rule"].contains($0.name) && $0.value?.isToken() == true })
+            else { return nil }
+            return url
+        }
+    }
+
     struct Skates: Codable, Sendable {
         let id: String
         let name: String
@@ -222,11 +248,13 @@ struct PhoneSchedule: Codable, Sendable {
     var guild: String?
     var refresh: String?
     var skates: [Skates]?
+    var rules: [Rule]?
 
     func validate() throws {
         guard scope.opaqueID, (946_684_800_000...4_102_444_800_000).contains(at),
             expires > at, expires <= at + 36 * 3_600_000,
             from >= at - 3 * 86_400_000, from <= at, to > at, to <= at + 70 * 86_400_000,
+            (rules?.count ?? 0) <= 320, rules?.allSatisfy({ $0.destination(guild: guild) != nil }) != false,
             (refresh?.utf8.count ?? 0) <= 8192, (skates?.count ?? 0) <= 12,
             skates?.allSatisfy(\.valid) != false, Set((skates ?? []).map(\.id)).count == (skates ?? []).count,
             plans.count <= 512, Set(plans.map(\.id)).count == plans.count

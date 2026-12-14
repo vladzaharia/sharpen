@@ -101,6 +101,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func destination(_ activity: NSUserActivity) -> URL? {
+        if let result = HockeySearch.destination(activity) { return result }
         guard activity.activityType == NSUserActivityTypeBrowsingWeb,
             let url = activity.webpageURL, Product.current.accepts(url)
         else { return nil }

@@ -79,6 +79,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         generation += 1
         sheets.cancel()
         BackgroundPlans.cancel()
+        HockeySearch.clear()
         if let prior = store.card()?.schedule {
             var settings = store.settings(prior)
             settings.background = false
@@ -118,6 +119,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if request.action == "sync", let incoming = request.snapshot {
             if let prior = previous?.schedule, prior.scope != incoming.scope {
                 BackgroundPlans.cancel()
+                HockeySearch.clear()
                 store.clear()
                 PlanNotifications.clear()
                 previous = nil
@@ -161,6 +163,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
                 settings.calendar?.active = false
             }
+        case "search":
+            guard let enabled = request.enabled else { throw DeviceFailure.failed }
+            if enabled && !HockeySearch.available { throw DeviceFailure.unavailable }
+            settings.search = enabled
         case "background":
             guard let enabled = request.enabled else { throw DeviceFailure.failed }
             if enabled {
@@ -236,6 +242,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         try store.save(settings, for: schedule)
         result.calendar = settings.calendar?.active == true
         result.alerts = settings.alerts
+        if request.action == "search" || (request.action == "sync" && settings.search == true) {
+            try await HockeySearch.replace(with: settings.search == true ? schedule : nil, now: now).value
+        }
+        result.search = settings.search == true
         result.background = settings.background == true
         if request.action == "sync", settings.background == true, PlanRefresh(schedule) != nil {
             try? BackgroundPlans.schedule()
@@ -243,6 +253,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         result.ok = result.error == nil
         result.features = ["calendar", "alerts", "save", "directions"]
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
+        if HockeySearch.available { result.features?.append("search") }
         #if STRIDE
             result.features?.append("conflicts")
         #endif
