@@ -10,6 +10,43 @@ import { router } from "./router";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
+/** WebKit can keep the old internal scroll offset when the keyboard
+ * or larger type costs a row. Leave any other selection alone. */
+function revealDraftEnd(field: Element) {
+  if (
+    field instanceof HTMLTextAreaElement &&
+    field.selectionStart === field.value.length
+  )
+    field.scrollTop = field.scrollHeight;
+}
+
+/** Shrinking the visible layer for the keyboard need not move focus.
+ * Reveal a clipped draft inside its own panel, using the same clearance
+ * as keyboard navigation. Scrolling or typing never triggers this. */
+function followDraft({ target }: FocusEvent) {
+  if (!(target instanceof HTMLTextAreaElement)) return;
+  const layer = target.closest<HTMLElement>(".modal, .sheet");
+  const viewport = layer?.parentElement;
+  if (!layer || !viewport) return;
+  const observer = new ResizeObserver(() => {
+    if (document.activeElement !== target || !layer.clientHeight) return;
+    const box = target.getBoundingClientRect();
+    const bounds = layer.getBoundingClientRect();
+    const style = getComputedStyle(layer);
+    const top = bounds.top + parseFloat(style.scrollPaddingTop);
+    const bottom = bounds.bottom - parseFloat(style.scrollPaddingBottom);
+    // Show the actions too if the rest of the form fits below the draft.
+    const offset = box.top - top;
+    const remaining = layer.scrollHeight - layer.clientHeight - layer.scrollTop;
+    if (offset < 0 || box.bottom > bottom || remaining <= offset)
+      layer.scrollTop += offset;
+    revealDraftEnd(target);
+  });
+  observer.observe(viewport);
+  observer.observe(target, { box: "border-box" });
+  target.addEventListener("blur", () => observer.disconnect(), { once: true });
+}
+
 /** Measure Dynamic Type independently of rem so updating the root never
  * changes the measurement. The default iOS body is 17 points. */
 function followDynamicType() {
@@ -39,8 +76,9 @@ function followDynamicType() {
       )
     )
       requestAnimationFrame(() => {
-        if (active === document.activeElement)
-          active.scrollIntoView({ block: "center", inline: "nearest" });
+        if (active !== document.activeElement) return;
+        active.scrollIntoView({ block: "center", inline: "nearest" });
+        revealDraftEnd(active);
       });
   };
   update();
@@ -63,7 +101,10 @@ if (root) {
   if (!platform) resetTheme();
   const native = nativeClient(navigator.userAgent);
   if (native) document.documentElement.dataset.native = native.platform;
-  if (native?.platform === "iOS") followDynamicType();
+  if (native?.platform === "iOS") {
+    followDynamicType();
+    document.addEventListener("focusin", followDraft);
+  }
   // React inserts the first route sheet at the start of <head> unless it finds a precedence group.
   // Mark the boot links here because the production build combines them into a new link.
   for (const sheet of document.head.querySelectorAll<HTMLLinkElement>(
