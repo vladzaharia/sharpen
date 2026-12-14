@@ -161,9 +161,14 @@ export async function checkKeyboardDraft(page) {
   const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
   await draft.tap();
   await draft.fill(text);
-  for (const [width, height, stale, scale] of [
+  for (const [width, height, stale, scale, points] of [
     [382, 306, 0, 1],
     [867, 337, 144, 1],
+    // A live type change can unpin the actions without resizing the frame.
+    [867, 337, 144, 1, 16],
+    [867, 337, 144, 1, 17],
+    [867, 337, 144, 1, 23],
+    [867, 337, 144, 1, 17],
     [382, 306, 0, 1],
     [382, 306, 0, 2],
   ]) {
@@ -184,6 +189,15 @@ export async function checkKeyboardDraft(page) {
       [stale, scale, top],
     );
     await page.setViewportSize({ width, height });
+    if (points) {
+      await page.locator(".ios-body-size").evaluate((probe, size) => {
+        probe.style.fontSize = `${size}px`;
+      }, points);
+      await page.waitForFunction((size) => {
+        const root = getComputedStyle(document.documentElement);
+        return Math.abs(parseFloat(root.fontSize) - (16 * size) / 17) < 0.01;
+      }, points);
+    }
     const layout = await draft.evaluate(
       async (field, { bottom, top }) => {
         const layer = field.closest('[role="dialog"]');
@@ -197,6 +211,9 @@ export async function checkKeyboardDraft(page) {
           ready.observe(layer);
         });
         const frame = layer.parentElement.getBoundingClientRect();
+        const footer = layer
+          .querySelector(".layer-footer")
+          .getBoundingClientRect();
         const visible = (node) => {
           const box = node.getBoundingClientRect();
           const x = box.left + box.width / 2;
@@ -214,7 +231,9 @@ export async function checkKeyboardDraft(page) {
           lastLine:
             field.scrollTop + field.clientHeight >= field.scrollHeight - 1,
           selection: [field.value, field.selectionStart, field.selectionEnd],
-          actions: visible(layer.querySelector('[type="submit"]')),
+          actions:
+            visible(layer.querySelector('[type="submit"]')) &&
+            footer.bottom <= layer.getBoundingClientRect().bottom + 1,
         };
       },
       { bottom: top + height / scale, top },

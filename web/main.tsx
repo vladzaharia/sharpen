@@ -10,38 +10,39 @@ import { router } from "./router";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
-/** WebKit can keep the old internal scroll offset when the keyboard
- * or larger type costs a row. Leave any other selection alone. */
-function revealDraftEnd(field: Element) {
-  if (
-    field instanceof HTMLTextAreaElement &&
-    field.selectionStart === field.value.length
-  )
+/** Use the same placement for keyboard and Dynamic Type changes. Centering
+ * a multiline draft after the layer reflows can push its actions out again. */
+function revealEditingField(field: Element) {
+  if (document.activeElement !== field) return;
+  if (!(field instanceof HTMLTextAreaElement)) {
+    field.scrollIntoView({ block: "center", inline: "nearest" });
+    return;
+  }
+  const layer = field.closest<HTMLElement>(".modal, .sheet");
+  if (!layer?.clientHeight) return;
+  const box = field.getBoundingClientRect();
+  const bounds = layer.getBoundingClientRect();
+  const style = getComputedStyle(layer);
+  const top = bounds.top + parseFloat(style.scrollPaddingTop);
+  const bottom = bounds.bottom - parseFloat(style.scrollPaddingBottom);
+  // Include the actions when they fit. Scroll heights are rounded to whole
+  // pixels while the field and its clearance may fall between pixels.
+  const offset = box.top - top;
+  const remaining = layer.scrollHeight - layer.clientHeight - layer.scrollTop;
+  if (remaining <= offset + 1) layer.scrollTop = layer.scrollHeight;
+  else if (offset < 0 || box.bottom > bottom) layer.scrollTop += offset;
+  // WebKit can keep the old internal offset when a draft loses a row.
+  if (field.selectionStart === field.value.length)
     field.scrollTop = field.scrollHeight;
 }
 
-/** Shrinking the visible layer for the keyboard need not move focus.
- * Reveal a clipped draft inside its own panel, using the same clearance
- * as keyboard navigation. Scrolling or typing never triggers this. */
+/** Follow only the focused draft and its available space, never scrolling
+ * or typing within the sheet. */
 function followDraft({ target }: FocusEvent) {
   if (!(target instanceof HTMLTextAreaElement)) return;
-  const layer = target.closest<HTMLElement>(".modal, .sheet");
-  const viewport = layer?.parentElement;
-  if (!layer || !viewport) return;
-  const observer = new ResizeObserver(() => {
-    if (document.activeElement !== target || !layer.clientHeight) return;
-    const box = target.getBoundingClientRect();
-    const bounds = layer.getBoundingClientRect();
-    const style = getComputedStyle(layer);
-    const top = bounds.top + parseFloat(style.scrollPaddingTop);
-    const bottom = bounds.bottom - parseFloat(style.scrollPaddingBottom);
-    // Show the actions too if the rest of the form fits below the draft.
-    const offset = box.top - top;
-    const remaining = layer.scrollHeight - layer.clientHeight - layer.scrollTop;
-    if (offset < 0 || box.bottom > bottom || remaining <= offset)
-      layer.scrollTop += offset;
-    revealDraftEnd(target);
-  });
+  const viewport = target.closest(".modal-viewport, .sheet-viewport");
+  if (!viewport) return;
+  const observer = new ResizeObserver(() => revealEditingField(target));
   observer.observe(viewport);
   observer.observe(target, { box: "border-box" });
   target.addEventListener("blur", () => observer.disconnect(), { once: true });
@@ -75,11 +76,7 @@ function followDynamicType() {
         '.layer-body :is(textarea, input, select, [role="combobox"])',
       )
     )
-      requestAnimationFrame(() => {
-        if (active !== document.activeElement) return;
-        active.scrollIntoView({ block: "center", inline: "nearest" });
-        revealDraftEnd(active);
-      });
+      requestAnimationFrame(() => revealEditingField(active));
   };
   update();
   new ResizeObserver(update).observe(probe);
