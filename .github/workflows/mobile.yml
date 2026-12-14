@@ -98,5 +98,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Select the SDK
         run: bash scripts/mobile/xcode.sh
+      - name: Check TestFlight distribution without credentials
+        run: node --test scripts/mobile/testflight.test.mjs
       - name: Rebuild the Xcode project and test both schemes
         run: bash scripts/mobile/simulator.sh

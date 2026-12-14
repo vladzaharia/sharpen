@@ -54,16 +54,48 @@ def xcode(args, credentials):
         raise SystemExit("Xcode signing or distribution failed")
 
 
-def verify(app, directory, version, code, team):
-    subprocess.run(
-        ["codesign", "--verify", "--deep", "--strict", directory], check=True
-    )
-    entitlements = plistlib.loads(
+def signed_entitlements(directory):
+    return plistlib.loads(
         subprocess.check_output(
             ["codesign", "-d", "--entitlements", "-", "--xml", directory],
             stderr=subprocess.DEVNULL,
         )
     )
+
+
+def verify_widget(directory, bundle, team, info, host_entitlements, read_entitlements):
+    widgets = list((directory / "PlugIns").glob("*.appex"))
+    require(len(widgets) == 1, "Expected one widget extension")
+    widget = widgets[0]
+    child = plistlib.loads((widget / "Info.plist").read_bytes())
+    child_id = f"{bundle}.widgets"
+    require(
+        child["CFBundleIdentifier"] == child_id
+        and child["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.widgetkit-extension"
+        and info.get("NSSupportsLiveActivities") is True,
+        "Unexpected widget identity or missing Live Activities",
+    )
+    for field in ("CFBundleVersion", "CFBundleShortVersionString"):
+        require(child[field] == info[field], "Mismatched widget version")
+    group = f"{team}.{bundle}.glance"
+    for product, props, values in (
+        (bundle, info, host_entitlements),
+        (child_id, child, read_entitlements(widget)),
+    ):
+        identity = f"{team}.{product}"
+        require(
+            values.get("application-identifier") == identity
+            and props.get("SharpenGlanceGroup") == group
+            and set(values.get("keychain-access-groups", [])) == {identity, group},
+            "Unexpected widget or app access group",
+        )
+
+
+def verify(app, directory, version, code, team):
+    subprocess.run(
+        ["codesign", "--verify", "--deep", "--strict", directory], check=True
+    )
+    entitlements = signed_entitlements(directory)
     info = plistlib.loads((directory / "Info.plist").read_bytes())
     bundle = "here.sharpen." + app.lower()
     require(
@@ -79,6 +111,7 @@ def verify(app, directory, version, code, team):
         entitlements["application-identifier"] == f"{team}.{bundle}",
         "Unexpected signing team",
     )
+    verify_widget(directory, bundle, team, info, entitlements, signed_entitlements)
     host = info["Sharpen"]["host"]
     require(
         set(entitlements["com.apple.developer.associated-domains"])
@@ -145,7 +178,7 @@ def distribute(app, version, code, output, mode):
             os.environ["ASC_ISSUER_ID"],
         ]
         if mode == "upload":
-            subprocess.run(["node", READER, "check", app, code], check=True)
+            subprocess.run(["node", READER, "check", app, code, version], check=True)
         print(f"Archiving {bundle} {version} ({code})", flush=True)
         xcode(
             [
@@ -199,7 +232,7 @@ def distribute(app, version, code, output, mode):
             auth,
         )
         if mode == "upload":
-            subprocess.run(["node", READER, "wait", app, code], check=True)
+            subprocess.run(["node", READER, "distribute", app, code, version], check=True)
         else:
             with zipfile.ZipFile(output / app / (app + ".ipa")) as ipa:
                 info = plistlib.loads(ipa.read(f"Payload/{app}.app/Info.plist"))

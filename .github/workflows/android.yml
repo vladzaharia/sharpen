@@ -168,6 +168,9 @@ jobs:
       VERSION: ${{ inputs.version }}
       CODE: ${{ needs.validate.outputs.code }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-release
@@ -185,9 +188,10 @@ jobs:
             cmp SHA256SUMS existing/SHA256SUMS
             (cd existing && sha256sum -c SHA256SUMS)
           else
+            node --input-type=module -e 'import {androidNotes} from "../scripts/mobile/release-notes.mjs"; console.log(androidNotes(process.env.CODE))' > "$RUNNER_TEMP/notes.md"
             gh release create "$tag" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
               --title "Stride and Rally for Android $VERSION" \
-              --notes "Build $CODE. [Download the apps or add the F-Droid repository](https://vladzaharia.github.io/sharpen/)." \
+              --notes-file "$RUNNER_TEMP/notes.md" \
               ./*.apk SHA256SUMS
           fi
   deploy:
