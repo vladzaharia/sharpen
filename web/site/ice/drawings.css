@@ -23,33 +23,57 @@
   min-width: 0;
   isolation: isolate;
 }
+.ice-art .art-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 640 / 426;
+  overflow: hidden;
+  background: var(--boards);
+  border-radius: clamp(9px, 1.4vw, 18px);
+}
+.ice-art .scene-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .ice-art .s-bs {
+  font-family: var(--display);
   font-weight: 850;
   font-stretch: 80%;
 }
 .ice-art .s-jn {
+  font-family: var(--font-jersey);
   font-weight: 900;
   font-stretch: 71%;
 }
-.ice-art[data-scene="locker"] .rinkside-art {
-  --sweater: #20282c;
-  --sweater-number: var(--ice);
-  --sweater-band: var(--clock);
-  --sweater-seam: #111417;
+.ice-art .s-pt {
+  font-family: var(--text);
+  font-weight: 550;
 }
-.ice-art[data-scene="faceoff"] .art-frame {
-  aspect-ratio: 480 / 360;
+.ice-art .s-ps {
+  font-family: var(--text);
+  font-weight: 700;
 }
-.ice-art[data-scene="net"] .art-frame {
-  aspect-ratio: 480 / 330;
+
+.ice-transport {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
-.ice-art[data-scene="net"] .s-net-sign {
-  scale: 1.32;
-  transform-origin: 240px 4px;
+.ice-transport .ice-pause {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  color: var(--frost);
 }
-.ice-art[data-scene="net"] .s-bs {
-  font-size: 24px;
+.ice-pause:disabled {
+  visibility: hidden;
 }
-.ice-art[data-scene="sharpener"] .s-jn {
-  letter-spacing: -0.02em;
+.ice-transport .ice-pause:not(:disabled):hover {
+  color: var(--accent);
+}
+.ice-pause:not([data-resume]) svg:last-child,
+.ice-pause[data-resume] svg:first-child {
+  display: none;
 }

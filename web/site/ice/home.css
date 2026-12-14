@@ -5,7 +5,6 @@
   --copy-gap: clamp(32px, 6vw, 92px);
   --wide-heading: clamp(2.9rem, 4.45vw, 4.45rem);
   --motion-land: cubic-bezier(0.17, 0.71, 0.22, 1);
-  --catch: cubic-bezier(0.33, 1.4, 0.51, 1);
   --rafters: var(--ground);
   --boards: var(--surface);
   --glass: var(--raised);
@@ -699,7 +698,7 @@ h1 em {
   color: var(--muted);
 }
 .duties strong,
-.spare span {
+.spare > span:where(:last-child) {
   margin-left: auto;
   color: var(--snow);
 }
@@ -732,7 +731,7 @@ h1 em {
   padding: 14px 0;
   border-block: 1px solid var(--line);
 }
-.spare span:where(:last-child) {
+.spare > span:where(:last-child) {
   font-size: var(--text-action);
   color: var(--muted);
 }
@@ -749,18 +748,6 @@ h1 em {
 }
 .backup .story .story-links {
   margin-top: 15px;
-}
-.backup .story .story-links button {
-  min-width: 10.6rem;
-}
-html[data-motion] .story-links [data-next] {
-  display: grid;
-}
-.story-links :where([data-next]) span {
-  grid-area: 1 / 1;
-}
-.story-links [data-next] [aria-hidden="true"] {
-  visibility: hidden;
 }
 .getting-started {
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -851,11 +838,12 @@ footer a:hover {
 .logotype .cut {
   width: 32px;
   height: 32px;
-  overflow: visible;
+  overflow: hidden;
 }
 .hero h1 > span {
   display: inline-block;
 }
+.hero .ice-pause,
 .replay-hero,
 .ice-replay {
   --replay-dark: #15191d;
@@ -875,10 +863,13 @@ footer a:hover {
   border-radius: var(--radius);
   cursor: pointer;
 }
-.replay-hero {
+.hero .ice-transport {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  inset: 12px 12px auto;
+  justify-content: space-between;
+}
+.hero .ice-pause {
+  padding: 0;
 }
 .replay-hero:hover,
 .ice-replay:hover {
@@ -893,39 +884,31 @@ footer a:hover {
   min-width: 1.3em;
   text-align: right;
 }
+/* Both cuts lock together inside the mark. The title follows the blade. */
 @keyframes body-cut {
-  0% {
-    transform: translateX(24px) translateY(-3px);
-  }
-  75% {
-    transform: translateX(-0.9px);
-  }
-  100% {
-    transform: none;
+  from {
+    transform: translateX(3px);
   }
 }
 @keyframes edge-cut {
-  0% {
-    transform: translateX(-33px);
-  }
-  68% {
-    transform: translateX(0.7px);
-  }
-  100% {
-    transform: none;
+  from {
+    transform: translateX(-9px);
   }
 }
 @keyframes land-word {
-  0% {
-    transform: translateY(0.21em) skewX(-4deg);
-    opacity: 0.61;
+  from {
+    transform: translateX(-0.11em);
+    opacity: 0.71;
   }
-  66% {
-    transform: translateY(-0.04em) skewX(1deg);
+}
+@keyframes cut-in {
+  from {
+    clip-path: polygon(-20% -30%, 12% -30%, -25% 135%, -50% 135%);
+    transform: translateX(-0.08em);
   }
-  100% {
+  to {
+    clip-path: polygon(-20% -30%, 150% -30%, 113% 135%, -50% 135%);
     transform: none;
-    opacity: 1;
   }
 }
 @media (max-width: 75rem) {
@@ -1276,9 +1259,9 @@ footer a:hover {
   .hero .identity {
     margin-bottom: 5px;
   }
-  .hero .replay-hero {
-    top: 6px;
-    right: max(6px, env(safe-area-inset-right));
+  .hero .ice-transport {
+    inset: 6px max(6px, env(safe-area-inset-right)) auto
+      max(6px, env(safe-area-inset-left));
   }
   .logotype .cut {
     width: 26px;
@@ -1426,9 +1409,6 @@ footer a:hover {
   .story-links {
     row-gap: 0;
   }
-  .story-links > .button {
-    flex-basis: 100%;
-  }
   .app-header .login {
     margin-inline-start: auto;
   }
@@ -1512,19 +1492,19 @@ footer a:hover {
 }
 @media (prefers-reduced-motion: no-preference) {
   html[data-motion="on"] .cut .s-body {
-    animation: body-cut 0.53s var(--motion-land) both;
+    animation: body-cut 0.37s var(--motion-land) both;
   }
   html[data-motion="on"] .cut .s-blade {
-    animation: edge-cut 0.47s var(--motion-land) 0.16s both;
+    animation: edge-cut 0.39s var(--motion-land) 0.08s both;
   }
   html[data-motion="on"] .hero h1 > * {
-    animation: land-word 0.57s var(--motion-land) both;
+    animation: land-word 0.45s var(--motion-land) both;
   }
   html[data-motion="on"] .hero h1 > span:nth-child(2) {
     animation-delay: 0.07s;
   }
   html[data-motion="on"] .hero h1 > em {
-    animation-delay: 0.14s;
+    animation: cut-in 0.6s var(--motion-land) 0.14s backwards;
   }
 }
 /* At larger text sizes, the page can run out of space for two columns
@@ -1554,10 +1534,6 @@ footer a:hover {
   }
 }
 @container story (inline-size < 22rem) {
-  .backup .story .story-links button {
-    min-width: 0;
-    max-width: 100%;
-  }
   .identity,
   .tally,
   .sender,
@@ -1794,8 +1770,8 @@ html[data-motion] .stages li[data-active="false"] {
     margin: 0;
     border-radius: var(--radius-panel);
   }
-  .hero .replay-hero {
-    right: 6px;
+  .hero .ice-transport {
+    inset: 6px 6px auto;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -227,7 +227,7 @@ export async function checkLineup(page) {
   const net = page.locator('#goalie [data-scene="net"]');
   for (const [state, label, pose] of [
     ["Not placed", "Place Remy in goal", "bench"],
-    ["In goal", "Replay", "goal"],
+    ["In goal", "Start over", "goal"],
     ["Invited", "Try Remy’s reply", ""],
   ]) {
     await next.press("Enter");

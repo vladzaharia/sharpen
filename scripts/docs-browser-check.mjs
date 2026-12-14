@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { checkGoalieSave } from "./motion-browser-check.mjs";
 
 // Every guide under /docs: no overflow, no console errors, no request to another
 // origin, a pointer on everything clickable, the sheet on a phone, a page-to-page
@@ -393,6 +394,8 @@ try {
               );
             }
           }
+          if (name === "captain-subs" && width === 390)
+            await checkGoalieSave(page, reduce);
           const sizes = await page.evaluate(() =>
             [...document.querySelectorAll("[data-scene]")].map(
               (el) => el.getBoundingClientRect().height,

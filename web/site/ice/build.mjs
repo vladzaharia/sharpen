@@ -1,13 +1,9 @@
-import { createHash } from "node:crypto";
 import {
   existsSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { transformSync } from "esbuild";
@@ -15,30 +11,13 @@ import postcss from "postcss";
 import { APP_THEME, interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { icePlayback, iceStyles, ink, renderIceScene } from "./art.mjs";
+import { assets, digest, writeAsset } from "./assets.mjs";
 import { cels } from "./cels.mjs";
 import { duration, frame } from "./choreography.ts";
 import { browserModule, renderModule, root } from "./compile.mjs";
 import { featuredNapkin } from "./draft.mjs";
 
 const file = (path) => readFileSync(join(root, path), "utf8");
-const assets = join(root, "public/assets");
-const digest = (text, algorithm = "sha256", encoding = "hex") =>
-  createHash(algorithm).update(text).digest(encoding);
-function writeAsset(contents, extension) {
-  const name = `sharpen-home-${digest(contents).slice(0, 8)}.${extension}`;
-  const target = join(assets, name);
-  mkdirSync(assets, { recursive: true });
-  if (existsSync(target)) {
-    if (readFileSync(target, "utf8") !== contents)
-      throw new Error(`Asset hash collision for ${name}`);
-  } else {
-    const staged = join(root, "web/generated", `.${process.pid}-${name}`);
-    writeFileSync(staged, contents);
-    renameSync(staged, target);
-  }
-  return `/assets/${name}`;
-}
-
 // Retain the previous version for a running local preview. A concurrent build
 // can also have published a new asset before writing its page.
 function retireAssets(page) {
@@ -143,6 +122,7 @@ function stylesheet(napkin) {
     ink(napkin.styles),
     file("web/site/ice/home.css"),
     file("web/site/ice/stories.css"),
+    file("web/site/ice/feedback.css"),
     file("web/site/ice/plays.css"),
   ];
   return transformSync(blocks.join("\n"), {
@@ -168,11 +148,10 @@ export async function buildHome(stage, emoji, metadata) {
   const still = poses();
   const pieces = {
     ...still,
-    puck: ink(stage("puck")),
     napkin: ink(napkin.drawing),
   };
   const article = content
-    .replace("{{mark}}", logo)
+    .replaceAll("{{mark}}", logo)
     .replace(
       /\{\{art:(\w+)\}\}/g,
       (_, name) => pieces[name] ?? renderIceScene(name),

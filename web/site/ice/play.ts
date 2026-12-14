@@ -51,7 +51,6 @@ function start(root: HTMLElement, name: Play) {
   let from = 0;
   let clock: Animation | undefined;
   let tick = 0;
-  let visible = true;
   let paused = false;
   let aspect = svg.clientWidth / Math.max(1, svg.clientHeight);
   const render = () => {
@@ -74,25 +73,16 @@ function start(root: HTMLElement, name: Play) {
   const sync = () => {
     if (!clock || clock.playState === "finished") return;
     cancelAnimationFrame(tick);
-    if (document.hidden || !visible || paused) clock.pause();
+    if (paused) clock.pause();
     else {
       clock.play();
       tick = requestAnimationFrame(step);
     }
   };
-  const viewport = new IntersectionObserver((entries) => {
-    visible = !!entries.at(-1)?.isIntersecting;
-    sync();
-  });
-  const detach = () => {
-    viewport.disconnect();
-    document.removeEventListener("visibilitychange", sync);
-    cancelAnimationFrame(tick);
-  };
   const run = () => {
     const stage = steps[current++];
     if (!stage) {
-      detach();
+      cancelAnimationFrame(tick);
       render();
       root.dataset.stage = name === "rink" ? "goal" : "crossed";
       root.dispatchEvent(new CustomEvent("icefinish"));
@@ -112,13 +102,11 @@ function start(root: HTMLElement, name: Play) {
     sync();
   };
   size.observe(svg);
-  viewport.observe(root);
-  document.addEventListener("visibilitychange", sync);
   root.classList.add("moving");
   run();
 
   const reset = () => {
-    detach();
+    cancelAnimationFrame(tick);
     size.disconnect();
     if (clock) {
       clock.onfinish = null;

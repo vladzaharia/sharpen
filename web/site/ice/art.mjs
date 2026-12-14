@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import postcss from "postcss";
 import { interfaceMarkPath } from "../../../src/core/app-names.ts";
-import { rinkArt, scenes, sharedRinkStyles } from "../scenes.mjs";
+import { scenes } from "../scenes.mjs";
 import { browserModule, renderModule } from "./compile.mjs";
 import { result, seats } from "./game.ts";
 import { ink } from "./ink.ts";
+import { goalieArt } from "./save.mjs";
 
 const file = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
-const [{ rack, cover }, playback] = await Promise.all([
+const [{ rack }, playback] = await Promise.all([
   renderModule("locker.tsx"),
   browserModule("playback.ts"),
 ]);
@@ -17,6 +18,10 @@ const closeups = new Map([
   ["phone", "reminder.svg"],
   ["bin", "quiet.svg"],
   ["board", "changes.svg"],
+  ["net", "goal.svg"],
+  ["sharpener", "sharpener.svg"],
+  ["locker", "room.svg"],
+  ["faceoff", "faceoff.svg"],
 ]);
 // Work from the wings towards Lu's reserved seat. The goalie is the
 // last arrival. The shirt numbers stay in sync with the rest of the week.
@@ -90,15 +95,14 @@ const figures = new Map(
       ];
     }
     let label = rinkside.description;
-    const drawing = closeups.get(key);
-    const art = drawing
-      ? file(drawing)
-          .replace("{{mark}}", icon)
-          .replaceAll(/>\s+</g, "><")
-          .trim()
-      : rinkArt(key, { name: "Pip", icon });
-    const resultArt =
-      key === "net" ? cover : key === "sharpener" ? file("receipt.svg") : "";
+    const art = file(closeups.get(key))
+      .replaceAll("{{mark}}", icon)
+      .replaceAll("{{ink}}", interfaceMarkPath("launcher", "ink"))
+      .replace("{{remy}}", goalieArt)
+      .replaceAll(/<!--[\s\S]*?-->/g, "")
+      .replaceAll(/>\s+</g, "><")
+      .trim();
+    const resultArt = key === "sharpener" ? file("receipt.svg") : "";
     if (key === "phone") {
       label =
         "Pip’s reminder for Thursday’s game arrives. Pip taps In, replacing Maybe.";
@@ -119,7 +123,7 @@ const figures = new Map(
       key,
       {
         label,
-        content: `<div class="scene rinkside-art" aria-hidden="true"><div class="art-frame">${ink(art)}</div>${resultArt}</div>`,
+        content: `<div class="scene rinkside-art" aria-hidden="true"><div class="art-frame">${art}</div>${resultArt}</div>`,
       },
     ];
   }),
@@ -131,39 +135,29 @@ export function renderIceScene(name) {
   return `<figure class="ice-art" data-scene="${name}" data-once role="img" aria-label="${drawing.label}">${drawing.content}</figure>`;
 }
 
-// Leave the study's selectors and keyframes intact. Only selectors that
-// begin a rule tree need a boundary, nested rules inherit one.
-const sheet = postcss.parse(ink(sharedRinkStyles));
-sheet.walkRules((rule) => {
-  if (rule.parent.type === "rule" || rule.parent.name === "keyframes") return;
-  rule.selectors = rule.selectors.map(
-    (selector) => `:where(.ice-art) ${selector}`,
-  );
-});
-const drawings = [file("drawings.css"), file("replays.css")].join("\n");
+const sheets = [
+  file("drawings.css"),
+  file("replays.css"),
+  file("goal.css"),
+  file("room.css"),
+  file("faceoff.css"),
+];
+const drawingStyles = sheets.join("\n");
 const bench = file("bench.css");
-export const iceStyles = [sheet.toString(), drawings, bench].join("\n");
+export const iceStyles = [drawingStyles, bench].join("\n");
 
-// Guide chapters show a small subset of the site's scenes. Only drop plain
-// class selectors for props absent from the rendered artwork.
-// Runtime states (run, primed, done) and compound selectors stay intact.
-function figureClasses(names) {
-  const classes = new Set(["run", "primed", "done"]);
-  for (const key of names) {
-    const markup = figures.get(key).content;
-    for (const [, list] of markup.matchAll(/\bclass="([^"]+)"/g))
-      for (const name of list.split(/\s+/)) classes.add(name);
-  }
-  return classes;
-}
-
+// Guide chapters only need styles and motion for the scenes they show.
+// Keep unscoped foundation rules. Remove complete scoped blocks, including
+// their nested selectors, before choosing the keyframes referenced by name.
+const sheet = postcss.parse(drawingStyles);
 export function sceneStyles(names) {
-  const classes = figureClasses(names);
   const selected = sheet.clone();
   selected.walkRules((rule) => {
     const kept = rule.selectors.filter((selector) => {
-      const name = /^(?::where\(\.ice-art\) )?\.([\w-]+)$/.exec(selector)?.[1];
-      return !name || classes.has(name);
+      const scope = /^\.ice-art\[data-scene=["']([\w-]+)["']\]/.exec(
+        selector,
+      )?.[1];
+      return !scope || names.has(scope);
     });
     if (!kept.length) rule.remove();
     else if (kept.length !== rule.selectors.length) rule.selectors = kept;
@@ -175,12 +169,10 @@ export function sceneStyles(names) {
   selected.walkAtRules("keyframes", (rule) => {
     if (!motions.has(rule.params)) rule.remove();
   });
-  return [
-    selected.toString(),
-    drawings,
-    names.has("bench") || names.has("net") ? bench : "",
-  ].join("\n");
+  selected.walkAtRules("media", (rule) => {
+    if (!rule.nodes?.some((node) => node.type !== "comment")) rule.remove();
+  });
+  return [selected.toString(), names.has("bench") ? bench : ""].join("\n");
 }
 export const icePlayback = playback;
-
 export { ink };

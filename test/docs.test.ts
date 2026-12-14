@@ -281,7 +281,7 @@ describe("the guides under /docs", () => {
     for (const [chapter, motion] of [
       [locker, "turn-latch"],
       [bench, "locker-lift-rack"],
-      [sharpener, "spin-up"],
+      [sharpener, "wheel-turn"],
     ] as const) {
       expect(chapter).toContain(`@keyframes ${motion}`);
       expect(kit).toContain(`@keyframes ${motion}`);

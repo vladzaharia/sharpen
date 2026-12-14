@@ -312,6 +312,77 @@ async function goalInFrame(picture, selector) {
   assert.ok(framed, "The goal light is inside the rink");
 }
 
+// Exercise the same real invitation on the site and in the Captain’s Guide.
+// Seek on the animation clock so this also covers slow devices and CI.
+export async function checkGoalieSave(page, reduce) {
+  const net = page.locator('[data-scene="net"]');
+  const player = net.locator(".sub-goalie use");
+  const next = page.locator(".ice-actions [data-next]");
+  const pause = page.locator(".ice-actions [data-pause]");
+  const replay = page.locator(".ice-actions [data-replay]");
+  const center = () =>
+    net.evaluate((node) =>
+      node.scrollIntoView({ behavior: "instant", block: "center" }),
+    );
+  const paint = () =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+  await center();
+  await paint();
+  assert.equal(await player.getAttribute("href"), null);
+  await next.press("Enter");
+  assert.equal(await net.getAttribute("data-cover"), "bench");
+  assert.equal(await player.isVisible(), false);
+  await next.press("Enter");
+  assert.equal(await net.getAttribute("data-cover"), "goal");
+  await page.waitForFunction(
+    () => document.querySelector(".sub-goalie use")?.getBBox().width > 0,
+  );
+  if (reduce) {
+    assert.match(await player.getAttribute("href"), /#save0$/);
+    assert.equal(await player.evaluate((el) => el.getAnimations().length), 0);
+  } else {
+    await center();
+    await paint();
+    assert.equal(await replay.getAttribute("aria-label"), "Replay Remy’s save");
+    await replay.press("Enter");
+    // A second replay must cancel the first clock and all its callbacks.
+    await replay.press("Enter");
+    await pause.press("Space");
+    await paint();
+    const time = () =>
+      player.evaluate((el) =>
+        el.getAnimations().map((a) => [a.playState, a.currentTime]),
+      );
+    const held = await time();
+    assert.equal(held.length, 1);
+    assert.equal(held[0][0], "paused");
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await paint();
+    await center();
+    await paint();
+    assert.deepEqual(await time(), held);
+    await pause.press("Space");
+    await paint();
+    assert.equal((await time())[0][0], "running");
+    await player.evaluate((el) => el.getAnimations()[0].finish());
+    await paint();
+    const frames = Number(await player.getAttribute("data-frames"));
+    assert.equal(
+      await player.getAttribute("href"),
+      `${await player.getAttribute("data-sheet")}#save${frames - 1}`,
+    );
+    assert.ok(await pause.isDisabled());
+  }
+  await next.press("Enter");
+  assert.equal(await net.getAttribute("data-cover"), "");
+  assert.equal(await player.isVisible(), false);
+}
+
 export async function checkIceStories(page, reduce) {
   const art = page.locator("figure.ice-art:not([data-scene=bench])");
   assert.deepEqual(
@@ -419,6 +490,7 @@ export async function checkIceStories(page, reduce) {
         assert.equal(await picture.getAttribute("data-stage"), "crossed");
     }
   }
+  if (page.viewportSize()?.width === 390) await checkGoalieSave(page, reduce);
   const lit = await page
     .locator(".sheetlit")
     .evaluate((el) => getComputedStyle(el).opacity);

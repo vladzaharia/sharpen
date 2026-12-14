@@ -18,7 +18,7 @@
   --inverse: var(--rafters);
   --font-body: var(--text);
 }
-.ice-art .sweater {
+.ice-art[data-scene="bench"] .sweater {
   --sweater-fabric: #252a30;
   --accent: var(--team-color);
   --yoke: var(--team-color);
