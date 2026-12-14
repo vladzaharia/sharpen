@@ -1,43 +1,13 @@
 import type { SignedIn } from "../auth";
-import { hex } from "../bytes";
 import { entryApp } from "../core/sweater";
 import type { Env } from "../env";
 import { REVIEW_USER, reviewActor } from "./club";
 
-const encoder = new TextEncoder();
-export const REVIEW_PREFIX = "review.";
-export const SESSION_SECONDS = 12 * 60 * 60;
-
-// A separate signing key makes disabling or rotating the credential invalidate
-// every demo. Neither a Discord cookie nor an Activity token can enter this realm.
-export function reviewKey(env: Env) {
-  return env.SESSION_SECRET?.length >= 32 &&
-    /^[0-9a-f]{64}$/.test(env.APP_REVIEW_DIGEST ?? "")
-    ? `${env.SESSION_SECRET}\0app-review\0${env.APP_REVIEW_DIGEST}`
-    : null;
-}
-
 /** Only retain the app. Never bring a real server, game, or invitation into a demo. */
-export function reviewDestination(env: Env, checked: string | null) {
-  if (!checked || !reviewKey(env)) return null;
+export function reviewDestination(checked: string | null) {
+  if (!checked) return null;
   const app = entryApp(checked);
   return app === "player" || app === "gameday" ? `/apps/${app}` : null;
-}
-
-export async function reviewDigest(form: URLSearchParams) {
-  const name = form.get("username")?.trim().toLowerCase();
-  const password = form.get("password");
-  if (!name || name.includes("\0") || !password || password.length < 24)
-    return null;
-  // One high-entropy, randomly generated credential. Keep only its verifier on the Worker.
-  return hex(
-    new Uint8Array(
-      await crypto.subtle.digest(
-        "SHA-256",
-        encoder.encode(`${name}\0${password}`),
-      ),
-    ),
-  );
 }
 
 // Only opt in routes whose reads and writes stay inside the isolated Workshop.
@@ -80,7 +50,11 @@ export function reviewRequest(request: Request) {
   const { pathname } = new URL(request.url);
   if (request.headers.has("Authorization")) return false;
   if (pathname.startsWith("/auth/"))
-    return pathname === "/auth/logout" || pathname === "/auth/continue";
+    return (
+      pathname === "/auth/logout" ||
+      pathname === "/auth/continue" ||
+      pathname === "/auth/finish"
+    );
   if (!pathname.startsWith("/api/")) return true;
   return (
     reviewRoutes.has(pathname) ||

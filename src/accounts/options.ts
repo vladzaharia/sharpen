@@ -23,6 +23,7 @@ import {
   PLACEHOLDER_EMAIL_DOMAIN,
   SESSION_UPDATE_AGE_SECONDS,
 } from "./lifetimes";
+import { hashPassword, verifyPassword } from "./password";
 import { ISSUE_SESSION_PATH, sharpenSessions } from "./plugin";
 
 /** Library paths nothing here serves. `disabledPaths` is enforced by `auth.handler` only, not by server-side `auth.api` calls; the library matches each entry exactly, and `sharpenSessions` refuses the `:param` entries. */
@@ -183,7 +184,18 @@ export function accountsOptions(env: Env, origin: string) {
       crossSubDomainCookies: { enabled: Boolean(domain), domain },
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
-    rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
+    // Only demo accounts have passwords; the library's own email sign-in stays off and `/sign-in/username` does not consult the switch.
+    emailAndPassword: {
+      enabled: false,
+      password: { hash: hashPassword, verify: verifyPassword },
+    },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      window: 60,
+      max: 100,
+      customRules: { "/sign-in/username": { window: 300, max: 5 } },
+    },
     disabledPaths: DISABLED_PATHS,
     // `/error` is not served: a failure the library meets before it can read the state lands on the sign-in finish route.
     onAPIError: { errorURL: FINISH_PATH },

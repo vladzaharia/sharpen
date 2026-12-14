@@ -163,7 +163,6 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
-          APP_REVIEW_DIGEST: ${{ secrets.APP_REVIEW_DIGEST }}
           PLATFORM_OPERATORS: ${{ secrets.PLATFORM_OPERATORS }}
           LEAGUE_LINK_KEY: ${{ secrets.LEAGUE_LINK_KEY }}
           LEAGUE_LINK_KEYS: ${{ secrets.LEAGUE_LINK_KEYS }}

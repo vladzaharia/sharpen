@@ -21,7 +21,6 @@ describe("deployment secrets", () => {
     );
     expect(secrets).toEqual({
       ...firstInstall,
-      APP_REVIEW_DIGEST: "",
       PLATFORM_OPERATORS: "",
       LEAGUE_LINK_KEY: "",
       LEAGUE_LINK_KEYS: "",
@@ -58,7 +57,7 @@ describe("deployment secrets", () => {
   it("forwards explicitly supplied settings, including a deliberate clear", () => {
     const updated = {
       ...discord,
-      APP_REVIEW_DIGEST: "5".repeat(64),
+      LEAGUE_URL_SERVERS: "100000000000000001",
       LEAGUE_URL_DENY: "fixture.invalid",
       PLATFORM_OPERATORS: "",
     };
