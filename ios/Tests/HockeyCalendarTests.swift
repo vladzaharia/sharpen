@@ -25,6 +25,47 @@ final class HockeyCalendarTests: XCTestCase {
             key, PhoneFixture.schedule(scope: String(repeating: "e", count: 32)).key(PhoneFixture.game))
     }
 
+    func testCalendarAndReminderTapsResolveOnlyWithinTheCurrentCard() throws {
+        let product = Product.current
+        let schedule = PhoneFixture.schedule()
+        let plan = schedule.plans[0]
+        let now = schedule.at
+        let card = PhoneStore.Card(schedule: schedule, received: now)
+        let marker = CalendarMarker(schedule: schedule, key: schedule.key(plan.id), writer: UUID())
+        let calendar = product.publicURL(product.calendar)
+        func resolve(_ url: URL, card: PhoneStore.Card? = card, at instant: Int64 = now) -> URL? {
+            CalendarMarker.destination(for: url, card: card, at: instant)
+        }
+        XCTAssertEqual(resolve(marker.url), plan.destination)
+        var android = try XCTUnwrap(URLComponents(url: marker.url, resolvingAgainstBaseURL: false))
+        android.queryItems = android.queryItems?.reversed().map {
+            $0.name == "writer" ? URLQueryItem(name: $0.name, value: $0.value?.lowercased()) : $0
+        }
+        XCTAssertEqual(resolve(try XCTUnwrap(android.url)), plan.destination)
+        XCTAssertEqual(resolve(marker.url, card: nil), calendar)
+        XCTAssertEqual(resolve(marker.url, at: plan.end), calendar)
+        XCTAssertEqual(resolve(marker.url, at: schedule.expires), calendar)
+        var missing = schedule
+        missing.plans.removeAll()
+        XCTAssertEqual(resolve(marker.url, card: .init(schedule: missing, received: now)), calendar)
+        let switched = PhoneFixture.schedule(scope: String(repeating: "b", count: 32))
+        XCTAssertEqual(resolve(marker.url, card: .init(schedule: switched, received: now)), calendar)
+        let extra = marker.url.appending(queryItems: [.init(name: "answer", value: "out")])
+        XCTAssertEqual(resolve(extra), calendar)
+        let duplicate = marker.url.appending(queryItems: [.init(name: "plan", value: "fake")])
+        XCTAssertEqual(resolve(duplicate), calendar)
+        android.path = product.root
+        XCTAssertEqual(resolve(try XCTUnwrap(android.url)), calendar)
+        android.host = "untrusted.invalid"
+        XCTAssertNil(resolve(try XCTUnwrap(android.url)))
+        XCTAssertEqual(resolve(try XCTUnwrap(plan.destination)), plan.destination)
+        #if STRIDE
+            let duty = try XCTUnwrap(schedule.assignments(for: plan).first)
+            let task = CalendarMarker(schedule: schedule, key: duty.key, writer: UUID())
+            XCTAssertEqual(resolve(task.url), plan.destination)
+        #endif
+    }
+
     #if targetEnvironment(simulator)
         // Never touch an account calendar or request access from a unit-test host. Run the
         // full lifecycle on an isolated simulator with an existing calendar grant.
@@ -45,10 +86,20 @@ final class HockeyCalendarTests: XCTestCase {
             var schedule = PhoneFixture.schedule()
             let plan = schedule.plans[0]
             let key = schedule.key(plan.id)
+            // A previous installation's history cannot block a fresh writer.
+            let past = EKEvent(eventStore: store)
+            past.calendar = calendar
+            past.title = "History"
+            past.startDate = (schedule.at - 7_200_000).date
+            past.endDate = (schedule.at - 3_600_000).date
+            past.url = CalendarMarker(schedule: schedule, key: schedule.key("prior"), writer: UUID()).url
+            try store.save(past, span: .thisEvent)
             let first = try await service.refresh(schedule, destination: destination)
             XCTAssertFalse(first.failed)
             XCTAssertEqual(first.departures, [plan.id])
             let id = try XCTUnwrap(first.destination.links[key]?.eventID)
+            let alarms = await service.existingDepartures(schedule, excluding: [], now: schedule.at)
+            XCTAssertEqual(alarms, [plan.id])
             let event = try XCTUnwrap(store.event(withIdentifier: id))
             XCTAssertEqual(event.title, plan.title)
             XCTAssertEqual(event.alarms?.map(\.relativeOffset), [-3900])
@@ -89,6 +140,28 @@ final class HockeyCalendarTests: XCTestCase {
             XCTAssertEqual(updated.notes, "Personal note")
             XCTAssertEqual(updated.startDate, schedule.plans[0].start.date)
             XCTAssertEqual(updated.alarms?.map(\.relativeOffset).sorted(), [-3900, -300])
+
+            var tentative = schedule
+            tentative.plans[0].confirmed = false
+            let unconfirmed = try await service.refresh(tentative, destination: moved.destination)
+            let afterChange = EKEventStore()
+            let untouched = try XCTUnwrap(afterChange.event(withIdentifier: id))
+            withExtendedLifetime(afterChange) {
+                XCTAssertEqual(untouched.alarms?.map(\.relativeOffset), [-300])
+            }
+            XCTAssertTrue(unconfirmed.departures.isEmpty)
+            let remaining = await service.existingDepartures(schedule, excluding: [], now: schedule.at)
+            XCTAssertTrue(remaining.isEmpty)
+
+            let unavailable = EKEvent(eventStore: store)
+            unavailable.title = "Private all-day block"
+            unavailable.calendar = calendar
+            unavailable.isAllDay = true
+            unavailable.startDate = Calendar.current.startOfDay(for: plan.start.date)
+            unavailable.endDate = Calendar.current.date(byAdding: .day, value: 1, to: unavailable.startDate)
+            try store.save(unavailable, span: .thisEvent)
+            let blockedDay = try await service.busy([range], in: selected, schedule: schedule)
+            XCTAssertEqual(blockedDay, [plan.id])
 
             var partial = schedule
             partial.plans.removeAll()

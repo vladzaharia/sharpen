@@ -8,6 +8,7 @@
             let kind: PlanKind
             let start: Int64
             let alarm: Int64?
+            var covered: Bool?
         }
 
         let listID: String
@@ -56,9 +57,13 @@
             }
         }
 
-        func hasLinkedDuties(_ plan: PhonePlan, settings: PhoneSettings) -> Bool {
-            guard let list = settings.reminders else { return false }
-            return assignments(for: plan).contains { list.links[$0.key] != nil }
+        func localDuties(_ plan: PhonePlan, settings: PhoneSettings) -> [String] {
+            guard let list = settings.reminders, list.active else { return plan.duties ?? [] }
+            return assignments(for: plan).compactMap { duty in
+                guard let link = list.links[duty.key] else { return duty.title }
+                let covered = link.covered ?? (link.alarm == duty.due)
+                return covered ? nil : duty.title
+            }
         }
     }
 
@@ -125,6 +130,9 @@
             for key in Set(list.links.keys).union(current.keys) {
                 let link = list.links[key]
                 let duty = current[key]
+                // An old ownership link alone cannot silence a local prompt.
+                // Confirm each task independently on every successful list read.
+                if duty != nil { update.list.links[key]?.covered = false }
                 if let link, duty == nil {
                     if link.start < schedule.at {
                         update.list.links[key] = nil
@@ -151,7 +159,14 @@
                         continue
                     }
                     // A check-off belongs to the player even if the assignment moves.
-                    if existing.isCompleted { continue }
+                    if existing.isCompleted {
+                        if let duty {
+                            update.list.links[key] = DutyList.Link(
+                                reminderID: existing.calendarItemIdentifier, kind: duty.plan.kind,
+                                start: duty.plan.start, alarm: nil, covered: true)
+                        }
+                        continue
+                    }
                     reminder = existing
                 } else {
                     // Never recreate a deleted reminder or add a past-due task.
@@ -171,7 +186,8 @@
                     if reminder.hasChanges { try store.save(reminder, commit: true) }
                     update.list.links[key] = DutyList.Link(
                         reminderID: reminder.calendarItemIdentifier, kind: duty.plan.kind,
-                        start: duty.plan.start, alarm: alarm)
+                        start: duty.plan.start, alarm: alarm,
+                        covered: reminder.alarms?.contains(where: { $0.absoluteDate == duty.due.date }) == true)
                 } catch {
                     update.failed = true
                 }

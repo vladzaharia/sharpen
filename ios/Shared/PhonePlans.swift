@@ -289,10 +289,36 @@ struct PhoneSchedule: Codable, Sendable {
         return Dictionary(uniqueKeysWithValues: pairs.map { (key("pair:\($0.id)"), $0) })
     }
 
-    func next(at now: Int64) -> PhonePlan? {
-        let upcoming = plans.filter { $0.canOpen && $0.end > now }
-        return upcoming.filter(\.confirmed).min { $0.start < $1.start }
-            ?? upcoming.filter { $0.kind == .game }.min { $0.start < $1.start }
+    func next(at now: Int64, for requested: URL) -> PhonePlan? {
+        let product = Product.current
+        guard product.accepts(requested) else { return nil }
+        let query = URLComponents(url: requested, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let filters = query.filter { $0.name == "guild" || $0.name == "team" }
+        if let guild, filters.contains(where: { $0.name == "guild" && $0.value != guild }) { return nil }
+        let upcoming = plans.filter { plan in
+            guard plan.canOpen, plan.end > now, let target = plan.destination,
+                let params = URLComponents(url: target, resolvingAgainstBaseURL: false)?.queryItems
+            else { return false }
+            return filters.allSatisfy(params.contains)
+        }
+        #if STRIDE
+            let direct = requested.path.hasPrefix(product.root + "/games/")
+            if requested.path == product.root + "/sharpening" {
+                return upcoming.filter { $0.kind == .sharpening && $0.confirmed }.min { $0.start < $1.start }
+            }
+        #else
+            let direct =
+                requested.path.hasPrefix(product.root + "/")
+                && !requested.path.hasPrefix(product.root + "/team/")
+                || UUID(uuidString: String(requested.path.dropFirst())) != nil
+        #endif
+        if direct {
+            return upcoming.first { $0.destination?.lastPathComponent == requested.lastPathComponent }
+        }
+        let skating = upcoming.filter { $0.kind == .game || $0.kind == .practice }
+        return skating.filter(\.confirmed).min { $0.start < $1.start }
+            ?? skating.min { $0.start < $1.start }
+            ?? upcoming.filter(\.confirmed).min { $0.start < $1.start }
     }
 
     func plan(_ id: String?) throws -> PhonePlan {

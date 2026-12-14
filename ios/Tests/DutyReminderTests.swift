@@ -41,6 +41,28 @@
             XCTAssertEqual(notices(), [.leave])
         }
 
+        func testPartiallySyncedAndInactiveListsDoNotSuppressUncoveredTasks() throws {
+            var card = PhoneFixture.schedule()
+            card.plans[0].duties = ["Pucks", "Snacks"]
+            let plan = card.plans[0]
+            let assignments = card.assignments(for: plan)
+            var settings = PhoneSettings()
+            settings.reminders = DutyList(listID: "list", writer: UUID())
+            settings.reminders?.links[assignments[0].key] = DutyList.Link(
+                reminderID: "one", kind: plan.kind, start: plan.start, alarm: plan.pack, covered: true)
+            settings.reminders?.links[assignments[1].key] = DutyList.Link(
+                reminderID: "two", kind: plan.kind, start: plan.start, alarm: plan.pack, covered: false)
+            func prompt() -> PlanNotice? {
+                card.notices(previous: nil, settings: settings, departures: [], now: card.at)
+                    .first { $0.kind == .pack }
+            }
+            XCTAssertEqual(prompt()?.body, "Snacks")
+            let previous = prompt()?.duty
+            settings.reminders?.active = false
+            XCTAssertEqual(prompt()?.body, "Pucks, Snacks")
+            XCTAssertNotEqual(prompt()?.duty, previous)
+        }
+
         #if targetEnvironment(simulator)
             func testLocalRemindersFollowMovesRespectCompletionAndLeaveLookalikesAlone() async throws {
                 guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else {

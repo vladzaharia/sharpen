@@ -77,8 +77,8 @@ struct PlanNotice: Sendable {
 }
 
 extension PhoneSchedule {
-    func dutyKey(_ plan: PhonePlan) -> String {
-        key([plan.id] + (plan.duties ?? []))
+    func dutyKey(_ plan: PhonePlan, titles: [String]? = nil) -> String {
+        key([plan.id] + (titles ?? plan.duties ?? []))
     }
 
     private func key(_ fields: [String]) -> String {
@@ -124,10 +124,10 @@ extension PhoneSchedule {
                                 time: due > now ? due : nil, check: check))
                     }
                 }
-                if plan.confirmed, let pack = plan.pack, let duties = plan.duties, !duties.isEmpty,
-                    !hasLinkedDuties(plan, settings: settings)
-                {
-                    let fingerprint = dutyKey(plan)
+                if plan.confirmed, let pack = plan.pack {
+                    let duties = localDuties(plan, settings: settings)
+                    guard !duties.isEmpty else { continue }
+                    let fingerprint = dutyKey(plan, titles: duties)
                     let choice = settings.duties[id]
                     let due = choice?.fingerprint == fingerprint ? choice?.snooze : pack
                     if let due, due > now, due < plan.start {

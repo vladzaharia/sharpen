@@ -84,7 +84,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
         #endif
         let link = connectionOptions.userActivities.compactMap(destination).first
-            ?? connectionOptions.urlContexts.map(\.url).first(where: Product.current.accepts)
+            ?? connectionOptions.urlContexts.compactMap { deviceLink($0.url) }.first
         let shortcut = connectionOptions.shortcutItem.flatMap { Product.current.shortcut($0.type) }
         let calendar = Self.pendingCalendar ? Product.current.shortcut("calendar") : nil
         Self.pendingCalendar = false
@@ -98,7 +98,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        if let url = contexts.map(\.url).first(where: Product.current.accepts) { app?.open(url) }
+        if let url = contexts.compactMap({ deviceLink($0.url) }).first { app?.open(url) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
@@ -114,9 +114,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func destination(_ activity: NSUserActivity) -> URL? {
         if let result = HockeySearch.destination(activity) { return result }
-        guard activity.activityType == NSUserActivityTypeBrowsingWeb,
-            let url = activity.webpageURL, Product.current.accepts(url)
-        else { return nil }
-        return url
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL else {
+            return nil
+        }
+        return deviceLink(url)
+    }
+
+    private func deviceLink(_ url: URL) -> URL? {
+        CalendarMarker.destination(for: url, card: PhoneStore.current.card(), at: Date().milliseconds)
     }
 }

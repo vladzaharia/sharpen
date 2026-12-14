@@ -9,28 +9,7 @@ struct OfflinePlan {
         guard let card, card.valid(at: now), Product.current.accepts(requestedURL) else { return nil }
         let schedule = card.schedule
         let current = card.time(at: now)
-        let query = URLComponents(url: requestedURL, resolvingAgainstBaseURL: false)?.queryItems
-        let guild = query?.first(where: { $0.name == "guild" })?.value
-        let product = Product.current
-        #if STRIDE
-            let game = requestedURL.path.hasPrefix(product.root + "/games/")
-        #else
-            let game =
-                requestedURL.path.hasPrefix(product.root + "/")
-                && !requestedURL.path.hasPrefix(product.root + "/team/")
-                || UUID(uuidString: String(requestedURL.path.dropFirst())) != nil
-        #endif
-        let selected =
-            game
-            ? schedule.plans.first {
-                $0.canOpen && $0.destination?.lastPathComponent == requestedURL.lastPathComponent
-                    && $0.end > current
-            } : schedule.next(at: current)
-        guard let selected, let destination = selected.destination,
-            guild == nil
-                || URLComponents(url: destination, resolvingAgainstBaseURL: false)?.queryItems?
-                    .contains(where: { $0.name == "guild" && $0.value == guild }) == true
-        else { return nil }
+        guard let selected = schedule.next(at: current, for: requestedURL) else { return nil }
         plan = selected
         checked = schedule.at
         remaining = min(schedule.expires, selected.end) - current

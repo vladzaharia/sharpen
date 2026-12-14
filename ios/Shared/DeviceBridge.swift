@@ -334,6 +334,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         #endif
         if settings.alerts {
             if try await PlanNotifications.allowed() {
+                let existing = await HockeyCalendar.shared.existingDepartures(
+                    schedule, excluding: departures, now: now)
+                guard self.generation == generation else { throw DeviceFailure.stale }
+                departures.formUnion(existing)
                 let dutyIDs = Set(
                     schedule.plans.filter { $0.canOpen && $0.duties?.isEmpty == false }
                         .map { schedule.key($0.id) })

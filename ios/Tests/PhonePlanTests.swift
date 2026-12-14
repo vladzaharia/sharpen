@@ -133,6 +133,33 @@ final class PhonePlanTests: XCTestCase {
         XCTAssertNil(OfflinePlan(card: saved, for: product.publicURL("/auth"), now: now))
     }
 
+    func testOfflineGameWinsOverAnEarlierSlotWithoutFallingBackAcrossClubs() throws {
+        var schedule = PhoneFixture.schedule()
+        schedule.guild = PhoneFixture.guild
+        let product = Product.current
+        let early = PhonePlan(
+            id: "slot", kind: .sharpening, title: "Sharpening", place: "",
+            start: now + 60_000, end: now + 120_000,
+            zone: "America/Los_Angeles", path: product.calendar + "?guild=" + PhoneFixture.guild,
+            confirmed: true, include: true, cancelled: false)
+        schedule.plans.insert(early, at: 0)
+        let saved = PhoneStore.Card(schedule: schedule, received: now)
+        let home = OfflinePlan(card: saved, for: product.home, now: now)
+        XCTAssertEqual(home?.plan.id, PhoneFixture.game)
+        let wrongClub = product.publicURL(product.calendar).appending(queryItems: [
+            .init(name: "guild", value: "99999999999999999999")
+        ])
+        XCTAssertNil(OfflinePlan(card: saved, for: wrongClub, now: now))
+        let wrongTeam = product.publicURL(product.calendar).appending(queryItems: [
+            .init(name: "team", value: "different")
+        ])
+        XCTAssertNil(OfflinePlan(card: saved, for: wrongTeam, now: now))
+        #if STRIDE
+            let sharpening = product.publicURL(product.root + "/sharpening")
+            XCTAssertEqual(OfflinePlan(card: saved, for: sharpening, now: now)?.plan.id, "slot")
+        #endif
+    }
+
     func testChangesUseStableKeysAndOneDepartureOwner() throws {
         let before = PhoneFixture.schedule()
         var after = before

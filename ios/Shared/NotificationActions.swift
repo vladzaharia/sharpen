@@ -56,10 +56,12 @@ struct NotificationAction: Sendable {
             // A check-off is private. Never mutate the team's assignment.
             var settings = store.settings(schedule)
             #if STRIDE
-                guard !schedule.hasLinkedDuties(plan, settings: settings) else { return }
+                let tasks = schedule.localDuties(plan, settings: settings)
+            #else
+                let tasks = plan.duties ?? []
             #endif
-            guard settings.alerts, plan.canOpen, plan.confirmed, let duty, duty == schedule.dutyKey(plan),
-                let tasks = plan.duties, !tasks.isEmpty, plan.start > now
+            guard settings.alerts, plan.canOpen, plan.confirmed, let duty,
+                duty == schedule.dutyKey(plan, titles: tasks), !tasks.isEmpty, plan.start > now
             else { return }
             let snooze = action == PlanNotice.snooze ? now + 600_000 : nil
             settings.duties[key] = PhoneSettings.Duty(fingerprint: duty, snooze: snooze)

@@ -42,6 +42,37 @@ struct CalendarMarker {
         self.writer = writer
     }
 
+    /// A marker can be shared by either product or another installation. Resolve
+    /// it only on this product's own calendar path, using the currently valid
+    /// account. No writer ID or incidental query fields leave the device.
+    static func destination(
+        for url: URL, card: @autoclosure () -> PhoneStore.Card?, at time: Int64
+    ) -> URL? {
+        let product = Product.current
+        guard product.accepts(url),
+            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        let items = parts.queryItems ?? []
+        let names = Set(items.map(\.name))
+        let fields: Set<String> = ["hockey", "plan", "writer"]
+        guard !fields.isDisjoint(with: names) else { return url }
+        let fallback = product.publicURL(product.calendar)
+        guard parts.percentEncodedPath == product.calendar, names == fields, items.count == fields.count,
+            let marker = Self(url), let card = card(), card.valid(at: time),
+            marker.account == card.schedule.key("")
+        else { return fallback }
+        let now = card.time(at: time)
+        for plan in card.schedule.plans where plan.end > now && plan.canOpen {
+            if marker.key == card.schedule.key(plan.id) { return plan.destination ?? fallback }
+            #if STRIDE
+                if card.schedule.assignments(for: plan).contains(where: { $0.key == marker.key }) {
+                    return plan.destination ?? fallback
+                }
+            #endif
+        }
+        return fallback
+    }
+
     var url: URL {
         let product = Product.current
         return product.publicURL(product.calendar).appending(queryItems: [
@@ -62,8 +93,16 @@ extension PhonePlan {
         event.endDate = end.date
     }
 
+    func hasDepartureAlarm(in event: EKEvent) -> Bool {
+        guard confirmed, canOpen, let leave else { return false }
+        return event.alarms?.contains(where: { alarm in
+            let date = alarm.absoluteDate ?? event.startDate.addingTimeInterval(alarm.relativeOffset)
+            return abs(date.timeIntervalSince(leave.date)) < 60
+        }) == true
+    }
+
     func updateAlarm(_ event: EKEvent, previous: Int64?) -> Int64? {
-        let wanted = kind == .busy ? nil : leave.map { ($0 - start) / 1000 }
+        let wanted = confirmed && canOpen ? leave.map { ($0 - start) / 1000 } : nil
         if let previous, previous != wanted,
             let alarm = event.alarms?.first(where: {
                 $0.absoluteDate == nil && $0.relativeOffset == Double(previous)
@@ -72,11 +111,7 @@ extension PhonePlan {
             event.removeAlarm(alarm)
         }
         guard let wanted else { return nil }
-        let alreadySet =
-            event.alarms?.contains(where: {
-                $0.absoluteDate == nil && $0.relativeOffset == Double(wanted)
-            }) ?? false
-        if alreadySet { return previous == wanted ? wanted : nil }
+        if hasDepartureAlarm(in: event) { return previous == wanted ? wanted : nil }
         event.addAlarm(EKAlarm(relativeOffset: Double(wanted)))
         return wanted
     }
@@ -110,7 +145,12 @@ actor HockeyCalendar {
         for event in store.events(matching: predicate) {
             guard let marker = CalendarMarker(event.url), marker.account == account else { continue }
             // Stride, Rally and installations on other devices each have a different writer.
-            guard removing || marker.writer == destination.writer else { throw DeviceFailure.managed }
+            if marker.writer != destination.writer {
+                if !removing, event.status != .canceled, event.endDate > schedule.at.date {
+                    throw DeviceFailure.managed
+                }
+                continue
+            }
             indexed[marker.key, default: []].append(event)
         }
 
@@ -134,7 +174,10 @@ actor HockeyCalendar {
             }
             let marker = CalendarMarker(schedule: schedule, key: key, writer: destination.writer)
             let candidates = indexed[key] ?? []
-            let saved = link.flatMap { store.event(withIdentifier: $0.eventID) }
+            let saved = link.flatMap { link in
+                candidates.first(where: { $0.eventIdentifier == link.eventID })
+                    ?? store.event(withIdentifier: link.eventID)
+            }
             let event: EKEvent
             if let existing = saved ?? candidates.first {
                 guard candidates.count <= 1,
@@ -173,11 +216,7 @@ actor HockeyCalendar {
                 guard let id = event.eventIdentifier else { throw DeviceFailure.failed }
                 result.destination.links[key] = CalendarDestination.Link(
                     eventID: id, kind: plan.kind, start: plan.start, alarm: alarm)
-                if let leave = plan.leave,
-                    event.alarms?.contains(where: {
-                        $0.absoluteDate == nil && $0.relativeOffset == Double((leave - plan.start) / 1000)
-                    }) == true
-                {
+                if plan.hasDepartureAlarm(in: event) {
                     result.departures.insert(plan.id)
                 }
             } catch {
@@ -185,6 +224,30 @@ actor HockeyCalendar {
             }
         }
         return result
+    }
+
+    /// Full access may already be granted for another opted-in integration.
+    /// Inspect only scoped ownership markers and matching alarms. Never ask for
+    /// access on a background read or expose any calendar entries to the page.
+    func existingDepartures(_ schedule: PhoneSchedule, excluding covered: Set<String>, now: Int64) -> Set<String> {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
+        let plans = schedule.plans.filter {
+            $0.confirmed && $0.canOpen && ($0.leave ?? now) > now && !covered.contains($0.id)
+        }
+        guard let end = plans.map(\.end).max(), end > now else { return [] }
+        let indexed = Dictionary(uniqueKeysWithValues: plans.map { (schedule.key($0.id), $0) })
+        let account = schedule.key("")
+        let store = EKEventStore()
+        let window = store.predicateForEvents(withStart: now.date, end: end.date, calendars: nil)
+        var matched = Set<String>()
+        for event in store.events(matching: window) {
+            guard event.status != .canceled, event.endDate > now.date,
+                let marker = CalendarMarker(event.url), marker.account == account,
+                let plan = indexed[marker.key], plan.hasDepartureAlarm(in: event)
+            else { continue }
+            matched.insert(plan.id)
+        }
+        return matched
     }
 
     func busy(_ ranges: [ConflictWindow], in calendarIDs: [String], schedule: PhoneSchedule) throws -> [String] {
@@ -199,7 +262,7 @@ actor HockeyCalendar {
             let predicate = store.predicateForEvents(
                 withStart: range.start.date, end: range.end.date, calendars: calendars)
             let overlap = store.events(matching: predicate).contains { event in
-                guard !event.isAllDay, event.status != .canceled, event.availability != .free,
+                guard event.status != .canceled, event.availability != .free,
                     event.startDate < range.end.date, event.endDate > range.start.date,
                     event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined })
                         != true
