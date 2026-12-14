@@ -17,6 +17,7 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
+import { activitySignIn } from "./accounts/activity";
 import { accountsRoute } from "./accounts/routes";
 import { renewedCookies } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
@@ -24,7 +25,6 @@ import { landing, listApps, signedInAccount } from "./apps";
 import {
   accessPage,
   accessUnavailable,
-  activityLogin,
   apiSession,
   authenticate,
   authRoute,
@@ -624,7 +624,7 @@ async function route(
         { status: 400 },
       );
     }
-    return activityLogin(payload, env);
+    return activitySignIn(payload, env, url.origin);
   }
   if (url.pathname === "/api/config" && request.method === "GET")
     return Response.json({ applicationId: env.DISCORD_APPLICATION_ID });
