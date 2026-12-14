@@ -102,12 +102,10 @@ function sweater(props: SweaterProps, turning: boolean) {
   return `<div class="sweater-rack${turning ? " sweater-turn" : ""}"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
     <defs>
       <clipPath id="cut"><use href="${SWEATER}#fabric"/></clipPath>
-      <pattern id="knit" width="5" height="5.8" patternUnits="userSpaceOnUse"><use href="${SWEATER}#knit"/></pattern>
     </defs>
     <use href="${SWEATER}#body"/>
     <use class="sweater-body" href="${SWEATER}#fabric"/>
-    <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/><path d="M85 67h279v406H85Z" fill="url(#knit)" opacity=".5"/></g>
-    <use href="${SWEATER}#tag"/>
+    <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/></g>
     ${turning ? sweaterFace(sweaterFor({ app: props.app })) : ""}
     ${sweaterFace(art)}
   </svg>${turning ? `<svg class="sweater sweater-edge" viewBox="0 0 448 480" aria-hidden="true"><use href="${SWEATER}#edge"/></svg>` : ""}</div>`;
