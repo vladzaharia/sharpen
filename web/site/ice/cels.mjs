@@ -130,16 +130,21 @@ const keeper = {
     shape("M-5-4H11L8-1H-5Z", white),
     line("M-7-1H10L14-2", ink, 1.9),
   ].join(""),
+  // The heel of the catcher is the wrist pivot. The long axis of the
+  // laced pocket extends along the forearm, toward negative X.
   trap: [
-    cut(
-      "M-9 11Q-17 5-15-5Q-13-17-1-17Q8-17 11-8L16-4L17 1L11 9Q3 14-9 11Z",
-      white,
+    cut("M-2-9Q-12-14-22-12Q-33-10-33 1Q-32 13-22 14Q-12 16-3 8Z", white),
+    shape("M-32 0Q-27 11-9 6L-5 8Q-13 15-23 13Q-32 11-32 0Z", "#afc4cf"),
+    cut("M-11-8Q-27-14-30-1L-28 4L-17 6L-12 2Z", "#263a45"),
+    line(
+      "M-26-6L-17 4M-21-8L-13 0M-29-2L-24 4M-22 4L-13-5M-28 2L-17-8",
+      "#a4b7c0",
+      1.45,
     ),
-    shape("M-10 8Q-17-2-10-9L-5 4L4 11L-5 11Z", "#b2c6d0"),
-    shape("M-10-4Q-7-16 3-13L8-9L8-3L1 4L-6 1Z", "#162126"),
-    shape("M6-9L13-4L12 3L4 7L0 4L5-1Z", "#364b56"),
-    line("M1-10L11-6M-1-6L11-2M-3-2L9 2M4-11L-2 3M8-8L2 5", "#a4b7c0", 1.15),
-    line("M-12 3Q-7 11 3 8M6 7L14 1", ink, 2.6),
+    line("M-17 6Q-10 9-5 6", ink, 1.75),
+    cut("M3-10L-8-10L-13 2L-6 10H3Z", "#25333b"),
+    shape("M-1-9H-5V9H-1Z", lime),
+    shape("M-7-7V6L-11 2Z", white),
   ].join(""),
   blocker: [
     cut("M-9-11L-6-15H9L11-12L8 14H-8Z", white),
@@ -232,10 +237,11 @@ const net = [
 ].join("");
 const farPost =
   line("M-27-10V-78L-10-83H10", "#ac3439", 4.4) +
-  line("M-27-80L-4-83H7", "#ed676b", 2);
-const post =
-  line("M-27-78L0-65V3", "#a73036", 6) +
-  line("M-27-80L-2-66V2", "#f55d5f", 2.4);
+  line("M-27-80L-4-83H7", "#ed676b", 2) +
+  line("M-27-78L0-65", "#a73036", 6) +
+  line("M-27-80L-2-66", "#f55d5f", 2.4);
+// Only the near upright hides the puck on its way across the line.
+const post = line("M0-66V3", "#a73036", 6) + line("M-2-66V2", "#f55d5f", 2.4);
 const signal =
   cut("M-19 1V-20L-14-26H14L19-20V1Z", "#475761") +
   rect(-14, -20, 28, 16, "#202629");
