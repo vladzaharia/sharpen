@@ -112,13 +112,13 @@ const figures = new Map(
     }
     if (key === "bin")
       label =
-        "Reminders are paused at 7:59 AM. Quiet hours end at 8 AM and Sky gets a private reminder for Thursday.";
+        "A Captain asks for replies at 10:05 PM on Tuesday. Quiet hours hold Sky’s private reminder for Thursday’s game until 8 AM Wednesday.";
     if (key === "sharpener")
       label =
         "Jo’s half-inch hollow takes four passes per blade. Sharpening both blades uses eight cycles.";
     if (key === "locker")
       label =
-        "Rink 2, room 3. The door opens to reveal Sam’s dark number 7 jersey.";
+        "At Kirkland, the Room 3 door by Rink 2 opens to reveal Sam in a dark number 7 jersey.";
     if (key === "board")
       label =
         "Ice Owls vs Wolves moves from Monday at 9 PM to Tuesday at 10:15 PM. Barn Owls vs Lakers is cancelled.";
