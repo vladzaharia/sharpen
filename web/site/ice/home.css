@@ -527,6 +527,8 @@ h1 em {
 .reply-stop [data-shift] {
   display: block;
   font-style: normal;
+  translate: 0 var(--seat-y, 0px);
+  transform: translateY(var(--seat-lift, 0px));
 }
 .game-bench {
   font: 850 40px var(--display);
@@ -543,6 +545,19 @@ h1 em {
   font: 850 38px var(--display);
   letter-spacing: -1px;
   font-stretch: 69%;
+}
+.game-bench .empty-seat {
+  transform: translateY(140px);
+}
+.reply-stop .game-shirt {
+  translate: var(--seat-x, 0px);
+  scale: var(--seat-size, 1);
+}
+.channel[data-answered="In"] .reply-stop use {
+  opacity: 0;
+}
+.channel[data-answered="In"] .reply-stop text {
+  fill: var(--accent);
 }
 .teamsheet span:where(:first-child) {
   color: var(--muted);
