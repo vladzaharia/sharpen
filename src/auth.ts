@@ -543,7 +543,7 @@ const MANAGE_GUILD = 1n << 5n;
 // Operators already audited in this isolate. The directory insert is idempotent, so a
 // cold isolate costs one call per server and a warm one costs none.
 const operatorAudited = new Set<string>();
-async function auditOperatorAdmin(
+export async function auditOperatorAdmin(
   env: Env,
   operatorId: string,
   guildId: string,

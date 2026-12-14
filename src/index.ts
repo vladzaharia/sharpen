@@ -978,6 +978,7 @@ async function route(
       return Response.json(
         await connectEquipment(
           auth.actor,
+          auth.session,
           guildId,
           payload.sourceGuildId,
           env,
