@@ -4,6 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
 
+import {
+  ACCOUNTS_DATABASE,
+  databaseIdFrom,
+  migrationArgs,
+} from "./deploy-accounts.ts";
 import { deploymentSecrets, discordSecrets } from "./deploy-secrets.ts";
 
 // The client bundler, cf build and asset carry must never inherit deploy credentials.
@@ -76,6 +81,24 @@ async function upload() {
       throw new Error("Unable to inspect deployed secret names.");
   }
   const secrets = deploymentSecrets(values, existing);
+  // A failed migration aborts here, before the new Worker goes live.
+  const databaseId = databaseIdFrom(
+    execFileSync(
+      "cf",
+      [
+        "d1",
+        "list",
+        "--name",
+        ACCOUNTS_DATABASE,
+        "--fields",
+        "uuid,name",
+        "--quiet",
+      ],
+      { env: cfEnv, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    ),
+    ACCOUNTS_DATABASE,
+  );
+  run("cf", migrationArgs(databaseId), cfEnv);
   const temporary = await fs.mkdtemp(
     path.join(os.tmpdir(), "sharpen-secrets-"),
   );
