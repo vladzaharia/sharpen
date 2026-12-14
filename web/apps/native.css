@@ -107,16 +107,31 @@
           display: inline-block;
           margin-inline-start: var(--space-md);
         }
-        /* Save room for the game and audience above the announcement. */
+        /* A change in type also changes the actions. Basing this field on
+           the observed footer or scroll state would resize the observed
+           body again. Each bar has 6px padding per side and a 1px rule. */
         & .layer-body:has(.gd-cancel-game) textarea {
+          --draft-bar: round(up, var(--control-height) + 13px, 1px);
+          min-block-size: var(--control-height);
           max-block-size: max(
             2lh +
             14px,
             100cqh -
-            var(--layer-head) -
-            var(--layer-foot) -
+            2 *
+            var(--draft-bar) -
             6.5rem
           );
+          /* Below the space for the game, two lines and both bars, let
+             the title scroll away. Allow for fixed targets at small type. */
+          @container layer-screen (height < max(13rem, 150px + 8rem)) {
+            min-block-size: max(
+              var(--control-height),
+              100cqh -
+              var(--draft-bar) -
+              2lh -
+              var(--space-sm)
+            );
+          }
         }
       }
       /* Keep a label above the draft whenever a full line still fits.
