@@ -35,19 +35,21 @@ export async function checkDownloads(page, app) {
         link.textContent,
         link.href,
         [...mark.classList].find((name) => name.startsWith("platform-mark--")),
+        getComputedStyle(link).getPropertyValue("--primary").trim(),
       ];
     }),
   );
   assert.deepEqual(
     actions,
     [
-      ["TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
+      ["TestFlight", TESTFLIGHT[app], "platform-mark--ios", "#4aa5ff"],
       [
         "APK",
         `${DOWNLOADS_URL}#${name.toLowerCase()}`,
         "platform-mark--android",
+        "#34a853",
       ],
-      ["F-Droid", FDROID_URL, "platform-mark--fdroid"],
+      ["F-Droid", FDROID_URL, "platform-mark--fdroid", "#8ab000"],
     ],
     `${name} downloads`,
   );
