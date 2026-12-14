@@ -1,0 +1,56 @@
+<svg class="scene-svg" viewBox="0 0 640 426" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <!-- The holder seats between the jaws. Its flat edge meets the ring at y=286. -->
+  <path d="M0 0h640v426H0z" fill="#263037"/>
+  <path fill="#101315" d="M0 284h640v142H0z"/>
+  <g class="grind-boot" stroke="#090c0e" stroke-width="6" stroke-linejoin="round">
+    <path d="M107 258h402l-8 19-23 9H143l-24-9Z" fill="#9baab2"/>
+    <path d="M131 278h355l-9 6H144Z" fill="#f7f9f8" stroke="none"/>
+    <path fill="#e4ebed" fill-rule="evenodd" d="M83 195h462l-7 20-29 49H116l-23-32Zm99 21 8 24h85l10-24Zm147 0 10 24h94l18-24Z"/>
+    <path d="M101 216h43l13 30h317l21-30h39l-26 45H118Z" stroke="none" fill="#97a9b1"/>
+    <!-- A stiff tendon guard, a padded tongue and the boot quarter. -->
+    <path d="M66 28Q62 12 79 12h37q11 0 17 13l21 55 51-11 20-42q5-10 18-6l39 10 39 63 62 39 74 10 67 26q21 9 25 29l-11 14H91q-18-5-19-24l9-95Z" fill="#20262c"/>
+    <path d="M83 82 68 27Q68 15 80 15h31l21 57Zm140-37 10-20 39 10 25 43-30-13Z" fill="#56626d" stroke="none"/>
+    <path d="M82 73q50-27 113-13l37-16 55 63 71 36 97 12-15 52H87Q71 201 73 183Z" fill="#485660"/>
+    <path d="M83 128q65 19 134-17l46-27 27 34 94 38 66 7-10 46H89Q69 208 76 177Z" fill="#303b43" stroke="none"/>
+    <path d="M87 72q51-21 108-10l36-16 16 20" fill="none" stroke="#96a9b1" stroke-width="5"/>
+    <path d="m78 165 113 7 64-36 79 32-69-9-61 37-129-7Z" fill="#101519" stroke="none"/>
+    <path d="m77 162 112 5 67-36 15 7-73 45-124-6Z" fill="var(--clock)" stroke="none"/>
+    <path d="M450 143q73 5 95 34l7 17-14 16H419l6-33Z" fill="#14191d"/>
+    <path d="M444 156q58-5 94 22l-11-13-47-15-28-3z" fill="#697781" stroke="none"/>
+    <path d="M76 193h471l-7 20H87Z" fill="#101315"/>
+    <path d="M104 199h88m32 0h44m184 0h83" stroke="#43515b" stroke-width="4"/>
+    <g transform="rotate(-4 162 113)" stroke="none">
+      <path d="M98 83h124v48l-12 12H98Z" fill="#f4f6ef"/>
+      <text x="160" y="127" fill="#101315" text-anchor="middle" class="s-bs" font-size="40" word-spacing="7">14 Jo</text>
+    </g>
+    <path d="m243 74 35-21 40 43 66 33 55 10-20 24-69-10-53-22Z" fill="#171c20"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="m278 57-10 37 45 1-6 34 49-7 4 27 48-13 9 20" stroke="#94a6ae" stroke-width="7" stroke-linejoin="round"/>
+      <path d="m249 74 29-17m-10 37 30-17m-12 35 27-17m-6 34 25-22m0 33 24-18m4 27 21-18m9 21 18-16m9 20 16-15" stroke="#0b0f11" stroke-width="16"/>
+      <path d="m249 74 29-17m-10 37 30-17m-12 35 27-17m-6 34 25-22m0 33 24-18m4 27 21-18m9 21 18-16m9 20 16-15" stroke="#f3f5ee" stroke-width="9"/>
+    </g>
+  </g>
+  <!-- Cutaway of the sharpening carriage, its guide and the hollow selector. -->
+  <path d="M0 308 27 275h79l20 15h370l15-15h98l31 33v112H0Z" fill="#46525b" stroke="#0a0e10" stroke-width="6"/>
+  <path d="M60 293h423l23 16v77H38v-71Z" fill="#101315"/>
+  <path d="M0 310 26 274h79l17 14H38l-19 25v104H0zm502-25 11-11h95l13 16h-84l-10 10Z" fill="#a2b1b8"/>
+  <path d="M38 381h469m-469-11h469" stroke="#606e76" stroke-width="5"/>
+  <path d="M45 403h457" stroke="#20272c" stroke-width="13" stroke-dasharray="35 9"/>
+  <path d="M526 305h83v54h-83Z" fill="#101315"/>
+  <text x="567" y="344" text-anchor="middle" font-size="37" class="s-bs" fill="var(--clock)">1/2″</text>
+  <circle cx="568" cy="388" r="18" fill="#101315"/>
+  <circle cx="566" cy="386" r="11" fill="#a2b1b8"/>
+  <g class="grind-drive">
+    <path d="M73 371v-42h77v42Z" fill="#66757e"/>
+    <path d="M62 354h99v24H62z" fill="#353f46" stroke="#101315" stroke-width="4"/>
+    <circle cx="112" cy="325" r="39" fill="#9daab3"/>
+    <circle cx="112" cy="325" r="32" fill="#283239"/>
+    <circle cx="112" cy="325" r="23" stroke="var(--clock)" stroke-width="7" fill="none"/>
+    <circle cx="112" cy="325" r="9" fill="#101315"/>
+    <path d="M98 303a26 26 0 0 1 28 0m-28 44a26 26 0 0 0 28 0" class="grind-ring" stroke-width="8" stroke="#708636" fill="none"/>
+    <g class="grind-contact">
+      <path d="m112 287-82 25 50-20-31 2Z" fill="var(--amber)"/>
+      <path d="m112 287-48 32 20-20-18 7Z" fill="#fff4c7"/>
+    </g>
+  </g>
+</svg>

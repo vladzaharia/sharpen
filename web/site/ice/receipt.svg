@@ -1,18 +1,22 @@
-<svg viewBox="0 0 490 78" class="cycle-slip" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <g class="cue-away" style="--at:3.4s">
-    <text x="26" y="50" class="s-bs" font-size="32">4 passes per blade</text>
-    <path d="M304 39h31m8 0h31m8 0h31m8 0h31" stroke-width="14" stroke="var(--glass-strong)"/>
-    <g stroke="var(--clock)" stroke-width="14">
-      <path class="s-sharpener-pip" style="--d:1.16s" d="M304 39h31"/>
-      <path class="s-sharpener-pip" style="--d:1.86s" d="M343 39h31"/>
-      <path class="s-sharpener-pip" style="--d:2.56s" d="M382 39h31"/>
-      <path class="s-sharpener-pip" style="--d:3.26s" d="M421 39h31"/>
+<svg viewBox="0 0 640 100" class="cycle-slip" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <g class="s-bs" font-size="42">
+    <g class="grind-running">
+      <text x="32" y="67" class="grind-first">Blade 1</text>
+      <text x="32" y="67" class="grind-second">Blade 2</text>
+      <text x="205" y="67" fill="var(--frost)">4 passes</text>
+      <path fill="#333d44" d="M410 34h44l-10 32h-44zm52 0h44l-10 32h-44zm52 0h44l-10 32h-44zm52 0h44l-10 32h-44Z"/>
+      <g fill="var(--clock)" class="grind-steps">
+        <path d="M410 34h44l-10 32h-44Z"/>
+        <path d="M462 34h44l-10 32h-44Z"/>
+        <path d="M514 34h44l-10 32h-44Z"/>
+        <path d="M566 34h44l-10 32h-44Z"/>
+      </g>
     </g>
-  </g>
-  <g class="cue" style="--at:3.54s">
-    <circle cx="46" cy="39" r="23" fill="var(--clock)"/>
-    <path d="m35 38 8 8 15-16" fill="none" stroke-width="5" stroke="var(--rafters)"/>
-    <text x="85" y="51" class="s-bs" font-size="34">Sharpened</text>
-    <text x="461" y="51" text-anchor="end" font-size="37" class="s-bs" fill="var(--clock)">8 cycles</text>
+    <g class="grind-done">
+      <circle cx="62" cy="50" r="31" fill="var(--clock)"/>
+      <path d="m46 49 11 11 21-23" fill="none" stroke="#101315" stroke-width="7"/>
+      <text x="113" y="66" font-size="46">Sharpened</text>
+      <text x="607" y="66" text-anchor="end" font-size="46" fill="var(--clock)">8 cycles</text>
+    </g>
   </g>
 </svg>

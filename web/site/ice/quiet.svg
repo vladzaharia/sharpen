@@ -1,27 +1,46 @@
-<svg class="scene-svg" viewBox="0 0 640 426" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <rect x="21" y="17" width="598" height="210" rx="21" fill="var(--rafters)"/>
-  <path class="cue-away" style="--at:1.63s" d="M89 65A24 24 0 1 1 58 33 22 22 0 0 0 89 65Z" fill="var(--steel)"/>
-  <g class="cue-rise" style="--at:1.67s" fill="var(--clock)">
-    <circle cx="68" cy="56" r="16"/>
-    <path stroke="var(--clock)" stroke-width="4" stroke-linecap="round" d="M68 31v-5m0 60v-5m-25-25h-5m60 0h-5M50 38l-4-4m40 4 4-4M50 74l-4 4m40-4 4 4"/>
+<svg class="scene-svg" viewBox="0 0 640 426" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <!-- The light changes behind the same cut of the roof. -->
+  <path d="M0 0h640v186H0z" fill="#a5c2ca"/>
+  <path class="quiet-dark" d="M0 0h640v186H0z" fill="#1d2b38"/>
+  <path class="quiet-moon" fill="#dfebef" d="M125 23a34 34 0 1 0 27 49 33 33 0 0 1-27-49Z"/>
+  <circle class="quiet-sun" cx="166" cy="65" r="42" fill="#fff2c6"/>
+  <path d="M0 91 68 47l43 27 26-6 60 28L339 46l29 7 74-43 25 9 26 32 17-4 130 55v76H0Z" fill="#354657"/>
+  <g class="quiet-light">
+    <path fill="#758f9c" d="M0 91 68 47l43 27 26-6 60 28L339 46l29 7 74-43 25 9 26 32 17-4 130 55v76H0Z"/>
+    <path fill="#f6f5e6" d="m0 91 68-44-11 28-9-5zm197 5 142-50-13 18-27-2zm171-43 74-43 25 9-29 11-27 1-31 39zm125-2 17-4 51 22-41-6-16 18Z"/>
   </g>
-  <text x="114" y="68" class="s-bs" font-size="35">Quiet hours</text>
-  <text x="586" y="66" text-anchor="end" class="s-ps" font-size="26" fill="var(--frost)">10 PM to 8 AM</text>
-  <g text-anchor="middle" class="ice-digits" font-size="100">
-    <text x="280" y="193" class="cue-away" style="--at:1.64s">7:59</text>
-    <text x="280" y="193" class="cue-flip" style="--at:1.8s">8:00</text>
-  </g>
-  <text x="401" y="190" class="s-bs" font-size="46" fill="var(--frost)">AM</text>
-  <g stroke-width="9" stroke-dasharray="14 4" transform="skewX(-24)">
-    <path d="M150 246h554" stroke="var(--glass-strong)"/>
-    <path d="M150 246h554" stroke="var(--clock)" class="quiet-end"/>
-  </g>
-  <text x="320" y="347" text-anchor="middle" class="s-bs cue-away" style="--at:1.61s" fill="var(--frost)" font-size="37">Reminders paused</text>
-  <g class="cue" style="--at:2.12s">
-    <rect x="31" y="272" width="578" height="134" rx="21" fill="var(--glass)"/>
-    <image x="52" y="306" width="66" height="66" href="{{mark}}"/>
-    <text x="141" y="324" class="s-bs" font-size="34">Sharpen</text>
-    <text x="579" y="322" class="s-ps" font-size="24" fill="var(--clock)" text-anchor="end">8:00 AM</text>
-    <text x="141" y="371" class="s-ps" font-size="26">Sky, can you make Thursday?</text>
+  <path fill="#172023" d="m0 58 14 24H8l17 23 22-38 11 23h-6l14 25 12-26 21 46h456l13-39 9 18 15-42 10 27 19-55 18 45h-8l9 28v59H0Z"/>
+  <path d="M0 157 240 78h194l206 57v291H0Z" fill="#323b42"/>
+  <path d="m0 147 240-76h197l203 54v21L434 94H241L0 173Z" fill="#101315"/>
+  <path d="M0 148 240 71h197l203 54v10L435 85H241L0 161Z" fill="#94a6af"/>
+  <path class="quiet-light" d="M0 148 240 71h197l203 54v10L435 85H241L0 161Z" fill="#fff8dc"/>
+  <path fill="#192126" d="M35 310h570v116H35z"/>
+  <path d="M85 310v116m80 0V310m77 0v116m78 0V310m78 0v116m77 0V310m80 0v116M35 364h570" fill="none" stroke="#37434b" stroke-width="9"/>
+  <path class="quiet-light" fill="#606e76" d="M0 316h35v110H0zm249-220h82l-24 21h-94z"/>
+  <!-- The lit digits change before the private message can arrive. -->
+  <path d="M0 162 168 112h346l126 35v161H0Z" fill="#0c1012"/>
+  <path fill="#556570" d="M0 160 168 110h346l126 35v10l-127-35H169L0 171Z"/>
+  <g class="s-bs">
+    <text x="34" y="208" font-size="49">Ice Owls</text>
+    <text x="35" y="253" font-size="30" fill="var(--frost)">Quiet 10 PM to 8 AM</text>
+    <g class="ice-digits" font-size="100" text-anchor="middle">
+      <text x="404" y="243" class="quiet-night">7:59</text>
+      <text x="404" y="243" class="quiet-morning">8:00</text>
+    </g>
+    <text x="606" y="242" font-size="44" text-anchor="end" fill="var(--frost)">AM</text>
+    <path fill="#56616a" d="M0 278h640v8H0z"/>
+    <path class="quiet-unlock" fill="var(--clock)" d="M0 278h640v8H0z"/>
+    <g class="quiet-hold">
+      <path d="M0 308h640v118H0z" fill="#232b32"/>
+      <path stroke="var(--steel)" stroke-width="12" d="M113 345v40m18-40v40"/>
+      <text x="158" y="379" fill="var(--frost)" font-size="44">Reminders paused</text>
+    </g>
+    <g class="quiet-dm">
+      <path d="M20 328 41 307h579v96H20Z" fill="#263139" stroke="#101315" stroke-width="6"/>
+      <image x="41" y="324" width="63" height="63" href="{{mark}}"/>
+      <text x="124" y="349" font-size="37">Sharpen</text>
+      <text x="594" y="347" font-size="32" fill="var(--clock)" text-anchor="end">Private reminder</text>
+      <text x="124" y="387" font-size="30" class="s-ps">Sky, can you make Thursday?</text>
+    </g>
   </g>
 </svg>
