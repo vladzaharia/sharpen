@@ -107,8 +107,11 @@ export function nativeDocument(url: URL) {
           {
             appIDs: [apple],
             components: [
-              { "?": { frame_id: "*" }, exclude: true },
-              { "/": "/profile", "?": { id: "*" }, exclude: true },
+              // Require a value. Apple matches absent query items as empty
+              // strings, so "*" alone excludes every universal link.
+              { "?": { frame_id: "?*" }, exclude: true },
+              { "?": { legacyInstall: "?*" }, exclude: true },
+              { "/": "/profile", "?": { id: "?*" }, exclude: true },
               ...paths.map((path) => ({ "/": path })),
             ],
           },
