@@ -2,8 +2,8 @@
 export const roster = {
   goalie: ["Dee"],
   centers: ["Kim", "Rae"],
-  wings: ["Sam", "Moe", "Jo", "Tay"],
-  defense: ["Nik", "Ola", "Bo", "Gus"],
+  wings: ["Sam", "Moe", "Bo", "Tay"],
+  defense: ["Nik", "Ola", "Jo", "Gus"],
 } as const;
 
 // Number, arrival, shoulder height, lean, taped stick, helmet.

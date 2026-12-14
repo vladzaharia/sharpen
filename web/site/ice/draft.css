@@ -19,109 +19,335 @@
 .board-brand path:last-child {
   fill: var(--clock);
 }
+.bench-spare .np-h-name {
+  transform: translate(80px, -56px);
+}
 .spring-clip {
-  transform: translateY(-16px);
+  transform: translateY(-55px);
 }
 .marker-hand {
   offset-anchor: 0 0;
   offset-rotate: 0deg;
 }
-.new-wing {
-  fill: #1d558a;
+.np-toss,
+.np-crush {
+  transform-origin: 320px 215px;
 }
-
+.np-facets {
+  opacity: 0;
+}
+.np-h-crossout {
+  stroke-width: 7px;
+}
+.np-h-strike,
+.np-h-spare-strike {
+  stroke-width: 6px;
+}
 @media (prefers-reduced-motion: no-preference) {
   .np-hone.np-on {
     .np-h-paper {
-      transform-origin: 320px 210px;
-      animation: pull-sheet 4.7s both;
+      animation: np-h-paper 7.74s both;
     }
     .spring-clip {
-      animation: lift-clip 0.86s ease-in-out 3.78s both;
+      animation: lift-clip 0.32s ease-in-out 6.09s both;
     }
     .np-h-strike,
     .np-letter,
+    .np-h-spare-strike,
     .np-h-crossout {
       stroke-dasharray: 1 2;
-      animation: amend var(--span, 0.19s) linear var(--at, 0.43s) both;
+      animation: amend var(--span) linear var(--at) both;
     }
-    .new-wing {
-      animation: amend-wing 0.21s ease-out 0.66s both;
-    }
-    g:last-child > .new-wing {
-      animation-delay: 1.26s;
+    .np-h-prior {
+      animation: np-h-prior 0.25s ease-out var(--at, 0.57s) both;
     }
     .marker-hand {
-      animation: marker-hand var(--span) linear var(--at) both;
+      animation:
+        marker-hand var(--span) linear var(--at) both,
+        change-pen 0s 3.19s both;
     }
     .marker-grip {
       animation: roll-grip var(--span) ease-in-out var(--at) both;
     }
-    .np-h-board {
-      animation: np-h-arrive 0.22s ease-out 4.04s both;
+    .np-toss {
+      animation: np-toss 0.88s linear 6.84s both;
     }
-    .kim-lock {
-      transform-origin: 46px -28px;
-      animation: pin-kim 0.34s ease-out 4.83s backwards;
+    .np-crush {
+      animation: np-crush 0.74s linear 6.32s both;
+    }
+    .np-facets {
+      animation: np-facets 0.52s ease-out 6.42s both;
+    }
+    .np-turn {
+      --edge: -218px;
+      animation: np-turn 0.5s ease-in-out 6.47s both;
+    }
+    .np-turn-right {
+      --edge: 219px;
+    }
+    .np-h-board {
+      animation: np-h-arrive 0.36s ease-out 7.2s both;
+    }
+    /* The captain's picks move between the spare strip and right wing
+       before the locked center and Hone's suggestion appear. */
+    .call-up,
+    .bench-spare {
+      offset-anchor: 0 0;
+      offset-rotate: 0deg;
+    }
+    .call-up,
+    .bench-spare,
+    .call-up .np-h-name,
+    .bench-spare .np-h-name {
+      animation: np-h-call-up 1.33s linear 8s both;
     }
     .call-up {
-      animation: np-h-call-up 0.76s cubic-bezier(0.32, 0, 0.68, 1) 5.34s both;
+      offset-path: path("M-318 134 C-145 134 -80 138 -63 103 S-65 0 -43 0 H0");
+      .np-h-name {
+        animation-name: np-h-pick-name;
+      }
     }
     .bench-spare {
-      animation: np-h-wing-down 0.76s ease-in-out 5.34s both;
+      offset-path: path(
+        "M318 -134 C355 -134 377 -88 377 -52 C377 -18 376 -19 329 -17 C280 -13 150 0 0 0"
+      );
+      transform-origin: 0 -15px;
+      animation-name: np-h-to-spare, np-h-lower;
+      animation-timing-function: linear, ease-in-out;
+      .np-h-name {
+        animation-name: np-h-set-name;
+      }
+    }
+    .kim-lock {
+      transform-origin: 45px -32px;
+      animation: pin-kim 0.34s ease-out 9.36s backwards;
+    }
+    .np-h-suggest {
+      animation: np-h-suggest 0.32s ease-out 9.48s both;
     }
     .wing-up,
     .wing-down {
-      animation: np-h-wing-up 0.74s ease-in-out 6.37s both;
+      --lane: 54px;
+      --to-line: 140px;
+      animation:
+        np-h-wing-up 1.08s cubic-bezier(0.68, 0, 0.32, 1) 10.02s both,
+        np-h-lane 1.08s ease-in-out 10.02s both;
     }
     .wing-down {
-      animation-name: np-h-wing-down;
-    }
-    .right {
-      animation-delay: 7.36s;
+      --lane: -54px;
+      --to-line: -140px;
     }
   }
   .np-hone.np-on:not(.np-running) * {
     animation-play-state: paused;
   }
-  @keyframes roll-grip {
-    from,
-    58% {
-      transform: rotate(-27deg);
+  @keyframes change-pen {
+    from {
+      color: #1d558a;
     }
-    75%,
     to {
-      transform: rotate(-10deg);
+      color: #be2d36;
     }
   }
-  @keyframes pull-sheet {
+  @keyframes roll-grip {
     from {
-      opacity: 1;
-      transform: translate(-11px, 5px) rotate(1deg) scale(1.027);
+      transform: rotate(9deg);
     }
-    12%,
-    83% {
-      transform: none;
+    5% {
+      transform: rotate(23deg);
     }
-    88% {
-      transform: translateY(-10px);
-      animation-timing-function: ease-in;
+    8% {
+      transform: rotate(36deg);
     }
+    12% {
+      transform: rotate(27deg);
+    }
+    22% {
+      transform: rotate(38deg);
+    }
+    28% {
+      transform: rotate(18deg);
+    }
+    31% {
+      transform: rotate(28deg);
+    }
+    34% {
+      transform: rotate(17deg);
+    }
+    45% {
+      transform: rotate(24deg);
+    }
+    52% {
+      transform: rotate(2deg);
+    }
+    57% {
+      transform: rotate(15deg);
+    }
+    61% {
+      transform: rotate(-5deg);
+    }
+    69% {
+      transform: rotate(4deg);
+    }
+    74% {
+      transform: rotate(-9deg);
+    }
+    78% {
+      transform: rotate(2deg);
+    }
+    81% {
+      transform: rotate(14deg);
+    }
+    89% {
+      transform: rotate(-2deg);
+    }
+    94% {
+      transform: rotate(-9deg);
+    }
+    97% {
+      transform: rotate(12deg);
+    }
+    to {
+      transform: rotate(-29deg);
+    }
+  }
+  @keyframes np-h-prior {
+    to {
+      opacity: 0.55;
+    }
+  }
+  @keyframes np-h-paper {
+    from,
     99% {
       opacity: 1;
     }
     to {
       opacity: 0;
-      transform: translate(-74px, 525px) rotate(12deg);
+    }
+  }
+  @keyframes np-crush {
+    from {
+      transform: none;
+      clip-path: view-box
+        polygon(
+          25px 19px,
+          160px 19px,
+          320px 19px,
+          480px 19px,
+          616px 19px,
+          616px 124px,
+          616px 226px,
+          616px 354px,
+          562px 409px,
+          430px 409px,
+          310px 409px,
+          190px 409px,
+          25px 409px,
+          25px 320px,
+          25px 199px,
+          25px 74px
+        );
+    }
+    15% {
+      transform: translate(7px, -8px) rotate(-3deg) scale(0.97, 0.96);
+    }
+    35% {
+      transform: translate(-8px, 8px) rotate(-8deg) scale(0.76, 0.9);
+      clip-path: view-box
+        polygon(
+          45px 50px,
+          146px 19px,
+          297px 45px,
+          413px 22px,
+          601px 37px,
+          581px 146px,
+          615px 219px,
+          554px 351px,
+          530px 401px,
+          434px 364px,
+          317px 407px,
+          236px 376px,
+          80px 390px,
+          102px 306px,
+          32px 266px,
+          61px 107px
+        );
+    }
+    60% {
+      transform: rotate(7deg) scale(0.46, 0.54);
+    }
+    76% {
+      transform: rotate(-9deg) scale(0.22, 0.41);
+    }
+    90% {
+      transform: rotate(8deg) scale(0.16, 0.22);
+    }
+    to {
+      transform: rotate(16deg) scale(0.19, 0.265);
+      clip-path: view-box
+        polygon(
+          60px 65px,
+          209px 32px,
+          260px 57px,
+          407px 23px,
+          550px 74px,
+          532px 124px,
+          595px 199px,
+          543px 276px,
+          545px 346px,
+          428px 389px,
+          365px 362px,
+          249px 393px,
+          128px 342px,
+          111px 276px,
+          58px 240px,
+          109px 144px
+        );
+    }
+  }
+  @keyframes np-facets {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 0.97;
+    }
+  }
+  @keyframes np-turn {
+    from {
+      transform: translateX(var(--edge));
+    }
+  }
+  @keyframes np-toss {
+    from {
+      transform: none;
+      animation-timing-function: ease-in-out;
+    }
+    28% {
+      transform: translate(-52px, 52px) rotate(-21deg);
+    }
+    35% {
+      transform: translate(-46px, 61px) rotate(-17deg);
+    }
+    49% {
+      transform: translate(35px, -45px) rotate(40deg);
+    }
+    65% {
+      transform: translate(135px, -133px) rotate(89deg);
+    }
+    80% {
+      transform: translate(257px, -167px) rotate(144deg);
+    }
+    94% {
+      transform: translate(371px, -150px) rotate(199deg);
+    }
+    to {
+      transform: translate(433px, -132px) rotate(226deg);
     }
   }
   @keyframes lift-clip {
     from {
       transform: none;
-    }
-    36%,
-    68% {
-      transform: translateY(-46px);
     }
   }
   @keyframes amend {
@@ -130,14 +356,6 @@
     }
     to {
       stroke-dashoffset: 0;
-    }
-  }
-  @keyframes amend-wing {
-    from {
-      clip-path: inset(0 100% 0 0) fill-box;
-    }
-    to {
-      clip-path: inset(0) fill-box;
     }
   }
   @keyframes np-h-arrive {
@@ -154,36 +372,86 @@
       transform: scale(1.15);
     }
   }
-  /* The three changes take opposite lanes at the point the
-     magnets pass. Each destination is also its static position. */
+  /* Each path ends at the player's static spot. Tay gives Lu room to
+     join Line 2 before turning back across the spare strip. */
   @keyframes np-h-call-up {
     from {
-      transform: translateY(68px) rotate(-180deg) translateY(-68px)
-        rotate(180deg);
+      offset-distance: 0;
+      animation-timing-function: cubic-bezier(0.39, 0, 0.22, 1);
     }
-    50% {
-      transform: translateY(68px) rotate(-90deg) translateY(-66px) rotate(78deg);
+    79%,
+    to {
+      offset-distance: 100%;
+    }
+  }
+  @keyframes np-h-to-spare {
+    from {
+      offset-distance: 0;
+      animation-timing-function: cubic-bezier(0.34, 0, 0.4, 0.85);
+    }
+    52% {
+      offset-distance: 21%;
+      animation-timing-function: cubic-bezier(0.49, 0.04, 0.45, 1);
     }
     to {
-      transform: translateY(68px) rotate(0deg) translateY(-68px) rotate(0deg);
+      offset-distance: 100%;
+    }
+  }
+  @keyframes np-h-lower {
+    45%,
+    69% {
+      transform: scale(0.82);
+    }
+  }
+  /* Move each name around its jersey's hem as it changes from a
+     stacked line slot to a horizontal spare, or vice versa. */
+  @keyframes np-h-pick-name {
+    from,
+    26% {
+      transform: translate(80px, -56px);
+    }
+    30% {
+      transform: translate(69px, -39px);
+    }
+    34% {
+      transform: translate(64px, 0);
+    }
+    41%,
+    to {
+      transform: none;
+    }
+  }
+  @keyframes np-h-set-name {
+    from,
+    59% {
+      transform: none;
+    }
+    62% {
+      transform: translate(31px, 0);
+    }
+    66% {
+      transform: translate(71px, -1px);
+    }
+    71%,
+    to {
+      transform: translate(80px, -56px);
+    }
+  }
+  @keyframes np-h-suggest {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
     }
   }
   @keyframes np-h-wing-up {
     from {
-      transform: translateY(68px) rotate(-180deg) translateY(-68px)
-        rotate(180deg);
-    }
-    to {
-      transform: translateY(68px) rotate(0deg) translateY(-68px) rotate(0deg);
+      transform: translateY(var(--to-line));
     }
   }
-  @keyframes np-h-wing-down {
-    from {
-      transform: translateY(-68px) rotate(-180deg) translateY(68px)
-        rotate(180deg);
-    }
-    to {
-      transform: translateY(-68px) rotate(0deg) translateY(68px) rotate(0deg);
+  @keyframes np-h-lane {
+    37%,
+    63% {
+      translate: var(--lane);
     }
   }
 }

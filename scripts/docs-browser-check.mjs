@@ -5,6 +5,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { checkGoalieSave } from "./motion-browser-check.mjs";
+import { checkDownloads } from "./site-examples.mjs";
 
 // Every guide under /docs: no overflow, no console errors, no request to another
 // origin, a pointer on everything clickable, the sheet on a phone, a page-to-page
@@ -74,6 +75,8 @@ async function checkGuideSearch(drawer) {
   const results = drawer.locator("a:visible:not(.all-guides)");
   for (const [query, ...paths] of [
     ["Grind", "/docs/player/sharpeners"],
+    ["download Stride", "/docs/player/app"],
+    ["install Rally", "/docs/captain/game-day"],
     ["For Sharpeners", "/docs/player/sharpeners"],
     ["  front   OFFICE ", "/docs/admin"],
     ["Managers and administrators", "/docs/admin"],
@@ -272,6 +275,10 @@ try {
           () => document.documentElement.scrollWidth - innerWidth,
         );
         assert.ok(overflow <= 0, `${where}: horizontal overflow ${overflow}px`);
+        if (route === "/docs/player/app" || route === "/docs/player")
+          await checkDownloads(page, "player");
+        if (route === "/docs/captain/game-day" || route === "/docs/captain")
+          await checkDownloads(page, "gameday");
         if (route === "/docs/start/roles") {
           const split = await page
             .locator(".tbl td:first-child")
@@ -518,6 +525,29 @@ try {
         `${label}: navigation`,
       );
       const directory = page.locator(".directory");
+      const roles = directory.locator(".role-link");
+      assert.deepEqual(await roles.locator("span").allInnerTexts(), [
+        "Stride",
+        "Rally",
+        "Grind",
+        "Front Office",
+      ]);
+      if (width >= 820) {
+        const start = directory.locator(".panel").filter({
+          has: page.getByRole("heading", { name: "Getting started" }),
+        });
+        // The four roles share the adjacent list's rhythm even when
+        // Discord messages or Development gains a longer list below it.
+        const rows = (links) =>
+          links.evaluateAll((items) =>
+            items.map((item) => [item.offsetTop, item.offsetHeight]),
+          );
+        assert.deepEqual(
+          await rows(roles),
+          await rows(start.locator("a")),
+          `${label}: compact, aligned directory rows`,
+        );
+      }
       const development = directory.locator(".panel").filter({
         has: page.getByRole("heading", { name: "Development" }),
       });
@@ -528,8 +558,7 @@ try {
       ]);
       if (width === 1440)
         assert.ok(
-          await directory
-            .locator(".role-link")
+          await roles
             .last()
             .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
           "All four roles fit on the Guide home",

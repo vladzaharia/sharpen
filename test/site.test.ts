@@ -156,10 +156,23 @@ describe("the marketing page at /", () => {
       expect(section).toContain(`>${name}</h2>`);
       if (id === "player" || id === "gameday") {
         expect(section).toContain(`aria-label="${name} downloads"`);
-        for (const [label, href] of Object.entries(downloads[id])) {
-          expect(section).toContain(
-            `href="${href}" aria-label="${label} for ${name}">${label}</a>`,
+        const links = section?.match(/<a [^>]*>[\s\S]*?<\/a>/g);
+        for (const [label, platform] of [
+          ["TestFlight", "ios"],
+          ["APK", "android"],
+          ["F-Droid", "fdroid"],
+        ] as const) {
+          const link = links?.find((a) =>
+            a.includes(`href="${downloads[id][label]}"`),
           );
+          expect(link).toContain(`aria-label="${label} for ${name}"`);
+          expect(link).toContain(
+            `aria-description="${platform === "ios" ? "iPhone and iPad" : "Android"}"`,
+          );
+          expect(link).toContain(`data-platform="${platform}"`);
+          expect(link).toContain(`platform-mark--${platform}"`);
+          expect(link).toMatch(/<svg [^>]*aria-hidden="true"/);
+          expect(link?.replace(/<[^>]+>/g, "")).toBe(label);
         }
       }
       expect(section?.match(/<dt>/g)).toHaveLength(id === "dashboard" ? 4 : 3);
