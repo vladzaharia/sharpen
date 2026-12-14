@@ -56,6 +56,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
+        app?.disconnect()
         if Self.connected === self { Self.connected = nil }
     }
 

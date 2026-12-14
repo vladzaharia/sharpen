@@ -13,6 +13,7 @@ struct DeviceRequest: Decodable {
     var snapshot: PhoneSchedule?
     var plan: String?
     var enabled: Bool?
+    var signedOut: Bool?
     var ranges: [ConflictWindow]?
     var time: Int64?
 

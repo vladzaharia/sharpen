@@ -8,14 +8,16 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let sheets = PlanSheets()
     private let store = PhoneStore.current
     private weak var web: WKWebView?
+    private weak var owner: AppController?
     #if RALLY
         private weak var printout: BenchPreview?
     #endif
     private var queue: Task<Void, Never>?
     private var generation = 0
 
-    func attach(to web: WKWebView, owner: UIViewController) {
+    func attach(to web: WKWebView, owner: AppController) {
         self.web = web
+        self.owner = owner
         sheets.presenter = owner
         web.configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: "sharpenDevice")
@@ -54,6 +56,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if request.action == "clear" {
             clear()
             replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            if request.signedOut == true { owner?.signedOut() }
             return
         }
         // Serialize overlapping page refreshes and explicit actions. A sign-out invalidates

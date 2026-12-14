@@ -11,6 +11,10 @@ final class AppController: UIViewController {
     private let reauthentication: Bool
     private var retryURL: URL
     private var exchanging = false
+    private var privateRetry = false
+    private var signingOut = false
+    private var hadSession = false
+    private var readingSession: Task<Void, Never>?
     private var restoredProcess = false
     private lazy var cover = Cover(
         reload: { [weak self] in self?.retry() },
@@ -42,7 +46,14 @@ final class AppController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Ink")
         web.navigationDelegate = self
-        if !reauthentication { device.attach(to: web, owner: self) }
+        if !reauthentication {
+            device.attach(to: web, owner: self)
+            #if DEBUG && targetEnvironment(simulator)
+                if !SimulatorPreview.enabled { cookies.add(self) }
+            #else
+                cookies.add(self)
+            #endif
+        }
         web.allowsBackForwardNavigationGestures = true
         web.allowsLinkPreview = false
         web.isOpaque = false
@@ -151,8 +162,29 @@ final class AppController: UIViewController {
     }
 
     private func authenticate(next: String) {
-        signIn.begin(next: next, in: view.window) { [weak self] result in
-            guard let self else { return }
+        let isolated = SessionPrivacy.current.preferPrivateSession
+        guard isolated && privateRetry else {
+            startBrowser(next: next, privateSession: isolated)
+            return
+        }
+        // Someone who cancelled private sign-in can explicitly choose their regular
+        // browser session, including a passkey provider or an existing Discord login.
+        let choice = UIAlertController(title: "Sign in with Discord", message: nil, preferredStyle: .alert)
+        choice.addAction(UIAlertAction(title: "Private sign-in", style: .default) { [weak self] _ in
+            self?.startBrowser(next: next, privateSession: true)
+        })
+        choice.addAction(UIAlertAction(title: "Use browser account", style: .default) { [weak self] _ in
+            self?.startBrowser(next: next, privateSession: false)
+        })
+        choice.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(choice, animated: true)
+    }
+
+    private func startBrowser(next: String, privateSession: Bool) {
+        guard web.url?.secureHost == product.auth else { return }
+        signIn.begin(next: next, in: view.window, privateSession: privateSession) { [weak self] result in
+            guard let self, web.url?.secureHost == product.auth else { return }
+            if privateSession { privateRetry = true }
             switch result {
             case .cancelled:
                 break
@@ -239,11 +271,17 @@ extension AppController: WKNavigationDelegate {
         #endif
         let tapped = action.navigationType == .linkActivated
         let method = action.request.httpMethod ?? "GET"
-        switch product.navigation(to: url, method: method, tapped: tapped, exchanging: exchanging) {
+        let pendingExchange = exchanging && action.navigationType == .other && action.targetFrame?.isMainFrame == true
+        switch product.navigation(to: url, method: method, tapped: tapped, exchanging: pendingExchange) {
         case .page:
-            if method == "POST" && url.secureHost == product.auth && url.path == "/auth/logout" {
-                device.clear()
-                cover.removeCard()
+            if method == "POST" && url.path == "/auth/logout" {
+                guard action.navigationType == .formSubmitted, action.targetFrame?.isMainFrame == true,
+                    action.sourceFrame.request.url?.secureHost == url.secureHost
+                else {
+                    decisionHandler(.cancel)
+                    return
+                }
+                signingOut = true
             }
             if action.targetFrame == nil {
                 decisionHandler(.cancel)
@@ -302,7 +340,7 @@ extension AppController: WKNavigationDelegate {
         #endif
         edges?.document(eligible: eligible && !reauthentication)
         edges?.update(force: true)
-        if !reauthentication, webView.url?.secureHost == product.auth { device.clear() }
+        inspectSession()
         cover.removeCard()
         cover.isHidden = true
     }
@@ -337,5 +375,59 @@ extension AppController: WKNavigationDelegate {
         restoredProcess = true
         if let url = webView.url, product.accepts(url) { retryURL = url }
         load(retryURL)
+    }
+}
+
+extension AppController: WKHTTPCookieStoreObserver {
+    private var cookies: WKHTTPCookieStore { web.configuration.websiteDataStore.httpCookieStore }
+
+    func cookiesDidChange(in cookieStore: WKHTTPCookieStore) { inspectSession() }
+
+    private func inspectSession() {
+        guard !reauthentication else { return }
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled { return }
+        #endif
+        readingSession?.cancel()
+        readingSession = Task { @MainActor [weak self, cookies, product] in
+            let list = await SessionCookie.read(cookies, for: product.home)
+            guard let self, !Task.isCancelled, UIApplication.shared.isProtectedDataAvailable else { return }
+            let present = SessionCookie.current(list, for: product.home, at: Date(), allowReview: true) != nil
+            if present {
+                hadSession = true
+                if web.url?.secureHost == product.host {
+                    SessionPrivacy.current.signedIn()
+                    privateRetry = false
+                }
+            } else if hadSession || web.url?.secureHost == product.auth {
+                hadSession = false
+                device.clear()
+                cover.removeCard()
+                if signingOut { signedOut() }
+            }
+        }
+    }
+
+    func disconnect() {
+        readingSession?.cancel()
+        signIn.cancel()
+        cookies.remove(self)
+        web.navigationDelegate = nil
+    }
+
+    /// A fresh web view drops the back/forward list and suspended pages from the previous
+    /// identity. Continue sharing the normal product store across sign-in and reauthentication.
+    func signedOut() {
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled { return }
+        #endif
+        guard let window = viewIfLoaded?.window, window.rootViewController === self else { return }
+        SessionPrivacy.current.signedOut()
+        disconnect()
+        var login = URLComponents()
+        login.scheme = "https"
+        login.host = product.auth
+        login.path = "/"
+        window.rootViewController = AppController(start: login.url ?? product.home)
     }
 }

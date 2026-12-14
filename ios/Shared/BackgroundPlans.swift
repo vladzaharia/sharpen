@@ -31,20 +31,9 @@ struct PlanRefresh: Encodable, Sendable {
 
     func request(cookies: [HTTPCookie], now: Date) throws -> URLRequest {
         let endpoint = Self.url
-        let host = Product.current.host
-        let root = host.split(separator: ".", maxSplits: 1).last.map(String.init)
-        let candidates = cookies.filter { cookie in
-            let domain = cookie.domain.lowercased()
-            return cookie.name == "__Secure-sharpen_session"
-                && (domain == host || domain == "." + host || domain == root || domain == root.map { "." + $0 })
-                && endpoint.path.hasPrefix(cookie.path)
+        guard let cookie = SessionCookie.current(cookies, for: endpoint, at: now) else {
+            throw DeviceFailure.unavailable
         }
-        // Match the server's ambiguous-cookie refusal. Never copy unrelated web cookies.
-        guard candidates.count == 1, let cookie = candidates.first, cookie.path == "/",
-            cookie.isSecure, cookie.isHTTPOnly, cookie.expiresDate.map({ $0 > now }) != false,
-            (1...4096).contains(cookie.value.utf8.count),
-            cookie.value.range(of: #"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil
-        else { throw DeviceFailure.unavailable }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
@@ -120,12 +109,7 @@ enum BackgroundPlans {
         try? schedule()
         do {
             let cookieStore = WKWebsiteDataStore.default().httpCookieStore
-            let cookies: [HTTPCookie]
-            if #available(iOS 27.0, *) {
-                cookies = await cookieStore.cookies(for: PlanRefresh.url)
-            } else {
-                cookies = await cookieStore.allCookies()
-            }
+            let cookies = await SessionCookie.read(cookieStore, for: PlanRefresh.url)
             let request = try refresh.request(cookies: cookies, now: Date())
             try Task.checkCancellation()
             let config = URLSessionConfiguration.ephemeral
