@@ -190,7 +190,6 @@
   }
   .ui-code-block code {
     display: block;
-    line-break: anywhere;
   }
 
   .ui-truncate {
