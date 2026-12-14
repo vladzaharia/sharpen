@@ -13,6 +13,7 @@ import {
   rememberServer,
 } from "../client";
 import { QueryFailure } from "../dashboard";
+import { EntryHeader } from "../entry-header";
 import { HockeySweater } from "../entry-sweater";
 import { accountHref } from "../hosts";
 import { Empty, Pending } from "../ui";
@@ -25,7 +26,7 @@ import {
 } from "../workspace";
 import { AppLinks, ClubProfileLink, useAppDirectory } from "./directory";
 import { ServerChoice } from "./server-choice";
-import { AppHeader, AppShell } from "./shell";
+import { AppShell } from "./shell";
 
 export function Launcher() {
   const search = useSearch({ strict: false });
@@ -64,25 +65,22 @@ export function Launcher() {
       </a>
       <div className="launcher-screen">
         <div className="wardrobe">
-          <AppHeader
-            app="launcher"
-            context={
-              <ServerChoice
-                key={clubs.map(({ guildId }) => guildId).join(":")}
-                selected={selected}
-                servers={clubs}
-                onChange={(id) => {
-                  rememberServer(id);
-                  void navigate({
-                    to: "/apps",
-                    search: scopedSearch(search, id, { from: "app" }),
-                    replace: true,
-                    resetScroll: false,
-                  });
-                }}
-              />
-            }
-          />
+          <EntryHeader>
+            <ServerChoice
+              key={clubs.map(({ guildId }) => guildId).join(":")}
+              selected={selected}
+              servers={clubs}
+              onChange={(id) => {
+                rememberServer(id);
+                void navigate({
+                  to: "/apps",
+                  search: scopedSearch(search, id, { from: "app" }),
+                  replace: true,
+                  resetScroll: false,
+                });
+              }}
+            />
+          </EntryHeader>
           <figure className="launcher-identity">
             <HockeySweater
               key={guild ? "club" : "guest"}

@@ -1,6 +1,7 @@
 import { productHead } from "./core/app-head.ts";
 import {
   APP_DEFAULT_ACCENTS,
+  APP_MARK_ACCENTS,
   APP_NAMES,
   APP_THEME,
   interfaceMarkPath,
@@ -12,7 +13,7 @@ import {
   sweaterFor,
 } from "./core/sweater.ts";
 import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
-import { hostMode, loginReturnUrl, publicUrl } from "./hosts.ts";
+import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
@@ -119,7 +120,8 @@ function shell({
   origin,
   server,
   theme = "app",
-  app = "auth",
+  brand = "auth",
+  app = brand,
   onward,
   ...art
 }: SweaterProps & {
@@ -131,10 +133,15 @@ function shell({
   server?: ServerBrand;
   theme?: Theme;
   onward?: string;
+  brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
   const settings = !onward && status === 200;
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("auth", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}${settings ? themeButton : ""}</header>`;
+  const name =
+    brand === "auth"
+      ? 'Sharpen <span class="entry-auth">Auth</span>'
+      : "Sharpen";
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath(brand, "snow")}" alt="" width="30" height="30"><span>${name}</span></a>${entryServer(server)}${settings ? themeButton : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   return new Response(
     `<!doctype html><html lang="en" data-product="${app}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="${onward ? "no-referrer" : "same-origin"}">
@@ -142,7 +149,7 @@ function shell({
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
-    ${productHead("auth", settings ? !!origin && hostMode(new URL(origin).hostname) !== "single" : undefined)}
+    ${productHead(brand, settings ? !!origin && hostMode(new URL(origin).hostname) !== "single" : undefined)}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/access.css"></head>
@@ -188,11 +195,11 @@ function accessPalettes() {
     return `:root[data-product][data-theme="${choice}"]{${colors(fill)}}
       #theme-picker [value="${choice}"]{${swatch(fill)}}`;
   });
-  return `@layer tokens {@media screen {${defaults.join("")}${overrides.join("")}}}`;
+  return `@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow}}@media screen {${defaults.join("")}${overrides.join("")}}}`;
 }
 export const accessThemeStyles = accessPalettes();
 
-const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("palette")}Theme</button>`;
+const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("palette")}<span>Theme</span></button>`;
 
 /** Each button is a complete form submission. Closing a native dialog
  * leaves form controls intact, so there must be no unsaved radio draft. */
@@ -298,12 +305,17 @@ export function signedInPage(
 const homeAction = (origin?: string) =>
   `<a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a>`;
 
+// The public site and app hosts also use these two error pages.
+const errorBrand = (origin?: string) =>
+  origin && hostRole(new URL(origin).hostname) === "auth" ? "auth" : "launcher";
+
 /** The page for a failure nobody planned for. */
 export function errorPage(origin?: string, theme?: Theme) {
   return shell({
     title: "Something went wrong",
     theme,
     status: 500,
+    brand: errorBrand(origin),
     actions: homeAction(origin),
     origin,
   });
@@ -336,6 +348,7 @@ export function accessError(
     title,
     theme,
     status,
+    brand: kind === "missing" ? errorBrand(origin) : "auth",
     app: entryApp(next),
     actions: action + signOut(signOutToken),
     origin,

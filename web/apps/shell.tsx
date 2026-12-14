@@ -464,7 +464,7 @@ export function AppHeader({
   context,
   identity,
 }: {
-  app: Interface;
+  app: AppId;
   title?: string;
   team?: HeaderTeam;
   themeTeams?: readonly TeamColor[];
@@ -518,13 +518,7 @@ export function AppHeader({
           <ChevronLeft size={20} aria-hidden />
         </Link>
       )}
-      {app === "launcher" ? (
-        <span className="app-wordmark">
-          <AppMark app={app} />
-        </span>
-      ) : (
-        <AppSwitcher app={app} theme={theme} />
-      )}
+      <AppSwitcher app={app} theme={theme} />
       {nav}
       {context !== undefined ? (
         context && <div className="app-context">{context}</div>
@@ -534,9 +528,7 @@ export function AppHeader({
           {title && (
             <Heading
               className={
-                app !== "launcher" && title === APP_NAMES[app]
-                  ? "sr-only"
-                  : "app-header-title"
+                title === APP_NAMES[app] ? "sr-only" : "app-header-title"
               }
             >
               {title}
@@ -545,7 +537,6 @@ export function AppHeader({
         </>
       )}
       {children}
-      {app === "launcher" && <ThemeButton theme={theme} />}
       {identity && <div className="app-identity">{identity}</div>}
     </FrameHeader>
   );
