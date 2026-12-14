@@ -143,6 +143,14 @@ async function appStyles() {
   });
 }
 
+const installation = "node_modules/@sharpen/ui";
+
+export function uiOutput(archive) {
+  const digest = createHash("sha256").update(archive).digest("hex");
+  const folder = join(generated, `ui-${digest.slice(0, 16)}`);
+  return { folder, directory: join(folder, installation) };
+}
+
 async function pack() {
   mkdirSync(generated, { recursive: true });
   const stage = mkdtempSync(join(generated, ".ui-"));
@@ -177,11 +185,7 @@ async function pack() {
     );
     const { filename, version } = packed;
     const archive = join(stage, filename);
-    const digest = createHash("sha256")
-      .update(readFileSync(archive))
-      .digest("hex");
-    const folder = join(generated, `ui-${digest.slice(0, 16)}`);
-    const installation = "node_modules/@sharpen/ui";
+    const { folder, directory } = uiOutput(readFileSync(archive));
     const target = join(stage, installation);
     mkdirSync(target, { recursive: true });
     execFileSync("tar", [
@@ -202,7 +206,6 @@ async function pack() {
         readFileSync(join(folder, filename)).equals(readFileSync(archive)),
       );
     }
-    const directory = join(folder, installation);
     const css = readFileSync(join(directory, "styles.css"), "utf8");
     assert.equal(
       stylesFor(),

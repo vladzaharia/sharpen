@@ -9,6 +9,7 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import ui from "../packages/ui/package.json" with { type: "json" };
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
+import { uiOutput } from "./build-ui.mjs";
 import { check as actions } from "./sharpen-ui/actions.mjs";
 import { check as charts } from "./sharpen-ui/charts.mjs";
 import { check as color } from "./sharpen-ui/color.mjs";
@@ -244,15 +245,9 @@ async function checkStarter(files, archive) {
 // Run the verified local entry point against the same unpacked package the
 // Guide uses. The downloaded ZIP never executes and no server is needed.
 async function checkStarterReply(archive) {
-  const hash = createHash("sha256").update(archive).digest("hex").slice(0, 16);
   const { outputFiles } = await build({
     entryPoints: [examplePath({ file: "main.tsx" })],
-    alias: {
-      "@sharpen/ui": join(
-        import.meta.dirname,
-        `../web/generated/ui-${hash}/node_modules/@sharpen/ui`,
-      ),
-    },
+    alias: { "@sharpen/ui": uiOutput(archive).directory },
     bundle: true,
     minify: true,
     loader: { ".woff2": "dataurl" },
