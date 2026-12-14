@@ -5,9 +5,10 @@ import {
   Form,
   JerseyDisc,
   Modal,
+  useChangeMotion,
 } from "@sharpen/ui";
 import { ArrowLeftRight, RotateCcw } from "lucide-react";
-import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import {
   NO_FIRST_CHOICE,
   POSITION_NAMES,
@@ -23,7 +24,8 @@ const skaters = ["C", "W", "D"] as const;
 export function Positions() {
   const [ranks, save] = useState<Ranking>({ C: 1, W: 3, D: 2 });
   const [draft, edit] = useState<Ranking | null>(null);
-  const [goalie, goal] = useState(false);
+  const [choice, choose] = useState<"skater" | "goalie">();
+  const goalie = choice === "goalie";
   const [error, warn] = useState("");
   const close = () => {
     edit(null);
@@ -36,7 +38,7 @@ export function Positions() {
     if (new Set(used).size !== used.length) return warn(RANK_TWICE);
     if (!used.includes(1)) return warn(NO_FIRST_CHOICE);
     save(draft);
-    goal(false);
+    choose("skater");
     close();
   };
   const ordered = goalie
@@ -48,7 +50,7 @@ export function Positions() {
         })
         .sort((a, b) => a.rank - b.rank);
   return (
-    <div className="positions-demo" id="skater">
+    <div className="positions-demo" id="skater" data-choice={choice}>
       <div className="demo-name">
         <JerseyDisc size={32} number="27" variant="me" />
         <h3>Lu’s positions</h3>
@@ -64,10 +66,7 @@ export function Positions() {
             </div>
           ))}
         </div>
-        <LineDiagram
-          key={ordered[0]?.position}
-          position={ordered[0]?.position}
-        />
+        <LineDiagram position={ordered[0]?.position} />
       </div>
       <div className="position-actions interactive">
         <Button
@@ -81,7 +80,7 @@ export function Positions() {
         <Button
           variant={goalie ? "primary" : "secondary"}
           aria-pressed={goalie}
-          onClick={() => goal(true)}
+          onClick={() => choose("goalie")}
         >
           Goalie
         </Button>
@@ -134,39 +133,12 @@ export function Positions() {
 }
 
 export function Lineup() {
-  const [swapped, swap] = useState(false);
-  const [published, publish] = useState(false);
-  const field = useRef<HTMLDivElement>(null),
-    was = useRef(false);
-  useLayoutEffect(() => {
-    if (was.current === swapped) return;
-    was.current = swapped;
-    const el = field.current;
-    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const first = el.querySelector('[data-place="LW"] .jersey-disc');
-    const second = el.querySelector(".spare .jersey-disc");
-    if (!first || !second) return;
-    const a = first.getBoundingClientRect(),
-      b = second.getBoundingClientRect();
-    const x = b.left - a.left + (b.width - a.width) / 2,
-      y = b.top - a.top + (b.height - a.height) / 2;
-    const move = (target: Element, dir: number) =>
-      target.animate(
-        [
-          { translate: `${dir * x}px ${dir * y}px` },
-          {
-            translate: `${dir * (x / 2 + 35)}px ${(dir * y) / 2}px`,
-            offset: 0.46,
-          },
-          { translate: "0px 0px" },
-        ],
-        { duration: 490, easing: "cubic-bezier(.36,.29,.22,1)" },
-      );
-    const slides = [move(first, 1), move(second, -1)];
-    return () => {
-      for (const slide of slides) slide.cancel();
-    };
-  }, [swapped]);
+  // Leave both markers absent on arrival. Keep a marker on replay so
+  // the draft stays in place even when published without a swap.
+  const [swapped, swap] = useState<boolean>();
+  const [published, publish] = useState<boolean>();
+  const stage = published ? "Published" : "Draft";
+  const status = useChangeMotion<HTMLSpanElement>(stage, "receipt");
   const slots = [
     ["LW", swapped ? "Sam" : "Bo", swapped ? "7" : "12"],
     ["C", "Kim", "19"],
@@ -176,7 +148,11 @@ export function Lineup() {
     ["G", "Dee", "31"],
   ] as const;
   return (
-    <div className="line-demo" ref={field}>
+    <div
+      className="line-demo"
+      data-swapped={swapped}
+      data-published={published}
+    >
       <div className="line-title">
         <img
           width="28"
@@ -186,7 +162,7 @@ export function Lineup() {
           alt=""
         />{" "}
         <strong className="display">Hone</strong>
-        <span>Line 1 · {published ? "Published" : "Draft"}</span>
+        <span ref={status}>Line 1 · {stage}</span>
       </div>
       <TacticalRink
         slots={slots.map(([position, name, number]) => ({
@@ -206,7 +182,7 @@ export function Lineup() {
           onClick={() => {
             if (published) {
               publish(false);
-              swap(false);
+              if (swapped) swap(false);
             } else swap((v) => !v);
           }}
         >
@@ -226,8 +202,7 @@ export function Lineup() {
         </Button>
       </div>
       <span className="sr" aria-live="polite">
-        {published ? "Published" : "Draft"}. {swapped ? "Sam" : "Bo"} plays left
-        wing with Kim and Moe.
+        {stage}. {swapped ? "Sam" : "Bo"} plays left wing with Kim and Moe.
       </span>
     </div>
   );
