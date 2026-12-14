@@ -122,6 +122,12 @@ export async function checkSeasonChanges({
   const remove = role("menuitem", "Delete season");
   const dialog = role("dialog", "Delete season?");
   const confirm = button("Delete season", dialog);
+  const openSeason = async () => {
+    await role("link", entry.name).click();
+    // League still has its own More actions button while the season loads.
+    await role("heading", entry.name).waitFor();
+    assert.equal(reads.at(-1), entry.key);
+  };
   const open = async () => {
     await more.focus();
     await page.keyboard.press("Enter");
@@ -146,9 +152,7 @@ export async function checkSeasonChanges({
     );
     await filter.fill("summer");
     await page.waitForURL((url) => url.searchParams.get("q") === "summer");
-    await role("link", entry.name).click();
-    await role("heading", entry.name).waitFor();
-    assert.equal(reads.at(-1), entry.key);
+    await openSeason();
     const back = new URL(
       await role("link", "All seasons").getAttribute("href"),
       origin,
@@ -273,9 +277,24 @@ export async function checkSeasonChanges({
     // A stale admin view must not make removal available to a manager.
     asAdmin(false);
     await page.reload();
-    await role("link", entry.name).click();
+    await openSeason();
+    const [previous, title, trigger] = await Promise.all([
+      role("link", "All seasons").boundingBox(),
+      role("heading", entry.name).boundingBox(),
+      more.boundingBox(),
+    ]);
+    assert.ok(
+      previous &&
+        title &&
+        trigger &&
+        previous.x + previous.width < title.x &&
+        title.x + title.width < trigger.x &&
+        Math.abs(previous.y - trigger.y) < 1,
+      "Back and More actions flank the season title",
+    );
     await more.click();
     await role("menuitem", "Rename").waitFor();
+    assert.deepEqual(await more.boundingBox(), trigger);
     assert.equal(await remove.count(), 0);
     await page.keyboard.press("Escape");
     await role("link", "All seasons").click();

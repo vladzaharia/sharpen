@@ -51,7 +51,7 @@ final class AppController: UIViewController {
         edges = AdaptiveEdges(view: view, web: web)
         for event in [UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(
-                self, selector: #selector(refreshEdges), name: event, object: nil)
+                self, selector: #selector(keyboardChanged(_:)), name: event, object: nil)
         }
         cover.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cover)
@@ -77,10 +77,18 @@ final class AppController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        refreshEdges()
+        edges?.update()
     }
 
-    @objc private func refreshEdges() { edges?.update() }
+    @objc private func keyboardChanged(_ note: Notification) {
+        guard let screen = note.object as? UIScreen, screen === view.window?.windowScene?.screen else { return }
+        let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        if note.name == UIResponder.keyboardDidChangeFrameNotification, let end {
+            edges?.keyboardChanged(to: view.convert(end, from: screen.coordinateSpace))
+        } else {
+            edges?.keyboardChanged(to: .zero)
+        }
+    }
 
     func open(_ url: URL) {
         guard product.accepts(url) else { return }
@@ -227,8 +235,7 @@ extension AppController: WKNavigationDelegate {
                 decisionHandler(.cancel)
                 resumeEditor()
             } else {
-                if method == "GET" && (product.accepts(url) || url.secureHost == product.auth && url.path == "/")
-                {
+                if method == "GET" && (product.accepts(url) || url.secureHost == product.auth && url.path == "/") {
                     retryURL = url
                 }
                 exchanging = false

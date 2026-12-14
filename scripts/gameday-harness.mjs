@@ -30,12 +30,17 @@ export const clubDate = (seconds) =>
 const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
 export const browser = await chromium.launch({ headless: true });
 
-export async function open(size, setup, { hasTouch = false, userAgent } = {}) {
+export async function open(
+  size,
+  setup,
+  { hasTouch = false, userAgent, timezoneId } = {},
+) {
   const [, width, height] = size;
   const context = await browser.newContext({
     viewport: { width, height },
     hasTouch,
     userAgent,
+    timezoneId,
     reducedMotion: "reduce",
   });
   const page = await context.newPage();

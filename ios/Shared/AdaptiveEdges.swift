@@ -64,6 +64,8 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
     private let web: WKWebView
     private let safe: [NSLayoutConstraint]
     private let full: [NSLayoutConstraint]
+    private let bottom: NSLayoutConstraint
+    private var keyboardEnd = CGRect.zero
     private var eligible = false
     private var pending: RailSpace?
     private var keyboardScale: CGFloat?
@@ -81,14 +83,28 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
             web.leftAnchor.constraint(equalTo: view.leftAnchor),
             web.rightAnchor.constraint(equalTo: view.rightAnchor),
         ]
+        let keyboard = view.keyboardLayoutGuide
+        bottom = web.bottomAnchor.constraint(equalTo: keyboard.topAnchor)
         super.init()
         web.scrollView.delegate = self
         // The guide stays in this window's coordinates through a fold.
-        let keyboard = view.keyboardLayoutGuide
         keyboard.followsUndockedKeyboard = false
         keyboard.usesBottomSafeArea = true
-        web.bottomAnchor.constraint(equalTo: keyboard.topAnchor).isActive = true
+        bottom.isActive = true
         NSLayoutConstraint.activate(safe)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // WebKit can animate a second caret reveal after rotation. On an
+        // unscrollable document it moves hit testing, but the fixed dialog
+        // stays put. Stop only that excess, leaving nested scrolling alone.
+        guard keyboardScale == 1, scrollView.contentOffset.y > 0,
+            scrollView.zoomScale == 1, !scrollView.isZooming, !scrollView.isZoomBouncing,
+            !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating,
+            scrollView.adjustedContentInset == .zero, scrollView.bounds.height > 0,
+            scrollView.contentSize.height == scrollView.bounds.height
+        else { return }
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: 0), animated: false)
     }
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
@@ -111,8 +127,12 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
         NSLayoutConstraint.activate(requested ? full : safe)
     }
 
-    private var space: RailSpace? {
-        guard eligible else { return nil }
+    func keyboardChanged(to frame: CGRect) {
+        keyboardEnd = frame
+        update()
+    }
+
+    private func space(keyboard: CGRect) -> RailSpace? {
         #if compiler(>=6.4)
             if #available(iOS 27.1, *) {
                 let occlusions = view.reservedRegions(kind: .occlusion)
@@ -120,7 +140,7 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
                 let rects = (occlusions + divisions).filter(\.isActive).map(\.frame)
                 return RailSpace(
                     bounds: view.bounds, safe: view.safeAreaLayoutGuide.layoutFrame,
-                    reserved: rects, keyboard: view.keyboardLayoutGuide.layoutFrame
+                    reserved: rects, keyboard: keyboard
                 )
             }
         #endif
@@ -128,13 +148,24 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
     }
 
     func update(force: Bool = false, endedZoom: CGFloat? = nil) {
+        let guide = view.keyboardLayoutGuide.layoutFrame
+        let bounds = view.bounds
+        let framed = docked(guide, in: bounds, safe: view.safeAreaLayoutGuide.layoutFrame)
+        // After rotating with the keyboard's first-use tip open, the guide can
+        // miss the home-indicator height. Only accept a stricter screen edge
+        // for the same docked keyboard in this window's current orientation.
+        let extendsAboveGuide =
+            framed && keyboardEnd.minX == guide.minX && keyboardEnd.maxX == guide.maxX
+            && keyboardEnd.maxY == bounds.maxY && keyboardEnd.minY > view.safeAreaLayoutGuide.layoutFrame.minY
+            && guide.minY - keyboardEnd.minY >= 1
+        let keyboard = extendsAboveGuide ? keyboardEnd : guide
+        let correction = keyboard.minY - guide.minY
+        if bottom.constant != correction { bottom.constant = correction }
         guard eligible else { return }
-        let space = space
+        let space = space(keyboard: keyboard)
         // After a fold WebKit can report a second keyboard inset, even a
         // zero visual viewport. Fit layers to the docked frame at UIKit's
         // settled zoom without sending updates on every pinch movement.
-        let framed = docked(
-            view.keyboardLayoutGuide.layoutFrame, in: view.bounds, safe: view.safeAreaLayoutGuide.layoutFrame)
         let previous = web.scrollView.isZooming ? keyboardScale : nil
         let scale = framed ? max(1, endedZoom ?? previous ?? web.scrollView.zoomScale) : nil
         guard force || pending != space || keyboardScale != scale else { return }
