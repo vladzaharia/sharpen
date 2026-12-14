@@ -10,6 +10,44 @@ import { router } from "./router";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
+/** Use the same placement for keyboard and Dynamic Type changes. Centering
+ * a multiline draft after the layer reflows can push its actions out again. */
+function revealEditingField(field: Element) {
+  if (document.activeElement !== field) return;
+  if (!(field instanceof HTMLTextAreaElement)) {
+    field.scrollIntoView({ block: "center", inline: "nearest" });
+    return;
+  }
+  const layer = field.closest<HTMLElement>(".modal, .sheet");
+  if (!layer?.clientHeight) return;
+  const box = field.getBoundingClientRect();
+  const bounds = layer.getBoundingClientRect();
+  const style = getComputedStyle(layer);
+  const top = bounds.top + parseFloat(style.scrollPaddingTop);
+  const bottom = bounds.bottom - parseFloat(style.scrollPaddingBottom);
+  // Include the actions when they fit. Scroll heights are rounded to whole
+  // pixels while the field and its clearance may fall between pixels.
+  const offset = box.top - top;
+  const remaining = layer.scrollHeight - layer.clientHeight - layer.scrollTop;
+  if (remaining <= offset + 1) layer.scrollTop = layer.scrollHeight;
+  else if (offset < 0 || box.bottom > bottom) layer.scrollTop += offset;
+  // WebKit can keep the old internal offset when a draft loses a row.
+  if (field.selectionStart === field.value.length)
+    field.scrollTop = field.scrollHeight;
+}
+
+/** Follow only the focused draft and its available space, never scrolling
+ * or typing within the sheet. */
+function followDraft({ target }: FocusEvent) {
+  if (!(target instanceof HTMLTextAreaElement)) return;
+  const viewport = target.closest(".modal-viewport, .sheet-viewport");
+  if (!viewport) return;
+  const observer = new ResizeObserver(() => revealEditingField(target));
+  observer.observe(viewport);
+  observer.observe(target, { box: "border-box" });
+  target.addEventListener("blur", () => observer.disconnect(), { once: true });
+}
+
 /** Measure Dynamic Type independently of rem so updating the root never
  * changes the measurement. The default iOS body is 17 points. */
 function followDynamicType() {
@@ -38,10 +76,7 @@ function followDynamicType() {
         '.layer-body :is(textarea, input, select, [role="combobox"])',
       )
     )
-      requestAnimationFrame(() => {
-        if (active === document.activeElement)
-          active.scrollIntoView({ block: "center", inline: "nearest" });
-      });
+      requestAnimationFrame(() => revealEditingField(active));
   };
   update();
   new ResizeObserver(update).observe(probe);
@@ -63,7 +98,10 @@ if (root) {
   if (!platform) resetTheme();
   const native = nativeClient(navigator.userAgent);
   if (native) document.documentElement.dataset.native = native.platform;
-  if (native?.platform === "iOS") followDynamicType();
+  if (native?.platform === "iOS") {
+    followDynamicType();
+    document.addEventListener("focusin", followDraft);
+  }
   // React inserts the first route sheet at the start of <head> unless it finds a precedence group.
   // Mark the boot links here because the production build combines them into a new link.
   for (const sheet of document.head.querySelectorAll<HTMLLinkElement>(

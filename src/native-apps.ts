@@ -79,7 +79,7 @@ export function nativeDocument(url: URL) {
   if (!app) return new Response("Not found", { status: 404 });
   const { root, fingerprint } = products[app];
   const bundle = `here.sharpen.${app}`;
-  const apple = `48H7CLBV8Y.${bundle}`;
+  const apple = `${certificates.appleTeam}.${bundle}`;
   if (pathname === "/.well-known/assetlinks.json") {
     return Response.json([
       {
@@ -107,8 +107,11 @@ export function nativeDocument(url: URL) {
           {
             appIDs: [apple],
             components: [
-              { "?": { frame_id: "*" }, exclude: true },
-              { "/": "/profile", "?": { id: "*" }, exclude: true },
+              // Require a value. Apple matches absent query items as empty
+              // strings, so "*" alone excludes every universal link.
+              { "?": { frame_id: "?*" }, exclude: true },
+              { "?": { legacyInstall: "?*" }, exclude: true },
+              { "/": "/profile", "?": { id: "?*" }, exclude: true },
               ...paths.map((path) => ({ "/": path })),
             ],
           },

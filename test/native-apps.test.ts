@@ -69,9 +69,23 @@ describe("verified app domains", () => {
       const rule = ios.applinks.details[0];
       if (!rule) throw new Error("Expected a verified app");
       expect(rule.appIDs).toEqual([owner]);
-      expect(rule.components).toContainEqual({ "/": "/native/callback" });
-      expect(rule.components).toContainEqual({ "/": `/apps/${id}/*` });
-      expect(rule.components).not.toContainEqual({ "/": "/*" });
+      // Apple treats a missing query item as empty. A bare "*" in the
+      // first exclusion would keep even ordinary Calendar links in Safari.
+      expect(rule.components).toEqual([
+        { "?": { frame_id: "?*" }, exclude: true },
+        { "?": { legacyInstall: "?*" }, exclude: true },
+        { "/": "/profile", "?": { id: "?*" }, exclude: true },
+        { "/": "/native/callback" },
+        { "/": "/" },
+        { "/": `/apps/${id}` },
+        { "/": `/apps/${id}/*` },
+        {
+          "/":
+            app === "stride"
+              ? "/profile"
+              : "/????????-????-????-????-????????????",
+        },
+      ]);
       expect(await assetLinks.json()).toEqual([
         {
           relation: ["delegate_permission/common.handle_all_urls"],
@@ -83,7 +97,10 @@ describe("verified app domains", () => {
         },
       ]);
       expect(certificates[app]).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
-      expect(new Set(Object.values(certificates)).size).toBe(3);
+      expect(
+        new Set([certificates.stride, certificates.rally, certificates.fdroid])
+          .size,
+      ).toBe(3);
       expect(nativeDestination(app, `/go?guild=${guildId}`)).toBe(
         `/apps/${id}?guild=${guildId}`,
       );

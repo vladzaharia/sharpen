@@ -1,6 +1,13 @@
 import UIKit
 import WebKit
 
+// A hidden guide can still cover the home indicator. Only a docked
+// keyboard above the safe edge has shortened the document.
+private func docked(_ keyboard: CGRect, in bounds: CGRect, safe: CGRect) -> Bool {
+    !keyboard.isEmpty && keyboard.minX <= bounds.minX && keyboard.maxX >= bounds.maxX
+        && keyboard.maxY >= bounds.maxY && keyboard.minY < safe.maxY
+}
+
 /// A column outside the safe area, minus the *actual* system controls.
 /// Coordinates are physical points relative to WebKit's top and bottom.
 struct RailSpace: Equatable {
@@ -38,8 +45,11 @@ struct RailSpace: Equatable {
             longest = cursor..<column.maxY
         }
         top = Int(ceil(longest.lowerBound - column.minY))
-        bottom = Int(ceil(bounds.maxY - longest.upperBound))
-        guard Int(floor(bounds.maxY - column.minY)) - top - bottom >= 340 else { return nil }
+        // A docked keyboard already ends the WebView. Count only obstacles
+        // inside that shorter frame when placing the rail.
+        let end = docked(keyboard, in: bounds, safe: safe) ? keyboard.minY : bounds.maxY
+        bottom = Int(ceil(end - longest.upperBound))
+        guard Int(floor(end - column.minY)) - top - bottom >= 340 else { return nil }
         left = Int(ceil(leading))
         right = Int(ceil(trailing))
         side = leading > trailing ? "left" : "right"
@@ -49,13 +59,14 @@ struct RailSpace: Equatable {
 /// Every product and every OS starts with safe-area constraints. Expand only
 /// when both UIKit and the current document have room for the app navigation.
 @MainActor
-final class AdaptiveEdges {
+final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
     private let view: UIView
     private let web: WKWebView
     private let safe: [NSLayoutConstraint]
     private let full: [NSLayoutConstraint]
     private var eligible = false
     private var pending: RailSpace?
+    private var keyboardScale: CGFloat?
     private var expanded = false
     private var revision = 0
 
@@ -63,29 +74,39 @@ final class AdaptiveEdges {
         self.view = view
         self.web = web
         safe = [
-            web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
             web.leftAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leftAnchor),
             web.rightAnchor.constraint(equalTo: view.safeAreaLayoutGuide.rightAnchor),
         ]
         full = [
-            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             web.leftAnchor.constraint(equalTo: view.leftAnchor),
             web.rightAnchor.constraint(equalTo: view.rightAnchor),
         ]
+        super.init()
+        web.scrollView.delegate = self
+        // The guide stays in this window's coordinates through a fold.
+        let keyboard = view.keyboardLayoutGuide
+        keyboard.followsUndockedKeyboard = false
+        keyboard.usesBottomSafeArea = true
+        web.bottomAnchor.constraint(equalTo: keyboard.topAnchor).isActive = true
         NSLayoutConstraint.activate(safe)
-        view.keyboardLayoutGuide.followsUndockedKeyboard = true
+    }
+
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        update(endedZoom: scale)
     }
 
     func document(eligible: Bool) {
         self.eligible = eligible
         revision += 1
         pending = nil
+        keyboardScale = nil
         extend(false)
     }
 
     private func extend(_ requested: Bool) {
         guard expanded != requested else { return }
         expanded = requested
+        view.keyboardLayoutGuide.usesBottomSafeArea = !requested
         NSLayoutConstraint.deactivate(requested ? safe : full)
         NSLayoutConstraint.activate(requested ? full : safe)
     }
@@ -106,15 +127,23 @@ final class AdaptiveEdges {
         return nil
     }
 
-    func update(force: Bool = false) {
+    func update(force: Bool = false, endedZoom: CGFloat? = nil) {
         guard eligible else { return }
         let space = space
-        guard force || pending != space else { return }
+        // After a fold WebKit can report a second keyboard inset, even a
+        // zero visual viewport. Fit layers to the docked frame at UIKit's
+        // settled zoom without sending updates on every pinch movement.
+        let framed = docked(
+            view.keyboardLayoutGuide.layoutFrame, in: view.bounds, safe: view.safeAreaLayoutGuide.layoutFrame)
+        let previous = web.scrollView.isZooming ? keyboardScale : nil
+        let scale = framed ? max(1, endedZoom ?? previous ?? web.scrollView.zoomScale) : nil
+        guard force || pending != space || keyboardScale != scale else { return }
         pending = space
+        keyboardScale = scale
         revision += 1
         let version = revision
         if space == nil { extend(false) }
-        // The isolated client world receives fixed numeric values only. No
+        // The isolated client world receives fixed layout values only. No
         // message handler, URL, account data, or page script is exposed.
         web.callAsyncJavaScript(
             Self.layout,
@@ -124,6 +153,7 @@ final class AdaptiveEdges {
                 "right": space?.right ?? 0,
                 "top": space?.top ?? 0,
                 "bottom": space?.bottom ?? 0,
+                "keyboardScale": scale ?? 0,
             ],
             in: nil, in: .defaultClient
         ) { [weak self] result in
@@ -152,6 +182,10 @@ final class AdaptiveEdges {
             await new Promise(done => document.addEventListener('DOMContentLoaded', done, {once: true}))
         }
         const root = document.documentElement
+        root.toggleAttribute('data-sharpen-keyboard-frame', keyboardScale > 0)
+        root.toggleAttribute('data-sharpen-keyboard-zoomed', keyboardScale > 1)
+        if (keyboardScale > 1) root.style.setProperty('--sharpen-keyboard-scale', String(keyboardScale))
+        else root.style.removeProperty('--sharpen-keyboard-scale')
         const enabled = side !== '' &&
             getComputedStyle(root).getPropertyValue('--sharpen-adaptive-edges').trim() === '1'
         for (const [key, value] of [
