@@ -7,6 +7,9 @@ import android.net.Uri;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import here.sharpen.mobile.OfflineRunner.Shell;
@@ -87,6 +90,31 @@ public class ShellTest {
             frame.setHinge(null);
             frame.measure(open, height);
             assertEquals(2076, child.getMeasuredWidth());
+        });
+    }
+
+    @Test public void tabletopStaysInPlaceAcrossKeyboardInsets() {
+        scenario.onActivity(activity -> {
+            SafeFrame frame = new SafeFrame(activity);
+            View child = new View(activity);
+            frame.addView(child);
+            float density = activity.getResources().getDisplayMetrics().density;
+            int width = Math.round(880 * density);
+            int fold = Math.round(425 * density);
+            int top = Math.round(56 * density);
+            int nav = Math.round(32 * density);
+            frame.setHinge(new WindowSpace.Hinge(fold, fold, false));
+            for (int keyboard : new int[] {0, Math.round(330 * density), 0}) {
+                ViewCompat.dispatchApplyWindowInsets(frame, new WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, top, 0, nav))
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                        .build());
+                frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(2 * fold, View.MeasureSpec.EXACTLY));
+                frame.layout(0, 0, width, 2 * fold);
+                assertEquals(top, child.getTop());
+                assertEquals(fold, child.getBottom());
+            }
         });
     }
 

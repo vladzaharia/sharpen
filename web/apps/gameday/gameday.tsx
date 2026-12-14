@@ -45,7 +45,7 @@ import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
-import type { ScreenProps } from "./frame";
+import { GameShell, type ScreenProps } from "./frame";
 import { GameInformation } from "./game-information";
 import { gameBack, gameLink } from "./game-links";
 import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
@@ -244,19 +244,33 @@ function GameScreen({ id }: { id: string }) {
     search.origin === "schedule" &&
     !query.isFetchedAfterMount &&
     query.isFetching;
-  const game = checking ? undefined : query.data;
+  const game =
+    !checking && gameScreen(query.data, query.error) === "game"
+      ? query.data
+      : undefined;
   const denied = deniedBy(query.error);
-  const exit = gameBack(search, guild, denied ? undefined : game?.teamId);
-
-  if (!game || gameScreen(game, query.error) !== "game") {
-    const error =
-      query.error ?? (query.isPaused ? new Error("You are offline.") : null);
-    return (
-      <HomeFrame
-        title={APP_NAMES.gameday}
-        teamLoading={query.isLoading || checking}
-        back={exit}
-      >
+  const exit = gameBack(search, guild, game?.teamId);
+  const error =
+    query.error ?? (query.isPaused ? new Error("You are offline.") : null);
+  return (
+    <GameShell
+      game={game}
+      back={exit}
+      loading={query.isLoading || checking}
+      information={search.tab === "game"}
+    >
+      {game ? (
+        <RallyQueues
+          guild={guild}
+          team={game.teamId}
+          gameId={game.id}
+          identity={game}
+          readError={query.error}
+          refresh={query.refetch}
+        >
+          <OpenGame game={game} guild={guild} online={online} exit={exit} />
+        </RallyQueues>
+      ) : (
         <Page>
           {denied ? (
             <Empty action={<ToHome />}>{refusal(denied)}</Empty>
@@ -278,20 +292,8 @@ function GameScreen({ id }: { id: string }) {
             <Pending page />
           )}
         </Page>
-      </HomeFrame>
-    );
-  }
-  return (
-    <RallyQueues
-      guild={guild}
-      team={game.teamId}
-      gameId={game.id}
-      identity={game}
-      readError={query.error}
-      refresh={query.refetch}
-    >
-      <OpenGame game={game} guild={guild} online={online} exit={exit} />
-    </RallyQueues>
+      )}
+    </GameShell>
   );
 }
 

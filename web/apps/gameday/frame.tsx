@@ -7,7 +7,8 @@ import {
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
+import { Portal } from "../../../packages/ui/src";
 import { RULES_TITLE, SUBS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { useTourTeam } from "../../tour/context";
@@ -168,11 +169,54 @@ export function GameHeader({
   );
 }
 
-/**
- * The frame every step shares: the date, the hero, the steps track, then the step's own
- * content, with one dock under it. A step passes its dock line and buttons; the frame owns
- * sync, conflicts and Options. `aside` is the second column from tablet width up.
- */
+const GameControls = createContext<{
+  bell: HTMLSpanElement | null;
+  dock: HTMLDivElement | null;
+}>({ bell: null, dock: null });
+
+/** Keep the same header through the first read, including an open app picker.
+ * Only the authorized step supplies the alert and dock controls. */
+export function GameShell({
+  game,
+  back,
+  loading,
+  information,
+  children,
+}: {
+  game?: Game;
+  back: RallyBack;
+  loading: boolean;
+  information: boolean;
+  children: ReactNode;
+}) {
+  const [bell, setBell] = useState<HTMLSpanElement | null>(null);
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
+  return (
+    <AppShell
+      app="gameday"
+      title={information ? "Game details" : APP_NAMES.gameday}
+      label={APP_NAMES.gameday}
+      header={
+        <GameHeader
+          team={game?.team ?? undefined}
+          teamLoading={loading}
+          back={back}
+        >
+          {game && <span className="gd-control-slot" ref={setBell} />}
+        </GameHeader>
+      }
+      dock={
+        game &&
+        !information && <div className="gd-control-slot" ref={setDock} />
+      }
+    >
+      <GameControls value={{ bell, dock }}>{children}</GameControls>
+    </AppShell>
+  );
+}
+
+/** Every step owns its page, sync and Options. Its controls keep the same
+ * queue context when placed in the persistent frame. */
 export function GameFrame({
   props,
   information,
@@ -207,18 +251,12 @@ export function GameFrame({
   const label = STEPS.find(({ key }) => key === step)?.label;
   const sync = { ...props, onReview: () => setReview(true) };
   const rinkFirst = step === "roll" && Boolean(aside);
+  const { bell, dock } = useContext(GameControls);
   return (
-    <AppShell
-      app="gameday"
-      title={information ? "Game details" : APP_NAMES.gameday}
-      label={APP_NAMES.gameday}
-      header={
-        <GameHeader team={game.team ?? undefined} back={change}>
-          {alerts.bell}
-        </GameHeader>
-      }
-      dock={
-        !information && (
+    <>
+      <Portal container={bell}>{alerts.bell}</Portal>
+      {!information && (
+        <Portal container={dock}>
           <Dock
             sync={sync}
             status={status}
@@ -226,9 +264,8 @@ export function GameFrame({
             tools={tools}
             onOptions={() => setOptions(true)}
           />
-        )
-      }
-    >
+        </Portal>
+      )}
       <AppPage className="gd-page">
         <Hero game={game} showEnd={information} />
         <div className="app-content gd-work">
@@ -294,6 +331,6 @@ export function GameFrame({
           onClose={() => setReview(false)}
         />
       )}
-    </AppShell>
+    </>
   );
 }

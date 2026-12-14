@@ -73,6 +73,32 @@
     padding-inline: 4px;
     gap: 6px;
   }
+  .pgame-note {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    column-gap: var(--space-sm);
+  }
+  .pgame-note__body {
+    display: grid;
+    min-inline-size: 0;
+    gap: var(--field-gap);
+  }
+  /* On short landscape screens the audience shares the label row, above two lines of text. */
+  @container layer-screen (width >= 34rem) and (height < 17rem) {
+    .pgame-note__body {
+      grid-template-columns: max-content minmax(0, 1fr);
+    }
+    .pgame-note__body .field {
+      display: contents;
+    }
+    .pgame-note__body textarea {
+      grid-column: 1 / -1;
+      block-size: calc(2lh + 14px);
+    }
+    .pgame-who-sees {
+      grid-area: 1 / 2;
+      place-self: center end;
+    }
+  }
   @container self (inline-size >= 21rem) {
     .pgame-mine__bar {
       grid-template-columns: minmax(0, 1fr) auto;
