@@ -21,4 +21,37 @@ print(min(phones,key=lambda d: d["name"] != "iPhone 18 Pro")["udid"])')"
 for app in Stride Rally; do
   xcodebuild -quiet -project ios/Sharpen.xcodeproj -scheme "$app" -destination "platform=iOS Simulator,id=$udid" \
     -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO test
+
+  # An unsigned simulator app can run the tests, but iOS rejects its HTTPS
+  # sign-in callback. Build one local Release slice for segedit without launching it.
+  xcodebuild -quiet -project ios/Sharpen.xcodeproj -scheme "$app" -configuration Release \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/DerivedData" ARCHS="$(uname -m)" build
+  python3 - "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/$app.app" <<'PY'
+import json
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+
+app = Path(sys.argv[1])
+info = plistlib.loads((app / "Info.plist").read_bytes())
+team = json.loads(Path("src/native-certificates.json").read_text())["appleTeam"]
+bundle = "here.sharpen." + app.stem.lower()
+host = info["Sharpen"]["host"]
+# Simulator entitlements are embedded in the linked executable.
+section = subprocess.run([
+    "xcrun", "segedit", app / info["CFBundleExecutable"],
+    "-extract", "__TEXT", "__entitlements", "/dev/stdout",
+], stdout=subprocess.PIPE)
+if section.returncode:
+    raise SystemExit(f"Could not read {app.stem} simulator entitlements")
+entitlements = plistlib.loads(section.stdout.rstrip(b"\0"))
+identity = entitlements.get("application-identifier")
+if info["CFBundleIdentifier"] != bundle or identity != f"{team}.{bundle}":
+    raise SystemExit(f"{app.stem} simulator identity does not match its public association")
+domains = entitlements.get("com.apple.developer.associated-domains", [])
+if sorted(domains) != [f"applinks:{host}", f"webcredentials:{host}"]:
+    raise SystemExit(f"{app.stem} simulator is missing its exact sign-in domains")
+print(f"Verified {app.stem} simulator sign-in identity and domains")
+PY
 done

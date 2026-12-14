@@ -97,7 +97,10 @@ describe("verified app domains", () => {
         },
       ]);
       expect(certificates[app]).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
-      expect(new Set(Object.values(certificates)).size).toBe(3);
+      expect(
+        new Set([certificates.stride, certificates.rally, certificates.fdroid])
+          .size,
+      ).toBe(3);
       expect(nativeDestination(app, `/go?guild=${guildId}`)).toBe(
         `/apps/${id}?guild=${guildId}`,
       );

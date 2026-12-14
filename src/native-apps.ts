@@ -79,7 +79,7 @@ export function nativeDocument(url: URL) {
   if (!app) return new Response("Not found", { status: 404 });
   const { root, fingerprint } = products[app];
   const bundle = `here.sharpen.${app}`;
-  const apple = `48H7CLBV8Y.${bundle}`;
+  const apple = `${certificates.appleTeam}.${bundle}`;
   if (pathname === "/.well-known/assetlinks.json") {
     return Response.json([
       {
