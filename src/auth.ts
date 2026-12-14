@@ -1,3 +1,4 @@
+import { PERSON_SESSION_SECONDS } from "./accounts/lifetimes";
 import {
   endSession,
   type LoginSession,
@@ -16,7 +17,6 @@ import {
   hostMode,
   hostRole,
   loginReturnUrl,
-  publicUrl,
 } from "./hosts";
 import { nativeCallback } from "./native-apps";
 import {
@@ -34,16 +34,7 @@ import {
   type MemberStatus,
 } from "./protocol";
 import { isJsonRequest } from "./request-body";
-import {
-  isReviewGuild,
-  REVIEW_PREFIX,
-  reviewDestination,
-  reviewDigest,
-  reviewKey,
-  reviewRequest,
-  reviewServer,
-  SESSION_SECONDS,
-} from "./review/access";
+import { isReviewGuild, reviewRequest, reviewServer } from "./review/access";
 import { REVIEW_USER, reviewActor } from "./review/club";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
@@ -160,6 +151,18 @@ export async function handoffDestination(request: Request, env: Env) {
   );
   const next = checkedReturn(approval?.next);
   return next && approval ? { next, expires: approval.expires } : null;
+}
+/** Approves one handoff for the browser session whose cookie value this is. */
+export async function handoffCookie(
+  env: Env,
+  sessionCookie: string,
+  next: string,
+) {
+  const approval = await signCookie(
+    { next, expires: Date.now() + 30_000 },
+    handoffSecret(env, sessionCookie),
+  );
+  return `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`;
 }
 const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 
@@ -692,23 +695,18 @@ async function beginDiscord(
 async function finishSignIn(
   url: URL,
   env: Env,
-  { next, ...identity }: NativeIdentity & { audience?: "review" },
+  { next, ...identity }: NativeIdentity,
   handoff: boolean,
   status: 302 | 303,
 ) {
-  const demo = identity.audience === "review";
-  const secret = demo ? reviewKey(env) : env.SESSION_SECRET;
-  if (!secret) return new Response(null, { status: 403 });
-  const signed =
-    (demo ? REVIEW_PREFIX : "") +
-    (await signCookie(
-      {
-        ...identity,
-        csrf: randomToken(),
-        expires: Date.now() + SESSION_SECONDS * 1000,
-      },
-      secret,
-    ));
+  const signed = await signCookie(
+    {
+      ...identity,
+      csrf: randomToken(),
+      expires: Date.now() + PERSON_SESSION_SECONDS * 1000,
+    },
+    env.SESSION_SECRET,
+  );
   const headers = new Headers({
     Location: loginReturnUrl(next, url.origin),
     "Cache-Control": "no-store",
@@ -726,40 +724,6 @@ async function finishSignIn(
     );
   }
   return new Response(null, { status, headers });
-}
-
-/** Only the same-origin /signin form reaches here. Never replace a live Discord session. */
-export async function signInReview(
-  request: Request,
-  env: Env,
-  form: URLSearchParams,
-) {
-  const next = reviewDestination(env, checkedReturn(form.get("next")));
-  if (
-    !next ||
-    form.size !== 3 ||
-    !form.has("username") ||
-    !form.has("password")
-  )
-    return new Response(null, { status: 400 });
-  if (!(await secretMatches(await reviewDigest(form), env.APP_REVIEW_DIGEST)))
-    return next;
-  const url = new URL(request.url);
-  if (await loginSession(request, env, true))
-    return new Response(null, {
-      status: 303,
-      headers: {
-        Location: publicUrl("/signin", url.origin),
-        "Cache-Control": "no-store",
-      },
-    });
-  return finishSignIn(
-    url,
-    env,
-    { id: REVIEW_USER, name: reviewActor.name, next, audience: "review" },
-    true,
-    303,
-  );
 }
 
 async function exchangeNative(request: Request, env: Env, url: URL) {

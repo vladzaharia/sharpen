@@ -17,6 +17,7 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
+import { signInDemo } from "./accounts/demo";
 import { accountsRoute } from "./accounts/routes";
 import { renewedCookies } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
@@ -37,7 +38,6 @@ import {
   type ServerList,
   safeReturnPath,
   signInDestination,
-  signInReview,
   tooManyRequests,
   validJsonWrite,
   validOrigin,
@@ -492,7 +492,7 @@ async function route(
     }
     const params = new URLSearchParams(body);
     if (url.pathname === "/signin" && params.has("username")) {
-      const result = await signInReview(request, env, params);
+      const result = await signInDemo(request, env, params);
       if (result instanceof Response) return result;
       const page = signInPage(
         result,
@@ -540,7 +540,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(env, next)),
+      Boolean(reviewDestination(next)),
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -588,7 +588,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(env, next)),
+      Boolean(reviewDestination(next)),
     );
   }
   const installResponse = await appInstallRoute(request, env);
