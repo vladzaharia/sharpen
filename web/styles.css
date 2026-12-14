@@ -982,14 +982,14 @@
       forced-color-adjust: none;
     }
   }
-  @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .app-list[aria-busy] .choice-placeholder::after {
+      animation: checking-access var(--motion-scan);
+    }
     @keyframes checking-access {
       to {
-        background-color: var(--steel);
+        opacity: 0.72;
       }
-    }
-    .app-list[aria-busy] .choice-placeholder::after {
-      animation: checking-access 700ms var(--motion-ease) alternate infinite;
     }
   }
   .choice-dialog :where(.app-row, .server-choices button) > svg {
@@ -1134,12 +1134,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .choice-dialog[open]::backdrop {
-      transition: opacity var(--motion-veil);
-    }
-    @starting-style {
-      .choice-dialog[open]::backdrop {
-        opacity: 0.28;
-      }
+      animation: sharpen-open-shade var(--motion-veil);
     }
   }
   .app-identity {
@@ -1431,6 +1426,8 @@
     stroke-width: 2;
   }
   .sweater-stitches {
+    transform-box: fill-box;
+    transform-origin: center;
     font-size: 50px;
   }
   .sweater-stitches text {
@@ -2297,13 +2294,15 @@
     background: var(--muted);
   }
   @media (prefers-reduced-motion: no-preference) {
+    /* The spinner owns the wait. Only the current step draws in. */
     .launch-steps > span[data-state="active"] {
-      animation: launch-pulse 1.2s ease-in-out infinite;
+      transform-origin: left;
+      animation: launch-stage var(--motion-enter) var(--motion-ease);
     }
-  }
-  @keyframes launch-pulse {
-    50% {
-      background: var(--line);
+    @keyframes launch-stage {
+      from {
+        scale: 0.18 1;
+      }
     }
   }
   .utility-context .server-name {
@@ -2364,7 +2363,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .priority .disclosure-icon {
-      transition: rotate 0.15s;
+      transition: rotate var(--motion-veil);
     }
   }
   .priority > summary {

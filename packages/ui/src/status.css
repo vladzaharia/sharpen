@@ -286,27 +286,30 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    /* Follow a confirmed reading. Empty and indeterminate tracks reset immediately. */
+    :where(.ui-progress:has(progress[value]:not([value="0"])))
+      > .ui-progress-rail
+      > span {
+      transition: inline-size var(--motion-enter) var(--motion-ease);
+    }
+    :where(.ui-progress:has(progress[value]:not([value="0"])))
+      > .ui-progress-ring
+      > circle:last-child {
+      transition: stroke-dasharray var(--motion-enter) var(--motion-ease);
+    }
     .ui-progress[data-indeterminate] > .ui-progress-ring {
-      animation: sharpen-in-flight-turn 1s linear infinite;
+      animation: sharpen-in-flight-turn var(--motion-spin) infinite;
     }
     :where(.ui-progress[data-indeterminate]) > .ui-progress-rail > span {
-      animation: sharpen-status-load 1.2s ease-in-out infinite alternate;
+      animation: sharpen-scan var(--motion-scan);
     }
     .ui-skeleton {
-      animation: sharpen-status-pulse 1.1s ease-in-out infinite alternate;
-    }
-  }
-  @keyframes sharpen-status-load {
-    from {
-      translate: -125% 0;
-    }
-    to {
-      translate: 125% 0;
+      animation: sharpen-status-pulse var(--motion-scan);
     }
   }
   @keyframes sharpen-status-pulse {
     to {
-      opacity: 0.55;
+      opacity: 0.72;
     }
   }
   @media (forced-colors: active) {

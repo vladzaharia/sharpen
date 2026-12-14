@@ -86,6 +86,22 @@ async function checkSaves({ page, button, focused, reduced, tab }) {
   await add.press("Enter");
   await reading("1,000");
   assert.equal(await calls(row, digits, true), reduced ? 0 : 4);
+  if (!reduced) {
+    const [start, lift, rest] = await visible
+      .locator(digits)
+      .first()
+      .evaluate((digit) => {
+        const [roll] = digit.getAnimations();
+        return [0, 0.6, 1].map((fraction) => {
+          roll.currentTime = fraction * roll.effect.getTiming().duration;
+          const { top, height } = digit.getBoundingClientRect();
+          return { top, height };
+        });
+      });
+    assert(start.height < rest.height && start.top > rest.top);
+    assert(lift.top < rest.top, "The digit lifts before it settles");
+    await reading("1,000");
+  }
   await page.keyboard.press("Space");
   await focused(page, add);
   await reading("1,001");
