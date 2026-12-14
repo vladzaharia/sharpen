@@ -219,7 +219,10 @@ export function useSignOut() {
     }
     queryClient.clear();
     // Nothing one person queued is sent under the next person's session.
-    await Promise.all([clearQueues().catch(() => undefined), clearDevice()]);
+    await Promise.all([
+      clearQueues().catch(() => undefined),
+      clearDevice(true),
+    ]);
     location.assign(signedOutHref(location));
   }
   return { pending, signOut: () => void signOut() };

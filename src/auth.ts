@@ -958,15 +958,23 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     );
   if (url.pathname === "/auth/native/exchange")
     return exchangeNative(request, env, url);
+  if (
+    !["/auth/discord", "/auth/callback", "/auth/native/start"].includes(
+      url.pathname,
+    )
+  )
+    return new Response("Not found", { status: 404 });
+  const destination = request.headers.get("Sec-Fetch-Dest");
+  if (
+    request.method !== "GET" ||
+    (destination && destination !== "document") ||
+    request.headers.get("Sec-Purpose")?.includes("prefetch") ||
+    request.headers.get("Purpose")?.includes("prefetch")
+  )
+    return new Response("Invalid sign-in", { status: 400 });
   if (url.pathname === "/auth/native/start") {
     const intent = nativeStart(url, checkedReturn);
-    if (
-      request.method !== "GET" ||
-      !intent ||
-      request.headers.get("Sec-Fetch-Dest") === "iframe" ||
-      request.headers.get("Sec-Purpose")?.includes("prefetch")
-    )
-      return new Response("Invalid sign-in", { status: 400 });
+    if (!intent) return new Response("Invalid sign-in", { status: 400 });
     return beginDiscord(url, env, intent.next, false, intent.native);
   }
   if (url.pathname === "/auth/discord") {
@@ -977,8 +985,6 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       url.searchParams.get("interactive") === "1",
     );
   }
-  if (url.pathname !== "/auth/callback")
-    return new Response("Not found", { status: 404 });
   const login = await readCookie<{
     verifier: string;
     next?: string;
@@ -986,8 +992,16 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     silent?: boolean;
     native?: NativeRequest;
     expires: number;
-  }>(cookie(request, LOGIN_COOKIE), env.SESSION_SECRET);
-  if (!login || url.searchParams.get("state") !== login.state)
+  }>(uniqueCookie(request, LOGIN_COOKIE), env.SESSION_SECRET);
+  const params = url.searchParams;
+  if (
+    !login ||
+    params.getAll("state").length !== 1 ||
+    params.get("state") !== login.state ||
+    params.getAll("code").length > 1 ||
+    params.getAll("error").length > 1 ||
+    (params.has("code") && params.has("error"))
+  )
     return withoutLogin(await accessPage(request, env, "expired", 400));
   if (
     login.silent &&
@@ -1033,6 +1047,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     // Discord supports public-client S256 PKCE: no client secret is needed.
     const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         client_id: env.DISCORD_APPLICATION_ID,
@@ -1047,8 +1062,11 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       await tokenResponse.body?.cancel();
       throw new Error("Token exchange failed");
     }
-    const token = (await tokenResponse.json()) as { access_token: string };
+    const token = (await tokenResponse.json()) as { access_token?: unknown };
+    if (typeof token.access_token !== "string" || !token.access_token)
+      throw new Error("Invalid token response");
     const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
+      redirect: "error",
       headers: { Authorization: `Bearer ${token.access_token}` },
       signal: AbortSignal.timeout(5000),
     });
@@ -1061,7 +1079,12 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       username: string;
       avatar?: unknown;
     };
-    if (!isSnowflake(user.id)) throw new Error("Invalid identity");
+    if (
+      !isSnowflake(user.id) ||
+      typeof user.username !== "string" ||
+      !user.username
+    )
+      throw new Error("Invalid identity");
     const avatar = avatarHash(user.avatar);
     const identity = {
       id: user.id,

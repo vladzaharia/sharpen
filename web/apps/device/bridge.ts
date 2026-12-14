@@ -37,7 +37,7 @@ export type Reply = {
 };
 type DeviceCommand =
   | { action: "sync"; snapshot: Snapshot }
-  | { action: "clear" }
+  | { action: "clear"; signedOut?: boolean }
   | {
       action: Feature;
       scope: string;
@@ -171,6 +171,6 @@ export function send(command: DeviceCommand): Promise<Reply> {
   });
 }
 
-export async function clearDevice() {
-  if (channel()) await send({ action: "clear" });
+export async function clearDevice(signedOut?: boolean) {
+  if (channel()) await send({ action: "clear", signedOut });
 }
