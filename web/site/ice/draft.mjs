@@ -99,19 +99,22 @@ function sheet(spare, pen) {
   </g>`;
 }
 
-const ice = `<rect x="98" y="15" width="526" height="292" rx="79" fill="#1d2e3a" stroke="#92aab6" stroke-width="6"/>
-  <g fill="none">
-    <path d="M280 18V304M442 18V304" stroke="#4582bd" stroke-width="10"/>
-    <path d="M361 18V304" stroke="#bd4551" stroke-width="6"/>
-    <circle cx="361" cy="161" r="46" stroke="#4582bd" stroke-width="5"/>
-    <path d="M101 139H119A22 22 0 0 1 119 183H101M621 139H603A22 22 0 0 0 603 183H621" fill="#385d79" stroke="#c4535a" stroke-width="4"/>
-    <g stroke="#b84b55" stroke-width="4">
-      ${[93, 229].map((y) => `<circle cx="198" cy="${y}" r="58"/><circle cx="519" cy="${y}" r="58"/>`).join("")}
+const card = `<path fill="#2b343b" d="M0 0H640V58H0ZM0 338H640V438H0Z"/>
+  <path fill="none" stroke="#3e484f" stroke-width="2" d="M20 198H620"/>
+  <g font-size="31">
+    <text x="20" y="40" class="np-h-heading">Forwards</text>
+    <g text-anchor="middle" fill="#c0cdd5">
+      <text x="210" y="40">LW</text><text x="369" y="40">C</text><text x="528" y="40">RW</text>
     </g>
   </g>
-  <g fill="#c0cdd5" font-size="30"><text x="12" y="104">Line 1</text><text x="12" y="240">Line 2</text><text x="336" y="377">Spare</text></g>
-  <g class="board-brand" transform="translate(18 326) scale(5)">${blades}</g>
-  <text class="np-h-heading" x="109" y="381" font-size="45">Hone draft</text>`;
+  <g fill="#c0cdd5" font-size="33">
+    <text x="20" y="140">Line 1</text><text x="20" y="280">Line 2</text><text x="20" y="400">Spare</text>
+  </g>
+  <g class="np-h-suggest">
+    <path d="M350 361V415" stroke="#485860" stroke-width="2"/>
+    <g class="board-brand" transform="translate(379 360) scale(3.5)">${blades}</g>
+    <text class="np-h-heading" x="446" y="400" font-size="35">Hone draft</text>
+  </g>`;
 
 const clip = `<g class="spring-clip" stroke="#0f171d" stroke-width="4">
   <path fill="#96aab4" d="M233-8H407V38L400 46H240L233 38Z"/>
@@ -120,28 +123,27 @@ const clip = `<g class="spring-clip" stroke="#0f171d" stroke-width="4">
   <path fill="#657d8b" d="M274-12H366L382 29H258Z"/>
 </g>`;
 
-function magnet(name, x, y, action) {
-  const selected = action === "call";
-  const token = `<circle r="49" cy="4" fill="${selected ? "#85aa2e" : "#758c98"}" stroke="#0d151a" stroke-width="4"/>
-    <circle r="48" fill="${selected ? "var(--clock)" : "#f3f7f8"}"/>
-    <text class="s-jn" y="-1" font-size="45" fill="#101315">${jerseys[name]}</text>
-    <text y="29" font-size="31" fill="#101315">${name}</text>
-    ${name === "Kim" ? '<g class="kim-lock"><circle cx="46" cy="-28" r="21" fill="var(--clock)" stroke="#101315" stroke-width="4"/><use href="#i-lock" x="31" y="-43" width="30" height="30" color="#101315"/></g>' : ""}`;
-  const part = selected
-    ? `<g class="wing-up right"><g class="call-up">${token}</g></g>`
-    : `<g class="${action}">${token}</g>`;
-  return `<g data-hone-player="${name}" transform="translate(${x} ${y})">${part}</g>`;
+function sweater(name, x, y, move) {
+  const color = move === "call-up" ? "var(--clock)" : "var(--ice)";
+  const player = `<g class="np-h-sweater" transform="translate(-44 -53)">
+      <use href="#line-shirt" color="${color}"/>
+      <text x="44" y="54" font-size="38" font-weight="850" font-stretch="69%" fill="#0a1219">${jerseys[name]}</text>
+    </g>
+    <text class="np-h-name" y="53" font-size="33">${name}</text>
+    ${name === "Kim" ? '<g class="kim-lock"><circle cx="45" cy="-32" r="21" fill="var(--clock)" stroke="#101315" stroke-width="4"/><use href="#i-lock" x="30" y="-47" width="30" height="30" color="#101315"/></g>' : ""}`;
+  const contents = move ? `<g class="${move}">${player}</g>` : player;
+  return `<g data-hone-player="${name}" transform="translate(${x} ${y})">${contents}</g>`;
 }
 
 export function featuredNapkin(spare = "Lu") {
-  const caption = `The captain corrects the wings on last week’s napkin and puts ${spare} in Tay’s spot on Line 2. Hone swaps the wings while Kim stays locked at center. Line 1 is Bo, Kim and ${spare}. Line 2 is Sam, Rae and Moe. Tay is the spare.`;
+  const caption = `The captain moves Moe up and writes ${spare} in for Tay on the napkin. With Kim locked at center, Hone swaps the left wings. Line 1 is Bo, Kim and Moe. Line 2 is Sam, Rae and ${spare}. Tay is the spare.`;
   const pen = correction();
   const drawing =
     `<figure class="np-figure fig np-hone" data-once role="img" aria-label="${caption}"><svg viewBox="0 0 640 438" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <g class="np-h-board">${ice}<g text-anchor="middle">
-      ${magnet("Bo", 198, 93, "wing-up")}${magnet("Kim", 361, 93, "center")}${magnet(spare, 519, 93, "call")}
-      ${magnet("Sam", 198, 229, "wing-down")}${magnet("Rae", 361, 229, "center")}${magnet("Moe", 519, 229, "wing-down right")}
-      ${magnet("Tay", 519, 365, "bench-spare")}
+    <g class="np-h-board">${card}<g text-anchor="middle">
+      ${sweater("Bo", 210, 128, "wing-up")}${sweater("Kim", 369, 128)}${sweater("Moe", 528, 128)}
+      ${sweater("Sam", 210, 268, "wing-down")}${sweater("Rae", 369, 268)}${sweater(spare, 528, 268, "call-up")}
+      ${sweater("Tay", 210, 402, "bench-spare")}
     </g></g>
     ${sheet(spare, pen)}${clip}
   </svg></figure>`.replaceAll(/>\s+</g, "><");

@@ -19,8 +19,11 @@
 .board-brand path:last-child {
   fill: var(--clock);
 }
+.bench-spare .np-h-name {
+  transform: translate(80px, -56px);
+}
 .spring-clip {
-  transform: translateY(-16px);
+  transform: translateY(-55px);
 }
 .marker-hand {
   offset-anchor: 0 0;
@@ -37,7 +40,7 @@
       animation: pull-sheet 4.7s both;
     }
     .spring-clip {
-      animation: lift-clip 0.86s ease-in-out 3.78s both;
+      animation: lift-clip 0.58s ease-in-out 3.78s both;
     }
     .np-h-strike,
     .np-letter,
@@ -60,25 +63,54 @@
     .np-h-board {
       animation: np-h-arrive 0.22s ease-out 4.04s both;
     }
-    .kim-lock {
-      transform-origin: 46px -28px;
-      animation: pin-kim 0.34s ease-out 4.83s backwards;
+    /* The captain's picks move between the spare strip and right wing
+       before the locked center and Hone's suggestion appear. */
+    .call-up,
+    .bench-spare {
+      offset-anchor: 0 0;
+      offset-rotate: 0deg;
+    }
+    .call-up,
+    .bench-spare,
+    .call-up .np-h-name,
+    .bench-spare .np-h-name {
+      animation: np-h-call-up 1.33s linear 5s both;
     }
     .call-up {
-      animation: np-h-call-up 0.76s cubic-bezier(0.32, 0, 0.68, 1) 5.34s both;
+      offset-path: path("M-318 134 C-145 134 -80 138 -63 103 S-65 0 -43 0 H0");
+      .np-h-name {
+        animation-name: np-h-pick-name;
+      }
     }
     .bench-spare {
-      animation: np-h-wing-down 0.76s ease-in-out 5.34s both;
+      offset-path: path(
+        "M318 -134 C355 -134 377 -88 377 -52 C377 -18 376 -19 329 -17 C280 -13 150 0 0 0"
+      );
+      transform-origin: 0 -15px;
+      animation-name: np-h-to-spare, np-h-lower;
+      animation-timing-function: linear, ease-in-out;
+      .np-h-name {
+        animation-name: np-h-set-name;
+      }
+    }
+    .kim-lock {
+      transform-origin: 45px -32px;
+      animation: pin-kim 0.34s ease-out 6.36s backwards;
+    }
+    .np-h-suggest {
+      animation: np-h-suggest 0.32s ease-out 6.48s both;
     }
     .wing-up,
     .wing-down {
-      animation: np-h-wing-up 0.74s ease-in-out 6.37s both;
+      --lane: 54px;
+      --to-line: 140px;
+      animation:
+        np-h-wing-up 1.08s cubic-bezier(0.68, 0, 0.32, 1) 7.02s both,
+        np-h-lane 1.08s ease-in-out 7.02s both;
     }
     .wing-down {
-      animation-name: np-h-wing-down;
-    }
-    .right {
-      animation-delay: 7.36s;
+      --lane: -54px;
+      --to-line: -140px;
     }
   }
   .np-hone.np-on:not(.np-running) * {
@@ -119,10 +151,6 @@
     from {
       transform: none;
     }
-    36%,
-    68% {
-      transform: translateY(-46px);
-    }
   }
   @keyframes amend {
     from {
@@ -154,36 +182,86 @@
       transform: scale(1.15);
     }
   }
-  /* The three changes take opposite lanes at the point the
-     magnets pass. Each destination is also its static position. */
+  /* Each path ends at the player's static spot. Tay gives Lu room to
+     join Line 2 before turning back across the spare strip. */
   @keyframes np-h-call-up {
     from {
-      transform: translateY(68px) rotate(-180deg) translateY(-68px)
-        rotate(180deg);
+      offset-distance: 0;
+      animation-timing-function: cubic-bezier(0.39, 0, 0.22, 1);
     }
-    50% {
-      transform: translateY(68px) rotate(-90deg) translateY(-66px) rotate(78deg);
+    79%,
+    to {
+      offset-distance: 100%;
+    }
+  }
+  @keyframes np-h-to-spare {
+    from {
+      offset-distance: 0;
+      animation-timing-function: cubic-bezier(0.34, 0, 0.4, 0.85);
+    }
+    52% {
+      offset-distance: 21%;
+      animation-timing-function: cubic-bezier(0.49, 0.04, 0.45, 1);
     }
     to {
-      transform: translateY(68px) rotate(0deg) translateY(-68px) rotate(0deg);
+      offset-distance: 100%;
+    }
+  }
+  @keyframes np-h-lower {
+    45%,
+    69% {
+      transform: scale(0.82);
+    }
+  }
+  /* Move each name around its jersey's hem as it changes from a
+     stacked line slot to a horizontal spare, or vice versa. */
+  @keyframes np-h-pick-name {
+    from,
+    26% {
+      transform: translate(80px, -56px);
+    }
+    30% {
+      transform: translate(69px, -39px);
+    }
+    34% {
+      transform: translate(64px, 0);
+    }
+    41%,
+    to {
+      transform: none;
+    }
+  }
+  @keyframes np-h-set-name {
+    from,
+    59% {
+      transform: none;
+    }
+    62% {
+      transform: translate(31px, 0);
+    }
+    66% {
+      transform: translate(71px, -1px);
+    }
+    71%,
+    to {
+      transform: translate(80px, -56px);
+    }
+  }
+  @keyframes np-h-suggest {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
     }
   }
   @keyframes np-h-wing-up {
     from {
-      transform: translateY(68px) rotate(-180deg) translateY(-68px)
-        rotate(180deg);
-    }
-    to {
-      transform: translateY(68px) rotate(0deg) translateY(-68px) rotate(0deg);
+      transform: translateY(var(--to-line));
     }
   }
-  @keyframes np-h-wing-down {
-    from {
-      transform: translateY(-68px) rotate(-180deg) translateY(68px)
-        rotate(180deg);
-    }
-    to {
-      transform: translateY(-68px) rotate(0deg) translateY(68px) rotate(0deg);
+  @keyframes np-h-lane {
+    37%,
+    63% {
+      translate: var(--lane);
     }
   }
 }
