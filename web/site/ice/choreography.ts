@@ -276,16 +276,25 @@ function goalie(paint: Paint, t: number, disc: Point) {
   );
   d("goalBlade", grip[0] - (-grip[1] - 2) * Math.tan(stickAngle * rad), -0.8);
   d("blocker", ...grip, 11 + 7 * drop);
-  const palm: Point = [-23 - 11 * challenge, -52 + 8 * drop + 9 * challenge];
-  const elbow: Point = [shoulder[0] - 16, shoulder[1] + 19];
+  // Open the elbow on the second slide. Sleeve and glove pivot together
+  // so the catcher can't twist or drift away from the wrist.
+  const elbow: Point = [
+    shoulder[0] - 13 - 6 * challenge,
+    shoulder[1] + 19 - 3 * challenge,
+  ];
+  const lift = 4 + 6 * drop + 4 * load - 16 * challenge;
+  const wrist: Point = [
+    elbow[0] - 16 * Math.cos(lift * rad),
+    elbow[1] - 16 * Math.sin(lift * rad),
+  ];
   const sleeve = (name: string, start: Point, end: Point) => {
     const dx = end[0] - start[0],
       dy = end[1] - start[1];
     d(name, ...start, Math.atan2(-dx, dy) / rad, 1.16, Math.hypot(dx, dy) / 17);
   };
   sleeve("awayarm", [shoulder[0] - 7, shoulder[1]], elbow);
-  sleeve("awaycuff", elbow, palm);
-  d("trap", ...palm, -7 + 19 * challenge);
+  sleeve("awaycuff", elbow, wrist);
+  d("trap", ...wrist, lift);
   const gaze = Math.min(
     19,
     Math.max(-8, Math.atan2(disc[1] - y + 42, Math.abs(disc[0] - x)) * 16),
@@ -477,13 +486,13 @@ function keeper(t: number): Point {
   return [
     track(
       t,
-      [0, 1351],
-      [2.1, 1315],
+      [0, 1310],
+      [2.1, 1293],
       [save, 1268],
-      [4.18, 1284],
-      [5.03, 1304],
-      [6.42, 1306],
-      [8.45, 1326],
+      [4.18, 1277],
+      [5.03, 1285],
+      [6.42, 1290],
+      [8.45, 1303],
     ),
     track(
       t,
