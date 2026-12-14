@@ -1,5 +1,5 @@
 import { Trophy } from "lucide-react";
-import { slotKind, slotTitle } from "../../../src/team/lineup-slots";
+import { onIce, slotKind, slotTitle } from "../../../src/team/lineup-slots";
 import { Crest, gameStage, rinkPositionForSlot } from "../../brand";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
 import { GoalTimeline } from "../../brand/goal-timeline";
@@ -19,7 +19,7 @@ import { GameExtras } from "./game-extras";
 import { heroMatchup } from "./hero";
 import { effectiveLineup } from "./lineup-model";
 import { effectiveMvp, type Game, MARK_BADGE, type Mark } from "./ops";
-import { PlayerRow } from "./parts";
+import { PlayerRow, PlayersIn } from "./parts";
 
 type Spot = { slot: string; personId: string | null };
 
@@ -67,7 +67,7 @@ function Formation({
     game.answers.map((answer) => [answer.personId, answer]),
   );
   const slots = places.flatMap(({ slot, personId }): PublishedSlot[] => {
-    if (!rinkPositionForSlot(slot)) return [];
+    if (!onIce(slot)) return [];
     if (!personId) return [{ slot, name: null }];
     const player = players.get(personId);
     const answer = answers.get(personId);
@@ -86,20 +86,24 @@ function Formation({
   });
   const other = places.flatMap(({ slot, personId }) => {
     const player = personId && players.get(personId);
-    return player && !rinkPositionForSlot(slot) ? [{ player, slot }] : [];
+    return player && !onIce(slot) ? [{ player, slot }] : [];
   });
   const skaters = slots.filter(
     (row) => row.name && slotKind(row.slot) !== "goal",
   ).length;
-  const title = !roster
-    ? after || game.status === "cancelled" || game.status === "postponed"
-      ? "No lineup"
-      : "No lineup yet"
-    : roster.state === "draft"
-      ? "Draft lineup"
-      : roster.published
-        ? "Published lineup"
-        : "Lineup";
+  if (game.lineupEnabled === false && after) return null;
+  const title =
+    game.lineupEnabled === false
+      ? "Who’s in"
+      : !roster
+        ? after || game.status === "cancelled" || game.status === "postponed"
+          ? "No lineup"
+          : "No lineup yet"
+        : roster.state === "draft"
+          ? "Draft lineup"
+          : roster.published
+            ? "Published lineup"
+            : "Lineup";
   return (
     <section className="gd-formation" aria-labelledby="formation-title">
       <header className="gd-title">
@@ -112,23 +116,7 @@ function Formation({
         </Badge>
       ) : null}
       <PublishedLineup slots={slots} />
-      {!roster && !after && game.fallbackLineup?.length ? (
-        <ul className="gd-info-list">
-          {game.fallbackLineup.map((id) => {
-            const player = players.get(id);
-            return (
-              player && (
-                <PlayerRow
-                  key={id}
-                  name={player.name}
-                  number={player.number}
-                  trailing="In"
-                />
-              )
-            );
-          })}
-        </ul>
-      ) : null}
+      {!roster && !after && <PlayersIn game={game} />}
       {other.length > 0 && (
         <ul className="gd-info-list">
           {other.map(({ player, slot }) => (

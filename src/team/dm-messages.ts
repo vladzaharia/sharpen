@@ -256,6 +256,8 @@ export function spotLine(
   const position = slotPosition(spot.slot);
   switch (slotKind(spot.slot)) {
     case "line":
+      if (position === "X")
+        return `${icon(lineEmoji(n))}You're ${now}on Line ${n}`;
       return position === "C"
         ? `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_c")}Center`
         : `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_w")}Wing`;
@@ -297,7 +299,7 @@ export function gameDayMessage(
   if (place) lines.push(place);
   const detail = gameKitLine(game);
   if (detail) lines.push(detail);
-  if (mine?.status !== "out")
+  if (game.lineup_enabled !== 0 && mine?.status !== "out")
     lines.push(spot === undefined ? "Lineup not out yet" : spotLine(spot));
   const late = mine ? isLate(mine.timing) : false;
   if (mine?.status === "out")

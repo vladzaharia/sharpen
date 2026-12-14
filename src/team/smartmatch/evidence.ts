@@ -3,6 +3,7 @@ import { visibleDivisionPlayer } from "../league/division-rows";
 // stored game sheets. Reads other modules' tables only; the hidden tables are store.ts's alone.
 import { sheetRowOf } from "../league/sheet-key";
 import { leagueSource } from "../league/source";
+import { isSkaterSlot, slotLine } from "../lineup-slots";
 import { borrowWeight, carriedGame, type PooledLine, priorOf } from "./prior";
 import {
   BORROW_MAX_STEPS,
@@ -61,13 +62,15 @@ type GoalRow = {
   assist2_ref: string | null;
   strength: string;
 };
-type Seat = { unit: string; type: Role | "G"; personId: string };
+type Seat = { unit: string; type: Role | "G" | null; personId: string };
 
 const situation = (strength: string): GoalCredit["situation"] =>
   strength === "EN" ? "EN" : strength === "PP" ? "PP" : "EV";
 
 /** A published slot name as a unit (a line or a pair) and the role it plays. */
-function seatOf(slot: string): { unit: string; type: Role | "G" } | null {
+function seatOf(slot: string): Omit<Seat, "personId"> | null {
+  // A numbered line tells us who played together, without suggesting a role.
+  if (isSkaterSlot(slot)) return { unit: `L${slotLine(slot)}`, type: null };
   const line = /^L(\d+)[CW]/.exec(slot);
   if (line) return { unit: `L${line[1]}`, type: "F" };
   const pair = /^P(\d+)[LR]$/.exec(slot);
@@ -291,7 +294,7 @@ export function readEvidence(
       { type: Role; members: { personId: string; present: boolean }[] }
     >();
     for (const seat of seats) {
-      if (seat.type === "G") continue;
+      if (seat.type === "G" || seat.type === null) continue;
       const unit = units.get(seat.unit) ?? { type: seat.type, members: [] };
       unit.members.push({
         personId: seat.personId,
@@ -299,6 +302,7 @@ export function readEvidence(
       });
       units.set(seat.unit, unit);
     }
+    if (!units.size) continue;
     pairGames.push({
       gameId: game.id,
       day,
@@ -320,7 +324,7 @@ export function readEvidence(
     sql
       .exec<{ person_id: string }>(
         `SELECT person_id FROM team_players WHERE team_id = ?1
-         UNION SELECT s.person_id FROM roster_slots s JOIN games g ON g.id = s.game_id
+         UNION SELECT s.person_id FROM active_roster_slots s JOIN games g ON g.id = s.game_id
            WHERE g.team_id = ?1 AND g.status IN ('scheduled','postponed') AND s.person_id IS NOT NULL
          UNION SELECT a.person_id FROM availability a JOIN games g ON g.id = a.game_id
            WHERE g.team_id = ?1 AND g.status IN ('scheduled','postponed')`,

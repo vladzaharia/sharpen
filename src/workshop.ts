@@ -3396,9 +3396,13 @@ export class Workshop extends DurableObject<Env> {
             },
             now,
             teamId,
-            payload.method,
+            payload,
           );
-          extra = { method: done.method };
+          extra = {
+            method: done.method,
+            lineupEnabled: done.lineupEnabled,
+            matchPositions: done.matchPositions,
+          };
         } catch (error) {
           if (error instanceof GamedayRefusal)
             throw new InputError(error.message);

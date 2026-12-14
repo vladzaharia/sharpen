@@ -1,6 +1,37 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { JerseyDisc, type JerseySize } from "../../brand";
 import { Button } from "../../ui";
+import type { Game } from "./ops";
+
+/** The eligible In answers used by roll call when the game has no lineup. */
+export function PlayersIn({ game }: { game: Game }) {
+  const people = new Map(game.people.map((person) => [person.id, person]));
+  if (!game.fallbackLineup?.length)
+    return game.lineupEnabled === false ? <p>Nobody is in yet.</p> : null;
+  return (
+    <ul className="gd-info-list">
+      {game.fallbackLineup.map((id) => {
+        const player = people.get(id);
+        return (
+          player && (
+            <PlayerRow
+              key={id}
+              name={player.name}
+              number={player.number}
+              trailing={
+                game.fallbackGoalies?.includes(id)
+                  ? "Goalie"
+                  : game.lineupEnabled === false
+                    ? null
+                    : "In"
+              }
+            />
+          )
+        );
+      })}
+    </ul>
+  );
+}
 
 /** The shared pieces of every Game Day view: the jersey, a player row, a panel and an alert. */
 

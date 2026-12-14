@@ -3,8 +3,9 @@ import { InputError } from "../errors";
 import { afterAnswer } from "./answer-effects";
 import { checkAnswerIn, suspendedAmong } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
-import { teamPlayerKinds } from "./positions";
+import { type PlayerKind, teamPlayerKinds } from "./positions";
 import type { Rank } from "./ranks";
+import { acceptedSpot } from "./sub-seat";
 import { seatIn, waitlistPlace } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -350,7 +351,7 @@ export function lastGoalieOut(sql: Sql, game: Pick<Game, "id" | "team_id">) {
       }
     >(
       `SELECT a.person_id, a.status, a.guest, a.set_at, s.position
-         FROM availability a LEFT JOIN roster_slots s
+         FROM availability a LEFT JOIN active_roster_slots s
            ON s.game_id = a.game_id AND s.position = 'G'
           AND ((a.status = 'in' AND s.person_id = a.person_id)
             OR (a.status = 'out' AND s.person_id IS NULL AND s.vacated_by = a.person_id))
@@ -398,6 +399,21 @@ export const seated = (sql: Sql, gameId: string): Set<string> => {
   const out = suspendedAmong(sql, gameId, ids);
   return new Set(ids.filter((id) => !out.has(id)));
 };
+
+/** Without a lineup, goalies are the seated players in goal for this game, including substitutes. */
+export function goaliesIn(
+  sql: Sql,
+  gameId: string,
+  playing: ReadonlySet<string>,
+  kinds: ReadonlyMap<string, PlayerKind>,
+  answers = answersFor(sql, gameId),
+) {
+  return answers.flatMap(({ person_id, guest }) => {
+    if (!playing.has(person_id)) return [];
+    const spot = guest ? acceptedSpot(sql, gameId, person_id) : null;
+    return (spot?.kind ?? kinds.get(person_id)) === "goalie" ? [person_id] : [];
+  });
+}
 
 /** The counts the card shows: In is who is seated, so a player on the waitlist is in none of the three. */
 export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {

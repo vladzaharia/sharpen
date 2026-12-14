@@ -90,6 +90,7 @@ export const moveOp = (game: Game, from: string, to: string): MovePayload => ({
 
 export type AnswerState = {
   status: string;
+  waiting?: boolean;
   version: number | null;
   queued: boolean;
 };
@@ -99,7 +100,12 @@ export function effectiveAnswers(game: Game, ops: { payload: object }[]) {
   const answers = new Map<string, AnswerState>(
     game.answers.map((a) => [
       a.personId,
-      { status: a.status, version: a.version, queued: false },
+      {
+        status: a.status,
+        version: a.version,
+        queued: false,
+        ...(a.waiting ? { waiting: true } : {}),
+      },
     ]),
   );
   for (const { payload } of ops) {
@@ -218,7 +224,7 @@ export function conflictWords(conflict: Conflict, game: Game) {
 /** The lineup method change for this game: its draft takes it now. */
 export const methodOp = (
   game: Game,
-  method: MethodPayload["method"],
+  method: NonNullable<MethodPayload["method"]>,
 ): MethodPayload => ({
   action: "lineup-method",
   gameId: game.id,
@@ -233,13 +239,26 @@ export const methodOp = (
 export function effectiveMethod(
   game: Game,
   ops: { payload: object }[],
-): { method: MethodPayload["method"]; queued: boolean } | null {
+): {
+  method: NonNullable<MethodPayload["method"]>;
+  queued: boolean;
+  lineupEnabled?: boolean;
+  matchPositions?: boolean;
+} | null {
   if (!game.method) return null;
-  const last = ops
-    .map(({ payload }) => payload as Payload)
-    .filter((op) => op.action === "lineup-method" && op.gameId === game.id)
-    .at(-1) as MethodPayload | undefined;
-  return last
-    ? { method: last.method, queued: true }
-    : { method: game.method, queued: false };
+  const choices = {
+    method: game.method,
+    lineupEnabled: game.lineupEnabled,
+    matchPositions: game.matchPositions,
+    queued: false,
+  };
+  for (const { payload } of ops) {
+    const patch = payload as Payload;
+    if (patch.action !== "lineup-method" || patch.gameId !== game.id) continue;
+    choices.method = patch.method ?? choices.method;
+    choices.lineupEnabled = patch.lineupEnabled ?? choices.lineupEnabled;
+    choices.matchPositions = patch.matchPositions ?? choices.matchPositions;
+    choices.queued = true;
+  }
+  return choices;
 }

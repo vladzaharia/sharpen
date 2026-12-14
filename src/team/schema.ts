@@ -1785,4 +1785,28 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           AND s.season_ref=l.season_ref AND s.removed_at IS NOT NULL)`);
     },
   },
+  {
+    name: "team-0050-lineup-options",
+    run(sql) {
+      for (const [table, column, initial] of [
+        ["team_lineup_method", "lineup_enabled", 1],
+        ["team_lineup_method", "match_positions", 1],
+        ["rosters", "paused", 0],
+      ] as const)
+        if (
+          !sql
+            .exec(
+              `SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`,
+              column,
+            )
+            .toArray().length
+        )
+          sql.exec(
+            `ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT ${initial} CHECK (${column} IN (0,1))`,
+          );
+      // Paused locks survive player merges but do not count toward a game.
+      sql.exec(`CREATE VIEW IF NOT EXISTS active_roster_slots AS
+        SELECT s.* FROM roster_slots s JOIN rosters r ON r.game_id = s.game_id WHERE r.paused = 0`);
+    },
+  },
 ];

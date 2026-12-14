@@ -248,7 +248,10 @@ export function GameFrame({
   const [options, setOptions] = useState(false);
   const [review, setReview] = useState(false);
   const alerts = useGameAlerts(props);
-  const label = STEPS.find(({ key }) => key === step)?.label;
+  const label =
+    step === "lineup" && game.lineupEnabled === false
+      ? "Replies"
+      : STEPS.find(({ key }) => key === step)?.label;
   const sync = { ...props, onReview: () => setReview(true) };
   const rinkFirst = step === "roll" && Boolean(aside);
   const { bell, dock } = useContext(GameControls);

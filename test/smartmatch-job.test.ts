@@ -9,6 +9,7 @@ import type { LeagueSheetRecord } from "../src/team/league/provider";
 import { applySheet, chooseSheet } from "../src/team/league/sheet";
 import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
+import { readEvidence } from "../src/team/smartmatch/evidence";
 import { type GameEvidence, rateTeam } from "../src/team/smartmatch/rating";
 import {
   forget,
@@ -804,6 +805,30 @@ describe("the evidence and the walk", () => {
       // Before batching: 15 queries for 2 games and 167 for 40 (4 per game plus a fixed part). Now: 12 for both (one read of the team's league links for the division records).
       expect(few).toBe(many);
       expect(many).toBe(12);
+    });
+  });
+
+  it("learns who shared a numbered line without treating them as a forward line or defense pair", async () => {
+    await inServer((_core, sql) => {
+      team(sql, "t1");
+      played(sql, "t1", "g", 7, lines(FIRST));
+      sql.exec(
+        "UPDATE rosters SET published_slots = ? WHERE game_id = 'g'",
+        JSON.stringify([
+          { slot: "L1S1", personId: "t1-a" },
+          { slot: "L1S2", personId: "t1-b" },
+          { slot: "L2S1", personId: "t1-c" },
+          { slot: "L2S2", personId: "t1-d" },
+        ]),
+      );
+      const evidence = readEvidence(sql, "t1", new Set());
+      expect(evidence.rows.find((r) => r.personId === "t1-a")?.mates).toEqual([
+        "t1-b",
+      ]);
+      expect(evidence.rows.find((r) => r.personId === "t1-d")?.mates).toEqual([
+        "t1-c",
+      ]);
+      expect(evidence.games).toEqual([]);
     });
   });
 

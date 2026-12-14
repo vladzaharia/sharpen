@@ -37,6 +37,7 @@ import {
   slotPosition,
 } from "./roster";
 import { gameSettings } from "./settings";
+import { lineupOptions, usesPositions } from "./smartmatch/method";
 import { type Person, people, teamMemberIds, whoIsIn } from "./whos-in";
 import { whosInHeader, whosInLines } from "./whos-in-discord";
 
@@ -63,6 +64,7 @@ export type CardGame = {
   home: number | null;
   jersey: string | null;
   team_name: string;
+  lineup_enabled?: number;
   logo_emoji_id: string | null;
   logo_emoji_name: string | null;
   /** The league ids the opponent's stored logo is found by (`games.*`). */
@@ -110,7 +112,7 @@ function opponentImage(core: Core, game: CardGame): MessageImage[] {
 }
 
 export const GAME_SQL =
-  "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id";
+  "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name, COALESCE((SELECT lineup_enabled FROM team_lineup_method WHERE team_id = games.team_id), 1) AS lineup_enabled FROM games JOIN teams ON teams.id = games.team_id";
 
 export const teamLogo = (
   game: Pick<CardGame, "logo_emoji_id" | "logo_emoji_name">,
@@ -194,6 +196,8 @@ export function lineupState(
       text: `${textEmoji("warning")} Need ${settings.min_dressed} to play`,
       tone: "short",
     };
+  const options = lineupOptions(sql, game.team_id);
+  if (!options.lineupEnabled) return { text: "", tone: "full" };
   // A lineup that exists says its own truth: a slot nobody fills is an open spot, whatever the answers would build.
   const openSpots = openSlots(readRoster(sql, game.id)?.slots ?? []).length;
   if (openSpots)
@@ -201,6 +205,7 @@ export function lineupState(
       text: `${textEmoji("roster_short")} ${counted(openSpots, "open spot")}`,
       tone: "short",
     };
+  if (!options.matchPositions) return { text: "", tone: "full" };
   const players: LineupPlayer[] = inIds.map((row) => {
     return {
       personId: row.person_id,
@@ -465,7 +470,10 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     }
   }
   const rows: MessageRows = open
-    ? [answerRow(game.id), toolsRow()]
+    ? [
+        answerRow(game.id),
+        usesPositions(sql, game.team_id) ? toolsRow() : myGamesRow(),
+      ]
     : [myGamesRow()];
   const message = richMessage(
     gameName(game),

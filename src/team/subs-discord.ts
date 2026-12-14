@@ -29,6 +29,7 @@ import { type Standing, standing } from "./game-discord";
 import { gameWho, mayWrite } from "./games";
 import { personOf } from "./positions";
 import { quietTimes } from "./posts";
+import { usesPositions } from "./smartmatch/method";
 import {
   type AskMode,
   askStatus,
@@ -150,6 +151,8 @@ function findPanel(
   const now = nowSeconds();
   const named = people(sql);
   const name = (id: string) => escapeMarkdown(named.get(id)?.name ?? "Player");
+  const matched = usesPositions(sql, game.team_id);
+  if (!matched && code !== "g") code = "s";
   const kind = code === "g" ? "goalie" : "skater";
   const lines = [`${gameName(game)} · <t:${game.starts_at}:f>`];
   if (notice) lines.push(notice);
@@ -169,7 +172,7 @@ function findPanel(
     lines.push(
       [
         name(candidate.personId),
-        seatWord(kind, candidate.position),
+        matched || kind === "goalie" ? seatWord(kind, candidate.position) : "",
         SOURCES[candidate.source],
         candidate.clash ? "Same day" : "",
         candidate.off ? "Sub requests off" : "",
@@ -180,7 +183,7 @@ function findPanel(
   if (candidates.length > 12) lines.push(`… ${candidates.length - 12} more`);
   if (!candidates.length) lines.push("Nobody to ask");
   const rows: MessageRows = [];
-  if (code !== "g")
+  if (matched && code !== "g")
     rows.push({
       type: 1,
       components: [

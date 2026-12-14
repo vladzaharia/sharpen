@@ -580,8 +580,8 @@ export const TOUR_STEP_COPY = {
     body: "Check replies first, then arrivals at roll call.",
   },
   gamedayLineup: {
-    title: "Build the lineup",
-    body: "Open it to build, run Hone and publish.",
+    title: "Team lineups",
+    body: "Open the team’s lineup choices or check replies.",
   },
   gamedayRoll: {
     title: "Mark arrivals",
@@ -1252,6 +1252,9 @@ export const startShort = (short: number) => `need ${short} more`;
 export const SUSPENSIONS_TITLE = "Suspensions";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
+export const TEAM_LINEUPS = "Team lineups";
+export const MATCH_POSITIONS = "Match positions";
+export const SKATER_LINES = "Skater lines";
 export const LINEUP_METHOD_LABEL = "Lineup method";
 /** The Game Day switch announces itself by the method it turns on. */
 export const LINEUP_METHOD_SWITCH_LABEL = "Hone";

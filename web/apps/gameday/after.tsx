@@ -227,7 +227,13 @@ export function After(props: ScreenProps) {
         </div>
       </fieldset>
       {shown.length === 0 ? (
-        <Empty>{ids.length ? "Nobody." : "No lineup for this game."}</Empty>
+        <Empty>
+          {ids.length
+            ? "Nobody."
+            : game.lineupEnabled === false
+              ? "Nobody answered in."
+              : "No lineup for this game."}
+        </Empty>
       ) : (
         <div className="player-panel">
           {shown.map((group) => (

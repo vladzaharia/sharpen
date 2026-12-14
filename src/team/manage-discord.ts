@@ -112,6 +112,7 @@ import { ISSUE_EMOJI, issueLines, issuesLine } from "./issues-view";
 import { effectiveScope } from "./league/jobs";
 import { leagueFeatures } from "./league/offer";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
+import { onIce, sameSpot } from "./lineup-slots";
 import {
   addManualPlayer,
   removable,
@@ -144,6 +145,7 @@ import {
 } from "./roster";
 import { seasonPath } from "./season-label";
 import { gameSettings } from "./settings";
+import { lineupOptions } from "./smartmatch/method";
 import { subsRow } from "./subs-discord";
 import { quietAdjust } from "./timing";
 import {
@@ -321,20 +323,24 @@ export const header = (
 /** The tabs in a fixed order; the open one is primary. */
 const tabs = (
   core: TeamContext["core"],
-  gameId: string,
+  { id: gameId, lineup_enabled }: CardGame,
   active: Tab,
 ): MessageRows[number] => ({
   type: 1,
   components: [
     button(gameId, "answers", "Answers", active === "answers" ? 1 : 2),
-    button(
-      gameId,
-      readRoster(core.storage.sql, gameId)?.state === "published"
-        ? "lineup:out"
-        : "lineup",
-      "Lineup",
-      active === "lineup" ? 1 : 2,
-    ),
+    ...(lineup_enabled === 0
+      ? []
+      : [
+          button(
+            gameId,
+            readRoster(core.storage.sql, gameId)?.state === "published"
+              ? "lineup:out"
+              : "lineup",
+            "Lineup",
+            active === "lineup" ? 1 : 2,
+          ),
+        ]),
     button(gameId, "game", "Game", active === "game" ? 1 : 2),
     button(gameId, "after", "After", active === "after" ? 1 : 2),
   ],
@@ -390,7 +396,7 @@ function answersTab(
   const started = gameSeasonStarted(sql, game.id);
   if (open && !started) lines.push(SEASON_NOT_STARTED);
   const out: MessageRows = [
-    tabs(core, game.id, "answers"),
+    tabs(core, game, "answers"),
     ...gameExtrasRows(core, game.id),
   ];
   const reachable = reachableFor(context, game);
@@ -576,8 +582,14 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   lines.push(
     `Who's in opens ${settings.open_days} days before`,
     `Nudge ${settings.nudge ? "on" : "off"} · Game day ${SETTING_WORD.gameday[settings.gameday]}`,
-    `${counted(settings.max_lines, "forward line")} · ${counted(settings.max_pairs, "D pair")}`,
   );
+  const options = lineupOptions(sql, game.team_id);
+  if (options.lineupEnabled)
+    lines.push(
+      options.matchPositions
+        ? `${counted(settings.max_lines, "forward line")} · ${counted(settings.max_pairs, "D pair")}`
+        : counted(settings.max_lines, "line"),
+    );
   const syncRow = [
     ...(syncable(context.core, game.team_id)
       ? [button(game.id, "sync", SYNC_NOW)]
@@ -599,7 +611,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     keepOrder([
       ...(captainSeat(context, game.team_id)
         ? [
-            tabs(context.core, game.id, "game"),
+            tabs(context.core, game, "game"),
             ...gameExtrasRows(context.core, game.id),
           ]
         : []),
@@ -676,7 +688,7 @@ function lineupTab(
         true,
       ),
     );
-  const out: MessageRows = [tabs(core, game.id, "lineup")];
+  const out: MessageRows = [tabs(core, game, "lineup")];
   if (open && placed.length) {
     const stored = core.storage.kv.get<Pick>(moveKey(game.id, actor.id));
     const picked =
@@ -705,7 +717,7 @@ function lineupTab(
     if (picked) {
       const kind = slotKind(picked.slot);
       const places = roster.slots
-        .filter((s) => s.position !== "X" && s !== picked)
+        .filter((s) => onIce(s.slot) && !sameSpot(picked.slot, s.slot))
         .map((s) => ({
           label: slotWords(s.slot),
           value: s.slot.toLowerCase(),
@@ -853,6 +865,8 @@ const lineupWrite =
       if ("error" in checked) return checked.error;
       const { game, seat } = checked;
       const now = nowSeconds();
+      if (game.lineup_enabled === 0)
+        return update(answersTab(context, game, now));
       let notice: string | undefined;
       try {
         if (!isOpen(game, now)) throw new InputError("The game has started");
@@ -877,6 +891,8 @@ const openLineup: TeamHandler = (context) => {
     const checked = allowed(context, target.subject);
     if ("error" in checked) return checked.error;
     const now = nowSeconds();
+    if (checked.game.lineup_enabled === 0)
+      return update(answersTab(context, checked.game, now));
     const roster = ensureRoster(
       core.storage.sql,
       checked.game.id,
@@ -1280,7 +1296,7 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
         ]),
   ];
   const out: MessageRows = [
-    tabs(context.core, game.id, "after"),
+    tabs(context.core, game, "after"),
     ...gameExtrasRows(context.core, game.id),
     ...(actions.length ? [{ type: 1 as const, components: actions }] : []),
   ];

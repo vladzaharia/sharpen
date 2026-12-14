@@ -1,8 +1,12 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { slotKind } from "../../../src/team/lineup-slots";
+import { isSkaterSlot, onIce, slotKind } from "../../../src/team/lineup-slots";
 import { type RinkSlot, rinkLines, TacticalRink } from "../../brand";
+import {
+  PublishedLineup,
+  type PublishedSlot,
+} from "../../brand/published-lineup";
 import { plural } from "../../team/format";
 import { Button } from "../../ui";
 import type { ScreenProps } from "./frame";
@@ -15,6 +19,7 @@ import {
   type LineupRow,
   moveOp,
 } from "./lineup-model";
+import { PlayersIn } from "./parts";
 
 /** Only draw actual places. Pair 2 never silently stands in for a missing pair 3. */
 export function Tactics({
@@ -38,16 +43,17 @@ export function Tactics({
     choice,
   );
   const { beforeStart } = props.time;
-  const slots = rows.flatMap((row): RinkSlot[] => {
-    const position = positions.get(row.slot);
-    if (!position) return [];
+  const enabled = game.lineupEnabled !== false;
+  const numbered = rows.some((row) => isSkaterSlot(row.slot));
+  const places = rows.flatMap((row): PublishedSlot[] => {
+    if (!onIce(row.slot)) return [];
     const player = game.people.find((person) => person.id === row.personId);
     if (row.personId && !player) return [];
     const arrival =
       player && game.answers.find((answer) => answer.personId === player.id);
     return [
       {
-        position,
+        slot: row.slot,
         name: player?.name ?? null,
         number: player?.number,
         lateMinutes: arrival?.runningLateMinutes,
@@ -56,14 +62,20 @@ export function Tactics({
       },
     ];
   });
+  const slots = places.flatMap(({ slot, ...place }): RinkSlot[] => {
+    const position = positions.get(slot);
+    return position ? [{ ...place, position }] : [];
+  });
   const focus = !props.home && props.step === "lineup";
-  if (!slots.length && !props.home) return null;
+  if (!places.length && !props.home) return null;
   const roster = game.roster;
   const count = plural(skaters.filter((row) => row.personId).length, "skater");
   return (
     <section className="gd-lineup" aria-labelledby="tactics-title">
       <header className="gd-title">
-        <h2 id="tactics-title">{focus ? "On the ice" : "Lineup"}</h2>
+        <h2 id="tactics-title">
+          {!enabled ? "Who’s in" : focus ? "On the ice" : "Lineup"}
+        </h2>
         {focus ? (
           <span
             data-tour={
@@ -86,14 +98,16 @@ export function Tactics({
               !props.home && search.origin === "schedule",
             )}
           >
-            {props.home && props.step === "lineup"
-              ? "Open lineup"
-              : "Full lineup"}
+            {!enabled
+              ? "Replies"
+              : props.home && props.step === "lineup"
+                ? "Open lineup"
+                : "Full lineup"}
             <ArrowUpRight aria-hidden size={17} />
           </Link>
         )}
       </header>
-      {options.length > 1 && (
+      {enabled && !numbered && options.length > 1 && (
         <fieldset className="filter-chips gd-lines">
           <legend className="sr-only">Show line</legend>
           <div className="segmented segmented--fill">
@@ -109,8 +123,14 @@ export function Tactics({
           </div>
         </fieldset>
       )}
-      {slots.length > 0 && <TacticalRink slots={slots} />}
-      {!focus && (
+      {!enabled ? (
+        <PlayersIn game={game} />
+      ) : numbered ? (
+        <PublishedLineup slots={places} />
+      ) : (
+        slots.length > 0 && <TacticalRink slots={slots} />
+      )}
+      {enabled && !focus && (
         <footer>
           <span>
             {!roster

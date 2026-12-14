@@ -153,7 +153,7 @@ function LinePlayer({
   goalie = false,
 }: {
   player: NonNullable<Lineup["goalie"]>;
-  position: string;
+  position: string | null;
   goalie?: boolean;
 }) {
   const { guild } = useWorkspace();
@@ -172,7 +172,7 @@ function LinePlayer({
       >
         <JerseyDisc number={player.numeral} />
         <b>{player.name}</b>
-        <span>{position}</span>
+        {position && <span>{position}</span>}
       </Link>
     </li>
   );
@@ -208,7 +208,7 @@ function lineupDetails(hero: Hero, viewer: string | null | undefined) {
                   LW: "Left wing",
                   RW: "Right wing",
                 } as Record<string, string>
-              )[mate.position] ?? mate.position);
+              )[mate.position ?? ""] ?? mate.position);
           return (
             <LinePlayer key={mate.personId} player={mate} position={position} />
           );

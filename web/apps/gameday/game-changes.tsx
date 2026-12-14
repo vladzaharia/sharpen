@@ -2,7 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, Goal, TriangleAlert } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { findWho, NO_GOALIE } from "../../../src/copy";
-import { slotKind, slotTitle } from "../../../src/team/lineup-slots";
+import { sameSpot, slotKind, slotTitle } from "../../../src/team/lineup-slots";
 import { useChangeMotion } from "../../brand";
 import { serverNowMs } from "../../session-clock";
 import { Button, Pending, Sheet } from "../../ui";
@@ -22,8 +22,9 @@ const FindSubPanel = lazy(() =>
 
 /** A person saying yes and a captain publishing their place are separate decisions. */
 export function placementChanges(
-  game: Pick<Game, "roster" | "answers" | "people">,
+  game: Pick<Game, "roster" | "answers" | "people" | "lineupEnabled">,
 ) {
+  if (game.lineupEnabled === false) return [];
   const roster = game.roster;
   return game.answers.flatMap(({ sub, personId, status }) => {
     if (!sub || status !== "in") return [];
@@ -34,7 +35,7 @@ export function placementChanges(
     const staged =
       roster?.state === "published" &&
       !roster.published?.slots.some(
-        (s) => s.personId === personId && s.slot === slot,
+        (s) => s.personId === personId && sameSpot(s.slot, slot),
       );
     return unplaced || staged ? [{ kind: sub.kind, name, slot, unplaced }] : [];
   });
@@ -80,7 +81,8 @@ function Review({ game }: { game: Game }) {
       className="button button--secondary"
       {...gameLink(search, game.guildId, game, "lineup")}
     >
-      Review lineup <ArrowRight size={18} aria-hidden />
+      {game.lineupEnabled === false ? "Replies" : "Review lineup"}{" "}
+      <ArrowRight size={18} aria-hidden />
     </Link>
   );
 }
@@ -118,7 +120,7 @@ function GoalieChange({
     return (
       <Decision
         title={`${winner.name} accepted`}
-        note="Goal still open"
+        note={game.lineupEnabled === false ? undefined : "Goal still open"}
         accepted
       >
         <Review game={game} />
@@ -184,7 +186,9 @@ export function GameChanges({ props }: { props: ScreenProps }) {
   const goalie = game.alerts.find((a) => a.kind === "goalie-out");
   const placements = placementChanges(game);
   const needsGoalie =
-    (open || goalie) && !placements.some((sub) => sub.kind === "goalie");
+    (game.lineupEnabled === false && game.fallbackGoalies
+      ? game.fallbackGoalies.length === 0
+      : open || goalie) && !placements.some((sub) => sub.kind === "goalie");
   const previous = open?.vacatedBy ?? goalie?.personId;
   const scratches = game.alerts.filter(
     (a) => a.kind === "late-out" && !a.slot?.startsWith("G"),
@@ -275,6 +279,7 @@ export function GameChanges({ props }: { props: ScreenProps }) {
             guild={guild}
             team={game.teamId}
             gameId={game.id}
+            lineupEnabled={game.lineupEnabled}
             startsAt={game.startsAt}
             serverClock={game.serverClock}
             kind="goalie"

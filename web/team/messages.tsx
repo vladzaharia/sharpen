@@ -5,6 +5,7 @@ import {
   FORWARD_LINES,
   MESSAGE_CHOICE,
   OPEN_IN_DISCORD,
+  SKATER_LINES,
 } from "../../src/copy";
 import type { GameSettings } from "../../src/team/settings";
 import {
@@ -187,10 +188,14 @@ const withCurrent = (
       );
 
 export function MessageFields({
+  lineupEnabled = true,
+  matchPositions = true,
   values,
   onChange,
   error,
 }: {
+  lineupEnabled?: boolean;
+  matchPositions?: boolean;
   values: Values;
   onChange: (values: Values) => void;
   error?: { message: string; field?: string };
@@ -254,46 +259,52 @@ export function MessageFields({
             label,
           }))}
         />
-        <SelectField
-          className="field--wide"
-          label={MESSAGE_CHOICE.lineup}
-          value={values.roster}
-          onValueChange={set("roster")}
-          options={[
-            { value: "hand", label: MESSAGE_CHOICE.lineupByHand },
-            ...withCurrent(
-              [60, 120, 180, 1440].map((value) => ({
-                value: String(value),
-                label: `${span(value)} before`,
-              })),
-              values.roster === "hand" ? "60" : values.roster,
-              (value) => `${minutes(value)} before`,
-            ),
-          ]}
-        />
+        {lineupEnabled && (
+          <SelectField
+            className="field--wide"
+            label={MESSAGE_CHOICE.lineup}
+            value={values.roster}
+            onValueChange={set("roster")}
+            options={[
+              { value: "hand", label: MESSAGE_CHOICE.lineupByHand },
+              ...withCurrent(
+                [60, 120, 180, 1440].map((value) => ({
+                  value: String(value),
+                  label: `${span(value)} before`,
+                })),
+                values.roster === "hand" ? "60" : values.roster,
+                (value) => `${minutes(value)} before`,
+              ),
+            ]}
+          />
+        )}
       </fieldset>
       <h3 className="message-group-heading" id={lineupId}>
-        {MESSAGE_CHOICE.lineupGroup}
+        {lineupEnabled ? MESSAGE_CHOICE.lineupGroup : "Attendance"}
       </h3>
       <fieldset className="form-grid form-grid--two" aria-labelledby={lineupId}>
-        <SelectField
-          label={FORWARD_LINES}
-          value={values.max_lines}
-          onValueChange={set("max_lines")}
-          options={[1, 2, 3, 4].map((lines) => ({
-            value: String(lines),
-            label: String(lines),
-          }))}
-        />
-        <SelectField
-          label={DEFENSE_PAIRS}
-          value={values.max_pairs}
-          onValueChange={set("max_pairs")}
-          options={[2, 3].map((pairs) => ({
-            value: String(pairs),
-            label: String(pairs),
-          }))}
-        />
+        {lineupEnabled && (
+          <SelectField
+            label={matchPositions ? FORWARD_LINES : SKATER_LINES}
+            value={values.max_lines}
+            onValueChange={set("max_lines")}
+            options={[1, 2, 3, 4].map((lines) => ({
+              value: String(lines),
+              label: String(lines),
+            }))}
+          />
+        )}
+        {lineupEnabled && matchPositions && (
+          <SelectField
+            label={DEFENSE_PAIRS}
+            value={values.max_pairs}
+            onValueChange={set("max_pairs")}
+            options={[2, 3].map((pairs) => ({
+              value: String(pairs),
+              label: String(pairs),
+            }))}
+          />
+        )}
         <Field label={MESSAGE_CHOICE.minimum} error={problem("min_dressed")}>
           <input
             type="number"
@@ -312,6 +323,8 @@ export function MessageFields({
 
 /** The team page's Messages panel and its edit form (design 11.4). */
 export function MessagesPanel({
+  lineupEnabled = true,
+  matchPositions = true,
   teamId,
   teamName,
   messages,
@@ -323,6 +336,8 @@ export function MessagesPanel({
   guildId?: string;
   teamId: string;
   teamName: string;
+  lineupEnabled?: boolean;
+  matchPositions?: boolean;
   messages: MessagesData;
   csrf: string;
   timeZone?: string;
@@ -346,12 +361,24 @@ export function MessagesPanel({
       },
     );
   const rowView = (row: Row) => {
+    if (
+      (!lineupEnabled &&
+        ["roster_publish_minutes", "max_lines", "max_pairs"].includes(
+          row.key,
+        )) ||
+      (!matchPositions && row.key === "max_pairs")
+    )
+      return null;
     const own = row.columns.some((column) => overrides.includes(column));
     const changed = own && row.text(defaults) !== row.text(settings);
     return (
       <div className="record" key={row.key}>
         <span className="record-label">
-          <strong>{row.label}</strong>
+          <strong>
+            {!matchPositions && row.key === "max_lines"
+              ? SKATER_LINES
+              : row.label}
+          </strong>
         </span>
         <span className="record-value">
           {row.text(settings)}
@@ -430,7 +457,9 @@ export function MessagesPanel({
           ))}
         </div>
       )}
-      <h3 className="message-group-heading">{MESSAGE_CHOICE.lineupGroup}</h3>
+      <h3 className="message-group-heading">
+        {lineupEnabled ? MESSAGE_CHOICE.lineupGroup : "Attendance"}
+      </h3>
       <div className="record-list">
         {ROWS.filter((row) => LINEUP_ROWS.includes(row.key)).map(rowView)}
       </div>
@@ -481,6 +510,8 @@ export function MessagesPanel({
             }}
           >
             <MessageFields
+              lineupEnabled={lineupEnabled}
+              matchPositions={matchPositions}
               values={values}
               onChange={setValues}
               error={

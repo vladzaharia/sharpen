@@ -427,7 +427,9 @@ function Replies({
   const names = team && allRows(who).length > 0;
   const rinkHasGap =
     !!who.gap &&
-    data.lineup?.lines.some((line) => line.slots.some((row) => row.slot));
+    data.lineup?.lines.some((line) =>
+      line.slots.some((row) => row.slot && rinkPositionForSlot(row.slot)),
+    );
   return (
     <section className="pgame-replies">
       <div

@@ -64,7 +64,11 @@ export function GameLinks({
   return (
     <nav className="gd-game-links" aria-label="Game">
       <Link {...open(home ? "game" : "lineup")}>
-        {home ? "Game details" : "Full lineup"}
+        {home
+          ? "Game details"
+          : game.lineupEnabled === false
+            ? "Replies"
+            : "Full lineup"}
         <ArrowUpRight aria-hidden size={16} />
       </Link>
       <Link {...open("roll")}>

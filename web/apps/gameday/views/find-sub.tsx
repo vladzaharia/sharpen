@@ -82,6 +82,7 @@ export function FindSubPanel({
   kind,
   position,
   placement,
+  lineupEnabled = true,
   goalieVacancy,
   onClose,
 }: {
@@ -94,6 +95,7 @@ export function FindSubPanel({
   position: string | null;
   onClose?: () => void;
   placement?: (personId: string) => ReactNode;
+  lineupEnabled?: boolean;
   goalieVacancy?: boolean;
 }) {
   const scope = useSearch({ strict: false });
@@ -346,7 +348,7 @@ export function FindSubPanel({
           params={{ gameId }}
           search={scopedSearch(scope, guild, { team, tab: "lineup" })}
         >
-          Review lineup
+          {lineupEnabled ? "Review lineup" : "Replies"}
         </Link>
       )
     ) : accepted ? undefined : asking ? (
@@ -552,6 +554,11 @@ export default function FindSub({ team, guild }: ViewProps) {
   return (
     <FindSubPanel
       key={gameId}
+      lineupEnabled={
+        listed && "standing" in listed
+          ? listed.standing.lineupEnabled
+          : detail.data?.lineupEnabled
+      }
       guild={guild}
       team={team.id}
       gameId={gameId}

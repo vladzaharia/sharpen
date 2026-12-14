@@ -75,6 +75,7 @@ import { CALLED_OFF, retryGamePost } from "./games";
 import { ISSUE_EMOJI } from "./issues-view";
 import { onGameMerged } from "./league/game-merged";
 import { chooseSheet } from "./league/sheet";
+import { onIce } from "./lineup-slots";
 import {
   header,
   issuesPanel,
@@ -1383,7 +1384,7 @@ function lateAlerts(
   // A player who left and answered In again is offered the place they left, if it is still open.
   for (const { late, key } of changes) {
     const left = roster.slots.find(
-      (s) => !s.personId && s.position !== "X" && s.vacatedBy === late.personId,
+      (s) => !s.personId && onIce(s.slot) && s.vacatedBy === late.personId,
     );
     if (late.kind === "late-in" && left && !taken.has(late.personId))
       offer(key, left.slot, late.personId);

@@ -36,6 +36,7 @@ import {
   slotKind,
 } from "./roster";
 import { gameSettings } from "./settings";
+import { lineupOptions } from "./smartmatch/method";
 import { quietAdjust } from "./timing";
 
 /** The nudge and the game-day DM never wait past an hour before the game (design 8.4). */
@@ -480,8 +481,9 @@ const draftDueAt = (
 ) => gameDayDueAt(sql, game, time, now) ?? game.starts_at - GAME_DAY_LEAD;
 
 const hasRoster = (sql: Sql, gameId: string) =>
-  sql.exec("SELECT 1 FROM rosters WHERE game_id = ?", gameId).toArray().length >
-  0;
+  sql
+    .exec("SELECT 1 FROM rosters WHERE game_id = ? AND paused = 0", gameId)
+    .toArray().length > 0;
 
 /**
  * Starts the draft of every coming game that has none once its time is due, so the lineup exists before the game-day
@@ -495,7 +497,12 @@ export function draftLineups(core: Core, now: number): number {
   let started = 0;
   for (const { id } of candidates(core, now)) {
     const game = findGame(sql, id);
-    if (!game || hasRoster(sql, id) || draftDueAt(sql, game, time, now) > now)
+    if (
+      !game ||
+      !lineupOptions(sql, game.team_id).lineupEnabled ||
+      hasRoster(sql, id) ||
+      draftDueAt(sql, game, time, now) > now
+    )
       continue;
     try {
       started += core.storage.transactionSync(() => {
@@ -525,7 +532,12 @@ export function draftWakes(core: Core, now: number): number[] {
   let next = Infinity;
   for (const { id } of candidates(core, now)) {
     const game = findGame(sql, id);
-    if (!game || hasRoster(sql, id)) continue;
+    if (
+      !game ||
+      !lineupOptions(sql, game.team_id).lineupEnabled ||
+      hasRoster(sql, id)
+    )
+      continue;
     const at = draftDueAt(sql, game, time, now);
     if (at > now) next = Math.min(next, at);
   }

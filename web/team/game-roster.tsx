@@ -11,6 +11,7 @@ import {
   WAITLIST,
 } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
+import { isSkaterSlot } from "../../src/team/lineup-slots";
 import {
   CapacityTicks,
   HeadcountBar,
@@ -203,6 +204,18 @@ export function lineupGroups(lineup: Lineup): LineupGroup[] {
       });
   };
   for (const line of lineup.lines) {
+    if (line.slots.some((s) => isSkaterSlot(s.slot))) {
+      groups.push({
+        key: `line${line.number}`,
+        title: `Line ${line.number}`,
+        places: line.slots.map((s) => ({
+          slot: s.slot,
+          role: "",
+          personId: s.personId,
+        })),
+      });
+      continue;
+    }
     const seats = SEATS[line.kind];
     if (!seats) continue;
     groups.push({
@@ -246,12 +259,16 @@ export function LineupSheet({
   // Players who have left the team are still in the published lineup.
   const personAt = (id: string | null) =>
     id ? (people.get(id) ?? { name: APP_PLAYER, number: "" }) : null;
-  const slots = places.flatMap((place): RinkSlot[] => {
-    const position = positions.get(place.slot);
-    if (!position) return [];
-    const player = personAt(place.personId);
-    return [{ position, name: player?.name ?? null, number: player?.number }];
-  });
+  const slots = places.some((place) => isSkaterSlot(place.slot))
+    ? []
+    : places.flatMap((place): RinkSlot[] => {
+        const position = positions.get(place.slot);
+        if (!position) return [];
+        const player = personAt(place.personId);
+        return [
+          { position, name: player?.name ?? null, number: player?.number },
+        ];
+      });
   const full = choice === "all" || slots.length === 0;
   return (
     <Panel title="Lineup" className="game-lineup">

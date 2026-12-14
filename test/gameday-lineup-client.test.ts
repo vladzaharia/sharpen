@@ -244,6 +244,52 @@ describe("Game Day lineup on the device", () => {
     expect(effectiveMethod(game, [])).toBeNull();
   });
 
+  it("keeps independent pending choices and retires a withdrawn lineup on the device", () => {
+    const current = {
+      ...game,
+      teamId: "t1",
+      method: "traditional",
+      lineupEnabled: true,
+      matchPositions: true,
+      people: [{ id: "b", name: "Taylor" }],
+      information: { seated: ["b"] },
+    } as Game;
+    const patch = {
+      action: "lineup-method" as const,
+      gameId: "g1",
+      teamId: "t1",
+      lineupEnabled: false,
+    };
+    expect(
+      effectiveMethod(current, [
+        op({ ...patch, matchPositions: false }),
+        op(patch),
+        op({ ...patch, gameId: "elsewhere", lineupEnabled: true }),
+      ]),
+    ).toEqual({
+      method: "traditional",
+      queued: true,
+      lineupEnabled: false,
+      matchPositions: false,
+    });
+    const saved = applySaved(current, patch, {
+      saved: true,
+      changed: true,
+      current: { lineupEnabled: false, matchPositions: true },
+      revision: 8,
+    });
+    expect(saved).toMatchObject({
+      method: "traditional",
+      lineupEnabled: false,
+      matchPositions: true,
+      roster: null,
+      fallbackLineup: ["b"],
+    });
+    expect(effectiveLineup(saved, []).groups).toEqual([]);
+    expect(rollGroups(saved).lineup.map((group) => group.title)).toEqual([
+      "In",
+    ]);
+  });
   it("sends the method for this game's team and takes the answer into the game", () => {
     const withMethod = { ...game, teamId: "t1", method: "smart" } as Game;
     const change = methodOp(withMethod, "traditional");

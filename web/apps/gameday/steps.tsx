@@ -69,16 +69,21 @@ export const STEP_PANEL_ID = "game-panel";
 /** The step a key press moved to: each step draws its own frame, so focus follows to the new track. */
 let focusStep: GameStep | null = null;
 
-type StepGame = Pick<Game, "roster" | "startsAt" | "endsAt" | "timeZone">;
+type StepGame = Pick<
+  Game,
+  "lineupEnabled" | "roster" | "startsAt" | "endsAt" | "timeZone"
+>;
 
 /** What each step says under its name: the lineup's state, then when the next two begin. */
 function stepNote(step: GameStep, game: StepGame) {
   if (step === "lineup")
-    return game.roster
-      ? game.roster.state === "published"
-        ? "Published"
-        : "Draft"
-      : "No lineup";
+    return game.lineupEnabled === false
+      ? "No lineup"
+      : game.roster
+        ? game.roster.state === "published"
+          ? "Published"
+          : "Draft"
+        : "No lineup";
   const starts = stepStarts(game);
   const at = step === "roll" ? starts.roll : starts.after;
   const day = dayLabel(at, game.timeZone);
@@ -146,7 +151,11 @@ export function Steps({
               aria-current={key === step ? "step" : undefined}
               onClick={() => onStep(key)}
             >
-              <strong>{label}</strong>
+              <strong>
+                {key === "lineup" && game.lineupEnabled === false
+                  ? "Replies"
+                  : label}
+              </strong>
               <small>{stepNote(key, game)}</small>
             </button>
           </li>

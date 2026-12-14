@@ -105,7 +105,7 @@ export async function run(h, size) {
   await next();
 
   // A do step: the person opens the highlighted step.
-  await card("Build the lineup").waitFor();
+  await card("Team lineups").waitFor();
   await placed("lineup", "gd-step-lineup");
   await page.locator('[data-tour="gd-step-lineup"]').click();
   await card("Mark arrivals").waitFor();

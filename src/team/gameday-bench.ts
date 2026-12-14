@@ -46,6 +46,7 @@ import {
   teamPlayerKinds,
 } from "./positions";
 import { reliability } from "./reliability";
+import { usesPositions } from "./smartmatch/method";
 import {
   type AskMode,
   askRoster,
@@ -243,11 +244,12 @@ export function subs(
     name: nameOrEmpty(sql, row.personId),
   });
   const kinds = teamPlayerKinds(sql, team);
-  const ranked = skaterRanksByPerson(sql);
+  const ranked =
+    !game || usesPositions(sql, team) ? skaterRanksByPerson(sql) : null;
   const positionsOf = (personId: string) =>
     rankedPositions(
       kinds.get(personId) ?? null,
-      ranked.get(personId) ?? [],
+      ranked?.get(personId) ?? [],
     ).map(({ position }) => position);
   const person = (personId: string) => ({
     personId,
@@ -286,7 +288,7 @@ export function subs(
     candidates: game
       ? {
           skater: subCandidates(sql, game.id, { kind: "skater" }, now).map(
-            named,
+            (who) => named(ranked ? who : { ...who, position: "" }),
           ),
           goalie: subCandidates(sql, game.id, { kind: "goalie" }, now).map(
             named,

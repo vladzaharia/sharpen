@@ -8,6 +8,7 @@ import {
 } from "./positions";
 import { isOnTeam } from "./ranks";
 import { gameSettings } from "./settings";
+import { usesPositions } from "./smartmatch/method";
 import { benchCount, seatIn, suspendedAmong, waitingFor } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -123,6 +124,7 @@ export type WhosIn = {
   duties: { duty: string; personId: string; name: string }[];
   /** The viewer is not on the team: counts only, no names. */
   viewerIsSub: boolean;
+  skatersTogether?: boolean;
 };
 
 /**
@@ -178,7 +180,9 @@ export function whoIsIn(
   );
   const waiting = new Map(waitingFor(sql, gameId).map((w) => [w.personId, w]));
   const kinds = teamPlayerKinds(sql, game.team_id);
-  const ranked = skaterRanksByPerson(sql);
+  const ranked = usesPositions(sql, game.team_id)
+    ? skaterRanksByPerson(sql)
+    : null;
   const row = (
     answer: (typeof answers)[number],
     position: string,
@@ -202,7 +206,9 @@ export function whoIsIn(
       : {}),
   });
   const first = (personId: string) =>
-    kinds.get(personId) === "goalie" ? "G" : (ranked.get(personId)?.[0] ?? "S");
+    kinds.get(personId) === "goalie"
+      ? "G"
+      : (ranked?.get(personId)?.[0] ?? "S");
   const byKey = new Map<GroupKey, WhosInRow[]>();
   const put = (key: GroupKey, value: WhosInRow) =>
     byKey.set(key, [...(byKey.get(key) ?? []), value]);
@@ -216,7 +222,7 @@ export function whoIsIn(
     const position = seat
       ? seat === "goalie"
         ? "G"
-        : (ranked.get(answer.person_id)?.[0] ?? "S")
+        : (ranked?.get(answer.person_id)?.[0] ?? "S")
       : first(answer.person_id);
     const shown = row(answer, position);
     if (answer.status === "in")
@@ -288,5 +294,6 @@ export function whoIsIn(
             : [],
         ),
     viewerIsSub,
+    ...(!ranked ? { skatersTogether: true } : {}),
   };
 }

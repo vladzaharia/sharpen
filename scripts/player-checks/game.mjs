@@ -335,6 +335,25 @@ export function payload(name, now) {
       });
       return data;
     }
+    case "numbered": {
+      const data = payload("published", now);
+      data.opponent = null;
+      const { lines } = data.lineup;
+      data.lineup.lines = lines.slice(0, 2).map((line, i) => ({
+        label: line.label,
+        slots: [...line.slots, ...lines[i + 2].slots].map((player, j) => ({
+          ...player,
+          slot: `L${i + 1}S${j + 1}`,
+          position: null,
+        })),
+      }));
+      data.game.spot = "You're on Line 2";
+      data.hero.lineup.slot = "L2S1";
+      data.hero.lineup.mates = data.lineup.lines[1].slots.filter(
+        (p) => !p.mine,
+      );
+      return data;
+    }
     case "published": {
       const data = payload("lineup", now);
       data.opponent = payload("opponent", now).opponent;
@@ -934,6 +953,7 @@ export default async function ({ browser, origin, output }) {
     "sub",
     "lineup",
     "published",
+    "numbered",
     "final",
     "goalie",
     "loading",
@@ -958,6 +978,21 @@ export default async function ({ browser, origin, output }) {
       else await page.locator(".pgame").waitFor();
       await settle(page);
       await noOverflow(page, `game ${name} ${width}`);
+      if (name === "numbered") {
+        const lineup = page.getByLabel("Lineup", { exact: true });
+        await lineup.getByRole("heading", { name: /Line 2/ }).waitFor();
+        assert.equal(await lineup.locator(".tactical-rink").count(), 0);
+        assert.equal(await lineup.locator(".pgame-lineup__slot").count(), 11);
+        assert.doesNotMatch(
+          await lineup.textContent(),
+          /wing|center|defense|L2S1|\bX\b/i,
+        );
+        await page.getByText("You're on Line 2", { exact: true }).waitFor();
+        await lineup.evaluate((node) =>
+          node.scrollIntoView({ block: "start" }),
+        );
+        await settle(page);
+      }
       // The opponent's published lines: one panel under the team's name, best first; no section without them.
       const lines = page.locator(".pgame-opponent");
       if (name === "opponent" || name === "published") {

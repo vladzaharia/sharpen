@@ -25,11 +25,16 @@ import {
 } from "./gameday-games";
 import { retryGamePost } from "./games";
 import { personOf } from "./positions";
-import { adoptMethod } from "./roster";
+import { adoptMethod, changeLineups } from "./roster";
 import { seedRules } from "./rules/store";
 import { answerSchedule } from "./schedule-alerts";
 import { questionById } from "./schedule-question";
-import { methodFromWire, storeMethod, wireOf } from "./smartmatch/method";
+import {
+  lineupOptions,
+  parseOptions,
+  storeOptions,
+  wireOptions,
+} from "./smartmatch/method";
 import { servedCount } from "./standing";
 
 /**
@@ -309,30 +314,47 @@ function approval(
 }
 
 /**
- * Sets the team's lineup method: Captain, Alternate and a manager acting for the team (`gamedayTeam`); a player and
- * another team's Captain get the not-captain refusal. From a game it also rebuilds that game's draft with the method,
- * keeping its locks; other drafts keep the generator they were built with until their next Rebuild. The dashboard calls
- * this too, without a game.
+ * Captains, Alternates and managers can change the team's lineup choices.
+ * Format changes apply to upcoming games. A method change alone rebuilds the
+ * selected draft and takes effect on the next rebuild of each other game.
  */
 export function chooseMethod(
   caller: GameCaller,
   now: number,
   teamId: unknown,
-  wire: unknown,
+  patch: Record<string, unknown>,
   gameId?: unknown,
 ) {
   const sql = caller.core.storage.sql;
   const id = gamedayTeam(sql, caller, teamId);
-  const method = methodFromWire(wire);
-  if (!method)
+  const before = lineupOptions(sql, id);
+  const next = parseOptions(before, patch);
+  if (!next)
     throw new GamedayRefusal("This request is out of date.", "bad-input");
   const game = gameId === undefined ? null : ownGame(caller, gameId);
   if (game && game.team_id !== id) throw unseenGame();
-  const changed = storeMethod(sql, id, method, caller.discordId, now);
-  if (game && game.status === "scheduled" && game.starts_at > now)
-    adoptMethod(sql, game.id, now);
-  if (game && changed) touchGame(sql, game.id);
-  return { teamId: id, method: wireOf(method), changed, gameId: game?.id };
+  const changed = storeOptions(sql, id, before, next, caller.discordId, now);
+  if (
+    before.lineupEnabled !== next.lineupEnabled ||
+    (next.lineupEnabled && before.matchPositions !== next.matchPositions)
+  ) {
+    changeLineups(sql, id, next, caller.discordId, now);
+  } else {
+    if (
+      next.lineupEnabled &&
+      game &&
+      game.status === "scheduled" &&
+      game.starts_at > now
+    )
+      adoptMethod(sql, game.id, now);
+    if (changed)
+      sql.exec(
+        "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE team_id = ? AND starts_at > ? AND archived_at IS NULL",
+        id,
+        now,
+      );
+  }
+  return { teamId: id, ...wireOptions(next), changed, gameId: game?.id };
 }
 
 function lineupMethod(
@@ -348,13 +370,19 @@ function lineupMethod(
       (payload.gameId === undefined
         ? undefined
         : resolveGame(sql, payload.gameId)?.team_id),
-    payload.method,
+    payload,
     payload.gameId,
   );
   return {
     saved: true,
     changed: done.changed,
-    current: { method: done.method, teamId: done.teamId, gameId: done.gameId },
+    current: {
+      method: done.method,
+      lineupEnabled: done.lineupEnabled,
+      matchPositions: done.matchPositions,
+      teamId: done.teamId,
+      gameId: done.gameId,
+    },
     revision: done.gameId ? revisionOf(sql, done.gameId) : 0,
   };
 }
