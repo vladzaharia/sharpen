@@ -25,7 +25,6 @@ import {
   unreadAnnouncements,
 } from "./announcement-notices";
 import { calendarDay, calendarTime } from "./calendar/dates";
-import styles from "./game-announcements.css?url";
 
 type Clock = { now: number; timeZone: string };
 
@@ -279,7 +278,6 @@ export function GameAnnouncements({
   if (!notes.length && !add) return null;
   return (
     <section className="game-announcements" ref={attach}>
-      <link rel="stylesheet" href={styles} precedence="game-announcements" />
       <header>
         <h2>{notes.length === 1 ? "Announcement" : "Announcements"}</h2>
         {add}

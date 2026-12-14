@@ -39,6 +39,7 @@ import {
   toast,
 } from "../../ui";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
+import { CalendarStyles } from "../calendar/styles";
 import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
@@ -140,6 +141,7 @@ export function GameDay() {
       {sheets.map((href) => (
         <link key={href} rel="stylesheet" href={href} precedence="gameday" />
       ))}
+      {view === "calendar" && <CalendarStyles />}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
       ) : view === "games" ? (

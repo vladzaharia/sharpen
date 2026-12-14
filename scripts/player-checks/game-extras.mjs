@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fixtureMedia } from "../browser-media.mjs";
+import { fixtureMedia, openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import {
   eventFixtures,
@@ -243,7 +243,14 @@ async function phoneNotices({ browser, origin, output }) {
     notice.text =
       "Use the west entrance. The lobby doors are locked. The rink office moved us to room 4. Get your jersey from Sam before warmup. Leave bags in our room and take skates to the bench. The first line is on the ice at 9:10. If you need a ride back, meet Kim at the west gate.";
     data.hero.announcements.push({ ...notice, id: "blank", text: "  " });
-    await page.goto(playerUrl(origin));
+    // Each surface can receive its first announcement after the header.
+    for (const path of ["/games/g1", ""])
+      await openWithHeaderFocus(
+        page,
+        playerUrl(origin, path),
+        `${origin}/api/player${path}?*`,
+        region,
+      );
     await all.waitFor();
     await shows(notice.text);
     await button(page, "15 minutes late").waitFor();

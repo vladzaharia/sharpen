@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openWithHeaderFocus } from "../browser-media.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
 
 const day = "2026-12-11";
@@ -134,8 +135,11 @@ export async function run(h, size) {
   const pick = row(page, "ice-drop-in-2026-12-11");
   const filter = page.locator(".calendar-filter");
   const sheet = page.getByRole("dialog");
-  await page.goto(
+  await openWithHeaderFocus(
+    page,
     `${url("/team/games")}&team=t1&return=%2F%2Funtrusted.test%2F&extra=no`,
+    `${origin}/api/gameday/today?*`,
+    page.locator(".calendar-events"),
   );
   await page.waitForURL(
     (u) => u.pathname.endsWith("/team/calendar") && u.searchParams.has("mode"),

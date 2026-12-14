@@ -8,10 +8,6 @@ vi.hoisted(() => {
   vi.stubGlobal("location", { origin: "https://sharpen.example" });
 });
 
-vi.mock("./game-announcements.css?url", () => ({
-  default: "/game-announcements.css",
-}));
-
 const now = Date.UTC(2026, 11, 14, 4, 35) / 1000;
 const context = { gameId: "current", timeZone: "America/Los_Angeles", now };
 const latest: GameAnnouncement = {

@@ -6,13 +6,12 @@ import { Segmented } from "../../team/segmented";
 import { useTourPlan } from "../../tour/context";
 import { Button, Empty } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
-import styles from "./calendar.css?url";
 import { CalendarDays, CalendarPeriod, periodLabel } from "./days";
 import { CalendarFilter } from "./filters";
 import { useIceOnline } from "./ice-pick";
 import type { CalendarFilters, CalendarRange } from "./model";
 import { useCalendarReturn } from "./return";
-import { CalendarEntry, CalendarRowStyles } from "./row";
+import { CalendarEntry } from "./row";
 import { calendarDate, calendarSearch, calendarSelection } from "./search";
 import {
   type Choices,
@@ -167,8 +166,6 @@ export function Calendar({
     choose(Temporal.PlainDate.from(day).add({ days: 7 }).toString());
   return (
     <div className="calendar" data-view={view} {...position}>
-      <link rel="stylesheet" href={styles} precedence="calendar" />
-      <CalendarRowStyles />
       <header className="calendar-heading">
         <h1>Calendar</h1>
         <Segmented label="Calendar view" hideLabel fill>
