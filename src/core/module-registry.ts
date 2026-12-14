@@ -444,6 +444,8 @@ const CALLS: Record<string, Owner> = {
     "handle",
     "handleDm",
     "apps",
+    // A phone can still show sharpening and public ice when Teams is off.
+    "mobileAgenda",
     "logoImage",
     "logoState",
     "leagueLogoOffered",

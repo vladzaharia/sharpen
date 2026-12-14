@@ -1728,7 +1728,8 @@
         "rink_by": "league",
         "rink_at": null,
         "locker_by": "league",
-        "locker_at": null
+        "locker_at": null,
+        "dress_minutes": null
       },
       {
         "id": "game-53470#1",
@@ -1780,7 +1781,8 @@
         "rink_by": "league",
         "rink_at": null,
         "locker_by": "league",
-        "locker_at": null
+        "locker_at": null,
+        "dress_minutes": null
       },
       {
         "id": "game-57001#1",
@@ -1832,7 +1834,8 @@
         "rink_by": "league",
         "rink_at": null,
         "locker_by": "league",
-        "locker_at": null
+        "locker_at": null,
+        "dress_minutes": null
       }
     ],
     "game_changes": [
