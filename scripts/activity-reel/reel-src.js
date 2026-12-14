@@ -43,7 +43,9 @@ const turn = (angle, x, y, drawing) =>
 const label = (x, y, body, size, color = snow, anchor = "start") =>
   text(x, y, body, size, color, "Inter", 650, anchor);
 const arena = stands() + rig() + ice();
-const brand = lockup(47, 99, 66);
+// The wordmark and the invitation share the same twelve-frame slide.
+// Keep its baseline just below the light banks as it moves into the card.
+const brand = (slide) => lockup(355 - 308 * slide, 109 - 10 * slide, 66);
 const cage = net();
 const success = token("completed");
 const rose = APP_DEFAULT_ACCENTS.gameday;
@@ -99,9 +101,15 @@ function tap(i, beat, x, y, byCaptain = false) {
   );
 }
 
-function question(i) {
+function emptyNet(i) {
   const push = smooth(i, 0, 90);
+  const shade = 0.45 * (1 - smooth(i, 2, 19));
   const goal = at(247 - 81 * push, 149 - 47 * push, 0.69 + 0.1 * push, cage);
+  return `${goal}<g opacity="${shade}">${rect(0, 0, 1024, 576, ink)}</g>`;
+}
+
+function invitation(i) {
+  const slide = smooth(i, 6, 18);
   const panel = path("M0 0H574V430Q574 454 550 454H0Z", ink);
   const buttons =
     rect(50, 321, 246, 90, steel, 20) +
@@ -123,7 +131,11 @@ function question(i) {
       text(50, 310, "Ice Owls", 62) +
       label(52, 370, "Thu 9:30 PM", 46, frost),
   );
-  return goal + panel + (i < answer ? ask : inReply) + tap(i, answer, 194, 380);
+  const card =
+    slide === 0
+      ? ""
+      : at(574 * (slide - 1), 0, 1, panel + (i < answer ? ask : inReply));
+  return arena + emptyNet(i) + card + brand(slide) + tap(i, answer, 194, 380);
 }
 
 // A coaching diagram of the defensive zone. Two defenders flank the only open
@@ -195,7 +207,7 @@ function tactics(i) {
   );
 }
 
-function save(i) {
+export function padSave(i) {
   const ready = smooth(i, 182, 196);
   const push = smooth(i, 194, 218);
   const follow = smooth(i, 221, 246) - smooth(i, 249, 269);
@@ -223,24 +235,26 @@ function save(i) {
           460 + (t < 0 ? -3.4 * t : 6.6 * time),
           0.88 + (t < 0 ? -0.019 * t : 0.032 * time),
         );
-  return at(54, 57, 0.865, cage + pose + shot);
+  return pose + shot;
 }
+
+const save = (i) => at(54, 57, 0.865, cage + padSave(i));
 
 // The camera passes behind a glass stanchion on the way back to the empty net.
 export function draw(i) {
-  if (i < captain) return arena + question(i) + brand;
+  if (i < captain) return invitation(i);
   if (i < match) return tactics(i);
-  if (i <= 268) return arena + save(i) + brand;
-  if (i >= 292) return arena + question(0) + brand;
+  if (i <= 268) return arena + save(i) + brand(1);
+  if (i >= 292) return invitation(0);
   const edge = -44 + 1112 * smooth(i, 268, 292);
   const x = Math.max(0, Math.min(edge, 1024));
   return (
     arena +
     `<defs><clipPath id="opening">${rect(0, 0, x, 576, snow)}</clipPath><clipPath id="closing">${rect(x, 0, 1024 - x, 576, snow)}</clipPath></defs>` +
     `<g clip-path="url(#closing)">${save(i)}</g>` +
-    `<g clip-path="url(#opening)">${question(0).replaceAll("mesh", "nextMesh")}</g>` +
-    brand +
+    `<g clip-path="url(#opening)">${emptyNet(0).replaceAll("mesh", "nextMesh")}</g>` +
     rect(edge - 33, 0, 66, 576, steel) +
-    rect(edge + 11, 0, 5, 576, iceLine)
+    rect(edge + 11, 0, 5, 576, iceLine) +
+    brand(1 - smooth(i, 276, 288))
   );
 }

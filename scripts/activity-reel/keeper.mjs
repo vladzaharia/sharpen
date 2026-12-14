@@ -157,6 +157,46 @@ function stick(x, y, heel) {
   );
 }
 
+// Solve the upper arm from the shoulder to the elbow. The catcher's
+// cuff and pocket live in the forearm's coordinates, so both track the
+// elbow through the butterfly, rebound and recovery with no wrist pivot.
+function gloveArm(sx, sy, drop, reach, follow) {
+  const ex = number(sx + 43 + 21 * reach);
+  const ey = number(sy + 96 + 3 * drop);
+  const dx = number(ex - sx),
+    dy = number(ey - sy);
+  const upper = at(
+    number(sx),
+    number(sy),
+    1,
+    rounded(
+      `M-27-24Q16-31 32-4L${dx + 25} ${dy - 21}Q${dx + 37} ${dy + 11} ${dx + 5} ${dy + 28}Q${dx - 19} ${dy + 32} ${dx - 39} ${dy - 13}L-20 42Z`,
+      charcoal,
+      5,
+    ) +
+      path(
+        `M-8 21L${dx - 11} ${dy - 5} ${dx + 5} ${dy + 24}Q${dx - 17} ${dy + 28} ${dx - 32} ${dy - 4}Z`,
+        dark,
+      ) +
+      line(`M${dx - 45} ${dy - 22}L${dx + 6} ${dy - 48}`, lime, 12) +
+      line(`M${dx - 39} ${dy - 9}L${dx + 16} ${dy - 36}`, snow, 4),
+  );
+  const direction = -11 + 23 * drop + 9 * follow;
+  const lower = at(
+    ex,
+    ey,
+    1,
+    turn(
+      direction,
+      path("M-22-20Q-10-30 14-32L61-29V30L11 35Q-9 36-23 14Z", charcoal) +
+        line("M-6-20Q5-29 14-32L61-29V30L11 35Q-9 36-23 14", ink, 6) +
+        path("M-17 6Q-10 13 15 15L53 11V28L10 32Q-11 31-17 6Z", dark) +
+        at(31, 0, 1, catcher()),
+    ),
+  );
+  return { upper, lower };
+}
+
 export function keeper({
   drop = 0,
   push = 0,
@@ -174,10 +214,15 @@ export function keeper({
   const reach = number(-10 - 24 * push - 8 * follow);
   const handX = number(-138 - 27 * push - 8 * follow);
   const handY = number(hip + 19 - 13 * drop + 16 * push - 3 * load);
-  const gloveX = number(145 - 14 * drop - 21 * follow);
-  const gloveY = number(hip - 21 - 18 * drop + 24 * follow + load);
   const shoulderX = reach + Math.sin(lean * rad) * 125;
   const shoulderY = hip - Math.cos(lean * rad) * 125;
+  const glove = gloveArm(
+    shoulderX + 74,
+    shoulderY + Math.sin(lean * rad) * 74,
+    (near + far) / 2,
+    push,
+    follow,
+  );
   const shirt = at(reach, hip, 1, turn(lean, chest()));
   const head = at(
     reach - 24 + Math.sin(lean * rad) * 145 - 7 * follow - 2 * load,
@@ -195,17 +240,11 @@ export function keeper({
       handX,
       handY,
     ) +
-    sleeve(
-      1,
-      shoulderX + 74,
-      shoulderY + Math.sin(lean * rad) * 74,
-      gloveX,
-      gloveY,
-    ) +
+    glove.upper +
     shirt +
     trail.drawing +
     lead.drawing +
-    at(gloveX, gloveY, 1, turn(18 - 18 * push - 8 * follow, catcher())) +
+    glove.lower +
     head +
     stick(handX, handY, number(-42 - 42 * push - 14 * follow))
   );
