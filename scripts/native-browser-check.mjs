@@ -153,6 +153,98 @@ async function checkDynamicType(page) {
   }
 }
 
+// The docked keyboard resizes the web view. WebKit can still report the
+// previous visual viewport, or even a zero height, after folding the phone.
+export async function checkKeyboardDraft(page) {
+  const dialog = page.getByRole("dialog");
+  const draft = dialog.locator("textarea");
+  const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
+  await draft.tap();
+  await draft.fill(text);
+  for (const [width, height, stale, scale] of [
+    [382, 306, 0, 1],
+    [867, 337, 144, 1],
+    [382, 306, 0, 1],
+    [382, 306, 0, 2],
+  ]) {
+    const top = (height - height / scale) / 2;
+    await page.evaluate(
+      ([stale, scale, top]) => {
+        const root = document.documentElement;
+        root.toggleAttribute("data-sharpen-keyboard-frame", true);
+        root.toggleAttribute("data-sharpen-keyboard-zoomed", scale > 1);
+        if (scale > 1)
+          root.style.setProperty("--sharpen-keyboard-scale", scale);
+        Object.defineProperties(visualViewport, {
+          height: { configurable: true, value: stale },
+          offsetTop: { configurable: true, value: top || 32 },
+        });
+        visualViewport.dispatchEvent(new Event("resize"));
+      },
+      [stale, scale, top],
+    );
+    await page.setViewportSize({ width, height });
+    const layout = await draft.evaluate(
+      async (field, { bottom, top }) => {
+        const layer = field.closest('[role="dialog"]');
+        // Complete a layout at each pose. Driving both folds in one frame
+        // would give ResizeObserver two identical outer sizes.
+        await new Promise((resolve) => {
+          const ready = new ResizeObserver(() => {
+            ready.disconnect();
+            resolve();
+          });
+          ready.observe(layer);
+        });
+        const frame = layer.parentElement.getBoundingClientRect();
+        const visible = (node) => {
+          const box = node.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          return [box.top + 2, box.bottom - 2].every(
+            (y) =>
+              y >= top &&
+              y <= bottom &&
+              node.contains(document.elementFromPoint(x, y)),
+          );
+        };
+        return {
+          focused: document.activeElement === field && visible(field),
+          receiptRoom: frame.top >= top + 48,
+          aboveKeyboard: Math.abs(frame.bottom - bottom) < 1,
+          lastLine:
+            field.scrollTop + field.clientHeight >= field.scrollHeight - 1,
+          selection: [field.value, field.selectionStart, field.selectionEnd],
+          actions: visible(layer.querySelector('[type="submit"]')),
+        };
+      },
+      { bottom: top + height / scale, top },
+    );
+    assert.deepEqual(layout.selection, [text, text.length, text.length]);
+    assert.ok(
+      layout.focused && layout.lastLine,
+      "Keep the active line in view",
+    );
+    assert.ok(layout.receiptRoom && layout.aboveKeyboard);
+    if (scale === 1) assert.ok(layout.actions, "Show the full action");
+  }
+  // At 2× the draft has fewer rows. A swipe must still reach the actions.
+  await dialog.evaluate((layer) => {
+    layer.scrollTop = layer.scrollHeight;
+    visualViewport.dispatchEvent(new Event("scroll"));
+  });
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[role="dialog"] [type="submit"]');
+    const { top, bottom, left, width } = button.getBoundingClientRect();
+    return (
+      top >= visualViewport.offsetTop &&
+      bottom <= visualViewport.offsetTop + innerHeight / 2 &&
+      button.contains(
+        document.elementFromPoint(left + width / 2, (top + bottom) / 2),
+      )
+    );
+  });
+}
+
 export async function checkNative(browser, origin) {
   const url = new URL(origin);
   url.hostname = "sharpen.localhost";
@@ -167,6 +259,7 @@ export async function checkNative(browser, origin) {
   ]) {
     const context = await browser.newContext({
       userAgent: `Mozilla/5.0 SharpenNative/1 ${suffix}`,
+      hasTouch: suffix === "iOS Stride",
       viewport: { width: 390, height: 844 },
       reducedMotion: "reduce",
     });
@@ -221,6 +314,7 @@ export async function checkNative(browser, origin) {
         await picker.waitFor({ state: "hidden" });
         await checkRail(page);
         await checkDynamicType(page);
+        await checkKeyboardDraft(page);
       } else assert.equal(await page.locator(".ios-body-size").count(), 0);
     } finally {
       await context.close();

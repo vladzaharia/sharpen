@@ -2,9 +2,38 @@
    outer display WebKit supplies the unobstructed part of that side. Keep
    the existing links in the same tab order and leave the page full height. */
 @layer features {
+  /* The native view already ends at the docked keyboard. Use that height
+     at the root, where the receipt lane is calculated as well. */
+  :root[data-native="iOS"][data-sharpen-keyboard-frame] {
+    /* biome-ignore lint/complexity/noImportantStyles: WebKit's stale visual height is set inline. */
+    --layer-height: calc(100dvh / var(--sharpen-keyboard-scale, 1)) !important;
+    /* A zoomed page still needs its real pan offset. */
+    &:not([data-sharpen-keyboard-zoomed]) body {
+      --layer-top: 0px;
+    }
+  }
+
   /* A multiline draft needs room for its text and the keyboard. On a
      short editing sheet, let the title and actions scroll with it. */
   @container layer-screen (height < 16rem) {
+    /* Leave the same clearance at both ends, even at large text sizes. */
+    :root[data-native="iOS"] .layer-body textarea {
+      max-block-size: calc(100cqh - 24px);
+    }
+    /* In a short sheet, use any extra room for the message. Reserve
+       two lines for its label and spacing, plus the measured actions. */
+    :root[data-native="iOS"][data-sharpen-keyboard-frame]
+      .sheet[data-scrollable]
+      .layer-body
+      textarea {
+      min-block-size: max(
+        var(--control-height),
+        100cqh -
+        var(--layer-foot) -
+        2lh -
+        var(--space-sm)
+      );
+    }
     :root[data-native="iOS"]
       :is(.modal, .sheet)[data-scrollable]:has(textarea) {
       scroll-padding-block: 12px;

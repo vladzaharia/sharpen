@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { checkRail } from "../native-browser-check.mjs";
+import { checkKeyboardDraft, checkRail } from "../native-browser-check.mjs";
 
 const HOUR = 3600;
 
@@ -226,10 +226,20 @@ export async function run(h, size) {
 
   // The team switch: one team has none; two teams switch, and the pick is remembered.
   {
-    const t = await open(size);
+    const t = await open(
+      size,
+      undefined,
+      name === "phone"
+        ? { hasTouch: true, userAgent: "Mozilla/5.0 SharpenNative/1 iOS Rally" }
+        : undefined,
+    );
     await t.page.goto(url());
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
-    if (name === "phone") await checkRail(t.page);
+    if (name === "phone") {
+      await checkRail(t.page);
+      await t.page.getByRole("button", { name: "Add announcement" }).tap();
+      await checkKeyboardDraft(t.page);
+    }
     assert.equal(await t.page.locator(".gd-team-chip").count(), 0);
     assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     await t.context.close();
