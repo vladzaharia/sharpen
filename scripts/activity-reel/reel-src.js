@@ -10,9 +10,7 @@ import {
   ink,
   lime,
   line,
-  lineStrong,
   lockup,
-  oval,
   path,
   raised,
   rect,
@@ -23,15 +21,7 @@ import {
   text,
   token,
 } from "./arena.mjs";
-import {
-  contact,
-  ice,
-  keeperParts,
-  net,
-  puck,
-  rig,
-  stands,
-} from "./goalie.mjs";
+import { ice, net, puck, rig, savePose, stands } from "./goalie.mjs";
 
 export const fps = 30;
 export const frames = 297;
@@ -205,98 +195,35 @@ function tactics(i) {
   );
 }
 
-// The ice plane stays fixed as the pads pivot down. Derive the lift at each
-// knee from the toe's arc, and couple the blocker to the stick's grip.
-const parts = keeperParts();
-function lift(angle, x, y) {
-  const a = (angle * Math.PI) / 180;
-  return x * Math.sin(a) - y * (1 - Math.cos(a));
-}
-function keeper(i) {
-  const ready = 1 - smooth(i, 195, impact - 1);
-  const lean = 1 - smooth(i, 179, impact);
-  const rebound = smooth(i, impact + 9, 272);
-  const reach = 1 - smooth(i, 181, impact - 8);
-  const left = 30 * ready + 5 * rebound;
-  const right = 29 * ready + 10 * rebound;
-  const leftLift = lift(left, 235, 75);
-  const rightLift = lift(right, 246, 53);
-  const rise = (leftLift + rightLift) * 0.54;
-  const blade = 22 * ready + 4 * rebound;
-  const move = 138 * lean - 23 * rebound;
-  const body = at(
-    0,
-    -rise,
-    1,
-    turn(
-      5 * lean - 7 * rebound,
-      560,
-      400,
-      parts.sweater +
-        parts.pants +
-        turn(9 * reach - 10 * rebound, 554, 248, parts.head) +
-        turn(-17 * reach + 14 * rebound, 736, 314, parts.catcher),
-    ),
-  );
-  const pads =
-    at(0, -leftLift, 1, turn(-left, 516, 411, parts.leftPad)) +
-    at(0, -rightLift, 1, turn(right, 613, 417, parts.rightPad));
-  const grip = at(
-    24 * reach - 19 * rebound,
-    -lift(blade, 235, 136),
-    1,
-    turn(blade, 422, 339, parts.stick) +
-      turn(blade * 0.65, 422, 339, parts.blocker),
-  );
-  return at(move, 0, 1, contact() + body + pads + grip);
-}
-
-// The inbound puck reaches the outside of the near pad at (230,466). Film
-// more tightly spaced instants just after contact so the rebound is readable.
-function shot(i) {
-  if (i < 193) return "";
-  const d = i - impact;
-
-  const time = d < 0 ? 0 : 3 * (1 - Math.exp(-d / 3)) + 0.004 * d * d;
-  const x = 230 + (d < 0 ? 14 * d : -6.8 * time);
-  const y = 466 + (d < 0 ? -3 * d : 9.1 * time);
-  const size = 1.1 + (d < 0 ? -0.024 * d : 0.042 * time);
-  const spray = [
-    [81, 84],
-    [49, 53],
-    [36, 103],
-    [113, 23],
-    [71, 12],
-    [34, 4],
-    [85, -12],
-    [49, 74],
-    [109, 44],
-  ]
-    .map(([vx, vy], n) => {
-      const age = time / (4.3 + n * 0.23);
-      if (age <= 0 || age >= 1) return "";
-      return at(
-        258 - vx * age,
-        464 - vy * age + 68 * age * age,
-        Math.sin(Math.PI * age),
-        turn(
-          -17 + n * 13,
-          0,
-          0,
-          path("M-10-3L9 0 4 4Z", n % 3 ? lineStrong : silver),
-        ),
-      );
-    })
-    .join("");
-  return (
-    spray +
-    oval(x, y + 16 * size, 25 * size, 4 * size, silver) +
-    puck(x, y, size)
-  );
-}
-
 function save(i) {
-  return at(54, 57, 0.865, cage + keeper(i) + shot(i));
+  const ready = smooth(i, 182, 196);
+  const push = smooth(i, 194, 218);
+  const follow = smooth(i, 221, 246) - smooth(i, 249, 269);
+  const drop = smooth(i, 197, 218);
+  const recovery = smooth(i, 247, 278);
+  const lean = push * (1 - 0.38 * follow - 0.71 * recovery);
+  const pose = savePose({
+    x: 676 - 128 * push - 9 * smooth(i, 214, 226) - 45 * smooth(i, 259, 278),
+    push: lean,
+    drop,
+    follow,
+    recovery,
+    load:
+      ready * (1 - drop) +
+      0.79 * (smooth(i, 216, 222) - smooth(i, 222, 234)) +
+      0.74 * recovery,
+  });
+  const t = i - impact;
+  const time = t < 0 ? t : 5 * (1 - Math.exp(-t / 5)) + 0.019 * t * t;
+  const shot =
+    i < 193
+      ? ""
+      : puck(
+          305 + (t < 0 ? 14.5 * t : -8 * time),
+          460 + (t < 0 ? -3.4 * t : 6.6 * time),
+          0.88 + (t < 0 ? -0.019 * t : 0.032 * time),
+        );
+  return at(54, 57, 0.865, cage + pose + shot);
 }
 
 // The camera passes behind a glass stanchion on the way back to the empty net.

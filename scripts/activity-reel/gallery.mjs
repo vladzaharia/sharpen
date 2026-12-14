@@ -26,6 +26,7 @@ import {
   text,
   token,
 } from "./arena.mjs";
+import { charcoal, dark, shade } from "./equipment.mjs";
 import { action, ice, rig, stands } from "./goalie.mjs";
 import { boot } from "./stills.mjs";
 
@@ -60,41 +61,36 @@ const beside = (example, body) => body + rect(0, 0, 562, 576, ink) + example;
 // scoreboard view and the view over Lu’s shoulder.
 const teammate = (n) =>
   rounded(
-    "M-124 422L-127 324L-166 307L-140 194Q-135 160 -103 151L-55 138L-42 117H42L55 138L103 151Q135 160 140 194L166 307L127 324L124 422Z",
-    steel,
+    "M-124 422L-116 335L-165 309L-141 190Q-136 159-105 151L-55 138L-42 117H42L55 138L105 151Q136 159 141 190L165 309L116 335L124 422Z",
+    charcoal,
     8,
   ) +
   path(
-    "M-121 194L-92 163L-42 151L-5 189L53 153L100 166L126 199L89 178L50 173L32 187L-70 184Z",
-    iceLine,
+    "M-137 194Q-131 163-101 155L-45 140H45L101 155Q131 163 137 194L80 185Q0 169-80 185Z",
+    snow,
   ) +
+  line("M-100 198Q0 177 100 198M-113 393Q0 407 113 393", snow, 6) +
   path(
-    "M-147 217L-91 234L-105 312L-163 294ZM147 217L91 234L105 312L163 294Z",
+    "M-142 224L-95 238-109 299-156 278ZM142 224L95 238 109 299 156 278Z",
     lime,
   ) +
+  line("M-158 291-116 311M158 291 116 311", snow, 8) +
   path(
-    "M-145 233L-88 252L-90 271L-155 252ZM145 233L88 252L90 271L155 252Z",
-    ink,
+    "M-100 205-96 299-114 364-117 313ZM100 195 120 313 107 362 80 349 97 307Z",
+    dark,
   ) +
-  path(
-    "M-124 391L-95 191L-73 223L-95 337L-82 402ZM124 391L95 191L73 223L95 337L82 402Z",
-    raised,
-  ) +
-  path("M-114 354Q0 364 114 354L115 391Q0 401 -115 391Z", lime) +
-  line("M-118 390Q0 400 118 390", ink, 6) +
-  path("M-50 109L-59 140Q0 199 59 140L50 109Z", ink) +
-  line("M-53 144Q0 187 53 144", lime, 7) +
+  path("M-113 354Q0 367 113 354L115 380Q0 393-115 380Z", lime) +
+  path("M-44 107-47 139Q0 172 47 139L44 107Z", ink) +
   rounded(
-    "M-56 40Q-52 6 -15 2H15Q52 6 56 40L61 84L56 113L34 131H-34L-56 113L-61 84Z",
-    raised,
+    "M-65 64Q-65 3-6 2H6Q65 3 65 64V102L41 115 35 132H-35L-41 115-65 102Z",
+    charcoal,
     8,
   ) +
-  path("M-51 51Q-50 14 -14 8H16Q48 12 51 51L33 36L19 31H-19L-33 36Z", steel) +
-  path("M-47 111L-55 93H55L47 111L28 126H-28Z", ink) +
-  line("M-52 51L-19 44M52 51L19 44M-53 75L-30 71M53 75L30 71", ink, 9) +
-  line("M-44 22Q0 -4 44 22M-58 84H58", iceLine, 4) +
-  line("M-43 98L-29 114H29L43 98", iceLine, 4) +
-  line("M-22 95H22", lime, 5) +
+  path("M24 11Q60 19 60 64V99L34 111H-15L29 95 45 80V49Z", dark) +
+  path("M-55 53Q-49 12-5 10L-27 26Z", shade) +
+  line("M-13 18-19 37M13 18 19 37M-49 61-35 54M49 61 35 54", ink, 10) +
+  line("M-60 100-42 107H42L60 100", ink, 6) +
+  line("M-18 86H18", shade, 8) +
   (n ? text(0, 333, n, 177, snow, "Archivo", 900, "middle") : "");
 const stick = (x, y, angle) =>
   group(
