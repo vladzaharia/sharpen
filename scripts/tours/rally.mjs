@@ -9,6 +9,7 @@ import {
 } from "../player-checks/fixture.mjs";
 import {
   button,
+  checkCounts,
   checkCue,
   chooseTour,
   coach,
@@ -150,6 +151,7 @@ export async function rally({
   width,
   height,
   scale = 100,
+  filtersOnly,
 }) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -224,7 +226,25 @@ export async function rally({
     await saved;
     await coach(page).waitFor({ state: "detached" });
   };
+  const filters = () =>
+    checkCounts(page, ".gd-roll-filters .button", [
+      "All",
+      "Not marked",
+      "Here",
+      "Late",
+    ]);
   try {
+    if (filtersOnly) {
+      state.available = [];
+      server.current = game("g1");
+      await show("roll");
+      await filters();
+      await page.locator(".gd-roll-filters").scrollIntoViewIfNeeded();
+      await shot("filters");
+      assert.deepEqual(errors, []);
+      assert.deepEqual(server.writes, []);
+      return;
+    }
     await show();
     await offer(page).waitFor();
     assert.deepEqual(state.writes, []);
@@ -289,6 +309,7 @@ export async function rally({
       await show(tab);
       await target(page, "gd-roll-total").waitFor();
       await progress;
+      if (tab) await filters();
       assert.equal(await offer(page).count(), 0);
       const picker = await chooseTour(page);
       await button(picker, "Mark arrivals").click();

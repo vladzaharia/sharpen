@@ -68,6 +68,11 @@
     background: transparent;
     color: var(--muted);
   }
+  /* Use the whole count for the flex minimum. With anywhere, Firefox can
+     round a digit up and push the label's last letter onto its own line. */
+  .segmented > .button > :where(b, .game-total, .roster-count) {
+    overflow-wrap: break-word;
+  }
   .segmented--fill {
     display: flex;
     inline-size: 100%;

@@ -5,6 +5,7 @@ import { setTextScale } from "../player-checks/fixture.mjs";
 import { administrator, staffProfile } from "../staff-fixture.mjs";
 import {
   button,
+  checkCounts,
   checkCue,
   chooseTour,
   coach,
@@ -209,10 +210,23 @@ async function staff(page, origin, club, writes) {
           season: "Fall",
           posts: [],
           changes: [],
-          roster: [],
+          roster: [
+            {
+              personId: "p1",
+              name: "Kim Lee",
+              number: "19",
+              position: "C",
+              kind: "member",
+              answer: "none",
+              place: null,
+              answeredAt: null,
+              suspended: false,
+              mark: null,
+            },
+          ],
           counts: {
             in: 0,
-            noReply: 0,
+            noReply: 1,
             hasGoalie: false,
             skaters: { in: 0, max: 12 },
             goalies: { in: 0, max: 2 },
@@ -235,6 +249,7 @@ export async function office({
   width,
   height,
   scale = 100,
+  filtersOnly,
 }) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -295,6 +310,31 @@ export async function office({
       assert.equal(await coach(page).count(), 0);
       await button(offer(page), "Start tour").click();
     };
+
+    const schedule = async () => {
+      await open(`/games?team=${team.id}&q=Fog`, manager, ["team"]);
+      await checkCounts(page, ".game-days .button", ["Upcoming", "Past"]);
+    };
+    const roster = () =>
+      checkCounts(page, ".game-roster .nr-headcount li", [
+        "In",
+        "Waitlist",
+        "Maybe",
+        "Out",
+        "No reply",
+      ]);
+    if (filtersOnly) {
+      state.available = [];
+      await schedule();
+      await shot("dates");
+      await open("/games/next", manager, ["team"]);
+      await roster();
+      await page.locator(".game-roster .nr-headcount").scrollIntoViewIfNeeded();
+      await shot("roster");
+      assert.deepEqual(errors, []);
+      assert.deepEqual(writes, []);
+      return;
+    }
 
     await open("/settings", admin, []);
     await offer(page).waitFor();
@@ -361,13 +401,14 @@ export async function office({
     await cue("office-team-ranks", "2 of 2");
     await done();
 
-    await open(`/games?team=${team.id}&q=Fog`, manager, ["team"]);
+    await schedule();
     await start("Check the schedule");
     await cue("office-game-dates", "1 of 3");
     await next();
     await cue("office-next-game", "2 of 3");
     await activate("office-next-game");
     await cue("office-game-facts", "3 of 3");
+    await roster();
     await button(coach(page), "Back").click();
     await checkCue(page, "office-next-game", "2 of 3");
     const filters = new URL(page.url()).searchParams;

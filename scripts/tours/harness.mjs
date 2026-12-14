@@ -65,6 +65,35 @@ export const button = (root, name) =>
 export const target = (page, name) =>
   page.locator(`[data-tour="${name}"]:visible`).first();
 
+/** Labels can wrap between words and counts may move below them on phones. */
+export async function checkCounts(page, selector, labels) {
+  const items = page.locator(selector);
+  await items.first().waitFor();
+  const rows = await items.evaluateAll(async (nodes) => {
+    await document.fonts.ready;
+    const range = document.createRange();
+    return nodes.map((item) => {
+      const text = item.firstChild;
+      const label = text.textContent;
+      for (const match of label.matchAll(/\S+/g)) {
+        range.setStart(text, match.index);
+        range.setEnd(text, match.index + match[0].length);
+        if (range.getClientRects().length !== 1) return `Split: ${match[0]}`;
+      }
+      const count = item.querySelector("b, .game-total");
+      if (!count?.getClientRects().length || !/^\d+$/.test(count.textContent))
+        return `Missing count: ${label}`;
+      if (item.scrollWidth > item.clientWidth + 1) return `Overflow: ${label}`;
+      return label.trim();
+    });
+  });
+  assert.deepEqual(
+    rows,
+    labels,
+    `${selector} at ${page.viewportSize().width}px`,
+  );
+}
+
 export async function chooseTour(page, label) {
   await page.locator(".app-switcher .app-wordmark").click();
   await button(page, "Tours").click();
