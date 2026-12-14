@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { encode } from "uqr";
 import { CopyButton, QRCode } from "../../../packages/ui/src";
+import { DUTY_NAMES } from "../../../src/copy";
 import {
   KIT_SHEET,
   kitLink,
@@ -115,11 +116,26 @@ function readPacked(key: string, now: number): Record<string, number> {
 function Checklist({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
   const key = `packed.1.${agenda.scope}`;
   const items = kitItems(plan, agenda);
+  const gameId = agenda.entries.find((e) => e.plan.id === plan.id)?.gameId;
   const [packed, update] = useState(() => readPacked(key, agenda.at));
   return (
     <Fieldset label="Equipment">
       {items.map((label) => {
-        const id = deviceKey(plan.id, plan.start, label);
+        // A handoff back to the same player is a new job. Keep the original
+        // packing check for an uninterrupted assignment across upgrades.
+        const task = plan.duties?.indexOf(label) ?? -1;
+        const assignment = plan.dutyIds?.[task];
+        const duty =
+          assignment &&
+          (Object.entries(DUTY_NAMES).find(([, name]) => name === label)?.[0] ??
+            label);
+        const id =
+          assignment &&
+          duty &&
+          gameId &&
+          assignment !== deviceKey(agenda.scope, gameId, duty)
+            ? deviceKey(plan.id, plan.start, label, assignment)
+            : deviceKey(plan.id, plan.start, label);
         return (
           <Checkbox
             key={id}

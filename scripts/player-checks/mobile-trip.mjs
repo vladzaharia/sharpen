@@ -15,10 +15,12 @@ import {
   actionDone,
   game,
   guildId,
+  homePayload,
   mockPlayer,
   PINNED_NOW as now,
   playerUrl,
   RULES,
+  schedulePayload,
   teams,
   zone,
 } from "./fixture.mjs";
@@ -159,6 +161,8 @@ async function trip(t, platform) {
   if (platform === "Android") {
     assert.equal(await drive.count(), 0);
     assert.equal(await toggle(page, "Add my duties to Reminders").count(), 0);
+    await button(sheet(page), "Review alarms in Clock").click();
+    assert.equal((await command(page, "clock")).scope, t.agenda.scope);
     return;
   }
   await toggle(page, "Add my duties to Reminders").click();
@@ -237,7 +241,7 @@ async function calendars(t) {
   assert.deepEqual(conflict.ranges, [
     { id: base.id, start: base.start - 75 * 60000, end: base.end + 55 * 60000 },
   ]);
-  // The synthetic private calendar blocks Friday's drop-in but not Saturday's stick time.
+  // Friday fits a skater but not a goalie. Saturday still fits.
   await button(sheet(page), "Find ice").click();
   await sheet(page).getByLabel("Home by").fill("2026-12-13T00:00");
   await button(sheet(page), "Check calendar and ice").click();
@@ -246,7 +250,21 @@ async function calendars(t) {
     .waitFor();
   const checked = await command(page, "conflicts");
   assert.equal(checked.enabled, false);
-  assert.equal(checked.ranges.length, 2);
+  assert.equal(checked.ranges.length, 3);
+  const [skater, goalie] = checked.ranges;
+  assert.notEqual(skater.id, goalie.id);
+  assert.equal(skater.start - goalie.start, 10 * 60000);
+  assert.equal(goalie.end - skater.end, 10 * 60000);
+  assert.deepEqual(Object.keys(goalie).sort(), ["end", "id", "start"]);
+  await sheet(page)
+    .getByText(/^Skater · Leave/)
+    .waitFor();
+  assert.equal(
+    await sheet(page)
+      .getByText(/^Goalie · Leave/)
+      .count(),
+    0,
+  );
   await sheet(page).getByText("Stick and Puck", { exact: true }).waitFor();
   assert.equal(
     await sheet(page)
@@ -255,7 +273,76 @@ async function calendars(t) {
     1,
   );
   await snap(t, "ice");
+  await sheet(page)
+    .getByRole("button", { name: /^Choose · Drop/i })
+    .click();
+  const pick = page.locator(".ice-sheet");
+  await button(pick, "Skater").waitFor();
+  assert.equal(await button(pick, "Goalie").count(), 0);
+  await page.keyboard.press("Escape");
+  await pick.waitFor({ state: "detached" });
   await button(sheet(page), "Phone").click();
+}
+
+async function recovery(t) {
+  const { page, agenda } = t;
+  const label = "Check private calendar conflicts";
+  const refresh = async (accepted) => {
+    agenda.at += 1000;
+    await page.evaluate(
+      ({ accepted, start, id }) => {
+        window.syncResult = {
+          ok: false,
+          accepted,
+          error: accepted ? "managed" : "stale",
+        };
+        window.phoneState.alarms = [
+          { plan: id, time: start - 105 * 60000 },
+          { plan: "game-retained", time: start + 86400000, reminder: true },
+        ];
+        window.phoneState.alerts = true;
+      },
+      { accepted, start: base.start, id: base.id },
+    );
+    await button(sheet(page), "Refresh").click();
+    await sheet(page)
+      .getByText(
+        accepted
+          ? "Another app or device updates this calendar."
+          : "Plans changed. Refresh and try again.",
+        { exact: true },
+      )
+      .waitFor();
+  };
+  await refresh(false);
+  assert.ok(await toggle(page, label).isDisabled());
+  await button(sheet(page), "Find ice").click();
+  await sheet(page).getByLabel("Home by").fill("2026-12-13T00:00");
+  await button(sheet(page), "Check calendar and ice").click();
+  await sheet(page)
+    .getByText("Couldn’t check your calendars.", { exact: true })
+    .waitFor();
+  await button(sheet(page), "Phone").click();
+  await refresh(true);
+  const other = button(sheet(page), /^Cancel reminder ·/);
+  await other.scrollIntoViewIfNeeded();
+  await snap(t, "alarms");
+  await other.click();
+  await other.waitFor({ state: "detached" });
+  const wake = await command(page, "wake");
+  assert.equal(wake.plan, "game-retained");
+  assert.equal(wake.enabled, false);
+  await button(sheet(page), "Cancel alarm").waitFor();
+  await toggle(page, "Changes, replies, duties and departures").click();
+  assert.equal((await command(page, "alerts")).enabled, false);
+  await toggle(page, label).click();
+  await button(sheet(page), "Choose calendars").waitFor({ state: "detached" });
+  const stop = await command(page, "conflicts");
+  assert.equal(stop.enabled, false);
+  assert.deepEqual(stop.ranges, []);
+  await page.evaluate(() => {
+    window.syncResult = undefined;
+  });
 }
 
 async function tags(t) {
@@ -324,11 +411,91 @@ async function bagAndRink(t) {
   assert.deepEqual(Object.keys(JSON.parse(saved)), [
     digest(base.id, base.start, "Jersey · dark"),
   ]);
+  const puck = page.getByRole("checkbox", { name: "Pucks", exact: true });
+  await puck.click();
+  await page.reload();
+  await puck.waitFor();
+  assert.ok(await puck.isChecked());
+  agenda.entries[0].plan.dutyIds = [digest(agenda.scope, row.id, "pucks", 2)];
+  await page.reload();
+  await puck.waitFor();
+  assert.ok(!(await puck.isChecked()));
+  assert.ok(await packed.isChecked());
   agenda.entries[0].plan.jersey = "light";
   await page.goto(`${url("/schedule")}&kit=bag`);
   const light = page.getByRole("checkbox", { name: "Jersey · light" });
   await light.waitFor();
   assert.ok(!(await light.isChecked()));
+}
+
+async function privateReplies(t) {
+  const { page, origin, url, state, agenda } = t;
+  const common = { guildId, csrf: "csrf" };
+  const game = { ...row, mine: null };
+  const home = homePayload("day", now);
+  home.hero.game = game;
+  const fixture = agenda.entries[0];
+  fixture.plan.confirmed = false;
+  await page.route(`${origin}/api/player?**`, (route) =>
+    route.fulfill({ json: { ...common, ...home } }),
+  );
+  await page.evaluate(
+    (scope) =>
+      localStorage.setItem(
+        `hockey-plan.1.player.${scope}`,
+        JSON.stringify({ check: true }),
+      ),
+    agenda.scope,
+  );
+  const busy = page.getByRole("dialog", {
+    name: "Your calendar is busy during this trip",
+  });
+  await page.goto(url(""));
+  await command(page, "sync");
+  await page.locator(".player-ice").getByText("In", { exact: true }).click();
+  await busy.getByText(/Thu, Dec 10 · 6:15 PM – 9:20 PM/).waitFor();
+  assert.ok((await busy.textContent()).includes("Ice Hogs"));
+  await snap(t, "home-conflict");
+  await button(busy, "Cancel").click();
+  assert.deepEqual(state.actions, []);
+
+  // A previously declined game needs its travel allowance checked, too.
+  fixture.declined = true;
+  const read = schedulePayload({ today: "2026-12-10", now });
+  read.items = [
+    {
+      type: "game",
+      startsAt,
+      game: {
+        ...row,
+        mine: { ...row.mine, status: "out" },
+      },
+    },
+  ];
+  await page.route(`${origin}/api/player/schedule**`, (route) =>
+    route.fulfill({ json: { ...common, ...read } }),
+  );
+  await page.goto(url("/schedule"));
+  const saved = (await command(page, "sync")).snapshot;
+  assert.ok(!saved.plans.some((p) => p.id === base.id));
+  await page
+    .locator(".calendar-row", { hasText: "Ice Hogs" })
+    .locator(".calendar-action button")
+    .click();
+  await button(sheet(page), "In").click();
+  await busy.waitFor();
+  const result = await command(page, "conflicts");
+  assert.deepEqual(result.ranges, [
+    {
+      id: base.id,
+      start: base.start - 60 * 60000,
+      end: base.end + 50 * 60000,
+    },
+  ]);
+  await snap(t, "calendar-conflict");
+  await button(busy, "Cancel").click();
+  await busy.waitFor({ state: "detached" });
+  assert.deepEqual(state.actions, []);
 }
 
 async function links(t) {
@@ -369,13 +536,35 @@ async function links(t) {
   assert.equal(await button(page, "Confirm In").count(), 0);
   await button(page, "Dismiss").click();
   await page.waitForURL((u) => !u.searchParams.has("check"));
+  await page.evaluate(
+    (scope) =>
+      localStorage.setItem(
+        `hockey-plan.1.player.${scope}`,
+        JSON.stringify({ check: true }),
+      ),
+    agenda.scope,
+  );
   await page.goto(link + check);
   const confirm = button(page, "Confirm In");
   await confirm.waitFor();
   await snap(t, "confirm");
   assert.deepEqual(state.actions, []);
-  const answer = actionDone(page, (action) => action.action === "answer");
+  await page
+    .getByText("Your calendar is busy during this trip.", { exact: true })
+    .waitFor();
   await confirm.click();
+  await button(sheet(page), "Reply In").waitFor();
+  assert.deepEqual(state.actions, []);
+  await snap(t, "private-check");
+  await button(sheet(page), "Cancel").click();
+  assert.deepEqual(state.actions, []);
+  await page.goto(link + check);
+  await page
+    .getByText("Your calendar is busy during this trip.", { exact: true })
+    .waitFor();
+  await confirm.click();
+  const answer = actionDone(page, (action) => action.action === "answer");
+  await button(sheet(page), "Reply In").click();
   await answer;
   await page.waitForURL(
     (u) => !u.searchParams.has("answer") && !u.searchParams.has("check"),
@@ -402,9 +591,13 @@ export default async function run(options) {
         continue;
       }
       await trip(t, platform);
-      if (width === 390) await calendars(t);
+      if (width === 390) {
+        await calendars(t);
+        await recovery(t);
+      }
       await bagAndRink(t);
       assert.deepEqual(t.state.actions, []);
+      if (width === 390) await privateReplies(t);
       if (width === 1440) await links(t);
     } finally {
       await t.context.close();

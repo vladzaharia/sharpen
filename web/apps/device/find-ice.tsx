@@ -7,15 +7,12 @@ import {
   deviceKey,
   type Snapshot,
 } from "../../../src/mobile/model";
-import {
-  type CheckRange,
-  clashes,
-  tripTimes,
-} from "../../../src/mobile/planner";
 import { Button, Empty, Failure, Field, Form, Notice, Pending } from "../../ui";
+import { iceRole } from "../calendar/ice-listings";
 import { IceRow } from "../calendar/ice-pick";
 import { iceQuery } from "../player/api";
 import type { Phone } from "./context";
+import { fittingRoles, iceTrips } from "./ice-trips";
 import { clock } from "./timeline";
 
 type Source = { phone: Phone; agenda: Agenda; snapshot: Snapshot };
@@ -54,21 +51,8 @@ function Results({
           confirmed: false,
           cancelled: false,
         };
-        const trip = tripTimes(
-          { role: s.as ?? s.defaultAs, plan },
-          settings.trip,
-        );
-        const range: CheckRange = {
-          id: plan.id,
-          start: trip.leave,
-          end: trip.back,
-        };
-        if (
-          range.start < Math.max(window.start, snapshot.at) ||
-          range.end > window.end ||
-          clashes(range, snapshot.plans)
-        )
-          return [];
+        const options = iceTrips(s, plan, settings.trip, window, snapshot);
+        if (!options.length) return [];
         const url = ice.arenas
           .find((a) => a.rinkId === s.rinkId)
           ?.listings.find((l) => l.kind === s.kind)?.url;
@@ -76,7 +60,7 @@ function Results({
           ice.areaName && ice.iceTimeZone && url
             ? { areaName: ice.areaName, timeZone: ice.iceTimeZone, url }
             : undefined;
-        return [{ plan, range, session: { ...s, source } }];
+        return [{ plan, options, session: { ...s, source } }];
       }) ?? [],
     [snapshot, settings, ice, zone, window],
   );
@@ -84,16 +68,20 @@ function Results({
     list: typeof fits;
     busy?: Set<string>;
   }>();
-  const check = settings.check && phone.supports("conflicts");
+  const check = settings.check;
+  const canCheck =
+    phone.checkedAt === snapshot.at && phone.supports("conflicts");
+  const unavailable = check && !canCheck && !phone.syncing;
   useEffect(() => {
-    if (!fits.length || !check || phone.checkedAt !== snapshot.at) return;
+    if (!fits.length || !check || !canCheck) return;
     let current = true;
     async function read() {
       const busy = new Set<string>();
-      for (let i = 0; i < fits.length; i += 128) {
+      const ranges = fits.flatMap((f) => f.options.map((o) => o.range));
+      for (let i = 0; i < ranges.length; i += 128) {
         const result = await request("conflicts", {
           enabled: false,
-          ranges: fits.slice(i, i + 128).map((f) => f.range),
+          ranges: ranges.slice(i, i + 128),
         });
         if (!current) return;
         if (!result.ok || !result.busy) return setChecked({ list: fits });
@@ -105,7 +93,7 @@ function Results({
     return () => {
       current = false;
     };
-  }, [check, fits, request, phone.checkedAt, snapshot]);
+  }, [check, fits, request, canCheck]);
   if (query.isError || query.isPaused || ice?.status === "unavailable")
     return (
       <Failure
@@ -113,7 +101,17 @@ function Results({
         retry={() => void query.refetch()}
       />
     );
-  if (!ice || (fits.length && check && checked?.list !== fits))
+  if (unavailable && fits.length)
+    return (
+      <Failure
+        error={new Error("Couldn’t check your calendars.")}
+        retry={phone.refresh}
+      />
+    );
+  if (
+    !ice ||
+    (fits.length && check && (phone.syncing || checked?.list !== fits))
+  )
     return <Pending />;
   if (ice.status !== "available")
     return (
@@ -121,8 +119,12 @@ function Results({
         {ice.status === "off" ? "Public ice is off." : "No rinks listed."}
       </Empty>
     );
-  const busy = check && checked?.list === fits ? checked.busy : undefined;
-  const visible = fits.filter((f) => !busy?.has(f.range.id));
+  const busy =
+    check && canCheck && checked?.list === fits ? checked.busy : undefined;
+  const visible = fits.flatMap((f) => {
+    const result = fittingRoles(f.session, f.options, busy);
+    return result ? [{ ...result, plan: f.plan }] : [];
+  });
   return (
     <>
       {check && fits.length > 0 && !busy && (
@@ -130,11 +132,15 @@ function Results({
       )}
       {visible.length ? (
         <ul className="calendar-list">
-          {visible.map(({ session, range, plan }) => (
-            <li key={range.id} className="trip-stack">
-              <b>
-                Leave {clock(plan, range.start)} · Home {clock(plan, range.end)}
-              </b>
+          {visible.map(({ session, trips, plan }) => (
+            <li key={plan.id} className="trip-stack">
+              {trips.map(({ range, role }) => (
+                <b key={range.id}>
+                  {session.kind === "drop-in" && `${iceRole(role)} · `}
+                  Leave {clock(plan, range.start)} · Home{" "}
+                  {clock(plan, range.end)}
+                </b>
+              ))}
               <ul className="calendar-list">
                 <IceRow
                   session={session}

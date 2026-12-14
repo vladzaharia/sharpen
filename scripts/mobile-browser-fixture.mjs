@@ -52,10 +52,12 @@ export async function installPhone(page, origin, platform, agenda) {
       if (platform === "iOS") features.push("drive");
       if (app === "player") {
         features.push("conflicts", "wake");
+        if (platform === "Android") features.push("clock");
         if (platform === "iOS") features.push("reminders");
       } else features.push("print");
       const state = { features, calendar: false, alerts: false, alarms: [] };
       window.phoneCalls = [];
+      window.phoneState = state;
       const reply = (wire) => {
         const command = JSON.parse(wire);
         const { id, action, enabled, plan, time, snapshot, ranges } = command;
@@ -68,14 +70,18 @@ export async function installPhone(page, origin, platform, agenda) {
         }
         window.phoneCalls.push(command);
         const data = { v: 1, id, ok: true };
-        if (action === "conflicts") {
-          // The first interval is busy. No event details cross the bridge.
-          data.busy = ranges.slice(0, 1).map((range) => range.id);
+        if (action === "sync" && window.syncResult) {
+          Object.assign(data, window.syncResult);
+        } else if (action === "conflicts") {
+          // For the public ice search, only the longer goalie trip conflicts.
+          const overlap = ranges.length > 1 ? ranges[1] : ranges[0];
+          data.busy = overlap ? [overlap.id] : [];
         } else if (action === "drive") {
           data.driveMinutes = 35;
           data.estimatedAt = at;
         } else if (action === "wake" && platform === "iOS") {
-          state.alarms = enabled ? [{ plan, time }] : [];
+          state.alarms = state.alarms.filter((a) => a.plan !== plan);
+          if (enabled) state.alarms.push({ plan, time });
         } else if (action === "follow") {
           state.following = enabled ? plan : undefined;
         } else if (typeof enabled === "boolean") state[action] = enabled;
