@@ -21,6 +21,7 @@ export const examples = [
     id: "tournament-list",
     title: "Division entries",
     file: "TournamentList.tsx",
+    also: ["DataTable"],
     usage:
       "Open a team for its captain. Select this page preserves the other page and any locked teams.",
     api: {},
@@ -44,6 +45,7 @@ export const examples = [
     id: "line-editor",
     title: "Practice lineup",
     file: "LineEditor.tsx",
+    also: ["DataGrid"],
     usage:
       "Click a practice value or press Enter or F2 to edit. Escape cancels. The goalie’s position stays locked.",
     api: {},

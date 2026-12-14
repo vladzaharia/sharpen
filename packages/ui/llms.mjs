@@ -1,6 +1,7 @@
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
-import { articles, names } from "../../web/docs/development/catalog.ts";
+import { articles } from "../../web/docs/development/catalog.ts";
+import { topics } from "../../web/docs/development/components.ts";
 
 const guide = "/docs/development/sharpen-ui";
 export const resources = {
@@ -15,17 +16,23 @@ export const resources = {
 export const articlePath = (key) =>
   key === "setup" ? guide : `${guide}/${key}`;
 
+const url = (path) => publicUrl(path, CANONICAL_ORIGIN);
+
+export function componentLinks(key, examples) {
+  const path = articlePath(key);
+  return [...topics(examples)].map(
+    ([name, demos]) =>
+      `- [${name}](${url(`${path}#${name}`)}) · ${demos.map(({ title }) => title).join(", ")}`,
+  );
+}
+
 export function llms() {
-  const url = (path) => publicUrl(path, CANONICAL_ORIGIN);
   const contents = articles.map(({ key, title, examples }) => {
     const path = articlePath(key);
     return [
       `## [${title}](${url(path)})`,
       "",
-      ...examples.map(
-        (example) =>
-          `- [${example.title}](${url(`${path}#${example.id}`)}) · ${names(example).join(", ")}`,
-      ),
+      ...componentLinks(key, examples),
     ].join("\n");
   });
   return `# SharpenUI

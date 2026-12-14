@@ -25,8 +25,7 @@ import { previews as transitions } from "./groups/transitions-previews";
 import { previews as typography } from "./groups/typography-previews";
 import { previews as utilities } from "./groups/utilities-previews";
 import { Guide } from "./guide";
-import { directoryTerms } from "./search-terms";
-import { previews as setup } from "./setup";
+import { previews as setup } from "./setup-previews";
 
 type Links = Record<
   "archive" | "starter" | "examples" | "instructions" | "index" | "guide",
@@ -101,7 +100,7 @@ function Directory({
           </h2>
           <ul>
             {entries[key].map(({ name, path }) => (
-              <li key={name} data-terms={directoryTerms.get(name)}>
+              <li key={name}>
                 {path === paths.setup ? (
                   <a href={`#${name}`}>{name}</a>
                 ) : (

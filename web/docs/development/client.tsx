@@ -3,7 +3,10 @@ import { type Gallery, Guide } from "./guide";
 
 // Filter the server-rendered links in place. Without JavaScript the
 // complete directory, source links and old bookmarks still work.
-function searchDirectory(directory: HTMLElement) {
+function searchDirectory(
+  directory: HTMLElement,
+  terms: Record<string, string>,
+) {
   const search = directory.querySelector("search");
   const input = search?.querySelector("input");
   const count = search?.querySelector("output");
@@ -18,7 +21,8 @@ function searchDirectory(directory: HTMLElement) {
       items: [...section.querySelectorAll("li")].map((item) => ({
         item,
         name: normalize(item.textContent ?? ""),
-        alternatives: item.dataset.terms?.split(",").map(normalize) ?? [],
+        alternatives:
+          terms[item.textContent ?? ""]?.split(",").map(normalize) ?? [],
       })),
     }),
   );
@@ -190,15 +194,15 @@ function keepBookmark(root: HTMLElement) {
     });
 }
 
-export function hydrate({
-  examples,
-  previews,
-}: Pick<Gallery, "examples" | "previews">) {
+export function hydrate(
+  { examples, previews }: Pick<Gallery, "examples" | "previews">,
+  terms?: Record<string, string>,
+) {
   const root = document.getElementById("ui-examples");
   if (!root) return;
   if (location.hash) keepBookmark(root);
   const directory = document.querySelector<HTMLElement>(".kit-directory");
-  if (directory) searchDirectory(directory);
+  if (directory && terms) searchDirectory(directory, terms);
   // Reuse static source text and the link resolved by the Guide host.
   const sources = Object.fromEntries(
     Array.from(

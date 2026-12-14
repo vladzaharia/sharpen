@@ -15,11 +15,16 @@ import {
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { articlePath, resources } from "../../../packages/ui/llms.mjs";
+import {
+  articlePath,
+  componentLinks,
+  resources,
+} from "../../../packages/ui/llms.mjs";
 import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
 import { articles, groups, hasRootBookmark, names } from "./catalog.ts";
-import { searchTerms } from "./search-terms.ts";
+import { topics } from "./components.ts";
+import { directoryTerms, searchTerms } from "./search-terms.ts";
 import { buildStarter } from "./starter.mjs";
 
 const here = import.meta.dirname;
@@ -43,12 +48,12 @@ function markdown(version, sources) {
     `\`${dependency(version)}\``,
     ...articles.flatMap(({ title, key, examples }) => [
       `## [${title}](${url(paths[key])})`,
+      ...componentLinks(key, examples),
       ...examples.flatMap(({ title, id, file, usage, api, types }) => [
-        `### [${title}](${url(`${paths[key]}#${id}`)})`,
+        `### ${title}`,
         usage,
         ...Object.entries({ ...api, ...types }).map(
-          ([name, info]) =>
-            `- [${name}](${url(`${paths[key]}#${name}`)}) — ${info}`,
+          ([name, info]) => `- \`${name}\` — ${info}`,
         ),
         `[${file}](${url(`${paths[key]}#source-${id}`)})`,
         `\`\`\`tsx\n${sources[file]}\`\`\``,
@@ -173,7 +178,13 @@ function peers(directory) {
 // own examples. The TypeScript source remains in the server-rendered article.
 async function client(options, ui, key) {
   const article = key === "setup" ? "./setup" : `./groups/${key}`;
-  const previews = key === "setup" ? article : `${article}-previews`;
+  const previews = `${article}-previews`;
+  // Aliases have no purpose in the static directory. Only the interactive
+  // setup page needs them, alongside its filter.
+  const terms =
+    key === "setup"
+      ? JSON.stringify(Object.fromEntries(directoryTerms))
+      : "undefined";
   const browser = await build({
     ...options,
     stdin: {
@@ -181,7 +192,7 @@ async function client(options, ui, key) {
       contents: `import {hydrate} from "./client";
         import {examples} from "${article}";
         import {previews} from "${previews}";
-        hydrate({examples, previews});`,
+        hydrate({examples, previews}, ${terms});`,
     },
     alias: { ...options.alias, "@sharpen/ui": ui.directory },
     metafile: true,
@@ -363,17 +374,25 @@ export async function buildDevelopment(ui) {
       pages: articles.map((article, i) => {
         const { key, title, examples } = article;
         const path = paths[key];
-        for (const { id } of examples)
+        const entries = topics(examples);
+        const shared = [];
+        for (const [name, demos] of entries) {
           assert(
-            index.includes(url(`${path}#${id}`)),
-            `Missing ${id} in llms.txt`,
+            index.includes(url(`${path}#${name}`)),
+            `Missing ${name} in llms.txt`,
           );
+          // Keep secondary examples visible for this component. Native
+          // fragment navigation also applies these rules without scripts.
+          for (const { id } of demos.slice(1))
+            shared.push(
+              `#ui-examples:has(#${name}:target) .kit-example:has(> #${id}){display:grid}`,
+            );
+        }
         return {
           path,
           title,
           aliases: key === "setup" ? "installation, @sharpen/ui" : undefined,
-          members: examples
-            .flatMap(names)
+          members: [...entries.keys()]
             .map((name) => {
               const terms = searchTerms
                 .get(name)
@@ -384,7 +403,7 @@ export async function buildDevelopment(ui) {
           description:
             key === "setup"
               ? "Install SharpenUI and browse the React examples and API reference."
-              : examples.map((item) => item.title).join(", "),
+              : [...entries.keys()].join(", "),
           order: i + 1,
           bookmarks: key === "setup" ? movedBookmarks() : "",
           // JSX object literals inside code examples share the Guide's opening
@@ -400,7 +419,7 @@ export async function buildDevelopment(ui) {
           ).replace(/<code data-source="[^"]+"[^>]*>[^<]*/g, (code) =>
             code.replace(/\{{2,}/g, (run) => "&#123;".repeat(run.length)),
           ),
-          css,
+          css: css + shared.join(""),
           styles: scripts[i].styles,
           scripts: [runtime, publish(directory, scripts[i].code)],
           markdown: resources.examples,

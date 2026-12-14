@@ -44,7 +44,7 @@
   padding-block: 20px;
   border-block-start: 1px solid var(--line);
 }
-.kit-example h2 {
+.kit-example :is(h2,h3) {
   margin: 0;
 }
 .kit-example fieldset {
@@ -115,6 +115,10 @@
   align-items: baseline;
   border-block-start: 1px solid var(--line);
   padding-block: 6px;
+}
+.kit-detail dt {
+  font-weight: var(--weight-strong);
+  scroll-margin-block-start: var(--space);
 }
 .kit-detail dd {
   color: var(--muted);
@@ -199,8 +203,7 @@ html:has(.example-app[open]) { overflow: hidden; }
 .kit-directory h2 {
   margin: 0;
 }
-.kit-directory a,
-.kit-names a {
+.kit-directory a {
   display: flex;
   align-items: center;
   min-block-size: var(--control-height);
@@ -225,18 +228,7 @@ html:has(.example-app[open]) { overflow: hidden; }
   color: var(--frost);
   font-size: var(--text-action);
 }
-.kit-names {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space);
-}
-.kit-names a {
-  color: var(--accent);
-  font-size: var(--text-action);
-  font-weight: var(--weight-strong);
-}
-.kit-directory a:is(:hover,:focus-visible,:target),
-.kit-names a:is(:hover,:focus-visible) {
+.kit-directory a:is(:hover,:focus-visible,:target) {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -262,4 +254,70 @@ html:has(.example-app[open]) { overflow: hidden; }
 .kit-install button {
   flex-shrink: 0;
   margin-inline-start: auto;
+}
+
+/* One live instance of each example, even where several components share
+   a preview. Component links filter the article without remounting it. */
+.kit-names, .kit-topic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space);
+}
+.kit-topic {
+  min-inline-size: 0;
+}
+.kit-topic a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  color: var(--accent);
+  text-decoration: none;
+}
+.kit-topic a:is(:hover,:focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.kit-topic > a {
+  margin-inline-start: auto;
+  font-size: var(--text-action);
+  font-weight: var(--weight-strong);
+}
+.kit-topic .kit-install {
+  flex-basis: 100%;
+}
+.kit-topic .kit-install code {
+  flex-basis: 11rem;
+}
+/* The plan is read-only. Bring it forward on its own page without
+   changing the order of any controls. */
+.kit-example:has(#Agenda:target) .ui-agenda {
+  order: -1;
+}
+.kit-topic h2 {
+  font-size: var(--text-lg);
+}
+.kit-topic h2:target {
+  font-size: var(--text-xl);
+}
+.kit-topic h2:target a {
+  color: var(--ink);
+}
+.kit-example > h3 {
+  font-size: var(--text-md);
+}
+.kit-topic:has(h2:target) {
+  flex: auto;
+}
+.kit-topic h2:not(:target) ~ *,
+.kit-example:has(#setup):not(:has(#ComponentProvider:target)) > :is(h3,fieldset),
+#ui-examples:has(.kit-topic h2:target) :is(.kit-example,.kit-names,.kit-topic):not(:has(:target)) {
+  display: none;
+}
+/* At a component bookmark the group title is above the viewport. Leave
+   room for the sticky rails even when the selected preview is short. */
+@container guide (width >= 58rem) {
+  #ui-examples:has(.kit-topic h2:target) {
+    min-block-size: calc(100dvh - var(--app-header-height) - var(--guide-padding-start));
+  }
 }

@@ -20,6 +20,7 @@ export const examples = [
     id: "shift-files",
     title: "Shift attachments",
     file: "ShiftFiles.tsx",
+    also: ["Message", "MessageComposer"],
     usage:
       "Attach text files, remove one and replace the staff update. This example reads files locally and keeps only their names and sizes.",
     api: {},
@@ -32,6 +33,7 @@ export const examples = [
     id: "scout-notes",
     title: "Arrival sources",
     file: "ScoutNotes.tsx",
+    also: ["Message"],
     usage:
       "Follow a numbered citation to the original note or open Sources to browse the references by title.",
     api: {
