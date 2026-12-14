@@ -73,13 +73,33 @@ public class CalendarProviderTest {
 
     @After public void cleanup() {
         if (destination == null) return;
-        Uri disposable = ContentUris.withAppendedId(Calendars.CONTENT_URI, destination.id()).buildUpon()
-                .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
-                .appendQueryParameter(Calendars.ACCOUNT_NAME, "Hockey")
-                .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build();
-        assertEquals(1, resolver.delete(disposable, null, null));
+        assertEquals(1, resolver.delete(localUri(destination.id()), null, null));
         // Instrumentation can kill its process before an asynchronous SharedPreferences write.
         assertTrue(calendars.preferences.edit().clear().commit());
+    }
+
+    private Uri localUri(long id) {
+        Uri uri = id > 0 ? ContentUris.withAppendedId(Calendars.CONTENT_URI, id) : Calendars.CONTENT_URI;
+        return uri.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+                .appendQueryParameter(Calendars.ACCOUNT_NAME, "Hockey")
+                .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build();
+    }
+
+    private HockeyCalendars.Destination secondCalendar() {
+        ContentValues values = new ContentValues();
+        values.put(Calendars.ACCOUNT_NAME, "Hockey");
+        values.put(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL);
+        values.put(Calendars.NAME, "second-test");
+        values.put(Calendars.CALENDAR_DISPLAY_NAME, "Other test");
+        values.put(Calendars.OWNER_ACCOUNT, "Hockey");
+        values.put(Calendars.VISIBLE, 1);
+        values.put(Calendars.SYNC_EVENTS, 1);
+        values.put(Calendars.CALENDAR_ACCESS_LEVEL, Calendars.CAL_ACCESS_OWNER);
+        values.put(Calendars.ALLOWED_REMINDERS, "0,1");
+        values.put(Calendars.MAX_REMINDERS, 5);
+        long id = ContentUris.parseId(resolver.insert(localUri(0), values));
+        return calendars.writableCalendars().stream().filter(item -> item.id() == id)
+                .findFirst().orElseThrow(AssertionError::new);
     }
 
     private JSONObject game(long at) throws JSONException {
@@ -187,6 +207,120 @@ public class CalendarProviderTest {
             assertEquals("Hockey", events.getString(3));
             assertTrue(events.isNull(4) || events.getString(4).isEmpty());
         }
+    }
+
+    @Test public void unchangedFieldsKeepPersonalLabelsWhileARinkMoveUpdatesDirections() throws Exception {
+        apply(game(START));
+        long id;
+        try (Cursor events = rows()) {
+            assertTrue(events.moveToFirst());
+            id = events.getLong(0);
+        }
+        ContentValues edits = new ContentValues();
+        edits.put(Events.TITLE, "My league");
+        edits.put(Events.EVENT_LOCATION, "Use side gate");
+        resolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, id), edits, null, null);
+        apply(game(START + HOUR));
+        try (Cursor events = rows()) {
+            assertTrue(events.moveToFirst());
+            assertEquals("My league", events.getString(3));
+            assertEquals("Use side gate", events.getString(4));
+            assertEquals(START + HOUR, events.getLong(1));
+        }
+        apply(game(START + HOUR).put("place", "West arena"));
+        try (Cursor events = rows()) {
+            assertTrue(events.moveToFirst());
+            assertEquals("My league", events.getString(3));
+            assertEquals("West arena", events.getString(4));
+        }
+    }
+
+    @Test public void aDeletedBindingIsRestoredOnceOnlyAfterExplicitConsent() throws Exception {
+        apply(game(START));
+        long id;
+        try (Cursor events = rows()) {
+            assertTrue(events.moveToFirst());
+            id = events.getLong(0);
+        }
+        resolver.delete(ContentUris.withAppendedId(Events.CONTENT_URI, id), null, null);
+        apply(game(START));
+        try (Cursor events = rows()) {
+            assertEquals(0, events.getCount());
+        }
+        Snapshot stored = snapshot(new JSONArray().put(game(START)));
+        CalendarEntries entries = new CalendarEntries(calendars, SCOPE, choice);
+        assertTrue(entries.missing(stored, NOW));
+        entries.update(stored, NOW, false, true);
+        assertFalse(entries.missing(stored, NOW));
+        apply(game(START + HOUR));
+        try (Cursor events = rows()) {
+            assertEquals(1, events.getCount());
+            assertTrue(events.moveToFirst());
+            assertEquals(START + HOUR, events.getLong(1));
+            reminders(events.getLong(0), 65);
+        }
+    }
+
+    @Test public void aResetLocalCalendarWithAReusedIdGetsANewBinding() throws Exception {
+        calendars.choose(SCOPE, choice);
+        apply(game(START));
+        resolver.delete(Events.CONTENT_URI, Events.CALENDAR_ID + "=?", new String[]{String.valueOf(destination.id())});
+        // Simulate a fresh provider reusing exactly the same calendar ID, name and account.
+        ContentValues reset = new ContentValues();
+        reset.put(Calendars.CAL_SYNC1, "fresh");
+        assertEquals(1, resolver.update(localUri(destination.id()), reset, null, null));
+        assertNull(calendars.chosen(SCOPE));
+        HockeyCalendars.Destination replacement = calendars.local();
+        assertEquals(destination.id(), replacement.id());
+        assertNotEquals(destination.key(), replacement.key());
+        choice = new HockeyCalendars.Choice(replacement, false);
+        apply(game(START));
+        apply(game(START));
+        try (Cursor events = rows()) {
+            assertEquals(1, events.getCount());
+            assertTrue(events.moveToFirst());
+            reminders(events.getLong(0), 65);
+        }
+    }
+
+    @Test public void aSecondCalendarHasNoDuplicateDepartureUntilTheFirstAlarmIsGone() throws Exception {
+        HockeyCalendars.Destination second = secondCalendar();
+        try {
+            apply(game(START));
+            assertTrue(second.reminders() > 0);
+            Snapshot stored = snapshot(new JSONArray().put(game(START)));
+            CalendarEntries other = new CalendarEntries(calendars, SCOPE, new HockeyCalendars.Choice(second, true));
+            assertTrue(other.update(stored, NOW, false).departures().contains("owls-4"));
+            long id;
+            try (Cursor rows = resolver.query(Events.CONTENT_URI, new String[]{Events._ID},
+                    Events.CALENDAR_ID + "=? AND " + Events.DELETED + "=0",
+                    new String[]{String.valueOf(second.id())}, null)) {
+                assertTrue(rows.moveToFirst());
+                id = rows.getLong(0);
+            }
+            reminders(id);
+            apply();
+            assertTrue(other.update(stored, NOW, false).departures().contains("owls-4"));
+            reminders(id, 65);
+        } finally {
+            assertEquals(1, resolver.delete(localUri(second.id()), null, null));
+        }
+    }
+
+    @Test public void conflictChecksStayInTheSelectedCalendarsAndRejectRemovedOnes() throws Exception {
+        HockeyCalendars.Destination second = secondCalendar();
+        Snapshot stored = snapshot(new JSONArray().put(game(START)));
+        List<Range> ranges = Collections.singletonList(new Range("range", START, START + HOUR));
+        try {
+            personal(Events.AVAILABILITY_BUSY, false);
+            calendars.checks(SCOPE, Collections.singleton(destination.key()));
+            assertTrue(CalendarConflicts.check(calendars, stored, ranges).contains("range"));
+            calendars.checks(SCOPE, Collections.singleton(second.key()));
+            assertTrue(CalendarConflicts.check(calendars, stored, ranges).isEmpty());
+        } finally {
+            assertEquals(1, resolver.delete(localUri(second.id()), null, null));
+        }
+        assertThrows(IllegalStateException.class, () -> CalendarConflicts.check(calendars, stored, ranges));
     }
 
     @Test public void deletedAndEditedAlarmsAreNotRecreatedOrMistakenForDeparture() throws Exception {

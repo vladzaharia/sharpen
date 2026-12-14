@@ -2,15 +2,18 @@ package here.sharpen.mobile;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.ContentProviderOperation;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.OperationApplicationException;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.RemoteException;
 import android.provider.CalendarContract;
 import android.provider.CalendarContract.Calendars;
 import android.provider.CalendarContract.Events;
@@ -20,6 +23,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** Calendar names, account identifiers and provider row IDs never go to the WebView. */
@@ -60,18 +64,27 @@ final class HockeyCalendars {
     record Choice(Destination destination, boolean details) {}
 
     List<Destination> writableCalendars() {
+        return calendars(true);
+    }
+
+    List<Destination> visibleCalendars() {
+        return calendars(false);
+    }
+
+    private List<Destination> calendars(boolean writing) {
         List<Destination> result = new ArrayList<>();
         String[] projection = {Calendars._ID, Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE,
                 Calendars.NAME, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ALLOWED_REMINDERS,
                 Calendars.MAX_REMINDERS, Calendars.ALLOWED_AVAILABILITY};
         String selection = Calendars.CALENDAR_ACCESS_LEVEL + ">=? AND " + Calendars.SYNC_EVENTS
-                + "=1 AND " + Calendars.DELETED + "=0";
-        String[] args = {String.valueOf(Calendars.CAL_ACCESS_CONTRIBUTOR)};
+                + "=1 AND " + Calendars.DELETED + "=0" + (writing ? "" : " AND " + Calendars.VISIBLE + "=1");
+        String[] args = {String.valueOf(writing ? Calendars.CAL_ACCESS_CONTRIBUTOR
+                : Calendars.CAL_ACCESS_FREEBUSY)};
         try (Cursor rows = resolver.query(Calendars.CONTENT_URI, projection, selection, args,
                 Calendars.CALENDAR_DISPLAY_NAME)) {
             if (rows == null) throw new IllegalStateException("No calendar provider");
             while (rows.moveToNext()) {
-                if (!allowed(rows.getString(7), Events.AVAILABILITY_BUSY)) continue;
+                if (writing && !allowed(rows.getString(7), Events.AVAILABILITY_BUSY)) continue;
                 long id = rows.getLong(0);
                 String account = rows.getString(1), type = rows.getString(2);
                 String name = rows.getString(3), title = rows.getString(4);
@@ -81,11 +94,25 @@ final class HockeyCalendars {
                 if (!local && account != null && !account.equals(title)) label += " · " + account;
                 int max = allowed(rows.getString(5), Reminders.METHOD_ALERT) ? rows.getInt(6) : 0;
                 // A reused _ID after a provider reset must not select somebody else's calendar.
-                String key = HockeyLink.hash(id + "\n" + type + "\n" + account + "\n" + name);
+                // A freshly created local calendar can reuse every identifier after a provider
+                // reset. Older installations did not assign a generation. Keep those keys valid.
+                String generation = local ? generation(id) : "";
+                String key = HockeyLink.hash(id + "\n" + type + "\n" + account + "\n" + name + generation);
                 result.add(new Destination(id, key, label, max, local));
             }
         }
         return result;
+    }
+
+    private String generation(long id) {
+        // Do not project sync-adapter fields from personal or work accounts.
+        String where = Calendars.ACCOUNT_TYPE + "=? AND " + Calendars.ACCOUNT_NAME + "=? AND " + Calendars.NAME + "=?";
+        String[] args = {CalendarContract.ACCOUNT_TYPE_LOCAL, ACCOUNT, LOCAL};
+        try (Cursor row = resolver.query(ContentUris.withAppendedId(Calendars.CONTENT_URI, id),
+                new String[]{Calendars.CAL_SYNC1}, where, args, null)) {
+            if (row == null || !row.moveToFirst()) throw new IllegalStateException("Local calendar unavailable");
+            return row.isNull(0) ? "" : "\n" + row.getString(0);
+        }
     }
 
     private static boolean allowed(String field, int value) {
@@ -99,6 +126,7 @@ final class HockeyCalendars {
         values.put(Calendars.ACCOUNT_NAME, ACCOUNT);
         values.put(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL);
         values.put(Calendars.NAME, LOCAL);
+        values.put(Calendars.CAL_SYNC1, UUID.randomUUID().toString());
         values.put(Calendars.CALENDAR_DISPLAY_NAME, context.getString(R.string.hockey));
         values.put(Calendars.CALENDAR_COLOR, context.getColor(R.color.accent));
         values.put(Calendars.CALENDAR_TIME_ZONE, ZoneId.systemDefault().getId());
@@ -113,12 +141,38 @@ final class HockeyCalendars {
                 .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
                 .appendQueryParameter(Calendars.ACCOUNT_NAME, ACCOUNT)
                 .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build();
-        Uri created = resolver.insert(uri, values);
-        if (created != null) {
-            long id = ContentUris.parseId(created);
-            for (Destination calendar : writableCalendars()) if (calendar.id() == id) return calendar;
+        // Both products can offer the same local calendar. Claim it in one provider transaction.
+        ArrayList<ContentProviderOperation> ops = new ArrayList<>();
+        ops.add(ContentProviderOperation.newAssertQuery(uri).withSelection(Calendars.ACCOUNT_TYPE
+                + "=? AND " + Calendars.ACCOUNT_NAME + "=? AND " + Calendars.NAME + "=? AND "
+                + Calendars.DELETED + "=0", new String[]{CalendarContract.ACCOUNT_TYPE_LOCAL, ACCOUNT, LOCAL})
+                .withExpectedCount(0).build());
+        ops.add(ContentProviderOperation.newInsert(uri).withValues(values).build());
+        try {
+            resolver.applyBatch(CalendarContract.AUTHORITY, ops);
+        } catch (OperationApplicationException race) {
+            // The other product may have just created it. Resolve that calendar below.
+        } catch (RemoteException unavailable) {
+            throw new IllegalStateException("Local calendar unavailable", unavailable);
         }
+        for (Destination known : writableCalendars()) if (known.local()) return known;
         throw new IllegalStateException("Local calendar unavailable");
+    }
+
+    boolean configured(String scope) {
+        return preferences.contains("calendar:" + scope);
+    }
+
+    Set<String> checks(String scope) {
+        return preferences.getStringSet("checked:" + scope, null);
+    }
+
+    @SuppressLint("ApplySharedPref") // Confirm opt-out before acknowledging the web switch.
+    void checks(String scope, Set<String> selected) {
+        SharedPreferences.Editor changes = preferences.edit();
+        if (selected == null) changes.remove("checks:" + scope).remove("checked:" + scope);
+        else changes.putBoolean("checks:" + scope, true).putStringSet("checked:" + scope, selected);
+        if (!changes.commit()) throw new IllegalStateException("Calendar choice unavailable");
     }
 
     Choice chosen(String scope) {

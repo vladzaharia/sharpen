@@ -1,5 +1,6 @@
 package here.sharpen.mobile;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -9,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.RemoteViews;
 import here.sharpen.mobile.DeviceMessage.Plan;
@@ -17,6 +19,8 @@ import here.sharpen.mobile.PlanStore.Sample;
 
 /** One widget may follow one team. A saved filter applies only to its original signed-in club. */
 public final class GameWidget extends AppWidgetProvider {
+    private static final long DIRECTIONS_WINDOW = 3 * 60 * DeviceMessage.MINUTE;
+
     private static ComponentName provider(Context context) {
         return new ComponentName(context, GameWidget.class);
     }
@@ -61,13 +65,46 @@ public final class GameWidget extends AppWidgetProvider {
         edit.apply();
     }
 
+    @Override public void onDisabled(Context context) {
+        schedule(context, 0);
+    }
+
+    private static void schedule(Context context, long elapsed) {
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        PendingIntent timer = PendingIntent.getBroadcast(context, 0,
+                new Intent(context, ReminderReceiver.class).setAction(ReminderReceiver.WIDGET),
+                PendingIntent.FLAG_IMMUTABLE);
+        // Widget changes do not wake the phone or displace the separate departure alarm.
+        if (elapsed == 0) alarms.cancel(timer);
+        else alarms.set(AlarmManager.ELAPSED_REALTIME, elapsed, timer);
+    }
+
+    static long transition(Plan plan, long now) {
+        if (plan == null || !plan.active(now)) return Long.MAX_VALUE;
+        long next = plan.end();
+        if (plan.roll() == null) {
+            if (plan.leave() > now) next = Math.min(next, plan.leave());
+            long directions = plan.start() - DIRECTIONS_WINDOW;
+            if (directions > now) next = Math.min(next, directions);
+        }
+        return next;
+    }
+
     static void update(Context context, Sample sample) {
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             if (manager == null) return;
+            long next = Long.MAX_VALUE;
+            long now = sample == null ? 0 : sample.now();
             for (int id : manager.getAppWidgetIds(provider(context))) {
-                manager.updateAppWidget(id, view(context, id, sample, manager.getAppWidgetOptions(id)));
+                Bundle options = manager.getAppWidgetOptions(id);
+                Plan plan = selected(context, id, sample, options, now);
+                manager.updateAppWidget(id, render(context, id, sample, options, plan, now));
+                next = Math.min(next, transition(plan, now));
             }
+            // The shared expiration timer already blanks all surfaces at the end of the snapshot.
+            schedule(context, sample != null && next < sample.snapshot().expires()
+                    ? SystemClock.elapsedRealtime() + next - now : 0);
         } catch (IllegalStateException | SecurityException unavailable) {
             // A missing launcher must not block reminders or calendar updates.
         }
@@ -79,24 +116,30 @@ public final class GameWidget extends AppWidgetProvider {
     }
 
     static RemoteViews view(Context context, int id, Sample sample, Bundle options) {
+        long now = sample == null ? 0 : sample.now();
+        return render(context, id, sample, options, selected(context, id, sample, options, now), now);
+    }
+
+    private static Plan selected(Context context, int id, Sample sample, Bundle options, long now) {
         int host = options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
                 AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);
         if ((host & AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD) != 0) sample = null;
-        int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
         String filter = teams(context).getString(String.valueOf(id), "");
-        Plan plan = null;
-        long now = 0;
         if (sample != null && sample.valid()) {
             String prefix = sample.snapshot().scope() + ":";
-            now = sample.now();
             if (filter.isEmpty()) {
                 // An optional-configuration launcher may never open WidgetTeam. Bind even the
                 // default all-teams widget to the first signed-in club that populated it.
                 teams(context).edit().putString(String.valueOf(id), prefix).apply();
                 filter = prefix;
             }
-            if (filter.startsWith(prefix)) plan = sample.snapshot().next(now, filter.substring(prefix.length()));
+            if (filter.startsWith(prefix)) return sample.snapshot().next(now, filter.substring(prefix.length()));
         }
+        return null;
+    }
+
+    private static RemoteViews render(Context context, int id, Sample sample, Bundle options, Plan plan, long now) {
+        int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
         Routes routes = new Routes(BuildConfig.PRODUCT);
         Intent open = GameShortcuts.link(context, routes, plan == null ? "/" : plan.path());
         RemoteViews widget = new RemoteViews(context.getPackageName(), R.layout.game_widget);
@@ -136,7 +179,10 @@ public final class GameWidget extends AppWidgetProvider {
                 if (!plan.duties().isEmpty()) {
                     extra += (extra.isEmpty() ? "" : " · ") + String.join(", ", plan.duties());
                 }
-                if (plan.start() - now <= 3 * 60 * DeviceMessage.MINUTE) action = GameTime.directions(plan);
+                if (plan.start() - now <= DIRECTIONS_WINDOW) {
+                    String key = HockeyLink.hash(sample.snapshot().scope() + ":" + plan.id());
+                    action = GameLookupActivity.directions(context, key, plan);
+                }
             }
         }
         text(widget, R.id.widget_date, date);
@@ -147,7 +193,10 @@ public final class GameWidget extends AppWidgetProvider {
             text(widget, R.id.widget_action, context.getString(label));
             widget.setOnClickPendingIntent(R.id.widget_action, PendingIntent.getActivity(context, id,
                     action, PendingIntent.FLAG_IMMUTABLE));
-        } else widget.setViewVisibility(R.id.widget_action, View.GONE);
+        } else {
+            text(widget, R.id.widget_action, "");
+            widget.setOnClickPendingIntent(R.id.widget_action, null);
+        }
         return widget;
     }
 }

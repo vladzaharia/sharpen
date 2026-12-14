@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Build;
+import android.provider.AlarmClock;
 import android.webkit.WebView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -22,8 +23,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -42,6 +45,7 @@ final class DeviceBridge {
     private final ActivityResultLauncher<String[]> permissions;
     private Consumer<Boolean> awaiting;
     private AlertDialog dialog;
+    private String dialogScope;
     private volatile int page;
 
     DeviceBridge(MainActivity activity) {
@@ -173,17 +177,32 @@ final class DeviceBridge {
         void handle() {
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
+                activity.runOnUiThread(() -> {
+                    if (dialog != null && dialog.isShowing() && (request.signedOut() || request.scope().isEmpty()
+                            || request.scope().equals(dialogScope))) dialog.cancel();
+                });
                 device.clear(request.signedOut(), request.revoked(), request.scope()).thenRun(() -> finish(null));
                 return;
             }
             if (request.action().equals("sync")) {
-                status(device.sync(request.snapshot()));
+                HockeyDevice.Status result = device.sync(request.snapshot());
+                if (!"stale".equals(result.error())) activity.runOnUiThread(() -> {
+                    if (dialog != null && dialog.isShowing() && !request.scope().equals(dialogScope)) dialog.cancel();
+                });
+                status(result);
                 return;
             }
             Sample current = current();
             if (current == null) return;
             switch (request.action()) {
                 case "calendar" -> calendar(current);
+                case "clock" -> {
+                    if (!stride) finish("unsupported");
+                    else show(() -> {
+                        activity.startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
+                        finish(null);
+                    });
+                }
                 case "widget" -> show(() -> finish(GameWidget.pin(activity) ? null : "unavailable"));
                 case "search" -> GameFinder.enable(activity, current, request.enabled()).thenRun(() -> work(() -> {
                     Sample sample = current();
@@ -210,22 +229,62 @@ final class DeviceBridge {
                         status(current);
                     } else finish(request.action().equals("alerts") ? "denied" : "unavailable");
                 }
-                case "conflicts" -> {
-                    if (!stride) finish("unsupported");
-                    else if (!request.enabled() && !calendars.preferences.getBoolean("checks:" + request.scope(), false)) {
-                        finish("denied");
-                    } else if (!calendars.readable() && request.enabled()) requestAccess(Manifest.permission.READ_CALENDAR);
-                    else if (!calendars.readable()) finish("denied");
-                    else {
-                        data.put("busy", CalendarConflicts.check(calendars, current.snapshot(), request.ranges()));
-                        if (request.enabled()) {
-                            calendars.preferences.edit().putBoolean("checks:" + request.scope(), true).apply();
-                        }
-                        finish(null);
-                    }
-                }
+                case "conflicts" -> conflicts(current);
                 case "directions", "save", "wake", "print" -> launch(current);
                 default -> finish("unsupported");
+            }
+        }
+
+        void conflicts(Sample current) {
+            String scope = request.scope();
+            if (!stride) finish("unsupported");
+            else if (request.stopChecks()) {
+                calendars.checks(scope, null);
+                finish(null);
+            } else if (!request.enabled()) {
+                if (!calendars.preferences.getBoolean("checks:" + scope, false) || !calendars.readable()) {
+                    finish("denied");
+                    return;
+                }
+                data.put("busy", CalendarConflicts.check(calendars, current.snapshot(), request.ranges()));
+                finish(null);
+            } else if (!calendars.readable()) requestAccess(Manifest.permission.READ_CALENDAR);
+            else {
+                List<Destination> choices = calendars.visibleCalendars();
+                if (choices.isEmpty()) {
+                    finish("unavailable");
+                    return;
+                }
+                Set<String> previous = calendars.checks(scope);
+                boolean[] checked = new boolean[choices.size()];
+                String[] labels = new String[choices.size()];
+                Set<String> selected = new HashSet<>();
+                for (int i = 0; i < choices.size(); i++) {
+                    Destination choice = choices.get(i);
+                    labels[i] = choice.label();
+                    checked[i] = previous == null || previous.contains(choice.key());
+                    if (checked[i]) selected.add(choice.key());
+                }
+                show(() -> {
+                    present(new AlertDialog.Builder(activity).setTitle(R.string.check_calendars)
+                            .setMultiChoiceItems(labels, checked, (d, index, on) -> {
+                                String key = choices.get(index).key();
+                                if (on) selected.add(key);
+                                else selected.remove(key);
+                                ((AlertDialog) d).getButton(AlertDialog.BUTTON_POSITIVE)
+                                        .setEnabled(!selected.isEmpty());
+                            })
+                            .setNegativeButton(android.R.string.cancel, (d, index) -> finish("cancelled"))
+                            .setPositiveButton(android.R.string.ok, (d, index) -> work(() -> {
+                                Sample active = current();
+                                if (active == null) return;
+                                data.put("busy", CalendarConflicts.check(calendars, active.snapshot(),
+                                        request.ranges(), selected));
+                                calendars.checks(scope, selected);
+                                finish(null);
+                            })));
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!selected.isEmpty());
+                });
             }
         }
 
@@ -274,6 +333,9 @@ final class DeviceBridge {
                 finish("stale");
                 return;
             }
+            // Calendar failures run after the validated private copy has already been saved.
+            // The page may still offer directions, the widget and other independent actions.
+            if (request.action().equals("sync") && status.error() != null) data.put("accepted", true);
             data.put("calendar", status.calendar());
             data.put("alerts", alerts.enabled(request.scope()));
             data.put("background", PlanRefreshService.enabled(activity, status.snapshot()));
@@ -282,8 +344,15 @@ final class DeviceBridge {
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
                     "follow", "background", "search"));
             if (GameWidget.supported(activity)) features.add("widget");
-            if (stride) Collections.addAll(features, "conflicts", "wake");
-            else if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
+            if (stride) {
+                features.add("conflicts");
+                if (new Intent(AlarmClock.ACTION_SET_ALARM).resolveActivity(activity.getPackageManager()) != null) {
+                    features.add("wake");
+                }
+                if (new Intent(AlarmClock.ACTION_SHOW_ALARMS).resolveActivity(activity.getPackageManager()) != null) {
+                    features.add("clock");
+                }
+            } else if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
                 features.add("print");
             }
             data.put("features", features);
@@ -317,6 +386,7 @@ final class DeviceBridge {
         }
 
         void present(AlertDialog.Builder builder) {
+            dialogScope = request.scope();
             dialog = builder.setOnCancelListener(ignored -> finish("cancelled")).show();
         }
 
@@ -327,9 +397,25 @@ final class DeviceBridge {
                         Sample sample = current();
                         if (sample == null) return;
                         Destination selected = destination == null ? calendars.local() : destination;
-                        if (!calendars.writableCalendars().contains(selected)) finish("stale");
-                        else refresh(sample, new Choice(selected, index == 1));
+                        Choice choice = new Choice(selected, index == 1);
+                        if (!calendars.writableCalendars().contains(selected)) {
+                            finish("stale");
+                            return;
+                        }
+                        CalendarEntries entries = new CalendarEntries(calendars, request.scope(), choice);
+                        if (!entries.missing(sample.snapshot(), sample.now())) refresh(sample, choice);
+                        else show(() -> present(new AlertDialog.Builder(activity)
+                                .setTitle(R.string.restore_calendar)
+                                .setNegativeButton(R.string.skip_missing, (prompt, i) -> work(() -> reconnect(choice, false)))
+                                .setPositiveButton(R.string.restore, (prompt, i) -> work(() -> reconnect(choice, true)))));
                     })));
+        }
+
+        void reconnect(Choice choice, boolean restore) {
+            Sample active = current();
+            if (active == null) return;
+            if (!calendars.writableCalendars().contains(choice.destination())) finish("stale");
+            else status(device.refresh(active, choice, null, restore));
         }
 
         void disconnect(Choice selected, boolean remove) {

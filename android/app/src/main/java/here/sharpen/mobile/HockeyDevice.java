@@ -29,7 +29,7 @@ final class HockeyDevice {
         String active = store.lastScope();
         String target = signedOut ? null : scope.isEmpty() ? active : scope;
         if (signedOut || revoked && !target.isEmpty()) {
-            PlanStore.forget(calendars.preferences, target, "calendar:", "details:", "checks:");
+            PlanStore.forget(calendars.preferences, target, "calendar:", "details:", "checks:", "checked:");
             alerts.forget(target);
             GameFinder.forget(context, target);
             PlanRefreshService.forget(context, target);
@@ -57,6 +57,12 @@ final class HockeyDevice {
         Choice choice;
         try {
             choice = calendars.chosen(snapshot.scope());
+            if (choice == null && calendars.configured(snapshot.scope())) {
+                // A missing provider or a revoked permission cannot silently disconnect
+                // the calendar or look like a successful write to the device.
+                alerts.refresh(current, previous == null ? null : previous.snapshot(), null);
+                return new Status(snapshot, false, calendars.writable() ? "unavailable" : "denied");
+            }
         } catch (RuntimeException unavailable) {
             alerts.refresh(current, previous == null ? null : previous.snapshot(), null);
             return new Status(snapshot, false, "failed");
@@ -65,13 +71,18 @@ final class HockeyDevice {
     }
 
     Status refresh(Sample current, Choice choice, Snapshot previous) {
+        return refresh(current, choice, previous, false);
+    }
+
+    Status refresh(Sample current, Choice choice, Snapshot previous, boolean restore) {
         String scope = current.snapshot().scope();
         Set<String> departures = null;
         String error = null;
         if (choice != null) {
             CalendarEntries.Result result;
             try {
-                result = new CalendarEntries(calendars, scope, choice).update(current.snapshot(), current.now(), false);
+                result = new CalendarEntries(calendars, scope, choice)
+                        .update(current.snapshot(), current.now(), false, restore);
             } catch (RuntimeException unavailable) {
                 // A calendar outage must never swallow a last-minute cancellation or send duplicate alarms.
                 alerts.refresh(current, previous, null);

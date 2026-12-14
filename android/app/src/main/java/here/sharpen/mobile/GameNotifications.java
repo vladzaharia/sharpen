@@ -78,7 +78,7 @@ class GameNotifications {
     }
 
     private void directions(NotificationCompat.Builder builder, Plan plan, String key) {
-        Intent intent = GameTime.directions(plan);
+        Intent intent = GameLookupActivity.directions(context, key, plan);
         if (intent != null) builder.addAction(action(R.string.directions, PendingIntent.getActivity(context,
                 key.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)));
     }
@@ -121,7 +121,7 @@ class GameNotifications {
                 + (plan.place().isEmpty() ? "" : " · " + plan.place());
     }
 
-    void game(String key, Plan plan, Plan previous, long timeout) {
+    void game(String key, Plan plan, Plan previous, long timeout, boolean ask) {
         String title;
         String body;
         if (previous == null) {
@@ -130,6 +130,9 @@ class GameNotifications {
         } else if (plan.cancelled()) {
             title = context.getString(R.string.cancel_title, previous.title());
             body = details(previous);
+        } else if (previous.cancelled()) {
+            title = context.getString(R.string.restored_title, plan.title());
+            body = details(plan);
         } else {
             title = context.getString(R.string.change_title, plan.title());
             body = context.getString(R.string.change_summary, details(previous), details(plan));
@@ -137,7 +140,7 @@ class GameNotifications {
         }
         NotificationCompat.Builder builder = base(previous == null ? ROUTINE : CHANGES, key, plan, timeout)
                 .setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body));
-        if (!plan.reply().isEmpty() && !plan.cancelled()) {
+        if (ask) {
             String[] choices = {"in", "maybe", "out"};
             int[] labels = {R.string.answer_in, R.string.answer_maybe, R.string.answer_out};
             for (int i = 0; i < choices.length; i++) {

@@ -106,7 +106,7 @@ final class OfflineGame {
         Intent directions = GameTime.directions(game);
         map.setVisibility(directions == null ? View.GONE : View.VISIBLE);
         map.setOnClickListener(view -> {
-            if (copy.valid() && directions != null) {
+            if (copy.valid() && game.active(copy.now()) && directions != null) {
                 try {
                     activity.startActivity(directions);
                 } catch (ActivityNotFoundException | SecurityException unavailable) {

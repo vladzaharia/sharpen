@@ -153,6 +153,39 @@ public class GameSurfacesTest {
         throw new AssertionError(id);
     }
 
+    @Test public void widgetTransitionsToDirectionsAndTheNextGameWithoutAlertPermission() throws Exception {
+        Sample copy = sample(false);
+        DeviceMessage.Plan plan = copy.snapshot().next(NOW);
+        assertNotNull(plan);
+        if (stride) {
+            long window = plan.start() - 180 * DeviceMessage.MINUTE;
+            assertEquals(window, GameWidget.transition(plan, window - 1));
+            assertEquals(plan.leave(), GameWidget.transition(plan, window));
+            Intent intent = GameLookupActivity.directions(context, HockeyLink.hash(SCOPE + ":" + plan.id()), plan);
+            assertNotNull(intent);
+            assertEquals(GameLookupActivity.class.getName(), intent.getComponent().getClassName());
+            assertFalse(intent.toUri(0).contains("West"));
+            assertFalse(intent.toUri(0).contains(SCOPE));
+            assertEquals(plan, GameTarget.active(copy.snapshot(), intent.getData().getSchemeSpecificPart(), NOW));
+        }
+        assertEquals(plan.end(), GameWidget.transition(plan, plan.leave()));
+        assertEquals(Long.MAX_VALUE, GameWidget.transition(plan, plan.end()));
+        assertEquals("Owls at Green", copy.snapshot().next(plan.end()).title());
+    }
+
+    @Test public void disablingSearchClearsEvenAnAlreadyVisibleResultsList() throws Exception {
+        Sample copy = sample(true);
+        search(copy);
+        try (ActivityScenario<GameLookupActivity> scenario = ActivityScenario.launch(shortcut("search"))) {
+            drain();
+            scenario.onActivity(activity -> assertEquals(2, ((ListView) activity.findViewById(R.id.results)).getCount()));
+            CompletableFuture.supplyAsync(() -> GameFinder.enable(context, copy, false), PlanStore.SERIAL)
+                    .thenCompose(done -> done).get(15, TimeUnit.SECONDS);
+            drain();
+            scenario.onActivity(activity -> assertEquals(0, ((ListView) activity.findViewById(R.id.results)).getCount()));
+        }
+    }
+
     @Test public void launcherGlanceClearsWhileVisibleWhenThePrivateCopyIsRemoved() throws Exception {
         sample(false);
         try (ActivityScenario<GameLookupActivity> scenario = ActivityScenario.launch(shortcut("game"))) {

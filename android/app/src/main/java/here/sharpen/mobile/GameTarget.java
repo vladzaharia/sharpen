@@ -22,6 +22,15 @@ final class GameTarget {
                 || query.containsKey("plan"));
     }
 
+    /** Revalidate taps against the current account and plan, including after a rink move. */
+    static Plan active(Snapshot snapshot, String key, long now) {
+        if (key == null || snapshot.expires() <= now) return null;
+        for (Plan plan : snapshot.plans().values()) {
+            if (plan.active(now) && HockeyLink.hash(snapshot.scope() + ":" + plan.id()).equals(key)) return plan;
+        }
+        return null;
+    }
+
     static Plan resolve(Routes routes, String requested, Snapshot snapshot, long now) {
         URI uri = Routes.https(requested);
         if (!routes.app(uri) || snapshot.expires() <= now) return null;
@@ -32,8 +41,7 @@ final class GameTarget {
             if (query.size() != 3 || uri.getRawFragment() != null
                     || !WRITER.matcher(query.getOrDefault("writer", "")).matches()
                     || !HockeyLink.hash(snapshot.scope() + ":").equals(query.get("hockey"))) return null;
-            return snapshot.nextMatching(now, plan -> HockeyLink.hash(snapshot.scope() + ":" + plan.id())
-                    .equals(query.get("plan")));
+            return active(snapshot, query.get("plan"), now);
         }
         if (query.containsKey("hockey") || query.containsKey("plan") || query.containsKey("writer")) return null;
         boolean stride = routes.product.equals("stride");
@@ -44,6 +52,8 @@ final class GameTarget {
         String prefix = routes.root + (stride ? "/games/" : "/");
         if (!list && !target.startsWith(prefix)) return null;
         String team = query.get("team");
+        // A date-specific gathering or public-ice link cannot fall through to a different game.
+        if (list && query.containsKey("day")) return null;
         if (list && team == null) return snapshot.next(now);
         return snapshot.nextMatching(now, plan -> {
             if (!list && !plan.id().equals("game-" + target.substring(prefix.length()))) return false;

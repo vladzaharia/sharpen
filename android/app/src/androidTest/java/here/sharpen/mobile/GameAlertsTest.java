@@ -6,6 +6,7 @@ import static org.junit.Assume.assumeTrue;
 import android.Manifest;
 import android.app.Notification;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Build;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -120,6 +121,10 @@ public class GameAlertsTest {
         assertNotNull(cancellation);
         assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("cancelled"));
         assertTrue(cancellation.actions == null || cancellation.actions.length == 0);
+        save(moved.put("cancelled", false), NOW + 3, null);
+        Notification restored = notification(GameNotifications.GAME);
+        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("back on"));
+        assertFalse(restored.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Was "));
     }
 
     @Test public void oneCountdownOrActiveRollCallEndsWithThePlan() throws Exception {
@@ -182,6 +187,66 @@ public class GameAlertsTest {
         assertNotNull(notification(GameNotifications.LEAVE));
         save(game().put("cancelled", true), NOW + 12 * DeviceMessage.MINUTE, Collections.emptySet());
         assertNull(notification(GameNotifications.LEAVE));
+    }
+
+    @Test public void movingAfterDepartureRetiresTheOldRinkAndDoesNotRepeatLeave() throws Exception {
+        save(game(), NOW, Collections.emptySet());
+        long late = NOW + 11 * DeviceMessage.MINUTE;
+        save(game(), late, Collections.emptySet());
+        assertNotNull(notification(GameNotifications.LEAVE));
+        JSONObject moved = game().put("place", "West");
+        save(moved, late + 1, Collections.emptySet());
+        assertNull(notification(GameNotifications.LEAVE));
+        Notification updated = notification(GameNotifications.GAME);
+        assertNotNull(updated);
+        assertTrue(updated.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("West"));
+        assertEquals(1, updated.actions.length);
+        save(moved, late + 2, Collections.emptySet());
+        assertNull(notification(GameNotifications.LEAVE));
+        moved.put("leave", late + DeviceMessage.MINUTE);
+        save(moved, late + 3, Collections.emptySet());
+        save(moved, late + DeviceMessage.MINUTE, Collections.emptySet());
+        Notification later = notification(GameNotifications.LEAVE);
+        assertNotNull(later);
+        assertTrue(later.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("West"));
+    }
+
+    @Test public void aMoveRequiringAnotherReplyExpiresAtPuckDrop() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        JSONObject game = game().put("confirmed", false).put("reply", SCOPE);
+        save(game, NOW, Collections.emptySet());
+        save(game.put("place", "West"), NOW + 1, Collections.emptySet());
+        Notification moved = notification(GameNotifications.GAME);
+        assertEquals(3, moved.actions.length);
+        assertTrue(moved.getTimeoutAfter() <= START - NOW);
+        save(game, START, Collections.emptySet());
+        assertNull(notification(GameNotifications.GAME));
+        save(game.put("place", "North"), START + 1, Collections.emptySet());
+        assertEquals(1, notification(GameNotifications.GAME).actions.length);
+    }
+
+    @Test public void reassignmentInvalidatesDoneSnoozedAndDelayedOldActions() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        JSONObject game = game().put("duties", new JSONArray().put("Bring the pucks")).put("pack", NOW);
+        String key = HockeyLink.hash(SCOPE + ":" + GAME);
+        String field = "alert:" + GameNotifications.DUTY + ":" + key;
+        var prefs = context.getSharedPreferences("alert-state", Context.MODE_PRIVATE);
+        for (String action : new String[]{ReminderReceiver.DONE, ReminderReceiver.SNOOZE}) {
+            game.put("dutyIds", new JSONArray().put(HockeyLink.hash(action + "first")));
+            Sample original = save(game, NOW + 1, Collections.emptySet());
+            assertNotNull(notification(GameNotifications.DUTY));
+            String ticket = prefs.getString(field, "");
+            assertFalse(ticket.isEmpty());
+            Intent previous = new Intent(action).putExtra("key", key).putExtra("ticket", ticket);
+            alerts.receive(original, previous);
+            assertNull(notification(GameNotifications.DUTY));
+            game.put("dutyIds", new JSONArray().put(HockeyLink.hash(action + "second")));
+            Sample assigned = save(game, NOW + 1, Collections.emptySet());
+            Notification next = notification(GameNotifications.DUTY);
+            assertNotNull(next);
+            alerts.receive(assigned, previous);
+            assertSame(next, notification(GameNotifications.DUTY));
+        }
     }
 
     @Test public void aPairProducesOnePrivatePromptUntilItsNextInterval() throws Exception {

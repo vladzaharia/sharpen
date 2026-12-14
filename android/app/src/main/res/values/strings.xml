@@ -11,10 +11,14 @@
     <string name="hockey_here">Hockey on this phone</string>
     <string name="wake_hockey">Hockey · %1$s</string>
     <string name="select_calendar">Choose a calendar</string>
+    <string name="check_calendars">Calendars to check</string>
     <string name="calendar_details">What should others see?</string>
     <string name="times_only">Hockey and times</string>
     <string name="team_place">Team and rink</string>
     <string name="keep_calendar">Keep upcoming events in Calendar?</string>
+    <string name="restore_calendar">Restore missing hockey events?</string>
+    <string name="skip_missing">Leave deleted</string>
+    <string name="restore">Restore</string>
     <string name="keep">Keep</string>
     <string name="remove">Remove</string>
     <string name="directions">Directions</string>
@@ -30,6 +34,7 @@
     <string name="following">Following a game</string>
     <string name="change_title">%1$s changed</string>
     <string name="cancel_title">%1$s cancelled</string>
+    <string name="restored_title">%1$s is back on</string>
     <string name="change_summary">Was %1$s\nNow %2$s</string>
     <string name="game_answer">Playing in %1$s?</string>
     <string name="answer_in">In</string>
