@@ -180,6 +180,10 @@ h1 em {
 .headcount .nr-capacity__ticks i.on {
   background: var(--accent);
 }
+/* Skip the fade out from the no-script headcount at the start of a replay. */
+.hero:has([data-arrivals="0"]) .nr-capacity__ticks i {
+  transition: none;
+}
 .goalie {
   gap: 4px;
 }

@@ -21,6 +21,9 @@ export function goalieArt() {
     catcher: catcher(),
   };
   const parts = Object.entries(equipment);
+  // One external reference for the whole save. Changing an external SVG
+  // fragment mid-play can leave a blank frame while WebKit reloads it.
+  const columns = 8;
   const cells = Array.from({ length: 50 }, (_, index) => {
     const pose = padSave(181 + 2 * index);
     const frame = parts.reduce(
@@ -28,13 +31,15 @@ export function goalieArt() {
         drawing.replaceAll(art, `<use href="#${name}"/>`),
       pose,
     );
-    return `<g id="save${index}">${frame}</g>`;
+    const x = (index % columns) * 640;
+    const y = Math.floor(index / columns) * 426;
+    return `<svg x="${x}" y="${y}" width="640" height="426" overflow="hidden"><g transform="translate(-37 111) scale(.56)">${frame}</g></svg>`;
   });
   const defs = parts
     .map(([name, art]) => `<g id="${name}">${art}</g>`)
     .join("");
-  const sprite = `<svg xmlns="http://www.w3.org/2000/svg"><defs>${defs}${cells.join("")}</defs></svg>`;
+  const sprite = `<svg xmlns="http://www.w3.org/2000/svg"><defs>${defs}<g id="save">${cells.join("")}</g></defs></svg>`;
   const sheet = writeAsset(sprite, "svg");
   // Start loading the sheet only once Remy accepts the invitation.
-  return `<g class="sub-goalie" stroke-linejoin="round" stroke-linecap="round" transform="translate(-37 111) scale(.56)"><use data-frames="${cells.length}" data-sheet="${sheet}"/></g>`;
+  return `<g class="sub-goalie" stroke-linejoin="round" stroke-linecap="round"><use data-frames="${cells.length}" data-columns="${columns}" data-sheet="${sheet}#save"/></g>`;
 }

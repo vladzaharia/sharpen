@@ -1,48 +1,27 @@
 import type { transport } from "./transport";
 
-// Use only the sheet and frame count supplied by the server. Each held
-// drawing lasts two film frames. Both the button and autoplay can stop it.
+// Hold each cel for two frames of the 30 fps film. Only the crop moves,
+// keeping one loaded SVG in place through pausing, replay and resizing.
 export function save(net: HTMLElement) {
   const drawing = net.querySelector<SVGUseElement>(".sub-goalie use");
-  if (!drawing) return;
-  const home = drawing.href.baseVal;
-  const sheet = home.split("#")[0];
+  const view = drawing?.ownerSVGElement?.viewBox.baseVal;
+  if (!drawing || !view) return;
   const count = Number(drawing.dataset.frames);
-  const clock = drawing.animate({ opacity: [1, 1] }, (count * 1000) / 15);
-  let raf = 0;
-  let frame = -1;
-  const seek = () => {
-    const next = Math.min(
-      count - 1,
-      Math.floor((Number(clock.currentTime ?? 0) * 15) / 1000),
-    );
-    if (frame !== next) {
-      frame = next;
-      drawing.setAttribute("href", `${sheet}#save${next}`);
-    }
-    if (clock.playState === "running") raf = requestAnimationFrame(seek);
-  };
-  const stop = () => {
-    clock.onfinish = null;
-    clock.cancel();
-    cancelAnimationFrame(raf);
-    drawing.setAttribute("href", home);
-  };
-  clock.onfinish = () => {
-    cancelAnimationFrame(raf);
-    seek();
-    net.dispatchEvent(new Event("icefinish"));
-  };
-  return Object.assign(stop, {
-    setPaused(pause: boolean) {
-      cancelAnimationFrame(raf);
-      if (pause) clock.pause();
-      else {
-        clock.play();
-        seek();
-      }
-    },
+  const columns = Number(drawing.dataset.columns);
+  const frames = Array.from({ length: count }, (_, i) => {
+    const x = -(i % columns) * view.width;
+    const y = -Math.floor(i / columns) * view.height;
+    return {
+      transform: `translate(${x}px, ${y}px)`,
+      easing: "steps(1, end)",
+      offset: i / count,
+    };
   });
+  const clock = drawing.animate([...frames, { ...frames.at(-1), offset: 1 }], {
+    duration: (count * 1000) / 15,
+    fill: "forwards",
+  });
+  return () => clock.cancel();
 }
 
 export function goalie(
@@ -81,7 +60,8 @@ export function goalie(
       replay.setAttribute("aria-label", replay.title);
     }
     if (pause) pause.dataset.pause = action;
-    if (at === 1) player.setAttribute("href", `${player.dataset.sheet}#save0`);
+    if (at === 1 && !player.hasAttribute("href") && player.dataset.sheet)
+      player.setAttribute("href", player.dataset.sheet);
     net.dataset.cover = pose.spot;
     net.setAttribute("aria-label", pose.description);
     for (const [i, label] of labels.entries())

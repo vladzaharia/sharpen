@@ -333,9 +333,12 @@ export async function checkGoalieSave(page, reduce) {
     );
   await center();
   await paint();
+  const sheet = await player.getAttribute("data-sheet");
+  assert.match(sheet, /#save$/);
   assert.equal(await player.getAttribute("href"), null);
   await next.press("Enter");
   assert.equal(await net.getAttribute("data-cover"), "bench");
+  assert.equal(await player.getAttribute("href"), sheet);
   assert.equal(await player.isVisible(), false);
   await next.press("Enter");
   assert.equal(await net.getAttribute("data-cover"), "goal");
@@ -343,7 +346,10 @@ export async function checkGoalieSave(page, reduce) {
     () => document.querySelector(".sub-goalie use")?.getBBox().width > 0,
   );
   if (reduce) {
-    assert.match(await player.getAttribute("href"), /#save0$/);
+    assert.equal(
+      await player.evaluate((el) => getComputedStyle(el).transform),
+      "none",
+    );
     assert.equal(await player.evaluate((el) => el.getAnimations().length), 0);
   } else {
     await center();
@@ -369,13 +375,24 @@ export async function checkGoalieSave(page, reduce) {
     await pause.press("Space");
     await paint();
     assert.equal((await time())[0][0], "running");
-    await player.evaluate((el) => el.getAnimations()[0].finish());
+    // Finish both the artwork and the caption, even on a fast replay.
+    await net.evaluate((el) => {
+      for (const track of el.getAnimations({ subtree: true })) track.finish();
+    });
     await paint();
-    const frames = Number(await player.getAttribute("data-frames"));
-    assert.equal(
-      await player.getAttribute("href"),
-      `${await player.getAttribute("data-sheet")}#save${frames - 1}`,
-    );
+    // Switching the external reference for each pose blanks frames in WebKit.
+    assert.equal(await player.getAttribute("href"), sheet);
+    const lastPose = await player.evaluate((el) => {
+      const last = Number(el.dataset.frames) - 1;
+      const columns = Number(el.dataset.columns);
+      const box = el.ownerSVGElement.viewBox.baseVal;
+      const pos = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return (
+        pos.e === -(last % columns) * box.width &&
+        pos.f === -Math.floor(last / columns) * box.height
+      );
+    });
+    assert.ok(lastPose);
     assert.ok(await pause.isDisabled());
   }
   await next.press("Enter");
@@ -448,6 +465,19 @@ export async function checkIceStories(page, reduce) {
     await button.press("Enter");
     await picture.evaluate((el) =>
       el.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    // WebKit may restore focus to Replay before the visibility observer
+    // resumes a scene. Wait for the actual running track before seeking.
+    await page.waitForFunction(
+      (el) =>
+        el
+          .getAnimations({ subtree: true })
+          .some(
+            (a) =>
+              a.playState === "running" &&
+              a.effect.getTiming().iterations !== Infinity,
+          ),
+      await picture.elementHandle(),
     );
     if (name === "rink") {
       for (const stage of ["light", "opening", "game"]) {
