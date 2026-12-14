@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { nativeClient } from "../../../src/core/native-client";
 import {
   checkRange,
   nextPlan,
@@ -224,7 +225,14 @@ export default function PhoneSettings({
                       {player &&
                         supports("follow") &&
                         plan.confirmed &&
-                        plan.leave && (
+                        (plan.kind === "game" || plan.kind === "practice") &&
+                        (follow ||
+                          (plan.start > now &&
+                            plan.start <= snapshot.expires &&
+                            (nativeClient(navigator.userAgent)?.platform !==
+                              "iOS" ||
+                              supports("scheduleFollow") ||
+                              plan.start <= now + 8 * 3600_000))) && (
                           <Button
                             disabled={blocked}
                             onClick={() =>

@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { lockerRoomName } from "../../../src/copy";
 import { localDate } from "../../../src/local-time";
 import type { Plan } from "../../../src/mobile/model";
 import { minutes, type Trip } from "../../../src/mobile/planner";
@@ -69,6 +70,21 @@ export function Timeline({
   return (
     <div className="trip-stack">
       {plan.place && <b>{plan.place}</b>}
+      {(plan.room || plan.jersey) && (
+        <span>
+          {[
+            plan.room && lockerRoomName(plan.room),
+            plan.jersey &&
+              (plan.jersey === "light"
+                ? "Light jersey"
+                : plan.jersey === "dark"
+                  ? "Dark jersey"
+                  : plan.jersey),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      )}
       <dl className="trip-timeline" aria-label={`Trip times in ${plan.zone}`}>
         {times.map(([name, time]) =>
           time === undefined ? null : (

@@ -37,7 +37,8 @@ export async function agendaRoute(
     return denied();
   const auth = await authenticate(request, env, url);
   if (auth instanceof Response) return auth;
-  if (auth.session.audience) return denied();
+  if (auth.session.audience && auth.session.audience !== "review")
+    return denied();
   const { actor, guildId } = auth;
   // An opt-in background refresh is a read. No stored settings or team state
   // are changed. Keep the user's timing choices out of URLs and access logs.

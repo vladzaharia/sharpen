@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { isReviewGuild } from "../../../src/core/review-scope";
 import {
   type Agenda,
   type DeviceApp,
@@ -246,15 +245,14 @@ export function DeviceScope({
   children: ReactNode;
 }) {
   const native = !!app && installed(app);
-  const sample = isReviewGuild(guild);
   const prior = useRef("");
   useEffect(() => {
     const current = native && app ? deviceScope(guild, actor) : "";
-    if (native && (sample || (prior.current && prior.current !== current)))
+    if (native && prior.current && prior.current !== current)
       void clearDevice();
     prior.current = current;
-  }, [guild, actor, native, sample, app]);
-  if (!app || sample || (!native && !link)) return <>{children}</>;
+  }, [guild, actor, native, app]);
+  if (!app || (!native && !link)) return <>{children}</>;
   return (
     <Schedule
       key={`${actor}:${guild}:${app}`}

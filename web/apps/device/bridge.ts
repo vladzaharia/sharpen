@@ -15,6 +15,7 @@ export const features = [
   "wake",
   "wakeReminder",
   "follow",
+  "scheduleFollow",
   "widget",
   "drive",
   "reminders",
