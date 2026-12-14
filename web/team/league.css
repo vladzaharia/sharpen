@@ -151,16 +151,32 @@
   .season-heading > .button {
     padding-inline: 0 var(--space-xs);
     color: var(--muted);
-    min-inline-size: 2rem;
+    min-inline-size: 44px;
   }
   .season-heading > .page-heading {
     min-inline-size: 0;
+    align-items: start;
+    column-gap: var(--space-sm);
+  }
+  /* Center both controls on the first line even when the title wraps. */
+  .season-heading > .button,
+  .season-heading .page-heading > .actions {
+    margin-block-start: max(
+      0px,
+      (var(--text-display) * var(--leading-tight) - var(--control-height)) /
+      2
+    );
+  }
+  .season-heading .page-heading > h1 {
+    padding-block-start: max(0px, (var(--control-height) - 1lh) / 2);
   }
   @container season-title (inline-size < 26rem) {
-    .season-heading .page-heading:has(.button--primary) > h1 {
-      font-size: var(--text-xl);
+    .season-heading > :is(.button, .page-heading) {
+      --text-display: var(--text-xl);
     }
-    .season-heading .page-heading,
+    .season-heading .page-heading {
+      row-gap: var(--space-xs);
+    }
     .season-heading .page-heading > .actions {
       gap: var(--space-xs);
     }

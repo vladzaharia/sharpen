@@ -278,8 +278,23 @@ export async function checkSeasonChanges({
     asAdmin(false);
     await page.reload();
     await openSeason();
+    const [previous, title, trigger] = await Promise.all([
+      role("link", "All seasons").boundingBox(),
+      role("heading", entry.name).boundingBox(),
+      more.boundingBox(),
+    ]);
+    assert.ok(
+      previous &&
+        title &&
+        trigger &&
+        previous.x + previous.width < title.x &&
+        title.x + title.width < trigger.x &&
+        Math.abs(previous.y - trigger.y) < 1,
+      "Back and More actions flank the season title",
+    );
     await more.click();
     await role("menuitem", "Rename").waitFor();
+    assert.deepEqual(await more.boundingBox(), trigger);
     assert.equal(await remove.count(), 0);
     await page.keyboard.press("Escape");
     await role("link", "All seasons").click();
