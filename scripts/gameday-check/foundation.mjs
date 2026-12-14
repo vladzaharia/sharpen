@@ -230,7 +230,12 @@ export async function run(h, size) {
       size,
       undefined,
       name === "phone"
-        ? { hasTouch: true, userAgent: "Mozilla/5.0 SharpenNative/1 iOS Rally" }
+        ? {
+            hasTouch: true,
+            userAgent: "Mozilla/5.0 SharpenNative/1 iOS Rally",
+            // A visitor sees both the rink time and the time back home.
+            timezoneId: "UTC",
+          }
         : undefined,
     );
     await t.page.goto(url());

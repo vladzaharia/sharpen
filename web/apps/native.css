@@ -101,6 +101,12 @@
         & .sheet-viewport {
           padding-inline-end: max(16px, env(safe-area-inset-right));
         }
+        /* Keep each time together when it fits. A visitor in another zone
+           can still see their clock on the next line at larger sizes. */
+        & .gd-context-clock > .calendar-visitor {
+          display: inline-block;
+          margin-inline-start: var(--space-md);
+        }
         /* Save room for the game and audience above the announcement. */
         & .layer-body:has(.gd-cancel-game) textarea {
           max-block-size: max(

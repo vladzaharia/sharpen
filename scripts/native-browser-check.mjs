@@ -245,6 +245,7 @@ export async function checkKeyboardDraft(page, receipt) {
           .querySelector(".layer-footer")
           .getBoundingClientRect();
         const visible = (node) => {
+          if (!node) return false;
           const box = node.getBoundingClientRect();
           const x = box.left + box.width / 2;
           return [box.top + 2, box.top + box.height / 2, box.bottom - 2].every(
@@ -256,6 +257,7 @@ export async function checkKeyboardDraft(page, receipt) {
         };
         const audience = layer.querySelector(".pgame-who-sees");
         const game = layer.querySelector(".gd-cancel-game");
+        const sheet = layer.classList.contains("sheet");
         const timing = layer.querySelector('[role="combobox"]');
         const style = getComputedStyle(field);
         const panel = layer.getBoundingClientRect();
@@ -265,11 +267,16 @@ export async function checkKeyboardDraft(page, receipt) {
         return {
           ring:
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
-          heading: visible(layer.querySelector(".layer-heading")),
-          game: !game || visible(game),
-          aligned: layer.classList.contains("sheet")
-            ? innerWidth - panel.right <= 24
-            : Math.abs(panel.left + panel.right - innerWidth) < 1,
+          tablet: {
+            heading: visible(layer.querySelector(".layer-heading")),
+            game: !sheet || visible(game),
+            rinkTime: !sheet || visible(game?.querySelector(".calendar-time")),
+            visitorTime:
+              !sheet || visible(game?.querySelector(".calendar-visitor")),
+            aligned: sheet
+              ? innerWidth - panel.right <= 24
+              : Math.abs(panel.left + panel.right - innerWidth) < 1,
+          },
           timing: !timing || visible(timing),
           context: visible(field.labels[0]) && (!audience || visible(audience)),
           lines:
@@ -339,15 +346,17 @@ export async function checkKeyboardDraft(page, receipt) {
     } else if (scale === 1) {
       assert.ok(layout.actions, "Show the full action");
       if (width >= 960) {
-        assert.ok(
-          layout.heading &&
-            layout.game &&
-            layout.timing &&
-            layout.context &&
-            layout.aligned &&
-            layout.ring &&
-            layout.lines >= 2,
-          "Keep the full tablet editor and audience in view",
+        const checks = {
+          ...layout.tablet,
+          timing: layout.timing,
+          audience: layout.context,
+          ring: layout.ring,
+          twoLines: layout.lines >= 2,
+        };
+        assert.deepEqual(
+          Object.keys(checks).filter((key) => !checks[key]),
+          [],
+          `${width}×${height} tablet editor has clipped or misplaced content`,
         );
         if (receipt) await assertToastClear(page, "Tablet note");
       }
