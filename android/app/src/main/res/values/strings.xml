@@ -25,5 +25,31 @@
     <string name="game_jersey">Jersey · %1$s</string>
     <string name="game_published">Published %1$s</string>
     <string name="game_room">Room · %1$s</string>
+    <string name="changes">Schedule changes</string>
+    <string name="reminders">Game reminders</string>
+    <string name="following">Following a game</string>
+    <string name="change_title">%1$s changed</string>
+    <string name="cancel_title">%1$s cancelled</string>
+    <string name="change_summary">Was %1$s\nNow %2$s</string>
+    <string name="game_answer">Playing in %1$s?</string>
+    <string name="answer_in">In</string>
+    <string name="answer_maybe">Maybe</string>
+    <string name="answer_out">Out</string>
+    <string name="leave_now">Time to leave</string>
+    <string name="pack_now">Time to pack</string>
+    <string name="pack_by">Pack by %1$s</string>
+    <string name="reminder_done">Done</string>
+    <string name="reminder_snooze">In 10 minutes</string>
+    <string name="end_following">Unpin</string>
+    <string name="arrive_by">Arrive by %1$s</string>
+    <string name="game_starts">Start %1$s</string>
+    <string name="roll_title">Roll call · %1$s</string>
+    <string name="roll_arrivals">Here · %1$d/%2$d</string>
+    <plurals name="roll_goalies">
+        <item quantity="one">%1$d goalie</item>
+        <item quantity="other">%1$d goalies</item>
+    </plurals>
+    <string name="roll_short">Short · %1$d</string>
+    <string name="roll_review">Review</string>
     <item name="web" type="id" />
 </resources>
