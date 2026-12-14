@@ -413,6 +413,39 @@ describe("POST /api/settings", () => {
     ).toMatchObject({ managerRoleIds: [managerRole, adminRole] });
   });
 
+  it("saves and reads administrator roles, and keeps them through a save that omits them", async () => {
+    await configure();
+    member([adminRole]);
+    expect(
+      (
+        await post({
+          action: "settings-section",
+          section: "roles",
+          values: { administratorRoleIds: [adminRole] },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await workshop().settingsRead(admin, guildId)).settings,
+    ).toMatchObject({ administratorRoleIds: [adminRole] });
+    member([adminRole]);
+    expect(
+      (
+        await post({
+          action: "settings-section",
+          section: "roles",
+          values: { managerRoleIds: [adminRole] },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await workshop().settingsRead(admin, guildId)).settings,
+    ).toMatchObject({
+      administratorRoleIds: [adminRole],
+      managerRoleIds: [adminRole],
+    });
+  });
+
   it("serialises concurrent switches and treats a duplicate delivery as one", async () => {
     const requestId = crypto.randomUUID();
     const results = await Promise.all([

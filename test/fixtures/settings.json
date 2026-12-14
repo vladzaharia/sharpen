@@ -15,6 +15,7 @@
   "settings": {
     "organizerRoleId": "",
     "operatorRoleId": "",
+    "administratorRoleIds": [],
     "managerRoleIds": [],
     "captainRoleId": "",
     "alternateRoleId": "",

@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { authenticate, guildActor, signCookie } from "../src/auth";
 import type { Env } from "../src/env";
-import { isAdmin } from "../src/settings";
+import { DEFAULT_SETTINGS, isAdmin } from "../src/settings";
 import { namespace, sessionCookie } from "./helpers";
 import { outbound } from "./setup";
 
@@ -63,7 +63,8 @@ describe("platform operator as administrator", () => {
     const id = nextGuild();
     guild(id, operator);
     const actor = await guildActor({ id: operator }, id, trusted);
-    expect(actor && isAdmin(actor)).toBe(true);
+    // No administrator role is named, so the grant comes from the operator bit alone.
+    expect(actor && isAdmin(actor, DEFAULT_SETTINGS)).toBe(true);
   });
   it("leaves everyone else unchanged", async () => {
     const id = nextGuild();
