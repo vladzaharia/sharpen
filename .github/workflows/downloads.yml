@@ -1,0 +1,75 @@
+name: Refresh app downloads
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: android-distribution
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && github.repository == 'vladzaharia/sharpen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      files: ${{ steps.site.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check deployed main and recover the current Android publication
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/mobile/guard.sh --deployed-only
+          python3 -B scripts/mobile/refresh.py source
+      - uses: ./.github/actions/setup
+      - name: Refresh the download pages without changing the release
+        id: site
+        env:
+          RELEASE: ${{ steps.source.outputs.files }}
+        run: |
+          node scripts/mobile/downloads.mjs _site
+          python3 -B scripts/mobile/refresh.py check
+          chmod -R u=rwX,go=rX _site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+  deploy:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      # Rerunning only failed jobs could reuse an artifact from before an Android release.
+      - name: Require a fresh dispatch
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "::error::Dispatch a new refresh to check the latest Android release."
+            exit 1
+          fi
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+  verify:
+    needs: [render, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify both sites, assets, feeds and all four APKs
+        env:
+          FILES: ${{ needs.render.outputs.files }}
+        run: python3 -B scripts/mobile/refresh.py verify

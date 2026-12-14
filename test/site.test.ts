@@ -18,8 +18,21 @@ import { outbound } from "./setup";
 const origin = "https://sharpen.example";
 const secret = "test-session-secret-at-least-32-characters";
 
+const downloads = {
+  player: {
+    TestFlight: "https://testflight.apple.com/join/kBH7vWuW",
+    APK: "https://vladzaharia.github.io/sharpen/#stride",
+    "F-Droid": "https://vladzaharia.github.io/sharpen/fdroid/repo/",
+  },
+  gameday: {
+    TestFlight: "https://testflight.apple.com/join/5sNtjwdU",
+    APK: "https://vladzaharia.github.io/sharpen/#rally",
+    "F-Droid": "https://vladzaharia.github.io/sharpen/fdroid/repo/",
+  },
+};
+
 describe("the marketing page at /", () => {
-  it("is shown to a signed-out visitor with the install link and no third-party origin", async () => {
+  it("offers signed-out visitors the install links without loading third-party content", async () => {
     const response = await SELF.fetch(`${origin}/`);
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("text/html");
@@ -62,7 +75,9 @@ describe("the marketing page at /", () => {
           !url.startsWith("https://sharpen.here/") &&
           !url.startsWith("https://discord.com/oauth2/authorize?"),
       );
-    expect(external).toEqual([]);
+    expect(external).toEqual(
+      Object.values(downloads).flatMap((links) => Object.values(links)),
+    );
     expect(html).not.toContain("fonts.googleapis");
     for (const face of [
       "archivo-latin",
@@ -139,6 +154,14 @@ describe("the marketing page at /", () => {
         `<h2 id="${slug}-h" class="product-name"><img src="${mark}"`,
       );
       expect(section).toContain(`>${name}</h2>`);
+      if (id === "player" || id === "gameday") {
+        expect(section).toContain(`aria-label="${name} downloads"`);
+        for (const [label, href] of Object.entries(downloads[id])) {
+          expect(section).toContain(
+            `href="${href}" aria-label="${label} for ${name}">${label}</a>`,
+          );
+        }
+      }
       expect(section?.match(/<dt>/g)).toHaveLength(id === "dashboard" ? 4 : 3);
       expect(section).toContain(
         `href="https://docs.sharpen.here/${guides[id]}"`,
@@ -154,6 +177,8 @@ describe("the marketing page at /", () => {
         "discord.com",
         "docs.sharpen.here",
         "sharpen.here",
+        "testflight.apple.com",
+        "vladzaharia.github.io",
       ].sort(),
     );
     for (const url of [

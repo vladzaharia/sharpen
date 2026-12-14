@@ -36,6 +36,7 @@ export default defineConfig(({ mode }) => ({
           DISCORD_PUBLIC_KEY:
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
           DISCORD_BOT_TOKEN: "test-only",
+          APP_REVIEW_DIGEST: "",
           PLATFORM_OPERATORS: "100000000000000900",
           LEAGUE_LINK_KEY: "test-only-league-link-key-32-characters-long",
           LEAGUE_LINK_KEYS: "",

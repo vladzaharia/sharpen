@@ -2,6 +2,7 @@ import { authenticate, validJsonWrite } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./errors";
 import { jsonObject } from "./request-body";
+import { sessionWorkshop } from "./review/access";
 
 const jsonError = (error: string, status = 400, field?: string) =>
   Response.json({ error, ...(field ? { field } : {}) }, { status });
@@ -32,7 +33,7 @@ export async function playerActionRoute(
         : "Couldn’t read that. Try again.",
     );
   }
-  const workshop = env.WORKSHOPS.getByName(guildId);
+  const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
   const outcome = dismiss
     ? await workshop.dismissAnnouncement(auth.actor, body)

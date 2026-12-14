@@ -42,6 +42,7 @@ import { InputError } from "./model";
 import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
 import { jsonObject } from "./request-body";
+import { sessionWorkshop } from "./review/access";
 import type { Actor } from "./settings";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
@@ -276,7 +277,7 @@ export async function profileRoute(
   const auth = await authenticate(request, env, url);
   if (auth instanceof Response) return auth;
   const { guildId } = auth;
-  const workshop = env.WORKSHOPS.getByName(guildId);
+  const workshop = sessionWorkshop(env, auth.session, guildId);
   const operator = await workshop.authorized(auth.actor);
   await workshop.bootstrap(guildId);
   if (request.method === "GET") {
