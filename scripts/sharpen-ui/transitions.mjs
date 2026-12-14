@@ -13,6 +13,48 @@ const frames = (page) =>
       ),
   );
 
+// Hold real CSS transitions mid-change. A computed duration of zero alone
+// says nothing about transitions that started under the previous preference.
+export async function checkInterruptedTransitions(control, properties) {
+  const page = control.page();
+  const read = (activate) =>
+    control.evaluate(async (el, activate) => {
+      const root = el.closest("fieldset, main");
+      const active = () =>
+        root
+          .getAnimations({ subtree: true })
+          .filter((a) => a instanceof CSSTransition);
+      if (activate) {
+        // The starter can still be applying its stylesheet on first paint.
+        await Promise.allSettled(active().map((a) => a.finished));
+        el.click();
+        await Promise.resolve();
+        for (const a of active()) {
+          a.pause();
+          a.currentTime = a.effect.getTiming().duration / 2;
+        }
+      }
+      return active()
+        .map((a) => a.transitionProperty)
+        .sort();
+    }, activate);
+  const reduced = await page.evaluate(
+    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  assert.deepEqual(await read(true), reduced ? [] : properties);
+  if (reduced) return;
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.deepEqual(
+      await read(false),
+      [],
+      "Stop in-flight transitions on reduced motion",
+    );
+  } finally {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+  }
+}
+
 // Pause real Web Animations at their start. Inspect the rendered result,
 // interrupt it, or finish it explicitly without racing a duration.
 async function observe(page) {

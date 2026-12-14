@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { button, checkDisabledAction, focused } from "./shared.mjs";
+import { checkInterruptedTransitions } from "./transitions.mjs";
 
 const example = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
 
@@ -33,8 +34,17 @@ export async function checkReply(group, level) {
   assert.equal(await taken.count(), 14);
   const counts = group.locator(".nr-headcount li");
   await checkHeadcount(counts);
-  await input.press("ArrowRight");
   const maybe = reply.getByRole("radio", { name: "Maybe" });
+  await checkInterruptedTransitions(maybe, [
+    "background-color",
+    "stroke-dashoffset",
+  ]);
+  assert(await maybe.isChecked());
+  assert.equal(await taken.count(), 13);
+  await maybe.press("ArrowLeft");
+  assert(await input.isChecked());
+  assert.equal(await taken.count(), 14);
+  await input.press("ArrowRight");
   await focused(group.page(), maybe);
   assert(await maybe.isChecked());
   assert.deepEqual(await counts.allTextContents(), [
