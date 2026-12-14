@@ -208,6 +208,15 @@ enum PlanNotifications {
         return delivered
     }
 
+    static func disable() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        let displayed = await center.deliveredNotifications().map(\.request.identifier)
+        center.removePendingNotificationRequests(
+            withIdentifiers: pending.filter { $0.hasPrefix(PlanNotice.prefix) })
+        center.removeDeliveredNotifications(withIdentifiers: displayed.filter { $0.hasPrefix(PlanNotice.prefix) })
+    }
+
     static func clear() {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()

@@ -92,6 +92,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if let prior = store.card()?.schedule {
             var settings = store.settings(prior)
             settings.background = false
+            #if STRIDE
+                for alarm in (settings.alarms ?? [:]).values { try? alarm.cancel() }
+                settings.alarms = nil
+            #endif
             try? store.save(settings, for: prior)
         }
         store.clear()
@@ -127,6 +131,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         let now: Int64
         if request.action == "sync", let incoming = request.snapshot {
             if let prior = previous?.schedule, prior.scope != incoming.scope {
+                #if STRIDE
+                    for alarm in (store.settings(prior).alarms ?? [:]).values { try? alarm.cancel() }
+                #endif
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
                 store.clear()
@@ -194,7 +201,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 guard try await PlanNotifications.allowed(request: true) else { throw DeviceFailure.denied }
                 if !settings.alerts { previous = nil }
             } else {
-                PlanNotifications.clear()
+                await PlanNotifications.disable()
             }
             settings.alerts = enabled
         #if RALLY
@@ -207,6 +214,34 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 presenter.present(UINavigationController(rootViewController: preview), animated: true)
                 return result
         #else
+            case "wake":
+                guard let planID = request.plan else { throw DeviceFailure.failed }
+                var records = settings.alarms ?? [:]
+                if request.enabled == false {
+                    try records[planID]?.cancel()
+                    records[planID] = nil
+                } else {
+                    guard let time = request.time else { throw DeviceFailure.failed }
+                    let plan = try schedule.plan(planID)
+                    var alarm = try WakeAlarm(plan: plan, time: time, now: now, id: UUID())
+                    try await alarm.confirm(plan, sheets: sheets)
+                    guard self.generation == generation, let current = store.card(),
+                        current.schedule.scope == schedule.scope, current.time(at: Date().milliseconds) < time
+                    else { throw DeviceFailure.stale }
+                    try await alarm.schedule(key: schedule.key(planID))
+                    guard self.generation == generation else {
+                        try? alarm.cancel()
+                        throw DeviceFailure.stale
+                    }
+                    do {
+                        try records[planID]?.cancel()
+                    } catch {
+                        try? alarm.cancel()
+                        throw error
+                    }
+                    records[planID] = alarm
+                }
+                settings.alarms = records
             case "conflicts":
                 guard let ranges = request.ranges, ranges.count <= 128,
                     ranges.allSatisfy({ $0.valid(for: schedule) })
@@ -227,6 +262,16 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
 
         guard self.generation == generation else { throw DeviceFailure.stale }
+        #if STRIDE
+            if request.action == "sync", let alarms = settings.alarms {
+                settings.alarms = try await WakeAlarm.reconcile(alarms, schedule: schedule, now: now)
+                guard self.generation == generation else { throw DeviceFailure.stale }
+            }
+            result.alarms = (settings.alarms ?? [:]).map {
+                WakeTime(plan: $0.key, time: $0.value.time, reminder: $0.value.reminder)
+            }
+            .sorted { $0.time < $1.time }
+        #endif
         // Save the random writer before putting its first marker in Calendar.
         try store.save(settings, for: schedule)
         var departures = Set<String>()
@@ -276,7 +321,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if HockeySearch.available { result.features?.append("search") }
         #if STRIDE
-            result.features?.append("conflicts")
+            result.features?.append(contentsOf: ["conflicts", WakeAlarm.feature])
         #else
             result.features?.append("print")
         #endif

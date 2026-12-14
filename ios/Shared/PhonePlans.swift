@@ -42,6 +42,7 @@ struct DeviceReply: Encodable {
     var search: Bool?
     var busy: [String]?
     var following: String?
+    var alarms: [WakeTime]?
     var features: [String]?
 
     func encoded() throws -> String {
@@ -125,6 +126,7 @@ struct PhonePlan: Codable, Sendable {
     var include: Bool
     var cancelled: Bool
     var team: String?
+    var teamId: String?
     var leave: Int64?
     var arrive: Int64?
     var dress: Int64?
@@ -181,7 +183,7 @@ struct PhonePlan: Codable, Sendable {
             [leave, arrive, dress, pack, back].compactMap({ $0 }).allSatisfy({
                 (start - 2 * 86_400_000...end + 2 * 86_400_000).contains($0)
             }),
-            leave.map({ $0 < start }) ?? true, reply?.opaqueID != false
+            leave.map({ $0 < start }) ?? true, reply?.opaqueID != false, teamId?.opaqueID != false
         else { throw DeviceFailure.failed }
         if let roll,
             ![roll.arrived, roll.expected, roll.goalies, roll.missing, roll.short ?? 0].allSatisfy({

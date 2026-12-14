@@ -80,7 +80,7 @@ struct NotificationAction: Sendable {
 extension NotificationAction {
     init?(_ response: UNNotificationResponse) {
         let request = response.notification.request
-        guard request.identifier.hasPrefix(PlanNotice.prefix),
+        guard request.identifier.hasPrefix(PlanNotice.prefix) || request.identifier.hasPrefix("wake."),
             let key = request.content.userInfo["plan"] as? String
         else { return nil }
         self.init(

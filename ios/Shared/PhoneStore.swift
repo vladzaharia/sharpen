@@ -14,6 +14,9 @@ struct PhoneSettings: Codable, Sendable {
     var search: Bool?
     var remindedPairs: [String: String]?
     var duties: [String: Duty] = [:]
+    #if STRIDE
+        var alarms: [String: WakeAlarm]?
+    #endif
 }
 
 /// One expiring card per installed product. Separate preferences, keyed by the opaque
