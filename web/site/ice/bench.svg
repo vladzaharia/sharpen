@@ -1,15 +1,25 @@
 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 427" fill="#10161c" stroke-linejoin="round">
   <defs>
     <g id="bench-house">
-      <path fill="#43515b" d="M0 54h198v93H0z"/>
-      <path fill="#232e37" d="M0 56h169v12H0z"/>
-      <path fill="#1b2228" d="M0 73h149v68H0z"/>
-      <path fill="#38444e" d="M47 73h4v68h-4zm54 0h4v68h-4z"/>
-      <path fill="#0b1014" d="M12 56V33h126v23z"/>
-      <path fill="#607482" d="M26 33V0h4v33zm95 0V0h4v33z"/>
-      <path fill="#f3f7f8" class="s-bench-lamp" d="M17 38h34v13H17zm41 0h34v13H58zm41 0h34v13H99z"/>
-      <path fill="#36434b" d="M0 149h155v42H0z"/>
-      <path fill="#222c32" d="M0 149h155l-42 42H0z"/>
+      <path fill="#263943" d="M-80 -40H0V208H-80Z"/>
+    <path fill="#455966" d="M-80 64 0 77V159H-80Z"/>
+    <path fill="#192633" d="M-80 97 0 116V160H-80Z"/>
+    <path fill="#8ba2ad" d="M-5 62H2V160H-5Z"/>
+    <path fill="#283944" d="M0 0H286L260 98H0Z"/>
+      <path fill="#17232b" d="M80 0H144L225 100H161ZM0 20 104 113H0Z"/>
+      <path fill="#0d161d" d="M0 16 155 101 177 100 0 0ZM106 0 193 95H214L133 0Z"/>
+      <path fill="#415763" d="M0 0 171 95 166 98 0 7ZM111 0 196 95H190L104 0Z"/>
+      <path fill="#10191e" d="M0 30 151 73V101L0 69Z"/>
+      <path fill="#edfafc" d="M0 39 33 48V68L0 61ZM39 50 71 59V76L39 70ZM77 61 107 69V84L77 78ZM113 71 138 78V91L113 86Z"/>
+      <path fill="#35434d" d="M0 77 193 110V176H0Z"/>
+      <path fill="#121d26" d="M0 93 195 120V137L0 115Z"/>
+      <path fill="#3d525f" d="M0 112 181 133V182H0Z"/>
+      <path fill="#1c2b36" d="M0 116 60 123 17 172H0ZM70 124 158 134 118 172H30Z"/>
+      <path fill="#526979" d="M23 103 32 104V179H23ZM88 112 95 113V178H88ZM142 119 148 120V178H142Z"/>
+      <path fill="#b0c1ca" d="M22 102 25 103V176H22ZM87 111 89 112V177H87ZM141 118 143 119V177H141Z"/>
+      <path fill="#f2f7f9" d="M0 160H204V203H0Z"/>
+      <path fill="#222e38" d="M-80 160H135L174 203H-80Z"/>
+      <path fill="#344b59" d="M0 160H47L8 203H0ZM71 160H101L62 203H32Z"/>
     </g>
     <g id="bench-pad">
       <path fill="#0d151d" d="M-23 0v-17h46V0Z"/>
@@ -43,48 +53,66 @@
       <path d="M-9-126 0-130 10-126 8-110 1-106-8-110Z" fill="#d6e0e6" stroke="#10171c" stroke-width="2"/>
       <path d="M-6-122H6M-5-116H5" stroke="#1f2830" stroke-width="3"/>
     </g>
-    <g id="bench-stick" fill="#141b22">
+    <g id="bench-stick" transform="translate(0 -60) scale(1 .88) translate(0 60)" fill="#141b22">
       <path d="M18-60 31-166Q32-178 39-183L59-199Q68-200 66-189L38-163 24-60Z" stroke="#0b1016" stroke-width="2"/>
       <path d="M35-175 56-194 64-186 42-166Z" fill="#d0dce1"/>
       <path d="m41-180 7 8m-1-14 7 8m-1-13 7 8" stroke="#81919a" stroke-width="1.8"/>
       <path d="m35-162-10 71" fill="none" stroke="#51616e" stroke-width="2"/>
     </g>
   </defs>
-  <path d="M0 0h640v427H0z" fill="#151e25"/>
-  <path d="M0 13h640v6H0Zm0 39h640v5H0Z" fill="#263039"/>
-  <use href="#bench-house"/>
-  <use href="#bench-house" transform="translate(640) scale(-1 1)"/>
-  <image href="{{mark}}" x="70" y="153" width="34" height="34"/>
-  <image href="{{mark}}" x="536" y="153" width="34" height="34"/>
-  <path fill="#e0e9ec" d="M0 145h640v6H0zm153 0h334v48H153Z"/>
-  <path fill="#8ca0ac" d="M0 190h640v7H0Z"/>
-  <path fill="#ebf3f6" d="M0 197h640v122H0Z"/>
-  <path fill="#71a9c7" d="M161 197h8L99 313H79ZM471 197h8L561 313h-20Z"/>
-  <g fill="none" stroke="#d48887" stroke-width="3">
-    <ellipse cx="320" cy="240" rx="87" ry="28"/>
-    <path d="M320 197v113M0 239h70m500 0h70"/>
-  </g>
-  <ellipse cx="320" cy="240" rx="10" ry="4.5" fill="#ce6770"/>
-  <text class="board-text" x="320" y="182" text-anchor="middle" font-size="29">Ice Owls</text>
-  <path d="M0 291H640V427H0Z" fill="#29343e"/>
-  <path d="M0 291H640V301H0ZM0 393H640V402H0Z" fill="#667883"/>
-  <path d="M0 301H640V306H0ZM0 403H640V427H0Z" fill="#121920"/>
-  <g class="place27">
-    <path fill="#c9fa3d" d="M271 341l6-6h33l6 6v50h-45Z"/>
-    <text x="293.5" y="376" class="s-jn" text-anchor="middle">27</text>
-  </g>
-  <g text-anchor="middle" fill="#f3f7f8">{{players}}</g>
-  <g class="arena-sign">
-    <path d="M185 0v43M455 0v43" stroke="#788a97" stroke-width="9"/>
-    <path d="M170 35H470L486 51V136L476 146H164L154 136V51Z" fill="#3e4d58" stroke="#090f14" stroke-width="4"/>
-    <path d="M155 132V51L170 35H470L477 42H174L162 54V138Z" fill="#91a3ad"/>
-    <path d="M165 55L176 44H464L476 55V135H165Z" fill="#101519"/>
-    <path d="M282 55v68" stroke="#46545f" stroke-width="2"/>
-    <g class="screen-lit" text-anchor="middle" fill="#f3f7f8">
-      <text x="223" y="119" class="arena-digit">{{count}}</text>
-      <text class="arena-large" x="379" y="84" fill="#c9fa3d">{{status}}</text>
-      <text class="arena-small" x="379" y="108">{{tally}}</text>
-      {{ticks}}
+  <path fill="#e7f1f6" d="M-80 0H720V427H-80Z"/>
+  <g class="house">
+    <path d="M-80 -75H720V208H-80Z" fill="#10202b"/>
+    <path d="M196 0H444L416 100H224Z" fill="#263743"/>
+    <path fill="#40515d" d="M160 12H480V23H160Z"/>
+    <path fill="#eff5f8" d="M0 159H640V208H0Z"/>
+    <use href="#bench-house"/>
+    <use href="#bench-house" transform="translate(640) scale(-1 1)"/>
+    <image href="{{mark}}" x="24" y="165" width="34" height="34"/>
+    <image href="{{mark}}" x="582" y="165" width="34" height="34"/>
+    <path d="M-80 154H720V160H-80Z" fill="#b85157"/>
+    <path d="M-80 202H720V208H-80Z" fill="#829eae"/>
+    <path d="M-80 208H720V217H-80Z" fill="#cfdfe9"/>
+    <path d="M181 208H191L106 316H78ZM449 208H459L562 316H534Z" fill="#649bbc"/>
+    <g fill="none" stroke="#c3676b">
+      <path stroke-width="4" d="M-80 257Q-26 221 55 242M585 242Q666 221 720 257M-80 257H40M600 257H720"/>
+      <path stroke-width="3" d="M437 254C451 284 398 299 320 299S189 284 203 254C214 233 263 225 320 225S426 233 437 254Z"/>
+      <path stroke-width="6" d="M320 208V319"/>
+    </g>
+    <ellipse cx="320" cy="259" rx="16" ry="6" fill="#5485a3"/>
+    <text class="board-text" x="320" y="191" text-anchor="middle" font-size="29">Ice Owls</text>
+    <g class="arena-sign">
+      <path d="M193-90V59M447-90V59" stroke="#526571" stroke-width="12"/>
+      <path d="M188-90V59M442-90V59" stroke="#b1c4ce" stroke-width="3"/>
+      <path d="M154 32 199 16H441L486 32 512 58V123L480 150H160L128 123V58Z" fill="#425867" stroke="#080f13" stroke-width="5"/>
+      <path d="M130 59 155 34V145L130 122ZM510 59 485 34V145L510 122Z" fill="#1e303a"/>
+      <path d="M137 64 146 55V129L137 120ZM503 64 494 55V129L503 120Z" fill="#829ca7"/>
+      <path d="M158 30H482V146H158Z" fill="#546672"/>
+      <path d="M159 31H481V139H159Z" fill="#10161e" stroke="#070d11" stroke-width="4"/>
+      <path d="M160 26H480L486 33H154Z" fill="#a1b3bd"/>
+      <path d="M282 48V123" stroke="#46545f" stroke-width="2"/>
+      <g class="screen-lit" text-anchor="middle" fill="#f3f7f8">
+        <text x="221" y="115" class="arena-digit">{{count}}</text>
+        <text class="arena-large" x="379" y="78" fill="#c9fa3d">{{status}}</text>
+        <text class="arena-small" x="379" y="105">{{tally}}</text>
+        {{ticks}}
+      </g>
     </g>
   </g>
+  <g class="bench-rail">
+    <path d="M-80 302H720V520H-80Z" fill="#17242d"/>
+    <path d="M-80 298H720V313H-80ZM-80 389H720V402H-80Z" fill="#6d818a"/>
+    <path d="M-80 299H720V305H-80ZM-80 389H720V392H-80Z" fill="#b8c9d2"/>
+    <path fill="#0a1118" d="M-80 313H720V321H-80ZM-80 403H720V418H-80Z"/>
+    <path fill="#334753" d="M-80 321H720V332H-80ZM-80 381H720V389H-80Z"/>
+    <path fill="#293a46" d="M0 332H58V381H0ZM64 332H147V381H64ZM153 332H237V381H153ZM243 332H343V381H243ZM349 332H436V381H349ZM442 332H525V381H442ZM531 332H640V381H531Z"/>
+    <path fill="#24323c" d="M-80 413H720V427H-80Z"/>
+    <path d="M-80 411H720" fill="none" stroke="#445d6e" stroke-width="3"/>
+  </g>
+  <g class="place27">
+    <path fill="#c9fa3d" stroke="#091218" stroke-width="3" d="M269 340 276 333H311L318 340V390H269Z"/>
+    <path d="M270 382H317V389H270Z" fill="#88b11f"/>
+    <text x="293.5" y="373" class="s-jn" text-anchor="middle">27</text>
+  </g>
+  <g class="bench-line" text-anchor="middle" fill="#f3f7f8">{{players}}</g>
 </svg>

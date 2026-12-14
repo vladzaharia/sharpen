@@ -1,13 +1,10 @@
 .ice-art[data-scene="bench"] {
-  --rail-y: 6.3%;
   position: relative;
   display: block;
   overflow: hidden;
   aspect-ratio: 640 / 427;
   background: #131619;
   border-radius: var(--radius-panel, 18px);
-}
-.ice-art[data-scene="bench"] {
   --team-color: var(--clock);
   --accent: var(--clock);
   --heading: var(--display);
@@ -57,6 +54,7 @@
   display: block;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 .ice-art[data-scene="bench"] .s-jn {
   font-family: var(--heading);
@@ -81,90 +79,61 @@
 .ice-art[data-scene="bench"] [data-playing="false"] .lu-seat {
   opacity: 0;
 }
-.ice-art[data-scene="bench"] .locker {
-  background: #1a222a;
-}
-.ice-art[data-scene="bench"] .rail {
-  overflow: hidden;
-}
-.ice-art[data-scene="bench"] .rail::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3.3%;
-  background: #27323c;
-  border-bottom: 4px solid #0e141a;
-}
-.ice-art[data-scene="bench"] .rail-line {
-  position: absolute;
-  top: var(--rail-y);
-  left: 0;
-  right: 0;
-  height: 3.6%;
-  background: #4a5c69;
-  border-top: 2px solid #84909a;
-  border-bottom: 3px solid #3c454b;
-}
-.ice-art[data-scene="bench"] .rail-line i {
-  position: absolute;
-  left: 6%;
-  width: 3.5%;
-  height: 210%;
-  top: -80%;
-  background: #31373d;
-  border-radius: 3px;
-  border-bottom: 2px solid #101214;
-}
-.ice-art[data-scene="bench"] .rail-line i:last-child {
-  left: auto;
-  right: 6%;
-}
-.ice-art[data-scene="bench"] .rail-line i:before {
-  content: "";
-  position: absolute;
-  width: 22%;
-  left: 39%;
-  top: 18%;
-  background: var(--silver);
-  aspect-ratio: 1;
-  border-radius: 100%;
-}
-.ice-art[data-scene="bench"] .sweater-slot {
-  position: absolute;
-  left: 50%;
-  transform-origin: 50% 3%;
-  translate: -50% 0;
-}
-.ice-art[data-scene="bench"] .slot1 {
-  z-index: 1;
-  rotate: -1.6deg;
-  width: 58%;
-  top: 3.6%;
-}
-.ice-art[data-scene="bench"] .slot0,
-.ice-art[data-scene="bench"] .slot2 {
-  width: 51%;
-  top: 3.5%;
-  --team-color: #9ca7b0;
-}
-.ice-art[data-scene="bench"] .slot0 {
-  left: 12%;
-  rotate: 5deg;
-}
-.ice-art[data-scene="bench"] .slot2 {
-  left: 88%;
-  rotate: -4deg;
-}
-.ice-art[data-scene="bench"] .slot0 .sweater,
-.ice-art[data-scene="bench"] .slot2 .sweater {
-  --sweater-fabric: #23282d;
-  --yoke: #e3ebed;
-}
-.ice-art[data-scene="bench"] .locker {
-  visibility: hidden;
-  pointer-events: none;
-}
 .ice-art[data-scene="bench"] {
+  & .locker {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  & .rail {
+    isolation: isolate;
+    overflow: hidden;
+  }
+  & .locker-wall,
+  & .stalls,
+  & .bench-grip {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  & .locker-wall {
+    background: #1e2b35;
+  }
+  & .bench-grip {
+    overflow: visible;
+    transform-origin: 78% 65%;
+  }
+  & .sweater-slot {
+    position: absolute;
+    left: 50%;
+    top: 9%;
+    height: 79%;
+    aspect-ratio: 448 / 480;
+    transform-origin: 50% 4%;
+    translate: -50% 0;
+  }
+  & .slot1 {
+    z-index: 1;
+  }
+  & :is(.slot0, .slot2) {
+    height: auto;
+    width: 38%;
+    top: 11%;
+    --team-color: #9caeb8;
+  }
+  & .slot0 {
+    left: 11%;
+    rotate: 3deg;
+  }
+  & .slot2 {
+    left: 89%;
+    rotate: -4deg;
+  }
+  & :is(.slot0, .slot2) .sweater {
+    --sweater-fabric: #242e36;
+    --yoke: #e3ebed;
+  }
+
   & .s-bench-pl {
     transform-box: fill-box;
     transform-origin: 50% 100%;
@@ -190,7 +159,7 @@
     font-stretch: 79%;
     font-weight: 900;
   }
-  & .arena-sign {
+  & .house {
     transform-origin: 320px 0;
   }
   & .place27 {
@@ -199,65 +168,80 @@
 }
 @keyframes locker-lift-rack {
   0%,
-  67% {
-    visibility: visible;
-    transform: translateY(0);
-  }
   99% {
     visibility: visible;
   }
   100% {
     visibility: hidden;
-    transform: translateY(-101%);
   }
 }
-@keyframes slide-hangers {
+@keyframes raise-eyes {
   0% {
-    translate: calc(-50% - var(--clear) * 0.14) 0;
-    rotate: calc(var(--hang) * -0.6);
+    transform: translate(6%, -5%) scale(1.17) rotate(-2.5deg);
   }
-  28% {
-    translate: -50% 0;
-    rotate: var(--hang);
-  }
-  57% {
-    translate: -50% 0;
-    rotate: calc(var(--hang) * 0.4);
-  }
-  79% {
-    rotate: calc(var(--hang) * 1.25);
+  58% {
+    transform: none;
   }
   100% {
-    translate: calc(-50% + var(--clear)) 0;
-    rotate: var(--hang);
+    transform: translate(-4%, 3%) scale(1.15);
   }
 }
 @keyframes pick-sweater {
   0% {
-    rotate: 4deg;
+    rotate: 5deg;
   }
-  35% {
-    rotate: -3.5deg;
+  38% {
+    rotate: -2deg;
   }
-  62% {
-    rotate: 0deg;
-    scale: 1;
-    translate: -50% 0;
-  }
-  70% {
-    rotate: 0deg;
-    scale: 1.05;
-    translate: -50% 2%;
+  65% {
+    rotate: 1deg;
   }
   100% {
-    rotate: -4deg;
-    scale: 1.14;
-    translate: -48% -29%;
+    rotate: -5deg;
+    scale: 1.08;
+    translate: -42% -9%;
+  }
+}
+@keyframes grip-stick {
+  from {
+    transform: translate(9%, 24%) rotate(8deg) scale(1.4);
+  }
+  52% {
+    transform: translate(11%, 16%) rotate(-2deg) scale(1.1);
+  }
+  to {
+    transform: translateX(32%);
+  }
+}
+/* The shaft centre slopes from 80% to 70%. Give the wipe and the grip
+   one travel time, easing and distance so the blade never detaches. */
+@keyframes sweep-stick {
+  from {
+    transform: translateX(32%);
+  }
+  to {
+    transform: translateX(-120%);
+  }
+}
+@keyframes through-gate {
+  from {
+    clip-path: polygon(0 0, 112% 0, 102% 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, -40% 0, -50% 100%, 0 100%);
   }
 }
 @keyframes home-board {
   from {
-    transform: translateY(-23px);
+    transform: translateY(22px) scale(1.09);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes over-rail {
+  from {
+    transform: translateY(-49px);
   }
   to {
     transform: none;
@@ -265,13 +249,40 @@
 }
 @keyframes sit-down {
   0% {
-    transform: translate(3px, 266px) rotate(var(--tilt));
+    transform: translate(var(--aisle), 82px) rotate(var(--tilt))
+      scale(0.68, 1.18);
+    animation-timing-function: cubic-bezier(0.11, 0.38, 0.31, 0.88);
   }
-  61% {
-    transform: translateY(-8px) rotate(calc(var(--tilt) * -0.45));
+  58% {
+    transform: translate(calc(var(--aisle) * 0.05), 2px)
+      rotate(calc(var(--tilt) * -0.68)) scale(0.85, 1.03);
+    animation-timing-function: ease-out;
   }
-  78% {
-    transform: translateY(3px) rotate(0);
+  71% {
+    transform: translateY(-7px) rotate(var(--tilt)) scale(0.97, 1.02);
+    animation-timing-function: ease-in;
+  }
+  87% {
+    transform: translateY(2px) rotate(calc(var(--tilt) * -0.25));
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+/* Lu comes from the open stall straight into the reserved seat. */
+@keyframes join-bench {
+  0% {
+    transform: translate(-12px, 240px) rotate(var(--tilt)) scale(1.38);
+    animation-timing-function: cubic-bezier(0.19, 0.53, 0.38, 1);
+  }
+  60% {
+    transform: translate(0, -9px) rotate(calc(var(--tilt) * -0.7)) scale(1.07);
+    animation-timing-function: ease-in;
+  }
+  83% {
+    transform: translateY(2px);
+    animation-timing-function: ease-out;
   }
   100% {
     transform: none;
@@ -279,10 +290,13 @@
 }
 @keyframes raise-stick {
   0% {
-    transform: rotate(-24deg);
+    transform: rotate(-27deg);
   }
-  50% {
-    transform: rotate(9deg);
+  54% {
+    transform: rotate(7deg);
+  }
+  75% {
+    transform: rotate(-2deg);
   }
   100% {
     transform: none;
@@ -305,34 +319,37 @@
     transform: scaleY(0);
   }
   to {
-    transform: scaleY(1);
+    transform: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ice-art[data-scene="bench"]:is(.run, .primed) {
     & .locker {
-      animation: locker-lift-rack 1.44s cubic-bezier(0.58, 0.02, 0.74, 0.48)
-        both;
+      --sweep: 0.61s cubic-bezier(0.39, 0.08, 0.32, 1) 0.78s;
+      animation: locker-lift-rack 1.4s both;
     }
-    & .slot0 {
-      --clear: -66%;
-      --hang: 7deg;
-    }
-    & .slot2 {
-      --clear: 66%;
-      --hang: -7deg;
-    }
-    & :is(.slot0, .slot2) {
-      animation: slide-hangers 1.38s var(--hinge) both;
+    & .locker-wall {
+      animation: raise-eyes 1.33s ease-in-out both;
     }
     & .slot1 {
-      animation: pick-sweater 1.4s cubic-bezier(0.44, 0, 0.69, 0.5) both;
+      animation: pick-sweater 1.15s ease-in-out both;
     }
-    & .arena-sign {
-      animation: home-board 0.4s var(--hinge) 1.24s both;
+    & .bench-grip {
+      animation:
+        grip-stick 0.78s ease-in-out both,
+        sweep-stick var(--sweep) forwards;
+    }
+    & .rail {
+      animation: through-gate var(--sweep) both;
+    }
+    & .house {
+      animation: home-board 0.71s var(--hinge) 0.94s both;
+    }
+    & .bench-rail {
+      animation: over-rail 0.64s var(--hinge) 0.91s both;
     }
     & :where(.s-bench-pl:not(.lu-seat)) {
-      animation: sit-down 0.44s var(--hinge) var(--arrival) both;
+      animation: sit-down 0.58s ease var(--arrival) both;
       & .stick-wrist {
         animation: raise-stick 0.62s ease calc(var(--arrival) + 35ms) both;
       }
@@ -341,12 +358,16 @@
       }
     }
     & .place27 {
-      animation: seat-open 0.29s var(--hinge) 3.33s both;
+      animation: seat-open 0.26s var(--hinge) 3.33s both;
     }
+  }
+  .ice-art[data-scene="bench"]:is([data-answer="Out"], [data-answer="Maybe"])
+    .place27 {
+    animation: seat-open 0.23s var(--hinge);
   }
   .ice-art[data-scene="bench"] [data-playing="true"] {
     & .lu-seat {
-      animation: sit-down 0.45s var(--hinge) both;
+      animation: join-bench 0.49s both;
     }
     & .nod {
       animation: yes-nod 0.44s ease calc(0.24s + var(--arrival) * 0.07);
