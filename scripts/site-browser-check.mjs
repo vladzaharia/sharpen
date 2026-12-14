@@ -12,6 +12,7 @@ import {
   checkReducedIce,
 } from "./motion-browser-check.mjs";
 import {
+  checkDownloads,
   checkLineup,
   checkPhotos,
   checkPositions,
@@ -27,88 +28,146 @@ async function checkHoneDraft(page, reduce) {
   const figure = page.locator("#hone .np-hone");
   await figure.scrollIntoViewIfNeeded();
   if (!reduce) await page.locator("#hone .np-hone.np-running").waitFor();
-  assert.equal(await figure.locator(".np-h-strike").count(), 3);
+  assert.equal(
+    await figure.locator(".np-h-blue-writing .np-h-strike").count(),
+    2,
+  );
+  assert.equal(await figure.locator(".np-h-red-writing .np-h-redo").count(), 1);
   assert.equal(await figure.locator(".np-h-crossout").count(), 1);
   assert.equal(await figure.locator(".np-h-red-writing .np-letter").count(), 4);
   assert.equal(await figure.locator("[data-hone-player]").count(), 7);
   if (!reduce) {
-    const ink = await figure.evaluate((art) => {
-      const redo = art.querySelector(".np-h-redo");
-      const crossout = art.querySelector(".np-h-crossout");
-      const atEnd = (stroke) => {
-        const time = stroke
+    const change = await figure.evaluate((art) => {
+      const select = (selector) => art.querySelector(selector);
+      const animations = art.getAnimations({ subtree: true });
+      for (const animation of animations) animation.pause();
+      function seek(element, fraction = 1) {
+        const { delay, duration } = element
           .getAnimations()[0]
-          .effect.getComputedTiming().endTime;
-        for (const animation of art.getAnimations({ subtree: true })) {
-          animation.pause();
-          animation.currentTime = time;
-        }
-        return Number.parseFloat(getComputedStyle(crossout).strokeDashoffset);
-      };
+          .effect.getTiming();
+        for (const animation of animations)
+          animation.currentTime = delay + fraction * duration;
+      }
+
+      // The nib must follow the drawn stroke, including the first two
+      // cross-outs and the change of ink. Sample the animations directly.
+      const tip = select(".marker-grip");
+      for (const path of art.querySelectorAll(
+        ".np-h-blue-writing path, .np-h-red-writing path",
+      )) {
+        seek(path, 0.5);
+        const ink = path
+          .getPointAtLength(path.getTotalLength() / 2)
+          .matrixTransform(path.getScreenCTM());
+        const nib = tip.getScreenCTM();
+        if (
+          Math.hypot(ink.x - nib.e, ink.y - nib.f) > 1 ||
+          getComputedStyle(path).stroke !== getComputedStyle(tip).color
+        )
+          throw new Error(`Marker missed ${path.getAttribute("d")}`);
+      }
+
+      const crossout = select(".np-h-crossout");
+      const paper = select(".np-crush");
+      const board = select(".np-h-board");
+      const remaining = () =>
+        Number.parseFloat(getComputedStyle(crossout).strokeDashoffset);
+      seek(select(".np-h-redo"));
+      const afterRedo = remaining();
+      seek(crossout);
+      const afterCrossout = remaining();
+      const frame = art.getBoundingClientRect();
+      const covered = crossout.getBoundingClientRect();
+      const boardHidden = getComputedStyle(board).opacity === "0";
+      seek(paper);
+      const ball = paper.getBoundingClientRect();
+      seek(select(".np-toss"));
       return {
-        redRewrite:
-          getComputedStyle(redo).stroke ===
-          getComputedStyle(art.querySelector(".np-h-red-writing .np-letter"))
-            .stroke,
-        afterRedo: atEnd(redo),
-        afterCrossout: atEnd(crossout),
-        paper: getComputedStyle(art.querySelector(".np-h-paper")).opacity,
-        draft: getComputedStyle(art.querySelector(".np-h-board")).opacity,
+        afterRedo,
+        afterCrossout,
+        boardHidden,
+        scribbled:
+          covered.width > frame.width * 0.75 &&
+          covered.height > frame.height * 0.75,
+        crumpled:
+          ball.width < frame.width / 3 &&
+          Number(getComputedStyle(select(".np-facets")).opacity) > 0,
+        tossed: paper.getBoundingClientRect().left > frame.right,
+        draft: getComputedStyle(board).opacity,
       };
     });
-    assert.deepEqual(ink, {
-      redRewrite: true,
+    assert.deepEqual(change, {
       afterRedo: 1,
       afterCrossout: 0,
-      paper: "1",
-      draft: "0",
+      boardHidden: true,
+      scribbled: true,
+      crumpled: true,
+      tossed: true,
+      draft: "1",
     });
   }
-  const poses = await figure.evaluate((art) => {
+  const chart = figure.locator(".np-h-board");
+  assert.deepEqual(
+    await chart
+      .locator("text")
+      .filter({ hasText: /^(LW|C|RW)$/ })
+      .allTextContents(),
+    ["LW", "C", "RW"],
+  );
+  const poses = await chart.evaluate((art) => {
     const animations = art.getAnimations({ subtree: true });
-    const row = (name) =>
-      Math.round(
-        art
-          .querySelector(`[data-hone-player="${name}"] circle`)
-          .getBoundingClientRect().y,
-      );
-    const lineup = () => [
-      row("Bo"),
-      row("Sam"),
-      row("Lu"),
-      row("Moe"),
-      row("Kim"),
-      row("Rae"),
-      row("Tay"),
-    ];
-    if (!animations.length) return [lineup()];
-    return ["np-h-arrive", "np-h-call-up", "np-h-wing-up", "finish"].map(
-      (beat) => {
-        const motion = animations.find(
-          (animation) => animation.animationName === beat,
+    function lineup() {
+      // Read the visible rows and columns, not the SVG drawing order.
+      const rows = new Map();
+      for (const player of art.querySelectorAll("[data-hone-player]")) {
+        const jersey = player.querySelector(".np-h-sweater");
+        const { x, y } = jersey.getBoundingClientRect();
+        const at = Math.round(y);
+        if (!rows.has(at)) rows.set(at, []);
+        rows.get(at).push({ x, name: player.dataset.honePlayer });
+      }
+      return [...rows]
+        .sort(([a], [b]) => a - b)
+        .map(([, players]) =>
+          players.sort((a, b) => a.x - b.x).map(({ name }) => name),
         );
-        for (const animation of animations) {
-          if (motion) {
-            animation.pause();
-            animation.currentTime = motion.effect.getComputedTiming().endTime;
-          } else animation.finish();
-        }
-        return lineup();
-      },
-    );
+    }
+    if (!animations.length) return [lineup()];
+    return [art, art.querySelector(".call-up"), null].map((step) => {
+      const time = step?.getAnimations()[0].effect.getComputedTiming().endTime;
+      for (const animation of animations) {
+        if (step) {
+          animation.pause();
+          animation.currentTime = time;
+        } else animation.finish();
+      }
+      return lineup();
+    });
   });
-  assert.equal(poses.length, reduce ? 1 : 4);
+  assert.equal(poses.length, reduce ? 1 : 3);
   if (!reduce) {
-    const [draft, called, left] = poses;
-    assert.ok(draft[2] > draft[5]); // Lu is still in Spare.
-    assert.equal(called[2], called[5]);
-    assert.equal(called[0], called[5]); // Both left wings are still on the original lines.
-    assert.equal(left[0], left[4]);
-    assert.equal(left[2], left[5]); // The right wings move on the following beat.
+    assert.deepEqual(poses[0], [
+      ["Sam", "Kim", "Moe"],
+      ["Bo", "Rae", "Tay"],
+      ["Lu"],
+    ]);
+    assert.deepEqual(poses[1], [
+      ["Sam", "Kim", "Moe"],
+      ["Bo", "Rae", "Lu"],
+      ["Tay"],
+    ]);
   }
-  const [bo, sam, lu, moe, kim, rae, tay] = poses.at(-1);
-  assert.ok(kim < rae && rae < tay);
-  assert.deepEqual([bo, sam, lu, moe], [kim, rae, kim, rae]);
+  const first = ["Bo", "Kim", "Moe"];
+  assert.deepEqual(poses.at(-1), [first, ["Sam", "Rae", "Lu"], ["Tay"]]);
+  assert.deepEqual(
+    await page
+      .locator(
+        '.line-demo :is([data-place="LW"],[data-place="C"],[data-place="RW"]) .rink-name',
+      )
+      .allTextContents(),
+    first,
+    "The interactive lineup starts with Hone’s first forward line",
+  );
 }
 
 async function checkNapkinReview(page, reduce) {
@@ -445,6 +504,10 @@ async function visit(
         .locator('#week .answer-control input[value="In"]:checked')
         .waitFor({ state: "attached" });
     }
+    if (!zoom) {
+      await checkDownloads(page, "player");
+      await checkDownloads(page, "gameday");
+    }
     if (staticPage) {
       assert.equal(await page.locator(".interactive:visible").count(), 0);
       assert.equal(await page.locator(".stages li:visible").count(), 3);
@@ -488,6 +551,8 @@ async function visit(
           document.documentElement.style.fontSize = "200%";
         });
         assert.equal(await overflow(page), 0);
+        await checkDownloads(page, "player");
+        await checkDownloads(page, "gameday");
         await checkReplies(page);
         await checkPositions(page);
         await checkLineup(page);

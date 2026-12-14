@@ -68,6 +68,12 @@ describe("the guides under /docs", () => {
     expect(html).toContain(`href="${TESTFLIGHT.gameday}">Rally</a>`);
     expect(html).toContain(`href="${DOWNLOADS_URL}">Sharpen downloads</a>`);
     expect(html).toContain(`href="${FDROID_URL}">F-Droid</a>`);
+    expect(html).toMatch(
+      /<h3 id="android"[^>]*><svg [^>]*platform-mark--android"[^>]*>.*?<\/svg>Android<\/h3>/,
+    );
+    expect(html).toMatch(
+      /<h3 id="iphone-and-ipad"[^>]*><svg [^>]*platform-mark--ios"[^>]*>.*?<\/svg>iPhone and iPad<\/h3>/,
+    );
   });
 
   it("covers every role and channel before installation", () => {
