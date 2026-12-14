@@ -11,8 +11,14 @@ await fs.mkdir(output, { recursive: true });
 
 const folder = new URL("./player-checks/", import.meta.url);
 const names = (await fs.readdir(fileURLToPath(folder)))
-  .filter((name) => name.endsWith(".mjs") && name !== "fixture.mjs")
+  .filter(
+    (name) =>
+      name.endsWith(".mjs") &&
+      name !== "fixture.mjs" &&
+      name.includes(process.argv[2] ?? ""),
+  )
   .sort();
+if (!names.length) throw new Error("No Player check files matched.");
 
 const launched = await chromium.launch();
 // Every context a check opens starts at the one pinned instant, so each check sees the same "now".
