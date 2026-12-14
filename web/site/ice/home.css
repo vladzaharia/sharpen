@@ -888,30 +888,33 @@ footer a:hover {
   min-width: 1.3em;
   text-align: right;
 }
-/* Both cuts lock together inside the mark. The title follows the blade. */
+/* Set the crown first. The lower edge locks as the headline rises
+   with the player’s gaze, then the stick’s cut reveals the game day. */
 @keyframes body-cut {
   from {
-    transform: translateX(3px);
+    transform: translateY(-0.75px);
   }
 }
 @keyframes edge-cut {
   from {
-    transform: translateX(-9px);
+    transform: translate(7px, -2px);
   }
 }
 @keyframes land-word {
   from {
-    transform: translateX(-0.11em);
-    opacity: 0.71;
+    transform: translateY(-0.12em) skewX(-7deg) scaleY(0.87);
+  }
+  to {
+    transform: none;
   }
 }
 @keyframes cut-in {
   from {
-    clip-path: polygon(-20% -30%, 12% -30%, -25% 135%, -50% 135%);
-    transform: translateX(-0.08em);
+    clip-path: polygon(141% -30%, 150% -30%, 150% 135%, 113% 135%);
+    transform: translateX(0.065em);
   }
   to {
-    clip-path: polygon(-20% -30%, 150% -30%, 113% 135%, -50% 135%);
+    clip-path: polygon(-20% -30%, 150% -30%, 150% 135%, -48% 135%);
     transform: none;
   }
 }
@@ -1496,19 +1499,19 @@ footer a:hover {
 }
 @media (prefers-reduced-motion: no-preference) {
   html[data-motion="on"] .cut .s-body {
-    animation: body-cut 0.37s var(--motion-land) both;
+    animation: body-cut 0.31s var(--motion-land) both;
   }
   html[data-motion="on"] .cut .s-blade {
-    animation: edge-cut 0.39s var(--motion-land) 0.08s both;
+    animation: edge-cut 0.34s var(--motion-land) 0.06s both;
   }
   html[data-motion="on"] .hero h1 > * {
-    animation: land-word 0.45s var(--motion-land) both;
+    animation: land-word 0.39s var(--motion-land) backwards;
   }
   html[data-motion="on"] .hero h1 > span:nth-child(2) {
     animation-delay: 0.07s;
   }
   html[data-motion="on"] .hero h1 > em {
-    animation: cut-in 0.6s var(--motion-land) 0.14s backwards;
+    animation: cut-in 0.5s cubic-bezier(0.33, 0.05, 0.26, 1) 0.17s backwards;
   }
 }
 /* At larger text sizes, the page can run out of space for two columns

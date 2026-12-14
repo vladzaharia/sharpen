@@ -12,7 +12,6 @@ import {
   line,
   lockup,
   path,
-  raised,
   rect,
   silver,
   snow,
@@ -21,15 +20,20 @@ import {
   text,
   token,
 } from "./arena.mjs";
+import { release } from "./blade.mjs";
+import { charcoal, shade } from "./equipment.mjs";
 import { ice, net, puck, rig, savePose, stands } from "./goalie.mjs";
+import { visor } from "./visor.mjs";
 
 export const fps = 30;
 export const frames = 297;
 const answer = 57;
 const captain = 93;
-const place = 126;
-const publish = 153;
-const match = 178;
+const place = 123;
+const publish = 148;
+const eyes = 171;
+const stick = 185;
+const contact = 208;
 const impact = 219;
 
 const progress = (frame, from, to) =>
@@ -53,7 +57,6 @@ const pennant = source("public/app-icons/gameday/snow.svg")
   .toString()
   .match(/<path[^>]+>/g)
   .join("");
-const rally = at(47, 66, 4.3, pennant) + text(119, 125, APP_NAMES.gameday, 71);
 
 // Flat equivalents of Discord's answer_in / answer_out custom emoji.
 const check = (x, y, k = 1) =>
@@ -138,72 +141,87 @@ function invitation(i) {
   return arena + emptyNet(i) + card + brand(slide) + tap(i, answer, 194, 380);
 }
 
-// A coaching diagram of the defensive zone. Two defenders flank the only open
-// spot. The shirt drops onto the goal line only after a Place in goal action.
-const zone =
+// On the captain's tablet, the jersey magnets sit on a true overhead
+// defensive zone. A held slot and an updated lineup are separate beats.
+const red = "#f66e73";
+const faceoff =
+  dot(0, 0, 87, "none", red, 4) +
+  dot(0, 0, 9, red) +
+  line("M-107-12H-86M-107 12H-86M107-12H86M107 12H86", red, 4) +
+  line("M-36-12H-17V-29M36-12H17V-29M-36 12H-17V29M36 12H17V29", red, 3);
+const board =
   rect(0, 0, 1024, 576, ink) +
   path(
-    "M549 577V221Q549 52 729 52H834Q1014 52 1014 221V577",
-    raised,
-    iceLine,
-    5,
+    "M471 588V167Q471 22 615 22H849Q995 22 995 167V588",
+    "#1c2b36",
+    "#8298a6",
+    7,
   ) +
-  line("M560 147H1004 M550 534H1013", iceLine, 5) +
-  path("M712 147V169A69 69 0 0 0 850 169V147Z", steel, iceLine, 5) +
-  path("M735 146V120Q735 111 744 111H820Q829 111 829 120V146", ink, silver, 5) +
-  [667, 895]
-    .map((x) => dot(x, 378, 79, "none", iceLine, 4) + dot(x, 378, 8, iceLine))
-    .join("");
-const sweater = (x, y, k, n, main) =>
+  line("M477 141H989", red, 5) +
+  line("M477 516H989", "#62b6f4", 12) +
+  path("M679 138V103Q679 90 692 90H774Q787 90 787 103V138", ink, red, 7) +
+  path("M629 145V207Q733 317 837 207V145Z", "#305e7c", red, 4) +
+  at(594, 382, 1, faceoff) +
+  at(871, 382, 1, faceoff) +
+  at(47, 51, 4.18, pennant) +
+  text(119, 109, APP_NAMES.gameday, 70);
+const jersey = (x, y, k, n, main = false) =>
   at(
     x,
     y,
     k,
     path(
-      "M-29-50L-59-37 -77 6 -52 18 -41 2 -41 55H41V2L52 18 77 6 59-37 29-50 16-52Q0-32-16-52Z",
-      main ? ink : steel,
+      "M-30-55 -60-43 -83 9 -52 24 -42 6 -42 60H42V6L52 24 83 9 60-43 30-55 16-56Q0-35-16-56Z",
+      main ? ink : charcoal,
       main ? snow : silver,
       5,
     ) +
-      line("M-68-9L-45 1 M68-9L45 1 M-39 42H39", main ? lime : silver, 8) +
-      text(0, 22, n, 62, main ? snow : frost, "Archivo", 900, "middle"),
+      path(
+        "M-56-40 -32-50Q0-34 32-50L56-40 61-28Q0-43-61-28Z",
+        main ? lime : shade,
+      ) +
+      line("M-67-12 -50-4 M67-12 50-4 M-37 45H37", main ? lime : snow, 8) +
+      text(0, 27, n, 62, snow, "Archivo", 920, "middle"),
   );
-const board =
-  zone + sweater(667, 387, 0.95, "4") + sweater(895, 387, 0.95, "2");
-const forward = line("M367 370H402M387 354L403 370L387 386", ink, 5);
-function tactics(i) {
-  const placed = i >= place;
-  const updated = i >= publish;
-  const button =
-    rect(51, 323, 386, 94, rose, 21) +
-    (placed
-      ? label(244, 386, "Update lineup", 46, ink, "middle")
-      : label(74, 386, "Place in goal", 45, ink) + forward);
-  const state = updated
-    ? text(51, 204, "Remy", 67) + text(51, 286, "Lineup updated", 61, success)
-    : text(51, 204, placed ? "Remy" : "Remy accepted", 67) +
-      label(53, 282, placed ? "Not published" : "Not placed", 46, silver) +
-      button;
-  const t = smooth(i, place, place + 10);
-  const jersey = sweater(
-    465 + 316 * t,
-    268 - 73 * t - 66 * Math.sin(Math.PI * t),
-    0.8 + 0.4 * t,
+const pair = jersey(594, 282, 0.88, "4") + jersey(871, 282, 0.88, "2");
+const openSlot =
+  `<circle cx="733" cy="184" r="57" fill="${ink}" stroke="${silver}" stroke-dasharray="15 12" stroke-width="6"/>` +
+  text(733, 209, "G", 72, silver, "Archivo", 900, "middle");
+function lineup(i) {
+  const placed = i >= place,
+    updated = i >= publish;
+  const t = smooth(i, place, place + 13);
+  const status = updated
+    ? text(48, 326, "Lineup updated", 54, success)
+    : label(50, 324, placed ? "Not published" : "Accepted", 45, shade);
+  const command = updated
+    ? ""
+    : rect(46, 365, 372, 93, rose, 17) +
+      label(
+        232,
+        426,
+        placed ? "Update lineup" : "Place in goal",
+        44,
+        ink,
+        "middle",
+      );
+  const marker = jersey(
+    344 + 389 * t,
+    205 - 21 * t - 46 * Math.sin(Math.PI * t),
+    0.88 + 0.12 * t,
     "30",
     true,
   );
-  const slot = placed
-    ? ""
-    : `<circle cx="781" cy="194" r="55" fill="none" stroke="${silver}" stroke-dasharray="13 9" stroke-width="5"/>` +
-      text(781, 214, "G", 57, silver, "Archivo", 820, "middle");
   return (
     board +
-    rally +
-    slot +
-    state +
-    jersey +
-    tap(i, place, 247, 382, true) +
-    tap(i, publish, 247, 382, true)
+    pair +
+    (placed ? "" : openSlot) +
+    text(46, 235, "Remy", 84) +
+    status +
+    command +
+    marker +
+    tap(i, place, 211, 403, true) +
+    tap(i, publish, 211, 403, true)
   );
 }
 
@@ -243,7 +261,18 @@ const save = (i) => at(54, 57, 0.865, cage + padSave(i));
 // The camera passes behind a glass stanchion on the way back to the empty net.
 export function draw(i) {
   if (i < captain) return invitation(i);
-  if (i < match) return tactics(i);
+  if (i < eyes) return lineup(i);
+  if (i < stick) return visor(smooth(i, eyes, stick));
+  if (i < contact) return release(i - stick, smooth);
+  // Punch in on the blocker pad, then cut wide on the rebound. Both
+  // cameras see the same net, stance, puck and crease on every frame.
+  if (i < 229)
+    return at(
+      -318 - 82 * smooth(i, contact, impact),
+      -696,
+      2.28,
+      arena + save(i),
+    );
   if (i <= 268) return arena + save(i) + brand(1);
   if (i >= 292) return invitation(0);
   const edge = -44 + 1112 * smooth(i, 268, 292);

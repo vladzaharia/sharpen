@@ -45,7 +45,8 @@ function players() {
     .map(([n, order, rise, lean, stick, lid], index) => {
       const arrival = 1410 + (order - 1) * 157 + (order === seats ? 178 : 0);
       const x = 28 + index * 53;
-      const style = `--arrival:${arrival}ms;--tilt:${index % 2 ? -6 : 7}deg${lid ? `;--lid:${lid}` : ""}`;
+      const aisle = x < 320 ? -130 : 640 + 130;
+      const style = `--arrival:${arrival}ms;--aisle:${aisle - x}px;--tilt:${index % 2 ? -6 : 7}deg${lid ? `;--lid:${lid}` : ""}`;
       const mask = n === 31;
       const braid =
         n === 9 || n === 44
