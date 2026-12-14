@@ -1,129 +1,146 @@
-import { skating } from "../skating.mjs";
-import { ink } from "./ink";
+import {
+  duration,
+  frame,
+  lights,
+  type Paint,
+  type Play,
+  puckIn,
+} from "./choreography";
 
-const actors = skating(ink);
+// Keep the same SVG instances throughout the play. Only their pivots and
+// visibility change. The sheet comes from the poster, never from input.
+function cast(layer: SVGGElement, sheet: string) {
+  const pieces: SVGUseElement[] = [];
+  let index = 0;
+  const paint: Paint = (id, transform, opacity) => {
+    let part = pieces[index++];
+    if (!part) {
+      part = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      part.setAttribute("href", `${sheet}#${id}`);
+      if (id === "goal") part.classList.add("goal-lamp");
+      layer.appendChild(part);
+      pieces.push(part);
+    }
+    if (part.getAttribute("transform") !== transform)
+      part.setAttribute("transform", transform);
+    const alpha = String(opacity);
+    if (part.style.opacity !== alpha) part.style.opacity = alpha;
+  };
+  return (name: Play, t: number, aspect: number) => {
+    index = 0;
+    return frame(name, t, aspect, paint);
+  };
+}
 
-// A whole play has one clock. Pause every active limb, pass and camera move
-// together when the rink leaves the viewport or the tab goes into the background.
-export function play(root: HTMLElement, rush: boolean) {
-  let active: Animation[] = [];
+function start(root: HTMLElement, name: Play) {
+  const svg = root.querySelector("svg");
+  const layer = svg?.querySelector<SVGGElement>(".pack,#play");
+  const sheet = svg?.querySelector("use")?.href.baseVal.split("#")[0];
+  if (!svg || !layer || !sheet) throw new Error("Missing ice artwork");
+  const poster = svg.getAttribute("viewBox") ?? "";
+  const draw = cast(layer, sheet);
+  const steps: [string, number][] =
+    name === "rink"
+      ? [
+          ["light", lights],
+          ["opening", puckIn],
+          ["game", duration.rink],
+        ]
+      : [[name === "skate" ? "skating" : "cleaning", duration[name]]];
+  let current = 0;
+  let from = 0;
+  let clock: Animation | undefined;
+  let tick = 0;
   let visible = true;
-  let stopped = false;
+  let paused = false;
+  let aspect = svg.clientWidth / Math.max(1, svg.clientHeight);
+  const render = () => {
+    const time = from + Number(clock?.currentTime ?? 0) / 1000;
+    const view = draw(name, time, aspect);
+    if (view !== svg.getAttribute("viewBox")) svg.setAttribute("viewBox", view);
+  };
+  const size = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const { width, height } = entry.contentRect;
+    if (width && height) {
+      aspect = width / height;
+      render();
+    }
+  });
+  const step = () => {
+    render();
+    if (clock?.playState === "running") tick = requestAnimationFrame(step);
+  };
   const sync = () => {
-    for (const motion of active) {
-      if (motion.playState === "finished" || motion.playState === "idle")
-        continue;
-      if (!document.hidden && visible) motion.play();
-      else motion.pause();
+    if (!clock || clock.playState === "finished") return;
+    cancelAnimationFrame(tick);
+    if (document.hidden || !visible || paused) clock.pause();
+    else {
+      clock.play();
+      tick = requestAnimationFrame(step);
     }
   };
-  const observer = new IntersectionObserver((entries) => {
+  const viewport = new IntersectionObserver((entries) => {
     visible = !!entries.at(-1)?.isIntersecting;
     sync();
   });
-  observer.observe(root);
-  document.addEventListener("visibilitychange", sync);
-  function disconnect() {
-    observer.disconnect();
+  const detach = () => {
+    viewport.disconnect();
     document.removeEventListener("visibilitychange", sync);
-  }
-  let tracking: ResizeObserver | undefined;
+    cancelAnimationFrame(tick);
+  };
+  const run = () => {
+    const stage = steps[current++];
+    if (!stage) {
+      detach();
+      render();
+      root.dataset.stage = name === "rink" ? "goal" : "crossed";
+      root.dispatchEvent(new CustomEvent("icefinish"));
+      return;
+    }
+    const [label, end] = stage;
+    root.dataset.stage = label;
+    // A single seekable Web Animation is the time source for all joints,
+    // contact points and the camera. No independent loops or finish timers.
+    clock = layer.animate({ opacity: [1, 1] }, (end - from) * 1000);
+    clock.onfinish = () => {
+      clock = undefined;
+      from = end;
+      run();
+    };
+    render();
+    sync();
+  };
+  size.observe(svg);
+  viewport.observe(root);
+  document.addEventListener("visibilitychange", sync);
+  root.classList.add("moving");
+  run();
+
   const reset = () => {
-    tracking?.disconnect();
-    stopped = true;
-    disconnect();
-    for (const a of root.getAnimations({ subtree: true })) a.cancel();
-    root.querySelector("#play,.pack")?.replaceChildren();
-    root.querySelector(".crossing svg")?.removeAttribute("viewBox");
-    root
-      .querySelector(".benchview")
-      ?.setAttribute("preserveAspectRatio", "xMaxYMax slice");
+    detach();
+    size.disconnect();
+    if (clock) {
+      clock.onfinish = null;
+      clock.cancel();
+      clock = undefined;
+    }
+    layer.replaceChildren();
+    svg.setAttribute("viewBox", poster);
     root.classList.remove("moving");
     delete root.dataset.stage;
   };
-  function stage(name: string, animations: Animation[]) {
-    root.dataset.stage = name;
-    active = animations;
-    sync();
-  }
-  function after(motions: Animation[], run: () => void) {
-    const first = motions[0];
-    if (!first) throw new Error("A play needs at least one movement");
-    first.addEventListener(
-      "finish",
-      () => {
-        if (!stopped) run();
-      },
-      { once: true },
-    );
-  }
-  root.classList.add("moving");
-  if (rush) {
-    const strip = root.querySelector(".pack");
-    strip?.removeAttribute("visibility");
-    const crossing = actors.crossing(root, true).crossOn();
-    stage("skating", crossing);
-    after(crossing, () => {
-      root.dataset.stage = "crossed";
-      disconnect();
-    });
-    return reset;
-  }
-  const { bench, legs, cycle, introSet, figures, thePuck, reframe } =
-    actors.game(root, true)();
-  bench.setAttribute("preserveAspectRatio", "xMidYMax slice");
-  tracking = new ResizeObserver(reframe);
-  tracking.observe(bench);
-  for (const a of [...cycle, ...legs, ...introSet]) {
-    a.pause();
-    a.currentTime = 0;
-    a.playbackRate = 1.37;
-  }
-  const light: Animation[] = [];
-  for (const lamp of bench.querySelectorAll<SVGElement>(".bank-on")) {
-    light.push(
-      lamp.animate(
-        [
-          { opacity: 0 },
-          { opacity: 1, offset: 0.3 },
-          { opacity: 0.23, offset: 0.47 },
-          { opacity: 1 },
-        ],
-        {
-          duration: 185,
-          delay: 100 + Number(lamp.style.getPropertyValue("--b")) * 193,
-          fill: "backwards",
-        },
-      ),
-    );
-  }
-  const sheet = bench.querySelector(".sheetlit");
-  if (!sheet) throw new Error("Missing ice sheet");
-  light.unshift(
-    sheet.animate(
-      [{ opacity: 0.04 }, { opacity: 0.42 }, { opacity: 0.85 }, { opacity: 1 }],
-      {
-        duration: 610,
-        delay: 338,
-        // The underlying drawing is fully lit. Keeping the stepped effect
-        // after it ends can leave WebKit on the penultimate lighting cue.
-        fill: "backwards",
-        easing: "steps(5,end)",
-      },
-    ),
-  );
-  stage("light", light);
-  after(light, () => stage("opening", [...light, ...legs, ...introSet]));
-  after(introSet, () => {
-    for (const g of [...Object.values(figures), thePuck]) g.style.opacity = "";
-    for (const a of introSet) a.cancel();
-    stage("game", [...light, ...legs, ...cycle]);
+  return Object.assign(reset, {
+    setPaused(value: boolean) {
+      paused = value;
+      sync();
+    },
   });
-  after(cycle, () => {
-    for (const a of legs) a.cancel();
-    for (const a of cycle) a.finish();
-    root.dataset.stage = "goal";
-    disconnect();
-  });
-  return reset;
+}
+
+export function play(root: HTMLElement, rush: boolean) {
+  return start(root, rush ? "skate" : "rink");
+}
+export function resurface(root: HTMLElement) {
+  return start(root, "zam");
 }
