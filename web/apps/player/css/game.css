@@ -77,6 +77,15 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
     column-gap: var(--space-sm);
   }
+  /* The full tablet modal has room for both controls. Fixed padding can
+     put auto-fit just below its two-column threshold at small type. */
+  @container layer-screen (width >= 34rem) and (height >= 150px) and style(
+    --receipt-position: side
+  ) {
+    .pgame-note:has(> .field) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .pgame-note__body {
     display: grid;
     min-inline-size: 0;
