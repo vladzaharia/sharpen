@@ -1,0 +1,194 @@
+import type {
+  BetterAuthOptions,
+  GenericEndpointContext,
+  Session,
+  User,
+} from "better-auth";
+import { bearer } from "better-auth/plugins/bearer";
+import { username } from "better-auth/plugins/username";
+import type { Env } from "../env";
+import {
+  cookieDomain,
+  HOST_ROLES,
+  hostMode,
+  originOf,
+  productionOrigins,
+} from "../hosts";
+import { isSnowflake } from "../protocol";
+import {
+  type Audience,
+  COOKIE_CACHE_SECONDS,
+  lifetimeOf,
+  PERSON_SESSION_SECONDS,
+  SESSION_UPDATE_AGE_SECONDS,
+} from "./lifetimes";
+import { ISSUE_SESSION_PATH, sharpenSessions } from "./plugin";
+
+/** Library paths nothing here serves. `disabledPaths` is enforced by `auth.handler` only, not by server-side `auth.api` calls; the library matches each entry exactly, and `sharpenSessions` refuses the `:param` entries. */
+const DISABLED_PATHS = [
+  "/sign-up/email",
+  "/sign-in/email",
+  "/change-password",
+  "/reset-password",
+  "/reset-password/:token",
+  "/request-password-reset",
+  "/delete-user",
+  "/delete-user/callback",
+  "/change-email",
+  "/update-user",
+  "/update-session",
+  "/link-social",
+  "/unlink-account",
+  "/is-username-available",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/list-sessions",
+  "/list-accounts",
+  "/account-info",
+  "/get-access-token",
+  "/refresh-token",
+  "/send-verification-email",
+  "/verify-email",
+  "/verify-password",
+  "/get-session",
+  "/sign-out",
+  "/ok",
+  "/error",
+  ISSUE_SESSION_PATH,
+];
+
+/** Demo usernames are email-shaped. */
+const USERNAME_PATTERN = /^[a-z0-9._%+@-]{3,254}$/i;
+
+/** Every origin whose requests may carry a session: all hosts, plus the legacy app hosts in production. */
+export function accountOrigins(origin: string): string[] {
+  const mode = hostMode(new URL(origin).hostname);
+  if (mode === "single") return [origin];
+  return [
+    ...HOST_ROLES.map((role) => originOf(origin, role)),
+    ...(mode === "production" ? productionOrigins() : []),
+  ];
+}
+
+type HookContext = GenericEndpointContext | null;
+
+/** Decides a new session's audience and end, or refuses it. A demo account's session is always a review session. */
+async function startingSession(
+  session: Session & Record<string, unknown>,
+  ctx: HookContext,
+) {
+  if (!ctx) return false;
+  const user = (await ctx.context.internalAdapter.findUserById(
+    session.userId,
+  )) as
+    | (User & { kind?: string; discordId?: string | null; disabledAt?: Date })
+    | null;
+  if (!user || user.disabledAt) return false;
+  const requested = session.audience ?? null;
+  if (requested !== null && requested !== "activity" && requested !== "review")
+    return false;
+  const demo = user.kind === "demo";
+  if (demo && requested === "activity") return false;
+  if (
+    !demo &&
+    (user.kind !== "person" ||
+      !isSnowflake(user.discordId) ||
+      requested === "review" ||
+      ctx.path === "/sign-in/username")
+  )
+    return false;
+  const audience: Audience | null = demo ? "review" : requested;
+  return {
+    data: {
+      ...session,
+      audience,
+      expiresAt: new Date(Date.now() + lifetimeOf(audience) * 1000),
+    },
+  };
+}
+
+/** The library renews every session to a person's lifetime; a demo or Activity session never moves past its own end. Never refuses: a refusal answers 401 and clears the cookie. */
+async function renewingSession(
+  data: Partial<Session> & Record<string, unknown>,
+  ctx: HookContext,
+) {
+  if (data.expiresAt === undefined) return;
+  const current = ctx?.context.session?.session as
+    | (Session & { audience?: string | null })
+    | undefined;
+  if (!current) {
+    // The hook runner merges returned data over its input, so drop the key from the input itself.
+    const { expiresAt: _, ...rest } = data;
+    delete data.expiresAt;
+    return { data: rest };
+  }
+  const audience = current.audience ?? null;
+  if (audience !== "activity" && audience !== "review") return;
+  const end =
+    new Date(current.createdAt).getTime() + lifetimeOf(audience) * 1000;
+  return {
+    data: {
+      ...data,
+      expiresAt: new Date(Math.min(new Date(data.expiresAt).getTime(), end)),
+    },
+  };
+}
+
+export function accountsOptions(env: Env, origin: string) {
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32)
+    throw new Error("SESSION_SECRET must be at least 32 characters");
+  const domain = cookieDomain(new URL(origin).hostname);
+  return {
+    database: env.ACCOUNTS,
+    baseURL: originOf(origin, "auth"),
+    basePath: "/auth",
+    secret: `${env.SESSION_SECRET}\0accounts`,
+    trustedOrigins: accountOrigins(origin),
+    user: {
+      additionalFields: {
+        discordId: { type: "string", required: false, unique: true },
+        kind: {
+          type: "string",
+          required: true,
+          input: false,
+          defaultValue: "person",
+        },
+        disabledAt: { type: "date", required: false, input: false },
+      },
+    },
+    session: {
+      expiresIn: PERSON_SESSION_SECONDS,
+      updateAge: SESSION_UPDATE_AGE_SECONDS,
+      // A GET read never writes; the seam renews only a person's session, with a POST read.
+      deferSessionRefresh: true,
+      cookieCache: { enabled: true, maxAge: COOKIE_CACHE_SECONDS },
+      additionalFields: {
+        audience: { type: "string", required: false, input: false },
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: { before: startingSession },
+        update: { before: renewingSession },
+      },
+    },
+    advanced: {
+      cookiePrefix: "sharpen",
+      useSecureCookies: true,
+      crossSubDomainCookies: { enabled: Boolean(domain), domain },
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+    },
+    rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
+    disabledPaths: DISABLED_PATHS,
+    telemetry: { enabled: false },
+    plugins: [
+      username({
+        usernameValidator: (value) => USERNAME_PATTERN.test(value),
+        maxUsernameLength: 254,
+      }),
+      bearer({ requireSignature: true }),
+      sharpenSessions(),
+    ],
+  } satisfies BetterAuthOptions;
+}
