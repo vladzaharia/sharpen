@@ -202,7 +202,8 @@ export async function open(
       const standing = (item) => ({
         in: item.answers?.filter((a) => a.status === "in").length ?? 0,
         noReply: item.nudgeable?.length ?? 2,
-        lineup: item.roster ? "published" : null,
+        lineup: item.roster?.state ?? null,
+        lineupEnabled: item.lineupEnabled,
         duties: item.duties ?? 4,
         hasGoalie: true,
         nudge: {
@@ -511,21 +512,63 @@ export async function open(
               code: "bad-input",
             },
           });
-        const changed = g.method !== payload.method;
-        if (changed) {
+        const changed = ["lineupEnabled", "matchPositions", "method"].some(
+          (key) => key in payload && g[key] !== payload[key],
+        );
+        if (changed && !payload.method) {
+          if ("lineupEnabled" in payload) {
+            g.lineupEnabled = payload.lineupEnabled;
+            g.fallbackLineup = g.lineupEnabled
+              ? null
+              : g.answers
+                  .filter(
+                    (a) =>
+                      a.status === "in" &&
+                      !a.waiting &&
+                      !g.people.find((person) => person.id === a.personId)
+                        ?.suspended,
+                  )
+                  .map((a) => a.personId);
+            g.fallbackGoalies = g.fallbackLineup?.filter((id) => id === "p6");
+          }
+          if ("matchPositions" in payload)
+            g.matchPositions = payload.matchPositions;
+          const revision = (g.roster?.revision ?? server.revision) + 1;
+          const updated =
+            g.matchPositions !== false
+              ? slots
+              : slots.map((s, i) =>
+                  i === 0
+                    ? s
+                    : { ...s, slot: `L1S${i}`, position: "X", rankUsed: null },
+                );
+          g.roster =
+            g.lineupEnabled === false
+              ? null
+              : {
+                  state: "draft",
+                  ...g.roster,
+                  revision,
+                  slots: updated,
+                  staged: g.roster?.published ? 5 : 0,
+                };
+          server.revision += 1;
+        } else if (changed) {
           g.method = payload.method;
           // The draft is rebuilt: the people who are not locked take the other order, locked ones stay.
-          const free = g.roster.slots.filter((x) => x.personId && !x.locked);
-          const order = free.map((x) => x.personId).reverse();
-          g.roster.slots = g.roster.slots.map((x) =>
-            free.includes(x) ? { ...x, personId: order[free.indexOf(x)] } : x,
-          );
-          // A published lineup stays as it was: the rebuilt seats wait as staged changes under Update lineup.
-          if (g.roster.state === "published")
-            g.roster.staged =
-              (g.roster.staged ?? 0) +
-              free.filter((x, i) => x.personId !== order[i]).length;
-          g.roster.revision += 1;
+          if (g.roster) {
+            const free = g.roster.slots.filter((x) => x.personId && !x.locked);
+            const order = free.map((x) => x.personId).reverse();
+            g.roster.slots = g.roster.slots.map((x) =>
+              free.includes(x) ? { ...x, personId: order[free.indexOf(x)] } : x,
+            );
+            // A published lineup stays as it was: the rebuilt seats wait as staged changes under Update lineup.
+            if (g.roster.state === "published")
+              g.roster.staged =
+                (g.roster.staged ?? 0) +
+                free.filter((x, i) => x.personId !== order[i]).length;
+            g.roster.revision += 1;
+          }
           server.revision += 1;
         }
         return route.fulfill({
@@ -534,6 +577,8 @@ export async function open(
             changed,
             current: {
               method: g.method,
+              lineupEnabled: g.lineupEnabled,
+              matchPositions: g.matchPositions,
               teamId: g.teamId,
               gameId: g.id,
             },

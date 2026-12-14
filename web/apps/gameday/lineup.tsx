@@ -3,14 +3,21 @@ import { Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   FIND_SUB,
+  findWho,
   ISSUES_LABEL,
   issueTag,
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
   noteWords,
 } from "../../../src/copy";
+import {
+  onIce as isIceSlot,
+  isSkaterSlot,
+  sameSpot,
+} from "../../../src/team/lineup-slots";
 import { rinkPositionForSlot } from "../../brand";
 import { clock, stamp } from "../../team/format";
+import { LineupOptions } from "../../team/lineup-options";
 import { useTourPlan } from "../../tour/context";
 import {
   Badge,
@@ -66,15 +73,17 @@ const FindSubPanel = lazy(() =>
 
 import { useWaitlist, WaitlistPanel, waitingCount } from "./waitlist";
 
-type Chip = "in" | "short" | "none" | "out" | "waitlist" | "issues";
+type Chip = "maybe" | "in" | "short" | "none" | "out" | "waitlist" | "issues";
 const answerChip = (status: string | undefined): Chip | null =>
   status === "in"
     ? "in"
     : status === "out" || status === "scratch"
       ? "out"
-      : status
-        ? null
-        : "none";
+      : status === "maybe"
+        ? "maybe"
+        : status
+          ? null
+          : "none";
 /** The tags a person carries for this game: exceptions only, an eligible player has none. */
 const tagsOf = (person: Person | undefined) =>
   (person?.issues ?? []).flatMap((issue) => {
@@ -84,7 +93,6 @@ const tagsOf = (person: Person | undefined) =>
 const ORDINAL = ["", "1st", "2nd", "3rd"];
 const choice = (rank: number | null | undefined) =>
   rank && rank > 1 ? `${ORDINAL[rank] ?? `${rank}th`} choice` : null;
-const OPEN_KINDS = /^(L|P|G)\d/;
 /** The groups of people with no place tonight, folded under the lineup. */
 const FOLDED: [string, (status: string | undefined) => boolean][] = [
   ["Maybe", (status) => status === "maybe"],
@@ -131,7 +139,8 @@ const writeDismissed = (game: Game, ids: Set<string>) => {
 
 export function Lineup(props: ScreenProps) {
   const { game, online, ops, send, sendInOrder, conflicts } = props;
-  const [chip, setChip] = useState<Chip | null>(null);
+  const scope = useSearch({ strict: false });
+  const [selected, setChip] = useState<Chip | null>(null);
   const [sheet, setSheet] = useState<{
     person: Person;
     slot: string | null;
@@ -156,6 +165,13 @@ export function Lineup(props: ScreenProps) {
   );
   const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
   const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
+  const enabled = method?.lineupEnabled !== false;
+  const chip =
+    !enabled && (!selected || selected === "short")
+      ? "in"
+      : enabled && selected === "maybe"
+        ? null
+        : selected;
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
   const waiting = waitingCount(
     useWaitlist(game, online, chip === "waitlist").data,
@@ -175,7 +191,7 @@ export function Lineup(props: ScreenProps) {
   const ranks = new Map(
     (game.roster?.slots ?? []).map((slot) => [slot.slot, slot.rankUsed]),
   );
-  const roster = game.roster;
+  const roster = enabled ? game.roster : null;
   const { beforeStart, lineupOpen, opens } = props.time;
   const staged = roster?.staged ?? 0;
   const isPublished = roster?.state === "published";
@@ -186,12 +202,20 @@ export function Lineup(props: ScreenProps) {
   );
 
   const open = lineup.groups.flatMap((group) =>
-    group.rows.filter((row) => !row.personId && OPEN_KINDS.test(row.slot)),
+    group.rows.filter((row) => !row.personId && isIceSlot(row.slot)),
   );
   const flagged = game.people.filter((person) =>
     tagsOf(person).some((tag) => tag.tone === "warning"),
   );
   const issueCount = flagged.length;
+  const groupOf = (person: Person) => {
+    const answer = answers.get(person.id);
+    if (!enabled && answer?.status === "in") {
+      if (person.suspended) return "out";
+      if (answer.waiting) return "waitlist";
+    }
+    return answerChip(answer?.status);
+  };
   const count = (value: Chip) =>
     value === "issues"
       ? flagged.length
@@ -199,12 +223,10 @@ export function Lineup(props: ScreenProps) {
         ? open.length
         : value === "waitlist"
           ? waiting
-          : game.people.filter(
-              (person) => answerChip(answers.get(person.id)?.status) === value,
-            ).length;
+          : game.people.filter((person) => groupOf(person) === value).length;
   const CHIPS: [Chip, string][] = [
     ["in", "In"],
-    ["short", "Short"],
+    enabled ? ["short", "Short"] : ["maybe", "Maybe"],
     ["none", "No reply"],
     ["out", "Out"],
     ["waitlist", "Waitlist"],
@@ -303,7 +325,7 @@ export function Lineup(props: ScreenProps) {
       choice(ranks.get(row.slot)),
       person && !person.discordId ? "(no Discord)" : null,
       ...said(row.personId),
-      isPublished && row.personId && before !== row.slot
+      isPublished && row.personId && !sameSpot(before, row.slot)
         ? "Not published"
         : null,
     ]
@@ -349,9 +371,7 @@ export function Lineup(props: ScreenProps) {
     chip === "issues"
       ? flagged
       : chip && chip !== "short" && chip !== "waitlist"
-        ? game.people.filter(
-            (person) => answerChip(answers.get(person.id)?.status) === chip,
-          )
+        ? game.people.filter((person) => groupOf(person) === chip)
         : [];
 
   const status: DockLine =
@@ -375,15 +395,18 @@ export function Lineup(props: ScreenProps) {
       : {
           text:
             beforeStart && !lineupOpen
-              ? `Lineup edits open ${stamp(opens, game.timeZone)}`
-              : !roster
-                ? `In ${count("in")}`
-                : isPublished
-                  ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
-                  : `In ${count("in")} · Draft${issueCount ? ` · ${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : ""}`,
+              ? `${enabled ? "Lineup edits" : "Reply edits"} open ${stamp(opens, game.timeZone)}`
+              : !enabled
+                ? `${game.people.length - (count("none") ?? 0)} of ${game.people.length} replied`
+                : !roster
+                  ? `In ${count("in")}`
+                  : isPublished
+                    ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
+                    : `In ${count("in")} · Draft${issueCount ? ` · ${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : ""}`,
         };
 
-  const disabled = !online || !lineupOpen || busy || lineupHeld;
+  const disabled =
+    !online || !lineupOpen || busy || lineupHeld || Boolean(method?.queued);
   const planning =
     online &&
     beforeStart &&
@@ -400,7 +423,7 @@ export function Lineup(props: ScreenProps) {
       (!slot.personId || people.has(slot.personId)),
   );
   const steps: string[] = [];
-  if (planning) {
+  if (planning && enabled && method?.matchPositions !== false) {
     if (isPublished && onIce) steps.push("gd-line-published");
     else if (lineupOpen && !roster && game.people.length)
       steps.push("gd-line-in", "gd-line-build");
@@ -420,7 +443,12 @@ export function Lineup(props: ScreenProps) {
     steps,
     offer: !isPublished && !chip,
   });
-  const actions = !roster ? (
+  const actions = !enabled ? (
+    <Button variant="primary" onClick={() => setFind(true)}>
+      <Search size={17} aria-hidden />
+      Find player
+    </Button>
+  ) : !roster ? (
     <Button
       variant="primary"
       disabled={disabled}
@@ -458,7 +486,8 @@ export function Lineup(props: ScreenProps) {
       props={props}
       status={status}
       aside={
-        roster && (
+        roster &&
+        !roster.slots.some((s) => isSkaterSlot(s.slot)) && (
           <Tactics
             props={props}
             lineup={lineup.groups}
@@ -479,15 +508,30 @@ export function Lineup(props: ScreenProps) {
         )
       }
       options={
-        roster &&
-        !isPublished && (
-          <Button
-            disabled={disabled}
-            onClick={() => void run("roster-rebuild", "Lineup rebuilt")}
-          >
-            Rebuild
-          </Button>
-        )
+        <>
+          {beforeStart && (!enabled || method?.matchPositions === false) && (
+            <Link
+              className="button button--secondary"
+              to="/apps/gameday/team/$view"
+              params={{ view: "find-sub" }}
+              search={scopedSearch(scope, game.guildId, {
+                team: game.teamId,
+                game: game.id,
+                kind: "skater",
+              })}
+            >
+              {findWho("skater", null)}
+            </Link>
+          )}
+          {roster && !isPublished && (
+            <Button
+              disabled={disabled}
+              onClick={() => void run("roster-rebuild", "Lineup rebuilt")}
+            >
+              Rebuild
+            </Button>
+          )}
+        </>
       }
       layers={
         <>
@@ -499,7 +543,11 @@ export function Lineup(props: ScreenProps) {
               people={people}
               answers={answers}
               person={sheet.person}
-              slot={placed.get(sheet.person.id)?.slot ?? sheet.slot}
+              slot={
+                roster
+                  ? (placed.get(sheet.person.id)?.slot ?? sheet.slot)
+                  : null
+              }
               frozen={!lineupOpen}
               send={send}
               online={online}
@@ -535,8 +583,25 @@ export function Lineup(props: ScreenProps) {
         </>
       }
     >
-      <h2 className="sr-only">Lineup</h2>
-      {roster && method && (
+      <h2 className="sr-only">{enabled ? "Lineup" : "Replies"}</h2>
+      {method && (
+        <div className="gd-lineup-choices">
+          <LineupOptions
+            lineupEnabled={enabled}
+            matchPositions={method.matchPositions}
+            disabled={!beforeStart || method.queued || busy}
+            onChange={(patch) =>
+              void send({
+                action: "lineup-method",
+                gameId: game.id,
+                teamId: game.teamId,
+                ...patch,
+              })
+            }
+          />
+        </div>
+      )}
+      {enabled && method && (
         <MethodSwitch
           method={method.method}
           queued={method.queued}
@@ -610,7 +675,12 @@ export function Lineup(props: ScreenProps) {
                       {(() => {
                         const spot = placed.get(person.id);
                         const line = [
-                          spot ? slotTitle(spot.slot) : null,
+                          enabled && spot
+                            ? slotTitle(spot.slot)
+                            : !enabled &&
+                                game.fallbackGoalies?.includes(person.id)
+                              ? "Goalie"
+                              : null,
                           ...said(person.id),
                         ]
                           .filter(Boolean)
@@ -799,7 +869,7 @@ export function FillSlot({
         if (!move) return null;
         const from = lineup
           .flatMap((group) => group.rows)
-          .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));
+          .filter((row) => row.personId && !isIceSlot(row.slot));
         return from.length === 0 ? (
           <Empty>Nobody to move in.</Empty>
         ) : (
@@ -867,7 +937,7 @@ export function PlayerSheet({
   const saved = game.answers.find((item) => item.personId === person.id);
   const targets = lineup
     .flatMap((group) => group.rows)
-    .filter((row) => row.slot !== slot && OPEN_KINDS.test(row.slot));
+    .filter((row) => !sameSpot(row.slot, slot) && isIceSlot(row.slot));
   const spare = game.roster?.slots.find((item) => item.slot.startsWith("SP"));
   const scratch = game.roster?.slots.find((item) => item.slot.startsWith("SC"));
   const label = (row: LineupRow) => {

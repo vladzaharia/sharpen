@@ -86,7 +86,7 @@ export function overviewGames(
       ]);
     for (const roster of sql
       .exec<{ game_id: string; state: "draft" | "published" }>(
-        `SELECT game_id, state FROM rosters WHERE game_id IN (${marks})`,
+        `SELECT game_id, state FROM rosters WHERE paused = 0 AND game_id IN (${marks})`,
         ...gameIds,
       )
       .toArray())

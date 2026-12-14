@@ -31,9 +31,9 @@ export function whosInHeader(who: WhosIn, state: string): string {
     who.gap && who.header.goalies === 0
       ? []
       : [counted(who.header.goalies, "goalie")];
-  return [`**${textEmoji("answer_in")} ${skaters}**`, ...goalies, state].join(
-    " · ",
-  );
+  return [`**${textEmoji("answer_in")} ${skaters}**`, ...goalies, state]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** What the card says of one row besides the name: a sub, running late, leaving early. */
@@ -71,7 +71,7 @@ export function whosInLines(
       key === "any"
     )
       lines.push(
-        `${textEmoji(positionEmoji(key === "goalies" ? "G" : key))} ${GROUP_WORDS[key]} · ${rows.map(entry).join(" · ")}`,
+        `${textEmoji(positionEmoji(key === "goalies" ? "G" : key))} ${who.skatersTogether && key === "any" ? "Skaters" : GROUP_WORDS[key]} · ${rows.map(entry).join(" · ")}`,
       );
     else if (key === "waitlist" || key === "goalieWaitlist")
       lines.push(

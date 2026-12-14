@@ -143,11 +143,12 @@ function gameItem(
               {!!standing.noReply && ` · ${standing.noReply} no reply`}
             </span>
             <span>
-              {lineupWords(standing.lineup)}
+              {standing.lineupEnabled !== false && lineupWords(standing.lineup)}
               {!standing.hasGoalie && (
                 <>
                   {" "}
-                  · <Badge tone="warning">No goalie</Badge>
+                  {standing.lineupEnabled !== false && "· "}
+                  <Badge tone="warning">No goalie</Badge>
                 </>
               )}
             </span>

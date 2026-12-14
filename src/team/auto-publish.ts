@@ -6,6 +6,7 @@ import { publishLineup } from "./manage-discord";
 import { gameSeasonStarted } from "./posts";
 import { ensureRoster, readRoster } from "./roster";
 import { gameSettings } from "./settings";
+import { lineupOptions } from "./smartmatch/method";
 
 /** The author recorded for a lineup the team asked to publish by itself (D7). */
 export const AUTO_PUBLISHER = "auto";
@@ -21,7 +22,12 @@ function due(core: Core, now: number) {
     .toArray()
     .flatMap((game) => {
       const minutes = gameSettings(sql, game.team_id).roster_publish_minutes;
-      if (minutes === null || !gameSeasonStarted(sql, game.id)) return [];
+      if (
+        minutes === null ||
+        !lineupOptions(sql, game.team_id).lineupEnabled ||
+        !gameSeasonStarted(sql, game.id)
+      )
+        return [];
       if (readRoster(sql, game.id)?.state === "published") return [];
       return [{ game, at: game.starts_at - minutes * 60 }];
     });

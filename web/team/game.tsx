@@ -228,7 +228,10 @@ function GameView({ data, now }: { data: Game; now: number }) {
     ? data.posts.filter((post) => post.state !== "planned")
     : data.posts;
   const hasLineup =
-    Boolean(data.lineup) || (!cancelled && data.status !== "final");
+    Boolean(data.lineup) ||
+    (data.counts.lineupEnabled !== false &&
+      !cancelled &&
+      data.status !== "final");
   const failed = visible.filter((post) => post.state === "failed").length;
   const views = [
     { id: "roster", label: "Who's in" },

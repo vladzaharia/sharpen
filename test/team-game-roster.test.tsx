@@ -210,6 +210,28 @@ describe("lineup", () => {
     expect(groups[0]?.places.map((p) => p.personId)).toEqual(["a", "b", null]);
     expect(groups[1]?.places.map((p) => p.personId)).toEqual([null, "c"]);
   });
+  it("lists only the published skaters on an unpositioned line", () => {
+    const value = {
+      at: 1,
+      lines: [
+        {
+          kind: "line" as const,
+          number: 2,
+          slots: [
+            { slot: "L2S1", label: "Line 2", personId: "a" },
+            { slot: "L2S4", label: "Line 2", personId: "b" },
+          ],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <LineupSheet lineup={value} roster={roster} />,
+    );
+    expect(html).toContain("Line 2");
+    expect(html).toContain("<strong>A</strong>");
+    expect(html).toContain("<strong>B</strong>");
+    expect(html).not.toMatch(/Center|Wing|Defense|Open|tactical-rink/);
+  });
   it("shows a place whose person left the roster as filled, not Open", () => {
     const html = renderToStaticMarkup(
       <LineupSheet

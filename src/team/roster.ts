@@ -13,7 +13,15 @@ import {
 } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
 import { buildLineup, fnv1a, type LineupPlayer, type Position } from "./lineup";
-import { slotKind, slotLine, slotOrder } from "./lineup-slots";
+import {
+  isSkaterSlot,
+  onIce,
+  sameSpot,
+  slotKind,
+  slotLine,
+  slotOrder,
+  slotTitle,
+} from "./lineup-slots";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
 import {
@@ -22,7 +30,8 @@ import {
   SMARTMATCH_GENERATOR,
   TRADITIONAL_GENERATOR,
 } from "./smartmatch/build";
-import { methodOf } from "./smartmatch/method";
+import { type LineupOptions, lineupOptions } from "./smartmatch/method";
+import { buildSkaterLines } from "./smartmatch/skater-lines";
 import { levelsFor, modelVersion, pairsFor } from "./smartmatch/store";
 import { acceptedSpot } from "./sub-seat";
 import { benchCount, type Seat, seatIn } from "./waitlist";
@@ -30,8 +39,8 @@ import { benchCount, type Seat, seatIn } from "./waitlist";
 export { type SlotKind, slotKind, slotLine, slotOrder } from "./lineup-slots";
 
 /**
- * The lineup store (design 9.3): one roster per game, built by `buildLineup` from the people In and
- * their ranked positions. Every write runs in the caller's transaction. Before publishing, an answer or
+ * The lineup store (design 9.3): at most one active roster per game, built from the people In,
+ * optionally using ranked positions. Every write runs in the caller's transaction. Before publishing, an answer or
  * a ranking change rebuilds the unlocked slots; a Captain's or Alternate's move locks its slots, and
  * nothing automatic undoes it. After publishing nothing rebuilds: answers are staged until Update Lineup.
  */
@@ -94,6 +103,7 @@ export function slotWords(slot: string): string {
   const n = slotLine(slot);
   switch (slotKind(slot)) {
     case "line":
+      if (isSkaterSlot(slot)) return slotTitle(slot);
       return `Line ${n} ${slotPosition(slot) === "C" ? "center" : "wing"}`;
     case "pair":
       return `D pair ${n}`;
@@ -149,11 +159,23 @@ const publishedOpen = (json: string) =>
 
 /** Open slots on the ice (lines, pairs, goalies): the spots a lineup still needs filled. */
 export const openSlots = (slots: RosterSlot[]) =>
-  slots.filter((s) => s.position !== "X" && !s.personId).map((s) => s.slot);
+  slots.filter((s) => onIce(s.slot) && !s.personId).map((s) => s.slot);
 
 export function readRoster(sql: Sql, gameId: string): Roster | null {
+  return loadRoster(sql, gameId, false);
+}
+
+function loadRoster(
+  sql: Sql,
+  gameId: string,
+  includePaused: boolean,
+): Roster | null {
   const row = sql
-    .exec<RosterRow>("SELECT * FROM rosters WHERE game_id = ?", gameId)
+    .exec<RosterRow>(
+      "SELECT * FROM rosters WHERE game_id = ? AND (paused = 0 OR ?)",
+      gameId,
+      Number(includePaused),
+    )
     .toArray()[0];
   if (!row) return null;
   const slots = sql
@@ -246,7 +268,12 @@ const ranksOf = (
 };
 
 /** The people In, earliest answer first, with their ranked positions. */
-const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] => {
+const pool = (
+  sql: Sql,
+  gameId: string,
+  teamId: string,
+  matchPositions: boolean,
+): LineupPlayer[] => {
   const answers = registeredAnswers(sql, gameId);
   // A player suspended for the game is not offered a place; a Captain can still place them by hand (18.7).
   const out = suspendedAmong(
@@ -258,15 +285,25 @@ const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] => {
     .filter((row) => !out.has(row.person_id))
     .map((row) => ({
       personId: row.person_id,
-      ranks: ranksOf(sql, row.person_id, teamId, gameId),
+      ranks: matchPositions
+        ? ranksOf(sql, row.person_id, teamId, gameId)
+        : seatIn(
+              sql,
+              { id: gameId, team_id: teamId },
+              row.person_id,
+              !!row.guest,
+            ) === "goalie"
+          ? { G: 1 }
+          : {},
       answeredAt: row.first_set_at,
       debt: 0,
     }));
 };
 
-const template = (sql: Sql, teamId: string) => {
+const template = (sql: Sql, teamId: string, matchPositions: boolean) => {
   const settings = gameSettings(sql, teamId);
   return {
+    ...(matchPositions ? {} : { matchPositions }),
     lines: settings.max_lines as 1 | 2 | 3 | 4,
     pairs: settings.max_pairs as 2 | 3,
     goalies: settings.goalies,
@@ -330,6 +367,57 @@ const inputHash = (
     ]),
   );
 
+/** A forward line and its corresponding pair become one numbered line.
+ * Keep hand placements that fit, and discard unlocked position preferences. */
+function compatibleSlots(
+  current: RosterSlot[],
+  matchPositions: boolean,
+  lines: number,
+) {
+  if (matchPositions) return current.filter((s) => !isSkaterSlot(s.slot));
+  const places = ["W1", "C", "W2", "L", "R"];
+  return current.flatMap((s): RosterSlot[] => {
+    if (!["line", "pair"].includes(slotKind(s.slot))) return [s];
+    if (s.line > lines) return [];
+    if (isSkaterSlot(s.slot)) return [s];
+    if (!s.locked) return [];
+    const index = places.findIndex((suffix) => s.slot.endsWith(suffix));
+    return [
+      {
+        ...s,
+        slot: `L${s.line}S${index + 1}`,
+        position: "X",
+        rankUsed: null,
+      },
+    ];
+  });
+}
+
+/** Switching back to matched positions: keep a captain’s numbered line where
+ * the matched position fits. Swaps stay within that position, so a line lock
+ * can never decide who dresses or assign someone a position by seat number. */
+function restoreLineLocks(slots: RosterSlot[], wanted: Map<string, number>) {
+  for (const [id, line] of wanted) {
+    const from = slots.find((s) => s.personId === id);
+    if (!from || from.locked || from.position === "G") continue;
+    const to =
+      from.line === line
+        ? from
+        : slots.find(
+            (s) =>
+              s.position === from.position &&
+              s.line === line &&
+              !s.locked &&
+              (!s.personId || wanted.get(s.personId) !== line),
+          );
+    if (!to) continue;
+    [from.personId, to.personId] = [to.personId, from.personId];
+    [from.rankUsed, to.rankUsed] = [to.rankUsed, from.rankUsed];
+    to.locked = true;
+    to.source = "ca";
+  }
+}
+
 /**
  * Rebuilds the unlocked slots from who is In. A locked slot whose player left stays open and names them.
  * A roster built with a method arranges its lines with that method once the team has a stored model; a team
@@ -343,8 +431,16 @@ function generate(
   generator: string,
   cached: string | null = null,
 ) {
-  const players = pool(sql, game.id, game.team_id);
-  const shape = template(sql, game.team_id);
+  const { matchPositions } = lineupOptions(sql, game.team_id);
+  const players = pool(sql, game.id, game.team_id, matchPositions);
+  const shape = template(sql, game.team_id, matchPositions);
+  const lineLocks = new Map<string, number>();
+  if (matchPositions) {
+    for (const s of current)
+      if (s.locked && s.personId && isSkaterSlot(s.slot))
+        lineLocks.set(s.personId, s.line);
+  }
+  current = compatibleSlots(current, matchPositions, shape.lines);
   // Everyone In, suspended or not: a Captain's hand placement of a suspended player stays (18.7).
   const inIds = new Set(registeredFor(sql, game.id));
   const keptAll: RosterSlot[] = [];
@@ -370,7 +466,7 @@ function generate(
       continue;
     }
     if (slot.personId && !inIds.has(slot.personId)) {
-      if (slot.position !== "X")
+      if (onIce(slot.slot))
         keptAll.push({ ...slot, personId: null, vacatedBy: slot.personId });
       continue;
     }
@@ -385,7 +481,7 @@ function generate(
     return true;
   });
   const aside = new Set(
-    kept.filter((s) => s.position === "X" && s.personId).map((s) => s.personId),
+    kept.filter((s) => !onIce(s.slot) && s.personId).map((s) => s.personId),
   );
   const previous = new Map(
     current.flatMap((s) => (s.personId ? [[s.personId, s.slot] as const] : [])),
@@ -419,18 +515,37 @@ function generate(
       .filter((p) => !aside.has(p.personId))
       .map((p) => {
         const slot = previous.get(p.personId);
-        return slot && slotPosition(slot) !== "X"
-          ? { ...p, previous: slot }
-          : p;
+        return slot && onIce(slot) ? { ...p, previous: slot } : p;
       }),
     template: shape,
     locked: kept
-      .filter((s) => s.position !== "X")
+      .filter((s) => onIce(s.slot))
       .map((s) => ({ slot: s.slot, personId: s.personId })),
   };
   const result = (() => {
-    if (!method || !version) return buildLineup(input);
     const ids = input.players.map((p) => p.personId);
+    if (!matchPositions) {
+      const plain = {
+        ...input,
+        method: method ?? "smartmatch",
+        levels: {},
+        pairs: {},
+      };
+      if (!version) return buildSkaterLines(plain);
+      try {
+        return buildSkaterLines({
+          ...plain,
+          levels: levelsFor(sql, game.team_id, ids),
+          pairs: pairsFor(sql, game.team_id, ids),
+        });
+      } catch {
+        console.error(
+          JSON.stringify({ event: "lineup_rebuild_failed", gameId: game.id }),
+        );
+        return buildSkaterLines(plain);
+      }
+    }
+    if (!method || !version) return buildLineup(input);
     try {
       return buildSmartLineup({
         ...input,
@@ -464,7 +579,8 @@ function generate(
       vacatedBy: null,
     };
   });
-  const others = kept.filter((s) => s.position === "X");
+  if (lineLocks.size) restoreLineLocks(slots, lineLocks);
+  const others = kept.filter((s) => !onIce(s.slot));
   const used = new Set(others.map((s) => s.slot));
   let n = 0;
   for (const personId of result.spares) {
@@ -500,9 +616,9 @@ export const TIME_CHANGED = "Time changed";
  * else the one updated last (a tie keeps the survivor's).
  */
 export function moveRoster(sql: Sql, from: string, to: string) {
-  const mine = readRoster(sql, from);
+  const mine = loadRoster(sql, from, true);
   if (!mine) return;
-  const theirs = readRoster(sql, to);
+  const theirs = loadRoster(sql, to, true);
   const keepMine =
     !theirs ||
     (mine.state === theirs.state
@@ -621,12 +737,15 @@ export function ensureRoster(
   now: number,
 ): Roster {
   const game = findGame(sql, gameId);
+  const options = lineupOptions(sql, game.team_id);
+  if (!options.lineupEnabled)
+    throw new InputError("Lineups are off for this team.");
   let roster = readRoster(sql, gameId);
   if (!roster) {
     sql.exec(
-      "INSERT INTO rosters (game_id, state, generator, updated_by, updated_at) VALUES (?, 'draft', ?, ?, ?)",
+      "INSERT INTO rosters (game_id, state, generator, updated_by, updated_at) VALUES (?, 'draft', ?, ?, ?) ON CONFLICT(game_id) DO UPDATE SET paused = 0, generator = excluded.generator WHERE paused = 1",
       gameId,
-      generatorOf(methodOf(sql, game.team_id)),
+      generatorOf(options.method),
       by,
       now,
     );
@@ -715,7 +834,11 @@ export function rosterAnswered(
     if (!registeredFor(sql, gameId).includes(personId)) return;
     rebuild(sql, gameId, () => {
       const game = findGame(sql, gameId);
-      if (game.status === "scheduled" && game.starts_at > now)
+      if (
+        game.status === "scheduled" &&
+        game.starts_at > now &&
+        lineupOptions(sql, game.team_id).lineupEnabled
+      )
         ensureRoster(sql, gameId, "auto", now);
     });
     return;
@@ -737,12 +860,11 @@ export function rosterAnswered(
     const mine = roster.slots.find((s) => s.personId === personId);
     let slots = roster.slots;
     if (!isIn && mine)
-      slots =
-        mine.position === "X"
-          ? slots.filter((s) => s !== mine)
-          : slots.map((s) =>
-              s === mine ? { ...s, personId: null, vacatedBy: personId } : s,
-            );
+      slots = !onIce(mine.slot)
+        ? slots.filter((s) => s !== mine)
+        : slots.map((s) =>
+            s === mine ? { ...s, personId: null, vacatedBy: personId } : s,
+          );
     else if (isIn && !mine) {
       const used = new Set(slots.map((s) => s.slot));
       let n = 0;
@@ -798,6 +920,7 @@ export function rosterRankedMany(
     )
     .toArray()) {
     const roster = readRoster(sql, game_id) as Roster;
+    if (roster.slots.some((s) => isSkaterSlot(s.slot))) continue;
     const notes = (roster.publishedSlots ?? [])
       .flatMap((slot) =>
         slot.personId && changed.has(slot.personId) ? [slot.personId] : [],
@@ -814,7 +937,7 @@ export function rosterRankedMany(
   const open = new Map<string, boolean>();
   for (const row of sql
     .exec<{ game_id: string; person_id: string; draft: number }>(
-      `SELECT a.game_id, a.person_id, (r.state = 'draft' AND a.reconfirm = 0) AS draft
+      `SELECT a.game_id, a.person_id, (r.state = 'draft' AND r.paused = 0 AND a.reconfirm = 0) AS draft
        FROM availability a JOIN games ON games.id = a.game_id
        LEFT JOIN rosters r ON r.game_id = a.game_id
        WHERE a.status = 'in' AND games.starts_at > ? AND (r.state IS NULL OR r.state = 'draft')`,
@@ -919,7 +1042,7 @@ export function moveSlot(
     while (used.has(name));
     slots = [
       ...slots.flatMap((s) =>
-        s !== source ? [s] : s.position === "X" ? [] : [empty(s)],
+        s !== source ? [s] : !onIce(s.slot) ? [] : [empty(s)],
       ),
       fill(
         {
@@ -937,14 +1060,14 @@ export function moveSlot(
     ];
   } else {
     const target = slots.find((s) => s.slot === to);
-    if (!target || target.position === "X" || target === source)
+    if (!target || !onIce(target.slot) || sameSpot(target.slot, source.slot))
       throw new InputError("Choose where to move them");
     const other = target.personId;
     slots = slots.flatMap((s) => {
       if (s === target) return [fill(s, person)];
       if (s !== source) return [s];
       if (other) return [fill(s, other)];
-      return s.position === "X" ? [] : [empty(s)];
+      return !onIce(s.slot) ? [] : [empty(s)];
     });
   }
   save(sql, roster, slots, by, now);
@@ -962,12 +1085,12 @@ export function adoptMethod(sql: Sql, gameId: string, now: number) {
   // A draft already built with the team's method has nothing to take: the same choice again rebuilds nothing.
   if (
     rosterGenerator(sql, gameId) ===
-    generatorOf(methodOf(sql, findGame(sql, gameId).team_id))
+    generatorOf(lineupOptions(sql, findGame(sql, gameId).team_id).method)
   )
     return;
   rebuild(sql, gameId, () => {
     const game = findGame(sql, gameId);
-    const generator = generatorOf(methodOf(sql, game.team_id));
+    const generator = generatorOf(lineupOptions(sql, game.team_id).method);
     sql.exec(
       "UPDATE rosters SET generator = ? WHERE game_id = ?",
       generator,
@@ -976,6 +1099,69 @@ export function adoptMethod(sql: Sql, gameId: string, now: number) {
     const next = generate(sql, game, roster.slots, generator);
     save(sql, roster, next.slots, null, now, next.hash);
   });
+}
+
+/**
+ * A team changes whether it makes lineups or matches skater positions. Past
+ * games are history. Retire upcoming publications, keeping only manual locks
+ * and a monotonically increasing revision so old buttons cannot publish again.
+ * Switching formats leaves the published snapshot alone until Update lineup.
+ */
+export function changeLineups(
+  sql: Sql,
+  teamId: string,
+  options: LineupOptions,
+  by: string,
+  now: number,
+) {
+  const upcoming =
+    "SELECT id FROM games WHERE team_id = ? AND starts_at > ? AND status NOT IN ('final', 'forfeit') AND archived_at IS NULL";
+  sql.exec(
+    `UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id IN (${upcoming})`,
+    teamId,
+    now,
+  );
+  sql.exec(
+    `UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN
+    (SELECT 'game:' || id || ':card' FROM (${upcoming}))`,
+    teamId,
+    now,
+  );
+  if (!options.lineupEnabled) {
+    sql.exec(
+      `DELETE FROM roster_slots WHERE locked = 0 AND game_id IN (${upcoming})`,
+      teamId,
+      now,
+    );
+    sql.exec(
+      `UPDATE rosters SET paused = 1, state = 'draft', revision = revision + 1,
+      input_hash = '', needs_review = '[]', published_revision = NULL, published_slots = NULL,
+      published_by = NULL, published_at = NULL, published_issues = NULL, publishes = 0,
+      updated_by = ?, updated_at = ? WHERE game_id IN (${upcoming})`,
+      by,
+      now,
+      teamId,
+      now,
+    );
+    return;
+  }
+  sql.exec(
+    `UPDATE rosters SET paused = 0 WHERE paused = 1 AND game_id IN (${upcoming})`,
+    teamId,
+    now,
+  );
+  for (const { id, revision } of sql
+    .exec<{ id: string; revision: number | null }>(
+      `SELECT g.id, r.revision FROM (${upcoming}) g LEFT JOIN rosters r ON r.game_id = g.id
+     WHERE r.game_id IS NOT NULL OR EXISTS (SELECT 1 FROM availability a WHERE a.game_id = g.id
+       AND a.status = 'in' AND a.wait_seq IS NULL AND a.reconfirm = 0)`,
+      teamId,
+      now,
+    )
+    .toArray()) {
+    if (revision === null) ensureRoster(sql, id, by, now);
+    else rebuildRoster(sql, id, by, revision, now);
+  }
 }
 
 /** Rebuild (after "Rebuild lineup?"): regenerates the unlocked slots, published or not. */
@@ -990,7 +1176,7 @@ export function rebuildRoster(
   checkRevision(sql, roster, revision);
   const game = findGame(sql, gameId);
   // An explicit Rebuild takes the team's method as it stands now, and is never answered from the cache.
-  const generator = generatorOf(methodOf(sql, game.team_id));
+  const generator = generatorOf(lineupOptions(sql, game.team_id).method);
   sql.exec(
     "UPDATE rosters SET generator = ? WHERE game_id = ?",
     generator,
@@ -1013,7 +1199,7 @@ export function spotChanges(before: PublishedSlot[], after: PublishedSlot[]) {
   const was = new Map(before.map((s) => [s.personId, s]));
   const now = new Map(after.map((s) => [s.personId, s]));
   return [...new Set([...was.keys(), ...now.keys()])]
-    .filter((id) => was.get(id)?.slot !== now.get(id)?.slot)
+    .filter((id) => !sameSpot(was.get(id)?.slot, now.get(id)?.slot))
     .map((personId) => ({
       personId,
       before: was.get(personId) ?? null,
@@ -1024,7 +1210,10 @@ export function spotChanges(before: PublishedSlot[], after: PublishedSlot[]) {
 /** Edits since the last publish, counted per player whose spot would change. */
 export const stagedChanges = (roster: Roster) =>
   roster.state === "published"
-    ? spotChanges(roster.publishedSlots ?? [], filled(roster.slots)).length
+    ? Math.max(
+        Number(formatChanged(roster)),
+        spotChanges(roster.publishedSlots ?? [], filled(roster.slots)).length,
+      )
     : 0;
 
 export type PublishResult = {
@@ -1082,7 +1271,7 @@ export function publishRoster(
     JSON.stringify([
       ...snapshot,
       ...roster.slots
-        .filter((s) => s.position !== "X" && !s.personId)
+        .filter((s) => onIce(s.slot) && !s.personId)
         .map((s) => ({
           slot: s.slot,
           personId: null,
@@ -1160,13 +1349,21 @@ export type LateChange = {
   slot: string;
 };
 
+/** Never publish an individual fill into a different formation. */
+function formatChanged(roster: Roster) {
+  const wasUnmatched =
+    roster.publishedSlots?.some((s) => isSkaterSlot(s.slot)) ||
+    roster.publishedOpen.some(isSkaterSlot);
+  return wasUnmatched !== roster.slots.some((s) => isSkaterSlot(s.slot));
+}
+
 /**
  * The late changes on a published lineup, read from the lineup itself so a repeat finds the same ones.
  * A late out stands while its place is open and the player who left holds no other slot (one who
  * answered In again waits as a late In); a late In stands while the player waits not placed.
  */
 export function lateChanges(roster: Roster): LateChange[] {
-  if (roster.state !== "published") return [];
+  if (roster.state !== "published" || formatChanged(roster)) return [];
   const told = new Set([
     ...(roster.publishedSlots ?? []).map((s) => s.personId),
     ...roster.publishedOut,
@@ -1175,7 +1372,7 @@ export function lateChanges(roster: Roster): LateChange[] {
   return roster.slots.flatMap((s): LateChange[] =>
     !s.personId &&
     s.vacatedBy &&
-    s.position !== "X" &&
+    onIce(s.slot) &&
     told.has(s.vacatedBy) &&
     !placed.has(s.vacatedBy)
       ? [{ kind: "late-out", personId: s.vacatedBy, slot: s.slot }]
@@ -1244,7 +1441,7 @@ export function fillCandidates(
   slot: string,
 ): { from: string; personId: string }[] {
   const open = roster.slots.find((s) => s.slot === slot);
-  if (!open || open.personId || open.position === "X") return [];
+  if (!open || open.personId || !onIce(open.slot)) return [];
   const teamId = findGame(sql, roster.gameId).team_id;
   const cost = (s: RosterSlot) =>
     rankAt(
@@ -1257,7 +1454,9 @@ export function fillCandidates(
         (s) =>
           s.personId &&
           slotKind(s.slot) === kind &&
-          (open.position !== "G" || cost(s) < 9),
+          (isSkaterSlot(open.slot)
+            ? !ranksOf(sql, s.personId, teamId, roster.gameId).G
+            : open.position !== "G" || cost(s) < 9),
       )
       .sort((a, b) => cost(a) - cost(b) || slotOrder(a.slot, b.slot))
       .map((s) => ({ from: s.slot, personId: s.personId as string })),
@@ -1297,9 +1496,10 @@ export function publishFill(
   const from = roster.slots.find((s) => s.personId === personId);
   if (
     roster.state !== "published" ||
+    formatChanged(roster) ||
     !hole ||
     hole.personId ||
-    hole.position === "X" ||
+    !onIce(hole.slot) ||
     !from ||
     !["spare", "unplaced"].includes(slotKind(from.slot))
   )

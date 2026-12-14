@@ -151,9 +151,9 @@ function hungarian(cost: number[][]) {
   };
 }
 
-export function buildLineup(input: LineupInput): LineupResult {
-  const { gameId, template } = input;
-  const positionOnly = input.continuity === "position";
+/** Both lineup formats use the same unique players, goalie rotation and first-reply tie break. */
+export function lineupPool(input: LineupInput) {
+  const { gameId } = input;
   const issues: string[] = [];
   // One lock per person: the first entry keeps them, a later one would dress them twice, so it is refused and its slot left open.
   const lockedIds = new Set<string>();
@@ -199,6 +199,13 @@ export function buildLineup(input: LineupInput): LineupResult {
   const goalieIds = new Set(goalies.map((player) => player.personId));
   const skaters = pool.filter((player) => !goalieIds.has(player.personId));
 
+  return { locks, pool, goalies, skaters, order, issues };
+}
+
+export function buildLineup(input: LineupInput): LineupResult {
+  const { gameId, template } = input;
+  const positionOnly = input.continuity === "position";
+  const { locks, pool, goalies, skaters, order, issues } = lineupPool(input);
   // Locked slots, in input order, keep their person (or stay open).
   const lockedBySlot = new Map<string, string | null>();
   for (const entry of locks) {

@@ -19,6 +19,7 @@ import { spotLine } from "../team/dm-messages";
 import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
 import { playerGameExtras } from "../team/game-extras";
 import { teamMembership } from "../team/league/matching";
+import { isSkaterSlot } from "../team/lineup-slots";
 import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
 import { skaterRanksByPerson } from "../team/positions";
@@ -40,6 +41,7 @@ import {
   slotPosition,
 } from "../team/roster";
 import { seasonName } from "../team/season-label";
+import { usesPositions } from "../team/smartmatch/method";
 import { standing } from "../team/standing";
 import {
   currentSeason,
@@ -673,7 +675,8 @@ function lineupFor(
             personId: s.personId,
             name: names.get(s.personId)?.name ?? "Player",
             numeral: names.get(s.personId)?.number ?? "",
-            position: slotPosition(s.slot),
+            position:
+              slotPosition(s.slot) === "X" ? null : slotPosition(s.slot),
           }));
   const starter = filled.find((s) => s.slot === "G1");
   return {
@@ -966,7 +969,13 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     played: stats
       ? {
-          ...playedExtras(ctx, stats),
+          ...playedExtras(
+            ctx,
+            stats,
+            published
+              ? !published.some((slot) => isSkaterSlot(slot.slot))
+              : usesPositions(ctx.sql, row.team_id),
+          ),
           goals: summary?.goals ?? [],
           goalRows: summary?.goalRows ?? [],
         }
@@ -1021,9 +1030,13 @@ function publishedLines(
 }
 
 /** Numeral and first position per person for the who-played rows. */
-function playedExtras(ctx: PlayerCtx, played: GameStats) {
+function playedExtras(
+  ctx: PlayerCtx,
+  played: GameStats,
+  matchPositions: boolean,
+) {
   const names = people(ctx.sql);
-  const ranked = skaterRanksByPerson(ctx.sql);
+  const ranked = matchPositions ? skaterRanksByPerson(ctx.sql) : null;
   const numeral = (id: string | null) => (id && names.get(id)?.number) || null;
   return {
     goalies: played.goalies.map((p) => ({
@@ -1034,7 +1047,7 @@ function playedExtras(ctx: PlayerCtx, played: GameStats) {
     skaters: played.skaters.map((p) => ({
       ...p,
       numeral: numeral(p.personId),
-      position: (p.personId && ranked.get(p.personId)?.[0]) || null,
+      position: (p.personId && ranked?.get(p.personId)?.[0]) || null,
     })),
   };
 }

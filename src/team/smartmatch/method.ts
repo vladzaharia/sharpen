@@ -16,44 +16,112 @@ export const methodFromWire = (value: unknown): LineupMethod | null =>
       ? "traditional"
       : null;
 
-/** The team's method; SmartMatch until a Captain, Alternate or manager chooses one. */
-export function methodOf(sql: Sql, teamId: string): LineupMethod {
+export type LineupOptions = {
+  method: LineupMethod;
+  lineupEnabled: boolean;
+  matchPositions: boolean;
+};
+
+/** Existing teams and teams without a saved choice keep their position-matched lineups. */
+export function lineupOptions(sql: Sql, teamId: string): LineupOptions {
   const row = sql
-    .exec<{ method: LineupMethod }>(
-      "SELECT method FROM team_lineup_method WHERE team_id = ?",
+    .exec<{
+      method: LineupMethod;
+      lineup_enabled: number;
+      match_positions: number;
+    }>(
+      "SELECT method, lineup_enabled, match_positions FROM team_lineup_method WHERE team_id = ?",
       teamId,
     )
     .toArray()[0];
-  return row?.method ?? "smartmatch";
+  return {
+    method: row?.method ?? "smartmatch",
+    lineupEnabled: row?.lineup_enabled !== 0,
+    matchPositions: row?.match_positions !== 0,
+  };
 }
 
-/**
- * Stores the team's method and audits the change (the method's name only). Choosing the one already in force
- * changes and audits nothing. The caller has checked who may; runs in the caller's transaction.
- */
-export function storeMethod(
+export const wireOptions = (options: LineupOptions) => ({
+  ...options,
+  method: wireOf(options.method),
+});
+
+/** A disabled lineup never asks skaters for positions. Goalie seats remain separate. */
+export function usesPositions(sql: Sql, teamId: string) {
+  const options = lineupOptions(sql, teamId);
+  return options.lineupEnabled && options.matchPositions;
+}
+
+/** Patch only the submitted choices, so two devices changing different options cannot undo each other. */
+export function parseOptions(
+  before: LineupOptions,
+  patch: Record<string, unknown>,
+): LineupOptions | null {
+  const { method, lineupEnabled, matchPositions } = patch;
+  if (
+    method === undefined &&
+    lineupEnabled === undefined &&
+    matchPositions === undefined
+  )
+    return null;
+  const parsed = method === undefined ? before.method : methodFromWire(method);
+  if (
+    !parsed ||
+    (lineupEnabled !== undefined && typeof lineupEnabled !== "boolean") ||
+    (matchPositions !== undefined && typeof matchPositions !== "boolean")
+  )
+    return null;
+  return {
+    method: parsed,
+    lineupEnabled: lineupEnabled ?? before.lineupEnabled,
+    matchPositions: matchPositions ?? before.matchPositions,
+  };
+}
+
+/** Called in the same transaction as the affected games. Audit just the choices that changed. */
+export function storeOptions(
   sql: Sql,
   teamId: string,
-  method: LineupMethod,
+  before: LineupOptions,
+  after: LineupOptions,
   by: string,
   now: number,
 ): boolean {
-  const before = methodOf(sql, teamId);
-  if (before === method) return false;
+  const changes = [
+    ["lineup-method", wireOf(before.method), wireOf(after.method)],
+    [
+      "lineup-enabled",
+      String(before.lineupEnabled),
+      String(after.lineupEnabled),
+    ],
+    [
+      "lineup-positions",
+      String(before.matchPositions),
+      String(after.matchPositions),
+    ],
+  ].filter(([, was, next]) => was !== next);
+  if (!changes.length) return false;
   sql.exec(
-    "INSERT INTO team_lineup_method (team_id, method, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT (team_id) DO UPDATE SET method = excluded.method, set_by = excluded.set_by, set_at = excluded.set_at",
+    `INSERT INTO team_lineup_method (team_id, method, lineup_enabled, match_positions, set_by, set_at)
+     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (team_id) DO UPDATE SET method = excluded.method,
+     lineup_enabled = excluded.lineup_enabled, match_positions = excluded.match_positions,
+     set_by = excluded.set_by, set_at = excluded.set_at`,
     teamId,
-    method,
+    after.method,
+    Number(after.lineupEnabled),
+    Number(after.matchPositions),
     by,
     now,
   );
-  sql.exec(
-    "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, NULL, 'lineup-method', ?, ?, ?, ?)",
-    teamId,
-    wireOf(before),
-    wireOf(method),
-    by,
-    now * 1000,
-  );
+  for (const [subject, was, next] of changes)
+    sql.exec(
+      "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, NULL, ?, ?, ?, ?, ?)",
+      teamId,
+      subject,
+      was,
+      next,
+      by,
+      now * 1000,
+    );
   return true;
 }

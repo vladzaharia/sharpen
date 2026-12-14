@@ -195,8 +195,9 @@ function GamesSection({
                           >
                             {standing.in} in
                           </span>{" "}
-                          · {standing.noReply} no reply ·{" "}
-                          {lineupWords(standing.lineup)}
+                          · {standing.noReply} no reply
+                          {standing.lineupEnabled !== false &&
+                            ` · ${lineupWords(standing.lineup)}`}
                         </small>
                       )}
                     </span>

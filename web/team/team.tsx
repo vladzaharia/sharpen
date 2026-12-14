@@ -17,6 +17,7 @@ import {
   MESSAGE_CHOICE,
   PLAYER_RANK_NAME,
   RANK_NAMES,
+  SKATER_LINES,
   USE_ROLES,
 } from "../../src/copy";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
@@ -43,6 +44,7 @@ import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { DisciplinePanel, DisciplineSummary } from "./discipline";
 import { UploadFile } from "./league";
+import { LineupOptions } from "./lineup-options";
 import { describe, type MessagesData, MessagesPanel } from "./messages";
 import { Segmented } from "./segmented";
 
@@ -142,7 +144,9 @@ function Team({ data }: { data: Page }) {
       await write.mutateAsync({ teamId: data.team.id, ...payload });
       toast(
         payload.action === "lineup-method"
-          ? "Lineup method saved."
+          ? payload.method
+            ? "Lineup method saved."
+            : "Lineup settings saved."
           : "Rank saved.",
         "success",
         `${guild}:roster:${data.team.id}`,
@@ -235,6 +239,8 @@ function Team({ data }: { data: Page }) {
             teamId={data.team.id}
             teamName={data.team.name}
             messages={data.messages}
+            lineupEnabled={data.lineupEnabled}
+            matchPositions={data.matchPositions}
             csrf={data.csrf}
             timeZone={data.timeZone}
             guildId={data.guildId}
@@ -292,6 +298,16 @@ function Team({ data }: { data: Page }) {
                 <section>
                   <h2>Lineup</h2>
                   {manager && (
+                    <LineupOptions
+                      lineupEnabled={data.lineupEnabled}
+                      matchPositions={data.matchPositions}
+                      disabled={write.isPending}
+                      onChange={(patch) =>
+                        void act({ action: "lineup-method", ...patch })
+                      }
+                    />
+                  )}
+                  {manager && data.lineupEnabled !== false && (
                     <SelectField
                       className="rank-select"
                       label={LINEUP_METHOD_LABEL}
@@ -306,14 +322,25 @@ function Team({ data }: { data: Page }) {
                   )}
                   {data.messages && (
                     <dl className="roster-facts">
-                      <div>
-                        <dt>{FORWARD_LINES}</dt>
-                        <dd>{describe.max_lines(data.messages.settings)}</dd>
-                      </div>
-                      <div>
-                        <dt>{DEFENSE_PAIRS}</dt>
-                        <dd>{describe.max_pairs(data.messages.settings)}</dd>
-                      </div>
+                      {data.lineupEnabled !== false && (
+                        <div>
+                          <dt>
+                            {data.matchPositions === false
+                              ? SKATER_LINES
+                              : FORWARD_LINES}
+                          </dt>
+                          <dd>{describe.max_lines(data.messages.settings)}</dd>
+                        </div>
+                      )}
+                      {data.lineupEnabled !== false &&
+                        data.matchPositions !== false && (
+                          <div>
+                            <dt>{DEFENSE_PAIRS}</dt>
+                            <dd>
+                              {describe.max_pairs(data.messages.settings)}
+                            </dd>
+                          </div>
+                        )}
                       <div>
                         <dt>{MESSAGE_CHOICE.minimum}</dt>
                         <dd>{describe.min_dressed(data.messages.settings)}</dd>
@@ -341,14 +368,16 @@ function Team({ data }: { data: Page }) {
                         <dt>Game day</dt>
                         <dd>{describe.gameday(data.messages.settings)}</dd>
                       </div>
-                      <div>
-                        <dt>Lineup</dt>
-                        <dd>
-                          {describe.roster_publish_minutes(
-                            data.messages.settings,
-                          )}
-                        </dd>
-                      </div>
+                      {data.lineupEnabled !== false && (
+                        <div>
+                          <dt>Lineup</dt>
+                          <dd>
+                            {describe.roster_publish_minutes(
+                              data.messages.settings,
+                            )}
+                          </dd>
+                        </div>
+                      )}
                     </dl>
                   </section>
                 )}

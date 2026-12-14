@@ -128,7 +128,9 @@ export type MethodPayload = {
   action: "lineup-method";
   gameId: string;
   teamId: string;
-  method: "smart" | "traditional";
+  method?: "smart" | "traditional";
+  lineupEnabled?: boolean;
+  matchPositions?: boolean;
 };
 /** What a Captain or Alternate changes on a game; the fields are the ones the edit form sends. */
 export type GamePayload =
@@ -942,7 +944,20 @@ export function applySaved(before: Game, payload: Payload, result: OpResult) {
   }
   if (payload.action === "attendance-confirm" && current === null) return game;
   if (payload.action === "lineup-method" && current)
-    return { ...game, method: current.method as MethodPayload["method"] };
+    return {
+      ...game,
+      method: (current.method as MethodPayload["method"]) ?? game.method,
+      ...(typeof current.matchPositions === "boolean" && {
+        matchPositions: current.matchPositions,
+      }),
+      ...(typeof current.lineupEnabled === "boolean" && {
+        lineupEnabled: current.lineupEnabled,
+      }),
+      ...(current.lineupEnabled === false && {
+        roster: null,
+        fallbackLineup: game.information?.seated ?? game.fallbackLineup,
+      }),
+    };
   return withStored(game, payload, current, true);
 }
 
@@ -1327,7 +1342,10 @@ export function rollGroups(game: GamedaySnapshot) {
       ),
   });
   const others = [
-    rest("in", "Outside lineup"),
+    rest(
+      "in",
+      game.lineupEnabled === false ? "Other replies" : "Outside lineup",
+    ),
     rest("out", "Out"),
     rest("maybe", "Maybe"),
     rest(null, "No reply"),

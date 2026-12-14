@@ -161,7 +161,7 @@ export type Hero = {
       personId: string;
       name: string;
       numeral: string;
-      position: string;
+      position: string | null;
     }[];
     goalie: { personId: string; name: string; numeral: string } | null;
   } | null;

@@ -38,6 +38,8 @@ import {
   stagedChanges,
 } from "./roster";
 
+import { lineupOptions } from "./smartmatch/method";
+
 /**
  * The Game Day actions of the Lineup and After tabs. Each reuses the function
  * Discord's button calls (`moveSlot`, `rebuildRoster`, `publishLineup`, `answer`,
@@ -185,6 +187,8 @@ function rebuildOp(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = openGame(caller, now, payload);
+  if (!lineupOptions(sql, game.team_id).lineupEnabled)
+    throw bad("Lineups are off for this team.");
   if (!readRoster(sql, game.id)) {
     revisionField(payload.expectedRevision, true);
     const created = ensureRoster(sql, game.id, caller.personId, now);

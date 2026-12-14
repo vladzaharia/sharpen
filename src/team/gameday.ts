@@ -6,7 +6,7 @@ import {
   type GameAnnouncement,
   gameAnnouncements,
 } from "./announcements";
-import { lastGoalieOut, seated, shownAnswers } from "./availability";
+import { goaliesIn, lastGoalieOut, seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
 import { gameDuties } from "./duties";
@@ -31,6 +31,7 @@ import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
+import { teamPlayerKinds } from "./positions";
 import { restorable } from "./restorable";
 import { resultSummary } from "./result";
 import { seasonKey } from "./rules/resolve";
@@ -46,6 +47,7 @@ import {
 const CALLED_OFF = ["cancelled", "postponed"];
 
 import { leagueLinked } from "./league/active";
+import { isSkaterSlot } from "./lineup-slots";
 import type { Rank } from "./ranks";
 import {
   type LateChange,
@@ -55,7 +57,7 @@ import {
   stagedChanges,
 } from "./roster";
 import { gameSettings } from "./settings";
-import { methodOf, wireOf } from "./smartmatch/method";
+import { lineupOptions, wireOptions } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
 import { type GameLine, gameLines } from "./stats";
 import { acceptedSpot } from "./sub-seat";
@@ -84,6 +86,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   attendance-all-showed   {noShow?: personId[] (at most 100)}
  *   mvp-set                 {personId | null, expectedVersion | null}
  *   availability-for        {personId, status: in | maybe | out, expectedVersion | null}   answer for a player (the Answer for button)
+ *   lineup-method           {teamId, method?, lineupEnabled?, matchPositions?}   change the team's lineup choices
  *   roster-move             {from, to (a slot, `spare` or `scratch`), expectedRevision}      stage a move in the lineup
  *   roster-rebuild          {expectedRevision | null}   regenerate the open places; null builds the first draft
  *   roster-publish          {expectedRevision}          Publish Lineup (a draft)
@@ -521,7 +524,7 @@ export function gamePeople(
   for (const row of sql
     .exec<{ person_id: string }>(
       `SELECT person_id FROM availability WHERE game_id = ?1
-       UNION SELECT person_id FROM roster_slots WHERE game_id = ?1 AND person_id IS NOT NULL
+       UNION SELECT person_id FROM active_roster_slots WHERE game_id = ?1 AND person_id IS NOT NULL
        UNION SELECT person_id FROM attendance WHERE game_id = ?1`,
       game.id,
     )
@@ -746,16 +749,8 @@ function lineupPeople(sql: Sql, gameId: string): string[] {
     return roster.slots.flatMap((s) =>
       s.personId && slotKind(s.slot) !== "scratch" ? [s.personId] : [],
     );
-  // The In names the card shows: a suspended player's In counts Out there, so no one is marked Here for it.
-  const playing = seated(sql, gameId);
-  return shownAnswers(sql, gameId)
-    .filter((row) => playing.has(row.person_id))
-    .sort(
-      (a, b) =>
-        a.first_set_at - b.first_set_at ||
-        a.person_id.localeCompare(b.person_id),
-    )
-    .map((row) => row.person_id);
+  // The card's seated players, in the order they first answered.
+  return [...seated(sql, gameId)];
 }
 
 /** Who may be MVP, the one rule for Discord, the web and the app: those marked here or late, or the lineup while nobody is; never a no-show. */
@@ -1171,6 +1166,7 @@ export function teamAlertViews(sql: Sql, teamId: string, now: number) {
 }
 
 type AnswerViewRow = {
+  wait_seq: number | null;
   person_id: string;
   guest: number;
   status: string;
@@ -1185,6 +1181,7 @@ type AnswerViewRow = {
 const ANSWER_SQL =
   "SELECT a.*, p.name AS by_name FROM availability a LEFT JOIN people p ON p.id = a.set_by";
 const answerView = (row: AnswerViewRow) => ({
+  ...(row.wait_seq !== null ? { waiting: true } : {}),
   personId: row.person_id,
   status: row.status,
   timing: row.timing,
@@ -1292,6 +1289,18 @@ export function gamedaySnapshot(
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
+  const options = wireOptions(lineupOptions(sql, game.team_id));
+  const playing = roster ? null : seated(sql, gameId);
+  // A previous game's lineup retains its original format after a team changes settings.
+  if (
+    roster &&
+    (game.starts_at <= now ||
+      game.status === "final" ||
+      game.status === "forfeit")
+  ) {
+    options.lineupEnabled = true;
+    options.matchPositions = !roster.slots.some((s) => isSkaterSlot(s.slot));
+  }
   const award = awardOf(sql, gameId);
   const start = Temporal.Instant.fromEpochMilliseconds(
     Number(game.starts_at) * 1000,
@@ -1345,14 +1354,24 @@ export function gamedaySnapshot(
       at: game.roll_call_confirmed_at,
     },
     // Raw In answers include waitlisted and suspended players. Bulk marks do not.
-    fallbackLineup: roster ? null : lineupPeople(sql, gameId),
+    fallbackLineup: playing ? [...playing] : null,
+    ...(playing && !options.lineupEnabled
+      ? {
+          fallbackGoalies: goaliesIn(
+            sql,
+            gameId,
+            playing,
+            teamPlayerKinds(sql, game.team_id),
+          ),
+        }
+      : {}),
     mvpCandidates: mvpCandidates(sql, gameId),
     startMinimum: startMinimum(sql, gameId),
     /** The server's clock in seconds when this was read, for windows the screen shows. */
     now,
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
-    method: wireOf(methodOf(sql, game.team_id)),
+    ...options,
     leagueLinked: leagueLinked(sql, game.team_id),
     /** The opponent's players to look out for, up to three; empty when there is nothing to show. */
     watch: watchOf(sql, game),
@@ -1466,8 +1485,11 @@ function gameInformation(sql: Sql, game: Game) {
 
 export type GamedaySnapshot = Omit<
   ReturnType<typeof gamedaySnapshot>,
-  "events" | "announcements"
+  "events" | "announcements" | "lineupEnabled" | "matchPositions"
 > & {
+  /** Absent on older offline copies, which always used positions. */
+  lineupEnabled?: boolean;
+  matchPositions?: boolean;
   events?: TeamEvent[];
   announcements?: GameAnnouncement[];
   information?: ReturnType<typeof gameInformation>;

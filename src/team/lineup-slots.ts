@@ -22,6 +22,25 @@ export const slotKind = (slot: string): SlotKind =>
 export const slotLine = (slot: string) =>
   Number(/^[LPG](\d+)/.exec(slot)?.[1] ?? 0);
 
+/** A numbered place on a line without a skating position. */
+export const isSkaterSlot = (slot: string) => /^L\d+S[1-5]$/.test(slot);
+export const onIce = (slot: string) =>
+  ["line", "pair", "goal"].includes(slotKind(slot));
+
+/** Interchangeable places on one line give a skater the same assignment. */
+export function sameSpot(a?: string | null, b?: string | null) {
+  return (
+    a === b ||
+    Boolean(
+      a &&
+        b &&
+        isSkaterSlot(a) &&
+        isSkaterSlot(b) &&
+        slotLine(a) === slotLine(b),
+    )
+  );
+}
+
 const ROSTER_ORDER: readonly SlotKind[] = [
   "line",
   "pair",

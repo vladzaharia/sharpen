@@ -258,6 +258,68 @@ const publish = async (gameId: string, action = "publish", id?: string) =>
 const full = [C, W, W, C, W, W, D, D, D, D, G];
 
 describe("lineup draft", () => {
+  it("uses numbered lines in Discord and returns old lineup controls to answers while lineups are off", async () => {
+    await seed();
+    const g = await game();
+    const change = (patch: object) =>
+      workshop().submitGameday(
+        {
+          id: userId,
+          name: "Skater",
+          roles: [teamRole, captainRole],
+          permissions: "0",
+        },
+        {
+          opId: crypto.randomUUID(),
+          action: "lineup-method",
+          teamId: "t1",
+          gameId: g,
+          ...patch,
+        },
+      );
+    expect("error" in (await change({ matchPositions: false }))).toBe(false);
+    await players(g, ...full);
+    const draft = await send(click(`tm:game:${g}:lineup`));
+    expect(draft).toContain("Line 1");
+    expect(draft).toContain("Line 2");
+    expect(draft).not.toMatch(/D pair|pos_[cwd]|[0-9](?:st|nd|rd) choice/);
+    const gameTab = () => send(click(`tm:game:${g}:game`));
+    expect(await gameTab()).toContain("3 lines");
+    const subs = await send(click(`tm:game:${g}:find-sub`));
+    expect(subs).toContain("Find sub");
+    expect(subs).not.toContain("Any position");
+    const before = await roster(g);
+    const moved = await move(g, "L1S1", "L2S1", before?.revision ?? 0);
+    expect(moved).toContain("Line 2");
+    expect(
+      await slotOf(
+        g,
+        before?.slots.find((s) => s.slot === "L1S1")?.personId as string,
+      ),
+    ).toBe("L2S1");
+    await publish(g);
+    expect(await card(g)).toContain("Line 2");
+    const revision = (await roster(g))?.revision;
+    expect("error" in (await change({ lineupEnabled: false }))).toBe(false);
+    for (const old of [
+      "lineup",
+      `publish:${revision}`,
+      `rebuild-confirm:${revision}`,
+    ]) {
+      const body = await send(click(`tm:game:${g}:${old}`));
+      expect(body).toContain('"label":"Answers"');
+      expect(body).not.toMatch(
+        /"label":"Lineup"|Publish lineup|Rebuild lineup|Update lineup/,
+      );
+    }
+    expect(await gameTab()).not.toMatch(/3 lines|D pair|forward line/);
+    const replies = await card(g);
+    expect(replies).toContain("Skaters");
+    expect(replies).not.toMatch(
+      /Line 1|lineup_published|pos_[cwd]|"label":"Positions"/,
+    );
+    expect(await roster(g)).toBeNull();
+  });
   it("a moved game leaves Time changed on its lineup until it is published", async () => {
     await seed();
     const g = await game();

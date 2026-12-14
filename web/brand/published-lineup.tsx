@@ -3,6 +3,7 @@ import { JerseyDisc } from "../../packages/ui/src/jersey-disc";
 import { runningLateWords } from "../../src/copy";
 import {
   gameDaySlotOrder,
+  isSkaterSlot,
   slotLine,
   slotTitle,
 } from "../../src/team/lineup-slots";
@@ -18,7 +19,7 @@ import {
 /** A null name is an explicitly vacant place. A missing place is unknown. */
 export type PublishedSlot = Pick<
   RinkSlot,
-  "number" | "name" | "mine" | "lateMinutes" | "runningLate"
+  "number" | "name" | "mine" | "lateMinutes" | "runningLate" | "onSelect"
 > & { slot: string };
 type Places = { slots: readonly PublishedSlot[]; openGoal?: boolean };
 
@@ -38,7 +39,7 @@ export function PublishedRink({ slots, openGoal }: Places) {
   if (openGoal && !ids.some((id) => rinkPositionForSlot(id) === "G")) {
     players.push({ position: "G", name: null });
   }
-  if (!players.length) return null;
+  if (!players.length || ids.some(isSkaterSlot)) return null;
   return (
     <div className="published-rink">
       {options.length > 1 && (
@@ -64,12 +65,12 @@ export function PublishedRink({ slots, openGoal }: Places) {
 
 function Place({ row }: { row: PublishedSlot }) {
   const position = rinkPositionForSlot(row.slot);
-  if (!position) return null;
+  if (!position && !isSkaterSlot(row.slot)) return null;
   const goalie = position === "G";
   const late = row.runningLate || (row.lateMinutes ?? 0) > 0;
-  return (
+  const place = (
     <span className="published-place" data-position={position}>
-      {!goalie && (
+      {position && !goalie && (
         <span className="published-position">{rinkPositionName(position)}</span>
       )}
       {row.name === null ? (
@@ -91,6 +92,13 @@ function Place({ row }: { row: PublishedSlot }) {
       )}
     </span>
   );
+  return row.onSelect ? (
+    <Button variant="quiet" className="published-tap" onClick={row.onSelect}>
+      {place}
+    </Button>
+  ) : (
+    place
+  );
 }
 
 function Units({
@@ -101,6 +109,20 @@ function Units({
   groups: Map<string, PublishedSlot[]>;
 }) {
   if (!groups.size) return null;
+  if (
+    [...groups.values()].some((rows) =>
+      rows.some((row) => isSkaterSlot(row.slot)),
+    )
+  ) {
+    return [...groups].map(([label, rows]) => (
+      <section className="published-skaters" key={label}>
+        <h3>{label}</h3>
+        {rows.map((row) => (
+          <Place key={row.slot} row={row} />
+        ))}
+      </section>
+    ));
+  }
   return (
     <section className="published-units" data-pairs={pairs || undefined}>
       <header>
@@ -133,7 +155,7 @@ export function PublishedLineup({ slots, openGoal }: Places) {
     gameDaySlotOrder(a.slot, b.slot),
   )) {
     const position = rinkPositionForSlot(row.slot);
-    if (!position) continue;
+    if (!position && !isSkaterSlot(row.slot)) continue;
     if (position === "G") {
       goalies.push(row);
       continue;

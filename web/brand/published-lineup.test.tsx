@@ -32,6 +32,23 @@ it("identifies sparse published places, in order, without adding vacancies", () 
   expect(out).not.toMatch(/>Open|Line 2|Pair 3/);
 });
 
+it("shows numbered groups and goalies without skating positions or a goalie-only rink", () => {
+  const rows = [
+    { slot: "L2S4", name: "Sam", mine: true, number: "9" },
+    { slot: "L1S2", name: "Kim" },
+    { slot: "L1S5", name: null },
+    { slot: "G1", name: "Dee" },
+  ];
+  const out = html(<PublishedLineup slots={rows} />);
+  expect(out).toContain("Goalie");
+  expect(out).toContain("Dee");
+  expect(out).toContain("Open");
+  expect(out).toContain("Jersey 9, you");
+  expect(out.indexOf("Line 1")).toBeLessThan(out.indexOf("Line 2"));
+  expect(out).not.toMatch(/Forwards|Defense|Wing|Center|L1S/);
+  expect(html(<PublishedRink slots={rows} />)).toBe("");
+});
+
 it("omits unplaced people and marks only explicit openings", () => {
   for (const View of [PublishedLineup, PublishedRink]) {
     expect(html(<View slots={[{ slot: "UN1", name: "Guest" }]} />)).toBe("");

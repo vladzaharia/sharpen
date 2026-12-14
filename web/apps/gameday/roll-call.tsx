@@ -355,7 +355,9 @@ export function RollCall(props: ScreenProps) {
             )
           }
         >
-          No lineup for this game.
+          {game.lineupEnabled === false
+            ? "Nobody is in yet."
+            : "No lineup for this game."}
         </Empty>
       ) : shown.length === 0 && filter !== "all" ? (
         <Empty>

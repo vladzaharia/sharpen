@@ -132,6 +132,7 @@ let managerPhone = false;
 let teamAccess = null;
 /** "empty", "loading" or "error" makes the Team page read fail that way. */
 let teamState = null;
+const lineupChoices = { lineupEnabled: true, matchPositions: true };
 let teamRelease = null;
 let managerPhoneSaved = "";
 const nowSeconds = Math.floor(Date.now() / 1000);
@@ -1959,6 +1960,7 @@ try {
             administrator: teamAccess ? teamAccess.administrator : operator,
             manager: teamAccess ? teamAccess.manager : operator,
             method: "smart",
+            ...lineupChoices,
             timeZone: "America/Los_Angeles",
             members: teamState === "empty" ? [] : teamMembers,
             history: teamHistory,
@@ -2127,6 +2129,10 @@ try {
             status: 503,
             json: { error: "Unable to confirm sharpening." },
           });
+        }
+        if (payload.action === "lineup-method") {
+          for (const key of Object.keys(lineupChoices))
+            if (key in payload) lineupChoices[key] = payload[key];
         }
         if (payload.action === "league-decide") {
           leagueState = {
@@ -2830,6 +2836,41 @@ try {
         assert.equal(methodSet.action, "lineup-method");
         assert.equal(methodSet.method, "traditional");
         assert.equal(methodSet.teamId, team.id);
+        const lineups = page.getByRole("switch", { name: "Team lineups" });
+        const match = page.getByRole("switch", { name: "Match positions" });
+        await written(
+          () => match.click(),
+          (body) =>
+            body.action === "lineup-method" && body.matchPositions === false,
+        );
+        await page.getByText("Skater lines", { exact: true }).waitFor();
+        assert.equal(await match.isChecked(), false);
+        assert.equal(
+          await page.getByText("Defense pairs", { exact: true }).count(),
+          0,
+        );
+        await lineups.scrollIntoViewIfNeeded();
+        await screenshot("team-numbered-lines");
+        await lineups.click();
+        await written(
+          () => page.getByRole("button", { name: "Turn off lineups" }).click(),
+          (body) => body.lineupEnabled === false,
+        );
+        await method.waitFor({ state: "detached" });
+        assert.equal(await match.count(), 0);
+        assert.equal(await lineups.isChecked(), false);
+        await screenshot("team-no-lineup");
+        await written(
+          () => lineups.click(),
+          (body) => body.lineupEnabled === true,
+        );
+        await match.waitFor();
+        assert.equal(await match.isChecked(), false);
+        await written(
+          () => match.click(),
+          (body) => body.matchPositions === true,
+        );
+        await page.getByText("Forward lines", { exact: true }).waitFor();
         // Losing access during a roster refresh removes the old members and focuses recovery.
         for (const status of [401, 403]) {
           await page.reload();

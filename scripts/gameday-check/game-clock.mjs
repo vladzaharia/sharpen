@@ -266,7 +266,7 @@ export async function run(h, size) {
     const update = p.getByRole("button", { name: "Update lineup" });
     await p.getByText(/^Lineup edits open /).waitFor();
     assert.ok(await update.isDisabled());
-    assert.ok(await p.getByRole("switch").isEnabled());
+    assert.ok(await p.getByRole("switch", { name: "Hone" }).isEnabled());
     assert.ok(
       await p.getByRole("button", { name: "Start asking" }).isEnabled(),
     );
@@ -348,7 +348,9 @@ export async function run(h, size) {
       await p.getByRole("button", { name: "Update lineup" }).isDisabled(),
     );
     assert.equal(
-      await p.getByRole("switch").getAttribute("aria-disabled"),
+      await p
+        .getByRole("switch", { name: "Hone" })
+        .getAttribute("aria-disabled"),
       "true",
     );
     await step(t, "roll").click();

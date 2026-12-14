@@ -1272,6 +1272,24 @@ describe("Player app fields", () => {
     });
     const view = (await read("game", NOW, undefined, { id })) as PlayerGame;
     expect(view.hero.lineup).toEqual(hero?.lineup);
+    await roster(
+      "published",
+      JSON.stringify([
+        { slot: "L2S1", personId: "me", rankUsed: null },
+        { slot: "L2S2", personId: "mate", rankUsed: null },
+        { slot: "G1", personId: "rem", rankUsed: 1 },
+      ]),
+    );
+    const numbered = (await read("game", NOW, undefined, { id })) as PlayerGame;
+    expect(numbered.game.spot).toBe("You're on Line 2");
+    expect(numbered.hero.lineup?.mates).toEqual([
+      expect.objectContaining({ personId: "mate", position: null }),
+    ]);
+    expect(numbered.lineup?.lines[0]?.slots.map((s) => s.position)).toEqual([
+      null,
+      null,
+    ]);
+    expect((await home(NOW)).hero?.lineup).toEqual(numbered.hero.lineup);
     await inServer((sql) => {
       sql.exec("UPDATE availability SET wait_seq = 1 WHERE person_id = 'me'");
       sql.exec(
@@ -1414,6 +1432,26 @@ describe("Player app fields", () => {
       mvp: "Skater",
       mvpPersonId: "me",
       mvpNumeral: "17",
+    });
+  });
+
+  it("omits inferred skater positions from the final stats for numbered lines", async () => {
+    await stats();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('me', 'D', 1, 'ca', 'x', 0)",
+      );
+      sql.exec(
+        "INSERT INTO rosters (game_id, state, published_slots, updated_at) VALUES ('sg1', 'published', ?, 0)",
+        JSON.stringify([{ slot: "L1S1", personId: "me", rankUsed: null }]),
+      );
+    });
+    const view = (await read("game", NOW, undefined, {
+      id: "sg1",
+    })) as PlayerGame;
+    expect(view.played?.skaters[0]).toMatchObject({
+      personId: "me",
+      position: null,
     });
   });
 

@@ -90,6 +90,7 @@ import { answerWithOffer, DROP_OUT_ASKED, dropOutSpot } from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
 import { effectiveRank, isOnTeam, type Rank } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
+import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
 import { seatOf, waitlistPlace } from "./waitlist";
 
@@ -150,7 +151,9 @@ export function confirmation(
     )
   )
     lines.push(`${textEmoji("roster_full")} Lineup is full`);
+  const matching = usesPositions(sql, game.team_id);
   const unranked =
+    matching &&
     status !== "out" &&
     playerKind(sql, personId, game.team_id) !== "goalie" &&
     !skaterPositions(sql, personId, game.team_id).length;
@@ -165,7 +168,11 @@ export function confirmation(
   const [positions] = positionsRow().components;
   // The player's positions follow In and lead when none are saved. Seam: T38c adds the sharpening offer container after an In.
   const row: MessageRows[number]["components"] = {
-    in: unranked ? [positions, note, out] : [note, out, positions],
+    in: !matching
+      ? [note, out]
+      : unranked
+        ? [positions, note, out]
+        : [note, out, positions],
     maybe: unranked ? [positions, again, out, note] : [again, out, note],
     out: [again, note],
   }[status] as MessageRows[number]["components"];
@@ -446,7 +453,7 @@ function record(
               cardUrl(core, guildId, game.id),
               mine,
             )
-          : kind === "lc"
+          : kind === "lc" && dmGame.lineup_enabled !== 0
             ? lineupChangedMessage(
                 dmGame,
                 guildId,
@@ -460,7 +467,7 @@ function record(
                 ),
                 mine,
               )
-            : kind === "gd"
+            : kind === "gd" || kind === "lc"
               ? gameDayMessage(
                   dmGame,
                   guildId,

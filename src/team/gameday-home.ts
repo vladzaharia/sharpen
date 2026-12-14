@@ -1,5 +1,5 @@
 import { scheduleRange } from "../core/calendar-range";
-import { answersFor, shownAnswers } from "./availability";
+import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import { gameDuties } from "./duties";
 import { suspendedAmong } from "./eligibility";
@@ -35,6 +35,8 @@ import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { readRoster, slotKind, slotLine, slotOrder, slotWords } from "./roster";
 import { gameSettings } from "./settings";
+import { lineupOptions, usesPositions } from "./smartmatch/method";
+import { acceptedSpot } from "./sub-seat";
 import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 import { benchCount, seated, waitingFor } from "./waitlist";
 
@@ -64,6 +66,7 @@ export type GameStanding = {
   noReply: number;
   /** The lineup: none yet, a draft, or published. */
   lineup: "draft" | "published" | null;
+  lineupEnabled?: boolean;
   /** A goalie is in the lineup, or answered In when there is no lineup. */
   hasGoalie: boolean;
   /** Who a nudge would reach now: the same people the Nudge button messages. */
@@ -180,8 +183,9 @@ function line(
 
 /** What one request shares between its games: the team's members, who a nudge reaches, the goalies. */
 type StandingContext = {
+  lineupEnabled: boolean;
   members: string[];
-  goalies: Set<string>;
+  kinds: ReturnType<typeof teamPlayerKinds>;
   reach: Map<string, string[]>;
   names: Map<string, PersonRef>;
 };
@@ -189,7 +193,7 @@ type StandingContext = {
 function standingFacts(
   sql: Sql,
   gameId: string,
-  context: Pick<StandingContext, "members" | "goalies">,
+  context: Pick<StandingContext, "members" | "kinds" | "lineupEnabled">,
 ) {
   const answers = answersFor(sql, gameId);
   const answered = new Set(answers.map((row) => row.person_id));
@@ -200,9 +204,10 @@ function standingFacts(
     in: playing.size,
     noReply: context.members.filter((id) => !answered.has(id)).length,
     lineup: roster?.state ?? null,
+    ...(!roster && !context.lineupEnabled ? { lineupEnabled: false } : {}),
     hasGoalie: roster
       ? roster.slots.some((s) => slotKind(s.slot) === "goal" && s.personId)
-      : [...playing].some((id) => context.goalies.has(id)),
+      : goaliesIn(sql, gameId, playing, context.kinds, answers).length > 0,
   };
 }
 
@@ -229,9 +234,9 @@ function standing(
 /** A person's ranked positions on a team, first choice first; a Goalie is G. */
 function rankedPositionsOf(sql: Sql, teamId: string) {
   const kinds = teamPlayerKinds(sql, teamId);
-  const ranked = skaterRanksByPerson(sql);
+  const ranked = usesPositions(sql, teamId) ? skaterRanksByPerson(sql) : null;
   return (personId: string) =>
-    rankedPositions(kinds.get(personId) ?? null, ranked.get(personId) ?? []);
+    rankedPositions(kinds.get(personId) ?? null, ranked?.get(personId) ?? []);
 }
 
 /** The headcount of one game as Home's rows show it, with the seat counts and limits the card shows. */
@@ -243,11 +248,11 @@ export function gameCounts(sql: Sql, gameId: string, teamId: string) {
     noReply,
     hasGoalie,
     lineup,
+    lineupEnabled,
   } = standingFacts(sql, gameId, {
+    lineupEnabled: lineupOptions(sql, teamId).lineupEnabled,
     members,
-    goalies: new Set(
-      [...kinds].filter(([, kind]) => kind === "goalie").map(([id]) => id),
-    ),
+    kinds,
   });
   const bench = benchCount(sql, gameId);
   const settings = gameSettings(sql, teamId);
@@ -256,6 +261,7 @@ export function gameCounts(sql: Sql, gameId: string, teamId: string) {
     noReply,
     hasGoalie,
     lineup,
+    ...(lineupEnabled === false ? { lineupEnabled } : {}),
     skaters: bench.skaters,
     goalies: bench.goalies,
     waitlist: bench.waitlist,
@@ -344,6 +350,8 @@ export function gameRoster(
       const member = memberSet.has(personId);
       if (member ? !person || person.merged : false) return [];
       const place = places.get(personId) ?? null;
+      const spot = row?.guest ? acceptedSpot(sql, gameId, personId) : null;
+      const position = positionsOf(personId)[0]?.position ?? null;
       const rank = member ? effectiveRank(sql, roles, personId, teamId) : null;
       return [
         {
@@ -355,7 +363,12 @@ export function gameRoster(
             : row?.guest === 1
               ? ("guest" as const)
               : ("sub" as const),
-          position: positionsOf(personId)[0]?.position ?? null,
+          position:
+            spot?.kind === "goalie"
+              ? ("G" as const)
+              : spot && position === "G"
+                ? null
+                : position,
           mark: rank === "captain" || rank === "alternate" ? rank : null,
           answer: row
             ? place !== null && row.status === "in"
@@ -411,12 +424,9 @@ export function gamedayCalendar(
     rows.map((row) => row.opponent_team_id),
   );
   const context = {
+    lineupEnabled: lineupOptions(sql, id).lineupEnabled,
     members: teamMemberIds(sql, id),
-    goalies: new Set(
-      [...teamPlayerKinds(sql, id)]
-        .filter(([, kind]) => kind === "goalie")
-        .map(([person]) => person),
-    ),
+    kinds: teamPlayerKinds(sql, id),
   };
   const self = personOf(sql, caller.discordId);
   return {
@@ -534,12 +544,9 @@ export function gamedayHome(
   );
   const kinds = teamPlayerKinds(sql, id);
   const context: StandingContext = {
+    lineupEnabled: lineupOptions(sql, id).lineupEnabled,
     members,
-    goalies: new Set(
-      [...kinds]
-        .filter(([, kind]) => kind === "goalie")
-        .map(([person]) => person),
-    ),
+    kinds,
     reach,
     names: peopleOf(sql, [...new Set([...reach.values()].flat())]),
   };
@@ -754,9 +761,12 @@ export function gamedayPlayers(
     };
     return [player];
   });
+  const match = usesPositions(sql, id);
   const groups = GROUP_ORDER.map((position) => ({
     kind: (position === null
-      ? null
+      ? match
+        ? null
+        : "skater"
       : position === "G"
         ? "goalie"
         : "skater") as PlayerKind | null,

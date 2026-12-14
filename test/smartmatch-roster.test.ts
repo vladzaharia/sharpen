@@ -1,22 +1,32 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
+import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer } from "../src/team/availability";
-import { cardMessage } from "../src/team/card";
+import { cardMessage, GAME_SQL } from "../src/team/card";
+import { type DmGame, gameDayMessage, spotLine } from "../src/team/dm-messages";
+import { isSkaterSlot, slotLine } from "../src/team/lineup-slots";
 import { teamModule } from "../src/team/module";
-import { draftLineups } from "../src/team/nudges";
+import { draftLineups, draftWakes } from "../src/team/nudges";
 import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import {
   ensureRoster,
+  fillCandidates,
+  lateChanges,
+  moveSlot,
+  openSlots,
   overMaximum,
+  publishFill,
   publishRoster,
   type Roster,
   readRoster,
   rebuildRoster,
+  spotChanges,
   stagedChanges,
 } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
+import { lineupOptions } from "../src/team/smartmatch/method";
 import { MODEL_FORMAT } from "../src/team/smartmatch/store";
 import { guildId, workshop } from "./helpers";
 import { expectLogs } from "./setup";
@@ -623,6 +633,390 @@ describe("choosing a method", () => {
     expect(await methodRows()).toEqual([
       { team_id: "t1", method: "traditional" },
     ]);
+  });
+});
+
+describe("team lineup choices", () => {
+  const change = (
+    patch: Record<string, unknown>,
+    gameId?: string,
+    who = skater,
+    opId?: string,
+  ) =>
+    op(who, { action: "lineup-method", teamId: "t1", gameId, ...patch }, opId);
+  const settings = (teamId = "t1") =>
+    inServer((sql) => lineupOptions(sql, teamId));
+  const publish = (id: string) =>
+    inServer(
+      (sql) =>
+        publishRoster(
+          sql,
+          id,
+          "cap",
+          (readRoster(sql, id) as Roster).revision,
+          nowSeconds(),
+        ).roster,
+    );
+  const snapshot = async (id: string) =>
+    (await workshop().gamedayGame(skater, id, null)).game;
+
+  it("defaults existing choices on, validates booleans, and merges concurrent independent changes once", async () => {
+    await seed();
+    const g = await game();
+    await ok(setMethod(alt, "traditional", g));
+    expect(await settings()).toEqual({
+      method: "traditional",
+      lineupEnabled: true,
+      matchPositions: true,
+    });
+    expect(await snapshot(g)).toMatchObject({
+      method: "traditional",
+      lineupEnabled: true,
+      matchPositions: true,
+    });
+    for (const patch of [
+      {},
+      { matchPositions: 0 },
+      { lineupEnabled: "false" },
+      { matchPositions: null },
+      { matchPositions: false, method: "other" },
+    ]) {
+      expect((await refusal(change(patch, g))).code).toBe("bad-input");
+    }
+    for (const who of [member, rival]) {
+      expect(
+        (await refusal(change({ lineupEnabled: false }, g, who))).code,
+      ).toBe("not-captain");
+    }
+    const id = crypto.randomUUID();
+    const [one, two] = await Promise.all([
+      ok(change({ matchPositions: false }, g, skater, id)),
+      ok(change({ lineupEnabled: false }, g, alt)),
+    ]);
+    expect(one.changed && two.changed).toBe(true);
+    expect(await ok(change({ matchPositions: false }, g, skater, id))).toEqual(
+      one,
+    );
+    expect(await settings()).toEqual({
+      method: "traditional",
+      lineupEnabled: false,
+      matchPositions: false,
+    });
+    expect(await settings("t2")).toEqual({
+      method: "smartmatch",
+      lineupEnabled: true,
+      matchPositions: true,
+    });
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec(
+            "SELECT subject FROM team_audit WHERE subject IN ('lineup-enabled','lineup-positions') ORDER BY subject",
+          )
+          .toArray(),
+      ),
+    ).toEqual([{ subject: "lineup-enabled" }, { subject: "lineup-positions" }]);
+    await evictDurableObject(workshop());
+    expect(await workshop().teamPage(manager, "t1")).toMatchObject({
+      method: "traditional",
+      lineupEnabled: false,
+      matchPositions: false,
+    });
+    const patch = {
+      action: "lineup-method",
+      teamId: "t1",
+      lineupEnabled: true,
+    };
+    expect("error" in (await dashboard(skater, patch))).toBe(true);
+    expect("error" in (await dashboard(manager, patch))).toBe(false);
+    expect(await snapshot(g)).toMatchObject({
+      method: "traditional",
+      lineupEnabled: true,
+      matchPositions: false,
+    });
+  });
+
+  it("keeps replies and roll call without drafting, prompting for a position, scheduling or publishing", async () => {
+    await seed();
+    const now = nowSeconds();
+    const g = await game("t1", now + 2 * 3600);
+    const later = await game("t1", now + 5 * DAY);
+    await inServer((sql) =>
+      saveGameSettings(sql, "t1", { roster_publish_minutes: 180 }),
+    );
+    await ok(change({ lineupEnabled: false }, g));
+    const ids = await roster3({}, D, G);
+    for (const id of ids) await reply(g, id, "in");
+    expect(await roster(g)).toBeNull();
+    expect(await snapshot(g)).toMatchObject({
+      lineupEnabled: false,
+      roster: null,
+      fallbackLineup: expect.arrayContaining(ids),
+      fallbackGoalies: [ids[2]],
+    });
+    expect(
+      (
+        await refusal(
+          op(skater, {
+            action: "roster-rebuild",
+            gameId: g,
+            expectedRevision: null,
+          }),
+        )
+      ).code,
+    ).toBe("bad-input");
+    await inServer((sql, core) => {
+      expect(() => ensureRoster(sql, g, "cap", now)).toThrow(/off/);
+      expect(draftWakes(core, now)).toEqual([]);
+      expect(autoPublishWakes(core, now)).toEqual([]);
+      expect(draftLineups(core, now)).toBe(0);
+      expect(autoPublish(core, now)).toBe(0);
+      const row = sql.exec<DmGame>(`${GAME_SQL} WHERE games.id = ?`, g).one();
+      const card = JSON.stringify(cardMessage(core, row, now));
+      expect(card).not.toMatch(
+        /No positions set|Defense|Wings|Centers|Full lineup|open spot/i,
+      );
+      expect(
+        JSON.stringify(gameDayMessage(row, guildId, undefined)),
+      ).not.toMatch(/lineup|spot is not set/i);
+    });
+    expect(await roster(later)).toBeNull();
+    await ok(change({ lineupEnabled: true, matchPositions: false }, g));
+    const draft = await roster(g);
+    expect(draft?.state).toBe("draft");
+    expect(grid(draft).G1).toBe(ids[2]);
+    expect(openSlots(draft?.slots ?? [])).toHaveLength(3);
+    expect(await roster(later)).toBeNull();
+    await inServer((_sql, core) => {
+      expect(autoPublishWakes(core, now)).toEqual([
+        (now + 5 * DAY - 180 * 60) * 1000,
+      ]);
+      expect(autoPublish(core, now)).toBe(1);
+      expect(autoPublish(core, now)).toBe(0);
+    });
+    expect((await roster(g))?.state).toBe("published");
+  });
+
+  it("keeps a waitlisted reply out of roll call and counts goalies separately with lineups off", async () => {
+    await seed();
+    const g = await game();
+    await ok(change({ lineupEnabled: false }, g));
+    await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
+    const [first, next, goalie] = (await roster3({}, {}, G)) as [
+      string,
+      string,
+      string,
+    ];
+    await reply(g, first, "in");
+    await reply(g, next, "in");
+    expect(await snapshot(g)).toMatchObject({
+      fallbackLineup: [first],
+      fallbackGoalies: [],
+      answers: expect.arrayContaining([
+        expect.objectContaining({ personId: next, waiting: true }),
+      ]),
+    });
+    await reply(g, goalie, "in");
+    expect(await snapshot(g)).toMatchObject({
+      fallbackLineup: [first, goalie],
+      fallbackGoalies: [goalie],
+    });
+    await reply(g, first, "out");
+    expect(await snapshot(g)).toMatchObject({
+      fallbackLineup: expect.arrayContaining([next, goalie]),
+      roster: null,
+    });
+  });
+
+  it.each(["smart", "traditional"])(
+    "builds numbered skater lines with %s and handles a late vacancy without positions",
+    async (method) => {
+      await seed();
+      const g = await game();
+      await ok(change({ method, matchPositions: false }, g));
+      const ids = await roster3({}, D, C, W, {}, {}, D, C, W, {}, G);
+      for (const id of ids) await reply(g, id, "in");
+      const r = await publish(g);
+      expect(grid(r).G1).toBe(ids[10]);
+      expect(
+        r.slots.filter(
+          (s) => isSkaterSlot(s.slot) && s.rankUsed === null && s.personId,
+        ),
+      ).toHaveLength(10);
+      expect(openSlots(r.slots)).toEqual([]);
+      const first = r.publishedSlots?.find((s) => s.slot === "L1S1");
+      if (!first) throw new Error("missing skater");
+      expect(spotLine(first, false, "plain")).toBe("You're on Line 1");
+      expect(spotChanges([first], [{ ...first, slot: "L1S2" }])).toEqual([]);
+      await inServer((sql) => {
+        expect(() =>
+          moveSlot(sql, g, "cap", "L1S1", "L1S2", r.revision, nowSeconds()),
+        ).toThrow("Choose where");
+      });
+      await reply(g, first.personId, "out");
+      const [sub, goalie] = (await roster3({}, G)) as [string, string];
+      await reply(g, goalie, "in");
+      await reply(g, sub, "in");
+      await inServer((sql) => {
+        const current = readRoster(sql, g) as Roster;
+        expect(lateChanges(current)).toContainEqual({
+          kind: "late-out",
+          personId: first.personId,
+          slot: "L1S1",
+        });
+        expect(
+          fillCandidates(sql, current, "L1S1").map((c) => c.personId),
+        ).toEqual([sub]);
+        const result = publishFill(
+          sql,
+          g,
+          "cap",
+          current.revision,
+          "L1S1",
+          sub,
+          nowSeconds(),
+        );
+        expect(result.roster.publishedSlots).toContainEqual({
+          slot: "L1S1",
+          personId: sub,
+          rankUsed: null,
+        });
+      });
+      await ok(change({ matchPositions: true }, g));
+      const matched = (await roster(g)) as Roster;
+      expect(matched.slots.some((s) => isSkaterSlot(s.slot))).toBe(false);
+      expect(matched.publishedSlots?.some((s) => isSkaterSlot(s.slot))).toBe(
+        true,
+      );
+      expect(stagedChanges(matched)).toBeGreaterThan(0);
+      expect(lateChanges(matched)).toEqual([]);
+    },
+  );
+
+  it("keeps a locked numbered line where the newly matched position fits", async () => {
+    await seed();
+    const g = await game();
+    await ok(change({ matchPositions: false }, g));
+    const ids = await roster3(C, W, W, D, D, C, W, W, D, D, G);
+    for (const id of ids) await reply(g, id, "in");
+    const draft = (await roster(g)) as Roster;
+    const from = draft.slots.find((s) => s.personId === ids[0]);
+    if (!from) throw new Error("missing skater");
+    const line = from.line === 1 ? 2 : 1;
+    await inServer((sql) =>
+      moveSlot(
+        sql,
+        g,
+        "cap",
+        from.slot,
+        `L${line}S1`,
+        draft.revision,
+        nowSeconds(),
+      ),
+    );
+    await ok(change({ matchPositions: true }, g));
+    const matched = (await roster(g)) as Roster;
+    expect(matched.slots.find((s) => s.personId === ids[0])).toMatchObject({
+      slot: `L${line}C`,
+      position: "C",
+      rankUsed: 1,
+      locked: true,
+    });
+    expect(new Set(matched.slots.map((s) => s.personId))).toEqual(new Set(ids));
+    await ok(change({ matchPositions: false }, g));
+    expect(
+      (await roster(g))?.slots.find((s) => s.personId === ids[0]),
+    ).toMatchObject({
+      line,
+      position: "X",
+      rankUsed: null,
+      locked: true,
+    });
+  });
+
+  it("changes every future draft, preserves published history and resumes with locks and current answers after restart", async () => {
+    await seed();
+    const past = await game();
+    const g = await game("t1", nowSeconds() + 7200);
+    const b = await game("t1", nowSeconds() + 2 * DAY);
+    const t = await team(g);
+    for (const id of t.everyone) {
+      await reply(b, id, "in");
+      await reply(past, id, "in");
+    }
+    const history = await publish(past);
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+        nowSeconds() - 7200,
+        nowSeconds() - 3600,
+        past,
+      );
+      sql.exec(
+        "UPDATE roster_slots SET locked=1,source='ca' WHERE game_id=? AND slot='L2W2'",
+        g,
+      );
+    });
+    const before = await publish(g);
+    const locked = grid(before).L2W2;
+    await ok(change({ matchPositions: false }, g));
+    const staged = (await roster(g)) as Roster;
+    expect(staged.publishedSlots).toEqual(before.publishedSlots);
+    expect(stagedChanges(staged)).toBeGreaterThan(0);
+    expect(
+      staged.slots.find((s) => s.personId === locked && s.locked)?.line,
+    ).toBe(2);
+    expect((await roster(b))?.slots.some((s) => isSkaterSlot(s.slot))).toBe(
+      true,
+    );
+    const posted = await publish(g);
+    expect(posted.publishedSlots?.some((s) => isSkaterSlot(s.slot))).toBe(true);
+    await ok(change({ lineupEnabled: false }, g));
+    expect(await roster(g)).toBeNull();
+    expect(await roster(b)).toBeNull();
+    expect(await roster(past)).toEqual(history);
+    expect(await snapshot(past)).toMatchObject({
+      lineupEnabled: true,
+      matchPositions: true,
+      roster: { state: "published" },
+    });
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec("SELECT * FROM active_roster_slots WHERE game_id=?", g)
+          .toArray(),
+      ),
+    ).toEqual([]);
+    expect(
+      (
+        await refusal(
+          op(skater, {
+            action: "roster-update",
+            gameId: g,
+            expectedRevision: posted.revision,
+          }),
+        )
+      ).code,
+    ).toBe("bad-input");
+    const [newcomer] = (await roster3({})) as [string];
+    const leaving = t.f.find((id) => id !== locked) as string;
+    await reply(g, leaving, "out");
+    await reply(g, newcomer, "in");
+    await evictDurableObject(workshop());
+    expect(await roster(g)).toBeNull();
+    await ok(change({ lineupEnabled: true }, g));
+    const again = (await roster(g)) as Roster;
+    expect(again.revision).toBeGreaterThan(posted.revision);
+    expect(again.state).toBe("draft");
+    expect(again.publishedSlots).toBeNull();
+    expect(again.slots.some((s) => s.personId === newcomer)).toBe(true);
+    expect(again.slots.some((s) => s.personId === leaving)).toBe(false);
+    expect(
+      slotLine(
+        again.slots.find((s) => s.personId === locked && s.locked)?.slot ?? "",
+      ),
+    ).toBe(2);
+    expect((await roster(b))?.state).toBe("draft");
   });
 });
 

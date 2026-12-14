@@ -8,6 +8,7 @@ import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
+import { usesPositions } from "./smartmatch/method";
 import { opponentMembers, teamSubs } from "./subs";
 import {
   ASK_STOP_BEFORE,
@@ -306,6 +307,11 @@ export function startAsk(
       (position === "G") !== (input.kind === "goalie"))
   )
     throw new InputError("Choose a position.", "position");
+  if (position && input.kind === "skater" && !usesPositions(sql, game.team_id))
+    throw new InputError(
+      "Position matching is off. Ask for a skater.",
+      "position",
+    );
   if (input.mode !== "all" && input.mode !== "order")
     throw new InputError("This request is out of date.", "mode");
   const ids = [...new Set(input.personIds)];

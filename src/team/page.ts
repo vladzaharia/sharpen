@@ -3,7 +3,11 @@ import { InputError } from "../model";
 import type { Actor } from "../settings";
 import { teamMembership } from "./league/matching";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
-import { methodOf, type WireMethod, wireOf } from "./smartmatch/method";
+import {
+  lineupOptions,
+  type WireMethod,
+  wireOptions,
+} from "./smartmatch/method";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -36,6 +40,8 @@ export type TeamPage = {
   administrator: boolean;
   manager: boolean;
   method: WireMethod;
+  lineupEnabled: boolean;
+  matchPositions: boolean;
   members: Member[];
   history: HistoryRow[];
 };
@@ -175,7 +181,15 @@ export function teamPage(
                   ? "Rulebook changed"
                   : row.subject === "lineup-method"
                     ? "Lineup method changed"
-                    : "Changed",
+                    : row.subject === "lineup-enabled"
+                      ? row.after === "true"
+                        ? "Lineups turned on"
+                        : "Lineups turned off"
+                      : row.subject === "lineup-positions"
+                        ? row.after === "true"
+                          ? "Position matching turned on"
+                          : "Position matching turned off"
+                        : "Changed",
       };
     });
   return {
@@ -183,7 +197,7 @@ export function teamPage(
     administrator: access.administrator,
     manager: access.manager,
     // The page is for the team's Captains and Alternates and managers; players never reach it.
-    method: wireOf(methodOf(sql, teamId)),
+    ...wireOptions(lineupOptions(sql, teamId)),
     members,
     history,
   };

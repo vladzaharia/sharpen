@@ -1,5 +1,18 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
+  .gd-lineup-choices {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space);
+  }
+  .gd-lineup-choices > * {
+    flex: 1 0 max-content;
+    max-inline-size: 100%;
+  }
+  .gd-lineup-choices label {
+    font-size: var(--text-action);
+  }
   .method-switch {
     display: grid;
     gap: var(--space-xs);

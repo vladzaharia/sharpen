@@ -292,7 +292,7 @@ export function suspendedAmong(
 function dressed(sql: Sql, gameId: string) {
   return sql
     .exec<{ slot: string; person_id: string }>(
-      "SELECT slot, person_id FROM roster_slots WHERE game_id = ? AND person_id IS NOT NULL AND slot NOT LIKE 'SC%' AND slot NOT LIKE 'UN%'",
+      "SELECT slot, person_id FROM active_roster_slots WHERE game_id = ? AND person_id IS NOT NULL AND slot NOT LIKE 'SC%' AND slot NOT LIKE 'UN%'",
       gameId,
     )
     .toArray();

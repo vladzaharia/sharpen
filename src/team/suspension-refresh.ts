@@ -38,7 +38,7 @@ onSuspensionChanged((sql, change) => {
     const games = sql
       .exec<{ id: string; draft: number }>(
         `SELECT g.id,
-                ${rosters ? "EXISTS (SELECT 1 FROM rosters r WHERE r.game_id = g.id AND r.state = 'draft')" : "0"} draft
+                ${rosters ? "EXISTS (SELECT 1 FROM rosters r WHERE r.game_id = g.id AND r.paused = 0 AND r.state = 'draft')" : "0"} draft
            FROM games g
           WHERE g.team_id = ? AND g.kind IN ('game','playoff') AND g.status = 'scheduled'
             AND g.archived_at IS NULL AND g.starts_at > ?
