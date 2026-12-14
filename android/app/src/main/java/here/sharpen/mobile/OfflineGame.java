@@ -23,6 +23,7 @@ final class OfflineGame {
         if ("copy".equals(key)) load();
     };
     private int request;
+    private String requested;
     private final Runnable expires = this::load;
 
     OfflineGame(MainActivity activity, View recovery) {
@@ -49,18 +50,25 @@ final class OfflineGame {
                 R.id.game_details, R.id.game_updated}) text(id, "");
     }
 
+    void load(String failed) {
+        requested = failed;
+        load();
+    }
+
     void load() {
         hide();
         store.watch(changed, true);
         int pending = request;
+        String target = requested;
         PlanStore.SERIAL.execute(() -> {
             Sample copy = store.read();
             if (copy == null) return;
+            Plan game = glance != null ? copy.snapshot().next(copy.now())
+                    : GameTarget.resolve(new Routes(BuildConfig.PRODUCT), target, copy.snapshot(), copy.now());
+            if (game == null) return;
             activity.runOnUiThread(() -> {
                 if (pending != request || activity.isDestroyed() || activity.isFinishing()
-                        || recovery.getVisibility() != View.VISIBLE || !copy.valid()) return;
-                Plan game = copy.snapshot().next(copy.now());
-                if (game == null) return;
+                        || recovery.getVisibility() != View.VISIBLE || !copy.valid() || !game.active(copy.now())) return;
                 render(copy, game);
             });
         });

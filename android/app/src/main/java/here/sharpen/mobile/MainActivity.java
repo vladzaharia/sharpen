@@ -90,6 +90,9 @@ public class MainActivity extends ComponentActivity {
     private DeviceBridge device;
     private Updates updates;
     private String destination = routes.home;
+    private String document = routes.home;
+    private int navigation;
+    private String unresolvedCalendar;
     private boolean signingIn;
     private final Runnable timeout = () -> {
         if (web != null) web.stopLoading();
@@ -171,7 +174,22 @@ public class MainActivity extends ComponentActivity {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())
                 || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         URI uri = Routes.https(intent.getDataString());
+        int pending = ++navigation;
         if (routes.app(uri)) {
+            if (GameTarget.marked(routes, uri)) {
+                PlanStore.SERIAL.execute(() -> {
+                    PlanStore.Sample copy = new PlanStore(this).read();
+                    DeviceMessage.Plan target = copy == null ? null
+                            : GameTarget.resolve(routes, uri.toString(), copy.snapshot(), copy.now());
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing() || pending != navigation) return;
+                        boolean found = target != null && copy.valid() && target.active(copy.now());
+                        open(Routes.publicUrl(routes.host, found ? target.path() : GameTarget.calendar(routes)));
+                        if (!found) unresolvedCalendar = destination;
+                    });
+                });
+                return true;
+            }
             if (Routes.is(uri, routes.host, routes.root) && uri.getRawQuery() != null
                     && uri.getRawQuery().matches("finder=[0-9a-f]{32}")) {
                 startActivity(new Intent(this, GameLookupActivity.class).setAction(Intent.ACTION_SEARCH)
@@ -209,7 +227,8 @@ public class MainActivity extends ComponentActivity {
             case ACCEPTED -> {
                 prepare();
                 signingIn = true;
-                web.postUrl(Routes.publicUrl(Routes.AUTH, Routes.EXCHANGE),
+                document = Routes.publicUrl(Routes.AUTH, Routes.EXCHANGE);
+                web.postUrl(document,
                         result.form().getBytes(StandardCharsets.UTF_8));
             }
             case FAILED -> problem(R.string.sign_in_failed);
@@ -244,6 +263,7 @@ public class MainActivity extends ComponentActivity {
         runOnUiThread(() -> {
             tabAttempt = null;
             signingIn = false;
+            navigation++;
             destination = routes.home;
             back.setEnabled(false);
             if (web != null) web.clearHistory();
@@ -303,6 +323,9 @@ public class MainActivity extends ComponentActivity {
 
     private void open(String page) {
         if (!routes.app(Routes.https(page))) return;
+        navigation++;
+        unresolvedCalendar = null;
+        document = page;
         destination = page;
         prepare();
         web.loadUrl(page);
@@ -319,10 +342,13 @@ public class MainActivity extends ComponentActivity {
     }
 
     void started(String url) {
+        navigation++;
+        document = url;
         device.started(url);
     }
 
     void visited(String url) {
+        document = url;
         if (routes.app(Routes.https(url))) destination = url;
         back.setEnabled(routes.app(Routes.https(url)) || previousPage() > 0);
     }
@@ -338,12 +364,19 @@ public class MainActivity extends ComponentActivity {
             web.clearHistory();
         }
         visited(url);
+        unresolvedCalendar = null;
         frame.removeCallbacks(timeout);
         progress.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
     }
 
     void problem(int message) {
+        problem(message, document);
+    }
+
+    void problem(int message, String failed) {
+        boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
+        if (app) destination = failed;
         frame.removeCallbacks(timeout);
         progress.setVisibility(View.GONE);
         if (web != null) web.setVisibility(View.INVISIBLE);
@@ -352,7 +385,7 @@ public class MainActivity extends ComponentActivity {
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
         recovery.setVisibility(View.VISIBLE);
-        if (message == R.string.cant_open) offline.load();
+        if (app && !failed.equals(unresolvedCalendar)) offline.load(failed);
         else offline.hide();
         back.setEnabled(home);
     }

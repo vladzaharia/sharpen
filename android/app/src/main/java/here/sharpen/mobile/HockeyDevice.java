@@ -4,7 +4,6 @@ import android.content.Context;
 import here.sharpen.mobile.DeviceMessage.Snapshot;
 import here.sharpen.mobile.HockeyCalendars.Choice;
 import here.sharpen.mobile.PlanStore.Sample;
-import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -67,7 +66,7 @@ final class HockeyDevice {
 
     Status refresh(Sample current, Choice choice, Snapshot previous) {
         String scope = current.snapshot().scope();
-        Set<String> departures = Collections.emptySet();
+        Set<String> departures = null;
         String error = null;
         if (choice != null) {
             CalendarEntries.Result result;

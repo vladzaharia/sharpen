@@ -110,6 +110,29 @@ public class DeviceMessageTest {
         assertThrows(JSONException.class, () -> parse(request(snapshot(game().put("reply", "out")))));
     }
 
+    @Test public void offlineLinksAreBoundToTheProductClubPlanAndOptionalTeam() throws JSONException {
+        String raw = "629c0896-0d29-4182-96a6-ab1750c9c131";
+        Routes rally = new Routes("rally");
+        String path = rally.root + "/" + raw + "?guild=42&team=blue";
+        JSONObject practice = game().put("id", "game-" + raw).put("kind", "practice").put("path", path);
+        JSONObject data = snapshot(practice);
+        var copy = DeviceMessage.snapshot(data, rally);
+        var expected = copy.next(NOW);
+        assertNotNull(expected);
+        String shortLink = Routes.publicUrl(rally.host, "/" + raw);
+        String longLink = Routes.publicUrl(rally.host, path);
+        assertEquals(expected, GameTarget.resolve(rally, shortLink, copy, NOW));
+        assertEquals(expected, GameTarget.resolve(rally, longLink, copy, NOW));
+        assertNull(GameTarget.resolve(stride, longLink, copy, NOW));
+        assertNull(GameTarget.resolve(rally, shortLink + "?team=red", copy, NOW));
+        assertNull(GameTarget.resolve(rally, shortLink + "?guild=7", copy, NOW));
+        assertNull(GameTarget.resolve(rally, longLink, copy, expected.end()));
+        practice.put("cancelled", true);
+        assertNull(GameTarget.resolve(rally, longLink, DeviceMessage.snapshot(data, rally), NOW));
+        practice.put("cancelled", false).put("id", "game-other");
+        assertNull(GameTarget.resolve(rally, longLink, DeviceMessage.snapshot(data, rally), NOW));
+    }
+
     @Test public void ruleLinksMustBelongToThisClubAndMatchTheRule() throws JSONException {
         String id = HockeyLink.hash("rule");
         String rule = stride.root + "/rules?guild=42&rule=" + id;

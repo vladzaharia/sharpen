@@ -17,6 +17,7 @@ import here.sharpen.mobile.DeviceMessage.Snapshot;
 import here.sharpen.mobile.HockeyCalendars.Choice;
 import here.sharpen.mobile.HockeyLink.Marker;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -25,6 +26,8 @@ import java.util.Set;
 
 /** Reconcile only bound events in the selected calendar, never a title or start-time match. */
 final class CalendarEntries {
+    private static final String MARKED = Events.DELETED + "=0 AND (" + Events.UID_2445
+            + " LIKE ? OR " + Events.CUSTOM_APP_URI + " LIKE ?)";
     private final ContentResolver resolver;
     private final SharedPreferences prefs;
     private final HockeyLink link;
@@ -48,13 +51,10 @@ final class CalendarEntries {
     record Result(boolean otherWriter, Set<String> departures) {}
 
     Result update(Snapshot snapshot, long now, boolean disconnect) {
-        Map<String, Event> events = events();
-        boolean other = false;
-        Set<String> departures = new HashSet<>();
-        for (Event event : events.values()) {
-            if (event.end() > now && !event.marker().owned()) other = true;
+        Map<String, Event> events = events(now, disconnect);
+        if (!disconnect && events.values().stream().anyMatch(event -> !event.marker().owned())) {
+            return new Result(true, departures(resolver, link, snapshot, now));
         }
-        if (other && !disconnect) return new Result(true, departures);
         for (Plan plan : snapshot.plans().values()) {
             String key = link.key(plan.id());
             Event event = events.remove(key);
@@ -69,23 +69,22 @@ final class CalendarEntries {
                 // Never recreate it, or follow its numeric ID into an unrelated personal event.
                 continue;
             }
-            if (write(event, plan, now)) departures.add(plan.id());
+            write(event, plan, now);
         }
         for (Event event : events.values()) {
             if (event.end() <= now || !owned(event)) continue;
             if (disconnect || snapshot.complete(event.marker().kind(), event.start())) remove(event);
         }
-        return new Result(false, departures);
+        return new Result(false, disconnect ? Collections.emptySet() : departures(resolver, link, snapshot, now));
     }
 
-    private Map<String, Event> events() {
+    private Map<String, Event> events(long now, boolean disconnect) {
         Map<String, Event> found = new HashMap<>();
         String[] projection = {Events._ID, Events.UID_2445, Events.CUSTOM_APP_URI, Events.CUSTOM_APP_PACKAGE,
                 Events.DTSTART, Events.DTEND, Events.EVENT_TIMEZONE, Events.TITLE, Events.EVENT_LOCATION,
                 Events.RRULE, Events.RDATE};
-        String selection = Events.CALENDAR_ID + "=? AND " + Events.DELETED + "=0 AND ("
-                + Events.UID_2445 + " LIKE ? OR " + Events.CUSTOM_APP_URI + " LIKE ?)";
-        String[] args = {calendar, link.uidPrefix() + "%", "%?hockey=" + link.group + "&%"};
+        String selection = Events.CALENDAR_ID + "=? AND " + MARKED;
+        String[] args = {calendar, link.uidPrefix() + "%", "%hockey=" + link.group + "%"};
         try (Cursor rows = resolver.query(Events.CONTENT_URI, projection, selection, args, null)) {
             if (rows == null) throw new IllegalStateException("Calendar unavailable");
             while (rows.moveToNext()) {
@@ -94,7 +93,13 @@ final class CalendarEntries {
                 Event event = new Event(rows.getLong(0), marker, rows.getLong(4), rows.getLong(5),
                         rows.getString(6), rows.getString(7), rows.getString(8),
                         !rows.isNull(9) || !rows.isNull(10));
-                // Some calendar editors duplicate every metadata field when copying a game.
+                // A past event from a former writer is history. A current foreign row must
+                // still block a second writer, even if an editor copied a bound event too.
+                if (!marker.owned()) {
+                    if (disconnect || event.end() <= now) continue;
+                    found.put(marker.key(), event);
+                    return found;
+                }
                 Event existing = found.get(marker.key());
                 if (existing == null || owned(event)) found.put(marker.key(), event);
             }
@@ -136,10 +141,14 @@ final class CalendarEntries {
                 .withSelection(where, args).withExpectedCount(1).build();
     }
 
-    private boolean write(Event old, Plan plan, long now) {
+    private void write(Event old, Plan plan, long now) {
         String key = link.key(plan.id());
         Bound binding = binding(key);
         int minutes = offset(plan, now);
+        if (old != null && plan.confirmed() && plan.leave() > 0 && plan.leave() <= now
+                && old.start() == plan.start() && binding.minutes() == minutes(plan)) {
+            minutes = binding.minutes();
+        }
         String title = plan.busy() ? "Busy" : choice.details() ? plan.title() : "Hockey";
         String place = !plan.busy() && choice.details() ? plan.place() : "";
         String zone = plan.zone().getId();
@@ -151,13 +160,14 @@ final class CalendarEntries {
         if (old == null || !place.equals(Objects.toString(old.place(), ""))) {
             values.put(Events.EVENT_LOCATION, place);
         }
-        if (values.size() == 0 && minutes == binding.minutes()) return minutes > 0;
+        if (values.size() == 0 && minutes == binding.minutes()) return;
 
         ArrayList<ContentProviderOperation> ops = new ArrayList<>();
         if (old == null) {
             ops.add(ContentProviderOperation.newAssertQuery(Events.CONTENT_URI)
                     .withSelection(Events.CALENDAR_ID + "=? AND " + Events.UID_2445 + "=? AND "
-                            + Events.DELETED + "=0", new String[]{calendar, link.uid(plan)})
+                            + Events.DELETED + "=0 AND (" + Events.DTEND + " IS NULL OR "
+                            + Events.DTEND + ">?)", new String[]{calendar, link.uid(plan), String.valueOf(now)})
                     .withExpectedCount(0).build());
             values.put(Events.CALENDAR_ID, choice.destination().id());
             values.put(Events.UID_2445, link.uid(plan));
@@ -187,7 +197,7 @@ final class CalendarEntries {
                 ops.add(ContentProviderOperation.newDelete(Reminders.CONTENT_URI).withSelection(where, args).build());
                 reminder = 0;
             }
-            if (minutes > 0) {
+            if (minutes > 0 && (old == null || !hasAlert(old.id(), minutes))) {
                 ContentProviderOperation.Builder add = ContentProviderOperation.newInsert(Reminders.CONTENT_URI)
                         .withValue(Reminders.MINUTES, minutes).withValue(Reminders.METHOD, Reminders.METHOD_ALERT);
                 if (old == null) add.withValueBackReference(Reminders.EVENT_ID, 1);
@@ -200,7 +210,62 @@ final class CalendarEntries {
         long row = old == null ? ContentUris.parseId(result[1].uri) : old.id();
         if (inserted >= 0) reminder = ContentUris.parseId(result[inserted].uri);
         persist(prefs.edit().putString(pref(key), row + ":" + reminder + ":" + minutes));
-        return minutes > 0;
+    }
+
+    private boolean hasAlert(long event, int minutes) {
+        String where = Reminders.EVENT_ID + "=? AND " + Reminders.MINUTES + "=? AND " + Reminders.METHOD + "=?";
+        String[] args = {String.valueOf(event), String.valueOf(minutes), String.valueOf(Reminders.METHOD_ALERT)};
+        try (Cursor rows = resolver.query(Reminders.CONTENT_URI, new String[]{Reminders._ID}, where, args, null)) {
+            if (rows == null) throw new IllegalStateException("Calendar unavailable");
+            return rows.moveToFirst();
+        }
+    }
+
+    static Set<String> departures(HockeyCalendars calendars, Snapshot snapshot, long now) {
+        if (!calendars.readable()) return Collections.emptySet();
+        return departures(calendars.resolver, calendars.link(snapshot.scope()), snapshot, now);
+    }
+
+    // Check the provider, including the other product's visible calendars. A stored offset
+    // records what we last wrote, not whether a user kept that alert or changed it.
+    private static Set<String> departures(ContentResolver resolver, HockeyLink link, Snapshot snapshot, long now) {
+        Map<String, Plan> plans = new HashMap<>();
+        for (Plan plan : snapshot.plans().values()) {
+            if (plan.active(now) && plan.confirmed() && plan.start() > now && plan.leave() > 0
+                    && plan.leave() < plan.start()) plans.put(link.key(plan.id()), plan);
+        }
+        if (plans.isEmpty()) return Collections.emptySet();
+        Map<String, Plan> rows = new HashMap<>();
+        String[] projection = {Events._ID, Events.UID_2445, Events.CUSTOM_APP_URI, Events.CUSTOM_APP_PACKAGE,
+                Events.DTSTART};
+        String where = MARKED + " AND " + Events.VISIBLE + "=1 AND " + Events.DTSTART + ">? AND ("
+                + Events.STATUS + " IS NULL OR " + Events.STATUS + "<>?)";
+        String[] args = {link.uidPrefix() + "%", "%hockey=" + link.group + "%", String.valueOf(now),
+                String.valueOf(Events.STATUS_CANCELED)};
+        try (Cursor events = resolver.query(Events.CONTENT_URI, projection, where, args, null)) {
+            if (events == null) throw new IllegalStateException("Calendar unavailable");
+            while (events.moveToNext()) {
+                Marker marker = link.marker(events.getString(1), events.getString(2), events.getString(3));
+                Plan plan = marker == null ? null : plans.get(marker.key());
+                if (plan != null && plan.start() == events.getLong(4)) rows.put(events.getString(0), plan);
+            }
+        }
+        Set<String> found = new HashSet<>();
+        ArrayList<String> ids = new ArrayList<>(rows.keySet());
+        for (int index = 0; index < ids.size(); index += 128) {
+            String[] batch = ids.subList(index, Math.min(index + 128, ids.size())).toArray(new String[0]);
+            String reminders = Reminders.METHOD + "=" + Reminders.METHOD_ALERT + " AND " + Reminders.EVENT_ID
+                    + " IN (" + String.join(",", Collections.nCopies(batch.length, "?")) + ")";
+            String[] fields = {Reminders.EVENT_ID, Reminders.MINUTES};
+            try (Cursor alarms = resolver.query(Reminders.CONTENT_URI, fields, reminders, batch, null)) {
+                if (alarms == null) throw new IllegalStateException("Calendar unavailable");
+                while (alarms.moveToNext()) {
+                    Plan plan = rows.get(alarms.getString(0));
+                    if (plan != null && alarms.getInt(1) == minutes(plan)) found.add(plan.id());
+                }
+            }
+        }
+        return found;
     }
 
     // Keep each binding durable before processing the next event on the worker.
@@ -211,8 +276,12 @@ final class CalendarEntries {
     private int offset(Plan plan, long now) {
         if (plan.busy() || !plan.confirmed() || choice.destination().reminders() <= 0
                 || plan.leave() <= now || plan.leave() >= plan.start()) return 0;
-        return (int) Math.min(2 * 1440, (plan.start() - plan.leave() + DeviceMessage.MINUTE - 1)
-                / DeviceMessage.MINUTE);
+        int offset = minutes(plan);
+        return offset > 2 * 1440 ? 0 : offset;
+    }
+
+    private static int minutes(Plan plan) {
+        return (int) ((plan.start() - plan.leave() + DeviceMessage.MINUTE - 1) / DeviceMessage.MINUTE);
     }
 
     private ContentProviderResult[] commit(ArrayList<ContentProviderOperation> ops) {

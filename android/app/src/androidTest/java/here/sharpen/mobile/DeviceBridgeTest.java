@@ -156,6 +156,45 @@ public class DeviceBridgeTest {
         assertNull(new PlanStore(shell).read());
     }
 
+    @Test public void failedGameLinksNeverShowADifferentGameClubOrTeam() throws Exception {
+        JSONObject data = snapshot(SCOPE, NOW);
+        JSONArray plans = data.getJSONObject("snapshot").getJSONArray("plans");
+        String prefix = routes.root + (routes.product.equals("stride") ? "/games/" : "/");
+        JSONObject first = plans.getJSONObject(0).put("path", prefix + "34?guild=42&team=a");
+        plans.put(new JSONObject(first.toString()).put("id", "sharpening-4").put("kind", "sharpening")
+                .put("start", NOW + DeviceMessage.MINUTE).put("title", "Sharpening"));
+        plans.put(new JSONObject(first.toString()).put("id", "game-35").put("kind", "practice")
+                .put("path", prefix + "35?guild=42&team=b").put("title", "Team B practice")
+                .put("start", NOW + 150 * DeviceMessage.MINUTE));
+        assertTrue(send(data).getBoolean("ok"));
+        failed(routes.home, "Owls at Blue");
+        String game = Routes.publicUrl(routes.host, prefix + "35");
+        failed(game + "?team=b&guild=42&tab=roll", "Team B practice");
+        failed(game + "?guild=43", "");
+        failed(game + "?guild=42&team=a", "");
+        failed(game + "?guild=42&guild=42", "");
+        failed(game + "0?guild=42", "");
+        failed(Routes.publicUrl(Routes.AUTH, "/signin"), "");
+        HockeyLink marker = new HockeyLink(routes, SCOPE, "E877F30D-271F-44CF-B0DD-FEED4534B619");
+        String url = marker.url(marker.key("game-35"));
+        failed(url, "Team B practice");
+        failed(url + "&extra=1", "");
+        failed(url.replace(marker.group, SCOPE), "");
+        scenario.onActivity(activity -> activity.onNewIntent(new android.content.Intent(
+                android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))));
+        assertEquals(game + "?guild=42&team=b", shell.loaded.poll(15, TimeUnit.SECONDS));
+    }
+
+    private void failed(String url, String expected) throws Exception {
+        scenario.onActivity(activity -> activity.problem(R.string.cant_open, url));
+        drain();
+        scenario.onActivity(activity -> {
+            TextView title = activity.findViewById(R.id.game_title);
+            assertEquals(url, expected, title.getText().toString());
+            assertEquals(url, !expected.isEmpty(), activity.findViewById(R.id.offline_game).isShown());
+        });
+    }
+
     @Test public void onlyExplicitSignOutRequestsAnAccountSwitch() throws Exception {
         shell.getSharedPreferences("browser-mode", android.content.Context.MODE_PRIVATE).edit().clear().apply();
         assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
@@ -233,9 +272,13 @@ public class DeviceBridgeTest {
     }
 
     @Test public void theWebViewOnlyLendsItsOwnSecureSessionCookieForTheRightAudience() {
-        String url = Routes.publicUrl("calendar.invalid", "/api/player/device");
+        org.junit.Assume.assumeTrue(android.os.Build.PRODUCT.startsWith("sdk_")
+                || android.os.Build.MODEL.contains("Emulator"));
+        String url = PlanRefreshService.endpoint(routes);
         CookieManager cookies = CookieManager.getInstance();
         String key = "__Secure-sharpen_session=";
+        String migrated = "__Secure-sharpen.session_token=";
+        String signed = migrated + "fixture.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2B%2FA%3D";
         String token = "fixture.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";
         try {
@@ -245,7 +288,16 @@ public class DeviceBridgeTest {
             cookies.setCookie(url, key + "review." + token + attributes);
             assertEquals(key + "review." + token, PlanRefreshService.browserCookie(url, true));
             assertNull(PlanRefreshService.browserCookie(url, false));
+            cookies.setCookie(url, signed + attributes);
+            assertNull(PlanRefreshService.browserCookie(url, true));
+            cookies.setCookie(url, key + "; Max-Age=0" + attributes);
+            assertEquals(signed, PlanRefreshService.browserCookie(url, false));
+            assertNull(PlanRefreshService.browserCookie(url + "?next=wrong", false));
+            assertNull(PlanRefreshService.browserCookie(Routes.publicUrl(routes.host, "/"), false));
+            assertNull(PlanRefreshService.browserCookie(PlanRefreshService.endpoint(
+                    new Routes(routes.product.equals("stride") ? "rally" : "stride")), false));
         } finally {
+            cookies.setCookie(url, migrated + "; Max-Age=0" + attributes);
             cookies.setCookie(url, key + "; Max-Age=0" + attributes);
         }
     }

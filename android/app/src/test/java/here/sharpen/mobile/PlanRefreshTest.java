@@ -51,6 +51,30 @@ public class PlanRefreshTest {
                 new ByteArrayInputStream(new byte[DeviceMessage.MAX_BYTES + 1])));
     }
 
+    @Test public void migrationAcceptsOneSignedCookieVerbatimAndRejectsAmbiguousSessions() {
+        String name = "__Secure-sharpen.session_token=";
+        String raw = name + "opaque-token." + "a".repeat(40) + "+/A=";
+        String encoded = raw.replace("+/A=", "%2B%2FA%3D");
+        String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";
+        for (String signed : List.of(raw, encoded)) {
+            assertEquals(signed, PlanRefreshService.session("other=ignored; " + signed));
+            assertEquals(signed, PlanRefreshService.checkedCookie(List.of(signed + attributes), true));
+            assertNull(PlanRefreshService.checkedCookie(List.of(signed + attributes, COOKIE + attributes), false));
+            assertNull(PlanRefreshService.checkedCookie(List.of(signed + "; Path=/; Secure"), false));
+            assertNull(PlanRefreshService.checkedCookie(List.of(signed + "; Path=/api; Secure; HttpOnly"), false));
+            assertNull(PlanRefreshService.session(signed + "; " + signed));
+            assertNull(PlanRefreshService.session(COOKIE + "; " + signed));
+            assertNull(PlanRefreshService.session(signed + "; " + COOKIE));
+            assertNull(PlanRefreshService.session(signed + "\r\n"));
+        }
+        for (String invalid : List.of(encoded.replace("%2B", "%0A"), encoded.replace("%3D", "%253D"),
+                raw.replace("opaque-token.", ""), raw.replace("opaque-token", "review.opaque-token"),
+                raw.replace("a+/", "+/"), raw.replace("A=", "Z="), raw.replace("=", ""), raw + "=",
+                raw.replace("token=", "token2="))) {
+            assertNull(PlanRefreshService.session(invalid));
+        }
+    }
+
     @Test public void reviewTokensAreKeptIntactAndNeverSubstitutedForStandardSessions() {
         String sample = COOKIE.replace("=test", "=review.test");
         String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";

@@ -25,6 +25,7 @@ final class GameAlerts {
     private final SharedPreferences options;
     private final SharedPreferences state;
     private final GameNotifications notifications;
+    private final HockeyCalendars calendars;
     private final AlarmManager alarms;
     private final PendingIntent timer;
     private final boolean stride = BuildConfig.PRODUCT.equals("stride");
@@ -41,6 +42,7 @@ final class GameAlerts {
         options = context.getSharedPreferences("alert-options", Context.MODE_PRIVATE);
         state = context.getSharedPreferences("alert-state", Context.MODE_PRIVATE);
         this.notifications = notifications;
+        calendars = new HockeyCalendars(context);
         alarms = context.getSystemService(AlarmManager.class);
         timer = PendingIntent.getBroadcast(context, 0,
                 new Intent(context, ReminderReceiver.class).setAction(ReminderReceiver.TICK),
@@ -111,13 +113,20 @@ final class GameAlerts {
             state.edit().putString("scope", scope).apply();
             previous = null;
         }
-        if (calendarAlarms != null) state.edit().putStringSet("departures", calendarAlarms).apply();
-        Set<String> departures = state.getStringSet("departures", Collections.emptySet());
         keep.clear();
         now = sample.now();
         expires = snapshot.expires();
         next = expires;
         boolean enabled = enabled(scope);
+        if (calendarAlarms == null && enabled) {
+            try {
+                calendarAlarms = CalendarEntries.departures(calendars, snapshot, now);
+            } catch (RuntimeException unavailable) {
+                // Keep the last known alarm handoff during a provider outage.
+            }
+        }
+        if (calendarAlarms != null) state.edit().putStringSet("departures", calendarAlarms).apply();
+        Set<String> departures = state.getStringSet("departures", Collections.emptySet());
         Plan followed = snapshot.plans().get(following());
         if (!eligible(followed) || !notifications.canFollow()) {
             state.edit().remove("following").apply();
@@ -141,7 +150,7 @@ final class GameAlerts {
                 Plan old = previous == null ? null : previous.plans().get(plan.id());
                 game(key, plan, old);
                 if (!plan.active(now) || !plan.confirmed() || plan.start() <= now) continue;
-                if (plan.leave() > 0 && !departures.contains(plan.id())) departure(key, plan);
+                if (plan.leave() > 0) departure(key, plan, departures.contains(plan.id()));
                 if (stride && plan.pack() > 0 && !plan.duties().isEmpty()) duty(key, plan);
             }
         }
@@ -197,7 +206,7 @@ final class GameAlerts {
         }
     }
 
-    private void departure(String key, Plan plan) {
+    private void departure(String key, Plan plan, boolean calendar) {
         String field = keep(LEAVE, key);
         String last = state.getString(field, "");
         String when = String.valueOf(plan.leave());
@@ -209,7 +218,9 @@ final class GameAlerts {
             }
         } else if (last.equals(when)) {
             // Only deliver a previously scheduled departure. Never create a new alarm in the past.
-            notifications.departure(key, plan, until(plan.start()));
+            // Recheck at delivery so a deleted reminder falls back to the app and a newly
+            // added one takes over, without creating a second alert.
+            if (!calendar) notifications.departure(key, plan, until(plan.start()));
             state.edit().putString(field, "sent").apply();
         }
     }

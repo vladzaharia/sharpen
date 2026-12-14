@@ -50,8 +50,7 @@ final class HockeyLink {
     }
 
     String url(String key) {
-        String calendar = routes.product.equals("stride") ? "/schedule" : "/team/calendar";
-        return Routes.publicUrl(routes.host, routes.root + calendar + "?hockey=" + group
+        return Routes.publicUrl(routes.host, GameTarget.calendar(routes) + "?hockey=" + group
                 + "&plan=" + key + "&writer=" + writer);
     }
 

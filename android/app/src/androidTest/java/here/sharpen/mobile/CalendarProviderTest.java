@@ -10,6 +10,7 @@ import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
@@ -185,6 +186,73 @@ public class CalendarProviderTest {
             assertEquals(START, events.getLong(1));
             assertEquals("Hockey", events.getString(3));
             assertTrue(events.isNull(4) || events.getString(4).isEmpty());
+        }
+    }
+
+    @Test public void deletedAndEditedAlarmsAreNotRecreatedOrMistakenForDeparture() throws Exception {
+        assertTrue(apply(game(START)).departures().contains("owls-4"));
+        long id;
+        try (Cursor events = rows()) {
+            assertTrue(events.moveToFirst());
+            id = events.getLong(0);
+        }
+        String[] args = {String.valueOf(id)};
+        assertEquals(1, resolver.delete(Reminders.CONTENT_URI, Reminders.EVENT_ID + "=?", args));
+        assertTrue(apply(game(START)).departures().isEmpty());
+        reminders(id);
+        ContentValues alarm = new ContentValues();
+        alarm.put(Reminders.EVENT_ID, id);
+        alarm.put(Reminders.METHOD, Reminders.METHOD_ALERT);
+        alarm.put(Reminders.MINUTES, 20);
+        assertNotNull(resolver.insert(Reminders.CONTENT_URI, alarm));
+        assertTrue(apply(game(START)).departures().isEmpty());
+        JSONObject updated = game(START).put("leave", START - 20 * DeviceMessage.MINUTE);
+        assertTrue(apply(updated).departures().contains("owls-4"));
+        reminders(id, 20);
+        assertTrue(apply(game(START)).departures().contains("owls-4"));
+        reminders(id, 20, 65);
+    }
+
+    @Test public void calendarCanReturnOnlyAnOwnedProductMarker() {
+        HockeyLink link = calendars.link(SCOPE);
+        String url = link.url(link.key("game-34"));
+        Intent intent = new Intent(CalendarContract.ACTION_HANDLE_CUSTOM_EVENT)
+                .setPackage(context.getPackageName())
+                .setDataAndType(ContentUris.withAppendedId(Events.CONTENT_URI, 14), "vnd.android.cursor.item/event")
+                .putExtra(CalendarContract.EXTRA_CUSTOM_APP_URI, url);
+        assertNotNull(intent.resolveActivity(context.getPackageManager()));
+        assertEquals(url, CalendarEventActivity.target(routes, intent));
+        assertNull(CalendarEventActivity.target(new Routes(routes.product.equals("stride")
+                ? "rally" : "stride"), intent));
+        intent.putExtra(CalendarContract.EXTRA_CUSTOM_APP_URI, Routes.publicUrl(routes.host, Routes.CALLBACK));
+        assertNull(CalendarEventActivity.target(routes, intent));
+        intent.putExtra(CalendarContract.EXTRA_CUSTOM_APP_URI, url).setData(Uri.parse("content://elsewhere/events/14"));
+        assertNull(CalendarEventActivity.target(routes, intent));
+    }
+
+    @Test public void anotherWriterHandsOffOnlyAfterItsLastEventAndOnlyMatchingAlertsCount() throws Exception {
+        apply(game(START));
+        assertTrue(calendars.preferences.edit().clear().commit()); // Simulate an independent installation.
+        Snapshot original = snapshot(new JSONArray().put(game(START)));
+        assertNull(calendars.chosen(SCOPE));
+        assertTrue(CalendarEntries.departures(calendars, original, NOW).contains("owls-4"));
+        CalendarEntries.Result blocked = apply(game(START));
+        assertTrue(blocked.otherWriter());
+        assertTrue(blocked.departures().contains("owls-4"));
+        assertTrue(apply(game(START + HOUR)).departures().isEmpty());
+        assertTrue(apply(game(START).put("leave", START - HOUR)).departures().isEmpty());
+        long tomorrow = START + DeviceMessage.DAY;
+        Snapshot changed = snapshot(new JSONArray().put(game(tomorrow)));
+        CalendarEntries entries = new CalendarEntries(calendars, SCOPE, choice);
+        assertTrue(entries.update(changed, START + HOUR - 1, false).otherWriter());
+        assertFalse(entries.update(changed, START + HOUR, false).otherWriter());
+        assertTrue(entries.update(changed, START + HOUR, false).departures().contains("owls-4"));
+        try (Cursor events = rows()) {
+            assertEquals(2, events.getCount());
+            assertTrue(events.moveToFirst());
+            assertEquals(START, events.getLong(1));
+            assertTrue(events.moveToNext());
+            assertEquals(tomorrow, events.getLong(1));
         }
     }
 

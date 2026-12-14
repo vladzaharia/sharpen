@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -73,10 +74,14 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         }
 
         Plan next(long now, String team) {
+            return nextMatching(now, plan -> team.isEmpty() || plan.group().equals(team));
+        }
+
+        Plan nextMatching(long now, Predicate<Plan> matches) {
             Plan next = null;
             for (Plan plan : plans.values()) {
                 if (!plan.active(now) || !(plan.kind().equals("game") || plan.kind().equals("practice"))) continue;
-                if (!team.isEmpty() && !plan.group().equals(team)) continue;
+                if (!matches.test(plan)) continue;
                 if (next == null || plan.confirmed() && !next.confirmed()
                         || plan.confirmed() == next.confirmed() && next.start() > plan.start()) next = plan;
             }

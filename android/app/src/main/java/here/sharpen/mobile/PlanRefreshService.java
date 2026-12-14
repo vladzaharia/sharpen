@@ -30,6 +30,7 @@ import org.json.JSONObject;
 public final class PlanRefreshService extends JobService {
     private static final int JOB = 719;
     private static final String COOKIE = "__Secure-sharpen_session=";
+    private static final String SIGNED_COOKIE = "__Secure-sharpen.session_token=";
     private static final Executor REQUESTS = Executors.newSingleThreadExecutor();
     private volatile JobParameters running;
 
@@ -109,10 +110,22 @@ public final class PlanRefreshService extends JobService {
     }
 
     static String session(String cookies, boolean review) {
-        if (cookies == null) return null;
+        if (cookies == null || cookies.indexOf('\r') >= 0 || cookies.indexOf('\n') >= 0) return null;
         String found = null;
         for (String field : cookies.split(";")) {
             String nameValue = field.trim();
+            if (nameValue.startsWith(SIGNED_COOKIE)) {
+                // Preserve the original wire encoding. Only the server can validate the
+                // signature, session type and scope, including short-lived review access.
+                String token = nameValue.substring(SIGNED_COOKIE.length());
+                // A 32-byte MAC ends with four data bits, two zero bits and one padding byte.
+                if (found != null || token.length() > 4096 || !token.matches(
+                        "[A-Za-z0-9_-]+\\.(?:[A-Za-z0-9+/]|%2[BbFf]){42}[AEIMQUYcgkosw048](?:=|%3[Dd])")) {
+                    return null;
+                }
+                found = nameValue;
+                continue;
+            }
             if (!nameValue.startsWith(COOKIE)) continue;
             String token = nameValue.substring(COOKIE.length());
             if (found != null || token.length() > 4096) return null;
@@ -129,8 +142,10 @@ public final class PlanRefreshService extends JobService {
     static String checkedCookie(List<String> headers, boolean review) {
         String found = null;
         for (String header : headers) {
+            if (header.indexOf('\r') >= 0 || header.indexOf('\n') >= 0) return null;
             String[] fields = header.split(";");
-            if (fields.length == 0 || !fields[0].trim().startsWith(COOKIE)) continue;
+            if (fields.length == 0 || !(fields[0].trim().startsWith(COOKIE)
+                    || fields[0].trim().startsWith(SIGNED_COOKIE))) continue;
             boolean secure = false, httpOnly = false, root = false;
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
@@ -146,6 +161,7 @@ public final class PlanRefreshService extends JobService {
     }
 
     static String browserCookie(String url, boolean review) {
+        if (!endpoint(new Routes(BuildConfig.PRODUCT)).equals(url)) return null;
         CookieManager cookies = CookieManager.getInstance();
         if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
             return checkedCookie(CookieManagerCompat.getCookieInfo(cookies, url), review);
