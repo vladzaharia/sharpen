@@ -162,6 +162,14 @@ export async function checkKeyboardDraft(page, receipt) {
   const message = "Home game tonight so bring both jerseys and the tape";
   await draft.tap();
   await draft.fill(text);
+  const afterLayout = (element) =>
+    new Promise((resolve) => {
+      const ready = new ResizeObserver(() => {
+        ready.disconnect();
+        resolve();
+      });
+      ready.observe(element);
+    });
   let tabletHeight;
   for (const [width, height, stale, scale, points] of [
     // Keep the full form between the keyboard and the top edge when
@@ -238,18 +246,12 @@ export async function checkKeyboardDraft(page, receipt) {
       }, points);
     }
     if (points === 53 && width === 867) await draft.fill(message);
+    // Complete a layout at each pose. Driving both folds in one frame
+    // would give ResizeObserver two identical outer sizes.
+    await dialog.evaluate(afterLayout);
     const layout = await draft.evaluate(
-      async (field, { bottom, top }) => {
+      (field, { bottom, top }) => {
         const layer = field.closest('[role="dialog"]');
-        // Complete a layout at each pose. Driving both folds in one frame
-        // would give ResizeObserver two identical outer sizes.
-        await new Promise((resolve) => {
-          const ready = new ResizeObserver(() => {
-            ready.disconnect();
-            resolve();
-          });
-          ready.observe(layer);
-        });
         const frame = layer.parentElement.getBoundingClientRect();
         const footer = layer
           .querySelector(".layer-footer")
@@ -344,6 +346,9 @@ export async function checkKeyboardDraft(page, receipt) {
             "Dismissing a receipt moved the note",
           );
           await draft.focus();
+          // Let the initial caret reveal finish before scrolling to the
+          // actions. Otherwise WebKit can undo that scroll in the same frame.
+          await draft.evaluate(afterLayout);
         }
       }
     } else if (points === 53) {
