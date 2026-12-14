@@ -13,6 +13,7 @@ import {
   lockup,
   path,
   rect,
+  silver,
   snow,
   source,
   steel,
@@ -142,30 +143,26 @@ function invitation(i) {
 
 // On the captain's tablet, the jersey magnets sit on a true overhead
 // defensive zone. A held slot and an updated lineup are separate beats.
+const red = "#f66e73";
+const faceoff =
+  dot(0, 0, 87, "none", red, 4) +
+  dot(0, 0, 9, red) +
+  line("M-107-12H-86M-107 12H-86M107-12H86M107 12H86", red, 4) +
+  line("M-36-12H-17V-29M36-12H17V-29M-36 12H-17V29M36 12H17V29", red, 3);
 const board =
   rect(0, 0, 1024, 576, ink) +
   path(
-    "M471 577V167Q471 22 615 22H849Q995 22 995 167V577Z",
-    "#dceaf1",
-    charcoal,
-    9,
-  ) +
-  line("M478 151H989", "#bf5959", 6) +
-  line("M477 512H989", "#5a9dbf", 12) +
-  path(
-    "M671 148V110Q671 98 683 98H783Q795 98 795 110V148",
-    snow,
-    "#c05457",
+    "M471 588V167Q471 22 615 22H849Q995 22 995 167V588",
+    "#1c2b36",
+    "#8298a6",
     7,
   ) +
-  path("M632 155V190Q732 291 834 190V155Z", "#abcfe3", "#c05457", 4) +
-  [594, 871]
-    .map(
-      (x) =>
-        dot(x, 359, 89, "none", "#bd5d61", 5) +
-        line(`M${x - 17} 251H${x + 17}M${x - 17} 467H${x + 17}`, "#bd5d61", 5),
-    )
-    .join("") +
+  line("M477 141H989", red, 5) +
+  line("M477 516H989", "#62b6f4", 12) +
+  path("M679 138V103Q679 90 692 90H774Q787 90 787 103V138", ink, red, 7) +
+  path("M629 145V207Q733 317 837 207V145Z", "#305e7c", red, 4) +
+  at(594, 382, 1, faceoff) +
+  at(871, 382, 1, faceoff) +
   at(47, 51, 4.18, pennant) +
   text(119, 109, APP_NAMES.gameday, 70);
 const jersey = (x, y, k, n, main = false) =>
@@ -176,7 +173,7 @@ const jersey = (x, y, k, n, main = false) =>
     path(
       "M-30-55 -60-43 -83 9 -52 24 -42 6 -42 60H42V6L52 24 83 9 60-43 30-55 16-56Q0-35-16-56Z",
       main ? ink : charcoal,
-      main ? snow : ink,
+      main ? snow : silver,
       5,
     ) +
       path(
@@ -186,10 +183,10 @@ const jersey = (x, y, k, n, main = false) =>
       line("M-67-12 -50-4 M67-12 50-4 M-37 45H37", main ? lime : snow, 8) +
       text(0, 27, n, 62, snow, "Archivo", 920, "middle"),
   );
-const pair = jersey(594, 355, 0.88, "4") + jersey(871, 355, 0.88, "2");
+const pair = jersey(594, 282, 0.88, "4") + jersey(871, 282, 0.88, "2");
 const openSlot =
-  `<circle cx="733" cy="206" r="60" fill="#f3f7f8" stroke="${iceLine}" stroke-dasharray="15 12" stroke-width="6"/>` +
-  text(733, 233, "G", 78, iceLine, "Archivo", 900, "middle");
+  `<circle cx="733" cy="184" r="57" fill="${ink}" stroke="${silver}" stroke-dasharray="15 12" stroke-width="6"/>` +
+  text(733, 209, "G", 72, silver, "Archivo", 900, "middle");
 function lineup(i) {
   const placed = i >= place,
     updated = i >= publish;
@@ -210,7 +207,7 @@ function lineup(i) {
       );
   const marker = jersey(
     344 + 389 * t,
-    205 - 46 * Math.sin(Math.PI * t),
+    205 - 21 * t - 46 * Math.sin(Math.PI * t),
     0.88 + 0.12 * t,
     "30",
     true,
