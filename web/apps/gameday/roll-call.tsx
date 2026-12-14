@@ -309,8 +309,8 @@ export function RollCall(props: ScreenProps) {
           />
         )}
       </header>
+      {online && <MatchAction action="follow" gameId={game.id} />}
       <div className="gd-roll-tools">
-        {online && <MatchAction action="follow" gameId={game.id} />}
         <fieldset
           className="filter-chips gd-roll-filters"
           data-board={props.home || undefined}

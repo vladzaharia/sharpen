@@ -111,6 +111,7 @@ export default function PhoneSettings({
         result.busy.includes(plan.id)
           ? "Your calendar is busy during this trip."
           : "No calendar conflict for this trip.",
+        "neutral",
       );
   };
   return (
