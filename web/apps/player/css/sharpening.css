@@ -27,6 +27,7 @@
   .player-sharp__when,
   .player-sharp__facts,
   .player-sharp__request,
+  .player-sharp__skate,
   .player-sharp__hollow {
     display: flex;
     flex-wrap: wrap;
@@ -88,11 +89,13 @@
     border-block-start: 1px solid var(--line);
   }
   .player-sharp__hollow,
+  .player-sharp__skate,
   .player-sharp__request {
     padding: 12px var(--space);
     min-block-size: 56px;
   }
   .player-sharp__hollow + .player-sharp__hollow,
+  .player-sharp__skate,
   .player-sharp__request {
     border-block-start: 1px solid var(--line);
   }
@@ -102,10 +105,21 @@
   .player-sharp__unknown {
     color: var(--muted);
   }
+  .player-sharp__skate > div,
   .player-sharp__request > div {
     display: grid;
     min-inline-size: 0;
     gap: 4px;
+  }
+  .player-sharp__skate > div {
+    flex: 1 1 8rem;
+    overflow-wrap: anywhere;
+  }
+  .player-sharp__log .player-sharp__skate {
+    padding-inline: 0;
+  }
+  .player-sharp__log .player-sharp__skate:first-child {
+    border-block-start: 0;
   }
   @container player-rows (max-width: 23rem) {
     .player-sharp__opening .player-teams {

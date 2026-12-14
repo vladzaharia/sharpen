@@ -130,6 +130,85 @@ const stockIds = () =>
   );
 
 describe("player sharpening read", () => {
+  it("offers only the viewer’s confirmed, finished skates while they can access that team", async () => {
+    const me = { ...(await player()), roles: ["100000000000000011"] };
+    const other = { ...(await player()), roles: me.roles };
+    const now = START / 1000;
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+      sql.exec(
+        "INSERT INTO team_roles (team_id,role_id,confirmed_by,confirmed_at) VALUES ('t1',?,'test',0)",
+        me.roles[0],
+      );
+      for (const [id, status, attendance] of [
+        ["played", "final", "here"],
+        ["practice", "scheduled", "late"],
+        ["missed", "final", "no_show"],
+        ["excused", "final", "excused"],
+        ["skipped", "cancelled", "here"],
+        ["forfeit", "forfeit", "here"],
+        ["disputed", "final", "here"],
+        ["ongoing", "scheduled", "here"],
+        ["other", "final", "here"],
+        ["unconfirmed", "scheduled", null],
+      ] as const) {
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, kind, source, status, created_at, updated_at)
+           VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-07', '10:00', ?, 'manual', ?, 0, 0)`,
+          id,
+          now - 7200,
+          id === "ongoing" ? now + 1 : now,
+          id === "practice" ? "practice" : "game",
+          status,
+        );
+        if (attendance)
+          sql.exec(
+            `INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, disagreement)
+             SELECT ?, person_id, ?, 'roll-call', 'test', ?, ? FROM profiles WHERE discord_id = ?`,
+            id,
+            attendance,
+            now,
+            id === "disputed" ? "sheet-absent" : null,
+            id === "other" ? other.id : me.id,
+          );
+      }
+    });
+    const view = await read(me);
+    expect(view.viewer).toEqual({ discordId: me.id });
+    expect(view.appearances).toEqual([
+      { gameId: "played", at: now - 7200, practice: false },
+      { gameId: "practice", at: now - 7200, practice: true },
+    ]);
+    expect((await read(other)).appearances).toEqual([
+      { gameId: "other", at: now - 7200, practice: false },
+    ]);
+    expect((await read({ ...me, roles: [] })).appearances).toEqual([]);
+    await inServer((_, state) => {
+      state.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      });
+    });
+    expect((await read(me)).appearances).toBeUndefined();
+  });
+
+  it("identifies two sharpened pairs separately from the number of passes", async () => {
+    const me = await player();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO events (kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', 'manual:1', ?, 'radius-1_2', ?)",
+        me.id,
+        START,
+      );
+      sql.exec(
+        "INSERT INTO usage_log (id, hollow_id, uses, cycles, actor_id, created_at) VALUES ('manual:1', 'radius-1_2', 2, 24, 'test', ?)",
+        START,
+      );
+    });
+    expect((await read(me)).history).toMatchObject([
+      { outcome: "sharpened", pairs: 2, passes: 6 },
+    ]);
+  });
+
   it("carries sessions, my reservation, hollows, requests and history, mine only", async () => {
     const id = await session(3);
     const me = await player();

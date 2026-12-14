@@ -720,6 +720,8 @@ export type SharpeningHistoryRow = {
   hollow: string;
   outcome: "sharpened" | "not-sharpened";
   passes: number | null;
+  /** Present when the completed job covered more than one pair. */
+  pairs?: number;
 };
 export type SharpeningRequest = {
   hollowId: string;
@@ -728,6 +730,7 @@ export type SharpeningRequest = {
   createdAt: number;
 };
 export type PlayerSharpening = {
+  viewer: { discordId: string };
   /** False until the player has registered; reserving needs it. */
   registered: boolean;
   saved: SharpeningHollowRef | null;
@@ -738,6 +741,9 @@ export type PlayerSharpening = {
   reservations: SharpeningReservation[];
   requests: SharpeningRequest[];
   history: SharpeningHistoryRow[];
+  historyTruncated?: boolean;
+  /** Only confirmed attendance, offered as suggestions for a private log. */
+  appearances?: { gameId: string; at: number; practice: boolean }[];
   timeZone: string;
   now: number;
 };

@@ -134,8 +134,29 @@ export function playerRead(
       return iceView(ctx, params);
     case "schedule":
       return scheduleView(ctx, params);
-    case "sharpening":
-      return sharpeningView(ctx);
+    case "sharpening": {
+      const view = sharpeningView(ctx);
+      if (view.registered && ctx.personId && ctx.teamOn !== false) {
+        // Use the same access as Home, including an accepted sub appearance.
+        // An RSVP or an unresolved game sheet is not proof of skating.
+        view.appearances = gamesOf(
+          ctx,
+          { teams: playerTeams(ctx), includeSubAsks: "accepted" },
+          `games.ends_at <= ? AND games.status IN ('final','scheduled')
+           AND games.id IN (SELECT game_id FROM attendance
+             WHERE person_id = ? AND status IN ('here','late')
+             AND (disagreement IS NULL OR resolved_at IS NOT NULL))
+           ORDER BY games.starts_at DESC, games.id LIMIT 60`,
+          ctx.now,
+          ctx.personId,
+        ).map((game) => ({
+          gameId: game.id,
+          at: game.starts_at,
+          practice: game.kind === "practice",
+        }));
+      }
+      return view;
+    }
     case "rules":
       return rulesView(ctx, params);
     default:
