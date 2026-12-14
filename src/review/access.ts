@@ -24,29 +24,19 @@ export function reviewDestination(env: Env, checked: string | null) {
   return app === "player" || app === "gameday" ? `/apps/${app}` : null;
 }
 
-export async function reviewCredentials(env: Env, form: URLSearchParams) {
+export async function reviewDigest(form: URLSearchParams) {
   const name = form.get("username")?.trim().toLowerCase();
   const password = form.get("password");
-  if (
-    !reviewKey(env) ||
-    !name ||
-    name.includes("\0") ||
-    !password ||
-    password.length < 24
-  )
-    return false;
+  if (!name || name.includes("\0") || !password || password.length < 24)
+    return null;
   // One high-entropy, randomly generated credential. Keep only its verifier on the Worker.
-  const digest = hex(
+  return hex(
     new Uint8Array(
       await crypto.subtle.digest(
         "SHA-256",
         encoder.encode(`${name}\0${password}`),
       ),
     ),
-  );
-  return crypto.subtle.timingSafeEqual(
-    encoder.encode(digest),
-    encoder.encode(env.APP_REVIEW_DIGEST),
   );
 }
 

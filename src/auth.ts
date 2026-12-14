@@ -29,8 +29,8 @@ import {
 import { bodyText, isJsonRequest } from "./request-body";
 import {
   REVIEW_PREFIX,
-  reviewCredentials,
   reviewDestination,
+  reviewDigest,
   reviewKey,
   reviewRequest,
   SESSION_SECONDS,
@@ -778,7 +778,7 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
   }
   const token = form.get("csrf");
   // The form token is tied to the session, and SameSite=Lax keeps the cookie off cross-site posts.
-  if (typeof token !== "string" || !(await csrfMatches(token, session.csrf)))
+  if (typeof token !== "string" || !(await secretMatches(token, session.csrf)))
     return invalid();
   try {
     await revokeSession(session, env);
@@ -889,7 +889,8 @@ export async function signInReview(
     !form.has("password")
   )
     return new Response(null, { status: 400 });
-  if (!(await reviewCredentials(env, form))) return next;
+  if (!(await secretMatches(await reviewDigest(form), env.APP_REVIEW_DIGEST)))
+    return next;
   if (await loginSession(request, env, true))
     return new Response(null, { status: 409 });
   return finishSignIn(
@@ -1102,10 +1103,10 @@ export function validJsonWrite(request: Request, env: Env, csrf: string) {
   return (
     validOrigin(request, env) &&
     isJsonRequest(request) &&
-    csrfMatches(request.headers.get("X-CSRF-Token"), csrf)
+    secretMatches(request.headers.get("X-CSRF-Token"), csrf)
   );
 }
-async function csrfMatches(
+async function secretMatches(
   token: string | null | undefined,
   expected: string,
 ): Promise<boolean> {
