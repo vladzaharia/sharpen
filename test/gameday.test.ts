@@ -4,8 +4,15 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { originOf } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
@@ -23,15 +30,10 @@ import {
 import type { Who } from "../src/team/games";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
-import {
-  guildId,
-  interaction,
-  sessionCookie,
-  userId,
-  workshop,
-} from "./helpers";
+import { guildId, interaction, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
+import { signedIn, type TestSession } from "./session";
 
 let restore = () => {};
 beforeAll(() => {
@@ -873,7 +875,10 @@ describe("a manager opens a team's Game Day", () => {
 });
 
 describe("/api/gameday", () => {
-  const csrf = "gameday-csrf";
+  let session: TestSession;
+  beforeEach(async () => {
+    session = await signedIn({ id: userId, name: "Skater" });
+  });
   const mockDiscord = (roles: string[]) =>
     outbound.mockImplementation(async (input) => {
       const url = String(input);
@@ -891,19 +896,13 @@ describe("/api/gameday", () => {
     path: string,
     body?: Record<string, unknown>,
     origin = "https://sharpen.example",
-    token = csrf,
+    token = session.csrf,
   ) => {
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
     const join = path.includes("?") ? "&" : "?";
     return SELF.fetch(`${origin}${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
       headers: {
-        Cookie: cookie,
+        Cookie: session.cookie,
         Origin: origin,
         "Content-Type": "application/json",
         "X-CSRF-Token": token,
@@ -1272,7 +1271,7 @@ describe("refusal codes", () => {
 
   it("answers over HTTP with the status of the code; a conflict stays a 200", async () => {
     vi.setSystemTime(Date.now() + 61_000);
-    const csrf = "gameday-csrf";
+    const session = await signedIn({ id: userId, name: "Skater" });
     const roleList = [teamRole, captainRole];
     let roles = roleList;
     outbound.mockImplementation(async (input) => {
@@ -1290,18 +1289,12 @@ describe("refusal codes", () => {
     const call = async (
       path: string,
       body?: Record<string, unknown>,
-      token = csrf,
+      token = session.csrf,
     ) => {
-      const cookie = sessionCookie(
-        await signCookie(
-          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-          "test-session-secret-at-least-32-characters",
-        ),
-      );
       return SELF.fetch(`https://sharpen.example${path}&guild=${guildId}`, {
         method: body ? "POST" : "GET",
         headers: {
-          Cookie: cookie,
+          Cookie: session.cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
           "X-CSRF-Token": token,

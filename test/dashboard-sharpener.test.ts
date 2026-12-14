@@ -1,19 +1,10 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { signCookie } from "../src/auth";
-import {
-  admin,
-  channelId,
-  guildId,
-  nextId,
-  sessionCookie,
-  userId,
-  workshop,
-} from "./helpers";
+import { admin, channelId, guildId, nextId, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
+import { signedIn } from "./session";
 
 const secret = "test-session-secret-at-least-32-characters";
-const csrf = "test-csrf-token";
 const [sharpenerRole, organizerRole, managerRole] = [
   "100000000000000701",
   "100000000000000702",
@@ -24,12 +15,7 @@ const VIEW = "1024";
 
 let who = userId;
 const cookie = async () =>
-  sessionCookie(
-    await signCookie(
-      { id: who, name: "Someone", csrf, expires: Date.now() + 600000 },
-      secret,
-    ),
-  );
+  (await signedIn({ id: who, name: "Someone" })).cookie;
 /** A member holding these roles; one public channel and one only managers' role can see. */
 function member(roles: string[]) {
   who = nextId();

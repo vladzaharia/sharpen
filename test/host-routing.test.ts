@@ -1,9 +1,10 @@
 import { createExecutionContext, env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { signCookie, signIns } from "../src/auth";
+import { signIns } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
 import { sessionCookie } from "./helpers";
+import { signedIn } from "./session";
 
 const secret = "test-session-secret-at-least-32-characters";
 const HOSTS = [
@@ -28,18 +29,8 @@ const answer = async (url: string, init?: RequestInit) => {
     response,
   };
 };
-const signedIn = async () =>
-  sessionCookie(
-    await signCookie(
-      {
-        id: "100000000000000041",
-        name: "Skater",
-        csrf: "c",
-        expires: Date.now() + 600000,
-      },
-      secret,
-    ),
-  );
+const signedInCookie = async () =>
+  (await signedIn({ id: "100000000000000041", name: "Skater" })).cookie;
 
 describe("production HTTPS", () => {
   it("upgrades every production host before handling its page", async () => {
@@ -347,7 +338,7 @@ describe("redirect table", () => {
     const { status, location, response } = await answer(
       "https://sharpen.here/",
       {
-        headers: { Cookie: await signedIn() },
+        headers: { Cookie: await signedInCookie() },
       },
     );
     expect(status).toBe(200);
@@ -533,7 +524,7 @@ describe("sign-in round trip through auth and back", () => {
   it("auth sends a signed-in person back to the app's own host", async () => {
     const { location } = await answer(
       `https://auth.sharpen.here/?next=${encodeURIComponent(asked)}`,
-      { headers: { Cookie: await signedIn() } },
+      { headers: { Cookie: await signedInCookie() } },
     );
     expect(location).toBe(
       "https://rally.sharpen.here/?guild=100000000000000001",
@@ -551,7 +542,7 @@ describe("sign-in round trip through auth and back", () => {
       "/\tevil",
       "/apps/gameday/..%2F..%2F/evil",
     ];
-    const cookie = await signedIn();
+    const cookie = await signedInCookie();
     for (const next of hostile) {
       const { location } = await answer(
         `https://auth.sharpen.here/?next=${encodeURIComponent(next)}`,
@@ -580,27 +571,12 @@ const follow = async (start: string, cookie?: string) => {
   return { chain, status: -1 };
 };
 const revokedCookie = async () => {
-  const token = await signCookie(
-    {
-      id: "100000000000000042",
-      name: "Gone",
-      csrf: "c",
-      expires: Date.now() + 600000,
-    },
-    secret,
-  );
-  const key = [
-    ...new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
-    ),
-  ]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  await signIns(env as unknown as Env, key).revokeSession(
-    key,
+  const gone = await signedIn({ id: "100000000000000042", name: "Gone" });
+  await signIns(env as unknown as Env, gone.key).revokeSession(
+    gone.key,
     Date.now() + 600000,
   );
-  return sessionCookie(token);
+  return gone.cookie;
 };
 
 describe("hostile paths on app hosts", () => {
@@ -672,7 +648,7 @@ describe("redirect chains end", () => {
     "https://rally.sharpen.here/settings",
   ];
   const states = {
-    "signed in": signedIn,
+    "signed in": signedInCookie,
     "signed out": async () => undefined,
     revoked: revokedCookie,
   };

@@ -1,7 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { NO_SHOW } from "../src/copy";
 import type { Core } from "../src/core/module";
 import type { PlayerCtx } from "../src/player/games";
@@ -27,17 +26,11 @@ import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
 import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
-import {
-  admin,
-  guildId,
-  sessionCookie,
-  userId,
-  verifyStored,
-  workshop,
-} from "./helpers";
+import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
+import { signedIn } from "./session";
 
 const ZONE = "America/Los_Angeles";
 const PLAYER_ROLE = "100000000000000031";
@@ -46,7 +39,6 @@ const CAPTAIN_ROLE = "100000000000000033";
 const MATE = "100000000000000041";
 const MY_PHONE = "2065550142";
 const MATE_PHONE = "2065550187";
-const csrf = "test-player-csrf";
 
 let restoreTeam = () => {};
 let restoreIce = () => {};
@@ -1873,12 +1865,7 @@ async function login(roles: string[]) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  return sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-      "test-session-secret-at-least-32-characters",
-    ),
-  );
+  return (await signedIn({ id: userId, name: "Skater" })).cookie;
 }
 
 describe("Player API routes", () => {

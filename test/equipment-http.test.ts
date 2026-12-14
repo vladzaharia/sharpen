@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { EQUIPMENT_ON_DASHBOARD } from "../src/copy";
 import {
   admin,
@@ -8,11 +7,11 @@ import {
   interaction,
   namespace,
   nextId,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { signedIn } from "./session";
 
 describe("equipment pool permissions", () => {
   it("requires current management permission in both servers before linking their equipment", async () => {
@@ -40,19 +39,15 @@ describe("equipment pool permissions", () => {
         ]);
       throw new Error("Unexpected network request");
     });
-    const csrf = "pool-csrf";
-    const signed = await signCookie(
-      { id: userId, name: "Manager", csrf, expires: Date.now() + 600_000 },
-      "test-session-secret-at-least-32-characters",
-    );
+    const session = await signedIn({ id: userId, name: "Manager" });
     const save = () =>
       SELF.fetch("https://sharpen.example/api/action", {
         method: "POST",
         headers: {
-          Cookie: sessionCookie(signed),
+          Cookie: session.cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
           "X-Sharpen-Guild": secondId,
         },
         body: JSON.stringify({

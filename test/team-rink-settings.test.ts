@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import type {
@@ -10,7 +9,8 @@ import type {
 } from "../src/stick-puck/types";
 import { teamModule } from "../src/team/module";
 import { rinkCompanies } from "../src/team/rink/link";
-import { guildId, sessionCookie, userId, workshop } from "./helpers";
+import { guildId, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
@@ -133,7 +133,6 @@ const NONE = { status: "candidates", candidates: [] } as GamesLookup;
 const organizerRole = "100000000000000044";
 
 describe("the dashboard row over HTTP", () => {
-  const csrf = "rink-csrf";
   const adminRole = "100000000000000050";
   const ranks: Record<string, string[] | null> = {
     sharpener: [organizerRole],
@@ -162,26 +161,21 @@ describe("the dashboard row over HTTP", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    const session = await signedIn({ id: userId, name: "Skater" });
     const get = () =>
       SELF.fetch(
         `https://sharpen.example/api/team/rink?guild=${guildId}&team=t1`,
-        { headers: { Cookie: cookie } },
+        { headers: { Cookie: session.cookie } },
       );
     const post = (body: Record<string, unknown>) =>
       SELF.fetch(`https://sharpen.example/api/team/rink?guild=${guildId}`, {
         method: "POST",
         headers: {
-          Cookie: cookie,
+          Cookie: session.cookie,
           Origin: "https://sharpen.example",
           "Sec-Fetch-Site": "same-origin",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           requestId: crypto.randomUUID(),
@@ -194,7 +188,7 @@ describe("the dashboard row over HTTP", () => {
       SELF.fetch(`https://sharpen.example/api/team/rink?guild=${guildId}`, {
         method: "POST",
         headers: {
-          Cookie: cookie,
+          Cookie: session.cookie,
           "Content-Type": "application/json",
           ...headers,
         },
@@ -205,7 +199,7 @@ describe("the dashboard row over HTTP", () => {
           op: "look",
         }),
       });
-    return { get, post, send, csrf };
+    return { get, post, send, csrf: session.csrf };
   }
 
   it.each(["player", "captain", "alternate", "sharpener"])(

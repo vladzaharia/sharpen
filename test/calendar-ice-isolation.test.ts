@@ -8,7 +8,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { signCookie } from "../src/auth";
 import {
   ICE_DATE_RANGE,
   MODULE_OFF,
@@ -27,13 +26,13 @@ import {
   creation,
   guildId,
   registerPlayer,
-  sessionCookie,
   userId,
   verifyStored,
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
 import { brokenMode, swapModule } from "./team-stub";
+import { signedIn } from "./session";
 
 const monday = "2026-12-14";
 const rinkId = "snoking-kirkland";
@@ -385,18 +384,14 @@ describe("personal ice in Calendar", () => {
         return Response.json({ owner_id: other.id });
       throw new Error("Unexpected request");
     });
-    const csrf = "calendar-ice-test";
-    const Cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Player", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
-    const response = await SELF.fetch(url, { headers: { Cookie } });
+    const session = await signedIn({ id: userId, name: "Player" });
+    const response = await SELF.fetch(url, {
+      headers: { Cookie: session.cookie },
+    });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       guildId,
-      csrf,
+      csrf: session.csrf,
       status: "available",
       sessions: expect.any(Array),
     });

@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { LEAGUE_NOT_FOLLOWING, LEAGUE_NOT_OFFERED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { LEAGUE_SOURCES } from "../src/team/league/sources";
@@ -9,10 +8,10 @@ import {
   admin,
   failure,
   guildId,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { SCHEDULE_ONLY, withScheduleOnlySource } from "./schedule-only-source";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -326,7 +325,6 @@ describe("deleting a team that has games", () => {
 });
 
 describe("team routes while Teams is off", () => {
-  const csrf = "team-action-csrf";
   const call = async (
     path: string,
     method = "GET",
@@ -345,21 +343,16 @@ describe("team routes while Teams is off", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    const session = await signedIn({ id: userId, name: "Skater" });
     return SELF.fetch(`https://sharpen.example${path}&guild=${guildId}`, {
       method,
       headers: {
-        Cookie: cookie,
+        Cookie: session.cookie,
         ...(method === "POST"
           ? {
               Origin: "https://sharpen.example",
               "Content-Type": "application/json",
-              "X-CSRF-Token": csrf,
+              "X-CSRF-Token": session.csrf,
             }
           : {}),
       },

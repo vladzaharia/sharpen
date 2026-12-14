@@ -1,7 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { LEAGUE_NOT_OFFERED } from "../src/copy";
 import {
   effectiveLogo,
@@ -15,15 +14,14 @@ import {
   admin,
   failure,
   guildId,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { SCHEDULE_ONLY, withScheduleOnlySource } from "./schedule-only-source";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
-const csrf = "test-logo-csrf";
 const png = (...tail: number[]) =>
   Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...tail]);
 /** A league image with a real header (100 by 100): league bytes are checked before an upload. */
@@ -112,17 +110,12 @@ async function discord() {
     items.push(emoji);
     return Response.json(emoji);
   });
-  const cookie = sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-      "test-session-secret-at-least-32-characters",
-    ),
-  );
+  const session = await signedIn({ id: userId, name: "Skater" });
   const headers = {
-    Cookie: cookie,
+    Cookie: session.cookie,
     Origin: "https://sharpen.example",
     "Content-Type": "application/json",
-    "X-CSRF-Token": csrf,
+    "X-CSRF-Token": session.csrf,
   };
   const post = (path: string, body: Record<string, unknown>) =>
     SELF.fetch(`https://sharpen.example${path}?guild=${guildId}`, {
@@ -147,7 +140,7 @@ async function discord() {
     image: (teamId: string, source: string) =>
       SELF.fetch(
         `https://sharpen.example/api/logo-image?guild=${guildId}&team=${teamId}&source=${source}`,
-        { headers: { Cookie: cookie } },
+        { headers: { Cookie: session.cookie } },
       ),
   };
 }
