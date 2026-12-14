@@ -14,6 +14,7 @@ struct DeviceRequest: Decodable {
     var plan: String?
     var enabled: Bool?
     var signedOut: Bool?
+    var revoked: Bool?
     var ranges: [ConflictWindow]?
     var time: Int64?
 
@@ -300,7 +301,9 @@ struct PhoneSchedule: Codable, Sendable {
     }
 
     // Calendar URLs and system identifiers must not reveal account, club or game IDs.
-    func key(_ id: String) -> String {
+    func key(_ id: String) -> String { Self.key(id, scope: scope) }
+
+    static func key(_ id: String, scope: String) -> String {
         SHA256.hash(data: Data("\(scope):\(id)".utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 }

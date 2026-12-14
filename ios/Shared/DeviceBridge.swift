@@ -55,7 +55,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         if request.action == "clear" {
-            clear()
+            clear(signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)
             replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
             if request.signedOut == true { owner?.signedOut() }
             return
@@ -82,7 +82,11 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    func clear() {
+    func clear(signedOut: Bool = false, revoked: Bool = false, scope: String? = nil) {
+        let current = store.activeScope
+        let affected = scope ?? current
+        store.disconnect(scope: affected, revoked: revoked, signedOut: signedOut)
+        if !signedOut, let current, let affected, current != affected { return }
         generation += 1
         dismiss()
         #if RALLY
@@ -91,15 +95,6 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         BackgroundPlans.cancel()
         HockeySearch.clear()
         GameGlances.clear()
-        if let prior = store.card()?.schedule {
-            var settings = store.settings(prior)
-            settings.background = false
-            #if STRIDE
-                for alarm in (settings.alarms ?? [:]).values { try? alarm.cancel() }
-                settings.alarms = nil
-            #endif
-            try? store.save(settings, for: prior)
-        }
         store.clear()
         PlanNotifications.clear()
     }
@@ -139,10 +134,8 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         let schedule: PhoneSchedule
         let now: Int64
         if request.action == "sync", let incoming = request.snapshot {
-            if let prior = previous?.schedule, prior.scope != incoming.scope {
-                #if STRIDE
-                    for alarm in (store.settings(prior).alarms ?? [:]).values { try? alarm.cancel() }
-                #endif
+            if let prior = store.activeScope, prior != incoming.scope {
+                store.disconnect(scope: prior, revoked: false, signedOut: false)
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
                 GameGlances.clear()

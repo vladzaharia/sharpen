@@ -82,6 +82,8 @@ struct HockeyActivities: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.center) {
                     ActivityBody(state: state, key: context.attributes.key, stale: context.isStale)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 5)
                 }
             } compactLeading: {
                 Image(systemName: "figure.hockey")

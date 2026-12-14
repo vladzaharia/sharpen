@@ -401,7 +401,7 @@ extension AppController: WKHTTPCookieStoreObserver {
                 }
             } else if hadSession || web.url?.secureHost == product.auth {
                 hadSession = false
-                device.clear()
+                device.clear(signedOut: signingOut)
                 cover.removeCard()
                 if signingOut { signedOut() }
             }

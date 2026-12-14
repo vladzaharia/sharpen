@@ -88,13 +88,13 @@ final class PlanRefreshTests: XCTestCase {
         changed.refresh = #"{"minutes":65}"#
         XCTAssertFalse(refresh.matches(changed))
         XCTAssertThrowsError(try parse(newer, url: Product.current.home))
-        for status in [401, 403] {
+        for status in [401, 403, 404] {
             XCTAssertThrowsError(try parse(newer, status: status)) {
-                XCTAssertEqual($0 as? DeviceFailure, .denied)
+                XCTAssertEqual($0 as? PlanRefresh.AccessLoss, status == 401 ? .expired : .revoked)
             }
         }
         XCTAssertThrowsError(try parse(newer, status: 503)) { XCTAssertEqual($0 as? DeviceFailure, .failed) }
         let different = PhoneFixture.schedule(scope: String(repeating: "d", count: 32))
-        XCTAssertThrowsError(try parse(different)) { XCTAssertEqual($0 as? DeviceFailure, .denied) }
+        XCTAssertThrowsError(try parse(different)) { XCTAssertEqual($0 as? PlanRefresh.AccessLoss, .revoked) }
     }
 }

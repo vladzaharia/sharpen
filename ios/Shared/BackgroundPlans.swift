@@ -3,6 +3,8 @@ import UIKit
 import WebKit
 
 struct PlanRefresh: Encodable, Sendable {
+    enum AccessLoss: Error { case expired, revoked }
+
     let scope: String
     let refresh: String
     private let guild: String
@@ -31,7 +33,7 @@ struct PlanRefresh: Encodable, Sendable {
 
     func request(cookies: [HTTPCookie], now: Date) throws -> URLRequest {
         let endpoint = Self.url
-        guard let cookie = SessionCookie.current(cookies, for: endpoint, at: now) else {
+        guard let cookie = SessionCookie.current(cookies, for: endpoint, at: now, allowReview: true) else {
             throw DeviceFailure.unavailable
         }
         var request = URLRequest(url: endpoint)
@@ -47,11 +49,12 @@ struct PlanRefresh: Encodable, Sendable {
 
     func parse(_ data: Data, response: URLResponse) throws -> PhoneSchedule {
         guard let http = response as? HTTPURLResponse, http.url == Self.url else { throw DeviceFailure.failed }
-        if http.statusCode == 401 || http.statusCode == 403 { throw DeviceFailure.denied }
+        if http.statusCode == 401 { throw AccessLoss.expired }
+        if http.statusCode == 403 || http.statusCode == 404 { throw AccessLoss.revoked }
         guard http.statusCode == 200, http.mimeType == "application/json", data.count <= 1_048_576
         else { throw DeviceFailure.failed }
         let snapshot = try JSONDecoder().decode(PhoneSchedule.self, from: data)
-        guard snapshot.scope == scope, snapshot.guild == guild else { throw DeviceFailure.denied }
+        guard snapshot.scope == scope, snapshot.guild == guild else { throw AccessLoss.revoked }
         try snapshot.validate()
         guard snapshot.at > read, snapshot.refresh != nil else { throw DeviceFailure.stale }
         return snapshot
@@ -125,12 +128,12 @@ enum BackgroundPlans {
             var incoming = try refresh.parse(data, response: response)
             incoming.skates = prior.skates
             return await DeviceBridge.shared.complete(refresh, incoming: incoming)
-        } catch DeviceFailure.denied {
+        } catch let reason as PlanRefresh.AccessLoss {
             // A new foreground session may have finished while the old request was in flight.
             if let current = store.card()?.schedule, refresh.matches(current),
                 store.settings(current).background == true
             {
-                DeviceBridge.shared.clear()
+                DeviceBridge.shared.clear(revoked: reason == .revoked, scope: prior.scope)
             }
             return false
         } catch {

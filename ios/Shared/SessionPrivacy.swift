@@ -8,8 +8,8 @@ enum SessionCookie {
         return await store.allCookies()
     }
 
-    /// Mirror the server's rejection of duplicate cookies. A review session may sign in
-    /// to the sample, but can never authorize native background requests.
+    /// Reject ambiguous cookies as the server does. Validate a review token's
+    /// signed portion without removing its isolation prefix from the request.
     static func current(
         _ cookies: [HTTPCookie], for endpoint: URL, at now: Date, allowReview: Bool = false
     ) -> HTTPCookie? {

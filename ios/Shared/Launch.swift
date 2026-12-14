@@ -72,8 +72,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = UIWindow(windowScene: scene)
         self.window = window
         #if targetEnvironment(simulator)
-            if NSClassFromString("XCTestCase") != nil {
-                // Hosted unit tests read the real app bundle, with no live navigation.
+            let environment = ProcessInfo.processInfo.environment
+            // The simulator can start a hosted test process before XCTest has
+            // loaded its classes. Neither launch path should contact a live host.
+            if NSClassFromString("XCTestCase") != nil || environment["XCInjectBundleInto"] != nil
+                || environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil
+            {
                 window.rootViewController = UIViewController()
                 window.makeKeyAndVisible()
                 return
