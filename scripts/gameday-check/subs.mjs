@@ -473,6 +473,44 @@ export async function run(h, size) {
   }
 
   {
+    // A stale candidate whose window ends before puck drop must not join this round.
+    const fake = server(h);
+    const t = await open(size, later);
+    fake.state.candidates.goalie[1].availableUntil = now + 6 * 3600;
+    fake.state.candidates.goalie[2].availableUntil = now + 4 * 3600;
+    await fake.install(t);
+    await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
+    await t.page.getByText(/^Available until /).waitFor();
+    const ask = t.page.getByRole("button", { name: "Ask 1 available sub" });
+    await ask.waitFor();
+    await ask.evaluate((button) => button.scrollIntoView({ block: "center" }));
+    await noOverflow(t, "available goalie");
+    await shot(t, "find-available");
+    await ask.click();
+    await until(() => fake.state.posts.length > 0, "available round");
+    assert.equal(fake.state.posts[0].availableOnly, true);
+    assert.deepEqual(fake.state.posts[0].personIds, ["s1"]);
+    await t.context.close();
+  }
+
+  {
+    const fake = server(h);
+    const t = await open(size, later);
+    const mika = fake.state.candidates.skater[1];
+    mika.alsoAt = ["D"];
+    mika.availableUntil = now + 6 * 3600;
+    await fake.install(t);
+    await t.page.goto(
+      `${url("/team/find-sub")}&game=g1&kind=skater&position=D`,
+    );
+    const candidate = t.page.locator(".gd-who", { hasText: "Mika" });
+    await candidate.getByText("D", { exact: true }).waitFor();
+    await candidate.getByText(/^Available until /).waitFor();
+    assert.equal(await candidate.count(), 1);
+    await t.context.close();
+  }
+
+  {
     // Find sub: idle with both ways to ask, then asking, a stop, and an ask that was answered.
     const fake = server(h);
     const t = await open(size, later);

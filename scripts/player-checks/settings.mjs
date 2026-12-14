@@ -71,6 +71,14 @@ async function open(browser, origin, width, payload, refusing) {
       };
     }
     if (body.action === "settings-save") {
+      if (body.subWindow) {
+        const { until, expectedVersion } = body.subWindow;
+        saved.prefs = {
+          ...saved.prefs,
+          subAvailableUntil: until ?? undefined,
+          subVersion: expectedVersion + 1,
+        };
+      }
       for (const field of ["reminders", "subRequests", "subPositions"]) {
         if (body[field] !== undefined)
           saved.prefs = { ...saved.prefs, [field]: body[field] };
@@ -127,6 +135,41 @@ async function selectRank(page, position, rank) {
 export default async function ({ browser, origin, output }) {
   await exactRanks(browser, origin, output);
   for (const width of widths) {
+    {
+      const { page, context, state } = await open(browser, origin, width, me());
+      await page.goto(`${playerUrl(origin, "/settings")}&tab=subs`);
+      const signal = page.getByRole("switch", { name: "Available to sub" });
+      await signal.waitFor();
+      assert.equal(await signal.isChecked(), false);
+      assert.equal(state.actions.length, 0, "a link cannot grant availability");
+      await context.setOffline(true);
+      await signal.click();
+      await page.getByText("Waiting for connection").waitFor();
+      assert.equal(state.actions.length, 0);
+      await button(page, "Cancel").click();
+      await signal.click();
+      await page.getByText("Waiting for connection").waitFor();
+      await context.setOffline(false);
+      await page.getByText("Available until 10:00 PM PST").waitFor();
+      assert.equal(await signal.isChecked(), true);
+      assert.deepEqual(
+        state.actions.map((a) => a.subWindow),
+        [{ until: PINNED_NOW + 10 * 3600, expectedVersion: 0 }],
+      );
+      await noOverflow(page, "sub availability");
+      await settled(page);
+      await page.screenshot({
+        path: `${output}/sub-availability-${width}.png`,
+        fullPage: true,
+      });
+      await signal.click();
+      await page.getByText("Availability hidden.").waitFor();
+      assert.deepEqual(state.actions.at(-1).subWindow, {
+        until: null,
+        expectedVersion: 1,
+      });
+      await context.close();
+    }
     for (const [name, payload] of [
       ["skater", me()],
       ["goalie", me({ kind: "goalie", positions: [], teams: [teams[0]] })],

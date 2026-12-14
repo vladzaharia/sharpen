@@ -546,6 +546,8 @@ export type PlayerMe = GameDayFlag & {
   prefs?: {
     subRequests: "off" | "teams" | "any";
     subPositions: string[];
+    subVersion?: number;
+    subAvailableUntil?: number;
     reminders: string;
   };
   /** My own discipline; null when there is nothing to show or the Team module is off. Never anyone else's. */

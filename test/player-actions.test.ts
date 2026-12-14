@@ -1566,6 +1566,79 @@ describe("player actions", () => {
     );
   });
 
+  it("binds temporary sub availability to the player and their current audience across retries and a restart", async () => {
+    await gameDay();
+    const now = Math.floor(Date.now() / 1000);
+    const signal = (until: number | null, expectedVersion = 0) => ({
+      action: "settings-save",
+      subWindow: { until, expectedVersion },
+    });
+    const until = now + 4 * 3600;
+    const first = signal(until);
+    const id = crypto.randomUUID();
+    const results = await Promise.all([
+      act("player", first, id),
+      act("player", signal(until + 3600)),
+    ]);
+    expect(results).toEqual([
+      { result: { saved: true } },
+      {
+        error: "Sub requests changed. Check your choices.",
+        field: "expectedVersion",
+      },
+    ]);
+    expect((await readMe("player")).prefs).toMatchObject({
+      subAvailableUntil: until,
+      subVersion: 1,
+    });
+    expect((await readMe("other")).prefs).not.toHaveProperty(
+      "subAvailableUntil",
+    );
+    expect(
+      await workshop().player(actor("other"), "person", { id: "player" }),
+    ).not.toHaveProperty("prefs");
+    await act("player", { action: "settings-save", subRequests: "any" });
+    await evictDurableObject(workshop());
+    expect(await act("player", first, id)).toEqual(results[0]);
+    expect((await readMe("player")).prefs).not.toHaveProperty(
+      "subAvailableUntil",
+    );
+    expect(await refusal("player", signal(until, 1))).toContain("changed");
+    expect(await act("player", signal(until, 2))).toEqual({
+      result: { saved: true },
+    });
+    vi.setSystemTime(until * 1000);
+    expect((await readMe("player")).prefs).not.toHaveProperty(
+      "subAvailableUntil",
+    );
+    expect(await refusal("player", signal(until, 3))).toContain("24 hours");
+  });
+
+  it("rejects expired, unlimited and combined changes to the audience and sub window", async () => {
+    await gameDay();
+    const now = Date.now() / 1000;
+    const signal = (until: unknown, expectedVersion = 0) => ({
+      action: "settings-save",
+      subWindow: { until, expectedVersion },
+    });
+    for (const until of [
+      now - 1,
+      now,
+      now + 0.5,
+      now + 86401,
+      "forever",
+      undefined,
+    ])
+      expect(await refusal("player", signal(until))).not.toBe("");
+    expect(
+      await refusal("player", { ...signal(now + 1200), subRequests: "any" }),
+    ).toBe(REQUEST_OUT_OF_DATE);
+    await act("player", { action: "settings-save", subRequests: "off" });
+    expect(await refusal("player", signal(now + 1200, 1))).toContain(
+      "who may ask",
+    );
+  });
+
   it("a paused server refuses before reading the request", async () => {
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.kv.put("suspended", { at: 0 }),

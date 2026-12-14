@@ -1810,6 +1810,26 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0051-sub-availability",
+    run(sql) {
+      for (const [column, declaration] of [
+        ["sub_available_until", "INTEGER"],
+        ["sub_version", "INTEGER NOT NULL DEFAULT 0"],
+      ] as const)
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info('player_prefs') WHERE name = ?",
+              column,
+            )
+            .toArray().length
+        )
+          sql.exec(
+            `ALTER TABLE player_prefs ADD COLUMN ${column} ${declaration}`,
+          );
+    },
+  },
+  {
     name: "team-0052-dressed-by",
     run(sql) {
       if (

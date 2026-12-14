@@ -259,6 +259,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "ask-more",
     "add-walkin",
     "ask-all",
+    "ask-available",
     "ask-order",
     "sub-list",
   ]),

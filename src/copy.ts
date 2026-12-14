@@ -976,6 +976,15 @@ export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
   any: "Asks from any team",
 };
 export const SUB_AT_ANY = "Sub at any position.";
+export const SUB_AVAILABLE = "Available to sub";
+export const SUB_BEFORE = "Puck drop before";
+export const subAudience = (scope: "teams" | "any") =>
+  scope === "teams"
+    ? "Captains and alternates whose sub lists you’re on can see this."
+    : "Captains and alternates on this server can see this.";
+export const subUntil = (time: string) => `Available until ${time}`;
+export const askAvailable = (count: number) =>
+  `Ask ${counted(count, "available sub")}`;
 export const subAt = (positions: readonly string[]) =>
   positions.length ? `Sub at ${positions.join(", ")}.` : SUB_AT_ANY;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;

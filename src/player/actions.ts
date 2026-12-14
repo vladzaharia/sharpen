@@ -30,7 +30,11 @@ import {
   dropOutSpot,
 } from "../team/offer-store";
 import { setPhone } from "../team/phone";
-import { savePlayerPrefs } from "../team/player-prefs";
+import {
+  type SubWindow,
+  savePlayerPrefs,
+  setSubWindow,
+} from "../team/player-prefs";
 import { claimPlayer, dismissClaim } from "../team/players";
 import { openSuggestions } from "../team/players-card";
 import { askAccess } from "../team/players-discord";
@@ -128,6 +132,7 @@ export type PlayerAction =
       dutyOptIns?: { teamId: string; duties: string[] }[];
       subRequests?: unknown;
       subPositions?: unknown;
+      subWindow?: SubWindow;
       reminders?: unknown;
     }
   | { action: "duty-opt-in"; teamId: string; duty: Duty; on: boolean }
@@ -376,6 +381,26 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
       const keys = [...POSITION_KEYS, "reminders"].filter(
         (key) => body[key] !== undefined,
       );
+      if (body.subWindow !== undefined) {
+        const window = body.subWindow;
+        if (
+          keys.length ||
+          !window ||
+          typeof window !== "object" ||
+          !("expectedVersion" in window) ||
+          typeof window.expectedVersion !== "number" ||
+          !("until" in window) ||
+          (window.until !== null && typeof window.until !== "number")
+        )
+          throw new InputError(REQUEST_OUT_OF_DATE);
+        return {
+          action: name,
+          subWindow: {
+            expectedVersion: window.expectedVersion,
+            until: window.until,
+          },
+        };
+      }
       if (!keys.length) throw new InputError(REQUEST_OUT_OF_DATE);
       const optIns = body.dutyOptIns;
       if (
@@ -737,6 +762,10 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       saveDutyOptIns(sql, env.personId, action.teamId, action, env.now);
       return { saved: true };
     case "settings-save": {
+      if (action.subWindow) {
+        if (env.teamOff) throw new InputError(env.teamOff);
+        setSubWindow(sql, env.personId, env.now, action.subWindow);
+      }
       if (action.positions !== undefined) {
         const person = positionsPerson(sql, {
           off: env.teamOff,
