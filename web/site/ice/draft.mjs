@@ -7,265 +7,147 @@ const blades = [...mark.matchAll(/ d="([^"]+)"/g)]
   .join("");
 const jerseys = { Sam: 7, Kim: 19, Tay: 44, Bo: 12, Rae: 9, Moe: 88, Lu: 27 };
 
-// Hand-lettered as single strokes so the physical pencil can follow each one.
-const strokes = {
-  1: [13, "0 6 9 1 5 25"],
-  2: [20, "0 7 3 3 7 1 13 1 16 4 14 9 0 25 16 23"],
-  4: [20, "11 0 0 16 18 15 13 15 15 3 10 26"],
-  7: [19, "1 2 17 1 3 25"],
-  8: [
-    20,
-    "9 12 4 8 4 4 8 1 14 1 17 4 16 8 9 12 2 16 0 21 3 25 11 24 15 21 15 17 9 12",
-  ],
-  9: [20, "16 7 14 2 9 1 3 5 1 10 4 14 8 14 16 7 12 19 5 25"],
-  S: [21, "18 4 14 1 8 1 3 5 3 9 14 15 15 20 11 24 5 25 0 22"],
-  B: [21, "2 0 0 25 3 3 9 1 17 3 17 8 12 12 3 13 13 13 17 16 16 21 9 25 1 25"],
-  K: [23, "4 0 0 25 2 14 19 0 6 11 17 25"],
-  M: [27, "0 25 4 1 11 17 24 0 21 25"],
-  R: [22, "0 25 4 2 13 1 19 4 17 10 12 13 4 14 16 25"],
-  T: [21, "0 3 20 1 11 2 7 25"],
-  L: [18, "5 1 0 25 15 23"],
-  a: [18, "14 11 10 8 5 10 0 17 0 23 5 25 14 11 12 22 14 25"],
-  m: [27, "1 10 0 25 5 13 11 9 13 11 10 25 16 14 21 10 24 11 23 25"],
-  i: [10, "4 10 1 25"],
-  o: [18, "9 9 3 12 0 20 3 25 10 24 14 19 14 13 11 10 8 9"],
-  e: [18, "1 18 13 15 14 11 10 9 5 11 1 16 0 21 5 25 10 24 14 21"],
-  u: [20, "3 9 0 22 4 25 10 21 16 9 13 24 17 23"],
-  y: [18, "0 9 3 25 15 9 10 27 4 35 0 34"],
-};
-
-function lettering(name, x, y) {
-  const paths = [];
-  for (const c of `${jerseys[name]} ${name}`) {
-    if (c === " ") {
-      x += 7;
-      continue;
-    }
-    const [width, points] = strokes[c];
-    const coords = points.split(" ").map(Number);
-    const line = [];
-    for (let i = 0; i < coords.length; i += 2)
-      line.push([x + coords[i], y + coords[i + 1]]);
-    if (c === "i")
-      paths.push([
-        [x + 5, y],
-        [x + 5, y + 1],
-      ]);
-    paths.push(line);
-    x += width + 3;
-  }
-  return paths;
-}
-
-function note(name, x, y, change) {
-  const state = change
-    ? `class="draft-former" style="--edit:${change}ms" `
-    : "";
-  return `<path ${state}d="${lettering(name, x, y)
-    .map((line) => `M${line.join(" ")}`)
-    .join("")}"/>`;
-}
-
-// The pen and the drawn line share a path and speed, including lifts
-// between strokes. Generate the distance stops only once, at build time.
-function pencil(tone, marks, entry, exit) {
+// The captain takes the spare off the bench. Draw the strokes and move
+// the felt tip along the very same path, lifting between the letters.
+function correction() {
+  const strokes = [
+    ["np-h-strike np-h-redo", 1890, 180, "419 262 558 249"],
+    [
+      "np-letter",
+      2240,
+      180,
+      "426 295 431 289 439 287 445 288 448 292 445 299 421 316 447 314",
+    ],
+    ["np-letter", 2450, 130, "456 287 480 286 460 316"],
+    ["np-letter", 2620, 130, "505 285 497 316 519 314"],
+    [
+      "np-letter",
+      2780,
+      190,
+      "532 294 529 308 530 314 536 314 545 307 552 293 548 311 551 314 556 311",
+    ],
+    ["np-h-crossout", 3270, 210, "189 368 349 357"],
+  ];
+  const route = [[695, 153]];
+  const start = 1590;
+  const end = 3870;
   let distance = 0;
-  const route = [entry];
   const stops = [];
-  const first = marks[0].at - 150;
-  const last = marks.at(-1).at + marks.at(-1).span + 130;
-  function travel(points, at) {
-    for (const point of points) {
+  function move(points, at) {
+    for (const pair of points.matchAll(/(\d+) (\d+)/g)) {
       const [x, y] = route.at(-1);
-      distance += Math.hypot(point[0] - x, point[1] - y);
-      route.push(point);
+      const next = [Number(pair[1]), Number(pair[2])];
+      distance += Math.hypot(next[0] - x, next[1] - y);
+      route.push(next);
     }
     stops.push(
-      `${(((at - first) * 100) / (last - first)).toFixed(3)}%{offset-distance:${distance.toFixed(2)}px}`,
+      `${(((at - start) * 100) / (end - start)).toFixed(2)}%{offset-distance:${distance.toFixed(1)}px}`,
     );
   }
-  const ink = marks
-    .map(({ at, span, lines, cls, word }) => {
-      // The pencil lifts for a short beat between letters, never drawing a connector.
-      const lift = 20;
-      const duration = (span - (lines.length - 1) * lift) / lines.length;
-      const paths = lines
-        .map(([tip, ...rest], i) => {
-          const start = at + i * (duration + lift);
-          travel([tip], start);
-          travel(rest, start + duration);
-          return `<path class="${word ? "np-letter" : cls}" style="--at:${start}ms;--span:${duration}ms" d="M${[tip, ...rest].join(" ")}" pathLength="1"/>`;
-        })
-        .join("");
-      return word ? `<g class="${cls}">${paths}</g>` : paths;
+  const ink = strokes
+    .map(([name, at, ms, points]) => {
+      const tip = points.indexOf(" ", points.indexOf(" ") + 1);
+      move(points.slice(0, tip), at);
+      move(points.slice(tip), at + ms);
+      return `<path class="${name}" d="M${points}" style="--at:${at}ms;--span:${ms}ms" pathLength="1"/>`;
     })
     .join("");
-  travel([exit], last);
-  const travelName = `draft-${tone}`;
-  return {
-    ink: `<g class="draft-${tone}">${ink}</g>`,
-    tip: `<g class="draft-pencil draft-${tone}" style="--travel:${travelName};--at:${first}ms;--span:${last - first}ms;offset-path:path('M${route.join(" ")}')"><use href="#draft-pencil"/></g>`,
-    css: `@keyframes ${travelName}{from{offset-distance:0}${stops.join("")}}`,
-  };
+  move("699 354", end);
+  const pose = `offset-path:path('M${route.join(" ")}');--at:${start}ms;--span:${end - start}ms`;
+  const keyframes = `@keyframes marker-hand{from{offset-distance:0}${stops.join("")}}`;
+  return { ink, pose, keyframes };
 }
 
-const definitions = `<svg class="sprite" aria-hidden="true"><defs>
-  <g id="draft-pencil" transform="rotate(-48)" stroke-linejoin="round" stroke="#101315" stroke-width="3">
-    <path fill="#ead8b2" d="M0 0 30-12H169Q176-12 176-5V5Q176 12 169 12H30Z"/>
-    <path fill="currentColor" stroke="none" d="M0 0 12-5V5ZM28-10H148V10H28L34 0Z"/>
-    <path fill="var(--lacquer)" stroke="none" d="M28-10H148V-3H33Z"/>
-    <path fill="#a2b1b8" d="M147-12H162V12H147Z"/>
-    <path stroke="#f3f7f8" d="M149-7H160"/>
-  </g>
-</defs></svg>`;
-
-function paper(green, red, spare) {
+function sheet(spare, pen) {
+  const name = (key) => `${jerseys[key]} ${key}`;
   return `<g class="np-h-paper">
-    <g class="draft-page">
-      <g class="draft-leaf">
-        <path fill="#bfcccd" d="M54 197H586V374L546 414H54Z"/>
-        <path fill="#e5e9e3" d="M54 197H586V369L546 406H54Z"/>
-        <path class="draft-hem" d="M68 192V392H540L572 360V192"/>
-        <path fill="#b8c5c7" d="M541 406V362H586Z"/>
-        <path fill="#fffdf4" d="M541 404V362H579Z"/>
-        <path fill="#cfdbda" d="M301 197H306V406H301Z"/>
-        <text x="83" y="236">Line 2</text>
-        <text x="83" y="373">Spare</text>
-        <g class="draft-notes">${note("Bo", 85, 251)}${note("Rae", 248, 249)}${note("Moe", 416, 249, 1780)}${note(spare, 209, 347, 3170)}</g>
-      </g>
-      <path fill="#b7c4c7" d="M54 32H586V203H54Z"/>
-      <path fill="#faf8ed" d="M54 24H586V194H54Z"/>
-      <path class="draft-hem" d="M68 192V38H572V192"/>
-      <path fill="#dce2d9" d="M301 24H306V194H301Z"/>
-      <text x="83" y="78">Line 1</text>
-      <g class="draft-notes">${note("Sam", 85, 97)}${note("Kim", 247, 95)}${note("Tay", 416, 93, 810)}</g>
-      ${green.ink}${red.ink}
-      <g class="draft-turn">
-        <path d="M54 197H586V24H54Z" fill="#faf8ed"/>
-        <path d="M54 197H586V374L546 414H54Z" fill="#bfcccd"/>
+    <path fill="#141c22" d="M-100-16H740V500H-100Z"/>
+    <path fill="#eef0e8" d="M25 19H616V354L562 409H25Z"/>
+    <path fill="#fffcf0" d="M25 19H616V183H25Z"/>
+    <path fill="none" stroke="#a3b0ae" stroke-width="3" stroke-dasharray="4 7" d="M39 31V394H560L602 352V31Z"/>
+    <path fill="#dce0d6" d="M39 189 602 177V186L39 193ZM382 31H388V393H382Z"/>
+    <path fill="#a9bab7" d="M549 344 616 354 562 409Z"/>
+    <path fill="#fffdf7" d="M549 344 608 353 561 399Z"/>
+    <g fill="#425461" font-size="34"><text x="61" y="103">Line 1</text><text x="61" y="222">Line 2</text><text x="61" y="378">Spare</text></g>
+    <g fill="#18242b" font-size="39" text-anchor="middle">
+      <g transform="translate(0 102) skewX(-8)"><text x="223">${name("Sam")}</text><text x="351">${name("Kim")}</text><text x="490">${name("Tay")}</text></g>
+      <g transform="translate(0 221) skewX(-8)"><text x="223">${name("Bo")}</text><text x="351">${name("Rae")}</text><text x="490">${name("Moe")}</text></g>
+      <g transform="translate(265 377) skewX(-8)"><text>${name(spare)}</text></g>
+      <g transform="translate(490 145) rotate(-3) skewX(-8)"><text class="new-wing">${name("Moe")}</text></g>
+      <g transform="translate(490 266) rotate(-3) skewX(-8)"><text class="new-wing">${name("Tay")}</text></g>
+    </g>
+    <g fill="none" stroke="#1d558a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path class="np-h-strike" d="M420 96 560 76" pathLength="1"/>
+      <path class="np-h-strike" d="M420 217 560 196" pathLength="1" style="--at:1.04s"/>
+      <g class="np-h-red-writing" stroke="#be2d36">${pen.ink}</g>
+    </g>
+    <g class="marker-hand" style="${pen.pose}" stroke="#11191d" stroke-width="5" stroke-linejoin="round">
+      <g class="marker-grip">
+        <path fill="#b65d3c" d="M90-15 124-52Q166-48 202-5L247 25 201 103 129 85Q88 80 65 39L57 11Z"/>
+        <path fill="#e69560" d="M143-29 155-66 246-36 258 35 238 92 155 54Z"/>
+        <path fill="#be2d36" d="M0 0 5-6H21V6H4Z"/>
+        <path fill="#f0f4f4" d="M14-9 32-17H235L245-10V11L236 17H33L14 9Z"/>
+        <path fill="#9baab1" stroke="none" d="M34 4H234V14H34L17 7V4Z"/>
+        <path fill="#d03d40" d="M26-15H53V15H26ZM195-19H234Q246-19 246-11V11Q246 19 234 19H195Z"/>
+        <path fill="#e99f67" d="M60-17 69-51 113-80 164-72 191-25 185 18 152 12 144-32 116-43 92-31 83-15Q68 1 60-17Z"/>
+        <path fill="#e99f67" d="M155 57Q144 45 122 47L85 32Q61 23 66 6L72-3H105L146 6 185 30"/>
+        <path fill="#ffcc98" stroke="none" d="M72 6 91 3 101 9 96 25 74 17ZM75-49 114-75 154-69 112-63Z"/>
+        <path fill="#283843" d="M179 101 235-22 682 126 595 296Z"/>
+        <path fill="#c9fa3d" d="M198 108 254-14 274-8 217 116Z"/>
       </g>
     </g>
-    ${green.tip}${red.tip}
   </g>`;
 }
 
-function player(name, x, y, move = "") {
-  const token = `<circle r="29" class="np-h-disc"/>
- <text class="draft-jersey" y="12" text-anchor="middle">${jerseys[name]}</text>
- <text class="draft-name" x="42" y="12">${name}</text>
- ${name === "Kim" ? '<circle cx="24" cy="30" r="17" fill="var(--clock)"/><use href="#i-lock" x="12" y="18" width="24" height="24" color="#101315"/>' : ""}`;
-  const call =
-    move === "right-up" ? `<g class="draft-call">${token}</g>` : token;
-  return `<g data-hone-player="${name}" transform="translate(${x} ${y})">${move ? `<g class="draft-${move}">${call}</g>` : call}</g>`;
-}
+const ice = `<rect x="98" y="15" width="526" height="292" rx="79" fill="#1d2e3a" stroke="#92aab6" stroke-width="6"/>
+  <g fill="none">
+    <path d="M280 18V304M442 18V304" stroke="#4582bd" stroke-width="10"/>
+    <path d="M361 18V304" stroke="#bd4551" stroke-width="6"/>
+    <circle cx="361" cy="161" r="46" stroke="#4582bd" stroke-width="5"/>
+    <path d="M101 139H119A22 22 0 0 1 119 183H101M621 139H603A22 22 0 0 0 603 183H621" fill="#385d79" stroke="#c4535a" stroke-width="4"/>
+    <g stroke="#b84b55" stroke-width="4">
+      ${[93, 229].map((y) => `<circle cx="198" cy="${y}" r="58"/><circle cx="519" cy="${y}" r="58"/>`).join("")}
+    </g>
+  </g>
+  <g fill="#c0cdd5" font-size="30"><text x="12" y="104">Line 1</text><text x="12" y="240">Line 2</text><text x="336" y="377">Spare</text></g>
+  <g class="board-brand" transform="translate(18 326) scale(5)">${blades}</g>
+  <text class="np-h-heading" x="109" y="381" font-size="45">Hone draft</text>`;
 
-function lineup(spare) {
-  return `<g class="np-h-board">
-   <text class="np-h-heading" x="97" y="59" font-size="47">Hone draft</text>
-   <path stroke="#414a50" stroke-width="2" d="M24 86H616M24 206H616M24 326H616"/>
-   <g fill="var(--frost)" font-size="32"><text x="22" y="157">Line 1</text><text x="22" y="277">Line 2</text><text x="22" y="393">Spare</text></g>
-   ${player("Bo", 158, 146, "left-up")}${player("Kim", 323, 146)}${player(spare, 488, 146, "right-up")}
-   ${player("Sam", 158, 266, "left-down")}${player("Rae", 323, 266)}${player("Moe", 488, 266, "right-down")}
-   ${player("Tay", 158, 382, "to-spare")}
- </g>
- <g class="draft-blades"><g transform="translate(20 10) scale(4)">${blades}</g></g>`;
+const clip = `<g class="spring-clip" stroke="#0f171d" stroke-width="4">
+  <path fill="#96aab4" d="M233-8H407V38L400 46H240L233 38Z"/>
+  <path fill="#4b5c67" d="M226 12H414V36H226Z"/>
+  <path stroke="#eef7fa" d="M232 17H408"/>
+  <path fill="#657d8b" d="M274-12H366L382 29H258Z"/>
+</g>`;
+
+function magnet(name, x, y, action) {
+  const selected = action === "call";
+  const token = `<circle r="49" cy="4" fill="${selected ? "#85aa2e" : "#758c98"}" stroke="#0d151a" stroke-width="4"/>
+    <circle r="48" fill="${selected ? "var(--clock)" : "#f3f7f8"}"/>
+    <text class="s-jn" y="-1" font-size="45" fill="#101315">${jerseys[name]}</text>
+    <text y="29" font-size="31" fill="#101315">${name}</text>
+    ${name === "Kim" ? '<g class="kim-lock"><circle cx="46" cy="-28" r="21" fill="var(--clock)" stroke="#101315" stroke-width="4"/><use href="#i-lock" x="31" y="-43" width="30" height="30" color="#101315"/></g>' : ""}`;
+  const part = selected
+    ? `<g class="wing-up right"><g class="call-up">${token}</g></g>`
+    : `<g class="${action}">${token}</g>`;
+  return `<g data-hone-player="${name}" transform="translate(${x} ${y})">${part}</g>`;
 }
 
 export function featuredNapkin(spare = "Lu") {
-  const green = pencil(
-    "green",
-    [
-      {
-        at: 750,
-        span: 180,
-        cls: "np-h-strike",
-        lines: [
-          [
-            [405, 112],
-            [549, 100],
-          ],
-        ],
-      },
-      {
-        at: 1020,
-        span: 500,
-        cls: "draft-green-writing",
-        lines: lettering("Moe", 413, 141),
-        word: true,
-      },
-      {
-        at: 1720,
-        span: 180,
-        cls: "np-h-strike",
-        lines: [
-          [
-            [405, 268],
-            [554, 256],
-          ],
-        ],
-      },
-      {
-        at: 1990,
-        span: 500,
-        cls: "draft-rewrite",
-        lines: lettering("Tay", 413, 284),
-        word: true,
-      },
-    ],
-    [605, -36],
-    [695, 134],
-  );
-  const red = pencil(
-    "red",
-    [
-      {
-        at: 2770,
-        span: 270,
-        cls: "np-h-strike np-h-redo",
-        lines: [
-          [
-            [409, 293],
-            [543, 284],
-            [419, 311],
-            [550, 297],
-          ],
-        ],
-      },
-      {
-        at: 3110,
-        span: 440,
-        cls: "np-h-red-writing",
-        lines: lettering(spare, 417, 330),
-        word: true,
-      },
-      {
-        at: 3860,
-        span: 570,
-        cls: "np-h-crossout",
-        lines: [
-          [
-            [88, 123],
-            [545, 69],
-            [109, 246],
-            [523, 190],
-            [85, 373],
-            [478, 338],
-          ],
-        ],
-      },
-    ],
-    [680, 153],
-    [695, 178],
-  );
-  const caption = `The captain crosses out two wings on a napkin and pencils in ${spare} for Tay. ${spare} takes Tay’s spot on Line 2. Hone swaps both pairs of wings, keeping Kim locked at center. Line 1 is Bo, Kim and ${spare}. Line 2 is Sam, Rae and Moe. Tay is the spare.`;
+  const caption = `The captain corrects the wings on last week’s napkin and puts ${spare} in Tay’s spot on Line 2. Hone swaps the wings while Kim stays locked at center. Line 1 is Bo, Kim and ${spare}. Line 2 is Sam, Rae and Moe. Tay is the spare.`;
+  const pen = correction();
   const drawing =
     `<figure class="np-figure fig np-hone" data-once role="img" aria-label="${caption}"><svg viewBox="0 0 640 438" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  ${lineup(spare)}
-  <g transform="rotate(-2 320 219)">${paper(green, red, spare)}</g>
- </svg></figure>`.replaceAll(/>\s+</g, "><");
+    <g class="np-h-board">${ice}<g text-anchor="middle">
+      ${magnet("Bo", 198, 93, "wing-up")}${magnet("Kim", 361, 93, "center")}${magnet(spare, 519, 93, "call")}
+      ${magnet("Sam", 198, 229, "wing-down")}${magnet("Rae", 361, 229, "center")}${magnet("Moe", 519, 229, "wing-down right")}
+      ${magnet("Tay", 519, 365, "bench-spare")}
+    </g></g>
+    ${sheet(spare, pen)}${clip}
+  </svg></figure>`.replaceAll(/>\s+</g, "><");
   return {
     drawing,
-    definitions,
-    styles: read("draft.css") + green.css + red.css,
+    definitions: "",
+    styles: read("draft.css") + pen.keyframes,
   };
 }

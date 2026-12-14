@@ -148,55 +148,169 @@ summary:focus-visible {
   text-align: end;
 }
 .steps.setup-route {
-  --spot: 2.5rem;
-  --pass-gap: 29px;
-  gap: var(--pass-gap);
-  isolation: isolate;
+  container: first-steps / inline-size;
 }
 .steps.setup-route li {
-  position: relative;
   display: grid;
-  grid-template-columns: var(--spot) minmax(0, 1fr);
-  padding-inline-start: 0;
-  column-gap: 1.53rem;
+  grid-template-columns: clamp(68px, 18%, 110px) auto minmax(0, 1fr);
   align-items: start;
+  column-gap: clamp(9px, 1vw, 15px);
+  grid-template-rows: auto 1fr;
 }
-.setup-route li:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: calc(var(--spot) / 2 - 1px);
-  inset-block-start: var(--spot);
-  inset-block-end: calc(-1 * var(--pass-gap));
-  inline-size: 2px;
-  background: var(--glass);
+.setup-route svg {
+  width: 100%;
+  grid-row: 1 / span 2;
+}
+.setup-route h3 {
+  text-wrap: balance;
 }
 .step-number {
-  z-index: 2;
-  grid-area: 1 / 1 / 3 / 2;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--inverse);
-  width: 100%;
-  aspect-ratio: 1;
-  clip-path: polygon(0 19%, 19% 0, 100% 0, 100% 81%, 81% 100%, 0 100%);
-  font: 845 1.5rem / 1 var(--display);
+  grid-row: 1 / span 2;
+  color: var(--accent);
+  font: 880 1.42rem / 1.12 var(--display);
   font-stretch: 75%;
 }
-.passing {
-  display: contents;
+@container first-steps (width < 26rem) {
+  .steps.setup-route li {
+    align-items: center;
+  }
+  .setup-route svg,
+  .step-number {
+    grid-row: 1;
+  }
+  .setup-route p {
+    grid-column: 1 / -1;
+  }
 }
-.passing .puck {
-  position: absolute;
-  inset-block-start: calc(var(--spot) * 0.18);
-  inset-inline-start: calc(var(--spot) * 0.18);
-  display: none;
-  width: calc(var(--spot) * 0.64);
-  z-index: 1;
-  pointer-events: none;
-}
-.setup-route.launched .puck {
-  display: block;
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-route:where(.prepared, .launched) {
+    .step-number {
+      animation: club-stage 0.28s linear 0.22s both;
+    }
+    li:nth-child(2) .step-number {
+      animation-delay: 0.96s;
+    }
+    li:nth-child(3) .step-number {
+      animation-delay: 1.74s;
+    }
+    li:nth-child(4) .step-number {
+      animation-delay: 2.66s;
+    }
+    .club-pass {
+      transform-origin: 74px 6px;
+      animation: admit 0.55s ease-out backwards;
+    }
+    .pass-stamp {
+      transform-origin: 119px 93px;
+      animation: stamp 0.3s ease-in 0.37s backwards;
+    }
+    .lift-screen {
+      transform-origin: 79px 99px;
+      animation: open-lid 0.48s var(--motion-land) 0.78s backwards;
+    }
+    .power-on {
+      animation: enable-office 0.2s ease-out 1.14s backwards;
+    }
+    .kit-skate,
+    .kit-schedule {
+      animation: fan-kit 0.31s ease-out 1.54s backwards;
+      --shift: 22px;
+    }
+    .kit-schedule {
+      --shift: -22px;
+    }
+    .kit-team {
+      animation: dress 0.45s var(--motion-land) 1.87s backwards;
+    }
+    .post-game {
+      animation: post-pair 0.24s ease-out 2.57s backwards;
+      transform-origin: 36px 110px;
+    }
+    .post-home,
+    .post-away {
+      animation: meet 0.37s ease-out 2.75s backwards;
+      --shift: -131px;
+    }
+    .post-away {
+      --shift: 131px;
+    }
+    .puck {
+      animation: drop-puck 0.54s ease-in 3s both;
+    }
+  }
+  .setup-route.prepared * {
+    animation-play-state: paused;
+  }
+  @keyframes club-stage {
+    from {
+      color: var(--muted);
+    }
+  }
+  @keyframes admit {
+    from {
+      transform: rotate(19deg) translateY(-14px);
+    }
+    66% {
+      transform: rotate(-9deg);
+    }
+  }
+  @keyframes stamp {
+    from {
+      transform: scale(1.8);
+      opacity: 0;
+    }
+    73% {
+      transform: scale(0.84);
+    }
+  }
+  @keyframes open-lid {
+    from {
+      transform: scaleY(0.12);
+    }
+  }
+  @keyframes enable-office {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fan-kit {
+    from {
+      transform: translateX(var(--shift));
+    }
+  }
+  @keyframes dress {
+    from {
+      opacity: 0;
+      transform: translateY(-62px) rotate(14deg);
+    }
+    80% {
+      opacity: 1;
+      transform: translateY(2px) rotate(-5deg);
+    }
+  }
+  @keyframes post-pair {
+    from {
+      transform: scale(0.82);
+    }
+  }
+  @keyframes meet {
+    from {
+      transform: translateX(var(--shift));
+    }
+  }
+  @keyframes drop-puck {
+    from {
+      transform: translateY(-103px);
+    }
+    57% {
+      transform: none;
+      animation-timing-function: ease-out;
+    }
+    80% {
+      transform: translateY(-11px);
+    }
+  }
 }
 .theatre-zam,
 .theatre-skate {
@@ -250,15 +364,6 @@ summary:focus-visible {
   }
   .demo-name > span:last-child {
     font-size: var(--text-sm);
-  }
-  .steps.setup-route {
-    --spot: 2rem;
-  }
-  .steps.setup-route li {
-    column-gap: 1.25rem;
-  }
-  .step-number {
-    font-size: 1.25rem;
   }
 }
 @media (max-width: 23rem) {

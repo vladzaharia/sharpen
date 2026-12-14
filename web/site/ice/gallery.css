@@ -1,5 +1,22 @@
-/* The masks uncover the actual values in the photo. Neither the full-size
-   viewer nor a user returning to Server overview gets the opening crop. */
+.office-shot {
+  position: relative;
+}
+.sync-review {
+  display: block;
+  visibility: hidden;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  --lower: 475px;
+}
+@media (width < 61rem) {
+  .sync-review {
+    --lower: 970px;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .skating .screen-frame img[data-swapped] {
     animation: change-photo 200ms ease-out;
@@ -10,109 +27,71 @@
     }
   }
 
-  .office-shot[data-read] {
-    position: relative;
-    > span {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
+  .office-shot[data-read] .sync-review {
+    visibility: visible;
+    animation: review-update 3.92s ease-in-out both;
+    .review-desk {
+      transform-origin: 320px 350px;
+      animation: check-schedule 3.92s ease-in-out both;
     }
-    i {
-      position: absolute;
-      background: #191b1f;
-      animation: read-report 0.22s ease-out both;
+    .check-run {
+      transform-origin: 532px 188px;
+      animation: tap-report 1.02s ease-in-out 0.89s both;
     }
-  }
-
-  /* On the phone, read across the two rows of metrics, then the requests. */
-  @media (width < 61rem) {
-    .office-shot[data-read] {
-      i {
-        top: 19%;
-        left: 6%;
-        width: 11%;
-        height: 4.4%;
-        animation-delay: 0.2s;
-      }
-      i:nth-child(even) {
-        left: 51.5%;
-      }
-      i:nth-child(2) {
-        animation-delay: 0.42s;
-      }
-      i:nth-child(n + 3) {
-        top: 29%;
-        animation-delay: 0.64s;
-      }
-      i:nth-child(4) {
-        animation-delay: 0.86s;
-      }
-      i:last-child {
-        inset: 44% 3% 51%;
-        width: auto;
-        height: auto;
-        background: var(--ground);
-        animation: read-report 0.36s 1.12s both;
-      }
+    .two-schedules {
+      animation: open-report 0.34s ease-in-out 1.45s both;
     }
-  }
-  /* The wide, letterboxed image contains both teams' last ten syncs. */
-  @media (width >= 61rem) {
-    .office-shot[data-read] {
-      transform-origin: 91.7% 83%;
-      animation: read-syncs 0.8s cubic-bezier(0.55, 0, 0.2, 1) 1.94s both;
-      i {
-        top: 78.1%;
-        left: 72.15%;
-        width: 11.18%;
-        height: 2.75%;
-        animation: read-steps 1.06s steps(10) 0.24s both;
-      }
-      i:nth-child(even) {
-        top: 83.85%;
-      }
-      i:nth-child(n + 3) {
-        top: 77.5%;
-        left: 86.5%;
-        width: 5.1%;
-        height: 3.8%;
-        animation: read-report 0.21s ease-out 1.3s both;
-      }
-      i:nth-child(4) {
-        top: 83.3%;
-      }
-      i:last-child {
-        top: 31.6%;
-        left: 73.5%;
-        width: 2.8%;
-        height: 5.65%;
-        animation-delay: 2.61s;
-      }
-    }
-  }
-  .screen-frame .office-shot[data-read="primed"] {
-    &,
-    i {
-      animation-play-state: paused;
+    .failed-record {
+      animation: open-report 0.34s ease-in-out 1.45s both;
+      --start: 529px;
+      --end: 0px;
     }
   }
 
-  @keyframes read-steps {
-    from {
-      clip-path: inset(0);
-    }
+  @keyframes review-update {
+    from,
     to {
-      clip-path: inset(0 0 0 100%);
+      background-color: transparent;
+    }
+    10%,
+    85% {
+      background-color: #101315b8;
     }
   }
-  @keyframes read-report {
+  @keyframes check-schedule {
+    from {
+      transform: translate(-23px, var(--lower)) rotate(-8deg);
+    }
+    13%,
+    80% {
+      transform: none;
+    }
+    84% {
+      transform: translateY(-6px);
+    }
     to {
-      opacity: 0;
+      transform: translate(23px, var(--lower)) rotate(8deg);
     }
   }
-  @keyframes read-syncs {
+  @keyframes tap-report {
+    from,
+    to {
+      transform: translate(178px, 178px) rotate(17deg);
+    }
+    40% {
+      transform: translate(8px, 0);
+    }
+    55%,
+    62% {
+      transform: none;
+    }
+  }
+  @keyframes open-report {
     from {
-      transform: scale(2.16);
+      transform: translateX(var(--start, 0px));
+    }
+    to {
+      transform: translateX(var(--end, -529px));
     }
   }
 }

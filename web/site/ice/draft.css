@@ -3,7 +3,7 @@
   width: 100%;
   border-radius: clamp(9px, 1.4vw, 18px);
   overflow: hidden;
-  background: #1b2228;
+  background: #141c22;
   font: 830 36px var(--display);
   font-stretch: 80%;
   fill: var(--ice);
@@ -15,174 +15,116 @@
 }
 .np-h-paper {
   opacity: 0;
-  font-size: 34px;
-  fill: #34414b;
-  transform-origin: 320px 219px;
 }
-.draft-hem {
-  fill: none;
-  stroke: #a7b7b9;
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-dasharray: 1 10;
+.board-brand path:last-child {
+  fill: var(--clock);
 }
-.draft-leaf,
-.draft-turn {
-  transform-origin: 320px 197px;
+.spring-clip {
+  transform: translateY(-16px);
 }
-.draft-turn {
-  transform: scaleY(0);
-}
-.draft-green {
-  color: #506900;
-  --lacquer: var(--clock);
-}
-.draft-red {
-  color: #ad3034;
-  --lacquer: #ff7268;
-}
-.draft-notes,
-.draft-page :is(.draft-red, .draft-green) {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 5px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.draft-notes {
-  color: #182127;
-  stroke-width: 4.5px;
-}
-.np-h-crossout {
-  stroke-width: 8px;
-}
-.draft-pencil {
-  opacity: 0;
+.marker-hand {
   offset-anchor: 0 0;
   offset-rotate: 0deg;
 }
-.draft-blades {
-  transform-origin: 52px 42px;
-}
-.draft-blades path:last-child {
-  fill: var(--clock);
-}
-.np-h-disc {
-  fill: #414d56;
-}
-.draft-jersey {
-  font-size: 34px;
-}
-.draft-call .np-h-disc {
-  fill: var(--clock);
-}
-.draft-call .draft-jersey {
-  fill: #101315;
+.new-wing {
+  fill: #1d558a;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :where(.np-hone.np-on) {
+  .np-hone.np-on {
     .np-h-paper {
-      animation:
-        draft-open 0.62s var(--motion-land) both,
-        draft-fold 0.45s ease-in-out 4.55s forwards;
+      transform-origin: 320px 210px;
+      animation: pull-sheet 4.7s both;
     }
-    .draft-leaf {
-      animation: draft-lower 0.5s ease-out 0.09s both;
+    .spring-clip {
+      animation: lift-clip 0.86s ease-in-out 3.78s both;
     }
-    .draft-turn {
-      animation: draft-cover 0.2s ease-in-out 4.61s both;
-    }
-    .draft-former,
-    .draft-rewrite {
-      animation: draft-fade 0.18s ease-out var(--edit, 2.84s) forwards;
-    }
-    .draft-page :where(.draft-green, .draft-red) path {
+    .np-h-strike,
+    .np-letter,
+    .np-h-crossout {
       stroke-dasharray: 1 2;
-      animation: draft-ink var(--span) linear var(--at) both;
+      animation: amend var(--span, 0.19s) linear var(--at, 0.43s) both;
     }
-    .draft-pencil {
-      animation:
-        var(--travel) var(--span) linear var(--at) both,
-        draft-write var(--span) linear var(--at) both;
+    .new-wing {
+      animation: amend-wing 0.21s ease-out 0.66s both;
     }
-    .draft-blades {
-      animation: draft-logo 0.65s ease-in-out 4.87s both;
+    g:last-child > .new-wing {
+      animation-delay: 1.26s;
     }
-    .draft-blades path {
-      transform-origin: 8px 8px;
-      animation: draft-blade 0.25s ease-out 4.87s both;
+    .marker-hand {
+      animation: marker-hand var(--span) linear var(--at) both;
     }
-    .draft-blades path:first-child {
-      --from: translate(-1.625px, 4.75px);
-    }
-    .draft-blades path:last-child {
-      --from: translate(1.625px, -4.75px);
+    .marker-grip {
+      animation: roll-grip var(--span) ease-in-out var(--at) both;
     }
     .np-h-board {
-      animation: np-h-arrive 0.31s var(--motion-land) 5.54s both;
+      animation: np-h-arrive 0.22s ease-out 4.04s both;
     }
-    .draft-call {
-      animation: np-h-call-up 0.6s ease-in-out 6.03s both;
+    .kim-lock {
+      transform-origin: 46px -28px;
+      animation: pin-kim 0.34s ease-out 4.83s backwards;
     }
-    .draft-to-spare {
-      animation: np-h-to-spare 0.6s ease-in-out 6.03s both;
+    .call-up {
+      animation: np-h-call-up 0.76s cubic-bezier(0.32, 0, 0.68, 1) 5.34s both;
     }
-    .draft-left-up,
-    .draft-left-down {
-      --swap: 6.82s;
+    .bench-spare {
+      animation: np-h-wing-down 0.76s ease-in-out 5.34s both;
     }
-    .draft-right-up,
-    .draft-right-down {
-      --swap: 7.59s;
+    .wing-up,
+    .wing-down {
+      animation: np-h-wing-up 0.74s ease-in-out 6.37s both;
     }
-    .draft-left-up,
-    .draft-right-up {
-      animation: np-h-wing-up 0.56s ease-in-out var(--swap) both;
+    .wing-down {
+      animation-name: np-h-wing-down;
     }
-    .draft-left-down,
-    .draft-right-down {
-      animation: np-h-wing-down 0.56s ease-in-out var(--swap) both;
-    }
-    :is(.draft-left-up, .draft-left-down, .draft-right-down) .draft-name {
-      animation: draft-carry 0.56s linear var(--swap) both;
-    }
-    .draft-to-spare .draft-name {
-      animation: draft-carry 0.6s linear 6.03s both;
-    }
-    .draft-call .draft-name {
-      animation:
-        draft-carry 0.6s linear 6.03s both,
-        draft-carry 0.56s linear var(--swap);
+    .right {
+      animation-delay: 7.36s;
     }
   }
   .np-hone.np-on:not(.np-running) * {
     animation-play-state: paused;
   }
-  @keyframes draft-open {
+  @keyframes roll-grip {
+    from,
+    58% {
+      transform: rotate(-27deg);
+    }
+    75%,
+    to {
+      transform: rotate(-10deg);
+    }
+  }
+  @keyframes pull-sheet {
     from {
       opacity: 1;
-      transform: translate(-20px, 90px) rotate(-5deg) scale(0.9);
+      transform: translate(-11px, 5px) rotate(1deg) scale(1.027);
     }
-    to {
-      opacity: 1;
+    12%,
+    83% {
       transform: none;
     }
-  }
-  @keyframes draft-lower {
-    from {
-      transform: skewX(-12deg) scaleY(0.035);
+    88% {
+      transform: translateY(-10px);
+      animation-timing-function: ease-in;
     }
-    78% {
-      transform: skewX(0.5deg) scaleY(1.01);
+    99% {
+      opacity: 1;
     }
-  }
-  @keyframes draft-fade {
     to {
-      opacity: 0.38;
+      opacity: 0;
+      transform: translate(-74px, 525px) rotate(12deg);
     }
   }
-  @keyframes draft-ink {
+  @keyframes lift-clip {
+    from {
+      transform: none;
+    }
+    36%,
+    68% {
+      transform: translateY(-46px);
+    }
+  }
+  @keyframes amend {
     from {
       stroke-dashoffset: 1;
     }
@@ -190,108 +132,58 @@
       stroke-dashoffset: 0;
     }
   }
-  @keyframes draft-write {
-    from,
-    to {
-      opacity: 0;
-    }
-    6%,
-    94% {
-      opacity: 1;
-    }
-  }
-  @keyframes draft-cover {
-    to {
-      transform: scaleY(1);
-    }
-  }
-  @keyframes draft-fold {
-    0% {
-      transform: none;
-      opacity: 1;
-    }
-    24% {
-      transform: rotate(-4deg) scale(0.91, 0.98);
-    }
-    78% {
-      transform: rotate(3deg) scale(0.29, 0.15) skewX(-20deg);
-      opacity: 1;
-    }
-    to {
-      transform: rotate(2deg) scale(0.19, 0.07) skewX(-20deg);
-      opacity: 0;
-    }
-  }
-  @keyframes draft-logo {
+  @keyframes amend-wing {
     from {
-      transform: translate(268px, 177px) scale(2.9);
-      opacity: 0;
+      clip-path: inset(0 100% 0 0) fill-box;
     }
-    15%,
-    36% {
-      transform: translate(268px, 177px) scale(3.1);
-      opacity: 1;
-    }
-  }
-  @keyframes draft-blade {
-    from {
-      transform: var(--from, none);
+    to {
+      clip-path: inset(0) fill-box;
     }
   }
   @keyframes np-h-arrive {
     from {
       opacity: 0;
-      transform: translateY(16px);
+      transform: translateY(-24px);
     }
   }
-  /* The call-up travels along the divider below Rae. Tay returns
-     along the spare row. Their jersey numbers stay visible throughout. */
+  @keyframes pin-kim {
+    from {
+      transform: scale(0);
+    }
+    70% {
+      transform: scale(1.15);
+    }
+  }
+  /* The three changes take opposite lanes at the point the
+     magnets pass. Each destination is also its static position. */
   @keyframes np-h-call-up {
     from {
-      transform: translate(-330px, 116px);
+      transform: translateY(68px) rotate(-180deg) translateY(-68px)
+        rotate(180deg);
     }
-    24% {
-      transform: translate(-264px, 65px);
+    50% {
+      transform: translateY(68px) rotate(-90deg) translateY(-66px) rotate(78deg);
     }
-    76% {
-      transform: translate(-24px, 65px);
-    }
-  }
-  @keyframes np-h-to-spare {
-    from {
-      transform: translate(330px, -116px);
-    }
-    23% {
-      transform: translate(304px, 14px);
-    }
-    65% {
-      transform: translate(130px, 15px);
+    to {
+      transform: translateY(68px) rotate(0deg) translateY(-68px) rotate(0deg);
     }
   }
   @keyframes np-h-wing-up {
     from {
-      transform: translateY(120px);
+      transform: translateY(68px) rotate(-180deg) translateY(-68px)
+        rotate(180deg);
     }
-    50% {
-      transform: translate(-31px, 60px);
+    to {
+      transform: translateY(68px) rotate(0deg) translateY(-68px) rotate(0deg);
     }
   }
   @keyframes np-h-wing-down {
     from {
-      transform: translateY(-120px);
+      transform: translateY(-68px) rotate(-180deg) translateY(68px)
+        rotate(180deg);
     }
-    50% {
-      transform: translate(48px, -60px);
-    }
-  }
-  @keyframes draft-carry {
-    from,
     to {
-      opacity: 1;
-    }
-    13%,
-    83% {
-      opacity: 0;
+      transform: translateY(-68px) rotate(0deg) translateY(68px) rotate(0deg);
     }
   }
 }
