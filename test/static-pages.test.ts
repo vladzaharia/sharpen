@@ -90,6 +90,12 @@ describe("static and access pages", () => {
 });
 
 describe("demo account sign-in", () => {
+  it("discloses the separate sample team, credential check and lifetime", () => {
+    expect(privacy).toContain("private sample team");
+    expect(privacy).toContain("stored hash");
+    expect(privacy).toContain("12 hours after creation");
+    expect(privacy).toContain("send no messages to Discord");
+  });
   const auth = "https://auth.sharpen.here";
   it("is opt-in and limited to Stride and Rally", async () => {
     for (const path of ["/apps/player", "/apps/gameday"])
@@ -134,6 +140,8 @@ describe("demo account sign-in", () => {
       expect(html).toMatch(
         /type="password" name="password" autocomplete="current-password"[^>]* required/,
       );
+      expect(html).toContain('for="demo-email">Demo email</label>');
+      expect(html).toContain('for="demo-password">Demo password</label>');
       expect(html).not.toContain("demo-error");
     },
   );

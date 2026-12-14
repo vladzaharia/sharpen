@@ -238,11 +238,11 @@ function demoAccount(next: string, origin: string | undefined, error: boolean) {
       <input type="hidden" name="next" value="${escapeHtml(next)}">
       ${error ? '<p class="field-error" id="demo-error" role="alert">Incorrect email or password.</p>' : ""}
       <div class="field">
-        <label for="demo-email">Email</label>
+        <label for="demo-email">Demo email</label>
         <input id="demo-email" type="email" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
       </div>
       <div class="field">
-        <label for="demo-password">Password</label>
+        <label for="demo-password">Demo password</label>
         <input id="demo-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
       </div>
       <button type="submit" class="button button--secondary">Sign in</button>
