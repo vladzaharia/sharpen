@@ -92,8 +92,10 @@
   flex: 1;
 }
 .ranking {
-  margin-block: 22px;
   min-height: 10.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .ranking > div {
   min-height: 3.5rem;
@@ -373,9 +375,7 @@ summary:focus-visible {
   .demo-name h3 {
     font-size: 1rem;
   }
-  .ranking {
-    margin-block: 14px;
-  }
+
   .goal-ice .ask {
     padding: 10px;
     gap: 8px;
@@ -387,8 +387,7 @@ summary:focus-visible {
     animation: book-in 0.49s var(--motion-land) both;
   }
   .roles.skating img,
-  .product.skating :where(.product-name) img,
-  .line-demo.skating :where(.line-title) img {
+  .product.skating :where(.product-name) img {
     animation: land-on-ice 0.47s var(--motion-land) backwards;
   }
   .roles.skating :where(a:nth-child(2)) img {
@@ -400,65 +399,18 @@ summary:focus-visible {
   .roles.skating :where(a:nth-child(4)) img {
     animation-delay: 0.255s;
   }
-  .channel.skating .sender img,
-  .channel.skating .message-body h3,
-  .channel.skating .message-line.duty,
-  .channel.skating .tally,
-  .channel.skating .teamsheet > div,
   .plans-art.skating .duties > div,
-  .positions-demo.skating .ranking > div,
   .goal-ice .ask {
     animation: enter-row 0.36s var(--motion-land) both;
   }
-  .channel.skating .message-body h3 {
-    animation-delay: 0.12s;
-  }
-  .channel.skating .teamsheet > div,
-  .plans-art.skating .duties > div,
-  .positions-demo.skating .ranking > div {
+  .plans-art.skating .duties > div {
     animation-delay: 0.33s;
   }
-  .channel.skating .teamsheet > div:nth-child(2),
-  .plans-art.skating .duties > div:nth-child(3),
-  .positions-demo.skating .ranking > div:nth-child(2) {
+  .plans-art.skating .duties > div:nth-child(3) {
     animation-delay: 0.48s;
   }
-  .channel.skating .teamsheet > div:nth-child(3),
-  .plans-art.skating .duties > div:nth-child(4),
-  .positions-demo.skating .ranking > div:nth-child(3) {
+  .plans-art.skating .duties > div:nth-child(4) {
     animation-delay: 0.63s;
-  }
-  .channel.skating .teamsheet > div:nth-child(4) {
-    animation-delay: 0.78s;
-  }
-  .channel.skating .message-line.duty {
-    animation-delay: 0.9s;
-  }
-  .channel.skating .tally {
-    animation-delay: 1.02s;
-  }
-  .line-demo.skating .rink-slot {
-    animation: mark-open 0.68s var(--motion-land) backwards;
-    animation-delay: var(--rink-lag, 0s);
-  }
-  .line-demo.skating [data-place="RW"] {
-    --rink-lag: 0.34s;
-    --entry: 66px;
-  }
-  .line-demo.skating [data-place="C"] {
-    --rink-lag: 0.16s;
-    --entry: 0px;
-  }
-  .line-demo.skating [data-place="LD"] {
-    --rink-lag: 0.51s;
-  }
-  .line-demo.skating [data-place="RD"] {
-    --rink-lag: 0.67s;
-    --entry: 56px;
-  }
-  .line-demo.skating [data-place="G"] {
-    --rink-lag: 0.83s;
-    --entry: 0px;
   }
   .questions details[open] > p {
     animation: enter-row 0.32s var(--motion-land) both;
@@ -479,19 +431,6 @@ summary:focus-visible {
     transform: translateX(-0.16em);
   }
 }
-@keyframes mark-open {
-  from {
-    translate: var(--entry, -56px) 34px;
-    opacity: 0;
-  }
-  43% {
-    opacity: 1;
-    translate: calc(var(--entry, -56px) * 0.22) 4px;
-  }
-  to {
-    translate: 0 0;
-  }
-}
 @keyframes land-on-ice {
   from {
     clip-path: polygon(0 0, 18% 0, 0 100%, 0 100%);
@@ -499,10 +438,6 @@ summary:focus-visible {
   to {
     clip-path: polygon(0 0, 118% 0, 100% 100%, 0 100%);
   }
-}
-.line-demo .tactical-rink {
-  overflow-x: clip;
-  overflow-y: visible;
 }
 .setup-demo .ice-transport {
   margin: 12px 0 0 auto;
@@ -512,45 +447,98 @@ summary:focus-visible {
   background: transparent;
   border-color: transparent;
 }
-.ranks-and-ice {
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 0.88fr);
-  gap: clamp(14px, 2.5vw, 26px);
-  align-items: center;
-}
-.ranks-and-ice .line-diagram {
-  display: block;
-  width: 100%;
-  height: auto;
-  color: var(--silver);
-  --primary: var(--accent);
-  --primary-edge: var(--clock-deep, #688207);
-}
 .positions-demo {
   container: position / inline-size;
 }
-@container position (inline-size < 21rem) {
-  .ranks-and-ice .ranking > div {
-    gap: 6px;
-    font-size: var(--text-action);
-  }
-  .ranks-and-ice .ranking > div > span:last-child {
-    font-size: var(--text-sm);
-    padding-inline-start: 8px;
-  }
-  .ranks-and-ice .ranking > div .emote {
-    width: 20px;
-    height: 20px;
-  }
+.demo-name .game-shirt {
+  width: 42px;
+  flex: none;
 }
-@container position (inline-size < 14rem) {
+.ranks-and-ice {
+  display: grid;
+  grid-template-columns: minmax(10.75rem, 0.72fr) minmax(0, 1.28fr);
+  gap: clamp(12px, 4cqi, 28px);
+  align-items: center;
+  margin-block: 20px;
+}
+.ice-pick {
+  display: block;
+  width: 100%;
+}
+.station {
+  fill: #0f161c;
+  stroke: #8298a6;
+  stroke-width: 2.5;
+}
+.station text {
+  font: 810 28px var(--display);
+  fill: #eaf1f4;
+  stroke: none;
+}
+.station[data-active] {
+  stroke: var(--accent);
+  fill: #263e31;
+}
+.station[data-active] text {
+  fill: var(--accent);
+}
+.ranking > div:first-child strong {
+  color: var(--accent);
+}
+@container position (inline-size < 28rem) {
   .ranks-and-ice {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+    gap: 14px;
+    margin-block: 16px;
   }
-  .ranks-and-ice .line-diagram {
-    max-width: 9rem;
-    margin: 0 auto 1rem;
+  .ice-pick {
+    grid-row: 1;
+  }
+  .ranking {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    min-height: 5.4rem;
+    border-block: 1px solid var(--rule);
+  }
+  .ranking > div {
+    justify-content: center;
+    gap: 2px;
+    font-size: var(--text-action);
+    flex-direction: column;
+  }
+  .ranking > div,
+  .ranking > div:last-child {
+    border: none;
+  }
+  .ranking > div > span:last-child {
+    margin-inline-start: 0;
+    font-size: var(--text-sm);
+  }
+  .ranking > div .emote {
+    width: 22px;
+    height: 22px;
+  }
+}
+@container position (inline-size < 15rem) {
+  .demo-name {
+    flex-wrap: wrap;
+  }
+  .demo-name h3 {
+    flex: 1 1 9rem;
+  }
+  .ranking {
+    display: flex;
+    min-height: calc(9rem + 2px);
+  }
+  .ranking > div {
+    flex-direction: row;
+    justify-content: start;
+    gap: 0.4rem;
+    min-height: 3rem;
+  }
+  .ranking > div > span:last-child {
+    margin-inline-start: auto;
   }
   .position-actions {
     flex-wrap: wrap;

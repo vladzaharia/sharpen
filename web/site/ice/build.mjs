@@ -103,14 +103,11 @@ const fonts = [
   "sharpen-clock-blade",
 ];
 function stylesheet(napkin) {
-  // The page demonstrates the clock, capacity and lineup. Leave out
-  // the game and session headers, which only appear in the apps.
+  // The illustrated lineup uses its own markings and sweaters.
   const hockey = postcss.parse(file("packages/ui/src/hockey.css"));
   hockey.walkRules((rule) => {
     if (
-      !/\.(?:nr-seg|nr-capacity|tactical-rink|rink-|line-diagram)/.test(
-        rule.selector,
-      ) ||
+      !/\.(?:nr-seg|nr-capacity)/.test(rule.selector) ||
       rule.selector.includes(".sport-")
     )
       rule.remove();
@@ -161,7 +158,8 @@ export async function buildHome(stage, emoji, metadata) {
     [...article.matchAll(/href="#e-(\w+)"/g)].map((match) => match[1]),
   );
   icons.add("pos_g"); // The goalie can replace a skater's position list.
-  const symbols = emojiDefs(icons, emoji) + ink(stage("lock"));
+  const roster = file("web/site/ice/lineup.svg").replaceAll(/>\s+</g, "><");
+  const symbols = emojiDefs(icons, emoji) + ink(stage("lock")) + roster;
   const page = `<!doctype html><html lang="en" data-sharpen-ui>
  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  ${metadata.replace("{{theme}}", APP_THEME)}

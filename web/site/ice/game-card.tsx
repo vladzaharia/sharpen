@@ -1,9 +1,10 @@
 import { AnswerControl, JerseyDisc, useChangeMotion } from "@sharpen/ui";
 import { Hash } from "lucide-react";
-import { Fragment, useSyncExternalStore } from "react";
+import { type CSSProperties, Fragment, useSyncExternalStore } from "react";
 import { CapacityTicks } from "../../brand/capacity-ticks";
 import { Emoji, mark } from "./common";
-import { answers, asReply, result, roster, seats } from "./game";
+import { answers, asReply, result, roster, seats, team } from "./game";
+import { Sweater, useShifts } from "./sweater";
 
 function figure() {
   const bench = document.querySelector<HTMLElement>('[data-scene="bench"]');
@@ -24,6 +25,7 @@ const useAnswer = () =>
     () => null,
   );
 const count = () => Number(figure().dataset.arrivals ?? seats);
+const capacity = 15;
 
 export function TryReply() {
   const value = useAnswer();
@@ -46,7 +48,7 @@ export function TryReply() {
       />
       <div className="headcount">
         <div>
-          <CapacityTicks label="Skaters" filled={skating} capacity={15} />
+          <CapacityTicks label="Skaters" filled={skating} capacity={capacity} />
         </div>
         <span className="goalie" data-filled={goalies === 1}>
           <b>{goalies}</b> {goalies === 1 ? "goalie" : "goalies"}
@@ -59,9 +61,69 @@ export function TryReply() {
   );
 }
 
+// One seat for each skater the captain can take. The goalie is counted
+// separately. Use the same helmets and pads as the opening bench.
+const benchSlots = Array.from({ length: capacity }, (_, i) => ({
+  x: 32 + i * 64,
+  player: team[i],
+}));
+function Bench({ joining }: { joining: boolean }) {
+  return (
+    <svg className="game-bench" viewBox="0 0 960 116" aria-hidden="true">
+      <path fill="#1c2b36" d="M0 0H960V116H0Z" />
+      <path fill="#324955" d="M0 38H960V46H0ZM0 88H960V106H0Z" />
+      <path stroke="#8298a6" strokeWidth="2" d="M0 88H960" />
+      {benchSlots.map(({ x, player }) => {
+        const [number, order, rise, lean, , lid] = player ?? [];
+        const seated = number && number !== 31 && (number !== 27 || joining);
+        return (
+          <g key={x} transform={`translate(${x} 125) scale(.83)`}>
+            <path
+              fill="#10181e"
+              stroke="#546773"
+              strokeWidth="2"
+              d="M-30-20v-49q0-7 7-7h46q7 0 7 7v49Z"
+            />
+            {seated && (
+              <g
+                className="game-arrival"
+                data-lu={number === 27 || undefined}
+                style={{ "--seat": order, "--lid": lid } as CSSProperties}
+              >
+                <g transform={`translate(0 ${rise}) rotate(${lean})`}>
+                  <use href="#bench-pad" />
+                  <text textAnchor="middle" fill="currentColor" y="-44">
+                    {number}
+                  </text>
+                  <use href="#bench-helmet" />
+                </g>
+              </g>
+            )}
+          </g>
+        );
+      })}
+      <path fill="#10181e" d="M0 102H960V116H0Z" />
+      <path d="M0 105H960" stroke="#8298a6" strokeWidth="3" />
+    </svg>
+  );
+}
+
+function ReplyStop({ active }: { active: boolean }) {
+  return (
+    <i className="reply-stop" aria-hidden="true">
+      {active && (
+        <i data-shift="27">
+          <Sweater number="27" />
+        </i>
+      )}
+    </i>
+  );
+}
+
 export function Card() {
   const value = useAnswer();
   const { joining, skating, status, tally } = result(value);
+  const area = useShifts<HTMLElement>();
   const inRef = useChangeMotion<HTMLSpanElement>(skating, "count");
   const maybes = value === "Maybe" ? ["Pip", "Lu"] : ["Pip"];
   const names = [
@@ -72,7 +134,7 @@ export function Card() {
     ["answer_maybe", `Maybe ${maybes.length}`, maybes],
   ] as const;
   return (
-    <article className="channel" data-answered={value ?? undefined}>
+    <article ref={area} className="channel" data-answered={value ?? undefined}>
       <div className="channel-heading">
         <Hash size={20} aria-hidden />
         ice-owls <small>Discord demo</small>
@@ -93,10 +155,11 @@ export function Card() {
           <div className="message-line">
             <Emoji id="answer_in" />
             <b>
-              Skaters <span ref={inRef}>{skating}</span> of 15 ·{" "}
+              Skaters <span ref={inRef}>{skating}</span> of {capacity} ·{" "}
               <span>1 goalie</span>
             </b>
           </div>
+          <Bench joining={joining} />
           <div className="teamsheet">
             {names.map(([id, label, players]) => (
               <div key={id}>
@@ -112,6 +175,11 @@ export function Card() {
                     </Fragment>
                   ))}
                 </span>
+                {(id === "pos_c" || id === "answer_maybe") && (
+                  <ReplyStop
+                    active={id === "pos_c" ? joining : value === "Maybe"}
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -140,6 +208,7 @@ export function Card() {
                 </>
               )}
             </span>
+            <ReplyStop active={value === null || value === "Out"} />
           </div>
           <AnswerControl
             label="Lu’s game card reply"
