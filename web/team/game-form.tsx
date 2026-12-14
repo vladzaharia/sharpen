@@ -335,6 +335,7 @@ export type EditableGame = {
   time: string;
   rink: string;
   lockerRoom: string;
+  dressMinutes?: number | null;
   opponent: string;
   /** The opponent is a server team: its name is not edited here. */
   opponentIsTeam: boolean;
@@ -371,6 +372,11 @@ export function EditGameForm({
     if (text(form, "rink") !== game.rink) patch.rink = text(form, "rink");
     if (text(form, "lockerRoom") !== game.lockerRoom)
       patch.lockerRoom = text(form, "lockerRoom");
+    if (form.has("dressMinutes")) {
+      const value = text(form, "dressMinutes");
+      const minutes = value ? Number(value) : null;
+      if (minutes !== game.dressMinutes) patch.dressMinutes = minutes;
+    }
     if (form.has("opponent") && text(form, "opponent") !== game.opponent)
       patch.opponent = text(form, "opponent");
     if (text(form, "minutes") && Number(text(form, "minutes")) !== game.minutes)
@@ -411,6 +417,18 @@ export function EditGameForm({
             defaultValue={game.lockerRoom}
           />
         </Field>
+        {game.dressMinutes !== undefined && (
+          <Field label="Dressed before start (min)">
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="180"
+              name="dressMinutes"
+              defaultValue={game.dressMinutes ?? ""}
+            />
+          </Field>
+        )}
         {!game.opponentIsTeam && kind !== "practice" && (
           <Field label="Opponent">
             <input

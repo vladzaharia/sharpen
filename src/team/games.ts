@@ -78,6 +78,7 @@ export type GameRow = {
   rink_at: number | null;
   locker_at: number | null;
   jersey: string | null;
+  dress_minutes: number | null;
   league_hash: string | null;
   missing_syncs: number;
   time_issue: string | null;
@@ -445,7 +446,12 @@ export type GameEdit = Partial<
     | "kind"
     | "force"
   >
-> & { note?: string; lockerRoom?: string; jersey?: string | null };
+> & {
+  note?: string;
+  lockerRoom?: string;
+  jersey?: string | null;
+  dressMinutes?: number | null;
+};
 
 /** The fields a person changes on a league game are remembered so the league cannot overwrite them (design 7.4). */
 const LEAGUE_HELD = ["time", "rink", "opponent"];
@@ -519,6 +525,19 @@ export function editGame(
     }
   }
   if (touched.has("opponent")) set.opponent_team_id = null;
+  if (
+    edit.dressMinutes !== undefined &&
+    edit.dressMinutes !== game.dress_minutes
+  ) {
+    const minutes = edit.dressMinutes;
+    if (
+      minutes !== null &&
+      (!Number.isInteger(minutes) || minutes < 0 || minutes > 180)
+    )
+      throw new InputError("Enter 0 to 180 whole minutes.", "dressMinutes");
+    set.dress_minutes = minutes;
+    touched.add("dressMinutes");
+  }
   if (edit.jersey !== undefined) {
     if (edit.jersey !== null && !["dark", "light"].includes(edit.jersey))
       throw new InputError("Choose dark or light.", "jersey");
@@ -566,6 +585,7 @@ export function editGame(
     ["note", "note"],
     ["lockerRoom", "locker_room"],
     ["jersey", "jersey"],
+    ["dressMinutes", "dress_minutes"],
     ["kind", "kind"],
   ] as const)
     if (touched.has(field))

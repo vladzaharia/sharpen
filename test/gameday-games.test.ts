@@ -315,6 +315,34 @@ describe("Game Day game actions", () => {
       opponent: "Hawks",
     };
 
+    it("keeps the team’s dressed-by offset through a move and lets an Alternate clear it", async () => {
+      await seed();
+      const gameId = await made();
+      const change = (dressMinutes: unknown) =>
+        op(alt, { action: "game-edit", gameId, dressMinutes });
+      for (const value of [181, -1, 2.5, "10", false])
+        expect(await refused(change(value))).toMatchObject({
+          code: "bad-input",
+          field: "dressMinutes",
+        });
+      expect(
+        await refused(
+          op(member, { action: "game-edit", gameId, dressMinutes: 5 }),
+        ),
+      ).toHaveProperty("error");
+      await saved(change(15));
+      expect(await saved(change(15))).toMatchObject({ changed: false });
+      await saved(op(skater, { action: "game-edit", gameId, time: "19:00" }));
+      expect((await stored(gameId)).row).toMatchObject({
+        dress_minutes: 15,
+        local_time: "19:00",
+      });
+      await saved(change(0));
+      expect((await stored(gameId)).row.dress_minutes).toBe(0);
+      await saved(change(null));
+      expect((await stored(gameId)).row.dress_minutes).toBeNull();
+    });
+
     it("stores what the dashboard stores for the same change", async () => {
       await seed();
       const a = await made();
