@@ -192,6 +192,45 @@ const made = async (body: Record<string, unknown> = {}) => {
 };
 
 describe("Device calendars", () => {
+  it("keeps bench sheets on the right game and excludes paused publications", async () => {
+    await seed();
+    const ids = [
+      await made(),
+      await made({ date: "2040-01-13" }),
+      await made({ date: "2040-01-14" }),
+    ];
+    const now = nowSeconds();
+    await inServer((sql) => {
+      for (const [day, id] of ids.entries()) {
+        const start = now + (day + 1) * DAY;
+        sql.exec(
+          "UPDATE games SET starts_at=?,ends_at=? WHERE id=?",
+          start,
+          start + 3600,
+          id,
+        );
+        sql.exec(
+          "INSERT INTO rosters(game_id,updated_at,state,published_at,published_slots,paused) VALUES(?,?,'published',?,?,?)",
+          id,
+          now,
+          now - 5 - day,
+          JSON.stringify([
+            { slot: "L1C", personId: day === 0 ? "mem" : "alt" },
+          ]),
+          Number(day === 2),
+        );
+      }
+    });
+    const rally = await workshop().mobileAgenda(alt, "gameday");
+    const plans = ids.map(
+      (id) => rally?.entries.find((e) => e.gameId === id)?.plan,
+    );
+    expect(plans[0]?.bench?.[0]).toContain("Member");
+    expect(plans[1]?.bench?.[0]).toContain("Alt");
+    expect(plans[1]?.published).toBe((now - 6) * 1000);
+    expect(plans[2]).toBeDefined();
+    expect(plans[2]).not.toHaveProperty("bench");
+  });
   it("limits Rally to leadership seats and sends only published lines and aggregates", async () => {
     await seed();
     const gameId = await made();

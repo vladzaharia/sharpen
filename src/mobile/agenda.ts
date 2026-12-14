@@ -15,7 +15,7 @@ import { sessionConfig } from "../team/offer-store";
 import { playerPrefs } from "../team/player-prefs";
 import { boundSets, listRules, rulesReady } from "../team/rules/store";
 import { seated, seatIn } from "../team/waitlist";
-import { benchSheet, rollCounts } from "./bench";
+import { benchSheets, rollCounts } from "./bench";
 import {
   type Agenda,
   type Commitment,
@@ -55,6 +55,14 @@ function games(
   const views = [];
   for (let i = 0; i < rows.length; i += 50)
     views.push(...gameRows(ctx, rows.slice(i, i + 50)));
+  const published = rally
+    ? benchSheets(
+        sql,
+        views
+          .filter((game) => game.state === "scheduled" && game.endsAt > now)
+          .map((game) => game.id),
+      )
+    : undefined;
   const next = new Set<string>();
   const entries: Commitment[] = [];
   for (const [i, row] of rows.entries()) {
@@ -118,7 +126,7 @@ function games(
               ),
           }),
         ...(reply && { reply }),
-        ...(rally && upcoming && benchSheet(sql, id)),
+        ...(upcoming && published?.get(id)),
         ...(counts && {
           roll: rollCounts(sql, id, teamId, now, startsAt, endsAt),
         }),
