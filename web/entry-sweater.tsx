@@ -1,15 +1,11 @@
 import { useId } from "react";
-import {
-  SWEATER,
-  SWEATER_BODY,
-  type SweaterProps,
-  sweaterFor,
-} from "../src/core/sweater";
+import { SWEATER, type SweaterProps, sweaterFor } from "../src/core/sweater";
 import { useChangeMotion } from "./brand/motion";
 
 export function HockeySweater(props: SweaterProps) {
   const id = useId();
   const art = sweaterFor(props);
+  const cut = `url(#${id}-cut)`;
   const detail = useChangeMotion<SVGGElement>(
     [props.guild, props.identity?.name, props.identity?.number].join(":"),
     "count",
@@ -24,7 +20,7 @@ export function HockeySweater(props: SweaterProps) {
       >
         <defs>
           <clipPath id={`${id}-cut`}>
-            <path d={SWEATER_BODY} />
+            <use href={`${SWEATER}#fabric`} />
           </clipPath>
           <pattern
             id={`${id}-knit`}
@@ -36,8 +32,8 @@ export function HockeySweater(props: SweaterProps) {
           </pattern>
         </defs>
         <use href={`${SWEATER}#body`} />
-        <path className="sweater-body" d={SWEATER_BODY} />
-        <g clipPath={`url(#${id}-cut)`}>
+        <use className="sweater-body" href={`${SWEATER}#fabric`} />
+        <g clipPath={cut}>
           <use href={`${SWEATER}#panels`} />
           <path d="M85 67h279v406H85Z" fill={`url(#${id}-knit)`} opacity=".5" />
         </g>
@@ -49,6 +45,7 @@ export function HockeySweater(props: SweaterProps) {
           ) : (
             <>
               <text
+                clipPath={cut}
                 x="224"
                 y="193"
                 textLength={art.width}

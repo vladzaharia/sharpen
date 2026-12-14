@@ -8,7 +8,6 @@ import {
 import {
   entryApp,
   SWEATER,
-  SWEATER_BODY,
   type SweaterProps,
   sweaterFor,
 } from "./core/sweater.ts";
@@ -93,7 +92,7 @@ function sweaterFace(art: ReturnType<typeof sweaterFor>) {
   const detail =
     art.side === "front"
       ? `<image href="${art.mark}" x="160" y="219" width="128" height="128"/>`
-      : `<text x="224" y="193"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
+      : `<text x="224" y="193" clip-path="url(#cut)"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
   return `<g class="sweater-${art.side}"><use href="${SWEATER}#${art.side}"/>
     <g class="sweater-stitches">${detail}</g></g>`;
 }
@@ -102,11 +101,11 @@ function sweater(props: SweaterProps, turning: boolean) {
   const art = sweaterFor(props);
   return `<div class="sweater-rack${turning ? " sweater-turn" : ""}"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
     <defs>
-      <clipPath id="cut"><path d="${SWEATER_BODY}"/></clipPath>
+      <clipPath id="cut"><use href="${SWEATER}#fabric"/></clipPath>
       <pattern id="knit" width="5" height="5.8" patternUnits="userSpaceOnUse"><use href="${SWEATER}#knit"/></pattern>
     </defs>
     <use href="${SWEATER}#body"/>
-    <path class="sweater-body" d="${SWEATER_BODY}"/>
+    <use class="sweater-body" href="${SWEATER}#fabric"/>
     <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/><path d="M85 67h279v406H85Z" fill="url(#knit)" opacity=".5"/></g>
     <use href="${SWEATER}#tag"/>
     ${turning ? sweaterFace(sweaterFor({ app: props.app })) : ""}
