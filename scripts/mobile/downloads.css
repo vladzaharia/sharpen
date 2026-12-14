@@ -56,11 +56,9 @@ footer,
 .downloads .button {
   scroll-margin-block-start: min(8rem, 55dvh);
 }
-.downloads .button:where(:target) {
-  --well: var(--primary);
-  --ink: var(--primary-ink);
-  --secondary-hover: var(--primary-hover);
-  border-color: var(--primary-edge);
+.downloads .button:where(:target:not(:focus-visible, :active)) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .repository {
   padding-inline: clamp(0rem, 2.5dvw, 1.25rem);

@@ -76,12 +76,13 @@ export function platformMark(platform: Platform) {
 export function downloadLink(
   platform: Platform,
   label: string,
-  props: AnchorHTMLAttributes<HTMLAnchorElement>,
+  props: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "className">,
 ) {
   return h(
     "a",
     {
-      className: "button button--secondary",
+      className: "button button--primary download-link",
+      "data-platform": platform,
       "aria-description": platform === "ios" ? "iPhone and iPad" : "Android",
       ...props,
     },

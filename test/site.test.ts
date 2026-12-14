@@ -169,6 +169,7 @@ describe("the marketing page at /", () => {
           expect(link).toContain(
             `aria-description="${platform === "ios" ? "iPhone and iPad" : "Android"}"`,
           );
+          expect(link).toContain(`data-platform="${platform}"`);
           expect(link).toContain(`platform-mark--${platform}"`);
           expect(link).toMatch(/<svg [^>]*aria-hidden="true"/);
           expect(link?.replace(/<[^>]+>/g, "")).toBe(label);

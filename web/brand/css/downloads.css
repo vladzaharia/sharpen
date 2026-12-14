@@ -1,3 +1,19 @@
+/* Use one flat tone from each mark. TestFlight's upper blue and the
+   yellow-green of F-Droid's robot keep the three destinations distinct. */
+.download-link {
+  --primary-ink: var(--inverse);
+  --primary-edge: var(--primary);
+  --primary-hover: color-mix(in srgb, var(--primary), white 15%);
+}
+.download-link[data-platform="ios"] {
+  --primary: #4aa5ff;
+}
+.download-link[data-platform="android"] {
+  --primary: #34a853;
+}
+.download-link[data-platform="fdroid"] {
+  --primary: #8ab000;
+}
 .download-links {
   container-type: inline-size;
   display: flex;

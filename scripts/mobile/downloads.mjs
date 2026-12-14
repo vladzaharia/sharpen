@@ -35,9 +35,12 @@ const { Frame, FrameHeader, FramePage, Panel } = await import(
 );
 cpSync(join(directory, "fonts"), join(site, "fonts"), { recursive: true });
 writeFileSync(join(site, "styles.css"), css);
-copyFileSync(
-  join(import.meta.dirname, "downloads.css"),
+writeFileSync(
   join(site, "downloads.css"),
+  [
+    readFileSync(join(root, "web/brand/css/downloads.css"), "utf8"),
+    readFileSync(join(import.meta.dirname, "downloads.css"), "utf8"),
+  ].join("\n"),
 );
 function asset(role, file, name) {
   copyFileSync(join(root, "public/app-icons", role, file), join(site, name));
@@ -137,9 +140,6 @@ function page(repositoryOnly) {
       null,
       h("h2", null, repositoryOnly ? "Stride and Rally" : "F-Droid"),
       downloadLink("fdroid", "Add repository", {
-        className: repositoryOnly
-          ? "button button--primary"
-          : "button button--secondary",
         href: add,
       }),
     ),
