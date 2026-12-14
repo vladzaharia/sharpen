@@ -13,7 +13,6 @@ import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import here.sharpen.mobile.DeviceMessage.Plan;
-import here.sharpen.mobile.DeviceMessage.Snapshot;
 import androidx.lifecycle.Lifecycle;
 import here.sharpen.mobile.HockeyCalendars.Choice;
 import here.sharpen.mobile.HockeyCalendars.Destination;
@@ -25,7 +24,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -38,7 +36,7 @@ final class DeviceBridge {
     private final MainActivity activity;
     private final Routes routes;
     private final boolean stride;
-    private final PlanStore store;
+    private final HockeyDevice device;
     private final GameAlerts alerts;
     private final HockeyCalendars calendars;
     private final ActivityResultLauncher<String[]> permissions;
@@ -50,9 +48,9 @@ final class DeviceBridge {
         this.activity = activity;
         routes = activity.routes;
         stride = routes.product.equals("stride");
-        store = new PlanStore(activity);
-        alerts = new GameAlerts(activity);
-        calendars = new HockeyCalendars(activity);
+        device = new HockeyDevice(activity);
+        alerts = device.alerts;
+        calendars = device.calendars;
         permissions = activity.registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
                 result -> {
                     Consumer<Boolean> pending = awaiting;
@@ -84,12 +82,7 @@ final class DeviceBridge {
         retire();
         URI uri = Routes.https(url);
         if (Routes.is(uri, Routes.AUTH, "/auth/logout") || Routes.is(uri, Routes.AUTH, "/signin")
-                || Routes.is(uri, Routes.AUTH, "/")) PlanStore.SERIAL.execute(this::clear);
-    }
-
-    private void clear() {
-        store.clear();
-        alerts.clear();
+                || Routes.is(uri, Routes.AUTH, "/")) PlanStore.SERIAL.execute(device::clear);
     }
 
     private void receive(int document, JavaScriptReplyProxy reply, String text) {
@@ -180,22 +173,26 @@ final class DeviceBridge {
         void handle() {
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
-                clear();
+                device.clear();
                 finish(null);
                 return;
             }
             if (request.action().equals("sync")) {
-                Sample previous = store.read();
-                Sample current = store.accept(request.snapshot());
-                if (current == null) finish("stale");
-                else refresh(current, calendars.chosen(request.scope()),
-                        previous == null ? null : previous.snapshot());
+                status(device.sync(request.snapshot()));
                 return;
             }
             Sample current = current();
             if (current == null) return;
             switch (request.action()) {
                 case "calendar" -> calendar(current);
+                case "background" -> {
+                    if (!request.enabled()) PlanRefreshService.disable(activity);
+                    else if (!PlanRefreshService.schedule(activity, current.snapshot())) {
+                        finish("unavailable");
+                        return;
+                    }
+                    status(current);
+                }
                 case "alerts", "follow" -> {
                     if (request.enabled() && Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
                             Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -204,7 +201,7 @@ final class DeviceBridge {
                             ? alerts.enable(request.scope(), request.enabled())
                             : alerts.follow(current, request.plan(), request.enabled())) {
                         alerts.refresh(current, null, null);
-                        status(calendars.chosen(request.scope()), null);
+                        status(current);
                     } else finish(request.action().equals("alerts") ? "denied" : "unavailable");
                 }
                 case "conflicts" -> {
@@ -222,7 +219,7 @@ final class DeviceBridge {
         }
 
         Sample current() {
-            Sample sample = store.read();
+            Sample sample = device.store.read();
             if (sample != null && sample.snapshot().scope().equals(request.scope())) return sample;
             finish("stale");
             return null;
@@ -249,34 +246,27 @@ final class DeviceBridge {
         }
 
         void refresh(Sample current, Choice choice) {
-            refresh(current, choice, null);
+            status(device.refresh(current, choice, null));
         }
 
-        void refresh(Sample current, Choice choice, Snapshot previous) {
-            String error = null;
-            Set<String> departures = Collections.emptySet();
-            if (choice != null) {
-                CalendarEntries.Result result = new CalendarEntries(calendars, request.scope(), choice)
-                        .update(current.snapshot(), current.now(), false);
-                departures = result.departures();
-                if (result.otherWriter()) {
-                    choice = null;
-                    error = "managed";
-                }
+        void status(Sample current) {
+            status(new HockeyDevice.Status(current.snapshot(), calendars.chosen(request.scope()) != null, null));
+        }
+
+        void status(HockeyDevice.Status status) {
+            if ("stale".equals(status.error())) {
+                finish("stale");
+                return;
             }
-            calendars.choose(request.scope(), choice);
-            alerts.refresh(current, previous, departures);
-            status(choice, error);
-        }
-
-        void status(Choice choice, String error) {
-            data.put("calendar", choice != null);
+            data.put("calendar", status.calendar());
             data.put("alerts", alerts.enabled(request.scope()));
+            data.put("background", PlanRefreshService.enabled(activity, status.snapshot()));
             if (!alerts.following().isEmpty()) data.put("following", alerts.following());
-            List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts", "follow"));
+            List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
+                    "follow", "background"));
             if (stride) Collections.addAll(features, "conflicts", "wake");
             data.put("features", features);
-            finish(error);
+            finish(status.error());
         }
 
         void calendar(Sample current) {

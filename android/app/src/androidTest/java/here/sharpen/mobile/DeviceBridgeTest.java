@@ -158,4 +158,14 @@ public class DeviceBridgeTest {
         assertTrue(shell.switchingAccount());
         shell.getSharedPreferences("browser-mode", android.content.Context.MODE_PRIVATE).edit().clear().apply();
     }
+
+    @Test public void backgroundWorkRequiresOptInAndStopsWhenTheScopeIsCleared() throws Exception {
+        JSONObject message = snapshot(SCOPE, NOW);
+        message.getJSONObject("snapshot").put("refresh", "{}");
+        assertFalse(send(message).getBoolean("background"));
+        JSONObject command = new JSONObject().put("scope", SCOPE).put("action", "background").put("enabled", true);
+        assertTrue(send(command).getBoolean("background"));
+        assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
+        assertFalse(send(message).getBoolean("background"));
+    }
 }

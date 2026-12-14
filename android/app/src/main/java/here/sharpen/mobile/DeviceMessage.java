@@ -39,6 +39,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
 
     record Roll(int expected, int arrived, int goalies, int missing, boolean active, int shortfall) {}
 
+    record Rule(String id, String title, String path) {}
+
+    record Skates(String id, String name, int count, int interval, String due) {}
+
     record Plan(String id, String kind, String title, String place, long start, long end, ZoneId zone,
                 String path, boolean confirmed, boolean include, boolean cancelled, String team,
                 long leave, long arrive, long dress, long back, long pack,
@@ -52,7 +56,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
     }
 
     record Snapshot(String scope, String guild, long at, long expires, long from, long to, Map<String, Plan> plans,
-                    Set<String> incomplete, long subAvailableUntil, String json) {
+                    Set<String> incomplete, long subAvailableUntil, String refresh, List<Rule> rules,
+                    List<Skates> skates, String json) {
         boolean complete(String kind, long start) {
             return start >= from && start < to && !incomplete.contains(kind)
                     && (!kind.equals("busy") || incomplete.isEmpty());
@@ -113,7 +118,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         } else if (!action.equals("clear")) {
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
-                case "calendar", "alerts" -> enabled = flag(object, "enabled");
+                case "calendar", "alerts", "background", "search" -> enabled = flag(object, "enabled");
                 case "conflicts" -> {
                     enabled = object.has("enabled") && flag(object, "enabled");
                     ranges = ranges(object.getJSONArray("ranges"));
@@ -153,10 +158,54 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         Set<String> incomplete = new HashSet<>();
         for (String key : strings(object, "incomplete", 6, 12)) incomplete.add(kind(key));
         long available = optionalTime(object, "subAvailableUntil");
+        String refresh = object.has("refresh") ? text(object.get("refresh"), 8192) : "";
+        require(refresh.getBytes(StandardCharsets.UTF_8).length <= 8192);
+        List<Rule> rules = rules(object, guild, routes);
+        List<Skates> skates = skates(object, routes);
         // Do not retain unknown future protocol fields in the offline copy.
-        keep(object, "scope", "guild", "at", "expires", "from", "to", "plans", "incomplete", "subAvailableUntil");
+        keep(object, "scope", "guild", "at", "expires", "from", "to", "plans", "incomplete",
+                "subAvailableUntil", "refresh", "rules", "skates");
+        String json = object.toString();
+        require(json.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES);
         return new Snapshot(scope, guild, at, expires, from, to, Collections.unmodifiableMap(plans),
-                Collections.unmodifiableSet(incomplete), available, object.toString());
+                Collections.unmodifiableSet(incomplete), available, refresh, rules, skates, json);
+    }
+
+    private static List<Rule> rules(JSONObject source, String guild, Routes routes) throws JSONException {
+        if (!source.has("rules")) return Collections.emptyList();
+        JSONArray data = source.getJSONArray("rules");
+        require(data.length() <= 320);
+        List<Rule> rules = new ArrayList<>();
+        boolean stride = routes.product.equals("stride");
+        String page = routes.root + (stride ? "/rules" : "/team/rules");
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject row = data.getJSONObject(i);
+            String id = identifier(row, "id", DIGEST);
+            String path = text(row.get("path"), 300);
+            require(routes.validNext(path) && path.startsWith(page + "?"));
+            Map<String, String> query = Routes.query(Routes.https(Routes.publicUrl(routes.host, path)));
+            require(query != null && !guild.isEmpty() && guild.equals(query.get("guild"))
+                    && id.equals(query.get("rule")) && query.size() == (stride ? 2 : 3)
+                    && (stride || PLAN.matcher(query.getOrDefault("team", "")).matches()));
+            rules.add(new Rule(id, text(row.get("title"), 200), path));
+            keep(row, "id", "title", "path");
+        }
+        return Collections.unmodifiableList(rules);
+    }
+
+    private static List<Skates> skates(JSONObject source, Routes routes) throws JSONException {
+        if (!source.has("skates")) return Collections.emptyList();
+        JSONArray data = source.getJSONArray("skates");
+        require(data.length() <= 12 && (data.length() == 0 || routes.product.equals("stride")));
+        List<Skates> skates = new ArrayList<>();
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject row = data.getJSONObject(i);
+            skates.add(new Skates(identifier(row, "id", REQUEST), text(row.get("name"), 120),
+                    count(row, "count"), count(row, "interval"),
+                    row.has("dueKey") ? identifier(row, "dueKey", DIGEST) : ""));
+            keep(row, "id", "name", "count", "interval", "dueKey");
+        }
+        return Collections.unmodifiableList(skates);
     }
 
     private static Plan plan(JSONObject object, Routes routes) throws JSONException {
