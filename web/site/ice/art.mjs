@@ -4,7 +4,7 @@ import { interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { scenes } from "../scenes.mjs";
 import { browserModule, renderModule } from "./compile.mjs";
 import { faceoffArt } from "./faceoff.mjs";
-import { result, seats } from "./game.ts";
+import { result, seats, team } from "./game.ts";
 import { ink } from "./ink.ts";
 import { goalieArt } from "./save.mjs";
 
@@ -27,21 +27,6 @@ const closeups = new Map([
 // Work from the wings towards Lu's reserved seat. The goalie is the
 // last arrival. The shirt numbers stay in sync with the rest of the week.
 function players() {
-  // Number, arrival, shoulder height, lean, taped stick, helmet.
-  const team = [
-    [19, 1, 0, -2, 1],
-    [9, 3, 6, 2, 0, "#bacbd6"],
-    [7, 5, -6, 1],
-    [88, 7, 2, -2, 1],
-    [12, 9, -2, -3],
-    [27, 12, 0, -1],
-    [44, 10, 5, 3],
-    [14, 8, 1, 0, -1],
-    [4, 6, -5, -2, 0, "#bacbd6"],
-    [2, 4, 3, 2],
-    [55, 2, -3, -1, -1],
-    [31, 11, -4, 1],
-  ];
   return team
     .map(([n, order, rise, lean, stick, lid], index) => {
       const arrival = 1410 + (order - 1) * 157 + (order === seats ? 178 : 0);

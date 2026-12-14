@@ -6,6 +6,21 @@ export const roster = {
   defense: ["Nik", "Ola", "Bo", "Gus"],
 } as const;
 
+// Number, arrival, shoulder height, lean, taped stick, helmet.
+export const team = [
+  [19, 1, 0, -2, 1],
+  [9, 3, 6, 2, 0, "#bacbd6"],
+  [7, 5, -6, 1],
+  [88, 7, 2, -2, 1],
+  [12, 9, -2, -3],
+  [27, 12, 0, -1],
+  [44, 10, 5, 3],
+  [14, 8, 1, 0, -1],
+  [4, 6, -5, -2, 0, "#bacbd6"],
+  [2, 4, 3, 2],
+  [55, 2, -3, -1, -1],
+  [31, 11, -4, 1],
+] as const;
 export const answers = [
   { label: "In", value: "In" },
   { label: "Maybe", value: "Maybe" },

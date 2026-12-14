@@ -1,4 +1,3 @@
-/* The answer belongs to Lu. Keep the other skaters and goalie still. */
 .channel .message-line b > span {
   display: inline-block;
   font-variant-numeric: tabular-nums;
@@ -15,81 +14,214 @@
   display: inline-block;
   font-weight: inherit;
 }
-
 @media (prefers-reduced-motion: no-preference) {
-  /* A quick first interaction supersedes any unfinished page entrance. */
-  .channel[data-answered] .teamsheet > div,
-  .channel[data-answered] .tally,
-  .positions-demo[data-choice] .ranking > div,
-  .line-demo:is([data-swapped], [data-published]) .rink-slot {
-    animation: none;
-  }
   .reply[data-answered] .identity .jersey-disc {
     animation: sharpen-pop var(--motion-pop) var(--motion-ease);
   }
 
-  /* The new first choice lands at the same time on the list and the ice. */
-  .positions-demo[data-choice] .line-diagram [data-place] {
-    transition: none;
+  /* Arrivals occupy skater seats only. On a reply skip the opening wave. */
+  .channel.skating:not([data-answered]) .game-arrival {
+    animation: take-seat 0.44s cubic-bezier(0.18, 0.72, 0.21, 1)
+      calc(var(--seat) * 0.08s) backwards;
   }
-  .positions-demo[data-choice] .line-diagram [data-active] {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: call-position 380ms var(--motion-ease);
+  .channel[data-answered="In"] .game-arrival[data-lu] {
+    animation: take-seat 0.48s var(--motion-land) 0.34s backwards;
   }
-  @keyframes call-position {
+  @keyframes take-seat {
     from {
-      scale: 0.7;
-      stroke: var(--ink);
-      stroke-width: 3;
+      transform: translateY(140px);
+    }
+    67% {
+      transform: translateY(-7px);
     }
   }
-}
 
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .positions-demo[data-choice] .ranking > div:first-child strong {
-    animation: first-choice 520ms ease-out;
+  .changing-lines {
+    --bow: -5px;
+    --tuck: 0.94;
+    --tilt: -5deg;
+    --turn-time: 0.72s;
+    animation:
+      skate-shift var(--turn-time) cubic-bezier(0.36, 0.02, 0.35, 1),
+      round-the-dot var(--turn-time) ease-in-out;
   }
-  @keyframes first-choice {
-    from,
-    54% {
-      color: var(--accent);
+  .line-demo .changing-lines {
+    --turn-time: 0.98s;
+    --bow: -7.75cqi;
+    --tuck: 0.77;
+  }
+  .spare .changing-lines {
+    --bow: 7.5cqi;
+    --tilt: 5deg;
+  }
+  @container demo (inline-size < 14rem) {
+    .line-demo .changing-lines {
+      --tuck: 0.63;
+      --tilt: 0deg;
     }
   }
-  /* A cut under the changed reading. On a swap the two cuts run opposite
-     ways, leaving the names and numbers attached to their own positions. */
-  .channel [data-lu],
-  .line-demo :is([data-place="LW"] .rink-name, .spare strong) {
-    position: relative;
+  @keyframes skate-shift {
+    from {
+      translate: 0 var(--travel);
+    }
   }
-  .line-demo .spare {
-    --cut-direction: reverse;
+  @keyframes round-the-dot {
+    32%,
+    57% {
+      transform: translateX(var(--bow)) scale(var(--tuck)) rotate(var(--tilt));
+    }
   }
-  .channel [data-lu]::after,
-  .line-demo[data-swapped="true"]
-    :is([data-place="LW"] .rink-name, .spare strong)::before,
-  .line-demo[data-swapped="false"]
-    :is([data-place="LW"] .rink-name, .spare strong)::after {
-    content: "";
-    position: absolute;
-    inset: auto 1px -3px;
-    block-size: 3px;
-    background: var(--accent);
-    transform: var(--blade-cut);
-    pointer-events: none;
-    clip-path: inset(0 100% 0 0);
-    animation: reply-cut 520ms ease-in-out var(--cut-direction, normal);
+  /* Enter on the inside edge, drive off alternating legs and set the blades. */
+  .positions-demo.skating .lu-skate {
+    animation: cross-zone 1.42s both;
   }
-  @keyframes reply-cut {
+  .positions-demo.skating .lu-turn {
+    animation: gather 1.42s both;
+  }
+  .positions-demo.skating .lu-push {
+    animation: inside-edge 610ms ease-in-out 0.1s 2;
+  }
+  .positions-demo.skating .lu-drive {
+    animation: inside-edge 610ms ease-in-out 0.39s;
+  }
+  .lu-post,
+  .lu-slide {
+    transform: rotate(13deg);
+  }
+  .positions-demo.skating .lu-slide {
+    animation: hold-edge 1.2s;
+  }
+  .positions-demo.skating .lu-post {
+    animation: hold-edge 0.82s;
+  }
+  @keyframes hold-edge {
+    from {
+      transform: rotate(2deg);
+    }
+    70% {
+      transform: rotate(26deg);
+    }
+  }
+  .positions-demo.skating .lu-crease {
+    animation: set-crease 1.2s both;
+  }
+  @keyframes cross-zone {
+    0% {
+      transform: translate(var(--ahead), var(--back)) rotate(13deg);
+      animation-timing-function: ease-in;
+    }
+    38% {
+      transform: translate(calc(var(--ahead) * 0.66), calc(var(--back) * 0.77))
+        rotate(16deg);
+      animation-timing-function: linear;
+    }
+    63% {
+      transform: translate(calc(var(--ahead) * 0.28), calc(var(--back) * 0.36))
+        rotate(10deg);
+      animation-timing-function: ease-out;
+    }
+    87% {
+      transform: translate(4px, 0) rotate(-7deg);
+    }
+  }
+  @keyframes gather {
+    0%,
+    50% {
+      transform: translate(3px, -3px) rotate(7deg);
+    }
+    29%,
+    74% {
+      transform: translate(-4px, 3px) rotate(-9deg);
+    }
+  }
+  @keyframes inside-edge {
+    49% {
+      transform: rotate(38deg) scaleY(1.16);
+    }
+    84% {
+      transform: rotate(-11deg) scaleY(0.86);
+    }
+  }
+  @keyframes set-crease {
+    from {
+      transform: translate(124px, -41px) rotate(-3deg);
+    }
+    18% {
+      transform: translate(111px, -32px) rotate(-10deg) scale(1.02, 0.96);
+      animation-timing-function: ease-in;
+    }
+    56% {
+      transform: translate(33px, -4px) rotate(-4deg);
+      animation-timing-function: ease-out;
+    }
+    82% {
+      transform: translate(-6px, 1px) rotate(2deg) scale(1.04, 0.95);
+    }
+  }
+  .line-demo.skating:not([data-swapped], [data-published])
+    .formation
+    .line-player {
+    animation: dress-line 0.75s ease-out var(--call, 0.37s) backwards;
+  }
+  .line-demo.skating:not([data-swapped], [data-published])
+    .formation
+    [data-place="RW"]
+    .line-player {
+    animation: call-moe 1.32s 0.4s backwards;
+  }
+  .formation [data-place="C"] {
+    --call: 0.36s;
+  }
+  .formation [data-place="LW"] {
+    --call: 0.5s;
+  }
+  .formation [data-place="LD"] {
+    --call: 0.14s;
+  }
+  .formation [data-place="RD"] {
+    --call: 0.22s;
+  }
+  .formation [data-place="G"] {
+    --call: 0s;
+  }
+  /* Moe comes round the right circle after the pair is set. */
+  @keyframes call-moe {
+    from {
+      transform: translate(-8cqi, calc(var(--formation-height) * 0.57))
+        rotate(-6deg);
+      animation-timing-function: ease-in;
+    }
+    45% {
+      transform: translate(3cqi, calc(var(--formation-height) * 0.36))
+        rotate(7deg);
+      animation-timing-function: ease-out;
+    }
+    86% {
+      transform: translateY(-5%) rotate(-4deg);
+    }
+  }
+  @keyframes dress-line {
+    from {
+      opacity: 0;
+      transform: rotate(14deg) scale(0.48);
+    }
+    56% {
+      opacity: 1;
+      transform: rotate(-3deg) scale(0.94);
+    }
+  }
+  .line-demo[data-published="true"] .changing-lines {
+    animation: none;
+  }
+  .line-demo[data-published="true"] .line-post {
+    animation: post-line 0.72s var(--motion-land);
+  }
+  @keyframes post-line {
     from {
       clip-path: inset(0 100% 0 0);
     }
-    32%,
-    58% {
-      clip-path: inset(0);
-    }
     to {
-      clip-path: inset(0 0 0 100%);
+      clip-path: inset(0);
     }
   }
 }
