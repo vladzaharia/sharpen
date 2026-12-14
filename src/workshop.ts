@@ -256,6 +256,8 @@ import {
   hollowImage,
   hollowLabel,
 } from "./hollows";
+import { deviceAgenda } from "./mobile/agenda";
+import type { DeviceApp } from "./mobile/model";
 import {
   cancelButton,
   InputError,
@@ -2201,6 +2203,47 @@ export class Workshop extends DurableObject<Env> {
       who.rank,
       Math.floor(Date.now() / 1000),
     );
+  }
+  /** Read the active club only. The device never chooses a member or grants itself a team. */
+  async mobileAgenda(actor: Actor, app: DeviceApp) {
+    const guild = this.serverIdOrNull();
+    if (!guild || (app !== "player" && app !== "gameday")) return null;
+    const enabled = this.enabledModules();
+    const teamOn = enabled.has("team");
+    const who = teamOn ? this.teamGamesWho(actor) : undefined;
+    const sql = this.ctx.storage.sql;
+    const at = Date.now();
+    const agenda = deviceAgenda(
+      {
+        core: this.leagueCore(),
+        sql,
+        actorId: actor.id,
+        actorName: actor.name,
+        personId: teamOn ? personOf(sql, actor.id) : undefined,
+        rank: who?.rank ?? (() => null),
+        now: Math.floor(at / 1000),
+        zone: this.settings().timeZone,
+        roles: actor.roles,
+        guildId: guild,
+        sharpeningOn: this.sharpeningOn(),
+        teamOn,
+        iceOn: enabled.has("stick-puck"),
+      },
+      app,
+      guild,
+      at,
+    );
+    if (agenda && !teamOn && teamBroken({ storage: this.ctx.storage }))
+      agenda.incomplete = [
+        ...new Set([
+          ...(agenda.incomplete ?? []),
+          "game",
+          "practice",
+          "event",
+          "busy",
+        ] as const),
+      ];
+    return agenda;
   }
   /** `/api/player/*`: the Player app's reads, the same for everyone. Null when what the caller asked for is not theirs to read. */
   async player(

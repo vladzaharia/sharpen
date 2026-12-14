@@ -191,6 +191,80 @@ const made = async (body: Record<string, unknown> = {}) => {
   return (outcome.result as { gameId: string }).gameId;
 };
 
+describe("Device calendars", () => {
+  it("limits Rally to leadership seats and sends only published lines and aggregates", async () => {
+    await seed();
+    const gameId = await made();
+    const now = nowSeconds();
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at=?,ends_at=?, note='Private notes',dress_minutes=15, jersey='dark',locker_room='5' WHERE id=?",
+        now + 1800,
+        now + 5400,
+        gameId,
+      );
+      sql.exec("UPDATE people SET number='18' WHERE id='mem'");
+      sql.exec(
+        "INSERT INTO rosters(game_id,updated_at,state,published_at,published_slots) VALUES(?,?,'published',?,?)",
+        gameId,
+        now,
+        now - 10,
+        JSON.stringify([{ slot: "L1C", personId: "mem" }]),
+      );
+      sql.exec(
+        "INSERT INTO roster_slots(game_id,slot,person_id,position,line) VALUES(?,'L1C','alt','C',1)",
+        gameId,
+      );
+    });
+    const read = (who: Who, app: "player" | "gameday") =>
+      workshop().mobileAgenda(who, app);
+    expect(await read(member, "gameday")).toBeNull();
+    expect(await read(manager, "gameday")).toBeNull();
+    const rally = await read(alt, "gameday");
+    const stride = await read(alt, "player");
+    const player = await read(member, "player");
+    expect(rally?.scope).toMatch(/^[a-f0-9]{32}$/);
+    expect(rally?.scope).toBe(stride?.scope);
+    expect(rally?.scope).not.toBe(player?.scope);
+    expect((await read(rival, "gameday"))?.entries).toEqual([]);
+    expect(rally?.entries[0]).toMatchObject({
+      dressMinutes: 15,
+      plan: {
+        confirmed: true,
+        bench: ["Line 1 · #18 Member"],
+        published: (now - 10) * 1000,
+        roll: { active: true, arrived: 0, expected: 0 },
+      },
+    });
+    expect(JSON.stringify(rally)).not.toContain("Private notes");
+    const plan = player?.entries[0]?.plan;
+    expect(plan).toMatchObject({
+      id: `game-${gameId}`,
+      title: "Blue Team vs Wolves",
+      place: "Rink 2",
+      room: "5",
+      jersey: "dark",
+      confirmed: false,
+      cancelled: false,
+    });
+    expect(plan?.reply).toMatch(/^[a-f0-9]{32}$/);
+    expect(plan).not.toHaveProperty("bench");
+    expect(stride?.entries[0]?.plan).not.toHaveProperty("roll");
+    expect(JSON.stringify(player)).not.toContain("Private notes");
+    await saved(op(skater, { action: "game-edit", gameId, rink: "West" }));
+    const moved = (await read(member, "player"))?.entries[0]?.plan;
+    expect(moved?.id).toBe(plan?.id);
+    expect(moved?.reply).not.toBe(plan?.reply);
+    await saved(op(skater, { action: "game-cancel", gameId }));
+    const off = (await read(member, "player"))?.entries[0]?.plan;
+    expect(off).toMatchObject({ id: plan?.id, cancelled: true });
+    expect(off).not.toHaveProperty("reply");
+    expect((await read(alt, "gameday"))?.entries[0]?.plan).not.toHaveProperty(
+      "bench",
+    );
+  });
+});
+
 describe("Game Day game actions", () => {
   describe("add", () => {
     it("stores what the dashboard stores for the same input", async () => {

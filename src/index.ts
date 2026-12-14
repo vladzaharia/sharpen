@@ -87,6 +87,7 @@ import {
   ownerOf,
   publicUrl,
 } from "./hosts";
+import { agendaRoute } from "./mobile/route";
 import { InputError } from "./model";
 import { selectNapkin } from "./napkin-preview";
 import { accountReturn, nativeDocument } from "./native-apps";
@@ -601,6 +602,8 @@ async function route(
     });
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
+  const agenda = await agendaRoute(request, env);
+  if (agenda) return agenda;
   const playerResponse = await playerRoute(request, env);
   if (playerResponse) return playerResponse;
   const playerActionResponse = await playerActionRoute(request, env);

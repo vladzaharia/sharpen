@@ -1,5 +1,6 @@
 import type { SignedIn } from "../auth";
 import { hex } from "../bytes";
+import { isReviewGuild } from "../core/review-scope";
 import { entryApp } from "../core/sweater";
 import type { Env } from "../env";
 import { REVIEW_USER, reviewActor } from "./club";
@@ -97,7 +98,7 @@ export function reviewGuildId(id: DurableObjectId) {
   return String(90_000_000_000_000_000_000n + BigInt.asUintN(63, bits));
 }
 
-export const isReviewGuild = (id: string) => /^9\d{19}$/.test(id);
+export { isReviewGuild };
 
 export function reviewServer(
   env: Env,

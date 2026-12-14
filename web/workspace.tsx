@@ -29,6 +29,8 @@ import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { entryApp } from "../src/core/sweater";
 import { isSnowflake } from "../src/protocol";
 import { AccessCard } from "./access-card";
+import { clearDevice } from "./apps/device/bridge";
+import { DeviceScope } from "./apps/device/context";
 import { clearQueues } from "./apps/queue";
 import {
   AppHeader,
@@ -217,7 +219,7 @@ export function useSignOut() {
     }
     queryClient.clear();
     // Nothing one person queued is sent under the next person's session.
-    await clearQueues().catch(() => undefined);
+    await Promise.all([clearQueues().catch(() => undefined), clearDevice()]);
     location.assign(signedOutHref(location));
   }
   return { pending, signOut: () => void signOut() };
@@ -730,6 +732,22 @@ function WorkspaceScope() {
     if (own.error) void own.refetch();
   };
   const server = own.data?.server?.name ? own.data.server : selected;
+  const deviceScope = useRef("");
+  useEffect(() => {
+    if (embedded || !gameday) return;
+    if (
+      (error instanceof ApiError &&
+        (error.status === 401 || error.status === 403)) ||
+      (!guild && needMembers && members.isSuccess)
+    ) {
+      deviceScope.current = "";
+      void clearDevice();
+    } else if (guild) {
+      if (deviceScope.current && deviceScope.current !== guild)
+        void clearDevice();
+      deviceScope.current = guild;
+    }
+  }, [gameday, guild, error, needMembers, members.isSuccess]);
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
@@ -916,7 +934,20 @@ function WorkspaceScope() {
                 : "sharpening"
           }
         >
-          <Outlet />
+          <DeviceScope
+            actor={own.data.profile.discord_id}
+            app={
+              embedded || !gameday
+                ? undefined
+                : pathname.startsWith("/apps/player")
+                  ? "player"
+                  : "gameday"
+            }
+            guild={guild}
+            link={search.kit === "bag" || search.kit === "rink"}
+          >
+            <Outlet />
+          </DeviceScope>
         </Tours>
       </WorkspaceContext.Provider>
     );

@@ -1,0 +1,246 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { isReviewGuild } from "../../../src/core/review-scope";
+import {
+  type Agenda,
+  type DeviceApp,
+  deviceScope,
+  type Snapshot,
+} from "../../../src/mobile/model";
+import {
+  type CheckRange,
+  type Preferences,
+  planned,
+  preferenceKey,
+  readPreferences,
+} from "../../../src/mobile/planner";
+import { ApiError, get, workspaceKey } from "../../client";
+import {
+  clearDevice,
+  type Feature,
+  installed,
+  type Reply,
+  send,
+} from "./bridge";
+
+type Options = {
+  enabled?: boolean;
+  plan?: string;
+  ranges?: CheckRange[];
+  time?: number;
+};
+export type Phone = {
+  native: boolean;
+  agenda?: Agenda;
+  snapshot?: Snapshot;
+  settings: Preferences;
+  save: (settings: Preferences) => boolean;
+  refresh: () => void;
+  loading: boolean;
+  failed: boolean;
+  supports: (feature: Feature) => boolean;
+  request: (feature: Feature, options: Options) => Promise<Reply>;
+  status?: Reply;
+  checkedAt?: number;
+};
+
+const DeviceContext = createContext<Phone | null>(null);
+export const usePhone = () => useContext(DeviceContext);
+
+type Viewer = {
+  app: DeviceApp;
+  guild: string;
+  actor: string;
+  native: boolean;
+  children: ReactNode;
+};
+function read(key: string, app: DeviceApp) {
+  try {
+    return readPreferences(localStorage.getItem(key), app);
+  } catch {
+    return readPreferences(null, app);
+  }
+}
+
+function Schedule({ app, guild, actor, native, children }: Viewer) {
+  const scope = useMemo(() => deviceScope(guild, actor), [guild, actor]);
+  const key = preferenceKey(app, scope);
+  const client = useQueryClient();
+  const [settings, setSettings] = useState(() => read(key, app));
+  const [status, setStatus] = useState<Reply>();
+  const [checkedAt, setCheckedAt] = useState<number>();
+  const queryKey = useMemo(
+    () => [...workspaceKey(guild), app, "device", scope],
+    [guild, app, scope],
+  );
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const data = await get<Agenda>(`/api/${app}/device`, { guild, signal });
+      if (data.scope !== scope || data.guild !== guild || data.app !== app)
+        throw new ApiError("Access changed.", 403);
+      return data;
+    },
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+    refetchInterval: native ? 5 * 60_000 : false,
+  });
+  const denied =
+    query.error instanceof ApiError &&
+    [401, 403, 404].includes(query.error.status);
+  useEffect(() => {
+    if (denied && native) void clearDevice();
+  }, [denied, native]);
+  const agenda =
+    !denied && query.isFetchedAfterMount && query.data?.scope === scope
+      ? query.data
+      : undefined;
+  const snapshot = useMemo(
+    () => agenda && planned(agenda, settings),
+    [agenda, settings],
+  );
+  const sequence = useRef(0);
+  useEffect(() => {
+    if (!native || !snapshot || query.isError || query.isPaused) return;
+    const request = ++sequence.current;
+    void send({ action: "sync", snapshot }).then((result) => {
+      if (sequence.current !== request) return;
+      setStatus(result);
+      if (result.ok) setCheckedAt(snapshot.at);
+    });
+    return () => {
+      sequence.current++;
+    };
+  }, [native, snapshot, query.isError, query.isPaused]);
+  // The same mutation may invalidate several page reads. Refresh the agenda once,
+  // after the write succeeds, even when the current page keeps its own cache.
+  useEffect(() => {
+    if (!native) return;
+    let active: number | undefined;
+    const release = client.getMutationCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      window.clearTimeout(active);
+      active = window.setTimeout(
+        () => void client.invalidateQueries({ queryKey }),
+        250,
+      );
+    });
+    return () => {
+      window.clearTimeout(active);
+      release();
+    };
+  }, [native, client, queryKey]);
+
+  const refresh = useCallback(
+    () => void client.invalidateQueries({ queryKey }),
+    [client, queryKey],
+  );
+  const request = useCallback(
+    async (action: Feature, options: Options): Promise<Reply> => {
+      if (!native || !snapshot || denied)
+        return { ok: false, error: "unavailable" };
+      const result = await send({ action, scope, ...options });
+      if (
+        action === "calendar" ||
+        action === "alerts" ||
+        action === "background" ||
+        action === "search" ||
+        action === "follow"
+      ) {
+        if (result.ok || result.features)
+          setStatus((previous) => ({
+            ...previous,
+            ...result,
+            calendar: result.calendar ?? previous?.calendar,
+            alerts: result.alerts ?? previous?.alerts,
+            background: result.background ?? previous?.background,
+            search: result.search ?? previous?.search,
+            features: result.features ?? previous?.features,
+            following:
+              action === "follow"
+                ? (result.following ??
+                  (result.ok && options.enabled ? options.plan : undefined))
+                : previous?.following,
+          }));
+      }
+      return result;
+    },
+    [scope, native, snapshot, denied],
+  );
+
+  const save = (value: Preferences) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      return false;
+    }
+    setSettings(value);
+    return true;
+  };
+  const supports = (feature: Feature) => !!status?.features?.includes(feature);
+  const phone = {
+    native,
+    settings,
+    save,
+    status,
+    agenda,
+    snapshot,
+    supports,
+    request,
+    refresh,
+    checkedAt,
+    loading: query.isLoading || (!!snapshot && native && !status),
+    failed: query.isPaused || query.isError,
+  };
+  return (
+    <DeviceContext.Provider value={phone}>{children}</DeviceContext.Provider>
+  );
+}
+
+export function DeviceScope({
+  app,
+  actor,
+  guild,
+  link,
+  children,
+}: {
+  app?: DeviceApp;
+  actor: string;
+  guild: string;
+  link: boolean;
+  children: ReactNode;
+}) {
+  const native = !!app && installed(app);
+  const sample = isReviewGuild(guild);
+  const prior = useRef("");
+  useEffect(() => {
+    const current = native && app ? deviceScope(guild, actor) : "";
+    if (native && (sample || (prior.current && prior.current !== current)))
+      void clearDevice();
+    prior.current = current;
+  }, [guild, actor, native, sample, app]);
+  if (!app || sample || (!native && !link)) return <>{children}</>;
+  return (
+    <Schedule
+      key={`${actor}:${guild}:${app}`}
+      app={app}
+      guild={guild}
+      actor={actor}
+      native={native}
+    >
+      {children}
+    </Schedule>
+  );
+}
