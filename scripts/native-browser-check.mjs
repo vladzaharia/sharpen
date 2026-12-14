@@ -167,6 +167,9 @@ export async function checkKeyboardDraft(page, receipt) {
     // Keep the full form between the keyboard and the top edge when
     // the receipt can fit beside it, even on the smallest tablet.
     [1133, 284, 284, 1],
+    // At the smallest type the modal narrows but keeps its fixed padding.
+    [1133, 284, 0, 1, 14],
+    [1133, 284, 284, 1, 17],
     [1400, 408, 0, 1],
     // A live type change can resize both the draft and its actions.
     // The same size should fit the same draft from either direction.
@@ -277,6 +280,7 @@ export async function checkKeyboardDraft(page, receipt) {
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
           tablet: {
             heading: visible(layer.querySelector(".layer-heading")),
+            timingLabel: sheet || visible(timing?.labels[0]),
             game: !sheet || visible(game),
             rinkTime: !sheet || visible(game?.querySelector(".calendar-time")),
             visitorTime:
