@@ -22,6 +22,7 @@ import { SegmentTime } from "../../brand/segment";
 import { Emoji, linkTo, mark } from "./common";
 import { Example, type ExampleName } from "./example";
 import { backup, Replay, type Story } from "./replay";
+import { SetupArt } from "./setup";
 
 const roles = {
   player: ["stride", "Players"],
@@ -787,31 +788,9 @@ function HowToStart({ steps }: { steps: [string, string][] }) {
       <ol className="steps setup-route">
         {steps.map(([title, body], i) => (
           <li key={title}>
-            <span aria-hidden className="step-number">
-              {i + 1}
-            </span>
+            <SetupArt step={i} />
             <h3>{title}</h3>
             <p>{body}</p>
-            {i === 0 && (
-              <span aria-hidden className="passing">
-                <svg
-                  aria-hidden
-                  className="puck"
-                  viewBox="0 0 32 32"
-                  focusable="false"
-                >
-                  <circle
-                    cx="16"
-                    cy="16"
-                    r="14.5"
-                    fill="var(--ground)"
-                    stroke="var(--frost)"
-                    strokeWidth="3"
-                  />
-                  <g transform="translate(8 8)">{"{{mark}}"}</g>
-                </svg>
-              </span>
-            )}
           </li>
         ))}
       </ol>

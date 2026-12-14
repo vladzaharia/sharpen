@@ -1,22 +1,20 @@
-<svg viewBox="0 0 640 100" class="cycle-slip" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <g class="s-bs" font-size="42">
-    <g class="grind-running">
-      <text x="32" y="67" class="grind-first">Blade 1</text>
-      <text x="32" y="67" class="grind-second">Blade 2</text>
-      <text x="205" y="67" fill="var(--frost)">4 passes</text>
-      <path fill="#333d44" d="M410 34h44l-10 32h-44zm52 0h44l-10 32h-44zm52 0h44l-10 32h-44zm52 0h44l-10 32h-44Z"/>
-      <g fill="var(--clock)" class="grind-steps">
-        <path d="M410 34h44l-10 32h-44Z"/>
-        <path d="M462 34h44l-10 32h-44Z"/>
-        <path d="M514 34h44l-10 32h-44Z"/>
-        <path d="M566 34h44l-10 32h-44Z"/>
-      </g>
-    </g>
-    <g class="grind-done">
-      <circle cx="62" cy="50" r="31" fill="var(--clock)"/>
-      <path d="m46 49 11 11 21-23" fill="none" stroke="#101315" stroke-width="7"/>
-      <text x="113" y="66" font-size="46">Sharpened</text>
-      <text x="607" y="66" text-anchor="end" font-size="46" fill="var(--clock)">8 cycles</text>
-    </g>
+<svg viewBox="0 0 640 100" class="cycle-slip s-bs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <g class="pass-record" font-size="39">
+    <text x="23" y="64">Blade 1</text>
+    <text x="338" y="64">Blade 2</text>
+    <path d="M160 31H304V69H160ZM477 31H621V69H477Z" fill="#374651"/>
+    <path class="first-four" d="M160 31H304V69H160Z" fill="var(--clock)"/>
+    <path class="last-four" d="M477 31H621V69H477Z" fill="var(--clock)"/>
+    <path d="M196 28V74M232 28V74M268 28V74M513 28V74M549 28V74M585 28V74" stroke="#101214" stroke-width="7"/>
+  </g>
+  <g class="pair-label" font-size="46">
+    <path d="M0 0H640V100H0Z" fill="#101214"/>
+    <text x="320" y="66" text-anchor="middle">Jo · <tspan fill="var(--clock)">1/2″ hollow</tspan></text>
+  </g>
+  <g class="usage-record" font-size="49">
+    <path d="M27 22H92V58L75 76H27Z" fill="var(--clock)"/>
+    <path d="M41 46 55 61 78 36" stroke="#101315" stroke-width="8" fill="none"/>
+    <text x="110" y="67">Sharpened</text>
+    <text x="613" y="67" text-anchor="end" fill="var(--clock)">8 cycles</text>
   </g>
 </svg>

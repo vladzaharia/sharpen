@@ -48,6 +48,7 @@
     block-size: 100%;
     background: var(--status-color);
     border-radius: inherit;
+    transition-property: none;
   }
   .ui-progress[data-shape="ring"] {
     display: grid;
@@ -75,6 +76,9 @@
   }
   .ui-progress-ring > circle:first-child {
     stroke: var(--well);
+  }
+  .ui-progress-ring > circle:last-child {
+    transition-property: none;
   }
   :where(.ui-progress[data-indeterminate]) > .ui-progress-rail > span {
     inline-size: 28%;

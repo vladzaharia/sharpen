@@ -1,9 +1,24 @@
 import { AnswerControl, JerseyDisc, useChangeMotion } from "@sharpen/ui";
 import { Hash } from "lucide-react";
-import { Fragment, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { CapacityTicks } from "../../brand/capacity-ticks";
 import { Emoji, mark } from "./common";
-import { answers, asReply, result, roster, seats } from "./game";
+import {
+  answers,
+  asReply,
+  type Reply,
+  result,
+  roster,
+  seats,
+  team,
+} from "./game";
+import { Sweater } from "./sweater";
 
 function figure() {
   const bench = document.querySelector<HTMLElement>('[data-scene="bench"]');
@@ -24,6 +39,7 @@ const useAnswer = () =>
     () => null,
   );
 const count = () => Number(figure().dataset.arrivals ?? seats);
+const capacity = 15;
 
 export function TryReply() {
   const value = useAnswer();
@@ -46,7 +62,7 @@ export function TryReply() {
       />
       <div className="headcount">
         <div>
-          <CapacityTicks label="Skaters" filled={skating} capacity={15} />
+          <CapacityTicks label="Skaters" filled={skating} capacity={capacity} />
         </div>
         <span className="goalie" data-filled={goalies === 1}>
           <b>{goalies}</b> {goalies === 1 ? "goalie" : "goalies"}
@@ -56,6 +72,124 @@ export function TryReply() {
         {value ? `Lu answered ${value}. ${tally}.` : ""}
       </span>
     </div>
+  );
+}
+
+// One seat for each skater the captain can take. The goalie is counted
+// separately. Use the same helmets and pads as the opening bench.
+const benchSlots = Array.from({ length: capacity }, (_, i) => ({
+  x: 32 + i * 64,
+  player: team[i],
+}));
+function Bench({ joining }: { joining: boolean }) {
+  return (
+    <svg className="game-bench" viewBox="0 0 960 116" aria-hidden="true">
+      <path fill="#1c2b36" d="M0 0H960V116H0Z" />
+      <path fill="#324955" d="M0 38H960V46H0ZM0 88H960V106H0Z" />
+      <path stroke="#8298a6" strokeWidth="2" d="M0 88H960" />
+      {benchSlots.map(({ x, player }) => {
+        const [number, order, rise, lean, , lid] = player ?? [];
+        const seated = number && number !== 31;
+        return (
+          <g key={x} transform={`translate(${x} 125) scale(.83)`}>
+            <path
+              fill="#10181e"
+              stroke="#546773"
+              strokeWidth="2"
+              d="M-30-20v-49q0-7 7-7h46q7 0 7 7v49Z"
+            />
+            {number === 27 && (
+              // A fixed stop behind the moving pads. The shirt's baseline at
+              // y=54 lands at y=-44 like every other number on the bench.
+              <rect
+                data-seat=""
+                x="-44"
+                y="-98"
+                width="88"
+                height="78"
+                fill="none"
+              />
+            )}
+            {seated && (
+              <g
+                className={
+                  number === 27 && !joining ? "empty-seat" : "game-arrival"
+                }
+                data-lu={number === 27 || undefined}
+                style={{ "--seat": order, "--lid": lid } as CSSProperties}
+              >
+                <g transform={`translate(0 ${rise}) rotate(${lean})`}>
+                  <use href="#bench-pad" />
+                  {number !== 27 && (
+                    <text textAnchor="middle" fill="currentColor" y="-44">
+                      {number}
+                    </text>
+                  )}
+                  <use href="#bench-helmet" />
+                </g>
+              </g>
+            )}
+          </g>
+        );
+      })}
+      <path fill="#10181e" d="M0 102H960V116H0Z" />
+      <path d="M0 105H960" stroke="#8298a6" strokeWidth="3" />
+    </svg>
+  );
+}
+
+// Keep one shirt mounted so a quick change can turn it around in flight.
+// Its number stays on the pads when Lu reaches the bench.
+function ReplyMarker({ answer }: { answer: Reply }) {
+  const origin = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const home = origin.current;
+    const area = home?.closest(".message");
+    if (!home || !area) return;
+    const stop =
+      answer === "In"
+        ? area.querySelector("[data-seat]")
+        : answer === "Maybe"
+          ? area.querySelector(".teamsheet .reply-stop")
+          : home;
+    if (!stop) return;
+    const place = () => {
+      const a = home.getBoundingClientRect();
+      const b = stop.getBoundingClientRect();
+      if (!a.width || !b.width) return;
+      // Round the end of the row clear of the other skaters' numbers.
+      const lift = answer === "In" ? b.height * 0.92 : 0;
+      home.style.setProperty("--seat-lift", `${-lift}px`);
+      home.style.setProperty(
+        "--seat-x",
+        `${b.left - a.left + (b.width - a.width) / 2}px`,
+      );
+      home.style.setProperty(
+        "--seat-y",
+        `${b.top - a.top + (b.height - a.height) / 2 + lift}px`,
+      );
+      home.style.setProperty("--seat-size", String(b.width / a.width));
+    };
+    place();
+    // Keep Lu seated across a resize without replaying the journey.
+    let width = area.clientWidth;
+    let height = area.clientHeight;
+    const size = new ResizeObserver(() => {
+      if (width === area.clientWidth && height === area.clientHeight) return;
+      width = area.clientWidth;
+      height = area.clientHeight;
+      place();
+      for (const move of home.getAnimations({ subtree: true })) move.finish();
+    });
+    size.observe(area);
+    return () => size.disconnect();
+  }, [answer]);
+  return (
+    <i className="reply-stop" ref={origin} aria-hidden="true">
+      <i data-shift="27">
+        <Sweater number="27" />
+      </i>
+    </i>
   );
 }
 
@@ -93,10 +227,11 @@ export function Card() {
           <div className="message-line">
             <Emoji id="answer_in" />
             <b>
-              Skaters <span ref={inRef}>{skating}</span> of 15 ·{" "}
+              Skaters <span ref={inRef}>{skating}</span> of {capacity} ·{" "}
               <span>1 goalie</span>
             </b>
           </div>
+          <Bench joining={joining} />
           <div className="teamsheet">
             {names.map(([id, label, players]) => (
               <div key={id}>
@@ -112,6 +247,9 @@ export function Card() {
                     </Fragment>
                   ))}
                 </span>
+                {id === "answer_maybe" && (
+                  <i className="reply-stop" aria-hidden="true" />
+                )}
               </div>
             ))}
           </div>
@@ -140,6 +278,7 @@ export function Card() {
                 </>
               )}
             </span>
+            <ReplyMarker answer={value} />
           </div>
           <AnswerControl
             label="Lu’s game card reply"

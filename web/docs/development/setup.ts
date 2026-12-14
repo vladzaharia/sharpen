@@ -13,5 +13,3 @@ export const examples = [
     },
   },
 ] as const satisfies readonly Example[];
-
-export const previews = { "main.tsx": null };

@@ -357,6 +357,10 @@
       font-size: var(--text-xs);
     }
   }
+  .nr-capacity__ticks i,
+  .line-diagram [data-place] {
+    transition-property: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .nr-capacity__ticks i {
       transition: background-color var(--motion-count) var(--motion-ease);

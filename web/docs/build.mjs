@@ -25,6 +25,11 @@ import {
   APP_THEME,
   interfaceMarkPath,
 } from "../../src/core/app-names.ts";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  TESTFLIGHT,
+} from "../../src/core/downloads.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { emojiDefs } from "../site/emoji.mjs";
@@ -44,6 +49,7 @@ const GROUPS = [
   ["captain", "Captains and Alternates"],
   ["player", "Players"],
   ["sharpeners", "Sharpeners"],
+  ["discord", "Discord messages"],
   ["development", "Development"],
 ];
 const GROUP_NAMES = new Map(GROUPS);
@@ -143,7 +149,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { directory, frame, replay, symbols } = await renderer();
+const { directory, frame, replay, symbols, messageExamples } = await renderer();
 const { pages: examples, files, archive, starter } = await buildDevelopment(ui);
 const resources = new Set([archive.path, starter.path, ...Object.keys(files)]);
 const pages = [
@@ -383,6 +389,11 @@ function blocks(page, html) {
     if (!Object.hasOwn(APP_NAMES, app)) fail(file, `unknown app "${app}"`);
     return interfaceMarkPath(app, "snow");
   });
+  html = html
+    .replaceAll("{{downloads}}", DOWNLOADS_URL)
+    .replaceAll("{{fdroid}}", FDROID_URL)
+    .replaceAll("{{testflight:player}}", TESTFLIGHT.player)
+    .replaceAll("{{testflight:gameday}}", TESTFLIGHT.gameday);
   // Screenshots: the file exists, has alt text and reserves its box.
   html = html.replace(/<img\b([^>]*)>/g, (_, attrs) => {
     const src = /\ssrc="([^"]+)"/.exec(attrs)?.[1];
@@ -489,7 +500,7 @@ for (const page of pages) {
   const shown = new Set();
   const { html: withEmoji, used } = dev
     ? { html: page.body, used: new Set() }
-    : expandEmoji(page.file, page.body);
+    : expandEmoji(page.file, messageExamples(page.body));
   function draw(name) {
     shown.add(name);
     const drawing = expandEmoji(page.file, renderIceScene(name));

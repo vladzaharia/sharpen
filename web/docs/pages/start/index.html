@@ -6,13 +6,17 @@ group: start
 order: 0
 scene: locker
 -->
+<h2 id="server-requirements">Before you start</h2>
+<p><strong>Required</strong> · A Discord server and an account with <strong>Manage Server</strong> or <strong>Administrator</strong>. You can install Sharpen without creating any custom roles or channels.</p>
+<p><strong>Recommended for one team</strong> · Use one team role and one text channel for game cards and results. Assign a Captain and an Alternate on the roster.</p>
+<p>Check <a href="/docs/start/requirements">which roles, channels and permissions you need</a> for Teams, Sharpening and Ice times. Create any you’re missing in Discord. Front Office lists the ones that exist.</p>
+
 <h2>Add Sharpen to your server</h2>
-<p>Use a Discord account with <strong>Manage Server</strong> or <strong>Administrator</strong>. Create any new roles and channels in Discord first. Setup lists the ones that already exist.</p>
 <ol class="steps">
 <li><h3 id="open-the-install-link">Choose <a href="{{install}}">Add to Discord</a></h3><p id="pick-your-server" tabindex="-1">Select your club’s server in Discord.</p></li>
 <li><h3>Review the permissions</h3><p>Authorize Sharpen to post game cards, pin the booking panel and open private threads for Captains.</p></li>
 </ol>
-<p>The six permissions are View Channels, Send Messages, Embed Links, Pin Messages, Create Private Threads and Send Messages in Threads.</p>
+<p>Check <a href="/docs/start/requirements#permissions">what each permission allows</a> before you authorize Sharpen.</p>
 
 <h2>Sign in</h2>
 <p><a href="{{signin}}">Sign in</a> with <strong>Continue with Discord</strong>. If you opened Front Office directly, the heading names it. Otherwise, choose your server and <strong>Front Office</strong> in <a href="/docs/start/apps#sign-in">My apps</a>.</p>
@@ -49,7 +53,7 @@ scene: locker
 <ol class="steps">
 <li><h3>Choose who leads</h3><p>For <strong>Captains</strong> and <strong>Alternates</strong>, choose different Discord roles or leave <strong>Set per player</strong>. A server-wide rank applies where the person also holds the team role.</p></li>
 <li><h3>Open the team list</h3><p>Choose <strong>Add teams</strong> or <strong>Open teams</strong>. A new tab opens. Link each team’s Discord role to use it for membership and mentions. Return to setup when done.</p></li>
-<li><h3>Choose the channels</h3><p><strong>Captains</strong> gets a private thread per team. <strong>Game posts</strong> receives cards for teams without a channel. <strong>League alerts</strong> gets season and schedule problems.</p></li>
+<li><h3>Choose the channels</h3><p><strong>Captains</strong> gets a <a href="/docs/discord/captains">private thread</a> per team. <strong>Game posts</strong> receives <a href="/docs/discord">game cards</a> for teams without a channel. <strong>League alerts</strong> gets <a href="/docs/discord/league">season and schedule updates</a>.</p></li>
 </ol>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/start-setup-teams-desktop.webp" alt="Two teams have roles. The Teams page lists channels, the server default league and Edit beside each team."></figure>
@@ -74,7 +78,7 @@ scene: locker
 <h2 id="sharpening">Set up sharpening</h2>
 <dl class="defs">
 <div><dt>Roles</dt><dd><strong>Sharpeners</strong> run sessions. <strong>Organizers</strong> schedule them. <strong>Can reserve</strong> limits booking to a role. Leave it at <strong>Everyone</strong> for open booking. <strong>Priority</strong> allows early booking.</dd></div>
-<div><dt>Channels</dt><dd>Choose <strong>Sessions</strong> for session posts. Choose <strong>Service panel</strong> for the booking panel. If you leave it empty, Sharpen uses Sessions, then Announcements. Confirm the channel on Final checks.</dd></div>
+<div><dt>Channels</dt><dd>Choose <strong>Sessions</strong> for <a href="/docs/discord/sharpening#session">session posts</a>. Choose <strong>Service panel</strong> for the <a href="/docs/discord/sharpening#panel">booking panel</a>. If you leave it empty, Sharpen uses Sessions, then Announcements. Confirm the channel on Final checks.</dd></div>
 <div><dt>Rings</dt><dd>Set the usual passes per blade, initially 4. <strong>Low at or below</strong> sets the warning percentage for the ring life remaining.</dd></div>
 <div><dt>Equipment</dt><dd>Under <strong>Source</strong>, keep <strong>Own equipment</strong> or select another eligible server’s equipment if you share it.</dd></div>
 </dl>
@@ -84,7 +88,7 @@ scene: locker
 </div>
 
 <h2 id="ice-times">Set up ice times</h2>
-<p>Choose the <strong>Stick and Puck channel</strong> and <strong>Drop in channel</strong> for weekly posts. Review any <strong>Also post</strong> choices. Set <strong>Post day</strong> and <strong>Post time</strong> in the server’s zone.</p>
+<p>Choose the <strong>Stick and Puck channel</strong> and <strong>Drop in channel</strong> for <a href="/docs/discord/ice-times">weekly posts</a>. Review any <strong>Also post</strong> choices. Set <strong>Post day</strong> and <strong>Post time</strong> in the server’s zone.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/start-setup-ice-times-desktop.webp" alt="Both weekly posts go to ice-times on Sundays at 6 PM."></figure>
 <figure class="shot phone"><img src="/docs/img/start-setup-ice-times-phone.webp" alt="Both channel choices are set to ice-times. Post day is Sunday and Post time is 6 PM."></figure>
@@ -118,5 +122,5 @@ scene: locker
 <p>From Settings, choose <strong>Front Office</strong>, then <a href="/docs/start/apps#tours">Tours</a>. Use <a href="/docs/admin#guided-tours">Check server access</a> to review modules, roles and posting channels.</p>
 
 <h2>What the team sees first</h2>
-<p>The <a href="/docs/player/games">game card</a> normally appears seven days before puck drop, in the team’s channel or Game posts. It mentions the team role only when mentions are enabled. Players can answer <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> and add a <strong>Note</strong>.</p>
+<p>The <a href="/docs/player/games">game card</a> normally appears seven days before puck drop, in the team’s channel, Game posts or Announcements. It mentions the team role only when mentions are enabled. Players can answer <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> and add a <strong>Note</strong>.</p>
 <p id="where-to-go-next">Share the <a href="/docs">guides by role</a> with your players, Captains and Sharpeners.</p>

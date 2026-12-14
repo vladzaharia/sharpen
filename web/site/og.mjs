@@ -28,7 +28,9 @@ h1{margin:68px 0 0;font-size:108px;font-weight:855;font-stretch:80%;letter-spaci
 span{display:block;margin-top:8px;color:${APP_ACCENT}}
 .ice-art[data-scene="bench"]{height:506px;aspect-ratio:auto;border-radius:28px 0 0 28px}
 .ice-art[data-scene="bench"] .locker{visibility:visible}
-.ice-art[data-scene="bench"] .rail{inset:0 -14%}
+.ice-art[data-scene="bench"] .rail{inset:0 -9% 0 -19%}
+.ice-art[data-scene="bench"] :is(.slot0,.slot2){display:none}
+.ice-art[data-scene="bench"] .bench-grip{height:400px;top:53px;transform:translate(2%,12%) rotate(4deg) scale(1.07)}
 </style>
 <main><header><img src="${logo}" width="66" height="66" alt="">Sharpen</header><h1>Who’s<br>skating<span>Thursday?</span></h1></main>
 <figure class="ice-art" data-scene="bench">${rack}</figure>`;

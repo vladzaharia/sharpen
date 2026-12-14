@@ -1,4 +1,5 @@
-import { articles, names } from "./catalog.ts";
+import { articles } from "./catalog.ts";
+import { components } from "./components.ts";
 
 // Common names help readers find the equivalent control without duplicate exports.
 export const searchTerms = new Map<string, string>(
@@ -24,10 +25,6 @@ export const searchTerms = new Map<string, string>(
     Swap: "crossfade",
     Ticker: "score strip,marquee",
     VisuallyHidden: "screen reader only,sr only",
-    mergeProps: "combine props",
-    useContainerQuery: "resize observer",
-    useMediaQuery: "breakpoint",
-    useReducedMotion: "motion preference",
     AvatarGroup: "avatar stack",
     Badge: "status label",
     Book: "page reader,playbook",
@@ -148,7 +145,7 @@ export const searchTerms = new Map<string, string>(
     TextArea: "multiline,autosize",
     TextDiff: "compare text",
     TextField: "text input,email,url,address",
-    ThemePicker: "theme switcher,team color",
+    ThemePicker: "theme switcher,team color,team colors",
     Timer: "countdown",
     Transcript: "chat,conversation,message log",
     Tree: "file tree",
@@ -159,8 +156,6 @@ export const searchTerms = new Map<string, string>(
     VenueMap: "map pins,arena plan,locations",
     Waveform: "audio visualizer",
     Wizard: "multi step form",
-    toast: "snackbar,notification",
-    useShortcut: "hotkey",
   } satisfies Partial<Record<keyof typeof import("@sharpen/ui"), string>>),
 );
 
@@ -170,7 +165,7 @@ export const directoryTerms = new Map(searchTerms);
 for (const { examples } of articles) {
   for (const example of examples) {
     // Link to one primary control so Enter takes the reader straight to it.
-    const [name] = names(example);
+    const [name] = components(example);
     if (!name) continue;
     const terms = [searchTerms.get(name), example.title, example.file];
     directoryTerms.set(name, terms.filter(Boolean).join(",").toLowerCase());

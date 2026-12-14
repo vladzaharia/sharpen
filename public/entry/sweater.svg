@@ -23,13 +23,17 @@
     <path id="cut-9" d="M19 0H71L90 20V126L71 146H19L0 126V100H31V114L35 118H55L59 114V81L52 87H18L0 69V20ZM35 27L31 31V57L35 61H55L59 57V31L55 27Z"/>
   </defs>
   <g id="edge">
-    <path d="M218 30Q218 8 224 8T230 28Q230 42 224 51V72" fill="none" stroke="#b8c3cc" stroke-linecap="round" stroke-width="6"/>
-    <path d="M212 89Q224 60 236 89L246 132 241 461Q224 468 207 461L202 132Z" fill="var(--sweater-fabric)" stroke="#090e14" stroke-width="3"/>
-    <path d="M196 125Q200 84 224 82T252 125L263 420H185Z" fill="var(--sweater-fabric)" stroke="#090e14" stroke-width="3"/>
-    <path d="M195 150 196 125Q200 84 224 82T252 125L253 150ZM191 269H257L259 307H189Z" fill="var(--accent)"/>
-    <path d="M195 159H253V166H195ZM191 252H257V260H191ZM189 315H259V331H189Z" fill="currentColor"/>
-    <path d="M186 397H262" stroke="#090e14" stroke-width="3"/>
-    <path d="M234 85Q250 94 252 125L263 420H245L233 191Z" fill="#07101c" opacity=".32"/>
+    <path d="M216 28Q216 8 225 8T235 27Q235 40 224 50V74" fill="none" stroke="#b8c3cc" stroke-linecap="round" stroke-width="6"/>
+    <path d="M152 115 189 83 226 68 268 79 316 122 283 243 295 454Q179 473 77 440L107 306Z" fill="var(--sweater-fabric)" stroke="#090e14" stroke-width="3"/>
+    <path d="M100 395Q193 414 292 403L294 433Q181 439 96 422Z" fill="var(--accent)"/>
+    <path d="M91 377Q196 398 292 388V395Q194 404 89 384ZM81 422Q184 447 294 439V450Q191 459 79 434Z" fill="currentColor"/>
+    <path d="M130 135Q141 65 238 73Q310 78 318 127L354 377 204 417 169 296 148 220Z" fill="var(--sweater-fabric)" stroke="#090e14" stroke-linejoin="round" stroke-width="4"/>
+    <path d="M130 135Q141 65 238 73Q310 78 318 127L319 138Q269 117 136 166Z" fill="var(--yoke)"/>
+    <path d="M137 173Q267 122 320 145L321 153Q268 133 139 182Z" fill="currentColor"/>
+    <path d="M153 238Q240 205 329 197L330 205Q240 213 155 246ZM173 309Q248 276 340 265L342 282Q251 293 178 326Z" fill="currentColor"/>
+    <path d="M158 254Q235 223 332 212L338 257Q248 267 171 300Z" fill="var(--accent)"/>
+    <path d="M197 390 350 351M144 210 139 152Q144 122 153 114" fill="none" stroke="#090e14" stroke-width="3"/>
+    <path d="M267 80Q312 93 318 127L354 377 299 391 287 326 260 302 284 308 257 291 286 294 279 175Z" fill="#07101c" opacity=".32"/>
   </g>
   <g id="body">
     <path d="M204 28Q204 8 224 8T244 26Q244 37 231 45L224 50V68" fill="none" stroke="#b8c3cc" stroke-linecap="round" stroke-width="6"/>

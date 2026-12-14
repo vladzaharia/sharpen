@@ -3,7 +3,8 @@ import postcss from "postcss";
 import { interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { scenes } from "../scenes.mjs";
 import { browserModule, renderModule } from "./compile.mjs";
-import { result, seats } from "./game.ts";
+import { faceoffArt } from "./faceoff.mjs";
+import { result, seats, team } from "./game.ts";
 import { ink } from "./ink.ts";
 import { goalieArt } from "./save.mjs";
 
@@ -26,26 +27,12 @@ const closeups = new Map([
 // Work from the wings towards Lu's reserved seat. The goalie is the
 // last arrival. The shirt numbers stay in sync with the rest of the week.
 function players() {
-  // Number, arrival, shoulder height, lean, taped stick, helmet.
-  const team = [
-    [19, 1, 0, -2, 1],
-    [9, 3, 6, 2, 0, "#bacbd6"],
-    [7, 5, -6, 1],
-    [88, 7, 2, -2, 1],
-    [12, 9, -2, -3],
-    [27, 12, 0, -1],
-    [44, 10, 5, 3],
-    [14, 8, 1, 0, -1],
-    [4, 6, -5, -2, 0, "#bacbd6"],
-    [2, 4, 3, 2],
-    [55, 2, -3, -1, -1],
-    [31, 11, -4, 1],
-  ];
   return team
     .map(([n, order, rise, lean, stick, lid], index) => {
       const arrival = 1410 + (order - 1) * 157 + (order === seats ? 178 : 0);
       const x = 28 + index * 53;
-      const style = `--arrival:${arrival}ms;--tilt:${index % 2 ? -6 : 7}deg${lid ? `;--lid:${lid}` : ""}`;
+      const aisle = x < 320 ? -130 : 640 + 130;
+      const style = `--arrival:${arrival}ms;--aisle:${aisle - x}px;--tilt:${index % 2 ? -6 : 7}deg${lid ? `;--lid:${lid}` : ""}`;
       const mask = n === 31;
       const braid =
         n === 9 || n === 44
@@ -99,6 +86,7 @@ const figures = new Map(
       .replaceAll("{{mark}}", icon)
       .replaceAll("{{ink}}", interfaceMarkPath("launcher", "ink"))
       .replace("{{remy}}", goalieArt)
+      .replace("{{draw}}", faceoffArt)
       .replaceAll(/<!--[\s\S]*?-->/g, "")
       .replaceAll(/>\s+</g, "><")
       .trim();
@@ -109,13 +97,13 @@ const figures = new Map(
     }
     if (key === "bin")
       label =
-        "Reminders are paused at 7:59 AM. Quiet hours end at 8 AM and Sky gets a private reminder for Thursday.";
+        "A Captain asks for replies at 10:05 PM on Tuesday. Quiet hours hold Sky’s private reminder for Thursday’s game until 8 AM Wednesday.";
     if (key === "sharpener")
       label =
         "Jo’s half-inch hollow takes four passes per blade. Sharpening both blades uses eight cycles.";
     if (key === "locker")
       label =
-        "Rink 2, room 3. The door opens to reveal Sam’s dark number 7 jersey.";
+        "At Kirkland, the Room 3 door by Rink 2 opens to reveal Sam in a dark number 7 jersey.";
     if (key === "board")
       label =
         "Ice Owls vs Wolves moves from Monday at 9 PM to Tuesday at 10:15 PM. Barn Owls vs Lakers is cancelled.";

@@ -62,6 +62,30 @@ export async function checkReplies(page) {
       reply === "Out" ? "Out 4" : "Out 3",
       "No reply 3",
     ]);
+    const jersey = page
+      .locator(".channel svg text")
+      .filter({ hasText: /^27$/ });
+    assert.equal(await jersey.count(), 1, "Lu has one jersey on the card");
+    const stop =
+      reply === "In"
+        ? ".game-bench .game-arrival[data-lu]"
+        : reply === "Maybe"
+          ? ".teamsheet > div:last-child"
+          : ".reply-heading";
+    assert.ok(
+      await jersey.evaluate((number, selector) => {
+        const card = number.closest(".channel");
+        for (const a of card.getAnimations({ subtree: true })) a.finish();
+        const slot = card.querySelector(selector).getBoundingClientRect();
+        const box = number.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        return (
+          x > slot.left && x < slot.right && y > slot.top && y < slot.bottom
+        );
+      }, stop),
+      `Lu's jersey reached ${reply}`,
+    );
     assert.deepEqual(await footprint(opening), openingBox);
     assert.deepEqual(await footprint(card), cardBox);
   }

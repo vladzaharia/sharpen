@@ -63,18 +63,18 @@ function poses() {
     const parts = [];
     crops[key] = frame(
       name,
-      name === "zam" ? 2.5 : duration[name],
+      name === "zam" ? 3.02 : duration[name],
       aspect,
-      (id, transform, alpha) => {
+      (id, transform, alpha, exposed) => {
         if (!Object.hasOwn(cels, id))
           throw new Error(`Unknown hockey cel ${id}`);
         if (alpha)
           parts.push(
-            `<use href="#${id}" transform="${transform}" opacity="${alpha}"/>`,
+            `<use href="#${id}" transform="${transform}" opacity="${alpha}"${exposed === undefined ? "" : ` stroke-dasharray="${exposed} 4000"`}/>`,
           );
       },
     );
-    if (name !== "rink") crops[key] = "-850 0 1700 150";
+    if (name !== "rink") crops[key] = "-1040 0 2080 180";
     if (key in art) throw new Error(`Duplicate artwork id ${key}`);
     art[key] = parts.join("");
   }
@@ -87,7 +87,7 @@ function poses() {
   const stage = (key, cls) => {
     const rink = key === "rink";
     const wide = key === "skate" ? `<use href="${sprite}#breakout"/>` : "";
-    return `<svg class="${cls}" aria-hidden="true" focusable="false" viewBox="${crops[key]}" preserveAspectRatio="xMidYMid slice"><g class="still-game"><use href="${sprite}#${key}"/>${wide}${rink ? '<rect x="1411" y="150" width="6" height="11" fill="#ffd3c8"/>' : ""}</g><g ${rink ? 'id="play"' : 'class="pack"'}></g></svg>`;
+    return `<svg class="${cls}" aria-hidden="true" focusable="false" viewBox="${crops[key]}" preserveAspectRatio="xMidYMid slice"><g class="still-game"><use href="${sprite}#${key}"/>${wide}${rink ? '<rect x="-3" y="41" width="6" height="11" fill="#ffd3c8"/>' : ""}</g><g ${rink ? 'id="play"' : 'class="pack"'}></g></svg>`;
   };
   return {
     rink: stage("rink", "benchview sheetlit"),
@@ -103,14 +103,11 @@ const fonts = [
   "sharpen-clock-blade",
 ];
 function stylesheet(napkin) {
-  // The page demonstrates the clock, capacity and lineup. Leave out
-  // the game and session headers, which only appear in the apps.
+  // The illustrated lineup uses its own markings and sweaters.
   const hockey = postcss.parse(file("packages/ui/src/hockey.css"));
   hockey.walkRules((rule) => {
     if (
-      !/\.(?:nr-seg|nr-capacity|tactical-rink|rink-|line-diagram)/.test(
-        rule.selector,
-      ) ||
+      !/\.(?:nr-seg|nr-capacity)/.test(rule.selector) ||
       rule.selector.includes(".sport-")
     )
       rule.remove();
@@ -161,7 +158,8 @@ export async function buildHome(stage, emoji, metadata) {
     [...article.matchAll(/href="#e-(\w+)"/g)].map((match) => match[1]),
   );
   icons.add("pos_g"); // The goalie can replace a skater's position list.
-  const symbols = emojiDefs(icons, emoji) + ink(stage("lock"));
+  const roster = file("web/site/ice/lineup.svg").replaceAll(/>\s+</g, "><");
+  const symbols = emojiDefs(icons, emoji) + ink(stage("lock")) + roster;
   const page = `<!doctype html><html lang="en" data-sharpen-ui>
  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  ${metadata.replace("{{theme}}", APP_THEME)}

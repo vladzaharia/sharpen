@@ -497,13 +497,67 @@ h1 em {
 }
 .teamsheet {
   display: grid;
-  gap: 9px;
-  margin-top: 15px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 14px;
 }
 .teamsheet > div {
   display: grid;
-  grid-template-columns: 6.65rem 1fr;
-  gap: 1.1rem;
+  grid-template-columns: 6.65rem minmax(0, 1fr);
+  gap: 1rem;
+  padding-inline-end: var(--shirt-room);
+}
+.message-body,
+.reply-heading {
+  --shirt: clamp(34px, 13cqi, 54px);
+  --shirt-room: calc(var(--shirt) + 8px);
+}
+.teamsheet > div,
+.reply-heading {
+  position: relative;
+}
+.reply-stop {
+  position: absolute;
+  inset: 50% 0 auto auto;
+  inline-size: var(--shirt);
+  aspect-ratio: 88 / 78;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.reply-stop [data-shift] {
+  display: block;
+  font-style: normal;
+  translate: 0 var(--seat-y, 0px);
+  transform: translateY(var(--seat-lift, 0px));
+}
+.game-bench {
+  font: 850 40px var(--display);
+  font-stretch: 69%;
+  display: block;
+  margin-block-start: 12px;
+  border-radius: 6px;
+  width: 100%;
+}
+.game-shirt {
+  display: block;
+  width: 100%;
+  color: var(--accent);
+  font: 850 38px var(--display);
+  letter-spacing: -1px;
+  font-stretch: 69%;
+}
+.game-bench .empty-seat {
+  transform: translateY(140px);
+}
+.reply-stop .game-shirt {
+  translate: var(--seat-x, 0px);
+  scale: var(--seat-size, 1);
+}
+.channel[data-answered="In"] .reply-stop use {
+  opacity: 0;
+}
+.channel[data-answered="In"] .reply-stop text {
+  fill: var(--accent);
 }
 .teamsheet span:where(:first-child) {
   color: var(--muted);
@@ -515,16 +569,18 @@ h1 em {
 .tally {
   display: flex;
   gap: 8px 22px;
+  padding-inline-end: var(--shirt-room);
   flex-wrap: wrap;
   color: var(--muted);
   margin-top: 18px;
   font-size: var(--text-sm);
 }
 .reply-heading {
+  padding-inline-end: var(--shirt-room);
+  min-height: calc(var(--shirt) + 14px);
   justify-content: space-between;
-  min-height: 44px;
   border-top: 1px solid var(--rule);
-  padding: 14px 0 10px;
+  padding-block: 14px 10px;
   font-size: var(--text-action);
 }
 .reply-heading span {
@@ -533,6 +589,31 @@ h1 em {
 .hero .reply,
 .message {
   container: answer / inline-size;
+}
+@container answer (inline-size < 21rem) {
+  .teamsheet > div {
+    grid-template-columns: 5.55rem minmax(0, 1fr);
+    gap: 6px;
+  }
+  .teamsheet span:first-child {
+    gap: 4px;
+  }
+  .message-line:not(.duty) {
+    font-size: 1rem;
+  }
+  .teamsheet .emote {
+    width: 18px;
+    height: 18px;
+  }
+  .tally {
+    column-gap: 12px;
+  }
+}
+@container answer (inline-size < 16.35rem) {
+  .teamsheet > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 @container answer (inline-size < 15.6rem) {
   .answer-control__segment {
@@ -544,6 +625,11 @@ h1 em {
   }
   .reply-heading > span {
     min-block-size: 1lh;
+  }
+}
+@container answer (inline-size < 8.7rem) {
+  .reply-heading > span {
+    min-block-size: 2lh;
   }
 }
 .feature.product {
@@ -726,8 +812,10 @@ h1 em {
   grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
 }
 .line-demo {
+  container: demo / inline-size;
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
 .line-title {
   gap: 10px;
@@ -735,25 +823,127 @@ h1 em {
 .line-title strong {
   font-size: 1.7rem;
 }
-.line-demo .tactical-rink {
-  margin: 0;
+
+.formation {
+  position: relative;
+  --formation-height: max(69cqi, calc(140px + 5.6rem));
+  min-height: var(--formation-height);
+}
+.formation > svg {
+  position: absolute;
   width: 100%;
-  max-width: none;
+  height: 100%;
 }
-.line-demo .tactical-rink .jersey-disc {
-  --plate: clamp(34px, 3.8vw, 48px);
+.formation ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
-.line-demo .rink-name {
-  font-size: var(--text-md);
+.formation li {
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  translate: -50% -50%;
 }
-.spare {
-  gap: 12px;
-  padding: 14px 0;
-  border-block: 1px solid var(--line);
+.formation [data-place="LW"] {
+  left: 16%;
+  top: 27%;
+  z-index: 1;
+}
+.formation [data-place="RW"] {
+  left: 84%;
+  top: 27%;
+}
+.formation [data-place="LD"] {
+  left: 39%;
+  top: 53%;
+}
+.formation [data-place="RD"] {
+  left: 61%;
+  top: 53%;
+}
+.formation [data-place="G"] {
+  top: 83%;
+}
+.line-player {
+  display: grid;
+  justify-items: center;
+  font-weight: var(--weight-strong);
+  font-size: clamp(0.85rem, 3.5cqi, 1.16rem);
+  line-height: 1.3;
+}
+.line-player .game-shirt {
+  width: clamp(45px, 13.5cqi, 88px);
+  color: #eff6f8;
+}
+.formation [data-place="C"] .game-shirt {
+  color: var(--accent);
+}
+.line-player .rink-name {
+  padding: 1px 0.28em;
+  background: #1c2b36;
+  border-radius: 4px;
+}
+.line-result {
+  display: grid;
+  border-block: 1px solid var(--rule);
+  padding-block: 10px;
+}
+.line-result > div {
+  grid-area: 1 / 1;
+}
+.spare > div {
+  flex: 0 0 32%;
 }
 .spare > span:where(:last-child) {
   font-size: var(--text-action);
   color: var(--muted);
+}
+.line-post {
+  visibility: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.line-post span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.line-post strong {
+  font-size: clamp(1rem, 4cqi, 1.3rem);
+}
+.line-demo[data-published="true"] .line-post {
+  visibility: visible;
+}
+.line-demo[data-published="true"] .spare {
+  visibility: hidden;
+}
+@container demo (inline-size < 14rem) {
+  /* Either wing must be able to post without pushing the buttons down. */
+  .line-post {
+    display: grid;
+    justify-content: start;
+  }
+}
+@container demo (inline-size < 17.5rem) {
+  .line-demo .line-title span {
+    margin-inline-start: 0;
+    flex-basis: 100%;
+  }
+  .formation .rink-name {
+    padding-inline: 0;
+  }
+  .line-demo .spare {
+    flex-wrap: nowrap;
+  }
+  .line-demo .spare > span:where(:last-child) {
+    text-align: end;
+  }
 }
 .line-actions {
   display: flex;
@@ -762,6 +952,11 @@ h1 em {
 }
 .line-actions button {
   flex: 1;
+}
+@container demo (inline-size < 17.5rem) {
+  .line-actions button {
+    flex-basis: 100%;
+  }
 }
 .backup .story .event-detail {
   min-height: 5.2em;
@@ -904,30 +1099,33 @@ footer a:hover {
   min-width: 1.3em;
   text-align: right;
 }
-/* Both cuts lock together inside the mark. The title follows the blade. */
+/* Set the crown first. The lower edge locks as the headline rises
+   with the player’s gaze, then the stick’s cut reveals the game day. */
 @keyframes body-cut {
   from {
-    transform: translateX(3px);
+    transform: translateY(-0.75px);
   }
 }
 @keyframes edge-cut {
   from {
-    transform: translateX(-9px);
+    transform: translate(7px, -2px);
   }
 }
 @keyframes land-word {
   from {
-    transform: translateX(-0.11em);
-    opacity: 0.71;
+    transform: translateY(-0.12em) skewX(-7deg) scaleY(0.87);
+  }
+  to {
+    transform: none;
   }
 }
 @keyframes cut-in {
   from {
-    clip-path: polygon(-20% -30%, 12% -30%, -25% 135%, -50% 135%);
-    transform: translateX(-0.08em);
+    clip-path: polygon(141% -30%, 150% -30%, 150% 135%, 113% 135%);
+    transform: translateX(0.065em);
   }
   to {
-    clip-path: polygon(-20% -30%, 150% -30%, 113% 135%, -50% 135%);
+    clip-path: polygon(-20% -30%, 150% -30%, 150% 135%, -48% 135%);
     transform: none;
   }
 }
@@ -1033,9 +1231,7 @@ footer a:hover {
   .copy .lead {
     font-size: 1.12rem;
   }
-  .teamsheet > div {
-    gap: 0.65rem;
-  }
+
   .message-body {
     padding-inline-start: 12px;
   }
@@ -1416,10 +1612,7 @@ footer a:hover {
   .message-body {
     padding-inline-start: 9px;
   }
-  .teamsheet > div {
-    gap: 5px;
-    grid-template-columns: 5.55rem 1fr;
-  }
+
   .teamsheet {
     font-size: var(--text-sm);
   }
@@ -1493,10 +1686,7 @@ footer a:hover {
   .message-body {
     padding-inline-start: 5px;
   }
-  .teamsheet > div {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
+
   .line-actions button {
     flex-basis: 100%;
   }
@@ -1513,19 +1703,19 @@ footer a:hover {
 }
 @media (prefers-reduced-motion: no-preference) {
   html[data-motion="on"] .cut .s-body {
-    animation: body-cut 0.37s var(--motion-land) both;
+    animation: body-cut 0.31s var(--motion-land) both;
   }
   html[data-motion="on"] .cut .s-blade {
-    animation: edge-cut 0.39s var(--motion-land) 0.08s both;
+    animation: edge-cut 0.34s var(--motion-land) 0.06s both;
   }
   html[data-motion="on"] .hero h1 > * {
-    animation: land-word 0.45s var(--motion-land) both;
+    animation: land-word 0.39s var(--motion-land) backwards;
   }
   html[data-motion="on"] .hero h1 > span:nth-child(2) {
     animation-delay: 0.07s;
   }
   html[data-motion="on"] .hero h1 > em {
-    animation: cut-in 0.6s var(--motion-land) 0.14s backwards;
+    animation: cut-in 0.5s cubic-bezier(0.33, 0.05, 0.26, 1) 0.17s backwards;
   }
 }
 /* At larger text sizes, the page can run out of space for two columns
@@ -1569,10 +1759,7 @@ footer a:hover {
   .hero h1 {
     font-size: min(15cqi, 3.16rem);
   }
-  .teamsheet > div {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 8px;
-  }
+
   .message-body {
     padding-inline-start: 10px;
   }
@@ -1646,9 +1833,7 @@ footer a:hover {
   .roles b {
     font-size: 0.74rem;
   }
-  .teamsheet > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
+
   .message-body {
     padding-inline-start: 7px;
   }

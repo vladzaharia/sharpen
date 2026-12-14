@@ -2,6 +2,7 @@ import { Button, ComponentProvider, toast } from "@sharpen/ui";
 import { ChevronRight, Copy } from "lucide-react";
 import { type ComponentType, useEffect, useState } from "react";
 import type { Example, Sources } from "./catalog";
+import { components } from "./components";
 
 let request = 0;
 async function copySource(target: HTMLElement) {
@@ -56,7 +57,7 @@ function CopyButton({ file, target }: { file: string; target: string }) {
 
 export type Gallery = {
   examples: readonly Example[];
-  previews: Record<string, ComponentType | null>;
+  previews: Record<string, ComponentType>;
   sources: Sources;
   related?: { href: string; file: string };
 };
@@ -70,35 +71,22 @@ export function Guide({ examples, previews, sources, related }: Gallery) {
 
   return (
     <ComponentProvider>
-      {examples.map(({ id, title, file, usage, api, types }) => {
+      {examples.map((example) => {
+        const { id, title, file, usage, api, types } = example;
         const Preview = previews[file];
+        if (!Preview) throw new Error(`Missing preview for ${file}`);
         const sourceId = `source-${id}`;
         const codeId = `code-${id}`;
         const reference = { ...api, ...types };
-        const exports = Object.keys(api);
-        const links = exports.length > 0 ? exports : Object.keys(reference);
+        const names = components(example);
+        const setup = id === "setup";
         return (
           <section className="kit-example" key={id}>
-            <h2 id={id} tabIndex={-1}>
-              {title}
-            </h2>
-            {Preview ? (
+            {setup && (
               <>
-                {links.length > 0 && (
-                  <nav className="kit-names" aria-label={`${title} API`}>
-                    {links.map((name) => (
-                      <a key={name} href={`#${name}`}>
-                        {name}
-                      </a>
-                    ))}
-                  </nav>
-                )}
-                <fieldset disabled={!active} aria-labelledby={id}>
-                  <Preview />
-                </fieldset>
-              </>
-            ) : (
-              <>
+                <h2 id={id} tabIndex={-1}>
+                  {title}
+                </h2>
                 <p>{usage}</p>
                 <div className="kit-install">
                   <code data-source="package.json" id="dependency">
@@ -110,6 +98,43 @@ export function Guide({ examples, previews, sources, related }: Gallery) {
                 </div>
               </>
             )}
+            {names.length > 0 && (
+              <div className="kit-names">
+                {names.map((name) => (
+                  <div className="kit-topic" key={name}>
+                    <h2 id={name} tabIndex={-1}>
+                      <a href={`#${name}`}>{name}</a>
+                    </h2>
+                    <a href={setup ? "#setup" : "#main"}>
+                      {setup ? "Setup" : "All in this group"}
+                    </a>
+                    <div className="kit-install">
+                      <code
+                        data-source={`import-${name}`}
+                        id={`import-${name}`}
+                      >
+                        {`import { ${name} } from "@sharpen/ui";`}
+                      </code>
+                      {active && (
+                        <CopyButton
+                          file={`${name} import`}
+                          target={`import-${name}`}
+                        />
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <h3 id={setup ? "starter" : id} tabIndex={-1}>
+              {setup ? "Game reply" : title}
+            </h3>
+            <fieldset
+              disabled={!active}
+              aria-labelledby={setup ? "starter" : id}
+            >
+              <Preview />
+            </fieldset>
             <details className="kit-source">
               <summary>
                 <ChevronRight size={17} aria-hidden />
@@ -133,15 +158,17 @@ export function Guide({ examples, previews, sources, related }: Gallery) {
                       {related.file}
                     </a>
                   )}
-                {Preview && <p>{usage}</p>}
+                {!setup && <p>{usage}</p>}
                 <dl>
                   {Object.entries(reference).map(([name, info]) => (
                     <div key={name}>
-                      <dt>
-                        <a id={name} href={`#${name}`}>
+                      {names.includes(name) ? (
+                        <dt>{name}</dt>
+                      ) : (
+                        <dt id={name} tabIndex={-1}>
                           {name}
-                        </a>
-                      </dt>
+                        </dt>
+                      )}
                       <dd>{info}</dd>
                     </div>
                   ))}

@@ -1526,6 +1526,11 @@
     block-size: var(--check-size);
     stroke-width: 2.6;
   }
+  /* Falling back to the initial property list (all) keeps an in-flight
+     transition alive even when its new duration is zero. */
+  .answer-control__segment > svg path {
+    transition-property: none;
+  }
   .answer-control__segment:not(.is-chosen) > svg {
     position: absolute;
     opacity: 0;

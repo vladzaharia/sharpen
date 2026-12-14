@@ -1,6 +1,6 @@
 # SharpenUI
 
-Use the examples linked in the package’s `llms.txt` as the implementation reference. The setup page includes the dependency entry for this archive. Find a component or type in the directory. Open its example for the typed source that runs on the page. Hockey groups the controls that depend on the sport.
+Find a component in the directory or the package’s `llms.txt`. Open Source and API under any of its examples for the exact typed source, props, hooks and related types. The setup page includes the dependency entry for this archive. Hockey groups the controls that depend on the sport.
 
 ## Start a page
 

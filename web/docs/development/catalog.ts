@@ -31,6 +31,8 @@ export type Example = {
   usage: string;
   api: Partial<Record<PublicName, string>>;
   types?: Record<string, string>;
+  /** More examples of components introduced earlier in this article. */
+  also?: readonly Extract<PublicName, Capitalize<PublicName>>[];
 };
 export type Previews<T extends readonly Example[]> = Record<
   T[number]["file"],

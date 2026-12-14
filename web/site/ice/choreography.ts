@@ -1,635 +1,562 @@
-// Ice coordinates are shared by the moving picture and its printed last frame.
-// Player positions are the contact point under the skates. Time is in seconds.
+import { keeper } from "./crease.ts";
+import {
+  type Brush,
+  blend,
+  brush,
+  ease,
+  fixed,
+  mix,
+  type Paint,
+  type Point,
+  rad,
+  skate,
+  track,
+  unit,
+} from "./skater.ts";
+
+export type { Paint } from "./skater.ts";
 export type Play = "skate" | "rink" | "zam";
-export type Paint = (name: string, transform: string, opacity: number) => void;
-type Point = [number, number];
-const idle = () => {};
-type Brush = (
-  name: string,
-  x: number,
-  y: number,
-  angle?: number,
-  sx?: number,
-  sy?: number,
-  opacity?: number,
-) => void;
-
 export const duration = { skate: 5.9, rink: 9.55, zam: 4.9 };
+const idle = () => {};
 export const lights = 1.1;
-export const puckIn = lights + 2.05;
-const mix = (a: number, b: number, f: number) => a + (b - a) * f;
-const unit = (v: number) => Math.max(0, Math.min(1, v));
-function ease(t: number, a: number, b: number) {
-  const x = unit((t - a) / (b - a));
-  return x * x * (3 - 2 * x);
-}
-const rad = Math.PI / 180;
-const fixed = (n: number) => Math.round(n * 1000) / 1000;
+export const puckIn = 3.15;
 
-// Match velocities at waypoints without overshooting a stop or reversal.
-function track(t: number, ...keys: Point[]) {
-  const slope = (i: number) => {
-    const a = keys[i],
-      b = keys[i + 1];
-    return a && b ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+function sidePass(t: number, width: number, paint: Paint) {
+  // Track the operator from the boards. Keep the cab and flood bar in the
+  // shot on a phone by following more of the wheel travel.
+  const room = unit((width - 410) / 765);
+  const travel = track(
+    t,
+    [-0.45, -51],
+    [0, 0],
+    [0.55, 84],
+    [1.4, 341],
+    [1.8, 464],
+  );
+  const scale = Math.min(1, width / 410);
+  const x = scale * (-7 - 345 * room + travel * (0.121 + 0.11 * room));
+  const p = brush(paint);
+  p("boards", x - travel * scale * 0.69);
+  p("scars", x - travel * scale);
+  p("zone", x + (324 - travel) * scale);
+  const rig = brush(paint, x, 155 * (1 - scale), scale);
+  // Pivot about the rear hitch. The trail starts where the blade touches
+  // down, 84 units into the pass.
+  const drop = ease(t, 0.13, 0.55);
+  const angle = (13 + 25 * drop) * rad;
+  const blade = -104 - 49 * Math.cos(angle);
+  const y = 112 + 49 * Math.sin(angle);
+  rig("polish", blade - 18, 0, 0, Math.max(0, travel - 84), 1);
+  rig("hitch", blade, y, -angle / rad);
+  rig("floodBar", blade, y + 13);
+  rig("tank");
+  rig("operator", -88, 34, 10 * Math.sin(drop * Math.PI));
+  rig("glint", -24 + 8 * ((t * 2.2) % 1), 25);
+  for (const dx of [-67, 103]) rig("rim", dx, 129, travel / 26 / rad);
+}
+
+function conditioner(t: number, width: number, paint: Paint) {
+  const p = brush(paint);
+  // The conditioner traces an S-cut. The body points along the wheelbase
+  // and the front axle steers into the next tangent, ahead of the blade.
+  const room = unit((width - 360) / 720);
+  const x = track(
+    t,
+    [1.4, -272 - 232 * room],
+    [2.73, -71],
+    [3.75, 72],
+    [4.9, 252 + 174 * room],
+  );
+  const center = mix(-59, -65, room) + x * (0.4 + 0.35 * room);
+  const y = (u: number) => 132 - 84 * ease(u, -165, 150);
+  const a = -Math.atan2(y(x) - y(x + 99), 99) / rad;
+  const steering = Math.atan2(y(x + 127) - y(x + 90), 37) / rad - a;
+  const scroll = center - x;
+  p("scraped", scroll, 0);
+  // A short allowance for arc length. The joint is under the conditioner.
+  const arc = 13 * ease(x, -165, 150);
+  paint("wet", `translate(${fixed(scroll)} 0)`, 1, fixed(x + 1800 + arc));
+  p("stripe", scroll, 0, 0, 1, 1, 0.78);
+  const axle = (dx: number, dy: number, turn: number) => {
+    p(
+      "tire",
+      center + dx * Math.cos(a * rad) - dy * Math.sin(a * rad),
+      y(x) + dx * Math.sin(a * rad) + dy * Math.cos(a * rad),
+      a + turn,
+    );
   };
-  const velocity = (i: number) => {
-    const a = slope(i - 1),
-      b = slope(i);
-    return a * b > 0 ? (2 * a * b) / (a + b) : 0;
-  };
-  let prev = keys[0];
-  if (!prev) return 0;
-  for (const [i, next] of keys.entries()) {
-    if (!i) continue;
-    if (t <= next[0]) {
-      const h = next[0] - prev[0],
-        u = unit((t - prev[0]) / h);
-      return (
-        mix(prev[1], next[1], u * u * (3 - 2 * u)) +
-        h * u * (1 - u) * ((1 - u) * velocity(i - 1) - u * velocity(i))
-      );
-    }
-    prev = next;
+  for (const side of [-1, 1]) {
+    axle(32, side * 27, 0);
+    axle(105, side * 28, steering);
   }
-  return prev[1];
+  p("body", center, y(x), a);
+  p(
+    "beacon",
+    center + 51 * Math.cos(a * rad) + 22 * Math.sin(a * rad),
+    y(x) + 51 * Math.sin(a * rad) - 22 * Math.cos(a * rad),
+    t * 460,
+  );
 }
 
-function brush(paint: Paint, x = 0, y = 0, scale = 1, side = 1): Brush {
-  return (name, dx, dy, a = 0, sx = 1, sy = sx, opacity = 1) => {
-    const pos = `translate(${fixed(x + side * scale * dx)} ${fixed(y + scale * dy)})`;
-    const turn = a ? `rotate(${fixed(side * a)})` : "";
-    const size =
-      side * sx * scale === 1 && sy * scale === 1
-        ? ""
-        : `scale(${fixed(side * sx * scale)} ${fixed(sy * scale)})`;
-    paint(name, pos + turn + size, opacity);
-  };
-}
-
-// Solve the knee/elbow from both ends. Keep blade soles planted through
-// extension and both gloves on the moving shaft through the release.
-function joint(
-  draw: Brush,
-  a: Point,
-  b: Point,
-  bend: number,
-  upper: string,
-  lower: string,
-  length: number,
-) {
-  const dx = b[0] - a[0],
-    dy = b[1] - a[1];
-  const k =
-    bend *
-    Math.sqrt(
-      Math.max(0, (length * length) / Math.max(1, dx * dx + dy * dy) - 0.25),
-    );
-  const pivot: Point = [a[0] + dx / 2 + dy * k, a[1] + dy / 2 - dx * k];
-  const link = (name: string, start: Point, end: Point) => {
-    const x = end[0] - start[0],
-      y = end[1] - start[1];
-    draw(
-      name,
-      ...start,
-      Math.atan2(-x, y) / rad,
-      1,
-      Math.hypot(x, y) / (upper === "thigh" ? 24 : 17),
-    );
-  };
-  link(upper, a, pivot);
-  link(lower, pivot, b);
-}
-
-type Shift = {
-  // Travel along the ice determines cadence, independent of camera panning.
-  stride: number;
-  drive: number;
-  reach?: number;
-  brake?: number;
-  load?: number;
-  follow?: number;
-  cheer?: number;
-  tuck?: number;
-  wing?: boolean;
+// Shot boundaries drive the camera and the player's preload from one list.
+type Shot = (time: number, width: number, paint: Paint) => void;
+const room = (width: number) => unit((width - 346) / 474);
+export const shots: Record<Play, [number, Shot][]> = {
+  zam: [
+    [0, sidePass],
+    [1.4, conditioner],
+  ],
+  skate: [
+    [0, (t, _, paint) => bladeRace(t, brush(paint))],
+    [1.6, rush],
+  ],
+  rink: [
+    [0, (t, _, paint) => lightsUp(t, brush(paint))],
+    [lights, (t, w, paint) => attempt(t, room(w), paint)],
+    [3.37, (t, w, paint) => rebound(t, room(w), paint)],
+    [5.26, (t, w, paint) => returnPass(t, room(w), brush(paint))],
+    [7.89, (t, w, paint) => meet(t, room(w), brush(paint))],
+  ],
 };
-function player(
-  paint: Paint,
-  kit: "home" | "away",
+export function lens(name: Play, t: number) {
+  return Math.max(
+    0,
+    shots[name].findLastIndex(([at]) => t >= at),
+  );
+}
+export function frame(name: Play, time: number, aspect: number, paint: Paint) {
+  const h = name === "rink" ? 280 : 180;
+  const width = h * Math.max(1, aspect);
+  const shot = shots[name][lens(name, time)];
+  shot?.[1](time, width, paint);
+  return `${fixed(-width / 2)} 0 ${fixed(width)} ${h}`;
+}
+
+// Read the poke at skate height before cutting to the two open lanes.
+// The blade moves around the puck first, then the puck crosses the stick.
+function bladeRace(t: number, p: Brush) {
+  p("closeIce", 242 - 369 * t, 0);
+  p("raceLine", 390 - 590 * t, 0);
+  for (const near of [false, true]) {
+    const phase = t * 7.45 + (near ? 0 : Math.PI);
+    const lift = Math.max(0, -Math.sin(phase));
+    const roll = 32 * lift;
+    const edge = Math.cos(phase) * 48;
+    const x = (near ? -186 : -146) + edge;
+    const y = (near ? 139 : 113) - lift * 31;
+    p("skateEdge", x, y, roll, near ? 1 : 0.72);
+    p("cutIce", x - 33, y, 0, 1.8 * lift, 1.25 * lift, lift > 0 ? 1 : 0);
+  }
+  const curl = track(t, [0, 0], [0.52, 0.26], [0.98, 1], [1.52, 0.34]);
+  const reach = track(t, [0, 0], [0.36, 0.13], [1.08, 1], [1.52, 0.16]);
+  const bladeX = 45 - 72 * curl + 96 * ease(t, 0.99, 1.59);
+  const bladeY = 137 + 21 * curl;
+  p("checkBlade", 266 - 190 * reach, 114 + 14 * reach, 2 - 13 * reach);
+  p("iceBlade", bladeX - 79, bladeY, 1 + 6 * curl);
+  p("disc", bladeX, bladeY - 1, 0, 3.12);
+}
+
+function rush(t: number, width: number, paint: Paint) {
+  const p = brush(paint);
+  const room = unit((width - 354) / 810);
+  const pass = 2.79;
+  const take = 3.56;
+  const drive = track(
+    t,
+    [0.76, -180],
+    [1.6, 0],
+    [3.92, 531],
+    [5.9, 856],
+    [6.92, 1014],
+  );
+  p("lane", 316 - drive, 32, -6);
+  p("rail", 0, 171);
+  const carrier = (time: number, draw: Paint) => {
+    const x = track(
+      time,
+      [1.4, -77 - 229 * room],
+      [2.76, -59 - 123 * room],
+      [3.88, -97 - 146 * room],
+      [5.9, -126 - 219 * room],
+    );
+    return skate(draw, 7, x, 84, 0.73, 1, {
+      stride: time * 1.3,
+      drive: 0.81 - 0.48 * ease(time, 2.4, pass) + 0.4 * ease(time, 3.05, 3.8),
+      load: track(time, [2.1, 0], [2.64, 0.55], [pass, 0]),
+      reach: track(time, [2.64, 0], [pass, 0.84], [3.16, 0.05]),
+      finish: track(time, [pass, 0], [2.97, 0.53], [3.52, 0]),
+    });
+  };
+  const wing = (time: number, draw: Paint) => {
+    const x = track(
+      time,
+      [1.1, -139 - 386 * room],
+      [2.85, -109 - 220 * room],
+      [take, -24 - 55 * room],
+      [4.88, 50 + 119 * room],
+      [5.9, 87 + 242 * room],
+    );
+    return skate(draw, 88, x, 158 + 3 * Math.sin(time * 3), 1.07, 1, {
+      stride: time * 1.54 + 0.33,
+      drive: 0.91,
+      reach: track(time, [3.2, 0], [take, 0.75], [3.81, 0.2], [4.44, 0]),
+      low: 0.61,
+    });
+  };
+  const held = carrier(t, paint);
+  const defenderX = track(
+    t,
+    [1.47, 143 + 275 * room],
+    [3.35, 104 - 76 * room],
+    [4.35, -4 - 63 * room],
+    [5.9, 7 - 41 * room],
+  );
+  skate(paint, 8, defenderX, 106 - 9 * ease(t, 3.57, 4.68), 0.89, -1, {
+    stride: t * 1.37,
+    drive: 0.5 - 0.4 * ease(t, 3.1, 3.74),
+    reach: track(t, [2.94, 0], [3.45, 1], [4.13, 0.3]),
+    low: ease(t, 3, 3.66),
+    brake: track(t, [3.75, 0], [4.34, 1], [4.69, 0]),
+  });
+  const clean = wing(t, paint);
+  const before = t <= pass;
+  const between = !before && t < take;
+  const u = unit((t - pass) / (take - pass));
+  const onTape = before
+    ? held
+    : between
+      ? blend(carrier(pass, idle), wing(take, idle), u)
+      : clean;
+  p(
+    "saucer",
+    onTape[0] + 3,
+    onTape[1] + 2 - Math.sin(u * Math.PI) * 8,
+    12 * Math.sin(u * Math.PI),
+    0.97 + u * 0.32,
+  );
+}
+
+function lightsUp(t: number, p: Brush) {
+  const tilt = track(t, [0, 129], [0.21, 125], [0.62, 58], [1.26, -78]);
+  p("truss", 0, tilt);
+  for (let row = 0; row < 3; row++) {
+    const scale = 1.59 - 0.28 * row;
+    for (let col = -4; col <= 4; col++) {
+      const x = col * 87 * scale,
+        y = tilt - 34 + row * 96;
+      p("lamps", x, y, 0, scale);
+      const start = 0.09 + row * 0.17 + Math.abs(col) * 0.07;
+      p("glow", x, y, 0, scale, scale, ease(t, start, start + 0.09));
+    }
+  }
+}
+
+function attempt(t: number, room: number, paint: Paint) {
+  const p = brush(paint);
+
+  p("sideline", 519 - 248 * t, 0, -3);
+  const defender = track(
+    t,
+    [1, 218 + room * 287],
+    [2, 132 + 154 * room],
+    [2.81, 101 + 130 * room],
+    [3.57, 169 + 145 * room],
+  );
+  skate(paint, 8, defender, 169, 1.28, -1, {
+    stride: t * 1.4,
+    drive: 0.55,
+    reach: ease(t, 2.45, 3.14),
+    low: ease(t, 2.19, 2.9),
+    brake: track(t, [2.58, 0], [2.91, 0.95], [3.42, 0]),
+  });
+  const shooter = (u: number, draw: Paint) => {
+    const x = track(
+      u,
+      [1, -64 - 142 * room],
+      [2, -65 - 67 * room],
+      [2.89, -76 - 56 * room],
+      [3.42, -69 - 46 * room],
+    );
+    return skate(draw, 88, x, 252, 2.13, 1, {
+      stride: u * 1.47,
+      drive: 0.77 - 0.68 * ease(u, 2, 2.77),
+      low: 0.34,
+      load: track(u, [2.3, 0], [2.98, 1], [puckIn, 0]),
+      reach: track(u, [2.82, 0], [puckIn, 0.75], [3.43, 0.24]),
+      finish: ease(u, puckIn, 3.42),
+      glance: -12 * ease(u, 2, 2.68),
+    });
+  };
+  const held = shooter(t, paint);
+  const pos =
+    t < puckIn
+      ? held
+      : blend(
+          shooter(puckIn, idle),
+          [391 + 258 * room, 194],
+          unit((t - puckIn) / 0.24),
+        );
+  p("disc", pos[0] + 6, pos[1] + 5, 0, 3.14);
+}
+
+function rebound(t: number, room: number, paint: Paint) {
+  const p = brush(paint);
+  // Recover from the first shot on the far skate and track the weak side.
+  const fall = ease(t, 3.42, 3.86);
+  const look = track(
+    t,
+    [3.34, -0.38],
+    [4.16, -1],
+    [4.78, -0.75],
+    [5.32, -0.41],
+  );
+  const push = track(
+    t,
+    [3.34, -0.25],
+    [3.72, -0.69],
+    [4.1, -0.34],
+    [4.67, 0.11],
+    [5.33, 0.23],
+  );
+  const x = track(
+    t,
+    [3.24, 42],
+    [3.48, 29],
+    [3.86, -31],
+    [4.19, -74],
+    [5.32, -79],
+  );
+  const y = 251;
+  const truck = -x * (0.67 - 0.33 * room);
+  p("posts", truck - 262.4, -67, 0, 0.82);
+  const visitor: Paint = (id, m, o) => paint(`v${id}`, m, o);
+  keeper(visitor, x + truck, y, 1.03, {
+    left: fall,
+    right: ease(t, 3.38, 3.74) - ease(t, 4.39, 5.29),
+    push,
+    look,
+    load: 0.53 - 0.48 * fall,
+    glove: fall * 0.65,
+  });
+  const hit = 3.86;
+  const enter = unit((t - 3.31) / (hit - 3.31));
+  const out = unit((t - hit) / 0.88);
+  const puckX =
+    t < hit
+      ? mix(-184 - room * 106, -116, enter)
+      : mix(-116, -322 - room * 184, out);
+  const puckY =
+    t < hit
+      ? mix(292, 235, enter)
+      : mix(235, 321, out) - 22 * Math.sin(out * Math.PI);
+  p(
+    "disc",
+    puckX + truck,
+    puckY,
+    -11 * Math.sin(out * Math.PI * 2),
+    2.36 - 0.55 * enter + 0.94 * out,
+  );
+}
+
+function overheadSkater(
+  p: Brush,
+  n: number,
   x: number,
   y: number,
-  scale: number,
-  side: number,
-  {
-    stride,
-    drive,
-    reach = 0,
-    brake = 0,
-    load = 0,
-    follow = 0,
-    cheer = 0,
-    tuck = 0,
-    wing = false,
-  }: Shift,
+  hand: number,
+  t: number,
 ): Point {
-  const draw = brush(paint, x, y, scale, side);
-  const phase = stride * 2 * Math.PI;
-  const push = drive * (1 - cheer);
-  const hip =
-    -47 +
-    push * 2.2 * Math.sin(2 * phase) +
-    load * 7 +
-    brake * 4 +
-    tuck * 3 -
-    cheer * 5;
-  const lean =
-    40 +
-    push * (6 + 3 * Math.cos(2 * phase)) +
-    load * 10 +
-    brake * 5 -
-    follow * 11 -
-    36 * cheer +
-    tuck * 7;
-  const shoulder: Point = [
-    31 * Math.sin(lean * rad),
-    hip - 31 * Math.cos(lean * rad),
-  ];
-  const leg = (near: number) => {
-    const step = phase + (near > 0 ? 0 : Math.PI);
-    const lift = Math.max(0, -Math.sin(step)) * push;
-    const foot = mix(near * (9 + 8 * brake), -13 + 21 * Math.cos(step), push);
-    const sole = near === 1 ? 0 : -4;
-    const roll = 30 * lift;
-    const ankle: Point = [foot, sole - 9 - 10 * lift];
-    joint(draw, [0, hip], ankle, 1, "thigh", `${kit}shin`, 25);
-    draw("boot", foot - 9 * Math.sin(roll * rad), sole - 10 * lift, roll);
-  };
-
-  // The stick pivots around the upper glove. The puck follows the blade,
-  // not the player's origin, right up to the instant it leaves the tape.
-  const topY = hip - 2.5;
-  const reachX = 54 + reach - 20 * load + push * 2 * Math.cos(phase);
-  const angle = Math.asin(Math.min(1, (-1 - topY) / 67)) / rad - 44 * follow;
-  const gx = mix(reachX - 67 * Math.cos(angle * rad) + follow * 18, 30, cheer);
-  const gy = mix(topY - follow * 5, wing ? -96 : -106, cheer);
-  const stick = mix(angle, wing ? -37 : -67, cheer) * rad;
-  const top: Point = [gx, gy];
-  const hand: Point = [
-    mix(gx + 21 * Math.cos(stick), -23, cheer),
-    mix(gy + 21 * Math.sin(stick), wing ? -84 : -105, cheer),
-  ];
-  const heel: Point = [gx + 67 * Math.cos(stick), gy + 67 * Math.sin(stick)];
-  const blade = -43 * follow - (wing ? 79 : 104) * cheer;
-  const contact: Point = [
-    x + side * scale * (heel[0] + 14 * Math.cos(blade * rad)),
-    y + scale * (heel[1] + 14 * Math.sin(blade * rad) - 1),
-  ];
-  if (paint === idle) return contact;
-  const arm = (glove: Point, side: number) => {
-    joint(draw, shoulder, glove, side, `${kit}arm`, `${kit}cuff`, 18.5);
-  };
-  draw("scrape", -4, 0, 0, 1, 1, brake);
-  draw("edge", -8, -1, 0, 0.55 + brake * 0.45, 0.55 + brake * 0.45, brake);
-  leg(-1);
-  draw("shorts", 0, hip);
-  leg(1);
-  arm(top, -1);
-  draw(`${kit}sweater`, 0, hip, lean);
-  draw(`${kit}lid`, shoulder[0] + 6, shoulder[1] - 11, load * 10 - 9 * cheer);
-  draw("shaft", ...top, stick / rad - 90);
-  draw("blade", ...heel, blade);
-  draw("glove", ...top, stick / rad);
-  arm(hand, 1);
-  draw("glove", ...hand, stick / rad);
-  return contact;
-}
-
-// The first low shot meets the paddle. Recover on the near edge first
-// to push toward the rebound, then slide back across the crease.
-function goalie(paint: Paint, t: number, disc: Point) {
-  const [x, y] = keeper(t);
-  const d = brush(paint, x, y, 0.99, -1);
-  const near = ease(t, 3.29, 3.55) - ease(t, 3.9, 4.37) + ease(t, 5.88, 6.23);
-  const far = ease(t, 3.23, 3.52) - ease(t, 4.2, 4.78) + ease(t, 5.71, 6.11);
-  const drop = (near + far) * 0.5;
-  const load = pulse(t, 2.46, 3.23, 3.58) + pulse(t, 5, 5.74, 6.29);
-  const challenge = pulse(t, 5.89, 6.38, 6.96);
-  const look = ease(t, 6.45, 6.99);
-  const hips: Point = [-10 + 6 * drop - 2 * load, -45 + 16 * drop + 4 * load];
-  const lean = 25 + 5 * load - 12 * drop - 5 * look;
-  const shoulder: Point = [
-    hips[0] + 31 * Math.sin(lean * rad),
-    hips[1] - 31 * Math.cos(lean * rad),
-  ];
-  const pad = (close: boolean, depth: number) => {
-    const side = close ? 1 : -1;
-    const angle = mix((close ? 27 : 12) + load * 6, 90, depth);
-    const foot = -side * mix(19, 42, depth);
-    // The inside edge stays on the sheet while the pad rolls onto its side.
-    const height =
-      -(close ? 0 : 3) - 7 * Math.cos(angle * rad) - 9 * Math.sin(angle * rad);
-    const knee: Point = [
-      foot + side * 31 * Math.sin(angle * rad),
-      height - 31 * Math.cos(angle * rad),
-    ];
-    const dx = knee[0] - hips[0],
-      dy = knee[1] - hips[1];
-    d(
-      "thigh",
-      ...hips,
-      Math.atan2(-dx, dy) / rad,
-      1.2,
-      Math.hypot(dx, dy) / 18,
-    );
-    return () => {
-      d("goalieSkate", foot - side * 3, close ? 0 : -3, 0, close ? 1 : -1, 1);
-      d("pad", foot, height, side * angle, side, 0.97);
-    };
-  };
-  d("edge", -26, 0, 0, 0.8, 0.8, pulse(t, 5.34, 5.9, 6.61));
-  const left = pad(false, far),
-    right = pad(true, near);
-  d("shorts", ...hips, 0, 1.42, 1.03);
-  left();
-  right();
-  const grip: Point = [36 + load * 2 - 3 * drop, -40 + drop * 7];
-  joint(
-    d,
-    [shoulder[0] + 10, shoulder[1]],
-    grip,
-    -1,
-    "awayarm",
-    "awaycuff",
-    19,
-  );
-  d("coat", ...hips, lean);
-  d("collar", shoulder[0] + 6, shoulder[1] - 1, lean * 0.35);
-  // The shaft continues past the blocker, with the paddle angled in
-  // across both knees and the entire blade flush against the ice.
-  const stickAngle = 12 + 7 * drop;
-  d(
-    "paddle",
-    ...grip,
-    stickAngle,
-    1,
-    (-grip[1] - 2) / (40 * Math.cos(stickAngle * rad)),
-  );
-  d("goalBlade", grip[0] - (-grip[1] - 2) * Math.tan(stickAngle * rad), -0.8);
-  d("blocker", ...grip, 11 + 7 * drop);
-  // Open the elbow on the second slide. Sleeve and glove pivot together
-  // so the catcher can't twist or drift away from the wrist.
-  const elbow: Point = [
-    shoulder[0] - 13 - 6 * challenge,
-    shoulder[1] + 19 - 3 * challenge,
-  ];
-  const lift = 4 + 6 * drop + 4 * load - 16 * challenge;
-  const wrist: Point = [
-    elbow[0] - 16 * Math.cos(lift * rad),
-    elbow[1] - 16 * Math.sin(lift * rad),
-  ];
-  const sleeve = (name: string, start: Point, end: Point) => {
-    const dx = end[0] - start[0],
-      dy = end[1] - start[1];
-    d(name, ...start, Math.atan2(-dx, dy) / rad, 1.16, Math.hypot(dx, dy) / 17);
-  };
-  sleeve("awayarm", [shoulder[0] - 7, shoulder[1]], elbow);
-  sleeve("awaycuff", elbow, wrist);
-  d("trap", ...wrist, lift);
-  const gaze = Math.min(
-    19,
-    Math.max(-8, Math.atan2(disc[1] - y + 42, Math.abs(disc[0] - x)) * 16),
-  );
-  const chin: Point = [shoulder[0] + 11 - 13 * look, shoulder[1] - 11];
-  d("mask", ...chin, gaze - 7 * look);
-  d("cage", chin[0] + 5 - 9 * look, chin[1] + 1, gaze - 7 * look);
-}
-const blend = (a: Point, b: Point, k: number): Point => [
-  mix(a[0], b[0], k),
-  mix(a[1], b[1], k),
-];
-
-const boards = (t: number) => 360 - (205 * t + 14 * t * t) * 0.72;
-function breakout(paint: Paint, t: number, width: number) {
-  const distance = 360 - boards(t);
-  const lane = Math.min(1.87, width / 445);
-  const entry = (width * 0.6 + 75) * (1 - ease(t, -0.2, 2));
-  const pull = ease(t, 4.06, 5.72);
-  const wing = player(
-    paint,
-    "home",
-    lane * (42 + 9 * Math.sin(1.75 * t) - ease(t, 3.5, 5.23) * 185) - entry,
-    99,
-    0.84,
-    1,
-    {
-      stride: (distance - entry) / 153 + 0.23,
-      drive: 1 - 0.75 * ease(t, 4.6, 5.9),
-      reach: 6 * Math.sin(t * 5),
-      load: 0.4 * ease(t, 2.8, 3.35) * (1 - ease(t, 3.35, 3.63)),
-    },
-  );
-  const step = ease(t, 2, 3.4) * (1 - ease(t, 3.4, 4.85));
-  if (paint !== idle)
-    player(
-      paint,
-      "away",
-      lane * (163 - 21 * step - 189 * pull),
-      123,
-      1.05,
-      -1,
-      {
-        stride: -distance / 162 + 0.6,
-        drive: 0.86 - 0.61 * step - 0.45 * pull,
-        brake: step,
-        reach: step * 17,
-        tuck: step,
-      },
-    );
-  const lead = player(
-    paint,
-    "home",
-    lane * (-124 + 54 * ease(t, 1, 3) + 132 * pull) - entry,
-    143,
-    1.23,
-    1,
-    {
-      stride: (distance - entry) / 152.7,
-      drive: 1 - 0.63 * step,
-      tuck: step,
-      reach: 6 * Math.sin(t * 6),
-      load: 0.42 * ease(t, 1.4, 1.95) * (1 - ease(t, 1.95, 2.23)),
-    },
-  );
-  return { lead, wing };
-}
-function rush(paint: Paint, t: number, width: number) {
-  const d = brush(paint);
-  d("side", boards(t), 0);
-  const { lead, wing } = breakout(paint, t, width);
-  const flight = (from: number, until: number, reverse: boolean) => {
-    const a = breakout(idle, from, width);
-    const b = breakout(idle, until, width);
-    return blend(
-      reverse ? a.wing : a.lead,
-      reverse ? b.lead : b.wing,
-      (t - from) / (until - from),
+  const side = n === 7 ? 1 : -1;
+  const aim = -62 + hand * 0.26;
+  const a = aim * rad;
+  const stamp: Brush = (id, dx = 0, dy = 0, angle = 0, sx = 1, sy = sx) => {
+    p(
+      id,
+      x + side * (dx * Math.cos(a) - dy * Math.sin(a)),
+      y + dx * Math.sin(a) + dy * Math.cos(a),
+      side * (aim + angle),
+      side * sx,
+      sy,
     );
   };
-  let disc = lead;
-  if (t >= 2 && t < 2.39) disc = flight(2, 2.39, false);
-  else if (t >= 2.39 && t < 3.42) disc = wing;
-  else if (t >= 3.42 && t < 3.82) disc = flight(3.42, 3.82, true);
-  d("biscuit", ...disc, 0, 1.18);
-}
-
-function fresh(paint: Paint, t: number, width: number) {
-  const d = brush(paint);
-  const sweep = ease(t, 0.38, 4.64);
-  const camera = sweep * 174;
-  const x = (width * 0.5 - 102) * (1.98 * sweep - 0.99);
-  d("side", 84 - camera, 0);
-  d("snow", -900 - camera, 0);
-  d("clean", x - 131 * 0.82, 0);
-  const rig = brush(paint, x, 121, 0.82);
-  const lift = 1 - ease(t, 0.04, 0.53) + ease(t, 4.38, 4.9);
-  rig("sledge", -130, -9 * lift, 5 * lift);
-  rig("chassis", 0, -16);
-  rig("driver", -76, -73);
-  rig(
-    "cap",
-    -76,
-    -105,
-    8 - 10 * ease(t, 0.25, 1.15) + 10 * ease(t, 4.37, 4.87),
-  );
-  for (const dx of [-77, 66])
-    rig("wheel", dx, -16, (x + camera) / (0.82 * 16) / rad);
-}
-
-const save = 3.58,
-  collect = 4.1,
-  release = 5.02,
-  receive = 5.45,
-  shot = 6.06,
-  impact = 6.42;
-const pulse = (t: number, a: number, b: number, c: number) =>
-  ease(t, a, b) * (1 - ease(t, b, c));
-function winger(paint: Paint, t: number) {
-  const x = track(
-    t,
-    [-0.5, 52],
-    [0.8, 618],
-    [2, 926],
-    [3.4, 1056],
-    [4.4, 1100],
-    [5.5, 1132],
-    [8.45, 1171],
-  );
-  return player(
-    paint,
-    "home",
-    x,
-    252 - 13 * ease(t, 3.5, 5) + 3 * ease(t, 6, 8.4),
-    0.9,
-    1,
-    {
-      stride: x / 167,
-      drive: 1 - ease(t, 2.7, 4.12),
-      brake: pulse(t, 3.65, 4.1, 4.7),
-      reach: 10 * pulse(t, 3.85, collect, 4.6),
-      load: 0.68 * pulse(t, 4.4, 4.83, release),
-      follow: 0.47 * pulse(t, release, 5.22, 5.8),
-      cheer: ease(t, 6.81, 7.49),
-      wing: true,
-    },
-  );
-}
-function forward(paint: Paint, t: number) {
-  const x = track(
-    t,
-    [-0.5, 6],
-    [0.8, 458],
-    [2.05, 804],
-    [3.2, 1012],
-    [4.45, 1060],
-    [5.6, 1105],
-    [6.52, 1162],
-    [8.45, 1232],
-  );
-  return player(
-    paint,
-    "home",
-    x,
-    track(
-      t,
-      [0, 351],
-      [2, 367],
-      [3.2, 334],
-      [4.55, 377],
-      [5.65, 363],
-      [6.6, 347],
-      [8.45, 364],
-    ),
-    1.12,
-    1,
-    {
-      stride: x / 184 + 0.2,
-      drive: 1 - ease(t, 2.48, 3.68) + 0.65 * pulse(t, 4.3, 5.18, 5.87),
-      brake: pulse(t, 3.48, 3.98, 4.5) + pulse(t, 6.12, 6.56, 7.26),
-      load: pulse(t, 2.7, 3.08, 3.21) + pulse(t, 5.45, 5.91, shot),
-      follow:
-        0.6 * pulse(t, 3.21, 3.45, 3.94) + 0.66 * pulse(t, shot, 6.32, 6.78),
-      cheer: ease(t, 6.65, 7.41),
-    },
-  );
-}
-function keeper(t: number): Point {
-  return [
-    track(
-      t,
-      [0, 1310],
-      [2.1, 1293],
-      [save, 1268],
-      [4.18, 1277],
-      [5.03, 1285],
-      [6.42, 1290],
-      [8.45, 1303],
-    ),
-    track(
-      t,
-      [0, 303],
-      [2, 310],
-      [save, 315],
-      [4.18, 305],
-      [5.05, 274],
-      [5.82, 281],
-      [6.35, 293],
-      [6.97, 334],
-      [8.45, 331],
-    ),
-  ];
-}
-// Use the actual releases and catches, including weight transfer, at either
-// end of every flight. Each free puck travels independently of either skater.
-function puck(t: number, carrier: Point, wing: Point): Point {
-  if (t < 3.21) return carrier;
-  if (t < collect) {
-    const [x, y] = keeper(save);
-    const pad: Point = [x - 24, y - 3];
-    if (t < save)
-      return blend(forward(idle, 3.21), pad, (t - 3.21) / (save - 3.21));
-    return blend(pad, winger(idle, collect), (t - save) / (collect - save));
+  const phase = Math.sin(t * 7 + side);
+  for (const foot of [-1, 1]) {
+    const swing = foot * phase;
+    stamp("thigh", -9, foot * 9, 90 - 17 * swing, 0.8, 1.06);
+    stamp("darksock", -28, foot * (14 + 5 * swing), 89 - 14 * swing, 0.8, 0.77);
+    stamp("boot", -46, foot * (19 + 5 * swing), 9 * swing, 0.83, 0.76);
   }
-  if (t < release) return wing;
-  if (t < receive)
-    return blend(
-      winger(idle, release),
-      forward(idle, receive),
-      (t - release) / (receive - release),
-    );
-  if (t < shot) return carrier;
-  // The second shot stays low on the open near side of the slide.
-  const strike: Point = [1411, 307];
-  if (t < impact) {
-    const f = (t - shot) / (impact - shot);
-    const [x, y] = blend(forward(idle, shot), strike, f);
-    return [x, y - 5 * 4 * f * (1 - f)];
-  }
-  const drop = unit((t - impact) / 0.34);
+  stamp("overhead", 0, 0);
+  stamp(`n${n}`, 0, 0, 88, side * 0.9, 0.93);
+  stamp("lid", 22, 0);
+  stamp("darkarm", -4, 19, 15, 0.93);
+  const swing = hand * 0.64 * rad;
+  const shaft = (u: number, v: number): Point => [
+    -10 + (u + 10) * Math.cos(swing) - (v - 29) * Math.sin(swing),
+    29 + (u + 10) * Math.sin(swing) + (v - 29) * Math.cos(swing),
+  ];
+  const glove = shaft(30, 34);
+  stamp("darkarm", 7, -18, -110, 0.9);
+  const dx = glove[0] - 23,
+    dy = glove[1] + 11;
+  stamp(
+    "darksleeve",
+    23,
+    -11,
+    -Math.atan2(dx, dy) / rad,
+    0.91,
+    Math.hypot(dx, dy) / 19,
+  );
+  stamp("upperStick", ...shaft(0, 0), hand * 0.64);
+  stamp("glove", -10, 29, 6, 0.94);
+  stamp("glove", ...glove, 5, 0.94);
+  const [toe, heel] = shaft(58, 25);
   return [
-    1411 - 11 * drop,
-    307 + 13 * drop * drop - 3 * pulse(t, 6.76, 6.86, 7.03),
+    x + side * (toe * Math.cos(a) - heel * Math.sin(a)),
+    y + toe * Math.sin(a) + heel * Math.cos(a),
   ];
 }
 
-function arena(paint: Paint, t: number) {
-  const d = brush(paint);
-  d("rafters", 0, 0);
-  for (const x of [56, 349, 642, 935, 1228, 1521, 1814]) {
-    d("lamp", x, 0);
-    d(
-      "lit",
+function returnPass(t: number, room: number, p: Brush) {
+  const release = 6.01,
+    receive = 6.72,
+    finish = 7.11,
+    red = 7.49;
+  const pos = (n: number, u: number, stamp: Brush) => {
+    const pass = n === 7;
+    const sweep = pass
+      ? track(u, [5.2, 4], [5.8, -11], [release, 21], [6.27, 40], [6.86, 1])
+      : track(
+          u,
+          [5.3, 0],
+          [receive, -5],
+          [6.94, 2],
+          [finish, -34],
+          [7.34, -56],
+        );
+    const drift = pass
+      ? track(u, [5.04, 20], [5.58, 4], [6.08, 0], [7.28, 4])
+      : track(u, [5.17, 31], [6.64, 0], [7.01, 0], [7.89, -10]);
+    return overheadSkater(
+      stamp,
+      n,
+      (pass ? -1 : 1) * (117 + room * 79),
+      213 + drift,
+      sweep,
+      u,
+    );
+  };
+  p("roof");
+  const from = pos(7, t, p);
+  const to = pos(88, t, p);
+  const center = track(
+    t,
+    [5.24, -64],
+    [6.09, -71],
+    [6.76, -43],
+    [7.49, -18],
+    [7.88, -16],
+  );
+  const drop = ease(t, 6.69, 7.23);
+  const tilt = track(t, [5.24, 16], [6, 35], [6.98, -17], [7.66, -37]);
+  p("creasePad", center - 12, 118, 75 + 15 * drop);
+  p("creasePad", center + 12, 118, -22 - 68 * drop);
+  p("creaseMask", center, 121, tilt);
+  p("creaseStick", center, 137, tilt * 0.48);
+  p("creaseCuff", center - 41, 144, tilt * 0.65);
+  p("vtrapper", center + 19, 137, 31, 0.51);
+  const point =
+    t < release
+      ? from
+      : t < receive
+        ? blend(
+            pos(7, release, idle),
+            pos(88, receive, idle),
+            (t - release) / (receive - release),
+          )
+        : t < finish
+          ? to
+          : t < red
+            ? blend(
+                pos(88, finish, idle),
+                [71, 78],
+                (t - finish) / (red - finish),
+              )
+            : ([
+                track(t, [red, 71], [7.68, 49], [7.88, 55]),
+                track(t, [red, 78], [7.68, 37], [7.88, 50]),
+              ] as Point);
+  p("topDisc", ...point);
+  p("roofNet");
+  p("redLight", 0, 1, 0, 1, 1, ease(t, red, red + 0.04));
+}
+
+function meet(t: number, room: number, p: Brush) {
+  p("glass");
+  p("goalBox", 0, 58);
+  p("goal", 0, 58);
+  p("flash", 0, 58, 0, 1, 1, 1 - ease(t, 8.2, 8.53));
+  const meet = 8.78;
+  const approach = track(
+    t,
+    [7.7, 166 + 154 * room],
+    [8.47, 101 + 13 * room],
+    [meet, 76],
+    [9.1, 68],
+    [9.55, 73],
+  );
+  const jump = track(t, [8, 0], [8.32, 5], [meet, -12], [9.19, 2], [9.55, -2]);
+  const clap = track(
+    t,
+    [7.78, 163 + 129 * room],
+    [8.35, 69],
+    [meet, 22],
+    [8.95, 26],
+    [9.55, 23],
+  );
+  const high = track(
+    t,
+    [7.78, 294],
+    [8.4, 204],
+    [meet, 181],
+    [8.95, 190],
+    [9.55, 207],
+  );
+  for (const side of [1, -1]) {
+    const x = -approach * side;
+    const y = 131 + jump + (side < 0 ? 6 : 0);
+    p(
+      "raisedStick",
+      x - 48 * side,
+      40,
+      side * (6 - 2 * ease(t, 8.16, meet)),
+      side,
+      1,
+    );
+    p("sweaterBack", x - 9 * side, y + 43, side * 6, side, 1);
+    p(side > 0 ? "n7" : "n88", x - 24 * side, y + 108, side * 4, 3.2);
+    p("fist", x - 61 * side, 201, side * 9, side * 0.76, 0.76);
+    if (side < 0) p("braid", x + 9, y + 1, 17 + 1.1 * jump, -2.6, 2.6);
+    p(
+      side > 0 ? "sam" : "moe",
       x,
-      0,
-      0,
+      y,
+      side * (4 + 5 * ease(t, 8.85, 9.37)),
+      side,
       1,
-      1,
-      ease(t, -1 + Math.abs(x - 642) / 1550, -0.8 + Math.abs(x - 642) / 1550),
     );
   }
-  d("sheet", 0, 0, 0, 1, 1, 0.14 + 0.86 * ease(t, -0.85, -0.06));
-  d("signal", 1418, 168);
-  d("goal", 1418, 168, 0, 1, 1, ease(t, impact, impact + 0.13));
-  d(
-    "net",
-    1380,
-    324,
-    0,
-    1 + 0.19 * pulse(t, impact, impact + 0.095, impact + 0.24),
-    1,
-  );
-  d("farPost", 1380, 324);
-  const wing = winger(paint, t);
-  const back = track(
-    t,
-    [0, 847],
-    [2, 1090],
-    [3.3, 1152],
-    [4.56, 1211],
-    [5.59, 1055],
-    [6.36, 1049],
-    [8.45, 1114],
-  );
-  player(paint, "away", back, 243 + 31 * ease(t, 4.74, 5.32), 0.89, -1, {
-    stride: -back / 178,
-    drive: 0.85 * (1 - ease(t, 2.8, 4)) + 0.88 * pulse(t, 4.46, 5.19, 5.95),
-    brake: pulse(t, 4.2, 4.56, 4.98) + pulse(t, 5.52, 5.75, 6.13),
-    reach: 13 * pulse(t, 4.08, 4.31, 4.85),
-    tuck: ease(t, 6.5, 7.9),
-  });
-  const disc = puck(t, forward(idle, t), wing);
-  goalie(paint, t, disc);
-  const chase = track(
-    t,
-    [-0.3, -222],
-    [1.33, 478],
-    [2.3, 742],
-    [3.6, 914],
-    [5.5, 969],
-    [8.45, 1112],
-  );
-  player(paint, "away", chase, 359 + 18 * ease(t, 3.35, 5.3), 1.12, 1, {
-    stride: chase / 187 + 0.39,
-    drive: 0.9 - 0.9 * ease(t, 2.77, 4.47) + 0.63 * pulse(t, 4.78, 5.82, 7.01),
-    reach: 12 * pulse(t, 3, 3.79, 4.57),
-    brake: pulse(t, 6.41, 7, 7.52),
-    tuck: ease(t, 6.4, 7.8),
-  });
-  forward(paint, t);
-  d("biscuit", ...disc, 0, 1.2);
-  d("post", 1380, 324);
-}
-
-// The camera leads the rush, then holds the near post and the whole lamp
-// inside even the narrowest crop. Reframing never changes the play clock.
-export function frame(name: Play, time: number, aspect: number, paint: Paint) {
-  if (name === "rink") {
-    const t = time - lights;
-    const h = 400 - 55 * ease(t, 1.15, 5.5);
-    const w = Math.min(2050, Math.max(428, aspect * h));
-    const x = track(
-      t,
-      [0, 365],
-      [1, 642],
-      [2, 910],
-      [3.43, 1132],
-      [5.02, 1204],
-      [6.52, 1261],
+  for (const side of [1, -1]) {
+    const dx = (approach - 35 - clap) * side;
+    const dy = high - 247 - jump;
+    p(
+      "darksleeve",
+      -(approach - 35) * side,
+      247 + jump,
+      -Math.atan2(dx, dy) / rad,
+      2.75,
+      Math.hypot(dx, dy) / 20,
     );
-    arena(paint, t);
-    return `${x - w / 2} ${423 - h} ${w} ${h}`;
+    p("fist", -side * clap, high + side * 4, side * -22, side, 1);
   }
-  const w = Math.min(1700, Math.max(333, aspect * 150));
-  if (name === "skate") rush(paint, time, w);
-  else fresh(paint, time, w);
-  return `${-w / 2} 0 ${w} 150`;
 }

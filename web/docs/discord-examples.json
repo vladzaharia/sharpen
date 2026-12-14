@@ -1,0 +1,1376 @@
+{
+  "missingGoalie": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} Goalie out · vs Northshore",
+      "{{e:goalie_start}} {{e:number_31}} Dee dropped out · 6:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "short": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} Below 10 players · vs Northshore",
+      "{{e:answer_in}} In 9 · need 10 · in 3 hours",
+      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:roster_sub}} Find sub",
+          "style": 2
+        },
+        {
+          "label": "{{e:reminder}} Nudge",
+          "style": 2
+        },
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "minimum": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} Below the league minimum · vs Northshore",
+      "{{e:answer_in}} In 9 · need 10 · in 3 hours"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:roster_sub}} Find sub",
+          "style": 2
+        },
+        {
+          "label": "{{e:reminder}} Nudge",
+          "style": 2
+        },
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "lateOut": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} Late out · vs Northshore",
+      "{{e:answer_out}} {{e:number_07}} Sam",
+      "Dropped out · 6:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "lateIn": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:answer_in}} Late in · vs Northshore",
+      "{{e:number_14}} Pat",
+      "{{e:lineup_published}} Lineup out 5:30 PM",
+      "{{e:answer_in}} Answered 6:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:roster_spare}} Add as spare",
+          "style": 2
+        },
+        {
+          "label": "Keep off",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "changed": {
+    "accent": 14388796,
+    "sent": "Dec 14, 9:30 PM",
+    "lines": [
+      "## {{e:game_moved}} Moved · vs Northshore",
+      "Now Thursday, December 17, 2026 at 9:30 PM",
+      "Was Dec 16, 9:30 PM",
+      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "called": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:game_cancelled}} Cancelled · vs Northshore",
+      "Was Dec 17, 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "sheet": {
+    "accent": 14388796,
+    "sent": "Dec 17, 11:30 PM",
+    "lines": [
+      "## {{e:warning}} Game sheet differs · Pat Lee",
+      "{{e:roll_noshow}} Marked no-show · {{e:roll_here}} sheet says played"
+    ],
+    "rows": [
+      [
+        {
+          "label": "Use sheet",
+          "style": 1
+        },
+        {
+          "label": "Keep ours",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "access": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Tay requests the Discord team role",
+      "{{e:team}} On the Ice Owls roster · {{e:number_17}} Tay",
+      "{{e:pos_w}} Wing"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:servers}} Open in Discord",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "eligible": {
+    "accent": 14388796,
+    "sent": "Dec 17, 11:30 PM",
+    "lines": [
+      "## {{e:warning}} Played while suspended · Pat Lee",
+      "{{e:susp_active}} Pat Lee played · vs Northshore · Dec 17, 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        },
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "roster": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} Roster over the limit",
+      "{{e:league}} 21 skaters · limit 20"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "forfeits": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} 2nd forfeit this season",
+      "{{e:league}} Winter 2026",
+      "{{e:rules}} A 3rd may remove the team from the playoffs"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "channelChange": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "@Nik @Kim",
+      "## Game rink differs · vs Northshore",
+      "{{e:game}} Game has Kirkland, Rink 2",
+      "{{e:league}} League says Kirkland, Rink 1"
+    ],
+    "rows": [
+      [
+        {
+          "label": "Use league",
+          "style": 1
+        },
+        {
+          "label": "Keep ours",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "fallback": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} Goalie out · vs Northshore",
+      "{{e:goalie_start}} {{e:number_31}} Dee dropped out · 6:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "I'm on it",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "card": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "@Ice Owls",
+      "## Ice Owls vs Northshore",
+      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
+      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
+      "**{{e:answer_in}} Skaters 8** · 1 goalie · {{e:warning}} Need 10 to play",
+      "{{e:pos_g}} Goalies · {{e:number_31}} Dee",
+      "{{e:pos_c}} Centers · {{e:number_19}} Kim {{e:rank_c}} · {{e:number_09}} Rae",
+      "{{e:pos_w}} Wings · {{e:number_22}} Jo · {{e:number_27}} Lu · {{e:number_12}} Moe · {{e:number_07}} Sam",
+      "{{e:pos_d}} Defense · {{e:number_04}} Nik {{e:rank_a}} · {{e:number_02}} Ola",
+      "**{{e:answer_maybe}} Maybe 1** · {{e:number_14}} Pat",
+      "**{{e:answer_out}} Out 1**"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} In",
+          "style": 3
+        },
+        {
+          "label": "{{e:answer_maybe}} Maybe",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Out",
+          "style": 2
+        },
+        {
+          "label": "{{e:note}} Note",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:positions}} Positions",
+          "style": 2
+        },
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Announcements & events",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "lines": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "@Ice Owls",
+      "## Ice Owls vs Northshore",
+      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
+      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
+      "**{{e:lineup_published}} Lineup**",
+      "{{e:line_1}} Line 1",
+      "{{e:pos_w}} {{e:number_07}} Sam",
+      "{{e:pos_c}} {{e:number_19}} Kim {{e:rank_c}}",
+      "{{e:pos_w}} {{e:number_12}} Moe",
+      "{{e:line_2}} Line 2",
+      "{{e:pos_w}} {{e:number_27}} Lu",
+      "{{e:pos_c}} {{e:number_09}} Rae",
+      "{{e:pos_w}} {{e:number_22}} Jo",
+      "{{e:pair_1}} D pair 1",
+      "{{e:pos_d}} {{e:number_04}} Nik {{e:rank_a}}",
+      "{{e:pos_d}} {{e:number_02}} Ola",
+      "{{e:goalie_start}} Goalie",
+      "{{e:pos_g}} {{e:number_31}} Dee",
+      "**{{e:answer_out}} Out 1**"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} In",
+          "style": 3
+        },
+        {
+          "label": "{{e:answer_maybe}} Maybe",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Out",
+          "style": 2
+        },
+        {
+          "label": "{{e:note}} Note",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:positions}} Positions",
+          "style": 2
+        },
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Announcements & events",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "calledOff": {
+    "accent": 7634829,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:game_cancelled}} Cancelled · Thursday, December 17, 2026 at 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Announcements & events",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "status": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore · Dec 17, 9:30 PM",
+      "{{e:answer_in}} In 9 · {{e:warning}} Need 10 to play"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_manage}} Manage game",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "thread": {
+    "accent": 7634829,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": ["## Alerts moved"],
+    "rows": [
+      [
+        {
+          "label": "{{e:servers}} Open thread",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "result": {
+    "accent": 2662524,
+    "sent": "Dec 17, 10:45 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:result_otw}} Won **3–2** in overtime"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:stats}} My stats",
+          "style": 2
+        },
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "season": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Winter 2026",
+      "{{e:league}} New season found",
+      "{{e:calendar}} First game Dec 17"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:league}} Set up season",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "started": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": ["## Winter 2026", "{{e:league}} Season started"],
+    "rows": [
+      [
+        {
+          "label": "{{e:league}} Open season",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "sub": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": ["## Wing for Ice Owls, Thu 9:30 PM?"],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} I'm in",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Can't",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "goalie": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": ["## Goalie for Ice Owls, Thu 9:30 PM?"],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} I'm in",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Can't",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "nudge": {
+    "accent": 2662524,
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:answer_maybe}} You said Maybe",
+      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 1 day",
+      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} In",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_maybe}} Maybe",
+          "style": 1
+        },
+        {
+          "label": "{{e:answer_out}} Out",
+          "style": 2
+        },
+        {
+          "label": "{{e:note}} Note",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        },
+        {
+          "label": "{{e:reminder}} Reminders",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "gameDay": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:game_day}} Game today 9:30 PM · in 3 hours",
+      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3",
+      "{{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
+      "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_late}} Running late",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Can't make it",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:reminder}} Reminders",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:servers}} Game card",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "answered": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:answer_in}} Kim ({{e:rank_c}} Captain) marked you In",
+      "{{e:game}} Game Dec 17, 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_maybe}} Maybe",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Out",
+          "style": 2
+        },
+        {
+          "label": "{{e:note}} Note",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        },
+        {
+          "label": "{{e:reminder}} Reminders",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "promoted": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:answer_in}} You're in",
+      "{{e:waitlist}} Moved up from the waitlist",
+      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
+      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3",
+      "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_out}} Can't make it",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:servers}} Game card",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "duty": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:duty_pucks}} Pucks duty is yours · Thursday, December 17, 2026 at 9:30 PM · in 3 hours"
+    ],
+    "rows": [
+      [
+        {
+          "label": "Can't do it",
+          "style": 2
+        },
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:servers}} Game card",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "lineup": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:lineup_published}} Lineup changed",
+      "Ice Owls vs Northshore",
+      "{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing",
+      "{{e:game_day}} Game today 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_out}} Can't make it",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:servers}} Game card",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "cancelled": {
+    "accent": 7634829,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:game_cancelled}} Cancelled · Dec 17, 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "moved": {
+    "accent": 14388796,
+    "sent": "Dec 14, 9:30 PM",
+    "lines": [
+      "## Ice Owls vs Northshore",
+      "{{e:game_moved}} Moved to Thursday, December 17, 2026 at 9:30 PM",
+      "Was Dec 16, 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} Still in",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Out",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "schedule": {
+    "accent": 14388796,
+    "sent": "Dec 14, 9:30 PM",
+    "lines": [
+      "## {{e:game_moved}} Games moved",
+      "{{e:game_moved}} Ice Owls vs Northshore moved from Dec 16, 9:30 PM to Dec 17, 9:30 PM",
+      "{{e:game_moved}} Ice Owls vs Wolves moved from Dec 22, 9:30 PM to Dec 24, 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "phone": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## A Captain saved your phone number",
+      "In Owls Hockey.",
+      "Your Captains, Alternates and managers see it."
+    ],
+    "rows": [
+      [
+        {
+          "label": "Clear",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "isThisYou": {
+    "accent": 2662524,
+    "sent": "Dec 9, 3:00 PM",
+    "lines": [
+      "## {{e:link_suggested}} Is this you?",
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam",
+      "{{e:league}} Kraken Hockey League"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:link_linked}} That's me",
+          "style": 1
+        },
+        {
+          "label": "{{e:link_unlinked}} Not me",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:league}} League profile",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "claimLinked": {
+    "accent": 2662524,
+    "sent": "Dec 9, 4:00 PM",
+    "lines": [
+      "## {{e:link_linked}} Linked",
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "claimDeclined": {
+    "accent": 2662524,
+    "sent": "Dec 9, 4:00 PM",
+    "lines": [
+      "## {{e:link_unlinked}} Not linked",
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "claimPassed": {
+    "accent": 2662524,
+    "sent": "Dec 9, 4:00 PM",
+    "lines": [
+      "## {{e:link_conflict}} Linked to someone else",
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "suspension": {
+    "accent": 14388796,
+    "sent": "Dec 11, 2:00 PM",
+    "lines": [
+      "## {{e:susp_active}} Suspended 3 games",
+      "{{e:league}} League posted Dec 11",
+      "{{e:calendar}} Sits out vs Northshore Dec 17",
+      "{{e:appeal}} Appeal by Dec 18"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        },
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "appealReminder": {
+    "accent": 14388796,
+    "sent": "Dec 16, 12:00 PM",
+    "lines": [
+      "## {{e:appeal}} Appeal by Dec 18",
+      "{{e:susp_active}} Suspended 3 games · {{e:game}} vs Northshore"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:appeal}} Appeal sent",
+          "style": 2
+        },
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "suspensionServed": {
+    "accent": 7634829,
+    "sent": "Dec 11, 10:00 AM",
+    "lines": [
+      "## {{e:susp_served}} Suspension served",
+      "{{e:game}} Back for vs Northshore · Dec 17, 9:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "suspensionLifted": {
+    "accent": 7634829,
+    "sent": "Dec 16, 5:00 PM",
+    "lines": [
+      "## Suspension lifted",
+      "{{e:game}} vs Northshore · Dec 17",
+      "You can answer In again"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "captainSuspension": {
+    "accent": 14388796,
+    "sent": "Dec 11, 2:00 PM",
+    "lines": [
+      "## {{e:susp_active}} Pat Lee · suspended 3 games",
+      "{{e:league}} League posted Dec 11",
+      "{{e:calendar}} Sits out vs Northshore Dec 17"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "likelySuspension": {
+    "accent": 14388796,
+    "sent": "Dec 11, 10:00 AM",
+    "lines": [
+      "## {{e:susp_likely}} Likely suspension · Pat Lee",
+      "{{e:game}} vs Wolves · Dec 10",
+      "{{e:league_decides}} League decides · likely 1 game"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:susp_active}} Add suspension",
+          "style": 2
+        },
+        {
+          "label": "Dismiss",
+          "style": 2
+        },
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "penaltyCheck": {
+    "accent": 14388796,
+    "sent": "Dec 11, 10:00 AM",
+    "lines": [
+      "## {{e:pen_unknown}} Penalty to check · Pat Lee",
+      "Checking · 10:35 · 2nd period"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "unlinkedPenalty": {
+    "accent": 14388796,
+    "sent": "Dec 11, 10:00 AM",
+    "lines": [
+      "## {{e:link_suggested}} Unlinked penalty · S. Lee",
+      "{{e:pen_minor}} Hooking · 06:12 · 3rd period"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "appealDue": {
+    "accent": 14388796,
+    "sent": "Dec 16, 12:00 PM",
+    "lines": [
+      "## {{e:appeal}} Appeal due · Pat Lee",
+      "Appeal by Dec 18 · in 2 days"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:appeal}} Appeal sent",
+          "style": 2
+        },
+        {
+          "label": "{{e:rules}} Rule",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "hollowAvailable": {
+    "accent": 2662524,
+    "hollow": "radius-3_8",
+    "sent": "Dec 16, 8:00 PM",
+    "lines": [
+      "## Hollow available",
+      "{{e:radius_ring}} {{e:hollow_3_8}} 3/8″ · you asked for it"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:servers}} Open session",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "sharpened": {
+    "accent": 2662524,
+    "hollow": "radius-1_2",
+    "sent": "Dec 17, 8:10 PM",
+    "lines": [
+      "## {{e:complete}} Skates sharpened",
+      "Ice Owls sharpening · Held Dec 17, 8:00 PM",
+      "Hollow · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:servers}} Open session",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "notSharpened": {
+    "accent": 2662524,
+    "sent": "Dec 17, 8:10 PM",
+    "lines": [
+      "## {{e:skipped}} Not sharpened",
+      "Ice Owls sharpening · Held Dec 17, 8:00 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:servers}} Open session",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "requestDone": {
+    "accent": 2662524,
+    "hollow": "radius-7_16",
+    "sent": "Dec 16, 8:00 PM",
+    "lines": [
+      "## {{e:complete}} Hollow request done",
+      "{{e:radius_ring}} {{e:hollow_7_16}} 7/16″"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:servers}} Open server",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "requestDismissed": {
+    "accent": 2662524,
+    "hollow": "fire-5_8",
+    "sent": "Dec 16, 8:00 PM",
+    "lines": [
+      "## Hollow request dismissed",
+      "{{e:fire_ring}} {{e:hollow_5_8}} 5/8″ FIRE"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:servers}} Open server",
+          "style": 5
+        },
+        {
+          "label": "{{e:sharpen}} Open Sharpen",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "priority": {
+    "accent": 2662524,
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "## Ice Owls sharpening",
+      "Starts Thursday, December 17, 2026 at 8:00 PM · in 23 hours",
+      "**6 of 8 slots left**",
+      "{{e:privacy}} @Ice Owls books first · everyone in 1 hour",
+      "1. 8:00 PM · @Jo · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
+      "2. 8:05 PM · @Sam · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
+      "3. 8:10 PM",
+      "4. 8:15 PM",
+      "5. 8:20 PM",
+      "6. 8:25 PM",
+      "7. 8:30 PM",
+      "8. 8:35 PM",
+      "Hollows · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″ · {{e:radius_ring}} {{e:hollow_5_8}} 5/8″ · {{e:fire_ring}} {{e:hollow_3_8}} 3/8″ FIRE · {{e:fire_ring}} {{e:hollow_1_2}} 1/2″ FIRE"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:reserved}} Reserve slot",
+          "style": 1
+        },
+        {
+          "label": "{{e:cancel}} Cancel reservation",
+          "style": 4
+        },
+        {
+          "label": "{{e:calendar}} View session",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "underway": {
+    "accent": 14388796,
+    "sent": "Dec 17, 8:10 PM",
+    "lines": [
+      "## {{e:blade}} Ice Owls sharpening",
+      "Starts Thursday, December 17, 2026 at 8:00 PM",
+      "**In progress**",
+      "1. 8:00 PM · @Jo · {{e:complete}} Sharpened · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
+      "2. 8:05 PM · @Sam · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
+      "3. 8:10 PM",
+      "4. 8:15 PM",
+      "5. 8:20 PM",
+      "6. 8:25 PM",
+      "7. 8:30 PM",
+      "8. 8:35 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:calendar}} View session",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "finished": {
+    "accent": 2662524,
+    "sent": "Dec 18, 8:10 PM",
+    "lines": [
+      "## {{e:complete}} Ice Owls sharpening",
+      "Starts Thursday, December 17, 2026 at 8:00 PM",
+      "**Session complete**",
+      "1. 8:00 PM · @Jo · {{e:complete}} Sharpened · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
+      "2. 8:05 PM · @Sam · {{e:skipped}} Not sharpened",
+      "3. 8:10 PM",
+      "4. 8:15 PM",
+      "5. 8:20 PM",
+      "6. 8:25 PM",
+      "7. 8:30 PM",
+      "8. 8:35 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:calendar}} View session",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "cancelledSession": {
+    "accent": 7634829,
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "## {{e:cancel}} Ice Owls sharpening",
+      "Was Thursday, December 17, 2026 at 8:00 PM",
+      "**Session cancelled**"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:calendar}} View session",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "panel": {
+    "accent": 2662524,
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "## Available hollows",
+      "{{e:radius_ring}} {{e:hollow_1_2}} 1/2″ · {{e:radius_ring}} {{e:hollow_5_8}} 5/8″ · {{e:fire_ring}} {{e:hollow_3_8}} 3/8″ FIRE · {{e:fire_ring}} {{e:hollow_1_2}} 1/2″ FIRE"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:request}} Request a hollow",
+          "style": 1
+        },
+        {
+          "label": "Browse hollows",
+          "style": 2
+        },
+        {
+          "label": "{{e:request}} My requests",
+          "style": 2
+        },
+        {
+          "label": "{{e:calendar}} View sessions",
+          "style": 2
+        },
+        {
+          "label": "{{e:activity}} My profile",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "session": {
+    "accent": 2662524,
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "## Ice Owls sharpening",
+      "Starts Thursday, December 17, 2026 at 8:00 PM · in 23 hours",
+      "**7 of 8 slots left**",
+      "1. 8:00 PM",
+      "2. 8:05 PM · @Sam · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
+      "3. 8:10 PM",
+      "4. 8:15 PM",
+      "5. 8:20 PM",
+      "6. 8:25 PM",
+      "7. 8:30 PM",
+      "8. 8:35 PM",
+      "Hollows · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″ · {{e:radius_ring}} {{e:hollow_5_8}} 5/8″ · {{e:fire_ring}} {{e:hollow_3_8}} 3/8″ FIRE · {{e:fire_ring}} {{e:hollow_1_2}} 1/2″ FIRE"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:reserved}} Reserve slot",
+          "style": 1
+        },
+        {
+          "label": "{{e:cancel}} Cancel reservation",
+          "style": 4
+        },
+        {
+          "label": "{{e:calendar}} View session",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "offer": {
+    "accent": 2662524,
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "## Sharpen before the game?",
+      "**Ice Owls sharpening** · Thursday, December 17, 2026 at 8:00 PM · in 23 hours",
+      "Hollow · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
+      "7 slots left"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:reserved}} Reserve slot",
+          "style": 1
+        },
+        {
+          "label": "No thanks",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "stick": {
+    "accent": 2662524,
+    "sent": "Dec 14, 12:00 AM",
+    "lines": [
+      "### Stick and Puck · Sno-King Kirkland",
+      "**Mon, Dec 14**",
+      "5:00 AM to 6:45 AM",
+      "7:00 AM to 8:45 AM",
+      "-# {{e:answer_in}} Going 2 · @Sam @Jo",
+      "9:00 AM to 10:45 AM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} I’m going",
+          "style": 3
+        }
+      ]
+    ]
+  },
+  "drop": {
+    "accent": 2662524,
+    "sent": "Dec 14, 12:00 AM",
+    "lines": [
+      "### Drop in · Sno-King Kirkland",
+      "**Mon, Dec 14**",
+      "5:00 AM to 6:45 AM · Novice",
+      "-# 12 skater spots left · 1 goalie spot left",
+      "7:00 AM to 8:45 AM · Lunch hockey",
+      "-# 12 skater spots left · 1 goalie spot left",
+      "-# {{e:answer_in}} Going 1 · @Sam",
+      "9:00 AM to 10:45 AM · Novice",
+      "-# 12 skater spots left · 1 goalie spot left"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_in}} I’m going",
+          "style": 3
+        }
+      ]
+    ]
+  }
+}

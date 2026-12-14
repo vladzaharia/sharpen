@@ -87,7 +87,9 @@ async function checkGuideSearch(drawer) {
     ["Answer a sub request", "/docs/player/team"],
     ["Find a sub", "/docs/captain/subs"],
     ["Modal", "/docs/development/sharpen-ui/navigation#Modal"],
-    ["LayerProps", "/docs/development/sharpen-ui/navigation#LayerProps"],
+    ["Agenda", "/docs/development/sharpen-ui/dates#Agenda"],
+    ["LayerProps"],
+    ["useChangeMotion"],
     ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
     ["file picker", "/docs/development/sharpen-ui/files#FileInput"],
     ["OTP", "/docs/development/sharpen-ui/fields#CodeInput"],
@@ -501,7 +503,9 @@ try {
           guideUrl("/docs/development/sharpen-ui/navigation#ConfirmDialog"),
         );
         await page.locator("#ConfirmDialog").waitFor();
-        await page.locator('.toc a[href="#dialogs"][aria-current]').waitFor();
+        await page
+          .locator('.toc a[href="#ConfirmDialog"][aria-current]')
+          .waitFor();
       }
       await page
         .locator(`a[href="${guideLink("/docs")}"]:visible`)
