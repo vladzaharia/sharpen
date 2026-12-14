@@ -8,13 +8,16 @@ import {
   it,
   vi,
 } from "vitest";
+import { deviceKey } from "../src/mobile/model";
+import { defaults, planned } from "../src/mobile/planner";
 import type {
   PlayerGame,
   PlayerGames,
   PlayerHome,
   PlayerSchedule,
 } from "../src/player/views";
-import type { GamedaySnapshot } from "../src/team/gameday";
+import { saveDutiesOn, setDuty } from "../src/team/duties";
+import type { Attendance, GamedaySnapshot } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
@@ -407,6 +410,174 @@ async function publishedGame() {
   await roster("roster-publish");
   return rally();
 }
+
+const phoneGame = async (who: Person = "alternate") => {
+  const agenda = await workshop().mobileAgenda(
+    actors[who],
+    who === "alternate" ? "gameday" : "player",
+  );
+  return agenda?.entries.find((entry) => entry.plan.id === `game-${gameId}`);
+};
+
+async function markAttendance(personId: Person, status: Attendance | null) {
+  const before = (await rally()).attendance.find(
+    (m) => m.personId === personId,
+  );
+  expect(
+    await workshop().submitGameday(actors.alternate, {
+      opId: crypto.randomUUID(),
+      gameId,
+      action: "attendance-mark",
+      personId,
+      status,
+      expectedVersion: before?.version ?? null,
+      checkedSuspensions: [],
+    }),
+  ).toMatchObject({ result: { saved: true } });
+}
+
+it("keeps the published bench available at puck drop until the game ends", async () => {
+  const game = await publishedGame();
+  const publication = game.roster?.published;
+  expect(publication).toBeTruthy();
+  for (const at of [start - 1, start, start + 3599]) {
+    vi.setSystemTime(at * 1000);
+    const plan = (await phoneGame())?.plan;
+    expect(plan?.published).toBe(Number(publication?.at) * 1000);
+    expect(plan?.bench).toContain("Goalie · Private goalie");
+  }
+  vi.setSystemTime((start + 3600) * 1000);
+  const finished = (await phoneGame())?.plan;
+  expect(finished?.bench).toBeUndefined();
+  expect(finished?.published).toBeUndefined();
+  expect(finished?.roll).toBeUndefined();
+});
+
+it("changes the trip role only after a captain publishes a goalie swap", async () => {
+  const game = await publishedGame();
+  const from = game.roster?.slots.find((s) => s.personId === "center")?.slot;
+  await roster("roster-move", { from, to: "G1" });
+  expect((await phoneGame("center"))?.role).toBe("skater");
+  expect((await phoneGame("goalie"))?.role).toBe("goalie");
+  await roster("roster-update");
+  expect((await phoneGame("center"))?.role).toBe("goalie");
+  expect((await phoneGame("goalie"))?.role).toBe("skater");
+  await markAttendance("goalie", "here");
+  await markAttendance("center", "excused");
+  expect((await phoneGame())?.plan.roll).toMatchObject({
+    arrived: 1,
+    goalies: 0,
+  });
+  await markAttendance("center", "here");
+  expect((await phoneGame())?.plan.roll).toMatchObject({
+    arrived: 2,
+    goalies: 1,
+  });
+});
+
+it("preserves each duty across refreshes but issues a fresh key if the assignment returns", async () => {
+  await publishedGame();
+  const assign = (holder: Person) =>
+    db((sql) => {
+      setDuty(
+        sql,
+        { personId: "captain", rank: () => "captain" },
+        gameId,
+        "pucks",
+        holder,
+        now,
+      );
+    });
+  await db((sql) => saveDutiesOn(sql, "t1", ["beer", "pucks"], now));
+  await assign("center");
+  const first = await workshop().mobileAgenda(actors.center, "player");
+  const original = ["beer", "pucks"].map((duty) =>
+    deviceKey(first?.scope, gameId, duty),
+  );
+  expect(first?.entries[0]?.plan).toMatchObject({
+    duties: ["Beer", "Pucks"],
+    dutyIds: original,
+  });
+  await assign("center");
+  expect((await phoneGame("center"))?.plan.dutyIds).toEqual(original);
+  await assign("goalie");
+  expect((await phoneGame("center"))?.plan.dutyIds).toEqual([original[0]]);
+  expect((await phoneGame("goalie"))?.plan.duties).toEqual(["Pucks"]);
+  await assign("center");
+  const returned = (await phoneGame("center"))?.plan.dutyIds;
+  expect(returned).toEqual([
+    original[0],
+    expect.stringMatching(/^[0-9a-f]{32}$/),
+  ]);
+  expect(returned?.[1]).not.toBe(original[1]);
+  expect((await phoneGame("goalie"))?.plan.dutyIds).toBeUndefined();
+  expect((await phoneGame())?.plan.dutyIds).toBeUndefined();
+  await evictDurableObject(workshop());
+  expect((await phoneGame("center"))?.plan.dutyIds).toEqual(returned);
+});
+
+it("counts goalie coverage from current seats and corrected roll call marks", async () => {
+  await publishedGame();
+  const roll = async () => (await phoneGame())?.plan.roll;
+  expect(await roll()).toMatchObject({ expected: 2, arrived: 0, goalies: 1 });
+  for (const status of ["no_show", "excused"] as const) {
+    await markAttendance("goalie", status);
+    expect(await roll()).toMatchObject({ arrived: 0, goalies: 0 });
+  }
+  await markAttendance("goalie", null);
+  expect(await roll()).toMatchObject({ arrived: 0, goalies: 1 });
+  await markAttendance("goalie", "late");
+  expect(await roll()).toMatchObject({ arrived: 1, goalies: 1 });
+  await markAttendance("center", "here");
+  await markAttendance("captain", "here");
+  expect(await roll()).toMatchObject({ expected: 3, arrived: 3, goalies: 1 });
+  await db((sql) => {
+    sql.exec(
+      `INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at)
+       VALUES ('susp', 'goalie', 't1', 'entered', 'active', '2029-12-31', 1, 'test', 1)`,
+    );
+  });
+  expect(await roll()).toMatchObject({ expected: 3, arrived: 3, goalies: 0 });
+  expect((await phoneGame("goalie"))?.plan.confirmed).toBe(false);
+});
+
+it("drops stale confirmations after a date move and asks even players who previously answered Out", async () => {
+  await act("goalie", { action: "answer", gameId, status: "out" });
+  const askId = await ask("all");
+  expect(await reply("first", askId)).toEqual({ result: { state: "subbing" } });
+  expect(await phoneGame("first")).toMatchObject({
+    role: "goalie",
+    plan: { confirmed: true },
+  });
+  expect((await phoneGame())?.plan.roll).toMatchObject({
+    expected: 1,
+    goalies: 1,
+  });
+  expect(
+    await workshop().submitGameday(actors.captain, {
+      opId: crypto.randomUUID(),
+      gameId,
+      action: "game-edit",
+      date: "2030-01-02",
+      time: "15:00",
+    }),
+  ).toMatchObject({ result: { saved: true } });
+  expect((await phoneGame("first"))?.plan.confirmed).toBe(false);
+  expect((await phoneGame())?.plan.roll).toMatchObject({
+    expected: 0,
+    goalies: 0,
+  });
+  const agenda = await workshop().mobileAgenda(actors.goalie, "player");
+  if (!agenda) throw new Error("Missing player agenda");
+  expect(planned(agenda, defaults("player")).plans).toContainEqual(
+    expect.objectContaining({
+      id: `game-${gameId}`,
+      reply: expect.any(String),
+      confirmed: false,
+      include: false,
+    }),
+  );
+});
 
 it("refreshes a published game after a suspension edit and protects attendance between polls", async () => {
   const managerRole = "100000000000000034";

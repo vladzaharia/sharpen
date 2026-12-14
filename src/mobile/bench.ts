@@ -1,12 +1,23 @@
-import { eligibility, startMinimum } from "../team/eligibility";
-import { gameCounts, publishedLineups } from "../team/gameday-home";
-import { slotTitle } from "../team/lineup-slots";
+import { answersFor, goaliesIn, seated } from "../team/availability";
+import { teamMemberIds } from "../team/card";
+import { startMinimum, suspendedAmong } from "../team/eligibility";
+import type { publishedLineup, publishedLineups } from "../team/gameday-home";
+import { onIce, slotKind, slotTitle } from "../team/lineup-slots";
+import { teamPlayerKinds } from "../team/positions";
 import { type Roll, shortText } from "./model";
 
+/** A published position overrides the player's usual role for this game only. */
+export function assignedRole(slot?: string) {
+  if (!slot || !onIce(slot)) return undefined;
+  return slotKind(slot) === "goal" ? "goalie" : "skater";
+}
+
 /** Read the immutable publication, never the mutable roster or staged edits. */
-export function benchSheets(sql: SqlStorage, gameIds: string[]) {
+export function benchSheets(
+  sql: SqlStorage,
+  publications: ReturnType<typeof publishedLineups>,
+) {
   const sheets = new Map<string, { published: number; bench: string[] }>();
-  const publications = publishedLineups(sql, gameIds);
   const ids = new Set<string>();
   for (const { lines } of publications.values()) {
     for (const line of lines) {
@@ -56,14 +67,41 @@ export function rollCounts(
   now: number,
   start: number,
   end: number,
+  publication?: ReturnType<typeof publishedLineup>,
 ): Roll {
-  const counts = gameCounts(sql, gameId, teamId);
-  const arrived = sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM attendance WHERE game_id = ? AND status IN ('here','late')",
-      gameId,
-    )
-    .toArray();
+  const expected = seated(sql, gameId);
+  const arrived = new Set<string>();
+  const absent = new Set<string>();
+  for (const mark of sql.exec<{ person_id: string; status: string }>(
+    "SELECT person_id, status FROM attendance WHERE game_id = ? AND status IS NOT NULL",
+    gameId,
+  )) {
+    if (mark.status === "here" || mark.status === "late") {
+      arrived.add(mark.person_id);
+      expected.add(mark.person_id);
+    } else absent.add(mark.person_id);
+  }
+  // A held seat awaiting reconfirmation is not coverage. A walk-on can
+  // cover the net, but a no-show, an excused or a suspended player cannot.
+  const suspended = suspendedAmong(sql, gameId, arrived);
+  const available = new Set(
+    [...expected].filter((id) => !absent.has(id) && !suspended.has(id)),
+  );
+  const answers = answersFor(sql, gameId);
+  const answered = new Set(answers.map((row) => row.person_id));
+  const kinds = teamPlayerKinds(sql, teamId);
+  const goalies = new Set(goaliesIn(sql, gameId, available, kinds, answers));
+  for (const id of available)
+    if (!answered.has(id) && kinds.get(id) === "goalie") goalies.add(id);
+  for (const line of publication?.lines ?? []) {
+    for (const { personId, slot } of line.slots) {
+      if (!available.has(personId)) continue;
+      const role = assignedRole(slot);
+      if (role === "goalie") goalies.add(personId);
+      else if (role === "skater" || line.kind === "scratch")
+        goalies.delete(personId);
+    }
+  }
   const confirmed = sql
     .exec<{ roll_call_confirmed_at: number | null }>(
       "SELECT roll_call_confirmed_at FROM games WHERE id = ?",
@@ -75,21 +113,13 @@ export function rollCounts(
   const short =
     minimum == null
       ? undefined
-      : Math.max(
-          0,
-          minimum -
-            arrived.filter(
-              (row) =>
-                !eligibility(sql, gameId, row.person_id).some(
-                  (issue) => issue.hard,
-                ),
-            ).length,
-        );
+      : Math.max(0, minimum - (arrived.size - suspended.size));
   return {
-    expected: counts.in,
-    arrived: arrived.length,
-    missing: counts.noReply,
-    goalies: counts.goalies.in,
+    expected: expected.size,
+    arrived: arrived.size,
+    missing: teamMemberIds(sql, teamId).filter((id) => !answered.has(id))
+      .length,
+    goalies: goalies.size,
     active,
     short,
   };

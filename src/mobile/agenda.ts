@@ -2,20 +2,22 @@ import { DUTY_NAMES, matchupName } from "../copy";
 import { scheduleRange } from "../core/calendar-range";
 import { gameDateTime } from "../core/game-clock";
 import {
-  gameRows,
+  gameRow,
   gamesOf,
   type PlayerCtx,
   playerTeams,
+  rowFacts,
 } from "../player/games";
 import { iceView } from "../player/ice";
 import { sharpeningView } from "../player/sharpening";
 import { eventsFor } from "../team/game-extras";
 import { gamedayTeams } from "../team/gameday";
+import { publishedLineups } from "../team/gameday-home";
 import { sessionConfig } from "../team/offer-store";
 import { playerPrefs } from "../team/player-prefs";
 import { boundSets, listRules, rulesReady } from "../team/rules/store";
 import { seated, seatIn } from "../team/waitlist";
-import { benchSheets, rollCounts } from "./bench";
+import { assignedRole, benchSheets, rollCounts } from "./bench";
 import {
   type Agenda,
   type Commitment,
@@ -53,32 +55,46 @@ function games(
   );
   // Some existing row projections use one bind per game. Stay within SQLite's parameter budget.
   const views = [];
-  for (let i = 0; i < rows.length; i += 50)
-    views.push(...gameRows(ctx, rows.slice(i, i + 50)));
-  const published = rally
-    ? benchSheets(
+  for (let i = 0; i < rows.length; i += 50) {
+    const batch = rows.slice(i, i + 50);
+    const facts = rowFacts(ctx, batch);
+    for (const row of batch)
+      views.push({
+        row,
+        game: gameRow(ctx, row, facts),
+        guest: facts.answers.get(row.id)?.guest === 1,
+        slot: facts.spots.get(row.id)?.slot,
+        duties: !rally && !row.guest ? facts.duties.get(row.id) : undefined,
+      });
+  }
+  // The player's display state changes at puck drop. A scheduled game still
+  // needs its published lines on the captain's phone until the game ends.
+  const publications = rally
+    ? publishedLineups(
         sql,
-        views
-          .filter((game) => game.state === "scheduled" && game.endsAt > now)
+        rows
+          .filter((game) => game.status === "scheduled" && game.ends_at > now)
           .map((game) => game.id),
       )
     : undefined;
+  const published = publications && benchSheets(sql, publications);
   const next = new Set<string>();
   const entries: Commitment[] = [];
-  for (const [i, row] of rows.entries()) {
-    const game = views[i];
-    if (!game || (game.guest && game.guest.state !== "accepted")) continue;
+  for (const { row, game, guest, slot, duties } of views) {
+    if (game.guest && game.guest.state !== "accepted") continue;
     const { id, teamId, teamName, startsAt, endsAt } = game;
     const cancelled = game.state === "cancelled" || game.state === "postponed";
     const upcoming = !cancelled && endsAt > now;
+    // Accepting a sub ask grants game access. Only a current seat confirms
+    // the trip, including after a date change or suspension.
     const mine =
+      !rally &&
       !cancelled &&
       !!personId &&
-      (game.guest?.state === "accepted" ||
-        (game.mine?.status === "in" &&
-          !game.waitlist &&
-          !game.reconfirm &&
-          seated(sql, id).has(personId)));
+      game.mine?.status === "in" &&
+      !game.waitlist &&
+      !game.reconfirm &&
+      seated(sql, id).has(personId);
     const reply =
       !rally &&
       personId &&
@@ -95,8 +111,10 @@ function games(
       teamId,
       gameId: id,
       dressMinutes: row.dress_minutes ?? undefined,
-      role: personId ? seatIn(sql, row, personId, !!game.guest) : "skater",
-      declined: !rally && game.mine?.status === "out",
+      role:
+        assignedRole(slot) ??
+        (personId ? seatIn(sql, row, personId, guest) : "skater"),
+      declined: !rally && !game.reconfirm && game.mine?.status === "out",
       plan: {
         id: gameKey(id),
         kind: game.kind === "practice" ? "practice" : "game",
@@ -111,24 +129,28 @@ function games(
         ...(row.jersey && { jersey: shortText(row.jersey) }),
         ...(row.locker_room && { room: shortText(row.locker_room) }),
         ...(game.spot && { spot: shortText(game.spot) }),
-        ...(!rally &&
-          game.duties.length && {
-            dutyIds: game.duties
-              .slice(0, 32)
-              .map((duty) => key(scope, id, duty)),
-            duties: game.duties
-              .slice(0, 32)
-              .map((duty) =>
-                shortText(
-                  DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty,
-                  180,
-                ),
-              ),
-          }),
+        ...(duties?.length && {
+          // Keep existing completions for the first assignment. A handoff
+          // creates a new task even if the same player gets it back.
+          dutyIds: duties.map(({ duty, version, setAt }) =>
+            version <= 1
+              ? key(scope, id, duty)
+              : key(scope, id, duty, version, setAt),
+          ),
+          duties: duties.map(({ duty }) => DUTY_NAMES[duty]),
+        }),
         ...(reply && { reply }),
         ...(upcoming && published?.get(id)),
         ...(counts && {
-          roll: rollCounts(sql, id, teamId, now, startsAt, endsAt),
+          roll: rollCounts(
+            sql,
+            id,
+            teamId,
+            now,
+            startsAt,
+            endsAt,
+            publications?.get(id),
+          ),
         }),
       },
     });
