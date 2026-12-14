@@ -92,6 +92,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if !signedOut, let current, let affected, current != affected { return }
         generation += 1
         dismiss()
+        RinkSelections.shared.clear()
         #if RALLY
             printout?.refresh(nil)
         #endif
@@ -109,6 +110,21 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func stopDrive() {
         if estimator != nil { dismiss() }
+    }
+
+    // A delivered packing action writes the same local preferences as a refresh.
+    // Serialize it with the page and reject it if the session changed while waiting.
+    func deliver(_ action: NotificationAction) async {
+        let previous = queue
+        let generation = generation
+        let work = Task { @MainActor in
+            await previous?.value
+            guard self.generation == generation else { return }
+            await action.deliver(in: self.store)
+            if self.generation != generation { PlanNotifications.clear() }
+        }
+        queue = work
+        await work.value
     }
 
     func complete(_ refresh: PlanRefresh, incoming: PhoneSchedule) async -> Bool {
@@ -139,6 +155,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if request.action == "sync", let incoming = request.snapshot {
             if let prior = store.activeScope, prior != incoming.scope {
                 store.disconnect(scope: prior, revoked: false, signedOut: false)
+                RinkSelections.shared.clear()
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
                 GameGlances.clear()
@@ -147,11 +164,14 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 previous = nil
             }
             try store.save(incoming, at: deviceTime)
+            if previous == nil { RinkSelections.shared.clear() }
+            RinkSelections.shared.reconcile(incoming, now: incoming.at)
             #if RALLY
                 printout?.refresh(incoming)
             #endif
             schedule = incoming
-            now = incoming.at
+            now =
+                previous?.schedule.at == incoming.at ? previous?.time(at: deviceTime) ?? incoming.at : incoming.at
         } else {
             guard let previous, request.scope == previous.schedule.scope else { throw DeviceFailure.stale }
             schedule = previous.schedule
@@ -161,7 +181,11 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         settings.lastRead = max(settings.lastRead, schedule.at)
         switch request.action {
         case "sync":
-            await GameGlances.refresh(schedule, now: now)
+            if !(await GameGlances.refresh(schedule, now: now)) { result.record(DeviceFailure.failed) }
+            guard generation == self.generation else {
+                GameGlances.clear()
+                throw DeviceFailure.stale
+            }
         case "follow":
             guard let enabled = request.enabled, let plan = request.plan else { throw DeviceFailure.failed }
             try await GameGlances.change(plan: plan, enabled: enabled, schedule: schedule, now: now)
@@ -172,16 +196,20 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             let estimator = DriveEstimator()
             self.estimator = estimator
             defer { self.estimator = nil }
-            let estimate = try await estimator.estimate(schedule.plan(request.plan), sheets: sheets)
+            let plan = try schedule.plan(request.plan)
+            let estimate = try await estimator.estimate(plan, sheets: sheets)
             guard generation == self.generation, store.card()?.schedule.scope == schedule.scope else {
                 throw DeviceFailure.stale
+            }
+            if let rink = estimator.approvedRink {
+                RinkSelections.shared.remember(rink, for: plan, scope: schedule.scope)
             }
             result.driveMinutes = estimate.minutes
             result.estimatedAt = estimate.checked
             return result
         case "directions":
             let plan = try schedule.plan(request.plan)
-            guard let url = plan.directionsURL, await UIApplication.shared.open(url) else {
+            guard await RinkSelections.shared.open(plan, scope: schedule.scope) else {
                 throw DeviceFailure.unavailable
             }
             return result
@@ -189,7 +217,8 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let enabled = request.enabled else { throw DeviceFailure.failed }
             if enabled {
                 if settings.calendar?.active != true {
-                    settings.calendar = try await sheets.destination(previous: settings.calendar)
+                    settings.calendar = try await sheets.destination(
+                        previous: settings.calendar, schedule: schedule)
                 }
             } else if let current = settings.calendar, current.active {
                 let removal = try await sheets.ask(
@@ -218,7 +247,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "alerts":
             guard let enabled = request.enabled else { throw DeviceFailure.failed }
             if enabled {
-                guard try await PlanNotifications.allowed(request: true) else { throw DeviceFailure.denied }
+                guard try await PlanNotifications.requestAccess() else { throw DeviceFailure.denied }
                 if !settings.alerts { previous = nil }
             } else {
                 await PlanNotifications.disable()
@@ -280,6 +309,12 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 guard let ranges = request.ranges, ranges.count <= 128,
                     ranges.allSatisfy({ $0.valid(for: schedule) })
                 else { throw DeviceFailure.failed }
+                if request.clearsConflicts {
+                    settings.conflictCalendars = nil
+                    try store.save(settings, for: schedule)
+                    result.busy = []
+                    return result
+                }
                 if request.enabled == true {
                     settings.conflictCalendars = try await sheets.conflictCalendars(
                         previous: settings.conflictCalendars ?? [])
@@ -298,26 +333,40 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard self.generation == generation else { throw DeviceFailure.stale }
         #if STRIDE
             if request.action == "sync", let alarms = settings.alarms {
-                settings.alarms = try await WakeAlarm.reconcile(alarms, schedule: schedule, now: now)
-                guard self.generation == generation else { throw DeviceFailure.stale }
+                do {
+                    let checked = try await WakeAlarm.reconcile(alarms, schedule: schedule, now: now)
+                    settings.alarms = checked.records
+                    if let issue = checked.issue { result.record(issue) }
+                } catch {
+                    result.record(error)
+                }
+                guard self.generation == generation else {
+                    for alarm in alarms.values { try? alarm.cancel() }
+                    throw DeviceFailure.stale
+                }
             }
-            result.alarms = (settings.alarms ?? [:]).map {
-                WakeTime(plan: $0.key, time: $0.value.time, reminder: $0.value.reminder)
-            }
-            .sorted { $0.time < $1.time }
         #endif
         // Save the random writer before putting its first marker in Calendar.
-        try store.save(settings, for: schedule)
+        do {
+            try store.save(settings, for: schedule)
+        } catch {
+            #if STRIDE
+                if request.action == "wake", let id = request.plan { try? settings.alarms?[id]?.cancel() }
+            #endif
+            guard request.action == "sync" else { throw error }
+            result.record(error)
+            return status(result, request: request, settings: store.settings(schedule), schedule: schedule)
+        }
         var departures = Set<String>()
         if let calendar = settings.calendar, calendar.active {
             do {
                 let update = try await HockeyCalendar.shared.refresh(schedule, destination: calendar)
                 settings.calendar = update.destination
                 departures = update.departures
-                if update.failed { result.error = .failed }
-            } catch let failure as DeviceFailure {
+                if update.failed { result.record(DeviceFailure.failed) }
+            } catch {
                 settings.calendar?.active = false
-                result.error = failure
+                result.record(error)
             }
         }
         guard self.generation == generation else { throw DeviceFailure.stale }
@@ -326,50 +375,74 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 do {
                     let update = try await DutyReminders.refresh(schedule, list: list)
                     settings.reminders = update.list
-                    if update.failed { result.error = .failed }
-                } catch let failure as DeviceFailure {
+                    if update.failed { result.record(DeviceFailure.failed) }
+                } catch {
                     settings.reminders?.active = false
-                    result.error = failure
+                    result.record(error)
                 }
                 guard self.generation == generation else { throw DeviceFailure.stale }
             }
-            result.reminders = settings.reminders?.active == true
         #endif
         if settings.alerts {
-            if try await PlanNotifications.allowed() {
+            if await PlanNotifications.allowed() {
                 let existing = await HockeyCalendar.shared.existingDepartures(
                     schedule, excluding: departures, now: now)
                 guard self.generation == generation else { throw DeviceFailure.stale }
                 departures.formUnion(existing)
-                let dutyIDs = Set(
-                    schedule.plans.filter { $0.canOpen && $0.duties?.isEmpty == false }
-                        .map { schedule.key($0.id) })
-                settings.duties = settings.duties.filter { dutyIDs.contains($0.key) }
-                try await PlanNotifications.update(
+                #if STRIDE
+                    schedule.migrateChecks(from: previous?.schedule, settings: &settings)
+                    let dutyIDs = Set(
+                        schedule.plans.filter { $0.canOpen && $0.duties?.isEmpty == false }
+                            .map { schedule.key($0.id) })
+                    if schedule.incomplete?.isEmpty != false {
+                        settings.duties = settings.duties.filter { dutyIDs.contains($0.key) }
+                    }
+                #endif
+                let update = await PlanNotifications.update(
                     schedule, previous: previous?.schedule, settings: settings, departures: departures, now: now)
-                settings.remindedPairs = try await PlanNotifications.remind(
-                    schedule, previously: settings.remindedPairs ?? [:])
+                settings.remindedPairs = update.pairs
+                settings.noticeRoutes = update.routes
+                if update.failed { result.record(DeviceFailure.failed) }
             } else {
                 settings.alerts = false
+                await PlanNotifications.disable()
+                result.record(DeviceFailure.denied)
             }
         }
+        if !settings.alerts { settings.noticeRoutes = schedule.routes(for: [], settings: settings, now: now) }
         guard self.generation == generation else {
             PlanNotifications.clear()
             throw DeviceFailure.stale
         }
-        try store.save(settings, for: schedule)
-        result.calendar = settings.calendar?.active == true
-        result.alerts = settings.alerts
+        do {
+            try store.save(settings, for: schedule)
+        } catch {
+            result.record(error)
+        }
         if request.action == "search" || (request.action == "sync" && settings.search == true) {
-            try await HockeySearch.replace(with: settings.search == true ? schedule : nil, now: now).value
+            do {
+                try await HockeySearch.replace(with: settings.search == true ? schedule : nil, now: now).value
+            } catch {
+                result.record(error)
+            }
+            guard self.generation == generation else { throw DeviceFailure.stale }
         }
-        result.search = settings.search == true
-        result.background = settings.background == true
-        result.following = GameGlances.current(schedule)
         if request.action == "sync", settings.background == true, PlanRefresh(schedule) != nil {
-            try? BackgroundPlans.schedule()
+            do {
+                try BackgroundPlans.schedule()
+            } catch {
+                result.record(error)
+            }
         }
-        result.ok = result.error == nil
+        return status(result, request: request, settings: settings, schedule: schedule)
+    }
+
+    private func status(
+        _ reply: DeviceReply, request: DeviceRequest, settings: PhoneSettings, schedule: PhoneSchedule
+    ) -> DeviceReply {
+        var result = reply
+        result.report(settings, for: request)
+        result.following = GameGlances.current(schedule)
         result.features = ["calendar", "alerts", "save", "directions", "drive"]
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if GameGlances.available {

@@ -2,6 +2,7 @@ import UIKit
 
 struct OfflinePlan {
     let plan: PhonePlan
+    private let scope: String
     let checked: Int64
     let remaining: Int64
 
@@ -11,6 +12,7 @@ struct OfflinePlan {
         let current = card.time(at: now)
         guard let selected = schedule.next(at: current, for: requestedURL) else { return nil }
         plan = selected
+        scope = schedule.scope
         checked = schedule.at
         remaining = min(schedule.expires, selected.end) - current
     }
@@ -53,10 +55,13 @@ struct OfflinePlan {
             retry.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
         actions.spacing = 12
         actions.distribution = .fillEqually
-        if let url = plan.directionsURL {
+        if plan.directionsURL != nil {
             let directions = UIButton(configuration: .tinted())
             directions.configuration?.title = "Directions"
-            directions.addAction(UIAction { _ in UIApplication.shared.open(url) }, for: .touchUpInside)
+            directions.addAction(
+                UIAction { _ in
+                    Task { _ = await RinkSelections.shared.open(plan, scope: scope) }
+                }, for: .touchUpInside)
             actions.addArrangedSubview(directions)
             directions.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         }

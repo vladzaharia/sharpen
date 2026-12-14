@@ -27,8 +27,7 @@
                     let plan = HockeyGame.choices(card.schedule, now: card.time(at: device)).first(where: {
                         card.schedule.key($0.id) == key
                     }),
-                    let url = plan.directionsURL,
-                    await UIApplication.shared.open(url)
+                    await RinkSelections.shared.open(plan, scope: card.schedule.scope)
                 else { throw GameLookupError.empty }
             #endif
             return .result()

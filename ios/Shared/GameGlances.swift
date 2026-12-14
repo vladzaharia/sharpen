@@ -138,7 +138,8 @@ enum GameGlances {
         return schedule.plans.first { schedule.key($0.id) == key }?.id
     }
 
-    static func refresh(_ schedule: PhoneSchedule, now: Int64) async {
+    static func refresh(_ schedule: PhoneSchedule, now: Int64) async -> Bool {
+        var complete = true
         GlanceStore.replace(with: schedule.glance(at: now))
         WidgetCenter.shared.reloadAllTimelines()
         #if STRIDE
@@ -161,6 +162,9 @@ enum GameGlances {
                 // ActivityKit can't change a pending start with an update.
                 if let revised = try? start(key: key, state: state, expires: expires) {
                     observe(revised, expires: expires)
+                } else {
+                    // Do not leave an old start alert armed when iOS refuses a replacement.
+                    complete = false
                 }
                 await finish(activity.id)
                 continue
@@ -168,5 +172,6 @@ enum GameGlances {
             await update(activity.id, state: state, expires: expires)
             observe(activity, expires: expires)
         }
+        return complete
     }
 }

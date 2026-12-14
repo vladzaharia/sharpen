@@ -14,11 +14,77 @@ struct DriveEstimate: Sendable {
     }
 }
 
+/// Reuse only the destination the player approved in MapKit. This process-local
+/// selection never goes to the page, the widget, a file or the player's calendar.
+@MainActor
+final class RinkSelections {
+    static let shared = RinkSelections()
+
+    private struct Match: Equatable {
+        let path: String
+        let team: String?
+        let place: String
+        let start: Int64
+        let end: Int64
+        let zone: String
+
+        init(_ plan: PhonePlan) {
+            path = plan.path
+            team = plan.teamId ?? plan.team
+            place = plan.place
+            start = plan.start
+            end = plan.end
+            zone = plan.zone
+        }
+    }
+
+    private var selected: [String: (match: Match, rink: MKMapItem)] = [:]
+
+    func remember(_ rink: MKMapItem, for plan: PhonePlan, scope: String) {
+        guard !rink.isCurrentLocation, plan.canOpen, !plan.place.isEmpty else { return }
+        selected[PhoneSchedule.key(plan.id, scope: scope)] = (Match(plan), rink)
+    }
+
+    func reconcile(_ schedule: PhoneSchedule, now: Int64) {
+        guard !selected.isEmpty else { return }
+        var kept = Set<String>()
+        for plan in schedule.plans where plan.canOpen && plan.end > now && schedule.expires > now {
+            let key = schedule.key(plan.id)
+            if selected[key]?.match == Match(plan) { kept.insert(key) }
+        }
+        selected = selected.filter { kept.contains($0.key) }
+    }
+
+    func clear() { selected.removeAll() }
+
+    func rink(for plan: PhonePlan, scope: String) -> MKMapItem? {
+        guard let saved = selected[PhoneSchedule.key(plan.id, scope: scope)], plan.canOpen,
+            saved.match == Match(plan)
+        else { return nil }
+        return saved.rink
+    }
+
+    func open(_ plan: PhonePlan, scope: String) async -> Bool {
+        let device = Date().milliseconds
+        guard let card = PhoneStore.current.card(at: device), card.schedule.scope == scope,
+            let current = try? card.schedule.plan(plan.id), current.end > card.time(at: device),
+            Match(plan) == Match(current), let url = current.directionsURL
+        else { return false }
+        if let rink = rink(for: current, scope: scope) {
+            return rink.openInMaps(launchOptions: [
+                MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
+            ])
+        }
+        return await UIApplication.shared.open(url)
+    }
+}
+
 /// Created only for a tap on "Drive from here". Core Location grants foreground
 /// permission. MapKit resolves its own source, so we never handle GPS coordinates.
 @MainActor
 final class DriveEstimator: NSObject, CLLocationManagerDelegate {
     private var authorization: CheckedContinuation<Void, Error>?
+    private(set) var approvedRink: MKMapItem?
     private var search: MKLocalSearch?
     private var directions: MKDirections?
     private var cancelled = false
@@ -105,6 +171,7 @@ final class DriveEstimator: NSObject, CLLocationManagerDelegate {
         let duration = estimate.minutes == 1 ? "1 minute" : "\(estimate.minutes) minutes"
         _ = try await sheets.ask("From here to \(labels[selected])", ["Use \(duration)"])
         try check()
+        approvedRink = venues[selected]
         return estimate
     }
 }

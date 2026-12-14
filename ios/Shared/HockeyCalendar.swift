@@ -9,6 +9,13 @@ struct CalendarDestination: Codable, Sendable {
         let kind: PlanKind
         let start: Int64
         let alarm: Int64?
+
+        func canRemoveIfMissing(from schedule: PhoneSchedule) -> Bool {
+            // Travel intervals can combine multiple games and public ice. An
+            // incomplete contribution makes the combined interval uncertain.
+            if kind == .busy, schedule.incomplete?.isEmpty == false { return false }
+            return (schedule.from..<schedule.to).contains(start) && schedule.incomplete?.contains(kind) != true
+        }
     }
 
     let calendarID: String
@@ -31,9 +38,10 @@ struct CalendarMarker {
 
     init?(_ url: URL?) {
         guard let url, url.secureHost != nil,
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-            let scope = items.first(where: { $0.name == "hockey" })?.value,
-            let key = items.first(where: { $0.name == "plan" })?.value,
+            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.fragment == nil,
+            let items = parts.queryItems, items.count == 3,
+            let scope = items.first(where: { $0.name == "hockey" })?.value, scope.opaqueID,
+            let key = items.first(where: { $0.name == "plan" })?.value, key.opaqueID,
             let owner = items.first(where: { $0.name == "writer" })?.value,
             let writer = UUID(uuidString: owner)
         else { return nil }
@@ -128,6 +136,65 @@ struct CalendarUpdate: Sendable {
 actor HockeyCalendar {
     static let shared = HockeyCalendar()
 
+    /// Check the chosen destination before replacing a saved writer. A full account
+    /// re-sync can change both calendar and event IDs. Only an exact saved marker
+    /// can reconnect that installation, and only after the old calendar disappeared.
+    func select(
+        calendarID: String, detailed: Bool, previous: CalendarDestination?, schedule: PhoneSchedule
+    ) throws -> CalendarDestination {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw DeviceFailure.denied }
+        let store = EKEventStore()
+        guard let calendar = store.calendar(withIdentifier: calendarID), calendar.allowsContentModifications
+        else { throw DeviceFailure.unavailable }
+
+        let events = markedEvents(schedule, in: calendar, store: store)
+        var selected = CalendarDestination(calendarID: calendarID, writer: UUID(), detailed: detailed)
+        if let previous {
+            if previous.calendarID == calendarID {
+                selected = previous
+                selected.detailed = detailed
+                selected.active = true
+            } else if store.calendar(withIdentifier: previous.calendarID) == nil {
+                var links = previous.links
+                var recovered = Set<String>()
+                for (marker, event) in events where marker.writer == previous.writer {
+                    guard let link = previous.links[marker.key] else { continue }
+                    let expected = CalendarMarker(schedule: schedule, key: marker.key, writer: previous.writer)
+                    guard event.url == expected.url,
+                        !event.hasAttendees, !event.hasRecurrenceRules, !event.isDetached,
+                        let id = event.eventIdentifier, recovered.insert(marker.key).inserted
+                    else { throw DeviceFailure.failed }
+                    links[marker.key] = .init(eventID: id, kind: link.kind, start: link.start, alarm: link.alarm)
+                }
+                if !recovered.isEmpty {
+                    selected = CalendarDestination(
+                        calendarID: calendarID, writer: previous.writer, detailed: detailed, links: links)
+                }
+            }
+        }
+        try checkWriter(selected.writer, events: events, now: schedule.at)
+        return selected
+    }
+
+    private func markedEvents(_ schedule: PhoneSchedule, in calendar: EKCalendar, store: EKEventStore)
+        -> [(CalendarMarker, EKEvent)]
+    {
+        let predicate = store.predicateForEvents(
+            withStart: (schedule.from - 2 * 86_400_000).date, end: (schedule.to + 3 * 86_400_000).date,
+            calendars: [calendar])
+        let account = schedule.key("")
+        return store.events(matching: predicate).compactMap { event in
+            guard let marker = CalendarMarker(event.url), marker.account == account else { return nil }
+            return (marker, event)
+        }
+    }
+
+    private func checkWriter(_ writer: UUID, events: [(CalendarMarker, EKEvent)], now: Int64) throws {
+        for (marker, event) in events where marker.writer != writer {
+            if event.status != .canceled, event.endDate > now.date { throw DeviceFailure.managed }
+        }
+    }
+
     func refresh(_ schedule: PhoneSchedule, destination: CalendarDestination, removing: Bool = false) throws
         -> CalendarUpdate
     {
@@ -137,20 +204,10 @@ actor HockeyCalendar {
             calendar.allowsContentModifications
         else { throw DeviceFailure.unavailable }
 
-        let predicate = store.predicateForEvents(
-            withStart: (schedule.from - 2 * 86_400_000).date, end: (schedule.to + 3 * 86_400_000).date,
-            calendars: [calendar])
-        let account = schedule.key("")
+        let events = markedEvents(schedule, in: calendar, store: store)
+        if !removing { try checkWriter(destination.writer, events: events, now: schedule.at) }
         var indexed: [String: [EKEvent]] = [:]
-        for event in store.events(matching: predicate) {
-            guard let marker = CalendarMarker(event.url), marker.account == account else { continue }
-            // Stride, Rally and installations on other devices each have a different writer.
-            if marker.writer != destination.writer {
-                if !removing, event.status != .canceled, event.endDate > schedule.at.date {
-                    throw DeviceFailure.managed
-                }
-                continue
-            }
+        for (marker, event) in events where marker.writer == destination.writer {
             indexed[marker.key, default: []].append(event)
         }
 
@@ -162,15 +219,12 @@ actor HockeyCalendar {
             let include = !removing && plan?.inCalendar == true
             if !include {
                 guard let link else { continue }
-                guard link.start >= schedule.at else {
+                let underway = !removing && link.kind == .busy && link.start >= schedule.from - 86_400_000
+                guard link.start >= schedule.at || underway else {
                     result.destination.links[key] = nil
                     continue
                 }
-                if !removing && plan == nil {
-                    guard (schedule.from..<schedule.to).contains(link.start),
-                        schedule.incomplete?.contains(link.kind) != true
-                    else { continue }
-                }
+                if !removing && plan == nil && !link.canRemoveIfMissing(from: schedule) { continue }
             }
             let marker = CalendarMarker(schedule: schedule, key: key, writer: destination.writer)
             let candidates = indexed[key] ?? []
@@ -199,7 +253,7 @@ actor HockeyCalendar {
 
             do {
                 guard include, let plan else {
-                    try store.remove(event, span: .thisEvent)
+                    if event.endDate > schedule.at.date { try store.remove(event, span: .thisEvent) }
                     result.destination.links[key] = nil
                     continue
                 }

@@ -91,6 +91,41 @@ final class PhonePlanTests: XCTestCase {
         XCTAssertFalse(ConflictWindow(id: "tooLong", start: now, end: now + 3 * 86_400_000).valid(for: schedule))
     }
 
+    func testPartialCalendarFailureReportsAcceptedCardAndOtherActiveSettings() throws {
+        let schedule = PhoneFixture.schedule()
+        let request = DeviceRequest(v: 1, id: "sync", action: "sync", snapshot: schedule)
+        var result = DeviceReply(id: request.id)
+        result.record(DeviceFailure.unavailable)
+        XCTAssertNil(result.accepted)
+        var settings = PhoneSettings(alerts: true)
+        settings.calendar = CalendarDestination(calendarID: "reset", writer: UUID(), detailed: true, active: false)
+        result.report(settings, for: request)
+        let fields = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(try result.encoded().utf8)) as? [String: Any])
+        XCTAssertEqual(fields["ok"] as? Bool, false)
+        XCTAssertEqual(fields["error"] as? String, "unavailable")
+        XCTAssertEqual(fields["accepted"] as? Bool, true)
+        XCTAssertEqual(fields["calendar"] as? Bool, false)
+        XCTAssertEqual(fields["alerts"] as? Bool, true)
+        var action = DeviceReply(id: "calendar")
+        action.report(settings, for: DeviceRequest(v: 1, id: action.id, action: "calendar", scope: schedule.scope))
+        XCTAssertNil(action.accepted)
+    }
+
+    func testOnlyAnExplicitEmptyDisableForgetsConflictCalendars() throws {
+        func clears(_ fields: String) throws -> Bool {
+            try DeviceRequest.decode(
+                "{\"v\":1,\"id\":\"r1\",\"action\":\"conflicts\",\(fields)}"
+            ).clearsConflicts
+        }
+        XCTAssertTrue(try clears(#""enabled":false,"ranges":[]"#))
+        XCTAssertFalse(try clears(#""enabled":true,"ranges":[]"#))
+        XCTAssertFalse(try clears(#""enabled":false"#))
+        XCTAssertFalse(try clears(#""ranges":[]"#))
+        XCTAssertFalse(try clears(#""enabled":false,"ranges":[{"id":"g1","start":1,"end":2}]"#))
+        XCTAssertThrowsError(try DeviceRequest.decode(#"{"v":1,"id":"r1","action":"sync"}"#))
+    }
+
     func testCardSurvivesRelaunchExpiresAndCannotOverwriteNewerRead() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -106,6 +141,7 @@ final class PhonePlanTests: XCTestCase {
         earlier.at -= 1
         XCTAssertThrowsError(try relaunched.save(earlier, at: deviceTime + 120_000))
         try relaunched.save(schedule, at: deviceTime + 120_000)
+        XCTAssertNil(relaunched.card(at: schedule.expires))
         XCTAssertNil(relaunched.card(at: deviceTime + 36 * 3_600_000))
         var settings = PhoneSettings()
         settings.alerts = true
@@ -193,16 +229,20 @@ final class PhonePlanTests: XCTestCase {
         let notices = schedule.notices(previous: nil, settings: PhoneSettings(), departures: [], now: now)
         let tap = NotificationAction(
             key: schedule.key(plan.id), action: "in", check: PhoneFixture.reply, duty: nil)
+        func destination(for schedule: PhoneSchedule) -> URL? {
+            guard let plan = schedule.plans.first(where: { schedule.key($0.id) == tap.key }) else { return nil }
+            return NoticeRoute(plan, schedule: schedule, settings: PhoneSettings()).destination(for: tap, now: now)
+        }
         #if STRIDE
             XCTAssertEqual(notices.map(\.kind), [.answer])
-            XCTAssertTrue(tap.destination(in: schedule)?.query?.contains("answer=in") == true)
+            XCTAssertTrue(destination(for: schedule)?.query?.contains("answer=in") == true)
             schedule.plans[0].reply = String(repeating: "e", count: 32)
         #else
             XCTAssertTrue(notices.isEmpty)
         #endif
-        XCTAssertEqual(tap.destination(in: schedule), plan.destination)
+        XCTAssertEqual(destination(for: schedule), plan.destination)
         let other = PhoneFixture.schedule(scope: String(repeating: "c", count: 32))
-        XCTAssertNil(tap.destination(in: other))
+        XCTAssertNil(destination(for: other))
     }
 
     #if STRIDE
@@ -210,7 +250,7 @@ final class PhonePlanTests: XCTestCase {
             var schedule = PhoneFixture.schedule()
             let plan = schedule.plans[0]
             let id = schedule.key(plan.id)
-            let fingerprint = schedule.dutyKey(plan)
+            let fingerprint = try XCTUnwrap(schedule.dutyKey(plan))
             var settings = PhoneSettings()
             func due() -> Int64? {
                 schedule.notices(previous: nil, settings: settings, departures: [], now: now)

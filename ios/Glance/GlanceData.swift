@@ -66,6 +66,12 @@ struct GlanceGame: Codable, Hashable, Sendable {
     let team: String?
     var jersey: String?
     var duties: Int = 0
+
+    /// Only Home Screen entries carry team and kit details. Lock Screen
+    /// entries can show phase times and aggregate Roll call counts.
+    var lockScreen: Self {
+        Self(key: key, state: state, teamID: nil, team: nil)
+    }
 }
 
 struct GlanceCard: Codable, Sendable {

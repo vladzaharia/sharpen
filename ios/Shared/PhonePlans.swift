@@ -18,15 +18,19 @@ struct DeviceRequest: Decodable {
     var ranges: [ConflictWindow]?
     var time: Int64?
 
+    var clearsConflicts: Bool { action == "conflicts" && enabled == false && ranges?.isEmpty == true }
+
     static func decode(_ body: Any) throws -> Self {
         guard let text = body as? String, text.utf8.count <= 1_048_576 else { throw DeviceFailure.failed }
         let request = try JSONDecoder().decode(Self.self, from: Data(text.utf8))
         guard request.v == 1, request.id.isToken(max: 64), request.action.isToken(max: 24) else {
             throw DeviceFailure.unsupported
         }
-        if let snapshot = request.snapshot {
-            guard request.action == "sync" else { throw DeviceFailure.failed }
+        if request.action == "sync" {
+            guard let snapshot = request.snapshot else { throw DeviceFailure.failed }
             try snapshot.validate()
+        } else if request.snapshot != nil {
+            throw DeviceFailure.failed
         }
         return request
     }
@@ -36,6 +40,7 @@ struct DeviceReply: Encodable {
     let v = 1
     let id: String
     var ok = true
+    var accepted: Bool?
     var error: DeviceFailure?
     var calendar: Bool?
     var alerts: Bool?
@@ -48,6 +53,27 @@ struct DeviceReply: Encodable {
     var driveMinutes: Int?
     var estimatedAt: Int64?
     var features: [String]?
+
+    mutating func record(_ issue: Error) {
+        if error == nil { error = issue as? DeviceFailure ?? .failed }
+        ok = false
+    }
+
+    // Called only for a current, successfully persisted card. A failure in an
+    // optional system service must not strand the page on its previous snapshot.
+    mutating func report(_ settings: PhoneSettings, for request: DeviceRequest) {
+        if request.action == "sync", request.snapshot != nil { accepted = true }
+        calendar = settings.calendar?.active == true
+        alerts = settings.alerts
+        search = settings.search == true
+        background = settings.background == true
+        #if STRIDE
+            reminders = settings.reminders?.active == true
+            alarms = (settings.alarms ?? [:]).map {
+                WakeTime(plan: $0.key, time: $0.value.time, reminder: $0.value.reminder)
+            }.sorted { $0.time < $1.time }
+        #endif
+    }
 
     func encoded() throws -> String {
         String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
@@ -63,7 +89,7 @@ extension String {
             }
     }
 
-    fileprivate var opaqueID: Bool {
+    var opaqueID: Bool {
         utf8.count == 32 && utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
@@ -151,7 +177,9 @@ struct PhonePlan: Codable, Sendable {
     var canOpen: Bool { !cancelled && kind != .busy }
 
     // Never forward a sign-in signature, a credential or an arbitrary route from a cached record.
-    var destination: URL? {
+    var destination: URL? { Self.destination(for: path) }
+
+    static func destination(for path: String) -> URL? {
         let product = Product.current
         guard path.utf8.count <= 512, path.hasPrefix("/"), !path.hasPrefix("//"), !path.contains("\\"),
             let url = URL(string: path, relativeTo: product.home)?.absoluteURL, product.accepts(url),
@@ -162,19 +190,6 @@ struct PhonePlan: Codable, Sendable {
             })
         else { return nil }
         return url
-    }
-
-    func answer(_ choice: String, checking revision: String?) -> URL? {
-        #if STRIDE
-            if let reply, reply == revision, kind == .game || kind == .practice,
-                ["in", "maybe", "out"].contains(choice)
-            {
-                return destination?.appending(queryItems: [
-                    URLQueryItem(name: "answer", value: choice), URLQueryItem(name: "check", value: reply),
-                ])
-            }
-        #endif
-        return destination
     }
 
     func validate(from: Int64, to: Int64) throws {

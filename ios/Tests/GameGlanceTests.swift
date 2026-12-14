@@ -47,6 +47,12 @@ final class GameGlanceTests: XCTestCase {
         }
         let game = try XCTUnwrap(card.games.first)
         XCTAssertEqual(game.key, schedule.key(PhoneFixture.game))
+        let locked = game.lockScreen
+        XCTAssertNil(locked.jersey)
+        XCTAssertNil(locked.teamID)
+        XCTAssertNil(locked.team)
+        XCTAssertEqual(locked.duties, 0)
+        XCTAssertEqual(locked.state, game.state)
         let activity = String(decoding: try JSONEncoder().encode(game.state), as: UTF8.self)
         XCTAssertFalse(activity.contains("Team name"))
         XCTAssertFalse(activity.contains("Light"))

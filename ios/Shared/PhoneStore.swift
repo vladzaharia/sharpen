@@ -10,6 +10,7 @@ struct PhoneSettings: Codable, Sendable {
     var calendar: CalendarDestination?
     var conflictCalendars: [String]?
     var alerts = false
+    var noticeRoutes: [String: NoticeRoute]?
     var background: Bool?
     var search: Bool?
     var remindedPairs: [String: String]?
@@ -32,7 +33,8 @@ struct PhoneStore: Sendable {
         }
 
         func valid(at deviceTime: Int64) -> Bool {
-            deviceTime >= received - 300_000 && time(at: deviceTime) < schedule.expires
+            deviceTime >= received - 300_000 && deviceTime < schedule.expires
+                && time(at: deviceTime) < schedule.expires
         }
     }
 
@@ -82,18 +84,30 @@ struct PhoneStore: Sendable {
         if !sameRead { try write(schedule.scope, to: scopeURL) }
     }
 
-    private func settingsURL(_ schedule: PhoneSchedule) -> URL {
-        folder.appending(path: "\(schedule.key("settings")).json")
+    private func settingsURL(scope: String) -> URL {
+        folder.appending(path: "\(PhoneSchedule.key("settings", scope: scope)).json")
     }
 
-    func settings(_ schedule: PhoneSchedule) -> PhoneSettings {
-        let url = settingsURL(schedule)
-        guard let data = try? Data(contentsOf: url) else { return PhoneSettings() }
-        return (try? JSONDecoder().decode(PhoneSettings.self, from: data)) ?? PhoneSettings()
+    func settings(_ schedule: PhoneSchedule) -> PhoneSettings { settings(scope: schedule.scope) }
+
+    func settings(scope: String, pruningAt time: Int64? = nil) -> PhoneSettings {
+        let url = settingsURL(scope: scope)
+        guard let data = try? Data(contentsOf: url),
+            var settings = try? JSONDecoder().decode(PhoneSettings.self, from: data)
+        else { return PhoneSettings() }
+        if let time, let routes = settings.noticeRoutes, routes.values.contains(where: { $0.end <= time }) {
+            settings.noticeRoutes = routes.filter { $0.value.end > time }
+            try? write(settings, to: url)
+        }
+        return settings
     }
 
     func save(_ settings: PhoneSettings, for schedule: PhoneSchedule) throws {
-        try write(settings, to: settingsURL(schedule))
+        try save(settings, scope: schedule.scope)
+    }
+
+    func save(_ settings: PhoneSettings, scope: String) throws {
+        try write(settings, to: settingsURL(scope: scope))
     }
 
     /// A timeout or guild switch ends current alarms while retaining choices.
@@ -108,7 +122,7 @@ struct PhoneStore: Sendable {
                 $0.pathExtension == "json" && $0.deletingPathExtension().lastPathComponent.count == 32
             }
         } else if let scope {
-            urls = [folder.appending(path: "\(PhoneSchedule.key("settings", scope: scope)).json")]
+            urls = [settingsURL(scope: scope)]
         } else {
             urls = []
         }
@@ -120,6 +134,7 @@ struct PhoneStore: Sendable {
                 for alarm in (settings.alarms ?? [:]).values { try? alarm.cancel() }
                 settings.alarms = nil
             #endif
+            settings.noticeRoutes = nil
             if signedOut || revoked {
                 settings.background = false
                 settings.search = false
