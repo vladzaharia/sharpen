@@ -32,6 +32,17 @@
     flex-basis: auto;
     text-wrap: balance;
   }
+  /* The menu adds focus guard spans when open. Count only the button
+     and leave room for named actions and links to wrap as a group. */
+  .office
+    .page-heading:has(
+      > .actions > .icon-button[aria-haspopup="menu"]:only-of-type
+    ):not(:has(> .actions > a)) {
+    flex-wrap: nowrap;
+    & > .actions {
+      flex: none;
+    }
+  }
   .office .page-heading > :where(.actions:empty) {
     display: none;
   }
