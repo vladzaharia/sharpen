@@ -162,11 +162,18 @@ export async function checkKeyboardDraft(page, receipt) {
   const message = "Home game tonight so bring both jerseys and the tape";
   await draft.tap();
   await draft.fill(text);
+  let tabletHeight;
   for (const [width, height, stale, scale, points] of [
     // Keep the full form between the keyboard and the top edge when
     // the receipt can fit beside it, even on the smallest tablet.
     [1133, 284, 284, 1],
     [1400, 408, 0, 1],
+    // A live type change can resize both the draft and its actions.
+    // The same size should fit the same draft from either direction.
+    [960, 408, 0, 1, 34],
+    [960, 408, 0, 1, 40],
+    [960, 408, 0, 1, 34],
+    [960, 408, 0, 1, 17],
     // A small phone rotated while typing leaves just 101 points above
     // the keyboard. The receipt needs its own space beside the draft.
     [375, 319, 319, 1],
@@ -265,6 +272,7 @@ export async function checkKeyboardDraft(page, receipt) {
         const ring =
           parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
         return {
+          fieldHeight: box.height,
           ring:
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
           tablet: {
@@ -345,7 +353,20 @@ export async function checkKeyboardDraft(page, receipt) {
         );
     } else if (scale === 1) {
       assert.ok(layout.actions, "Show the full action");
-      if (width >= 960) {
+      if (width >= 960 && points > 17) {
+        assert.ok(
+          layout.ring && layout.lines >= 2,
+          "Keep the enlarged draft in view",
+        );
+        if (points === 34) {
+          tabletHeight ??= layout.fieldHeight;
+          assert.equal(
+            layout.fieldHeight,
+            tabletHeight,
+            "The same type size changed the draft height",
+          );
+        }
+      } else if (width >= 960) {
         const checks = {
           ...layout.tablet,
           timing: layout.timing,
