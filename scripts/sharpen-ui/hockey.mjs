@@ -3,16 +3,19 @@ import { button, checkDisabledAction, focused } from "./shared.mjs";
 
 const example = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
 
-async function checkReply(page) {
-  const reply = page.getByRole("radiogroup", { name: "Your reply" });
+export async function checkReply(group, level) {
+  const reply = group.getByRole("radiogroup", { name: "Your reply" });
   const input = reply.getByRole("radio", { name: "In", exact: true });
   assert(await input.isChecked());
-  const group = example(page, "game-reply");
+  assert(
+    await group.getByRole("heading", { level, name: /\S/ }).isVisible(),
+    `Game reply needs a level ${level} heading`,
+  );
   const taken = group.locator(".nr-capacity__ticks i.on");
   assert.equal(await taken.count(), 14);
   await input.press("ArrowRight");
   const maybe = reply.getByRole("radio", { name: "Maybe" });
-  await focused(page, maybe);
+  await focused(group.page(), maybe);
   assert(await maybe.isChecked());
   assert.deepEqual(await group.locator(".nr-headcount li").allTextContents(), [
     "In 13",
@@ -171,7 +174,7 @@ async function checkBooking(page) {
 }
 
 export async function check({ page, tab }) {
-  await checkReply(page);
+  await checkReply(example(page, "game-reply"), 3);
   await checkClock(page);
   await checkLineup(page);
   await checkBooking(page);
