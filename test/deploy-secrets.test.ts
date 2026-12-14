@@ -6,6 +6,7 @@ const discord = {
   DISCORD_APPLICATION_ID: "12345678901234567",
   DISCORD_PUBLIC_KEY: "0".repeat(64),
   DISCORD_BOT_TOKEN: "fixture",
+  DISCORD_CLIENT_SECRET: "fixture",
 };
 const firstInstall = { ...discord, SESSION_SECRET: "x".repeat(32) };
 const declared = Object.entries(config.worker.env)
@@ -27,6 +28,15 @@ describe("deployment secrets", () => {
       LEAGUE_URL_SERVERS: "",
       LEAGUE_URL_DENY: "",
     });
+  });
+
+  it("requires the Discord client secret on every deploy", () => {
+    expect(() =>
+      deploymentSecrets(
+        { ...firstInstall, DISCORD_CLIENT_SECRET: undefined },
+        declared,
+      ),
+    ).toThrow();
   });
 
   it("requires a strong session secret only when creating its binding", () => {
