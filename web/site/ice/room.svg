@@ -1,65 +1,82 @@
-<svg class="scene-svg" viewBox="0 0 640 426" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <path fill="#101315" d="M0 0H640V426H0Z"/>
-  <path fill="#778994" d="M132 22H508V37H132Z"/>
-  <path fill="#e2ebef" d="M132 22H508V27H132Z"/>
-  <g class="room-rack">
-    <path d="M305 30Q305 13 320 13C343 13 342 40 325 44Q320 45 320 50V62L220 99H420L320 62" fill="none" stroke="#090c0e" stroke-width="12"/>
-    <path d="M305 30Q305 13 320 13C343 13 342 40 325 44Q320 45 320 50V62L220 99H420L320 62" fill="none" stroke="#b3c1c9" stroke-width="6"/>
-    <g class="room-jersey" stroke-linejoin="round">
-      <path d="M289 66H351L371 69 426 89Q445 95 449 111L486 277 424 299 405 241 413 366Q320 383 227 366L235 241 216 299 154 277 191 111Q195 95 214 89L269 69Z" fill="#35454e" stroke="#080b0e" stroke-width="8"/>
-      <path d="M193 120 196 111Q199 98 216 92L270 73 290 70H350L370 73 424 92Q441 98 445 111L453 147 407 163 386 133Q320 124 254 133L233 163 187 147Z" fill="#f3f7f8"/>
-      <path d="M410 88 426 93Q442 99 445 111L453 147 431 155Z" fill="#bdcbd2"/>
-      <path d="M281 68H359Q352 109 320 109T281 68Z" fill="#101315"/>
-      <path d="M289 69H351Q345 99 320 99T289 69Z" fill="var(--clock)"/>
-      <path d="M299 68H341Q334 87 320 87T299 68Z" fill="#4a5963"/>
-      <path d="M381 142 406 166 409 258 395 316 360 318 387 247ZM211 292 229 167 236 226ZM430 158 453 150 481 274 463 280Z" fill="#1c2932"/>
-      <path d="M180 178 234 196 222 233 171 216ZM460 178 406 196 418 233 469 216ZM234 319Q320 331 406 319L408 344Q320 357 232 344Z" fill="var(--clock)"/>
-      <path d="M172 232 219 248M468 232 421 248M235 355Q320 367 405 355" fill="none" stroke="#f3f7f8" stroke-width="7" stroke-linecap="round"/>
-      <text class="s-bs" x="320" y="174" font-size="45" letter-spacing="3" text-anchor="middle" fill="#f3f7f8">SAM</text>
-      <path fill="#f3f7f8" d="M271 190H369V219L323 308H284L333 219H301V238H271Z"/>
+<svg class="scene-svg" viewBox="0 0 640 426" fill="#f3f7f8" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <g class="find-room">
+    <!-- Follow the glass to the dressing rooms. -->
+    <path d="M0 0H640V426H0Z" fill="#b1c4cc"/>
+    <path d="M0 0H183V255H0Z" fill="#7492a1"/>
+    <path d="M0 0H158L0 173ZM0 214 183 13V63L0 264Z" fill="#9cb4bf"/>
+    <path d="M42 0V268M152 0V268M0 25H176M553 144H640M553 281H640" stroke="#526671" stroke-width="9"/>
+    <path d="M0 253H640V426H0Z"/>
+    <path d="M0 239H640V261H0Z" fill="#b12c3d"/>
+    <path d="M0 387H640V428H0Z" fill="#dfaa44"/>
+    <path d="M185 -10H563V442H185Z" fill="#101315"/>
+    <path d="M198 79H551V430H198Z" fill="#536775"/>
+    <path d="M216 85H533V430H216Z" fill="#121c22"/>
+    <!-- Locker bays beyond the door. -->
+    <path d="M216 148 263 180H490L533 148V426H216Z" fill="#536573"/>
+    <path d="M228 96H267L302 140H275ZM481 96H521L474 140H447Z" fill="#ffeec4"/>
+    <path d="M222 174 243 186V362H222ZM254 194 268 202V344L254 352ZM526 174 505 186V362H526ZM494 194 480 202V344L494 352Z" fill="#222f38"/>
+    <path d="M217 363 267 347H484L532 363V377H217Z" fill="#c38552"/>
+    <!-- Sam is already dressed when the door opens. -->
+    <g class="sam-kit" stroke="#0d1317" stroke-width="6" stroke-linejoin="round">
+      <path d="M285 355H464L505 547H251Z" fill="#172026"/>
+      <path d="M229 334 269 355 267 388 274 398 260 419 246 435 207 429 191 417 198 386Z" fill="#18242d"/>
+      <path d="M212 379 254 395M206 393 249 408M201 407 245 422M262 395 257 410" fill="none" stroke="#405361"/>
+      <path d="M255 212 332 186H415L490 212Q513 218 518 245L533 298 491 356 456 323 464 398Q374 417 282 398L290 317 269 373 204 354 237 235Q240 219 255 212Z" fill="#364755"/>
+      <g stroke="none">
+        <path d="M237 248 240 233Q244 217 264 212L334 189H414L490 215Q509 219 514 243L518 256 471 274 447 239Q369 229 299 239L278 273 233 260Z"/>
+        <path d="M446 239 470 272 461 327 462 399 420 402 447 312ZM287 281 293 331 268 369 245 362Z" fill="#1b2935"/>
+        <path d="M223 291 283 310 275 333 217 315ZM480 293 524 273 530 297 486 320ZM288 357Q373 375 458 357L460 380Q375 396 286 380Z" fill="var(--clock)"/>
+        <path d="M214 324 272 341 270 348 212 331ZM285 387Q375 404 461 387V394Q375 411 285 394Z"/>
+        <text x="375" y="268" text-anchor="middle" class="s-jn" letter-spacing="3" font-size="41">SAM</text>
+        <path d="M332 277H416V300L382 356H347L385 299H357V309H332Z"/>
+      </g>
+      <!-- The shaft rolls upright in the outside glove. -->
+      <g class="sam-wrist">
+        <g transform="rotate(11 525 323)">
+          <path d="M515 124H535V552H515Z" fill="#374852"/>
+          <path d="M519 126V549" stroke-width="4" stroke="#8396a2"/>
+          <path d="M511 104H539V122H535V174H515V122H511Z"/>
+          <path d="M516 129 534 136M516 145 534 152M516 161 534 168" stroke="#8394a0" stroke-width="4"/>
+        </g>
+        <path d="M464 316 492 290 520 286 547 301 555 331 543 355 498 369 471 352Z" fill="#19252e"/>
+        <path d="M505 295 527 302 536 323 530 340 502 349 490 316ZM538 314 557 306 565 326 555 346 537 341Z" fill="#465765"/>
+        <path d="M496 314 530 306M496 332 533 320"/>
+        <path d="M458 326 487 300 512 357 477 375Z" fill="#344654"/>
+        <path d="M469 320 491 368" stroke-width="7" stroke="var(--clock)"/>
+      </g>
+      <path d="M326 189 335 162H413L423 189Q375 242 326 189Z" fill="#19252c"/>
+      <path d="M331 188Q374 232 418 188" stroke="var(--clock)" fill="none" stroke-width="8"/>
+      <g class="sam-head">
+        <path d="M322 135 331 170 345 187 363 182 379 193 401 180 413 184 425 143Z" fill="#7a4831"/>
+        <path d="M318 130Q323 87 375 87T432 130L427 155 415 170 335 170 322 155Z" fill="#273743"/>
+        <path d="M322 122Q331 89 377 91L408 107 349 105 339 126 322 142Z" fill="#4a6272" stroke="none"/>
+        <path d="M338 108 354 99H385L358 104 348 117H334Z" stroke="none"/>
+        <path d="M317 131 344 140H406L433 131 427 154 410 163H340L322 154Z" fill="#132029"/>
+        <path d="M359 115V129M378 115V129M397 115V129" stroke-width="9"/>
+        <path d="M354 142H396L391 151H359Z" stroke="none" fill="var(--clock)"/>
+      </g>
     </g>
-  </g>
-  <path d="M127 398H516V426H127Z" fill="#394750"/>
-  <path d="M127 398H516V404H127Z" fill="#90a0a8"/>
-  <g class="room-helmet">
-    <path d="M399 353Q409 313 455 313 500 313 501 360L493 388 468 396 434 370H397Z" fill="#34434b" stroke="#090d10" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M407 342Q424 311 475 322L450 326 437 342Z" fill="#738591"/>
-    <path d="M451 325H462L454 347H442Z" fill="var(--clock)"/>
-    <path d="M438 348H399L391 393H446L449 369" stroke="#becbd0" stroke-width="5" fill="none"/>
-    <path d="M392 375H447M416 350 410 394" stroke="#98aab3" stroke-width="4" fill="none"/>
-    <path d="M475 377H493L498 354 492 338H471L458 353Z" fill="#1c2932"/>
-    <circle cx="476" cy="358" r="8" fill="#090d10"/>
-  </g>
-  <g class="room-edge">
-    <path fill="#3e4c54" d="M131 0H146V426H131Z"/>
-    <path fill="#74848c" d="M143 0H146V426H143Z"/>
-  </g>
-  <g class="room-door">
-    <path d="M131 -42H507V426H131Z" fill="#43515b"/>
-    <path d="M493 -42H507V426H493Z" fill="#2d373f"/>
-    <path d="M132 -42H142V426H132Z" fill="#758790"/>
-    <path d="M193 86 209 70H447V151H193Z" fill="#192126"/>
-    <text class="s-bs" x="320" y="130" text-anchor="middle" font-size="56" fill="#f3f7f8">Kirkland</text>
-    <path d="M132 359H493V426H132Z" fill="#62737e"/>
-    <path d="M132 359H493" stroke="#acbbc3" stroke-width="6"/>
-    <path class="room-bolt" d="M469 226H521V245H469Z" fill="#b3c1c9"/>
-    <circle cx="442" cy="236" r="36" fill="#273037" stroke="#101315" stroke-width="6"/>
-    <circle cx="442" cy="236" r="26" fill="#9cabb4"/>
-    <g class="room-latch">
-      <path d="M283 223H441Q454 223 454 236T441 249H283L273 239V233Z" fill="#899ba6" stroke="#101315" stroke-width="6"/>
-      <path d="M285 226H441L449 231V237H277V234Z" fill="#f3f7f8"/>
+    <g class="swing-panel">
+      <path class="room-catch" d="M531 235H558V250H531Z" fill="#b6c8d0"/>
+      <path d="M200 78H549V449H200Z" fill="#405460" stroke="#0b1216" stroke-width="8"/>
+      <path d="M206 82H545V106H218V371H206Z" fill="#758a96"/>
+      <path d="M206 352H543V440H206Z" fill="#9caeb7"/>
+      <path d="M206 352H543" stroke="#d5e2e6" stroke-width="8"/>
+      <circle cx="497" cy="242" r="32" fill="#90a2ab" stroke="#101315" stroke-width="9"/>
+      <g class="lever">
+        <path d="M497 230Q511 230 511 242T497 254H344L333 242 344 230Z" fill="#adbfc9" stroke="#101315" stroke-width="7"/>
+        <path d="M348 234H498V241H344Z"/>
+      </g>
     </g>
-  </g>
-  <path d="M0 0H134V426H0ZM506 0H640V426H506Z" fill="#2b363e"/>
-  <path d="M118 0H134V426H118ZM506 0H522V426H506Z" fill="#1b2328"/>
-  <path d="M128 0H134V426H128ZM516 0H522V426H516Z" fill="#75848d"/>
-  <path stroke="#101315" stroke-width="7" d="M23 45H96M23 59H96M23 73H96M23 87H96M23 101H96M544 45H617M544 59H617M544 73H617M544 87H617M544 101H617"/>
-  <path d="M126 53H147V99H126ZM126 327H147V373H126Z" fill="#a5b5bc"/>
-  <path d="M140 53H147V99H140ZM140 327H147V373H140Z" fill="#556771"/>
-  <g class="s-bs" text-anchor="middle" fill="#f3f7f8">
-    <text x="59" y="182" font-size="40">Rink</text>
-    <text x="59" y="282" font-size="115">2</text>
-    <text x="581" y="182" font-size="40">Room</text>
-    <text x="581" y="282" font-size="115" fill="var(--clock)">3</text>
+    <path d="M193 106H209V154H193ZM193 338H209V386H193Z" fill="#a0b0bb"/>
+    <g class="s-bs" fill="var(--ice)" text-anchor="middle">
+      <path d="M188 0H560V77H188Z" fill="#101315"/>
+      <text x="373" y="58" font-size="63">Room <tspan fill="var(--clock)">3</tspan></text>
+      <path d="M-10 60H206V184L186 204H-10Z" fill="#101315"/>
+      <text x="101" y="108" font-size="44">Kirkland</text>
+      <path d="M-10 127H194V179L182 191H-10Z" fill="var(--clock)"/>
+      <text x="77" y="175" font-size="48" fill="#101315">Rink 2</text>
+      <path d="M147 154H164L155 144H167L181 159 167 175H155L164 165H147Z" fill="#101315"/>
+    </g>
   </g>
 </svg>

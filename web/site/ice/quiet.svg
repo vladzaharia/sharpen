@@ -1,46 +1,72 @@
-<svg class="scene-svg" viewBox="0 0 640 426" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <!-- The light changes behind the same cut of the roof. -->
-  <path d="M0 0h640v186H0z" fill="#a5c2ca"/>
-  <path class="quiet-dark" d="M0 0h640v186H0z" fill="#1d2b38"/>
-  <path class="quiet-moon" fill="#dfebef" d="M125 23a34 34 0 1 0 27 49 33 33 0 0 1-27-49Z"/>
-  <circle class="quiet-sun" cx="166" cy="65" r="42" fill="#fff2c6"/>
-  <path d="M0 91 68 47l43 27 26-6 60 28L339 46l29 7 74-43 25 9 26 32 17-4 130 55v76H0Z" fill="#354657"/>
-  <g class="quiet-light">
-    <path fill="#758f9c" d="M0 91 68 47l43 27 26-6 60 28L339 46l29 7 74-43 25 9 26 32 17-4 130 55v76H0Z"/>
-    <path fill="#f6f5e6" d="m0 91 68-44-11 28-9-5zm197 5 142-50-13 18-27-2zm171-43 74-43 25 9-29 11-27 1-31 39zm125-2 17-4 51 22-41-6-16 18Z"/>
+<svg class="scene-svg" viewBox="0 0 640 426" fill="#f3f7f8" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <!-- Low on the ice, facing the empty net. -->
+  <path fill="#17232b" d="M0 0H640V426H0Z"/>
+  <path fill="#293b47" d="M0 0 290 126H350L640 0V156H0Z"/>
+  <path d="M-17 -10 253 165M657 -10 387 165M168 0 276 143M472 0 364 143" stroke="#090f13" stroke-width="19"/>
+  <path d="M-17 -10 253 165M657 -10 387 165" stroke="#60737c" stroke-width="5"/>
+  <!-- Overhead lamp banks. -->
+  <path fill="#070b0d" d="M0 20 111 67V96L0 56ZM640 20 529 67V96L640 56ZM0 84 107 113V141L0 120ZM640 84 533 113V141L640 120Z"/>
+  <path class="lamp-outer" d="M0 26 110 72V85L0 47ZM640 26 530 72V85L640 47Z" fill="#fff5d7"/>
+  <path class="lamp-inner" d="M0 92 100 119V132L0 112ZM640 92 540 119V132L640 112Z" fill="#fff5d7"/>
+  <path d="M34 30V66M72 46V78M606 30V66M568 46V78M34 95V123M72 105V130M606 95V123M568 105V130" stroke="#11181c" stroke-width="7"/>
+  <!-- Glass, red rail and kick plate converge towards the end boards. -->
+  <path d="M0 132 160 190H480L640 132V260H0Z" fill="#10171b"/>
+  <path d="M0 153 124 195H516L640 153V247H0Z" fill="#55717d"/>
+  <path d="M36 156V248M99 182V248M171 192V248M232 192V248M408 192V248M469 192V248M541 182V248M604 156V248" stroke="#25363e" stroke-width="6"/>
+  <path d="M0 207 124 217H516L640 207V305H0Z" fill="#d9e5e8"/>
+  <path d="M0 207 124 217H516L640 207" fill="none" stroke="#a22e38" stroke-width="8"/>
+  <path d="M0 265 124 240H516L640 265V304H0Z" fill="#e7bc47"/>
+  <path d="M0 276 124 248H516L640 276V426H0Z" fill="#a9c7d3"/>
+  <path class="ice-lamps" d="M86 258 124 248H516L554 258 756 426H-116Z" fill="#e7f2f4"/>
+  <path d="M0 267H640" stroke="#ca4349" stroke-width="5"/>
+  <path d="M238 264H402Q390 283 320 283T238 264Z" fill="#83bdcf" stroke="#bd3b41" stroke-width="4"/>
+  <path d="M249 264 258 218Q259 208 269 208H371Q380 208 382 218L391 264Z" fill="#6f8791"/>
+  <path d="M257 248H383M260 229H380M280 210 276 262M306 210V262M334 210V262M360 210 364 262" fill="none" stroke="#e4eff1" stroke-width="4"/>
+  <path d="M244 268 254 216Q256 204 269 204H371Q384 204 386 216L396 268" fill="none" stroke="#c73842" stroke-width="10"/>
+  <path class="night-ice" d="M0 129 160 181H480L640 129V426H0Z" fill="#0d1924"/>
+  <!-- The rink shutter closes behind the hanging clock. -->
+  <g class="quiet-shut s-bs">
+    <path d="M0 -50H640V418H0Z" fill="#435561"/>
+    <path d="M0 47H640M0 105H640M0 163H640M0 221H640M0 279H640M0 337H640" stroke="#27343e" stroke-width="10"/>
+    <path d="M0 54H640M0 112H640M0 170H640M0 228H640M0 286H640M0 344H640" stroke="#778b95" stroke-width="4"/>
+    <path d="M0 -50H21V414H0ZM619 -50H640V414H619Z" fill="#27343c"/>
+    <path d="M0 395H640V436H0Z" fill="#121b20"/>
+    <path d="M0 385H640V398H0Z" fill="#a6b6bd"/>
+    <path d="M44 235 66 213H595V350L573 372H44Z" fill="#10171c"/>
+    <path d="M78 248H104V337H78ZM119 248H145V337H119Z" fill="var(--amber)"/>
+    <text x="179" y="287" font-size="48">Reminders paused</text>
+    <text x="180" y="338" font-size="39" fill="#cfd9de">Quiet 10 PM to 8 AM</text>
   </g>
-  <path fill="#172023" d="m0 58 14 24H8l17 23 22-38 11 23h-6l14 25 12-26 21 46h456l13-39 9 18 15-42 10 27 19-55 18 45h-8l9 28v59H0Z"/>
-  <path d="M0 157 240 78h194l206 57v291H0Z" fill="#323b42"/>
-  <path d="m0 147 240-76h197l203 54v21L434 94H241L0 173Z" fill="#101315"/>
-  <path d="M0 148 240 71h197l203 54v10L435 85H241L0 161Z" fill="#94a6af"/>
-  <path class="quiet-light" d="M0 148 240 71h197l203 54v10L435 85H241L0 161Z" fill="#fff8dc"/>
-  <path fill="#192126" d="M35 310h570v116H35z"/>
-  <path d="M85 310v116m80 0V310m77 0v116m78 0V310m78 0v116m77 0V310m80 0v116M35 364h570" fill="none" stroke="#37434b" stroke-width="9"/>
-  <path class="quiet-light" fill="#606e76" d="M0 316h35v110H0zm249-220h82l-24 21h-94z"/>
-  <!-- The lit digits change before the private message can arrive. -->
-  <path d="M0 162 168 112h346l126 35v161H0Z" fill="#0c1012"/>
-  <path fill="#556570" d="M0 160 168 110h346l126 35v10l-127-35H169L0 171Z"/>
   <g class="s-bs">
-    <text x="34" y="208" font-size="49">Ice Owls</text>
-    <text x="35" y="253" font-size="30" fill="var(--frost)">Quiet 10 PM to 8 AM</text>
-    <g class="ice-digits" font-size="100" text-anchor="middle">
-      <text x="404" y="243" class="quiet-night">7:59</text>
-      <text x="404" y="243" class="quiet-morning">8:00</text>
+    <path d="M209 0V24M431 0V24" stroke="#070b0d" stroke-width="18"/>
+    <path d="M92 18H548L570 39 549 158 502 178H138L91 158 70 39Z" stroke="#090c0e" stroke-width="10" fill="#46565e"/>
+    <path d="M92 18H548L555 25H95L78 44 74 39Z" fill="#b5c3ca"/>
+    <path d="M99 31H541L557 46 540 148H100L83 46Z" fill="#0c1114"/>
+    <text x="320" y="66" font-size="34" text-anchor="middle" fill="var(--frost)">Ice Owls</text>
+    <g font-size="43" text-anchor="middle">
+      <g class="night-request">
+        <text x="159" y="124">Tue</text>
+        <text x="323" y="128" font-size="63" class="ice-digits">10:05</text>
+        <text x="487" y="124">PM</text>
+      </g>
+      <g class="next-day">
+        <text x="159" y="124">Wed</text>
+        <text x="487" y="124">AM</text>
+        <g class="ice-digits" font-size="69">
+          <text x="323" y="128" class="last-minute">7:59</text>
+          <text x="323" y="128" class="eight-am">8:00</text>
+        </g>
+      </g>
     </g>
-    <text x="606" y="242" font-size="44" text-anchor="end" fill="var(--frost)">AM</text>
-    <path fill="#56616a" d="M0 278h640v8H0z"/>
-    <path class="quiet-unlock" fill="var(--clock)" d="M0 278h640v8H0z"/>
-    <g class="quiet-hold">
-      <path d="M0 308h640v118H0z" fill="#232b32"/>
-      <path stroke="var(--steel)" stroke-width="12" d="M113 345v40m18-40v40"/>
-      <text x="158" y="379" fill="var(--frost)" font-size="44">Reminders paused</text>
-    </g>
-    <g class="quiet-dm">
-      <path d="M20 328 41 307h579v96H20Z" fill="#263139" stroke="#101315" stroke-width="6"/>
-      <image x="41" y="324" width="63" height="63" href="{{mark}}"/>
-      <text x="124" y="349" font-size="37">Sharpen</text>
-      <text x="594" y="347" font-size="32" fill="var(--clock)" text-anchor="end">Private reminder</text>
-      <text x="124" y="387" font-size="30" class="s-ps">Sky, can you make Thursday?</text>
+    <path class="day-sign" d="M105 153H535L510 163H130Z" fill="var(--clock)"/>
+    <g class="sky-message">
+      <path d="M49 460V322Q49 291 80 291H560Q591 291 591 322V460" fill="#11191f" stroke="#101315" stroke-width="16"/>
+      <path d="M49 440V322Q49 291 80 291H560Q591 291 591 322V440" stroke="#8fa4af" stroke-width="6" fill="none"/>
+      <path d="M68 451V333Q68 313 88 313H552Q572 313 572 333V451Z" fill="#eff5f6"/>
+      <image href="{{ink}}" x="87" y="326" width="37" height="37"/>
+      <text x="136" y="357" font-size="36" fill="#101315">Sharpen</text>
+      <text x="551" y="357" text-anchor="end" font-size="30" fill="#324552">Private reminder</text>
+      <text x="320" y="403" text-anchor="middle" font-size="38" fill="#101315">Sky, can you make Thursday?</text>
     </g>
   </g>
 </svg>
