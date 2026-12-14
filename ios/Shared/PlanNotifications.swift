@@ -124,7 +124,9 @@ extension PhoneSchedule {
                                 time: due > now ? due : nil, check: check))
                     }
                 }
-                if plan.confirmed, let pack = plan.pack, let duties = plan.duties, !duties.isEmpty {
+                if plan.confirmed, let pack = plan.pack, let duties = plan.duties, !duties.isEmpty,
+                    !hasLinkedDuties(plan, settings: settings)
+                {
                     let fingerprint = dutyKey(plan)
                     let choice = settings.duties[id]
                     let due = choice?.fingerprint == fingerprint ? choice?.snooze : pack

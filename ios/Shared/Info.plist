@@ -14,6 +14,8 @@
   <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>NSAlarmKitUsageDescription</key>
   <string>Set a wake-up alarm for the early ice times you choose.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Keep your assigned hockey duties up to date in a separate Reminders list.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>Keep hockey plans up to date on your chosen calendar and check for conflicts on this device.</string>
   <key>SharpenGlanceGroup</key><string>$(AppIdentifierPrefix)$(SHARPEN_PARENT_ID).glance</string>

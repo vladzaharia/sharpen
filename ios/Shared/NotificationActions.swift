@@ -55,6 +55,9 @@ struct NotificationAction: Sendable {
         case PlanNotice.done, PlanNotice.snooze:
             // A check-off is private. Never mutate the team's assignment.
             var settings = store.settings(schedule)
+            #if STRIDE
+                guard !schedule.hasLinkedDuties(plan, settings: settings) else { return }
+            #endif
             guard settings.alerts, plan.canOpen, plan.confirmed, let duty, duty == schedule.dutyKey(plan),
                 let tasks = plan.duties, !tasks.isEmpty, plan.start > now
             else { return }

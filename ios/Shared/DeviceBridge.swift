@@ -219,6 +219,20 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 presenter.present(UINavigationController(rootViewController: preview), animated: true)
                 return result
         #else
+            case "reminders":
+                guard let enabled = request.enabled else { throw DeviceFailure.failed }
+                if enabled {
+                    settings.reminders = try await sheets.dutyList(previous: settings.reminders)
+                } else if let list = settings.reminders, list.active {
+                    let choice = try await sheets.ask(
+                        "Keep unfinished duty reminders?", ["Keep reminders", "Remove reminders"], destructive: 1)
+                    if choice == 1 {
+                        let update = try await DutyReminders.refresh(schedule, list: list, removing: true)
+                        guard !update.failed else { throw DeviceFailure.failed }
+                        settings.reminders = update.list
+                    }
+                    settings.reminders?.active = false
+                }
             case "wake":
                 guard let planID = request.plan else { throw DeviceFailure.failed }
                 var records = settings.alarms ?? [:]
@@ -292,6 +306,20 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         }
         guard self.generation == generation else { throw DeviceFailure.stale }
+        #if STRIDE
+            if let list = settings.reminders, list.active {
+                do {
+                    let update = try await DutyReminders.refresh(schedule, list: list)
+                    settings.reminders = update.list
+                    if update.failed { result.error = .failed }
+                } catch let failure as DeviceFailure {
+                    settings.reminders?.active = false
+                    result.error = failure
+                }
+                guard self.generation == generation else { throw DeviceFailure.stale }
+            }
+            result.reminders = settings.reminders?.active == true
+        #endif
         if settings.alerts {
             if try await PlanNotifications.allowed() {
                 let dutyIDs = Set(
@@ -333,7 +361,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         if HockeySearch.available { result.features?.append("search") }
         #if STRIDE
-            result.features?.append(contentsOf: ["conflicts", WakeAlarm.feature])
+            result.features?.append(contentsOf: ["conflicts", "reminders", WakeAlarm.feature])
         #else
             result.features?.append("print")
         #endif

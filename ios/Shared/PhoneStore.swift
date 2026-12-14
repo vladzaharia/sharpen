@@ -16,6 +16,7 @@ struct PhoneSettings: Codable, Sendable {
     var duties: [String: Duty] = [:]
     #if STRIDE
         var alarms: [String: WakeAlarm]?
+        var reminders: DutyList?
     #endif
 }
 

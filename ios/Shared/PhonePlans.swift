@@ -38,6 +38,7 @@ struct DeviceReply: Encodable {
     var error: DeviceFailure?
     var calendar: Bool?
     var alerts: Bool?
+    var reminders: Bool?
     var background: Bool?
     var search: Bool?
     var busy: [String]?
@@ -136,6 +137,7 @@ struct PhonePlan: Codable, Sendable {
     var spot: String?
     var room: String?
     var duties: [String]?
+    var dutyIds: [String]?
     var reply: String?
     var bench: [String]?
     var published: Int64?
@@ -185,6 +187,11 @@ struct PhonePlan: Codable, Sendable {
             }),
             leave.map({ $0 < start }) ?? true, reply?.opaqueID != false, teamId?.opaqueID != false
         else { throw DeviceFailure.failed }
+        if let dutyIds {
+            guard dutyIds.count == (duties?.count ?? 0), Set(dutyIds).count == dutyIds.count,
+                dutyIds.allSatisfy({ $0.isToken() })
+            else { throw DeviceFailure.failed }
+        }
         if let roll,
             ![roll.arrived, roll.expected, roll.goalies, roll.missing, roll.short ?? 0].allSatisfy({
                 (0...10000).contains($0)
