@@ -187,7 +187,7 @@ public class GameAlertsTest {
     @Test public void aPairProducesOnePrivatePromptUntilItsNextInterval() throws Exception {
         if (!routes.product.equals("stride")) return;
         String id = "spare-skates";
-        String due = "due:" + HockeyLink.hash(SCOPE + ":skates:" + id);
+        String due = "due:" + SCOPE + ":" + HockeyLink.hash(SCOPE + ":skates:" + id);
         var options = context.getSharedPreferences("alert-options", Context.MODE_PRIVATE);
         options.edit().remove(due).apply();
         JSONObject pair = new JSONObject().put("id", id).put("name", "Spare pair")
@@ -208,6 +208,7 @@ public class GameAlertsTest {
         pair.put("dueKey", HockeyLink.hash("next interval"));
         alerts.refresh(store.accept(DeviceMessage.snapshot(data, routes)), null, null);
         assertNotNull(notification(GameNotifications.SKATES));
-        options.edit().remove(due).apply();
+        alerts.forget(SCOPE);
+        assertFalse(options.contains(due));
     }
 }

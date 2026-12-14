@@ -2,7 +2,11 @@ package here.sharpen.mobile;
 
 import static org.junit.Assert.*;
 
+import android.app.job.JobScheduler;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.view.View;
+import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
@@ -100,6 +104,7 @@ public class DeviceBridgeTest {
         assertFalse(send(invalid).getBoolean("ok"));
         String next = "11111111111111111111111111111111";
         assertTrue(send(snapshot(next, NOW + 2)).getBoolean("ok"));
+        assertEquals("stale", send(snapshot(SCOPE, NOW + 1)).getString("error"));
         assertEquals("stale", send(new JSONObject().put("action", "save").put("scope", SCOPE)
                 .put("plan", "game-34")).getString("error"));
         assertEquals(next, new PlanStore(shell).read().snapshot().scope());
@@ -143,6 +148,7 @@ public class DeviceBridgeTest {
         LinkedBlockingQueue<String> answer = new LinkedBlockingQueue<>();
         scenario.onActivity(activity -> {
             WebView web = activity.findViewById(R.id.web);
+            assertFalse(web.canGoBack());
             web.evaluateJavascript("typeof window.sharpenDevice", answer::add);
         });
         assertEquals("\"undefined\"", answer.poll(15, TimeUnit.SECONDS));
@@ -159,14 +165,89 @@ public class DeviceBridgeTest {
         shell.getSharedPreferences("browser-mode", android.content.Context.MODE_PRIVATE).edit().clear().apply();
     }
 
-    @Test public void backgroundWorkRequiresOptInAndStopsWhenTheScopeIsCleared() throws Exception {
+    @Test public void backgroundWorkSuspendsAcrossTimeoutAndResumesOnlyForTheVerifiedClub() throws Exception {
         JSONObject message = snapshot(SCOPE, NOW);
         message.getJSONObject("snapshot").put("refresh", "{}");
+        PlanRefreshService.forget(shell, SCOPE);
         assertFalse(send(message).getBoolean("background"));
         JSONObject command = new JSONObject().put("scope", SCOPE).put("action", "background").put("enabled", true);
         assertTrue(send(command).getBoolean("background"));
         assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
+        assertTrue(shell.getSystemService(JobScheduler.class).getAllPendingJobs().stream()
+                .noneMatch(job -> job.getService().getClassName().equals(PlanRefreshService.class.getName())));
+        assertTrue(send(message).getBoolean("background"));
+        assertTrue(send(new JSONObject().put("action", "clear").put("revoked", true)).getBoolean("ok"));
         assertFalse(send(message).getBoolean("background"));
+    }
+
+    @Test public void revocationTargetsOneClubAndExplicitSignOutStopsEveryAutomaticWrite() throws Exception {
+        String other = "44444444444444444444444444444444";
+        SharedPreferences calendar = shell.getSharedPreferences("calendar", Context.MODE_PRIVATE);
+        SharedPreferences alerts = shell.getSharedPreferences("alert-options", Context.MODE_PRIVATE);
+        SharedPreferences finder = shell.getSharedPreferences("finder", Context.MODE_PRIVATE);
+        SharedPreferences refresh = shell.getSharedPreferences("refresh", Context.MODE_PRIVATE);
+        assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
+        for (String owner : new String[]{SCOPE, other}) {
+            calendar.edit().putString("calendar:" + owner, "target")
+                    .putBoolean("details:" + owner, true).putBoolean("checks:" + owner, true).apply();
+            alerts.edit().putBoolean(owner, true).apply();
+            finder.edit().putBoolean(owner, true).apply();
+            refresh.edit().putBoolean(owner, true).apply();
+        }
+        String writer = new HockeyCalendars(shell).link(SCOPE).url("reference");
+        JSONObject timeout = new JSONObject().put("action", "clear").put("revoked", false).put("scope", other);
+        assertTrue(send(timeout).getBoolean("ok"));
+        assertEquals(SCOPE, new PlanStore(shell).read().snapshot().scope());
+        assertTrue(alerts.contains(other));
+        JSONObject lost = new JSONObject().put("action", "clear").put("revoked", true).put("scope", other);
+        assertTrue(send(lost).getBoolean("ok"));
+        assertEquals(SCOPE, new PlanStore(shell).read().snapshot().scope());
+        for (SharedPreferences options : new SharedPreferences[]{alerts, finder, refresh}) {
+            assertTrue(options.contains(SCOPE));
+            assertFalse(options.contains(other));
+        }
+        assertTrue(calendar.contains("calendar:" + SCOPE));
+        assertFalse(calendar.contains("calendar:" + other));
+        assertTrue(send(new JSONObject().put("action", "clear").put("signedOut", true)).getBoolean("ok"));
+        assertNull(new PlanStore(shell).read());
+        for (SharedPreferences options : new SharedPreferences[]{alerts, finder, refresh}) {
+            assertFalse(options.contains(SCOPE));
+        }
+        for (String feature : new String[]{"calendar:", "details:", "checks:"}) {
+            assertFalse(calendar.contains(feature + SCOPE));
+        }
+        assertEquals(writer, new HockeyCalendars(shell).link(SCOPE).url("reference"));
+        shell.getSharedPreferences("browser-mode", Context.MODE_PRIVATE).edit().clear().apply();
+    }
+
+    @Test public void repeatedWebMessagesNeverRestartTheOfflineLifetime() throws Exception {
+        JSONObject message = snapshot(SCOPE, NOW);
+        assertTrue(send(message).getBoolean("ok"));
+        PlanStore.Sample first = new PlanStore(shell).read();
+        message.getJSONObject("snapshot").put("refresh", "{}");
+        assertTrue(send(message).getBoolean("ok"));
+        PlanStore.Sample second = new PlanStore(shell).read();
+        assertEquals(first.elapsed(), second.elapsed());
+        assertEquals(first.wall(), second.wall());
+        assertEquals("{}", second.snapshot().refresh());
+    }
+
+    @Test public void theWebViewOnlyLendsItsOwnSecureSessionCookieForTheRightAudience() {
+        String url = Routes.publicUrl("calendar.invalid", "/api/player/device");
+        CookieManager cookies = CookieManager.getInstance();
+        String key = "__Secure-sharpen_session=";
+        String token = "fixture.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";
+        try {
+            cookies.setCookie(url, key + token + attributes);
+            assertEquals(key + token, PlanRefreshService.browserCookie(url, false));
+            assertNull(PlanRefreshService.browserCookie(url, true));
+            cookies.setCookie(url, key + "review." + token + attributes);
+            assertEquals(key + "review." + token, PlanRefreshService.browserCookie(url, true));
+            assertNull(PlanRefreshService.browserCookie(url, false));
+        } finally {
+            cookies.setCookie(url, key + "; Max-Age=0" + attributes);
+        }
     }
 
     @Test public void aNewReviewerSessionCannotInheritSearchOrRefresh() throws Exception {

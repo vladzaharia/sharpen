@@ -173,7 +173,7 @@ final class DeviceBridge {
         void handle() {
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
-                device.clear().thenRun(() -> finish(null));
+                device.clear(request.signedOut(), request.revoked(), request.scope()).thenRun(() -> finish(null));
                 return;
             }
             if (request.action().equals("sync")) {
@@ -190,8 +190,10 @@ final class DeviceBridge {
                     if (sample != null) status(sample);
                 }));
                 case "background" -> {
-                    if (!request.enabled()) PlanRefreshService.disable(activity);
-                    else if (!PlanRefreshService.schedule(activity, current.snapshot())) {
+                    if (!request.enabled()) {
+                        PlanRefreshService.forget(activity, request.scope());
+                        PlanRefreshService.disable(activity);
+                    } else if (!PlanRefreshService.schedule(activity, current.snapshot())) {
                         finish("unavailable");
                         return;
                     }
@@ -210,10 +212,15 @@ final class DeviceBridge {
                 }
                 case "conflicts" -> {
                     if (!stride) finish("unsupported");
-                    else if (!calendars.readable() && request.enabled()) requestAccess(Manifest.permission.READ_CALENDAR);
+                    else if (!request.enabled() && !calendars.preferences.getBoolean("checks:" + request.scope(), false)) {
+                        finish("denied");
+                    } else if (!calendars.readable() && request.enabled()) requestAccess(Manifest.permission.READ_CALENDAR);
                     else if (!calendars.readable()) finish("denied");
                     else {
                         data.put("busy", CalendarConflicts.check(calendars, current.snapshot(), request.ranges()));
+                        if (request.enabled()) {
+                            calendars.preferences.edit().putBoolean("checks:" + request.scope(), true).apply();
+                        }
                         finish(null);
                     }
                 }

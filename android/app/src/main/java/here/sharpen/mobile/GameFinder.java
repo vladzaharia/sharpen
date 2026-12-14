@@ -20,6 +20,10 @@ final class GameFinder {
         return context.getSharedPreferences("finder", Context.MODE_PRIVATE).getBoolean(scope, false);
     }
 
+    static void forget(Context context, String scope) {
+        PlanStore.forget(context.getSharedPreferences("finder", Context.MODE_PRIVATE), scope, "");
+    }
+
     static CompletableFuture<Void> enable(Context context, Sample sample, boolean on) {
         context.getSharedPreferences("finder", Context.MODE_PRIVATE).edit()
                 .putBoolean(sample.snapshot().scope(), on).apply();

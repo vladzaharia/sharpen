@@ -51,6 +51,19 @@ final class GameAlerts {
         return options.getBoolean(scope, false) && notifications.allowed();
     }
 
+    @android.annotation.SuppressLint("ApplySharedPref") // Do not carry a personal reminder across sign-out.
+    void forget(String scope) {
+        SharedPreferences.Editor changes = options.edit();
+        if (scope == null) changes.clear();
+        else {
+            changes.remove(scope);
+            for (String key : options.getAll().keySet()) {
+                if (key.startsWith("due:" + scope + ":")) changes.remove(key);
+            }
+        }
+        changes.commit();
+    }
+
     boolean enable(String scope, boolean enabled) {
         if (enabled && !notifications.allowed()) return false;
         options.edit().putBoolean(scope, enabled).apply();
@@ -116,9 +129,10 @@ final class GameAlerts {
                 if (pair.due().isEmpty() || snapshot.guild().isEmpty()) continue;
                 String key = key(scope, "skates:" + pair.id());
                 keep(GameNotifications.SKATES, key);
-                if (!pair.due().equals(options.getString("due:" + key, ""))) {
+                String due = "due:" + scope + ":" + key;
+                if (!pair.due().equals(options.getString(due, ""))) {
                     notifications.skates(key, snapshot.guild(), pair, expires - now);
-                    options.edit().putString("due:" + key, pair.due()).apply();
+                    options.edit().putString(due, pair.due()).apply();
                 }
             }
             for (Plan plan : snapshot.plans().values()) {

@@ -9,6 +9,8 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.CookieManager;
+import androidx.webkit.CookieManagerCompat;
+import androidx.webkit.WebViewFeature;
 import here.sharpen.mobile.DeviceMessage.Snapshot;
 import here.sharpen.mobile.PlanStore.Sample;
 import java.io.ByteArrayOutputStream;
@@ -17,6 +19,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import javax.net.ssl.HttpsURLConnection;
@@ -36,6 +39,18 @@ public final class PlanRefreshService extends JobService {
                 && context.getSystemService(JobScheduler.class).getPendingJob(JOB) != null;
     }
 
+    static void forget(Context context, String scope) {
+        PlanStore.forget(context.getSharedPreferences("refresh", MODE_PRIVATE), scope, "");
+    }
+
+    static void resume(Context context, Snapshot snapshot) {
+        if (enabled(context, snapshot)) return;
+        disable(context);
+        if (context.getSharedPreferences("refresh", MODE_PRIVATE).getBoolean(snapshot.scope(), false)) {
+            schedule(context, snapshot);
+        }
+    }
+
     static boolean schedule(Context context, Snapshot snapshot) {
         if (snapshot.refresh().isEmpty() || snapshot.guild().isEmpty()) return false;
         JobInfo job = new JobInfo.Builder(JOB, new ComponentName(context, PlanRefreshService.class))
@@ -43,14 +58,15 @@ public final class PlanRefreshService extends JobService {
                 .setPeriodic(15 * DeviceMessage.MINUTE)
                 .setPersisted(true).build();
         if (context.getSystemService(JobScheduler.class).schedule(job) != JobScheduler.RESULT_SUCCESS) return false;
-        context.getSharedPreferences("refresh", MODE_PRIVATE).edit().putString("scope", snapshot.scope()).apply();
+        context.getSharedPreferences("refresh", MODE_PRIVATE).edit().putString("scope", snapshot.scope())
+                .putBoolean(snapshot.scope(), true).apply();
         return true;
     }
 
     static void disable(Context context) {
         if (!context.getSharedPreferences("refresh", MODE_PRIVATE).contains("scope")
                 && context.getSystemService(JobScheduler.class).getPendingJob(JOB) == null) return;
-        context.getSharedPreferences("refresh", MODE_PRIVATE).edit().clear().apply();
+        context.getSharedPreferences("refresh", MODE_PRIVATE).edit().remove("scope").apply();
         context.getSystemService(JobScheduler.class).cancel(JOB);
     }
 
@@ -89,18 +105,53 @@ public final class PlanRefreshService extends JobService {
     }
 
     static String session(String cookies) {
+        return session(cookies, false);
+    }
+
+    static String session(String cookies, boolean review) {
         if (cookies == null) return null;
         String found = null;
         for (String field : cookies.split(";")) {
             String nameValue = field.trim();
             if (!nameValue.startsWith(COOKIE)) continue;
             String token = nameValue.substring(COOKIE.length());
-            if (found != null || token.length() > 4096 || !token.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}")) {
-                return null;
+            if (found != null || token.length() > 4096) return null;
+            if (review) {
+                if (!token.startsWith("review.")) return null;
+                token = token.substring("review.".length());
             }
+            if (!token.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}")) return null;
             found = nameValue;
         }
         return found;
+    }
+
+    static String checkedCookie(List<String> headers, boolean review) {
+        String found = null;
+        for (String header : headers) {
+            String[] fields = header.split(";");
+            if (fields.length == 0 || !fields[0].trim().startsWith(COOKIE)) continue;
+            boolean secure = false, httpOnly = false, root = false;
+            for (int i = 1; i < fields.length; i++) {
+                String field = fields[i].trim();
+                secure |= field.equalsIgnoreCase("secure");
+                httpOnly |= field.equalsIgnoreCase("httponly");
+                root |= field.equalsIgnoreCase("path=/");
+            }
+            if (found != null || !secure || !httpOnly || !root) return null;
+            found = session(fields[0], review);
+            if (found == null) return null;
+        }
+        return found;
+    }
+
+    static String browserCookie(String url, boolean review) {
+        CookieManager cookies = CookieManager.getInstance();
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
+            return checkedCookie(CookieManagerCompat.getCookieInfo(cookies, url), review);
+        }
+        // Older providers expose only the cookies they would send to this exact HTTPS URL.
+        return session(cookies.getCookie(url), review);
     }
 
     static byte[] body(Snapshot snapshot) throws JSONException {
@@ -114,9 +165,9 @@ public final class PlanRefreshService extends JobService {
         String url = endpoint(routes);
         HttpsURLConnection connection = null;
         try {
-            String cookie = session(CookieManager.getInstance().getCookie(url));
+            String cookie = browserCookie(url, requested.guild().matches("9[0-9]{19}"));
             if (cookie == null) {
-                result(params, requested, null);
+                result(params, requested, null, false);
                 return;
             }
             connection = (HttpsURLConnection) new URL(url).openConnection();
@@ -137,8 +188,8 @@ public final class PlanRefreshService extends JobService {
                 output.write(payload);
             }
             int status = connection.getResponseCode();
-            if (status == 401 || status == 403) {
-                result(params, requested, null);
+            if (status == 401 || status == 403 || status == 404) {
+                result(params, requested, null, status != 401);
                 return;
             }
             if (status != 200) {
@@ -149,12 +200,12 @@ public final class PlanRefreshService extends JobService {
                 JSONObject object = DeviceMessage.read(readBody(input));
                 if (!requested.scope().equals(object.getString("scope"))
                         || !requested.guild().equals(object.getString("guild"))) {
-                    result(params, requested, null);
+                    result(params, requested, null, false);
                     return;
                 }
                 // Skate counts are local. A network response cannot replace them.
                 object.put("skates", DeviceMessage.read(requested.json()).optJSONArray("skates"));
-                result(params, requested, DeviceMessage.snapshot(object, routes));
+                result(params, requested, DeviceMessage.snapshot(object, routes), false);
             }
         } catch (IOException | JSONException | RuntimeException failed) {
             // No network, malformed data or a temporary provider failure. Retain the last good copy.
@@ -180,14 +231,14 @@ public final class PlanRefreshService extends JobService {
                 && requested.skates().equals(active.skates());
     }
 
-    private void result(JobParameters params, Snapshot requested, Snapshot response) {
+    private void result(JobParameters params, Snapshot requested, Snapshot response, boolean revoked) {
         PlanStore.SERIAL.execute(() -> {
             try {
                 if (running != params || !enabled(this, requested)) return;
                 HockeyDevice device = new HockeyDevice(this);
                 Sample active = device.store.read();
                 if (active == null || !same(requested, active.snapshot())) return;
-                if (response == null) device.clear();
+                if (response == null) device.clear(false, revoked, requested.scope());
                 else if (response.at() > requested.at()) device.sync(response);
             } finally {
                 finish(params);

@@ -23,7 +23,23 @@ final class HockeyDevice {
     }
 
     CompletableFuture<Void> clear() {
-        store.clear();
+        return clear(false, false, "");
+    }
+
+    CompletableFuture<Void> clear(boolean signedOut, boolean revoked, String scope) {
+        String active = store.lastScope();
+        String target = signedOut ? null : scope.isEmpty() ? active : scope;
+        if (signedOut || revoked && !target.isEmpty()) {
+            PlanStore.forget(calendars.preferences, target, "calendar:", "details:", "checks:");
+            alerts.forget(target);
+            GameFinder.forget(context, target);
+            PlanRefreshService.forget(context, target);
+        }
+        // A delayed 401 or denial for a prior club cannot invalidate a newly verified one.
+        if (!signedOut && !active.isEmpty() && !active.equals(target)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        store.clear(signedOut || revoked);
         alerts.clear();
         PlanRefreshService.disable(context);
         GameWidget.update(context, null);
@@ -34,11 +50,11 @@ final class HockeyDevice {
 
     Status sync(Snapshot snapshot) {
         Sample previous = store.read();
-        Sample current = store.accept(snapshot);
+        Sample current = store.accept(snapshot, previous);
         if (current == null) return new Status(snapshot, false, "stale");
         GameWidget.update(context, current);
         GameFinder.update(context, current);
-        if (!PlanRefreshService.enabled(context, snapshot)) PlanRefreshService.disable(context);
+        PlanRefreshService.resume(context, snapshot);
         Choice choice;
         try {
             choice = calendars.chosen(snapshot.scope());

@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -97,6 +98,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
         EdgeToEdge.enable(this, dark, dark);
         frame = new SafeFrame(this);
@@ -239,7 +241,13 @@ public class MainActivity extends ComponentActivity {
     void signedOut() {
         browserMode.edit().putBoolean("switch", true).apply();
         SignInStore.SERIAL.execute(auth::cancel);
-        runOnUiThread(() -> tabAttempt = null);
+        runOnUiThread(() -> {
+            tabAttempt = null;
+            signingIn = false;
+            destination = routes.home;
+            back.setEnabled(false);
+            if (web != null) web.clearHistory();
+        });
     }
 
     boolean switchingAccount() {
@@ -322,6 +330,8 @@ public class MainActivity extends ComponentActivity {
     void loaded(WebView current, String url) {
         if (web != current || recovery.getVisibility() == View.VISIBLE || !routes.page(Routes.https(url))) return;
         boolean inApp = routes.app(Routes.https(url));
+        // A user who reaches the sign-in screen must not be able to go Back to a former account.
+        if (!inApp) web.clearHistory();
         if (signingIn && inApp) {
             signingIn = false;
             browserMode.edit().remove("switch").apply();

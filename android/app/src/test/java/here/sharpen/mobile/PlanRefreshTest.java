@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -48,6 +49,23 @@ public class PlanRefreshTest {
         }
         assertThrows(IOException.class, () -> PlanRefreshService.readBody(
                 new ByteArrayInputStream(new byte[DeviceMessage.MAX_BYTES + 1])));
+    }
+
+    @Test public void reviewTokensAreKeptIntactAndNeverSubstitutedForStandardSessions() {
+        String sample = COOKIE.replace("=test", "=review.test");
+        String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";
+        assertEquals(sample, PlanRefreshService.session("other=ignored; " + sample, true));
+        assertNull(PlanRefreshService.session(sample, false));
+        assertNull(PlanRefreshService.session(COOKIE, true));
+        assertNull(PlanRefreshService.session(sample + "; " + COOKIE, true));
+        assertNull(PlanRefreshService.session(sample.replace("review.", "review.review."), true));
+        assertEquals(COOKIE, PlanRefreshService.checkedCookie(List.of(COOKIE + attributes), false));
+        assertEquals(sample, PlanRefreshService.checkedCookie(List.of(sample + attributes), true));
+        for (String unsafe : new String[]{"", "; Secure; HttpOnly", "; Path=/; Secure", "; Path=/; HttpOnly",
+                "; Path=/api; Secure; HttpOnly"}) {
+            assertNull(PlanRefreshService.checkedCookie(List.of(sample + unsafe), true));
+        }
+        assertNull(PlanRefreshService.checkedCookie(List.of(sample + attributes, sample + attributes), true));
     }
 
     @Test public void onlyAnAuthorizedRulePageForThisClubCanBeIndexed() throws Exception {

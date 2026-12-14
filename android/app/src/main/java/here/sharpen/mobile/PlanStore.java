@@ -35,11 +35,26 @@ final class PlanStore {
         }
     }
 
-    @SuppressLint("ApplySharedPref") // Complete on the worker before scheduling OS work.
     Sample accept(Snapshot snapshot) {
-        if (snapshot.at() < copy.getLong("last", 0)) return null;
-        Sample sample = new Sample(snapshot, SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot);
-        if (!copy.edit().putLong("last", snapshot.at()).putString("copy", snapshot.json())
+        return accept(snapshot, read());
+    }
+
+    String lastScope() {
+        return copy.getString("scope", "");
+    }
+
+    @SuppressLint("ApplySharedPref") // Complete on the worker before scheduling OS work.
+    Sample accept(Snapshot snapshot, Sample previous) {
+        long last = copy.getLong("last", -1);
+        boolean same = snapshot.scope().equals(lastScope());
+        if (snapshot.at() < last || same && snapshot.at() == last && previous == null) return null;
+        // Local trip or equipment edits can reuse a server read. Never restart its offline lifetime.
+        Sample sample = same && snapshot.at() == last
+                ? new Sample(snapshot, previous.elapsed(), previous.wall(), boot)
+                : new Sample(snapshot, SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot);
+        if (!sample.valid()) return null;
+        if (!copy.edit().putLong("last", snapshot.at()).putString("scope", snapshot.scope())
+                .putString("copy", snapshot.json())
                 .putLong("elapsed", sample.elapsed()).putLong("wall", sample.wall())
                 .putInt("boot", boot).commit()) throw new IllegalStateException("Could not save game");
         return sample;
@@ -71,10 +86,31 @@ final class PlanStore {
         return null;
     }
 
-    @SuppressLint("ApplySharedPref")
     void clear() {
+        clear(false);
+    }
+
+    @SuppressLint("ApplySharedPref")
+    void clear(boolean forgetScope) {
         // Android < 11 does not notify preference listeners on clear().
-        copy.edit().remove("copy").remove("last").remove("elapsed").remove("wall").remove("boot").commit();
+        SharedPreferences.Editor changes = copy.edit().remove("copy").remove("last")
+                .remove("elapsed").remove("wall").remove("boot");
+        if (forgetScope) changes.remove("scope");
+        changes.commit();
+    }
+
+    /** Preserve opaque event bindings and the writer key, dropping only the named feature choices. */
+    @SuppressLint("ApplySharedPref") // Finish revocation before the next user can open the product.
+    static void forget(SharedPreferences preferences, String scope, String... prefixes) {
+        SharedPreferences.Editor changes = preferences.edit();
+        for (String key : preferences.getAll().keySet()) {
+            for (String prefix : prefixes) {
+                if (!key.startsWith(prefix)) continue;
+                String owner = key.substring(prefix.length());
+                if (scope == null ? owner.matches("[0-9a-f]{32}") : scope.equals(owner)) changes.remove(key);
+            }
+        }
+        changes.commit();
     }
 
     void watch(SharedPreferences.OnSharedPreferenceChangeListener listener, boolean enabled) {
