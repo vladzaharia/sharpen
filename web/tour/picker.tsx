@@ -17,7 +17,7 @@ import {
   Trophy,
   UserRoundPlus,
 } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { TOUR_COPY } from "../../src/copy";
 import { type AppId, interfaceMarkPath } from "../../src/core/app-names";
 import type { TourDescriptor } from "../../src/core/tours";
@@ -62,6 +62,34 @@ export default function TourPicker({
   close: () => void;
   start: (tour: TourDescriptor) => void;
 }) {
+  // Keep this opening's order, but always use the current steps and grants.
+  const list = useRef<HTMLUListElement>(null);
+  const [order, setOrder] = useState(() => items.map((tour) => tour.id));
+  const rows = order.flatMap(
+    (id) => items.find((tour) => tour.id === id) ?? [],
+  );
+  const fromBottom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const dialog = list.current?.closest("dialog");
+    if (!dialog) return;
+    // A short sheet can run out of room to grow above the existing rows.
+    if (fromBottom.current !== null) {
+      dialog.scrollTop =
+        dialog.scrollHeight - dialog.clientHeight - fromBottom.current;
+      fromBottom.current = null;
+    }
+    const added = items.filter((tour) => !order.includes(tour.id));
+    if (!added.length && rows.length === order.length) return;
+    const sheet =
+      getComputedStyle(dialog).getPropertyValue("--choice-pin").trim() ===
+      "bottom";
+    if (sheet && added.length)
+      fromBottom.current =
+        dialog.scrollHeight - dialog.clientHeight - dialog.scrollTop;
+    const next = sheet ? [...added, ...rows] : [...rows, ...added];
+    setOrder(next.map((tour) => tour.id));
+  });
+
   return (
     <ChoiceDialog
       anchor={anchor}
@@ -80,8 +108,8 @@ export default function TourPicker({
       onClose={close}
       focusKey="tours"
     >
-      <ul className="tour-list">
-        {items.map((tour) => {
+      <ul ref={list} className="tour-list">
+        {rows.map((tour) => {
           const Icon = icons[tour.id];
           return (
             <li key={tour.id}>
