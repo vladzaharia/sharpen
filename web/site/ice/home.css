@@ -567,6 +567,22 @@ h1 em {
   width: 1em;
   height: 1em;
 }
+.download-links {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  inline-size: min(100%, 22rem);
+  margin-block-start: 1rem;
+}
+.download-links .button {
+  flex: 1 1 auto;
+}
+@container (inline-size < 17rem) {
+  .download-links .button {
+    flex-basis: 100%;
+  }
+}
 .shot {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1226,6 +1242,7 @@ footer a:hover {
     order: 1;
     margin: 0;
   }
+  .product > .copy > .download-links,
   .product > .copy > .links,
   .discord-week > .copy > .links,
   .plans > .copy > .links {

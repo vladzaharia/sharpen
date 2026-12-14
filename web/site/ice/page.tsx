@@ -13,6 +13,11 @@ import {
   APP_NAMES,
   type AppId,
 } from "../../../src/core/app-names";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  TESTFLIGHT,
+} from "../../../src/core/downloads";
 import { SegmentTime } from "../../brand/segment";
 import { Emoji, linkTo, mark } from "./common";
 import { Example, type ExampleName } from "./example";
@@ -225,6 +230,24 @@ function Product({
           {name}
         </h2>
         <p className="lead">{summary}</p>
+        {(app === "player" || app === "gameday") && (
+          <nav className="download-links" aria-label={`${name} downloads`}>
+            {[
+              ["TestFlight", TESTFLIGHT[app]],
+              ["APK", `${DOWNLOADS_URL}#${id}`],
+              ["F-Droid", FDROID_URL],
+            ].map(([label, href]) => (
+              <a
+                className="button button--secondary"
+                key={label}
+                href={href}
+                aria-label={`${label} for ${name}`}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
         <Notes items={facts} />
         <div className="links">
           {links.map(([path, label]) => jump(path, label))}
@@ -435,7 +458,7 @@ function Stride() {
   return (
     <Product
       app="player"
-      summary="Players use Stride to check the next game from the parking lot. Add it to your phone’s home screen for quick access to the rink, room, jersey and lineup."
+      summary="Players use Stride to check the rink, room, jersey and lineup from the parking lot."
       facts={[
         [
           "Join your team",
@@ -618,7 +641,7 @@ function Setup() {
     ],
     [
       "Can I add the apps to my phone?",
-      "Open Stride, Rally or Grind in your phone’s browser and choose Add to Home Screen. Repeat for each app you use. Front Office stays in your browser.",
+      "Get Stride and Rally through TestFlight, APK or F-Droid. You can also open Stride, Rally or Grind in your phone’s browser and choose Add to Home Screen. Front Office stays in your browser.",
       "/docs/start/apps#add-an-app-to-your-phone",
       "Choose your apps",
     ],

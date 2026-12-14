@@ -1,6 +1,5 @@
 .app-header,
 footer,
-.product,
 .repository {
   display: flex;
   align-items: center;
@@ -23,27 +22,42 @@ footer,
   padding-block-start: clamp(1.25rem, 7dvh, 4rem);
 }
 .products {
+  container-type: inline-size;
   gap: 0;
   padding-block: 0;
 }
 .product {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
   padding-block: 1.25rem;
-  justify-content: flex-start;
 }
 .product + .product {
   border-block-start: 1px solid var(--line);
 }
 .product img {
   border-radius: var(--radius-control);
-  inline-size: clamp(3rem, 10dvw, 4rem);
+  inline-size: clamp(48px, 10dvw, 64px);
   block-size: auto;
 }
 .product span {
   font-size: var(--text-sm);
   color: var(--muted);
 }
-.product .button {
-  margin-inline-start: auto;
+.downloads {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}
+.downloads .button {
+  scroll-margin-block-start: min(8rem, 55dvh);
+}
+.downloads .button:where(:target) {
+  --well: var(--primary);
+  --ink: var(--primary-ink);
+  --secondary-hover: var(--primary-hover);
+  border-color: var(--primary-edge);
 }
 .repository {
   padding-inline: clamp(0rem, 2.5dvw, 1.25rem);
@@ -74,9 +88,30 @@ footer a {
 footer a:hover {
   color: var(--ink);
 }
-@container (width < 23rem) {
-  .product .button {
-    flex-basis: 100%;
+@container (inline-size < 29rem) {
+  .product {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .downloads {
+    grid-column: 1 / -1;
+  }
+}
+@container (inline-size < 15rem) {
+  .product {
+    gap: 0.5rem;
+    padding-block: 0.75rem;
+  }
+  .downloads {
+    grid-template-columns: 1fr;
+  }
+}
+@container app-header (inline-size < 13rem) {
+  .mark {
+    justify-content: center;
+    min-inline-size: var(--control-height);
+  }
+  .mark span {
+    display: none;
   }
 }
 @media (max-width: 28rem) {
