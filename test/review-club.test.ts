@@ -282,6 +282,17 @@ describe("Isolated review club", () => {
     );
   });
 
+  it("ignores local preview's internal object name without admitting application data", async () => {
+    await runInDurableObject(workshop(), (_, { storage }) => {
+      storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS __miniflare_do_name (name TEXT)",
+      );
+      storage.sql.exec("INSERT INTO __miniflare_do_name VALUES ('preview')");
+      seedReviewClub(storage, Date.now());
+      expect(storage.kv.get("guild-id")).toBe(REVIEW_GUILD);
+    });
+  });
+
   it("refuses a real server and orphaned data without marking or partly populating them", async () => {
     for (const state of ["guild", "member", "settings", "stock", "lineup"]) {
       await runInDurableObject(workshop(), (_, { storage }) => {

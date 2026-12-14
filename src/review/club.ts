@@ -75,10 +75,11 @@ function fresh({ kv, sql }: DurableObjectStorage) {
       .toArray().length
   )
     return false;
+  // Local preview also stores the object name in a private Miniflare table.
   const tables = sql
     .exec<{ name: string }>(
       `SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'
-     AND name NOT GLOB '_cf_*' AND name NOT IN ('_migrations','team_game_settings','hollows')`,
+     AND name NOT GLOB '_cf_*' AND name NOT IN ('__miniflare_do_name','_migrations','team_game_settings','hollows')`,
     )
     .toArray();
   for (const { name } of tables) {

@@ -19,6 +19,7 @@ export function deploymentSecrets(
   }
   // Omission preserves a remote setting. A new optional binding starts empty.
   for (const name of [
+    "APP_REVIEW_DIGEST",
     "PLATFORM_OPERATORS",
     "LEAGUE_LINK_KEY",
     "LEAGUE_LINK_KEYS",

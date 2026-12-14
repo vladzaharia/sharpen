@@ -2,6 +2,7 @@ import { authenticate, validJsonWrite } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { jsonObject } from "./request-body";
+import { sessionWorkshop } from "./review/access";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 
 /**
@@ -48,7 +49,7 @@ export async function gamedayBenchRoute(
   const auth = await authenticate(request, env, url);
   if (auth instanceof Response) return auth;
   const { guildId } = auth;
-  const workshop = env.WORKSHOPS.getByName(guildId);
+  const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
   const off = await workshop.teamRefusal();
   if (off) return refusal(off, "teams-off");
