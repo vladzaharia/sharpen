@@ -23,7 +23,12 @@ import {
   viewableFields,
 } from "../src/core/sections";
 import type { Interaction, ModalComponent } from "../src/protocol";
-import type { Actor, Settings } from "../src/settings";
+import {
+  type Actor,
+  DEFAULT_SETTINGS,
+  type Settings,
+  validateSettings,
+} from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { teamModule } from "../src/team/module";
 import {
@@ -88,9 +93,10 @@ async function server(stub: Stub, teams = true) {
   });
 }
 const stored = (stub: Stub) =>
-  runInDurableObject(stub, (_, state) =>
-    state.storage.kv.get<Settings>("settings"),
-  );
+  runInDurableObject(stub, (_, state) => ({
+    ...DEFAULT_SETTINGS,
+    ...state.storage.kv.get<Settings>("settings"),
+  }));
 const web = async (
   stub: Stub,
   who: Actor,
@@ -243,6 +249,90 @@ describe("who may edit", () => {
         }),
       ).toBe(EDITOR_REFUSED.admin);
     expect((await stored(workshop()))?.maxSlots).toBe(maxSlots);
+  });
+});
+
+describe("administrator roles", () => {
+  const adminRole = "100000000000000946";
+  const other = "100000000000000947";
+  const holder = person("100000000000000305", [adminRole]);
+  const owner = person("100000000000000306", [], "8");
+  const saved = async () =>
+    ((await stored(workshop())) as Settings).administratorRoleIds;
+
+  it("lets an administrator name them and refuses a manager", async () => {
+    await server(workshop());
+    expect(
+      await web(workshop(), manager, "roles", { administratorRoleIds: [role] }),
+    ).toBe(EDITOR_REFUSED.admin);
+    expect(await saved()).toEqual([]);
+    expect(
+      await web(workshop(), owner, "roles", {
+        administratorRoleIds: [adminRole],
+      }),
+    ).toBe("");
+    expect(await saved()).toEqual([adminRole]);
+  });
+  it("makes a role holder an administrator who may name more", async () => {
+    await server(workshop());
+    await web(workshop(), owner, "roles", {
+      administratorRoleIds: [adminRole],
+    });
+    expect(
+      await web(workshop(), holder, "roles", {
+        administratorRoleIds: [adminRole, other],
+      }),
+    ).toBe("");
+    expect(await saved()).toEqual([adminRole, other]);
+  });
+  it("refuses a save that removes the only role an administrator holds", async () => {
+    await server(workshop());
+    await web(workshop(), owner, "roles", {
+      administratorRoleIds: [adminRole, other],
+    });
+    expect(
+      await web(workshop(), holder, "roles", { administratorRoleIds: [other] }),
+    ).toBe("Keep a role you hold.");
+    expect(await saved()).toEqual([adminRole, other]);
+    // A Discord administrator may remove any of them.
+    expect(
+      await web(workshop(), owner, "roles", { administratorRoleIds: [] }),
+    ).toBe("");
+    expect(await saved()).toEqual([]);
+  });
+  it("keeps them when a save does not name them", async () => {
+    await server(workshop());
+    await web(workshop(), owner, "roles", {
+      administratorRoleIds: [adminRole],
+    });
+    await web(workshop(), manager, "roles", { managerRoleIds: [role] });
+    await web(workshop(), owner, "roles", { organizerRoleId: role });
+    expect(await saved()).toEqual([adminRole]);
+    const before = (await stored(workshop())) as Settings;
+    const { administratorRoleIds: _omitted, ...older } = before;
+    expect(
+      validateSettings(older, guildId, new Map(), before).administratorRoleIds,
+    ).toEqual([adminRole]);
+  });
+  it("refuses more than five, duplicates, everyone and a team's role", () => {
+    const refuse = (administratorRoleIds: string[], linked = new Map()) =>
+      expect(() =>
+        validateSettings(
+          { ...DEFAULT_SETTINGS, administratorRoleIds },
+          guildId,
+          linked,
+          DEFAULT_SETTINGS,
+        ),
+      );
+    const ids = Array.from({ length: 6 }, (_, i) => `10000000000001000${i}`);
+    refuse(ids).toThrow("Choose up to 5 roles from the list.");
+    refuse([adminRole, adminRole]).toThrow(
+      "Choose up to 5 roles from the list.",
+    );
+    refuse([guildId]).toThrow("Choose up to 5 roles from the list.");
+    refuse([adminRole], new Map([[adminRole, "Blue Team"]])).toThrow(
+      "Linked to Blue Team.",
+    );
   });
 });
 

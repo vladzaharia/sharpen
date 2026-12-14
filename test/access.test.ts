@@ -36,6 +36,23 @@ const configured = {
 };
 
 describe("access tiers", () => {
+  it("makes a holder of an administrator role an administrator, besides Discord permissions", () => {
+    const settings = { ...configured, administratorRoleIds: [captain] };
+    const held = computeAccess(actor([captain]), settings);
+    expect(held).toMatchObject({
+      tier: "administrator",
+      administrator: true,
+      manager: true,
+      sharpener: true,
+      organizer: true,
+    });
+    expect(computeAccess(actor([], "8"), settings).tier).toBe("administrator");
+    expect(computeAccess(actor([], "32"), settings).tier).toBe("administrator");
+    expect(computeAccess(actor([captain]), configured).administrator).toBe(
+      false,
+    );
+    expect(computeAccess(actor([second]), settings).tier).toBe("manager");
+  });
   it("names the highest tier an actor holds", () => {
     const tier = (roles: string[], permissions = "0") =>
       computeAccess(actor(roles, permissions), configured).tier;

@@ -2,7 +2,7 @@ import { guildActor } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { isSnowflake } from "./protocol";
-import { type Actor, isAdmin } from "./settings";
+import type { Actor } from "./settings";
 
 export async function connectEquipment(
   actor: Actor,
@@ -17,7 +17,9 @@ export async function connectEquipment(
     (!isSnowflake(requestId) && !/^[a-f\d-]{36}$/i.test(requestId))
   )
     throw new InputError("This request is out of date.");
-  if (!isAdmin(actor))
+  if (
+    !(await env.WORKSHOPS.getByName(guildId).accessTiers(actor)).administrator
+  )
     throw new InputError("Only server managers can connect equipment pools.");
   let source: { id: string; guildId: string } | undefined;
   if (sourceGuildId && sourceGuildId !== "own") {
@@ -29,7 +31,11 @@ export async function connectEquipment(
       env,
       true,
     );
-    if (!sourceActor || !isAdmin(sourceActor))
+    if (
+      !sourceActor ||
+      !(await env.WORKSHOPS.getByName(sourceGuildId).accessTiers(sourceActor))
+        .administrator
+    )
       throw new InputError("You must manage both servers to share equipment.");
     const descriptor = await env.WORKSHOPS.getByName(
       sourceGuildId,
