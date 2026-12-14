@@ -71,7 +71,8 @@ final class SafeFrame extends FrameLayout {
         // Choose the pane from the incoming window, before measuring the WebView. Fitting
         // padding in onSizeChanged would clip a child already measured for the old posture.
         WindowSpace space = bars.fit(MeasureSpec.getSize(width), MeasureSpec.getSize(height),
-                hinge, getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+                hinge, getLayoutDirection() == View.LAYOUT_DIRECTION_RTL,
+                getResources().getDisplayMetrics().density);
         setPadding(space.left(), space.top(), space.right(), space.bottom());
         super.onMeasure(width, height);
     }
