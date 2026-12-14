@@ -20,7 +20,8 @@
       block-size: 2px;
       border-radius: 1px;
       transform: var(--blade-cut);
-      scale: 0.3 1;
+      transform-origin: left;
+      scale: 0.18 1;
       pointer-events: none;
     }
     :is(
@@ -29,23 +30,17 @@
       .schedule-days .button
     )[aria-pressed="true"]::before {
       background: currentColor;
-    }
-    :is(
-      .segmented > .button,
-      .calendar-days button,
-      .schedule-days .button
-    )[aria-pressed="true"]::before {
       scale: 1 1;
       opacity: 0;
       transition:
-        scale var(--motion-pop) var(--motion-ease),
+        scale var(--motion-enter) var(--motion-ease),
         opacity var(--motion-count) ease-in;
     }
   }
 
   @keyframes nr-receipt {
     from {
-      translate: 0 2px;
+      translate: 0 -3px;
     }
   }
 }

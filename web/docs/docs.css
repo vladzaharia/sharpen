@@ -473,7 +473,7 @@ html:not([data-guides]) .code { padding-inline-end: 8px; }
   .toc li a, .zoom img { transition: border-color var(--motion-veil), color var(--motion-veil); }
   .cp .ic, .side a, .directory a, .pager a, .foot a { transition: background-color var(--motion-veil), color var(--motion-veil), opacity var(--motion-veil); }
   .guide-group button svg { transition: rotate var(--motion-veil); }
-  @keyframes guide-veil { from { background: transparent; } }
+  @keyframes guide-veil { from { opacity: 0.4; } }
   :is(.side,.toc)::backdrop { animation: guide-veil var(--motion-veil); }
 }
 @media (forced-colors: active) {

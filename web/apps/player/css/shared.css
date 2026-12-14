@@ -305,6 +305,7 @@
     font-size: var(--text-sm);
   }
   .player-loading {
+    position: relative;
     display: grid;
     gap: 1rem;
   }
@@ -324,15 +325,26 @@
     block-size: 4.5rem;
     background: var(--surface);
   }
+  /* Keep the reserved rows still. One progress stroke tracks the whole read. */
+  .player-loading::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    margin-inline: auto;
+    inline-size: 26%;
+    block-size: 3px;
+    background: var(--accent);
+    transform: var(--blade-cut);
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .player-loading__hero,
-    .player-loading__row {
-      animation: player-pulse 1.4s ease-in-out infinite;
+    .player-loading::before {
+      animation: sharpen-scan var(--motion-scan);
     }
-    @keyframes player-pulse {
-      50% {
-        opacity: 0.6;
-      }
+  }
+  @media (forced-colors: active) {
+    .player-loading::before {
+      forced-color-adjust: none;
+      background: Highlight;
     }
   }
   /* Reply controls precede any new spot, waitlist or arrival details.
@@ -581,12 +593,15 @@
   }
   @keyframes player-sharp-cut {
     from {
-      clip-path: inset(0 35% 0 0);
+      clip-path: polygon(0 0, 80% 0, 65% 100%, 0 100%);
+    }
+    to {
+      clip-path: polygon(0 0, 115% 0, 100% 100%, 0 100%);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
     .player-sharp__blades figure:last-child .player-sharp__blade {
-      animation: player-sharp-cut var(--motion-count) var(--motion-ease);
+      animation: player-sharp-cut var(--motion-enter) var(--motion-ease);
     }
   }
   @media (hover: hover) {
