@@ -1,36 +1,12 @@
-/* At rest, every scene shows its result. Replay starts the same timeline
-   whether the scene is in the Guide or the public game week. */
-.ice-art {
-  &[data-scene="phone"] .scene-svg,
-  &[data-scene="bin"] .scene-svg,
-  &[data-scene="board"] .scene-svg,
-  .cycle-slip {
-    fill: var(--ice);
-  }
-  .cycle-slip {
-    display: block;
-    width: 100%;
-    background: var(--rafters);
-  }
-  &[data-scene="sharpener"] .scene {
-    overflow: hidden;
-    border-radius: clamp(9px, 1.4vw, 18px);
-  }
-  &[data-scene="sharpener"] .art-frame {
-    border-radius: 0;
-  }
-  .ice-digits {
-    color: var(--clock);
-    fill: currentColor;
-    font-family: "Sharpen Clock", "Sharpen Clock Plain", var(--display);
-    font-weight: 400;
-    font-feature-settings: var(--clock-feature, normal);
-    letter-spacing: normal;
-    text-rendering: geometricPrecision;
-  }
-  :is(.cue-away, .dm-glove, .dm-tap) {
-    opacity: 0;
-  }
+/* The unanimated artwork is the outcome, including with scripting off. */
+.ice-art .ice-digits {
+  color: var(--clock);
+  fill: currentColor;
+  font-family: "Sharpen Clock", "Sharpen Clock Plain", var(--display);
+  font-weight: 400;
+  font-feature-settings: var(--clock-feature, normal);
+  letter-spacing: normal;
+  text-rendering: geometricPrecision;
 }
 @media (forced-colors: active) {
   .ice-art .ice-digits {
@@ -39,187 +15,386 @@
   }
 }
 
-.ice-art[data-scene="net"] .scene {
-  position: relative;
-  container-type: inline-size;
-}
-.ice-art .cover {
-  display: none;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-
-  .call-up {
-    position: absolute;
-    inset: 8% 18% auto;
-    display: grid;
-    place-items: center;
-    height: 28%;
-    background: var(--rafters);
-    color: var(--ice);
-    border-inline-start: 1.3cqw solid var(--clock);
-    font: 830 6.6cqw / 1 var(--display);
-    font-stretch: 80%;
-    letter-spacing: -0.03em;
+.ice-art[data-scene="phone"] {
+  .scene-svg {
+    fill: var(--ice);
   }
-  .sweater-rack {
-    width: 28%;
-    position: absolute;
-    inset-block-start: 40%;
-    inset-inline-start: 36%;
-    translate: 114% 7%;
-    rotate: 6deg;
+  .dm-case,
+  .dm-kit {
+    transform-origin: 320px 215px;
+  }
+  .dm-case {
+    transform: scale(0.94);
+  }
+  .dm-kit {
+    transform: scale(1.08);
+  }
+  :is(.dm-lock, .dm-maybe, .dm-glove) {
+    opacity: 0;
   }
 }
-.ice-art:is([data-cover="goal"], [data-cover="bench"]) {
-  .s-net-sign {
-    display: none;
+.ice-art[data-scene="bin"] {
+  .scene-svg {
+    fill: var(--ice);
   }
-  .cover {
+  :is(.quiet-dark, .quiet-moon, .quiet-night, .quiet-hold) {
+    opacity: 0;
+  }
+}
+.ice-art[data-scene="board"] {
+  .scene-svg {
+    fill: var(--ice);
+  }
+  :is(.change-was, .change-slot) {
+    opacity: 0;
+  }
+}
+.ice-art[data-scene="sharpener"] {
+  .scene {
+    overflow: hidden;
+    border-radius: clamp(9px, 1.4vw, 18px);
+  }
+  .art-frame {
+    border-radius: 0;
+  }
+  .cycle-slip {
     display: block;
+    width: 100%;
+    fill: var(--ice);
+    background: var(--rafters);
+  }
+  .grind-drive {
+    transform: translate(-18px, 8px);
+  }
+  :is(.grind-contact, .grind-running) {
+    opacity: 0;
   }
 }
-.ice-art[data-cover="bench"] .call-up span:last-child,
-.ice-art[data-cover="goal"] .call-up span:first-child {
-  display: none;
-}
-.ice-art[data-cover="goal"] .cover .sweater-rack {
-  translate: 0 0;
-  rotate: 0deg;
-}
+
 @media (prefers-reduced-motion: no-preference) {
-  .ice-art .cover .sweater-rack {
-    transition:
-      translate 380ms var(--hinge),
-      rotate 380ms var(--hinge);
-  }
-  .ice-art .cover .call-up span {
-    animation: result-in 230ms var(--hinge) both;
-  }
-  .ice-art[data-cover="bench"] .sweater-rack {
-    animation: result-in 240ms var(--hinge) both;
-  }
-  .ice-art .scene.run {
-    :is(.cue, .cue-flip, .cue-away, .cue-swap, .cue-rise) {
-      animation: result-in 0.38s var(--hinge) var(--at) both;
-      transform-box: fill-box;
-      transform-origin: center;
-    }
-    .cue-away {
-      animation-name: result-out;
-      animation-duration: 0.14s;
-    }
-    .cue-flip {
-      animation-name: flip-result;
-    }
-    .cue-rise {
-      animation-name: sun-up;
-    }
-    .cue-swap {
-      animation-name: reply-in;
-      animation-duration: 0.16s;
-    }
+  .ice-art[data-scene="phone"] .scene:is(.primed, .run) {
     .dm-case {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: buzz 0.45s ease-in-out;
+      animation: phone-lift 1.35s var(--hinge) both;
     }
-    .dm-tap {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: tap-in 0.44s ease-out 1.66s both;
+    .dm-kit {
+      animation: phone-approach 0.65s var(--hinge) 0.7s both;
+    }
+    .dm-lock {
+      animation: story-clear 0.22s ease-in 0.72s both;
+    }
+    .dm-message {
+      animation: story-arrive 0.49s var(--hinge) 0.95s both;
     }
     .dm-glove {
-      animation: choose-in 1.17s ease-in-out 1.04s both;
+      animation: glove-press 1.6s ease-in-out 2.06s both;
     }
-    .quiet-end {
-      animation: until-morning 1.7s linear both;
+    .dm-maybe {
+      animation: story-clear 2.9s step-end both;
     }
-  }
-  @keyframes result-in {
-    from {
-      opacity: 0;
-      transform: translateY(24px);
+    .dm-in {
+      animation: story-light 2.9s step-end both;
     }
-  }
-  @keyframes result-out {
-    from {
-      opacity: 1;
+    .dm-in path {
+      stroke-dasharray: 1;
+      animation: draw-ink 0.24s ease-out 2.96s both;
     }
-    to {
-      opacity: 0;
-      transform: translateY(-5px);
+    .dm-answer {
+      animation: story-arrive 0.48s var(--hinge) 3.56s both;
     }
   }
-  @keyframes reply-in {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes flip-result {
-    from {
-      opacity: 0;
-      transform: scaleY(0);
-    }
-    70% {
-      transform: scaleY(1.06);
-    }
-  }
-  @keyframes sun-up {
-    from {
-      transform: rotate(-45deg) scale(0.4);
-      opacity: 0;
-    }
-    70% {
-      transform: scale(1.1);
-    }
-  }
-  @keyframes buzz {
-    18%,
-    62% {
-      transform: rotate(-1deg);
-    }
-    40%,
-    78% {
-      transform: rotate(1deg);
-    }
-  }
-  @keyframes tap-in {
-    from {
-      opacity: 0;
-      transform: scale(0.55);
-    }
-    15% {
-      opacity: 1;
-      transform: scale(0.62);
-    }
-    to {
-      opacity: 0;
-      transform: scale(1.55);
-    }
-  }
-  @keyframes choose-in {
+  @keyframes phone-lift {
     0%,
-    100% {
-      opacity: 1;
-      transform: translate(412px, 195px);
+    32%,
+    52% {
+      transform: translate(-22px, -8px) rotate(-7deg) scale(0.69);
+    }
+    37%,
+    47% {
+      transform: translate(-17px, -8px) rotate(-6.4deg) scale(0.69);
     }
     42% {
-      opacity: 1;
-      transform: translate(5px, -8px);
+      transform: translate(-26px, -8px) rotate(-7.4deg) scale(0.69);
     }
-    55%,
-    62% {
+  }
+  @keyframes phone-approach {
+    from {
+      transform: none;
+    }
+  }
+  @keyframes glove-press {
+    0%,
+    100% {
+      transform: translate(-109px, 167px);
+    }
+    9%,
+    91% {
+      opacity: 1;
+    }
+    37% {
+      opacity: 1;
+      transform: translate(-19px, 35px);
+    }
+    51%,
+    57% {
+      opacity: 1;
+      transform: translate(-21px, 17px);
+    }
+  }
+  @keyframes draw-ink {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+
+  .ice-art[data-scene="bin"] .scene:is(.primed, .run) {
+    .quiet-dark {
+      animation: story-light 1.04s ease-in-out 1.05s reverse both;
+    }
+    .quiet-moon {
+      animation: moon-set 1.54s ease-in-out 0.52s both;
+    }
+    .quiet-sun {
+      animation: sun-over-rink 1.26s var(--hinge) 1.28s both;
+    }
+    .quiet-light {
+      animation: first-light 0.93s ease-out 1.62s both;
+    }
+    .quiet-night {
+      animation: story-clear 2.5s step-end both;
+    }
+    .quiet-morning {
+      animation: story-light 2.5s step-end both;
+    }
+    .quiet-hold {
+      animation: private-slide 0.31s ease-in 2.49s reverse both;
+    }
+    .quiet-unlock {
+      transform-origin: 0 282px;
+      animation: hours-end 0.57s var(--hinge) 2.5s both;
+    }
+    .quiet-dm {
+      animation: private-slide 0.72s var(--hinge) 3.37s both;
+    }
+  }
+  @keyframes moon-set {
+    0%,
+    85% {
+      opacity: 1;
+    }
+    to {
+      transform: translate(-71px, 86px);
+    }
+  }
+  @keyframes sun-over-rink {
+    from {
+      transform: translate(-58px, 99px);
+    }
+  }
+  @keyframes first-light {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  @keyframes private-slide {
+    from {
+      opacity: 0;
+      transform: translateY(132px);
+    }
+    8% {
+      opacity: 1;
+    }
+    to {
       opacity: 1;
       transform: none;
     }
   }
-  @keyframes until-morning {
+  @keyframes hours-end {
     from {
-      clip-path: inset(0 100% 0 0);
+      transform: scaleX(0);
+    }
+  }
+
+  .ice-art[data-scene="board"] .scene:is(.primed, .run) {
+    .change-was,
+    .change-now {
+      transform-origin: center 155px;
+    }
+    .change-was {
+      animation: flap-shut 0.34s ease-in 1.04s both;
+    }
+    .change-now {
+      animation: flap-set 0.5s ease-out 1.38s both;
+    }
+    .change-time .change-now {
+      animation-delay: 1.46s;
+    }
+    .change-row {
+      animation: board-extend 0.58s var(--hinge) 1.47s both;
+    }
+    .change-note {
+      animation: story-arrive 0.44s var(--hinge) 1.94s both;
+    }
+    .change-strike {
+      stroke-dasharray: 1;
+      animation: draw-ink 0.33s ease-in-out 3.06s both;
+    }
+    .change-slot {
+      animation: story-clear 0.23s ease-in 3.74s both;
+    }
+    .change-cancel {
+      animation: story-arrive 0.4s var(--hinge) 3.97s both;
+    }
+  }
+  @keyframes flap-shut {
+    from {
+      opacity: 1;
     }
     to {
-      clip-path: inset(0);
+      opacity: 1;
+      transform: scaleY(0);
+    }
+  }
+  @keyframes flap-set {
+    from {
+      transform: scaleY(0);
+    }
+    72% {
+      transform: scaleY(1.035);
+    }
+  }
+  @keyframes board-extend {
+    from {
+      transform: translateY(-25px);
+    }
+  }
+
+  /* Each blade gets four half-second trips. Swap the skate after
+     the fourth trip, while the carriage is clear of the steel. */
+  .ice-art[data-scene="sharpener"] .scene:is(.primed, .run) {
+    --first-cut: 0.4s;
+    --second-cut: 3.2s;
+    .grind-boot {
+      animation:
+        load-blade 0.37s ease-out both,
+        switch-blades 0.68s ease-in-out 2.46s;
+    }
+    .grind-drive,
+    .grind-contact {
+      animation:
+        blade-pass 0.5s linear var(--first-cut) 4 alternate,
+        blade-pass 0.5s linear var(--second-cut) 4 alternate;
+    }
+    .grind-ring {
+      transform-origin: 112px 325px;
+      animation:
+        wheel-turn 2.26s linear 0.26s,
+        wheel-turn 2.26s linear 3.06s;
+    }
+    .grind-contact {
+      transform-origin: 112px 287px;
+      animation-name: wheel-contact, wheel-contact;
+    }
+    .grind-running {
+      animation: story-clear 0.18s ease-in 5.47s both;
+    }
+    .grind-first {
+      animation: story-clear 2.8s step-end both;
+    }
+    .grind-second {
+      animation: story-light 2.8s step-end both;
+    }
+    .grind-steps path {
+      --pass: 1;
+      --tick: calc(var(--first-cut) + 0.5s * var(--pass));
+      animation:
+        story-light var(--tick) step-end both,
+        story-light var(--tick) step-end 2.8s forwards;
+    }
+    .grind-steps path:nth-child(2) {
+      --pass: 2;
+    }
+    .grind-steps path:nth-child(3) {
+      --pass: 3;
+    }
+    .grind-steps path:nth-child(4) {
+      --pass: 4;
+    }
+    .grind-done {
+      animation: story-arrive 0.35s var(--hinge) 5.65s both;
+    }
+  }
+  @keyframes load-blade {
+    from {
+      transform: translateY(-68px);
+    }
+  }
+  @keyframes switch-blades {
+    46%,
+    54% {
+      transform: translateY(-302px);
+    }
+  }
+  @keyframes blade-pass {
+    0% {
+      transform: translate(-18px, 8px);
+    }
+    12% {
+      transform: translate(30px, 0);
+    }
+    94% {
+      transform: translate(341px, 0);
+    }
+    100% {
+      transform: translate(362px, 3px);
+    }
+  }
+  @keyframes wheel-turn {
+    to {
+      transform: rotate(1260deg);
+    }
+  }
+  @keyframes wheel-contact {
+    0%,
+    11%,
+    99%,
+    100% {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+    17%,
+    90% {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+    56% {
+      opacity: 1;
+      transform: scaleX(0.6);
+    }
+  }
+  @keyframes story-clear {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes story-light {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes story-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
     }
   }
 }

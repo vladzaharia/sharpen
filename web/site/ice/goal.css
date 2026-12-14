@@ -1,0 +1,136 @@
+.ice-actions {
+  display: flex;
+  container: controls / inline-size;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  inline-size: 100%;
+}
+.ice-actions [data-next] {
+  display: grid;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+.ice-actions :where([data-next]) span {
+  grid-area: 1 / 1;
+}
+.ice-actions [data-next] [aria-hidden="true"] {
+  visibility: hidden;
+}
+.ice-actions .ice-transport {
+  margin-inline-start: auto;
+}
+@container controls (inline-size < 22rem) {
+  .ice-actions .ice-replay span {
+    display: none;
+  }
+  .ice-actions .ice-replay {
+    padding-inline: 0;
+    inline-size: 44px;
+  }
+}
+.ice-art[data-scene="net"] {
+  .remy-sign,
+  .on-bench,
+  .in-crease,
+  .sub-goalie {
+    display: none;
+  }
+  &:is([data-cover="bench"], [data-cover="goal"]) {
+    .s-net-sign,
+    .warmup {
+      display: none;
+    }
+    .remy-sign {
+      display: inline;
+    }
+  }
+  &[data-cover="bench"] .on-bench,
+  &[data-cover="goal"] :is(.in-crease, .sub-goalie) {
+    display: inline;
+  }
+  .warmup use {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ice-art[data-scene="net"] {
+    .scene:is(.run, .primed) {
+      .wide-shot {
+        animation: high-corner 1.125s linear 0.07s both;
+      }
+      .low-shot {
+        animation: five-hole 0.97s linear 0.7s both;
+      }
+      .post-shot {
+        animation: off-the-post 1.37s linear 1.33s both;
+      }
+      .s-net-sign {
+        animation: bench-alert 0.31s var(--hinge) 1.41s both;
+      }
+    }
+    .on-bench,
+    .in-crease {
+      animation: bench-alert 0.24s var(--hinge) both;
+    }
+  }
+  @keyframes high-corner {
+    0% {
+      transform: translate(-255px, 194px) scale(1.63);
+    }
+    39% {
+      transform: translate(-21px, -76px) scale(0.85);
+    }
+    49% {
+      transform: translate(12px, -50px) scale(0.93);
+    }
+    56% {
+      transform: translate(21px, -1px);
+    }
+    70% {
+      transform: translate(9px, -14px);
+    }
+    84% {
+      transform: translate(3px, 0);
+    }
+    91% {
+      transform: translate(1px, -3px);
+    }
+  }
+  @keyframes five-hole {
+    0% {
+      transform: translate(369px, 195px) scale(1.75);
+    }
+    49% {
+      transform: translate(-16px, -16px) scale(0.96);
+    }
+    71% {
+      transform: translate(-8px, 1px);
+    }
+  }
+  @keyframes off-the-post {
+    0% {
+      transform: translate(-445px, 119px) scale(1.54);
+    }
+    34% {
+      transform: translate(-69px, -21px);
+    }
+    36% {
+      transform: translate(-67px, -20px);
+      animation-timing-function: ease-out;
+    }
+  }
+  @keyframes bench-alert {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

@@ -25,8 +25,10 @@ import {
   interfaceMarkPath,
 } from "../src/core/app-names";
 import { TEAL } from "../src/core/theme";
+import { publicUrl } from "../src/hosts";
 import labelIcon from "../src/label-icon.json";
 import { qrSvg } from "../src/labels";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import {
   accessError,
   errorPage,
@@ -78,6 +80,7 @@ describe("brand mark", () => {
     for (const path of d) expect(body).toContain(path);
   });
   it("keeps Home and Auth distinct on the page, in tabs and on saved shortcuts", async () => {
+    const auth = new URL(publicUrl("/signin", CANONICAL_ORIGIN)).origin;
     const account = signedInPage(
       { id: "1", name: "Alex", csrf: "test" },
       "https://sharpen.example",
@@ -87,7 +90,22 @@ describe("brand mark", () => {
       ["auth", await signInPage().text(), true],
       ["auth", await account.text(), true],
       ["auth", await accessError("expired", 401).text()],
-      ["auth", await errorPage().text()],
+      ["auth", await errorPage(auth).text()],
+      [
+        "auth",
+        await accessError("missing", 404, undefined, undefined, auth).text(),
+      ],
+      ["launcher", await errorPage(CANONICAL_ORIGIN).text()],
+      [
+        "launcher",
+        await accessError(
+          "missing",
+          404,
+          undefined,
+          undefined,
+          CANONICAL_ORIGIN,
+        ).text(),
+      ],
     ] as const) {
       expect(html).toContain(`src="${interfaceMarkPath(app, "snow")}"`);
       expect(html).toContain(`href="/app-icons/${app}/favicon.svg"`);
@@ -96,6 +114,9 @@ describe("brand mark", () => {
       expect(html).toContain(
         `rel="apple-touch-icon" sizes="180x180" href="/app-icons/${app}/180.png"`,
       );
+      expect(
+        html.includes('Sharpen <span class="entry-auth">Auth</span>'),
+      ).toBe(app === "auth");
       if (app === "auth") {
         expect(html).toContain('data-product="auth"');
         expect(html).toContain('<image href="/app-icons/auth/snow.svg"');

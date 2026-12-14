@@ -312,6 +312,94 @@ async function goalInFrame(picture, selector) {
   assert.ok(framed, "The goal light is inside the rink");
 }
 
+// Exercise the same real invitation on the site and in the Captain’s Guide.
+// Seek on the animation clock so this also covers slow devices and CI.
+export async function checkGoalieSave(page, reduce) {
+  const net = page.locator('[data-scene="net"]');
+  const player = net.locator(".sub-goalie use");
+  const next = page.locator(".ice-actions [data-next]");
+  const pause = page.locator(".ice-actions [data-pause]");
+  const replay = page.locator(".ice-actions [data-replay]");
+  const center = () =>
+    net.evaluate((node) =>
+      node.scrollIntoView({ behavior: "instant", block: "center" }),
+    );
+  const paint = () =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+  await center();
+  await paint();
+  const sheet = await player.getAttribute("data-sheet");
+  assert.match(sheet, /#save$/);
+  assert.equal(await player.getAttribute("href"), null);
+  await next.press("Enter");
+  assert.equal(await net.getAttribute("data-cover"), "bench");
+  assert.equal(await player.getAttribute("href"), sheet);
+  assert.equal(await player.isVisible(), false);
+  await next.press("Enter");
+  assert.equal(await net.getAttribute("data-cover"), "goal");
+  await page.waitForFunction(
+    () => document.querySelector(".sub-goalie use")?.getBBox().width > 0,
+  );
+  if (reduce) {
+    assert.equal(
+      await player.evaluate((el) => getComputedStyle(el).transform),
+      "none",
+    );
+    assert.equal(await player.evaluate((el) => el.getAnimations().length), 0);
+  } else {
+    await center();
+    await paint();
+    assert.equal(await replay.getAttribute("aria-label"), "Replay Remy’s save");
+    await replay.press("Enter");
+    // A second replay must cancel the first clock and all its callbacks.
+    await replay.press("Enter");
+    await pause.press("Space");
+    await paint();
+    const time = () =>
+      player.evaluate((el) =>
+        el.getAnimations().map((a) => [a.playState, a.currentTime]),
+      );
+    const held = await time();
+    assert.equal(held.length, 1);
+    assert.equal(held[0][0], "paused");
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await paint();
+    await center();
+    await paint();
+    assert.deepEqual(await time(), held);
+    await pause.press("Space");
+    await paint();
+    assert.equal((await time())[0][0], "running");
+    // Finish both the artwork and the caption, even on a fast replay.
+    await net.evaluate((el) => {
+      for (const track of el.getAnimations({ subtree: true })) track.finish();
+    });
+    await paint();
+    // Switching the external reference for each pose blanks frames in WebKit.
+    assert.equal(await player.getAttribute("href"), sheet);
+    const lastPose = await player.evaluate((el) => {
+      const last = Number(el.dataset.frames) - 1;
+      const columns = Number(el.dataset.columns);
+      const box = el.ownerSVGElement.viewBox.baseVal;
+      const pos = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return (
+        pos.e === -(last % columns) * box.width &&
+        pos.f === -Math.floor(last / columns) * box.height
+      );
+    });
+    assert.ok(lastPose);
+    assert.ok(await pause.isDisabled());
+  }
+  await next.press("Enter");
+  assert.equal(await net.getAttribute("data-cover"), "");
+  assert.equal(await player.isVisible(), false);
+}
+
 export async function checkIceStories(page, reduce) {
   const art = page.locator("figure.ice-art:not([data-scene=bench])");
   assert.deepEqual(
@@ -378,6 +466,19 @@ export async function checkIceStories(page, reduce) {
     await picture.evaluate((el) =>
       el.scrollIntoView({ block: "center", behavior: "instant" }),
     );
+    // WebKit may restore focus to Replay before the visibility observer
+    // resumes a scene. Wait for the actual running track before seeking.
+    await page.waitForFunction(
+      (el) =>
+        el
+          .getAnimations({ subtree: true })
+          .some(
+            (a) =>
+              a.playState === "running" &&
+              a.effect.getTiming().iterations !== Infinity,
+          ),
+      await picture.elementHandle(),
+    );
     if (name === "rink") {
       for (const stage of ["light", "opening", "game"]) {
         assert.equal(await picture.getAttribute("data-stage"), stage);
@@ -419,6 +520,7 @@ export async function checkIceStories(page, reduce) {
         assert.equal(await picture.getAttribute("data-stage"), "crossed");
     }
   }
+  if (page.viewportSize()?.width === 390) await checkGoalieSave(page, reduce);
   const lit = await page
     .locator(".sheetlit")
     .evaluate((el) => getComputedStyle(el).opacity);

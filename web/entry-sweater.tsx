@@ -22,22 +22,12 @@ export function HockeySweater(props: SweaterProps) {
           <clipPath id={`${id}-cut`}>
             <use href={`${SWEATER}#fabric`} />
           </clipPath>
-          <pattern
-            id={`${id}-knit`}
-            width="5"
-            height="5.8"
-            patternUnits="userSpaceOnUse"
-          >
-            <use href={`${SWEATER}#knit`} />
-          </pattern>
         </defs>
         <use href={`${SWEATER}#body`} />
         <use className="sweater-body" href={`${SWEATER}#fabric`} />
         <g clipPath={cut}>
           <use href={`${SWEATER}#panels`} />
-          <path d="M85 67h279v406H85Z" fill={`url(#${id}-knit)`} opacity=".5" />
         </g>
-        <use href={`${SWEATER}#tag`} />
         <use href={`${SWEATER}#${art.side}`} />
         <g ref={detail} className="sweater-stitches">
           {art.side === "front" ? (

@@ -1,0 +1,297 @@
+.np-hone {
+  margin: 0;
+  width: 100%;
+  border-radius: clamp(9px, 1.4vw, 18px);
+  overflow: hidden;
+  background: #1b2228;
+  font: 830 36px var(--display);
+  font-stretch: 80%;
+  fill: var(--ice);
+}
+.np-hone svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.np-h-paper {
+  opacity: 0;
+  font-size: 34px;
+  fill: #34414b;
+  transform-origin: 320px 219px;
+}
+.draft-hem {
+  fill: none;
+  stroke: #a7b7b9;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 1 10;
+}
+.draft-leaf,
+.draft-turn {
+  transform-origin: 320px 197px;
+}
+.draft-turn {
+  transform: scaleY(0);
+}
+.draft-green {
+  color: #506900;
+  --lacquer: var(--clock);
+}
+.draft-red {
+  color: #ad3034;
+  --lacquer: #ff7268;
+}
+.draft-notes,
+.draft-page :is(.draft-red, .draft-green) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.draft-notes {
+  color: #182127;
+  stroke-width: 4.5px;
+}
+.np-h-crossout {
+  stroke-width: 8px;
+}
+.draft-pencil {
+  opacity: 0;
+  offset-anchor: 0 0;
+  offset-rotate: 0deg;
+}
+.draft-blades {
+  transform-origin: 52px 42px;
+}
+.draft-blades path:last-child {
+  fill: var(--clock);
+}
+.np-h-disc {
+  fill: #414d56;
+}
+.draft-jersey {
+  font-size: 34px;
+}
+.draft-call .np-h-disc {
+  fill: var(--clock);
+}
+.draft-call .draft-jersey {
+  fill: #101315;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.np-hone.np-on) {
+    .np-h-paper {
+      animation:
+        draft-open 0.62s var(--motion-land) both,
+        draft-fold 0.45s ease-in-out 4.55s forwards;
+    }
+    .draft-leaf {
+      animation: draft-lower 0.5s ease-out 0.09s both;
+    }
+    .draft-turn {
+      animation: draft-cover 0.2s ease-in-out 4.61s both;
+    }
+    .draft-former,
+    .draft-rewrite {
+      animation: draft-fade 0.18s ease-out var(--edit, 2.84s) forwards;
+    }
+    .draft-page :where(.draft-green, .draft-red) path {
+      stroke-dasharray: 1 2;
+      animation: draft-ink var(--span) linear var(--at) both;
+    }
+    .draft-pencil {
+      animation:
+        var(--travel) var(--span) linear var(--at) both,
+        draft-write var(--span) linear var(--at) both;
+    }
+    .draft-blades {
+      animation: draft-logo 0.65s ease-in-out 4.87s both;
+    }
+    .draft-blades path {
+      transform-origin: 8px 8px;
+      animation: draft-blade 0.25s ease-out 4.87s both;
+    }
+    .draft-blades path:first-child {
+      --from: translate(-1.625px, 4.75px);
+    }
+    .draft-blades path:last-child {
+      --from: translate(1.625px, -4.75px);
+    }
+    .np-h-board {
+      animation: np-h-arrive 0.31s var(--motion-land) 5.54s both;
+    }
+    .draft-call {
+      animation: np-h-call-up 0.6s ease-in-out 6.03s both;
+    }
+    .draft-to-spare {
+      animation: np-h-to-spare 0.6s ease-in-out 6.03s both;
+    }
+    .draft-left-up,
+    .draft-left-down {
+      --swap: 6.82s;
+    }
+    .draft-right-up,
+    .draft-right-down {
+      --swap: 7.59s;
+    }
+    .draft-left-up,
+    .draft-right-up {
+      animation: np-h-wing-up 0.56s ease-in-out var(--swap) both;
+    }
+    .draft-left-down,
+    .draft-right-down {
+      animation: np-h-wing-down 0.56s ease-in-out var(--swap) both;
+    }
+    :is(.draft-left-up, .draft-left-down, .draft-right-down) .draft-name {
+      animation: draft-carry 0.56s linear var(--swap) both;
+    }
+    .draft-to-spare .draft-name {
+      animation: draft-carry 0.6s linear 6.03s both;
+    }
+    .draft-call .draft-name {
+      animation:
+        draft-carry 0.6s linear 6.03s both,
+        draft-carry 0.56s linear var(--swap);
+    }
+  }
+  .np-hone.np-on:not(.np-running) * {
+    animation-play-state: paused;
+  }
+  @keyframes draft-open {
+    from {
+      opacity: 1;
+      transform: translate(-20px, 90px) rotate(-5deg) scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes draft-lower {
+    from {
+      transform: skewX(-12deg) scaleY(0.035);
+    }
+    78% {
+      transform: skewX(0.5deg) scaleY(1.01);
+    }
+  }
+  @keyframes draft-fade {
+    to {
+      opacity: 0.38;
+    }
+  }
+  @keyframes draft-ink {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes draft-write {
+    from,
+    to {
+      opacity: 0;
+    }
+    6%,
+    94% {
+      opacity: 1;
+    }
+  }
+  @keyframes draft-cover {
+    to {
+      transform: scaleY(1);
+    }
+  }
+  @keyframes draft-fold {
+    0% {
+      transform: none;
+      opacity: 1;
+    }
+    24% {
+      transform: rotate(-4deg) scale(0.91, 0.98);
+    }
+    78% {
+      transform: rotate(3deg) scale(0.29, 0.15) skewX(-20deg);
+      opacity: 1;
+    }
+    to {
+      transform: rotate(2deg) scale(0.19, 0.07) skewX(-20deg);
+      opacity: 0;
+    }
+  }
+  @keyframes draft-logo {
+    from {
+      transform: translate(268px, 177px) scale(2.9);
+      opacity: 0;
+    }
+    15%,
+    36% {
+      transform: translate(268px, 177px) scale(3.1);
+      opacity: 1;
+    }
+  }
+  @keyframes draft-blade {
+    from {
+      transform: var(--from, none);
+    }
+  }
+  @keyframes np-h-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+  /* The call-up travels along the divider below Rae. Tay returns
+     along the spare row. Their jersey numbers stay visible throughout. */
+  @keyframes np-h-call-up {
+    from {
+      transform: translate(-330px, 116px);
+    }
+    24% {
+      transform: translate(-264px, 65px);
+    }
+    76% {
+      transform: translate(-24px, 65px);
+    }
+  }
+  @keyframes np-h-to-spare {
+    from {
+      transform: translate(330px, -116px);
+    }
+    23% {
+      transform: translate(304px, 14px);
+    }
+    65% {
+      transform: translate(130px, 15px);
+    }
+  }
+  @keyframes np-h-wing-up {
+    from {
+      transform: translateY(120px);
+    }
+    50% {
+      transform: translate(-31px, 60px);
+    }
+  }
+  @keyframes np-h-wing-down {
+    from {
+      transform: translateY(-120px);
+    }
+    50% {
+      transform: translate(48px, -60px);
+    }
+  }
+  @keyframes draft-carry {
+    from,
+    to {
+      opacity: 1;
+    }
+    13%,
+    83% {
+      opacity: 0;
+    }
+  }
+}

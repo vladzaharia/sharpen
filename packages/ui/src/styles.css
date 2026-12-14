@@ -37,7 +37,6 @@
     --tone-warning: #3b3022;
     --tone-error: #402422;
     --scrim: #050709ac;
-    --motion-veil: 160ms ease-out;
     --team-color: #c9fa3d;
 
     /* Keep foreground and inverse text separate from the surfaces they sit on. */
@@ -145,10 +144,13 @@
     );
     --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     --blade-cut: skewX(-35deg);
-    --motion-enter: 200ms;
+    --motion-enter: 180ms;
     --motion-pop: 220ms;
-    --motion-count: 260ms;
-    --motion-receipt: 200ms;
+    --motion-count: 240ms;
+    --motion-receipt: 160ms;
+    --motion-veil: 140ms var(--motion-ease);
+    --motion-spin: 960ms cubic-bezier(0.35, 0.18, 0.65, 0.82);
+    --motion-scan: 880ms ease-in-out infinite alternate;
   }
   @media screen {
     @media (prefers-contrast: more) {
@@ -902,7 +904,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .pending > svg {
-      animation: sharpen-in-flight-turn 1s linear 20;
+      animation: sharpen-in-flight-turn var(--motion-spin) 20;
     }
   }
 
@@ -916,12 +918,28 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .in-flight > svg {
-      animation: sharpen-in-flight-turn 1s linear infinite;
+      animation: sharpen-in-flight-turn var(--motion-spin) infinite;
     }
   }
   @keyframes sharpen-in-flight-turn {
     to {
       rotate: 360deg;
+    }
+  }
+
+  /* A short stroke travels inside its track. Stretch through the middle
+     and shorten at the boards without changing the control's bounds. */
+  @keyframes sharpen-scan {
+    from {
+      translate: -136% 0;
+      scale: 0.7 1;
+    }
+    50% {
+      scale: 1.45 1;
+    }
+    to {
+      translate: 136% 0;
+      scale: 0.7 1;
     }
   }
 
@@ -1331,7 +1349,7 @@
     }
     @keyframes sharpen-open-shade {
       from {
-        opacity: 0.28;
+        opacity: 0.4;
       }
     }
     .toast > svg,
@@ -1377,10 +1395,11 @@
   }
   @keyframes sharpen-pop {
     from {
-      scale: 0.91;
+      scale: 0.88;
     }
-    70% {
-      scale: 1.035;
+    55% {
+      scale: 1.025;
+      animation-timing-function: ease-in-out;
     }
   }
 
@@ -1522,7 +1541,7 @@
     position: absolute;
     inset: auto 0 2px;
     margin-inline: auto;
-    inline-size: 20%;
+    inline-size: 26%;
     block-size: 2px;
     background: currentColor;
     transform: var(--blade-cut);
@@ -1549,22 +1568,14 @@
       stroke-dasharray: 28;
     }
     .answer-control__segment.is-chosen > svg path {
-      transition: stroke-dashoffset var(--motion-count) var(--motion-ease);
+      transition: stroke-dashoffset var(--motion-enter) var(--motion-ease);
     }
     /* The check is already legible when confirmed. Extend only its tip. */
     .answer-control__segment:not(.is-chosen) > svg path {
-      stroke-dashoffset: -8;
+      stroke-dashoffset: -5;
     }
     .answer-control__segment[data-sending]::before {
-      animation: sharpen-sending-answer 640ms ease-in-out infinite alternate;
-    }
-    @keyframes sharpen-sending-answer {
-      from {
-        translate: -75% 0;
-      }
-      to {
-        translate: 75% 0;
-      }
+      animation: sharpen-scan var(--motion-scan);
     }
   }
   @media (forced-colors: active) {

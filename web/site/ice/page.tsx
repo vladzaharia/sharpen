@@ -1,11 +1,10 @@
-import { Button, FrameHeader, FramePage, JerseyDisc } from "@sharpen/ui";
+import { FrameHeader, FramePage, JerseyDisc } from "@sharpen/ui";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
-  RotateCcw,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
@@ -17,7 +16,7 @@ import {
 import { SegmentTime } from "../../brand/segment";
 import { Emoji, linkTo, mark } from "./common";
 import { Example, type ExampleName } from "./example";
-import { Replay, type Story } from "./replay";
+import { backup, Replay, type Story } from "./replay";
 
 const roles = {
   player: ["stride", "Players"],
@@ -122,16 +121,7 @@ function Opening() {
         </div>
         <div className="art" id="bench">
           {"{{art:bench}}"}
-          <Button
-            variant="quiet"
-            className="replay-hero interactive"
-            data-replay=""
-            aria-label="Replay the bench"
-            title="Replay the bench"
-          >
-            <RotateCcw size={19} aria-hidden />
-            <span>Replay</span>
-          </Button>
+          <Replay name="bench" hero />
         </div>
         <div className="game">
           <div className="match">
@@ -732,29 +722,6 @@ function Setup() {
   );
 }
 
-const backup = [
-  [
-    "8:52",
-    "Dee can’t play",
-    "Invited",
-    "Remy has until 9 PM to answer in Discord or Stride. Invitations close 30 minutes before the game.",
-    "Try Remy’s reply",
-  ],
-  [
-    "8:54",
-    "Remy accepts",
-    "Not placed",
-    "Remy takes the spot. The Captain still needs to place him in goal and update the published lineup.",
-    "Place Remy in goal",
-  ],
-  [
-    "8:57",
-    "Remy’s in goal",
-    "In goal",
-    "The Captain updates the lineup in Rally. When Remy arrives, the Captain marks him present in Roll call.",
-    "Replay",
-  ],
-] as const;
 function Backup() {
   return (
     <section id="goalie" aria-labelledby="goalie-h" className="feature backup">
@@ -785,13 +752,6 @@ function Backup() {
           ))}
         </ol>
         <div className="story-links">
-          <Button className="interactive" variant="primary" data-next="">
-            {backup.map((step, index) => (
-              <span key={step[0]} aria-hidden={index !== 0}>
-                {step[4]}
-              </span>
-            ))}
-          </Button>
           {jump("/docs/captain/subs#find-sub", "Find a goalie")}
         </div>
       </div>
@@ -811,21 +771,28 @@ function HowToStart({ steps }: { steps: [string, string][] }) {
             <p>{body}</p>
             {i === 0 && (
               <span aria-hidden className="passing">
-                {"{{art:puck}}"}
+                <svg
+                  aria-hidden
+                  className="puck"
+                  viewBox="0 0 32 32"
+                  focusable="false"
+                >
+                  <circle
+                    cx="16"
+                    cy="16"
+                    r="14.5"
+                    fill="var(--ground)"
+                    stroke="var(--frost)"
+                    strokeWidth="3"
+                  />
+                  <g transform="translate(8 8)">{"{{mark}}"}</g>
+                </svg>
               </span>
             )}
           </li>
         ))}
       </ol>
-      <Button
-        variant="quiet"
-        className="interactive ice-replay"
-        data-setup=""
-        aria-label="Replay setup"
-      >
-        <RotateCcw size={18} aria-hidden />
-        Replay
-      </Button>
+      <Replay name="setup" />
     </div>
   );
 }

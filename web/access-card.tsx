@@ -1,11 +1,9 @@
 import type { ReactNode } from "react";
-import { interfaceMarkPath } from "../src/core/app-names";
 import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
-import { ThemeButton } from "./apps/theme-picker";
 import { appHref } from "./client";
+import { EntryHeader } from "./entry-header";
 import { HockeySweater } from "./entry-sweater";
-import { useProductTheme } from "./theme";
 import { Button, useRecoveryFocus } from "./ui";
 
 /* Access and recovery share the sign-in layout and the requested app’s crest. */
@@ -23,22 +21,10 @@ export function AccessCard({
   const actions = useRecoveryFocus();
   const address = new URL(location.pathname + location.search, location.origin);
   const app = entryApp(internalPath(address) + address.search);
-  const theme = useProductTheme(app ?? "launcher");
   return (
     <div className="access-surface">
       <div className="wardrobe">
-        <header className="site-top">
-          <span className="site-lockup">
-            <img
-              src={interfaceMarkPath("launcher", "snow")}
-              width={30}
-              height={30}
-              alt=""
-            />
-            <span>Sharpen</span>
-          </span>
-          <ThemeButton theme={theme} />
-        </header>
+        <EntryHeader app={app} />
         <HockeySweater app={app} />
       </div>
       <div className="entry-content">

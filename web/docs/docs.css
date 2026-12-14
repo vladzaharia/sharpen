@@ -312,12 +312,15 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 .guide-scene {
   display: grid;
   justify-items: end;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   max-inline-size: 44rem;
   margin-inline: auto;
 }
-.guide-scene .ice-replay { display: none; }
-[data-motion="on"] .guide-scene .ice-replay { display: inline-flex; color: var(--frost); }
+.guide-scene .ice-actions { display: none; }
+[data-motion] .guide-scene .ice-actions { display: flex; }
+.guide-scene .ice-transport { display: none; margin-inline-start: auto; }
+[data-motion="on"] .guide-scene .ice-transport { display: flex; }
+.guide-scene .ice-replay { color: var(--frost); }
 [data-motion="on"] .guide-scene .ice-replay:hover { color: var(--accent); }
 .prose p { text-wrap: pretty; }
 .prose :is(h2,h3,strong,b) { color: var(--ink); }
@@ -473,7 +476,7 @@ html:not([data-guides]) .code { padding-inline-end: 8px; }
   .toc li a, .zoom img { transition: border-color var(--motion-veil), color var(--motion-veil); }
   .cp .ic, .side a, .directory a, .pager a, .foot a { transition: background-color var(--motion-veil), color var(--motion-veil), opacity var(--motion-veil); }
   .guide-group button svg { transition: rotate var(--motion-veil); }
-  @keyframes guide-veil { from { background: transparent; } }
+  @keyframes guide-veil { from { opacity: 0.4; } }
   :is(.side,.toc)::backdrop { animation: guide-veil var(--motion-veil); }
 }
 @media (forced-colors: active) {

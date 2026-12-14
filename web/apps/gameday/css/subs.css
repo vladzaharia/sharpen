@@ -61,14 +61,15 @@
     padding-block: 0.35rem;
     padding-inline-end: 0.35rem;
   }
-  @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     .gd-sub[data-moved] {
-      animation: gd-moved var(--gd-slow) var(--gd-ease);
+      animation: gd-moved var(--gd-slow) ease-out;
     }
-  }
-  @keyframes gd-moved {
-    from {
-      background: var(--selected);
+    @keyframes gd-moved {
+      0%,
+      35% {
+        background-color: var(--selected);
+      }
     }
   }
   .gd-find-mode {

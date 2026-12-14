@@ -21,12 +21,13 @@ import {
   steel,
   surface,
 } from "./arena.mjs";
+import { charcoal, dark, shade } from "./equipment.mjs";
 import { action, ice, mask, rig, save, stands } from "./goalie.mjs";
-export const hero = () => save() + lockup(209, 119, 68);
+export const hero = () => save() + lockup(206, 103, 66);
 
 export const bannerImage = () =>
   group("translate(0 -80) scale(1.33 1)", stands(2) + ice()) +
-  at(306, -80, 1, action()) +
+  at(299, -90, 1.05, action()) +
   lockup(170, 95, 80);
 export const background = () =>
   rect(0, 0, 1024, 576, ink) +
@@ -48,8 +49,8 @@ export const gameDay = () =>
   group("translate(92 53) rotate(-12 170 205) scale(3.52)", mask());
 const jersey = () =>
   rounded(
-    "M188 53L223 47H289L324 53L408 84Q420 90 425 108L495 330L399 365L365 264V461H147V264L113 365L17 330L87 108Q92 90 104 84Z",
-    raised,
+    "M188 53L223 47H289L324 53L408 84Q420 90 425 108L495 330L399 365L365 264L375 455Q256 480 137 455L147 264L113 365L17 330L87 108Q92 90 104 84Z",
+    charcoal,
     10,
   ) +
   path(
@@ -59,21 +60,17 @@ const jersey = () =>
     8,
   ) +
   path("M221 53H291Q278 76 256 76Q234 76 221 53Z", iceLine) +
-  path("M99 102L188 61 209 86 150 125 112 202 58 199Z", steel) +
-  path("M413 102L324 61 303 86 362 125 400 202 454 199Z", steel) +
   path(
-    "M56 218L153 248L131 312L35 282Z M456 218L359 248L381 312L477 282Z M151 375H361V424H151Z",
+    "M72 173 92 109Q96 94 110 90L193 61Q205 102 256 102Q307 102 319 61L405 92Q418 94 422 115L440 173 375 191 346 148Q256 133 166 148L137 191Z",
+    snow,
+  ) +
+  path(
+    "M60 210 146 237 128 287 42 259ZM452 210 366 237 384 287 470 259ZM146 375Q256 393 366 375L368 414Q256 432 144 414Z",
     lime,
   ) +
-  path(
-    "M44 255L140 286L136 298L40 268Z M468 255L372 286L376 298L472 268Z M151 404H361V414H151Z",
-    ink,
-  ) +
-  path(
-    "M173 149L188 281 158 326 173 287 150 263Z M339 149L324 281 354 326 339 287 362 263Z",
-    ink,
-  ) +
-  path("M192 145H320V189L258 345H201L266 190H237V215H192Z", snow);
+  line("M42 277 118 302M470 277 394 302M148 432Q256 449 364 432", snow, 10) +
+  path("M324 157 356 178 360 263 334 376 295 380 332 290Z", dark) +
+  path("M192 176H319V218L260 354H213L270 215H232V241H192Z", snow);
 export const lineup = () =>
   rect(0, 0, 512, 512, frost) + at(13, 9, 0.95, jersey());
 export const boot = () =>
@@ -88,7 +85,7 @@ export const boot = () =>
   ) +
   path(
     "M95 165L144 123 185 116 292 193 333 200Q382 222 410 242L403 255 296 244 187 217 147 213Z",
-    silver,
+    shade,
   ) +
   path(
     "M53 194L58 143 76 145 153 196 212 202 323 245 243 237 149 219 55 210Z",
@@ -122,13 +119,7 @@ export const sharpening = () =>
   dot(355, 418, 50, raised) +
   dot(355, 418, 20, frost) +
   at(-4, 0, 1, boot()) +
-  path(
-    "M343 353L376 341 397 354 473 347 406 374 454 409 386 385 386 434 365 390 334 402 349 374 311 351Z",
-    lime,
-    ink,
-    5,
-  ) +
-  path("M422 323L486 292 439 334Z M451 368L505 366 466 377Z", lime);
+  path("M341 350 282 360 324 361Z M347 352 297 391 336 369Z", "#ffbe55");
 export const general = () =>
   rect(0, 0, 512, 512, snow) +
   line("M256 -12V528", lime, 32) +

@@ -342,14 +342,14 @@
   .roll-disc--conflict::after {
     border: 2px dotted var(--warning);
   }
-  @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     .roll-disc--sending::after {
-      animation: roll-sending 1s ease-in-out infinite alternate;
+      animation: roll-sending var(--motion-scan);
     }
-  }
-  @keyframes roll-sending {
-    to {
-      scale: 1.1;
+    @keyframes roll-sending {
+      to {
+        border-color: var(--accent);
+      }
     }
   }
 }

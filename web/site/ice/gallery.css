@@ -1,0 +1,118 @@
+/* The masks uncover the actual values in the photo. Neither the full-size
+   viewer nor a user returning to Server overview gets the opening crop. */
+@media (prefers-reduced-motion: no-preference) {
+  .skating .screen-frame img[data-swapped] {
+    animation: change-photo 200ms ease-out;
+  }
+  @keyframes change-photo {
+    from {
+      opacity: 0.35;
+    }
+  }
+
+  .office-shot[data-read] {
+    position: relative;
+    > span {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    i {
+      position: absolute;
+      background: #191b1f;
+      animation: read-report 0.22s ease-out both;
+    }
+  }
+
+  /* On the phone, read across the two rows of metrics, then the requests. */
+  @media (width < 61rem) {
+    .office-shot[data-read] {
+      i {
+        top: 19%;
+        left: 6%;
+        width: 11%;
+        height: 4.4%;
+        animation-delay: 0.2s;
+      }
+      i:nth-child(even) {
+        left: 51.5%;
+      }
+      i:nth-child(2) {
+        animation-delay: 0.42s;
+      }
+      i:nth-child(n + 3) {
+        top: 29%;
+        animation-delay: 0.64s;
+      }
+      i:nth-child(4) {
+        animation-delay: 0.86s;
+      }
+      i:last-child {
+        inset: 44% 3% 51%;
+        width: auto;
+        height: auto;
+        background: var(--ground);
+        animation: read-report 0.36s 1.12s both;
+      }
+    }
+  }
+  /* The wide, letterboxed image contains both teams' last ten syncs. */
+  @media (width >= 61rem) {
+    .office-shot[data-read] {
+      transform-origin: 91.7% 83%;
+      animation: read-syncs 0.8s cubic-bezier(0.55, 0, 0.2, 1) 1.94s both;
+      i {
+        top: 78.1%;
+        left: 72.15%;
+        width: 11.18%;
+        height: 2.75%;
+        animation: read-steps 1.06s steps(10) 0.24s both;
+      }
+      i:nth-child(even) {
+        top: 83.85%;
+      }
+      i:nth-child(n + 3) {
+        top: 77.5%;
+        left: 86.5%;
+        width: 5.1%;
+        height: 3.8%;
+        animation: read-report 0.21s ease-out 1.3s both;
+      }
+      i:nth-child(4) {
+        top: 83.3%;
+      }
+      i:last-child {
+        top: 31.6%;
+        left: 73.5%;
+        width: 2.8%;
+        height: 5.65%;
+        animation-delay: 2.61s;
+      }
+    }
+  }
+  .screen-frame .office-shot[data-read="primed"] {
+    &,
+    i {
+      animation-play-state: paused;
+    }
+  }
+
+  @keyframes read-steps {
+    from {
+      clip-path: inset(0);
+    }
+    to {
+      clip-path: inset(0 0 0 100%);
+    }
+  }
+  @keyframes read-report {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes read-syncs {
+    from {
+      transform: scale(2.16);
+    }
+  }
+}

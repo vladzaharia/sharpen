@@ -148,18 +148,30 @@ summary:focus-visible {
   text-align: end;
 }
 .steps.setup-route {
-  position: relative;
-  gap: 29px;
+  --spot: 2.5rem;
+  --pass-gap: 29px;
+  gap: var(--pass-gap);
+  isolation: isolate;
 }
 .steps.setup-route li {
-  position: static;
+  position: relative;
   display: grid;
-  grid-template-columns: 2.5rem 1fr;
+  grid-template-columns: var(--spot) minmax(0, 1fr);
   padding-inline-start: 0;
   column-gap: 1.53rem;
   align-items: start;
 }
+.setup-route li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--spot) / 2 - 1px);
+  inset-block-start: var(--spot);
+  inset-block-end: calc(-1 * var(--pass-gap));
+  inline-size: 2px;
+  background: var(--glass);
+}
 .step-number {
+  z-index: 2;
   grid-area: 1 / 1 / 3 / 2;
   display: grid;
   place-items: center;
@@ -167,7 +179,7 @@ summary:focus-visible {
   color: var(--inverse);
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 50%;
+  clip-path: polygon(0 19%, 19% 0, 100% 0, 100% 81%, 81% 100%, 0 100%);
   font: 845 1.5rem / 1 var(--display);
   font-stretch: 75%;
 }
@@ -176,10 +188,10 @@ summary:focus-visible {
 }
 .passing .puck {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset-block-start: calc(var(--spot) * 0.18);
+  inset-inline-start: calc(var(--spot) * 0.18);
   display: none;
-  width: 24px;
+  width: calc(var(--spot) * 0.64);
   z-index: 1;
   pointer-events: none;
 }
@@ -199,71 +211,6 @@ summary:focus-visible {
   border-top: 0;
   padding-top: calc(var(--section-y) * 2 - 12px);
 }
-.theatre .crossing,
-.theatre .zam {
-  position: relative;
-  overflow: hidden;
-  height: clamp(56px, 13vw, 90px);
-  border-bottom: 1px solid var(--glass-strong);
-}
-.theatre .zam {
-  --rig: clamp(140px, 22vw, 224px);
-  height: calc(var(--rig) * 0.375 + 12px);
-}
-.zam .boards {
-  position: absolute;
-  left: -5%;
-  bottom: 0;
-  width: 110%;
-  height: 100%;
-}
-.zam .scuff {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 9px;
-}
-.zam .run {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 200%;
-  height: calc(var(--rig) * 0.375);
-  transform: translateX(-71%);
-}
-.zam .clean {
-  position: absolute;
-  left: 0;
-  right: calc(var(--rig) * 0.91);
-  bottom: 0;
-  height: 9px;
-  background: var(--rafters);
-  border-bottom: 2px solid var(--ice);
-}
-.zam .rig {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: var(--rig);
-  height: 100%;
-}
-.crossing svg {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: calc(100% - 2px);
-}
-.picture.moving .still-game {
-  display: none;
-}
-.benchview {
-  display: block;
-  overflow: hidden;
-  width: 100%;
-  height: clamp(225px, 30vw, 432px);
-}
 .finale {
   width: 100%;
   margin-block: 0 -1px;
@@ -271,25 +218,13 @@ summary:focus-visible {
 .finale .theatre {
   gap: 0;
 }
-.finale .ice-replay {
+.finale .ice-transport {
   grid-area: 1 / 1;
   place-self: start end;
   margin-bottom: 12px;
 }
 .finale .picture {
   grid-area: 2 / 1;
-}
-.benchview .goal-lamp {
-  opacity: 0;
-}
-.benchview,
-.pack,
-.pack-still {
-  --skater-sweater: var(--accent);
-  --skater-stripe: var(--rafters);
-}
-.crossing .pack-still {
-  transform: translate(50%, 46px) scale(0.74);
 }
 @media (max-width: 49rem) {
   .feature.beat {
@@ -310,24 +245,20 @@ summary:focus-visible {
     width: 35px;
     height: 35px;
   }
-  .theatre-napkin .picture {
-    margin-block: -10px;
-  }
   .demo-name {
     gap: 8px;
   }
   .demo-name > span:last-child {
     font-size: var(--text-sm);
   }
+  .steps.setup-route {
+    --spot: 2rem;
+  }
   .steps.setup-route li {
-    grid-template-columns: 2rem 1fr;
     column-gap: 1.25rem;
   }
   .step-number {
     font-size: 1.25rem;
-  }
-  .passing .puck {
-    width: 20px;
   }
 }
 @media (max-width: 23rem) {
@@ -346,12 +277,6 @@ summary:focus-visible {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .zam.crossed .boards {
-    animation: follow-machine 3.85s linear both;
-  }
-  .zam.crossed .run {
-    animation: the-sweep 3.85s cubic-bezier(0.23, 0.37, 0.57, 0.79) both;
-  }
   .copy h2.skating,
   .questions h2.skating {
     animation: book-in 0.49s var(--motion-land) both;
@@ -359,7 +284,7 @@ summary:focus-visible {
   .roles.skating img,
   .product.skating :where(.product-name) img,
   .line-demo.skating :where(.line-title) img {
-    animation: land-on-ice 0.54s var(--catch) both;
+    animation: land-on-ice 0.47s var(--motion-land) backwards;
   }
   .roles.skating :where(a:nth-child(2)) img {
     animation-delay: 0.085s;
@@ -369,21 +294,6 @@ summary:focus-visible {
   }
   .roles.skating :where(a:nth-child(4)) img {
     animation-delay: 0.255s;
-  }
-  .product.skating .screen-frame picture,
-  .plans-art.skating .screen-frame picture {
-    animation: screen-open 0.51s var(--motion-land) both;
-  }
-  .product.skating .screen-frame::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 4px;
-    top: 0;
-    pointer-events: none;
-    background: var(--product);
-    animation: screen-line 0.43s var(--motion-land) both;
   }
   .channel.skating .sender img,
   .channel.skating .message-body h3,
@@ -423,7 +333,7 @@ summary:focus-visible {
     animation-delay: 1.02s;
   }
   .line-demo.skating .rink-slot {
-    animation: mark-open 0.75s var(--motion-land) both;
+    animation: mark-open 0.68s var(--motion-land) backwards;
     animation-delay: var(--rink-lag, 0s);
   }
   .line-demo.skating [data-place="RW"] {
@@ -454,81 +364,46 @@ summary:focus-visible {
 }
 @keyframes enter-row {
   from {
-    opacity: 0.01;
-    transform: translate3d(-8px, 8px, 0);
+    opacity: 0.2;
+    transform: translateX(-0.75em);
   }
 }
 @keyframes book-in {
   from {
-    opacity: 0.45;
-    transform: translate3d(0, 12px, 0);
+    opacity: 0.7;
+    transform: translateX(-0.16em);
   }
 }
 @keyframes mark-open {
-  0% {
-    translate: var(--entry, -56px) 54px;
+  from {
+    translate: var(--entry, -56px) 34px;
     opacity: 0;
   }
-  34% {
+  43% {
     opacity: 1;
-  }
-  79% {
-    translate: 0 -3px;
-  }
-  100% {
-    translate: 0 0;
-  }
-}
-@keyframes screen-open {
-  from {
-    clip-path: inset(0 0 100% 0);
+    translate: calc(var(--entry, -56px) * 0.22) 4px;
   }
   to {
-    clip-path: inset(0);
-  }
-}
-@keyframes screen-line {
-  0% {
-    opacity: 0;
-    top: -5px;
-  }
-  26%,
-  70% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    top: 100%;
+    translate: 0 0;
   }
 }
 @keyframes land-on-ice {
   from {
-    opacity: 0.1;
-    transform: translateY(-18px) rotate(-8deg) scale(0.95);
-  }
-}
-@keyframes follow-machine {
-  from {
-    transform: translateX(4%);
+    clip-path: polygon(0 0, 18% 0, 0 100%, 0 100%);
   }
   to {
-    transform: translateX(-4%);
+    clip-path: polygon(0 0, 118% 0, 100% 100%, 0 100%);
   }
 }
-@keyframes the-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(calc(-50% - 12px));
-  }
-}
-.line-demo {
+.line-demo .tactical-rink {
   overflow-x: clip;
   overflow-y: visible;
 }
+.setup-demo .ice-transport {
+  margin: 12px 0 0 auto;
+  justify-content: flex-end;
+}
 .setup-demo .ice-replay {
-  margin: 12px 0 -20px auto;
   background: transparent;
   border-color: transparent;
 }
@@ -577,26 +452,6 @@ summary:focus-visible {
   }
   .position-actions > button {
     flex-basis: 100%;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .positions-demo.skating .line-diagram [data-active] {
-    transform-origin: center;
-    transform-box: fill-box;
-    animation: position-mark 0.79s var(--motion-land) 0.21s both;
-  }
-}
-@keyframes position-mark {
-  0% {
-    opacity: 0.15;
-    transform: scale(0.3);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(1.32);
-  }
-  100% {
-    transform: scale(1);
   }
 }
 .rank-form {

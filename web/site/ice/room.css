@@ -1,0 +1,90 @@
+.ice-art[data-scene="locker"] {
+  .room-door,
+  .room-edge {
+    transform-origin: 131px 216px;
+  }
+  .room-door {
+    transform: scaleX(0) skewY(6deg);
+  }
+  .room-latch {
+    transform-origin: 442px 236px;
+  }
+  .room-rack {
+    transform-origin: 320px 22px;
+  }
+  .room-jersey {
+    transform-origin: 320px 67px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ice-art[data-scene="locker"] .scene:is(.primed, .run) {
+    .room-latch {
+      animation: turn-latch 1.11s ease-in-out 0.44s both;
+    }
+    .room-bolt {
+      animation: withdraw-bolt 0.96s ease-in-out 0.62s both;
+    }
+    .room-edge {
+      animation: show-edge 0.81s ease-out 1.25s both;
+    }
+    .room-door {
+      animation: swing-room 1.47s 0.89s both;
+    }
+    .room-rack {
+      animation: shift-hanger 2.8s ease-in-out 1.48s both;
+    }
+    .room-jersey {
+      animation: settle-hem 2.88s ease-in-out 1.62s both;
+    }
+  }
+  @keyframes show-edge {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes turn-latch {
+    36%,
+    54% {
+      transform: rotate(-23deg);
+    }
+  }
+  @keyframes withdraw-bolt {
+    33%,
+    69% {
+      transform: translateX(-21px);
+    }
+  }
+  @keyframes swing-room {
+    from {
+      transform: scaleX(1) skewY(0deg);
+      animation-timing-function: cubic-bezier(0.44, 0, 0.78, 0.22);
+    }
+    46% {
+      transform: scaleX(0.76) skewY(4deg);
+      animation-timing-function: cubic-bezier(0.31, 0.36, 0.45, 1);
+    }
+  }
+  @keyframes shift-hanger {
+    26% {
+      transform: rotate(-4.5deg);
+    }
+    57% {
+      transform: rotate(1.8deg);
+    }
+    82% {
+      transform: rotate(-0.75deg);
+    }
+  }
+  @keyframes settle-hem {
+    23% {
+      transform: skewX(-3deg);
+    }
+    51% {
+      transform: skewX(2deg);
+    }
+    80% {
+      transform: skewX(-0.8deg);
+    }
+  }
+}

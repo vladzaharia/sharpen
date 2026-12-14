@@ -4,8 +4,47 @@ import { useState } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { image, photos } from "./photos";
 
+// On phones the heading can appear a screen before the first metric.
+// Observe the data itself, and only once the lazy photo has arrived.
+function showReport(report: HTMLDivElement | null) {
+  if (!report || typeof IntersectionObserver !== "function") return;
+  const fields = report.querySelectorAll("i");
+  const last = fields[fields.length - 1];
+  const photo = report.querySelector("img");
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  if (!last || !photo || !motion.matches) return;
+
+  const events = new AbortController();
+  const { signal } = events;
+  const observer = new IntersectionObserver((entries) => {
+    if (signal.aborted || !entries.some((entry) => entry.isIntersecting))
+      return;
+    observer.disconnect();
+    report.dataset.read = "run";
+  });
+  const watch = () => {
+    for (const field of fields) observer.observe(field);
+  };
+  const finish = () => {
+    events.abort();
+    observer.disconnect();
+    delete report.dataset.read;
+  };
+  motion.addEventListener("change", finish, { signal });
+  matchMedia("(min-width: 61rem)").addEventListener("change", finish, {
+    signal,
+  });
+  last.addEventListener("animationend", finish, { signal });
+  photo.addEventListener("error", finish, { signal });
+  report.dataset.read = "primed";
+  if (photo.complete && photo.naturalWidth) watch();
+  else photo.addEventListener("load", watch, { once: true, signal });
+  return finish;
+}
+
 export function Gallery({ app }: { app: keyof typeof photos }) {
-  const [selection, set] = useState(0);
+  const [choice, set] = useState<number>();
+  const selection = choice ?? 0;
   const [enlarged, expand] = useState(false);
   const title = app === "ice" ? "Public ice" : APP_NAMES[app];
   const items = photos[app];
@@ -26,6 +65,13 @@ export function Gallery({ app }: { app: keyof typeof photos }) {
         alt={alt}
         width={390}
         height={app === "ice" ? 363 : confirming ? 391 : 844}
+        onLoad={
+          choice === undefined
+            ? undefined
+            : (e) => {
+                e.currentTarget.dataset.swapped = "";
+              }
+        }
         decoding="async"
         loading="lazy"
       />
@@ -45,7 +91,9 @@ export function Gallery({ app }: { app: keyof typeof photos }) {
               key={tab}
               type="button"
               aria-pressed={i === selection}
-              onClick={() => set(i)}
+              onClick={() => {
+                if (selection !== i) set(i);
+              }}
             >
               {tab}
             </button>
@@ -62,7 +110,20 @@ export function Gallery({ app }: { app: keyof typeof photos }) {
               src={image("admin-scan-result-phone")}
             />
           )}
-          {pic}
+          {app === "dashboard" && choice === undefined ? (
+            <div className="office-shot" ref={showReport}>
+              {pic}
+              <span aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            </div>
+          ) : (
+            pic
+          )}
         </div>
       </div>
       <Button

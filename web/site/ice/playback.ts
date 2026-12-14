@@ -1,10 +1,10 @@
 import { clockFeature } from "../../brand/clock-feature";
 import { type Reply, result, seats } from "./game";
+import { goalie, save } from "./goalie";
+import { transport } from "./transport";
 
 type Figure = HTMLElement;
-const settings = matchMedia("(prefers-reduced-motion: reduce)");
-const active = new WeakMap<Figure, () => void>();
-const select = (figure: Figure) => figure.querySelector(".scene") ?? figure;
+const active = new WeakMap<Figure, ReturnType<typeof transport>>();
 const isBench = (figure: Figure) => figure.dataset.scene === "bench";
 
 function display(figure: Figure, reply: Reply, arrivals: number) {
@@ -29,41 +29,20 @@ function display(figure: Figure, reply: Reply, arrivals: number) {
 
 function reply(figure: Figure, answer: Reply) {
   if (!isBench(figure)) return;
-  active.get(figure)?.();
-  figure.classList.add("done");
-  figure.classList.remove("run", "primed");
+  active.get(figure)?.reset();
   display(figure, answer, seats);
 }
 
-function start(figure: Figure) {
-  active.get(figure)?.();
-  const stage = select(figure);
-  stage.classList.remove("primed", "run");
-  figure.classList.add("done");
-  if (settings.matches) {
-    if (isBench(figure)) display(figure, null, seats);
-    return;
-  }
-  if (isBench(figure)) display(figure, null, 0);
-  stage.getBoundingClientRect();
-  stage.classList.add("run");
-}
-
-function play(figure: Figure) {
-  if (!active.has(figure)) watch(figure, true);
-  start(figure);
-}
-
-function watch(figure: Figure, manual = false) {
-  if (active.has(figure)) return;
-  let observer: IntersectionObserver | undefined;
-  const stop = () => observer?.disconnect();
-  active.set(figure, stop);
-  const button = figure
-    .closest("[data-replay-scene]")
-    ?.querySelector<HTMLButtonElement>("button[data-replay]");
-  button?.addEventListener("click", () => play(figure));
-  if (isBench(figure)) {
+function watch(figure: Figure) {
+  const current = active.get(figure);
+  if (current) return current;
+  const stage = figure.querySelector<HTMLElement>(".scene") ?? figure;
+  const button =
+    figure
+      .closest("[data-replay-scene]")
+      ?.querySelector<HTMLButtonElement>("[data-replay]") ?? null;
+  const bench = isBench(figure);
+  if (bench) {
     figure.addEventListener("animationstart", (event) => {
       if (
         event.animationName !== "sit-down" ||
@@ -79,41 +58,32 @@ function watch(figure: Figure, manual = false) {
         display(figure, null, position);
     });
   }
-  const prepare = () => {
-    stop();
-    const stage = select(figure);
-    stage.classList.remove("primed", "run");
-    if (button) button.disabled = settings.matches;
-    if (settings.matches || figure.dataset.answer) {
+  const controls = transport(figure, button, {
+    opening: Boolean(figure.closest("[data-opening]")),
+    canStart: () => !figure.dataset.answer && !figure.dataset.cover,
+    prime: () => {
+      stage.classList.add("primed");
+      // Pause the actual timelines before the browser paints. This also
+      // covers animation shorthands nested inside individual drawings.
+      for (const track of stage.getAnimations({ subtree: true })) track.pause();
+    },
+    settle: () => {
+      stage.classList.remove("primed", "run");
       figure.classList.add("done");
-      if (isBench(figure))
+      if (bench)
         display(figure, (figure.dataset.answer || null) as Reply, seats);
-      return;
-    }
-    if (
-      !("IntersectionObserver" in window) ||
-      figure.closest("[data-opening]")
-    ) {
-      start(figure);
-      return;
-    }
-    stage.classList.add("primed");
-    observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries.at(-1);
-        if (
-          entry?.isIntersecting &&
-          entry.intersectionRatio >= 0.29 &&
-          !figure.dataset.answer
-        )
-          start(figure);
-      },
-      { threshold: 0.29 },
-    );
-    observer.observe(figure);
-  };
-  settings.addEventListener("change", prepare);
-  if (!manual) prepare();
+    },
+    run: () => {
+      if (figure.dataset.cover === "goal") return save(figure);
+      if (bench) display(figure, null, 0);
+      stage.getBoundingClientRect();
+      stage.classList.add("run");
+      return () => stage.classList.remove("run");
+    },
+  });
+  if (figure.dataset.scene === "net") goalie(figure, controls);
+  active.set(figure, controls);
+  return controls;
 }
 
 function mount(root: ParentNode = document) {
@@ -128,9 +98,10 @@ function mount(root: ParentNode = document) {
   ))
     watch(figure);
 }
+const api = { mount, reply, transport };
 declare global {
   interface Window {
-    sharpenIce: { mount: typeof mount; play: typeof play; reply: typeof reply };
+    sharpenIce: typeof api;
   }
 }
-window.sharpenIce = { mount, play, reply };
+window.sharpenIce = api;

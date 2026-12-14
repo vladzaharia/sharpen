@@ -1,8 +1,9 @@
 import { Button } from "@sharpen/ui";
-import { RotateCcw } from "lucide-react";
+import { Pause, Play, RotateCcw } from "lucide-react";
 
 const stories = {
   bench: "the bench",
+  setup: "setup",
   phone: "the private reminder",
   bin: "quiet hours",
   locker: "the locker room",
@@ -17,18 +18,81 @@ const stories = {
 };
 export type Story = keyof typeof stories;
 
-export function Replay({ name }: { name: Story }) {
-  const label = `Replay ${stories[name]}`;
+export function Replay({
+  name,
+  hero = false,
+}: {
+  name: Story;
+  hero?: boolean;
+}) {
+  const nameForControl = stories[name];
+  const label = `Replay ${nameForControl}`;
+  const transport = (
+    <div className="interactive ice-transport">
+      <Button
+        variant="quiet"
+        className="ice-pause"
+        data-pause={nameForControl}
+        aria-label={`Pause ${nameForControl}`}
+        disabled
+      >
+        <Pause size={18} aria-hidden />
+        <Play size={18} aria-hidden />
+      </Button>
+      <Button
+        variant="quiet"
+        className={hero ? "replay-hero" : "ice-replay"}
+        data-replay=""
+        data-setup={name === "setup" ? "" : undefined}
+        aria-label={label}
+        title={label}
+      >
+        <RotateCcw size={18} aria-hidden />
+        <span>Replay</span>
+      </Button>
+    </div>
+  );
+  if (name !== "net") return transport;
   return (
-    <Button
-      variant="quiet"
-      className="interactive ice-replay"
-      data-replay=""
-      aria-label={label}
-      title={label}
-    >
-      <RotateCcw size={18} aria-hidden />
-      <span>Replay</span>
+    <div className="ice-actions interactive">
+      <GoalieAction />
+      {transport}
+    </div>
+  );
+}
+
+export const backup = [
+  [
+    "8:52",
+    "Dee can’t play",
+    "Invited",
+    "Remy has until 9 PM to answer in Discord or Stride. Invitations close 30 minutes before the game.",
+    "Try Remy’s reply",
+  ],
+  [
+    "8:54",
+    "Remy accepts",
+    "Not placed",
+    "Remy takes the spot. The Captain still needs to place him in goal and update the published lineup.",
+    "Place Remy in goal",
+  ],
+  [
+    "8:57",
+    "Remy’s in goal",
+    "In goal",
+    "The Captain updates the lineup in Rally. When Remy arrives, the Captain marks him present in Roll call.",
+    "Start over",
+  ],
+] as const;
+
+function GoalieAction() {
+  return (
+    <Button className="interactive" variant="primary" data-next="">
+      {backup.map((step, index) => (
+        <span key={step[0]} aria-hidden={index !== 0}>
+          {step[4]}
+        </span>
+      ))}
     </Button>
   );
 }

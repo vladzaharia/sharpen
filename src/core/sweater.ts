@@ -9,7 +9,7 @@ export function entryApp(path: string): AppId | undefined {
     return role;
 }
 
-/** Keep the clip and pattern local for WebKit. The fabric travels with the
+/** Keep the clip local for WebKit. The fabric travels with the
  * sleeves so a slow sprite leaves the destination crest on its own. */
 export const SWEATER = "/entry/sweater.svg";
 
