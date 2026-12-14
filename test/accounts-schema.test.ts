@@ -30,19 +30,57 @@ it("refuses every library path outside the allowlist", async () => {
     "/sign-in/email",
     "/delete-user",
     "/link-social",
+    "/reset-password/abc",
+    "/reset-password/abc/",
+    "/get-session",
+    "/sign-out",
+    "/ok",
+    "/error",
+    "/sharpen/issue-session",
   ])
-    expect(
-      (
-        await auth.handler(
-          new Request(`https://sharpen.example/auth${path}`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Origin: "https://sharpen.example",
-            },
-            body: "{}",
-          }),
-        )
-      ).status,
-    ).toBe(404);
+    for (const method of ["GET", "POST"])
+      expect(
+        (
+          await auth.handler(
+            new Request(`https://sharpen.example/auth${path}`, {
+              method,
+              headers: {
+                "Content-Type": "application/json",
+                Origin: "https://sharpen.example",
+                "CF-Connecting-IP": "203.0.113.7",
+              },
+              body: method === "POST" ? "{}" : undefined,
+            }),
+          )
+        ).status,
+        `${method} ${path}`,
+      ).toBe(404);
+});
+
+it("refuses to build without a session secret of at least 32 characters", () => {
+  for (const secret of [undefined, "", "x".repeat(31)])
+    expect(() =>
+      accountsOptions(
+        { ...env, SESSION_SECRET: secret } as Env,
+        "https://sharpen.example",
+      ),
+    ).toThrow();
+  expect(() =>
+    accountsOptions(
+      { ...env, SESSION_SECRET: "x".repeat(32) } as Env,
+      "https://sharpen.example",
+    ),
+  ).not.toThrow();
+});
+
+it("keeps only the most recently used single-host instances", () => {
+  const scoped = { ...env } as Env;
+  const first = accounts(scoped, "https://host-0.example");
+  expect(accounts(scoped, "https://host-0.example")).toBe(first);
+  const recent = accounts(scoped, "https://host-1.example");
+  for (let i = 2; i < 20; i++) {
+    accounts(scoped, `https://host-${i}.example`);
+    expect(accounts(scoped, "https://host-1.example")).toBe(recent);
+  }
+  expect(accounts(scoped, "https://host-0.example")).not.toBe(first);
 });

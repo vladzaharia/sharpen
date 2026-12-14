@@ -9,13 +9,21 @@ const create = (env: Env, origin: string) =>
 
 const instances = new WeakMap<object, Map<string, Instance>>();
 
+/** Single-host mode keeps any Host as its own origin, so only the most recently used few stay built. */
+const CACHED_ORIGINS = 8;
+
 /** The Better Auth instance for this environment and auth origin, built once. */
 export function accounts(env: Env, origin: string): Instance {
   const key = originOf(origin, "auth");
   const byOrigin = instances.get(env) ?? new Map<string, Instance>();
   instances.set(env, byOrigin);
   const instance = byOrigin.get(key) ?? create(env, origin);
+  byOrigin.delete(key);
   byOrigin.set(key, instance);
+  for (const oldest of byOrigin.keys()) {
+    if (byOrigin.size <= CACHED_ORIGINS) break;
+    byOrigin.delete(oldest);
+  }
   return instance;
 }
 
