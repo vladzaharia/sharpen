@@ -3,72 +3,16 @@ import { play, resurface } from "./play";
 function setup() {
   const list = document.querySelector<HTMLElement>(".setup-route");
   const button = document.querySelector<HTMLButtonElement>("[data-setup]");
-  const puck = list?.querySelector<SVGSVGElement>(".puck");
-  if (!list || !button || !puck) return;
+  if (!list || !button) return;
+  const clear = () => list.classList.remove("prepared", "launched");
   window.sharpenIce.transport(list, button, {
     threshold: 0.23,
+    prime: () => list.classList.add("prepared"),
+    settle: clear,
     run: () => {
+      list.getBoundingClientRect();
       list.classList.add("launched");
-      const targets = [...list.querySelectorAll<HTMLElement>(".step-number")];
-      const parent = list.getBoundingClientRect();
-      const points = targets.map(
-        (target) => target.getBoundingClientRect().top - parent.top,
-      );
-      const sequence: Animation[] = [];
-      const frames: Keyframe[] = [];
-      // The puck slides along the ice between the actual step positions.
-      // Each number receives the pass before releasing it to the next step.
-      const interval = 860;
-      const hold = 325;
-      const duration = interval * (targets.length - 1) + hold;
-      for (const [i, target] of targets.entries()) {
-        const delay = i * interval;
-        const transform = `translateY(${points[i]}px) rotate(${i * 210}deg)`;
-        frames.push(
-          { transform, offset: delay / duration },
-          {
-            transform,
-            offset: (delay + hold) / duration,
-            easing: "cubic-bezier(.22,.1,.45,1)",
-          },
-        );
-        sequence.push(
-          target.animate(
-            [
-              { background: "var(--glass)", color: "var(--snow)" },
-              {
-                background: "var(--accent)",
-                color: "var(--inverse)",
-                transform: "scale(1.09)",
-                offset: 0.36,
-              },
-              {
-                background: "var(--accent)",
-                color: "var(--inverse)",
-                transform: "none",
-              },
-            ],
-            { duration: hold, delay: Math.max(0, delay - 110), fill: "both" },
-          ),
-        );
-      }
-      sequence.push(puck.animate(frames, { duration, fill: "both" }));
-      const clear = () => {
-        for (const step of sequence) step.cancel();
-        list.classList.remove("launched");
-      };
-      const size = new ResizeObserver(() => {
-        if (
-          list.offsetWidth !== Math.round(parent.width) ||
-          list.offsetHeight !== Math.round(parent.height)
-        )
-          clear();
-      });
-      size.observe(list);
-      return () => {
-        size.disconnect();
-        clear();
-      };
+      return clear;
     },
   });
 }
