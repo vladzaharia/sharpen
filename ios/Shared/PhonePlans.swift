@@ -44,6 +44,8 @@ struct DeviceReply: Encodable {
     var busy: [String]?
     var following: String?
     var alarms: [WakeTime]?
+    var driveMinutes: Int?
+    var estimatedAt: Int64?
     var features: [String]?
 
     func encoded() throws -> String {

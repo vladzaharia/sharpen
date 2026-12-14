@@ -46,6 +46,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         privacyScreen = shield
     }
 
+    func sceneDidEnterBackground(_ scene: UIScene) { DeviceBridge.shared.stopDrive() }
+
     func sceneDidBecomeActive(_ scene: UIScene) {
         privacyScreen?.removeFromSuperview()
         privacyScreen = nil

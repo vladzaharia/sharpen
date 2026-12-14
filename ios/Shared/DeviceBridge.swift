@@ -13,6 +13,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         private weak var printout: BenchPreview?
     #endif
     private var queue: Task<Void, Never>?
+    private var estimator: DriveEstimator?
     private var generation = 0
 
     func attach(to web: WKWebView, owner: AppController) {
@@ -83,7 +84,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func clear() {
         generation += 1
-        sheets.cancel()
+        dismiss()
         #if RALLY
             printout?.refresh(nil)
         #endif
@@ -103,7 +104,14 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         PlanNotifications.clear()
     }
 
-    func dismiss() { sheets.cancel() }
+    func dismiss() {
+        estimator?.cancel()
+        sheets.cancel()
+    }
+
+    func stopDrive() {
+        if estimator != nil { dismiss() }
+    }
 
     func complete(_ refresh: PlanRefresh, incoming: PhoneSchedule) async -> Bool {
         let previous = queue
@@ -163,6 +171,17 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             try await GameGlances.change(plan: plan, enabled: enabled, schedule: schedule, now: now)
         case "save":
             try await sheets.saveOnce(schedule.plan(request.plan))
+            return result
+        case "drive":
+            let estimator = DriveEstimator()
+            self.estimator = estimator
+            defer { self.estimator = nil }
+            let estimate = try await estimator.estimate(schedule.plan(request.plan), sheets: sheets)
+            guard generation == self.generation, store.card()?.schedule.scope == schedule.scope else {
+                throw DeviceFailure.stale
+            }
+            result.driveMinutes = estimate.minutes
+            result.estimatedAt = estimate.checked
             return result
         case "directions":
             let plan = try schedule.plan(request.plan)
@@ -351,7 +370,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             try? BackgroundPlans.schedule()
         }
         result.ok = result.error == nil
-        result.features = ["calendar", "alerts", "save", "directions"]
+        result.features = ["calendar", "alerts", "save", "directions", "drive"]
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if GameGlances.available {
             result.features?.append("follow")
