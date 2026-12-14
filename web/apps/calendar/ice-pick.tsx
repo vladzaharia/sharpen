@@ -13,7 +13,6 @@ import { type ServerClock, serverNowMs } from "../../server-clock";
 import { Button, Failure, Notice, Sheet, toast } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { type IceSession, playerKey, useAct } from "../player/api";
-import styles from "./ice.css?url";
 import { iceClock, iceCount, iceName, iceRole } from "./ice-listings";
 import { CalendarEntry, CalendarRow } from "./row";
 
@@ -277,7 +276,6 @@ export function IceRow({ session, timeZone, now, serverClock }: Props) {
         </>
       }
     >
-      <link rel="stylesheet" href={styles} precedence="calendar" />
       <span>
         {expired ??
           (!connected ? (

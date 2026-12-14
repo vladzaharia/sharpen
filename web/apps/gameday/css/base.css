@@ -337,6 +337,9 @@
     --gd-slow: var(--motion-count);
     overflow-wrap: anywhere;
   }
+  .gd-control-slot {
+    display: contents;
+  }
   .app[data-app="gameday"] [data-tour="gd-alerts"] {
     flex: none;
     padding-inline: 0.5rem;

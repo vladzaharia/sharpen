@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useSessionClock } from "../../session-clock";
 import { Failure, Notice } from "../../ui";
 import { iceQuery, type PlayerIce } from "../player/api";
-import styles from "./ice.css?url";
 import { iceCoverage, iceName } from "./ice-listings";
 import { IceRow, RinkSite } from "./ice-pick";
 import type { CalendarIce, CalendarIceFilter, CalendarRange } from "./model";
@@ -22,7 +21,6 @@ function ListingNotice({
   return (
     <details className="ice-listings">
       <summary>{label}</summary>
-      <link rel="stylesheet" href={styles} precedence="calendar" />
       <ul>
         {gaps.map(({ rinkId, name, kind, status, url }) => (
           <li key={`${rinkId}-${kind}`}>

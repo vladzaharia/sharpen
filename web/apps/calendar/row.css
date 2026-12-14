@@ -1,4 +1,6 @@
 @layer tokens, base, components, layout, features, print;
+/* Loading a new stylesheet with the first rink result suspends the whole app. */
+@import "./ice.css";
 
 @layer features {
   .calendar-list {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 
 const endpoint = "/api/gameday/bench/events";
@@ -105,8 +106,12 @@ export async function run(h, size) {
       }
       return reply(result);
     });
-    await page.goto(home ? h.url() : `${h.url("/g1")}&tab=game`);
-    await button(page, "Add announcement").waitFor();
+    await openWithHeaderFocus(
+      page,
+      home ? h.url() : `${h.url("/g1")}&tab=game`,
+      `${h.origin}/api/gameday/${home ? "home" : "game"}?*`,
+      button(page, "Add announcement"),
+    );
     return t;
   }
   const captain = await device("Sam Ortiz", "p1", true);
@@ -273,6 +278,18 @@ export async function run(h, size) {
   await more.waitFor({ state: "hidden" });
   assert.equal(await button(other, "Add announcement").count(), 0);
   assert.equal(await other.locator(".game-notice").count(), 0);
+  await other
+    .getByText("Captains and Alternates only", { exact: true })
+    .waitFor();
+  assert.equal(
+    await other
+      .locator(
+        '.app-nav, .app-dock, .game-hero, .gd-team-chip, [data-tour="gd-alerts"]',
+      )
+      .count(),
+    0,
+    "Revoked game controls remained in the frame",
+  );
   assert.equal(
     await other.locator(".toast--success").count(),
     0,

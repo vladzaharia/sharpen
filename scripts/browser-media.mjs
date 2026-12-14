@@ -30,6 +30,33 @@ export async function fixtureMedia(page) {
   }
 }
 
+/** A stylesheet inserted by a late response can hide the entire app and
+ * drop keyboard focus, even when the same header is visible again. */
+export async function openWithHeaderFocus(page, url, pattern, content) {
+  const read = Promise.withResolvers();
+  await page.route(
+    pattern,
+    async (route) => {
+      await read.promise;
+      return route.fallback();
+    },
+    { times: 1 },
+  );
+  try {
+    await Promise.all([page.waitForRequest(pattern), page.goto(url)]);
+    const switcher = page.getByRole("link", { name: /, Switch apps$/ });
+    await switcher.focus();
+    read.resolve();
+    await content.waitFor();
+    assert.ok(
+      await switcher.evaluate((node) => node === document.activeElement),
+      `Loading ${pattern} took focus from Switch apps`,
+    );
+  } finally {
+    read.resolve();
+  }
+}
+
 /** The shared sheets must establish the cascade before the first lazy route, including on a cold load. */
 export async function assertStyleOrder(page, route) {
   const order = await page.evaluate(() =>

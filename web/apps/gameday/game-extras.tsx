@@ -1,7 +1,6 @@
 import { Plus } from "lucide-react";
 import { EVENT_ADD, EVENT_TO_SEND } from "../../../src/copy";
 import { Button, Notice } from "../../ui";
-import { CalendarRowStyles } from "../calendar/row";
 import { RallyEventRow } from "./calendar-event";
 import { reviewReason } from "./event-model";
 import { useTeamEvents } from "./events";
@@ -24,7 +23,6 @@ function GameEvents({ game, now }: { game: Game; now: number }) {
   );
   return (
     <section className="gd-linked-events">
-      <CalendarRowStyles />
       <header>
         <h2>Team events</h2>
         <Button

@@ -23,8 +23,9 @@ import type {
   CalendarItem,
   CalendarRange,
 } from "../calendar/model";
-import { CalendarEntry, CalendarRow, CalendarRowStyles } from "../calendar/row";
+import { CalendarEntry, CalendarRow } from "../calendar/row";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
+import { CalendarStyles } from "../calendar/styles";
 import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerApp } from "./app";
 import { CalendarGame, gameMarker } from "./calendar-game";
@@ -197,6 +198,7 @@ function StrideCalendar({ home }: { home: boolean }) {
       teamLoading={loading}
       themeTeamId={selected?.id ?? null}
     >
+      <CalendarStyles />
       <GameClock value={clock}>
         <Calendar
           publicIceGuide
@@ -285,26 +287,23 @@ function PersonalAgenda({
         {notice}
         {typeof ice.notice === "function" ? ice.notice(window) : ice.notice}
         {visible.length > 0 ? (
-          <>
-            <CalendarRowStyles />
-            <ul
-              className="calendar-list"
-              aria-label="Coming up"
-              onFocusCapture={(event) => {
-                if (event.currentTarget.contains(event.target))
-                  focused.current = event.target;
-              }}
-            >
-              {visible.map(({ item, day }) => (
-                <CalendarEntry
-                  key={item.key}
-                  value={{ key: item.key, day, today: range.today }}
-                >
-                  {item.row}
-                </CalendarEntry>
-              ))}
-            </ul>
-          </>
+          <ul
+            className="calendar-list"
+            aria-label="Coming up"
+            onFocusCapture={(event) => {
+              if (event.currentTarget.contains(event.target))
+                focused.current = event.target;
+            }}
+          >
+            {visible.map(({ item, day }) => (
+              <CalendarEntry
+                key={item.key}
+                value={{ key: item.key, day, today: range.today }}
+              >
+                {item.row}
+              </CalendarEntry>
+            ))}
+          </ul>
         ) : busy || ice.busy ? (
           <PlayerLoading rows={3} hero={false} />
         ) : (
