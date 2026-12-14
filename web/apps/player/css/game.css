@@ -90,7 +90,9 @@
         (height >= 224px) and (14rem <= height < 16rem)
       )
     ) and style(--docked-keyboard: 1)
-  ) or ((width >= 17rem) and style(--receipt-position: side)) {
+  ) or (
+    (width >= 17rem) and (height < 17rem) and style(--receipt-position: side)
+  ) {
     .pgame-note__body {
       grid-template-columns: max-content minmax(0, 1fr);
     }

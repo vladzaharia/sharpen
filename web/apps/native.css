@@ -64,7 +64,8 @@
   /* Some landscape keyboards leave barely one control's height after
      reserving a receipt. Keep the receipt beside the editor, even while
      empty, so showing a message never moves the draft or its actions. */
-  @media (width > 600px) and (height < 150px) {
+  @media (width > 600px) and (height < 150px),
+    (width >= 60rem) and (height < 29rem) {
     :root[data-native="iOS"][data-sharpen-keyboard-frame]:has(
       .layer-body textarea
     ) {
@@ -83,6 +84,34 @@
         --top-space: env(safe-area-inset-top);
         padding: 0 max(var(--space-sm), env(safe-area-inset-right))
           env(safe-area-inset-bottom) var(--receipt-column);
+      }
+      /* A 34rem modal with two 13rem gutters can stay centered. Yield
+         the opposite gutter first when the user enlarges text. */
+      @media (height >= 150px) {
+        --receipt-column: clamp(min(13rem, 28vw), 50vw - 17rem, 27rem);
+        & .modal-viewport {
+          padding-inline-end: clamp(
+            var(--space-sm),
+            100vw -
+            var(--receipt-column) -
+            34rem,
+            var(--receipt-column)
+          );
+        }
+        & .sheet-viewport {
+          padding-inline-end: max(16px, env(safe-area-inset-right));
+        }
+        /* Save room for the game and audience above the announcement. */
+        & .layer-body:has(.gd-cancel-game) textarea {
+          max-block-size: max(
+            2lh +
+            14px,
+            100cqh -
+            var(--layer-head) -
+            var(--layer-foot) -
+            6.5rem
+          );
+        }
       }
       /* Keep a label above the draft whenever a full line still fits.
          At larger sizes it scrolls away, keeping the active line in view. */

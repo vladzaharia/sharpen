@@ -163,6 +163,10 @@ export async function checkKeyboardDraft(page, receipt) {
   await draft.tap();
   await draft.fill(text);
   for (const [width, height, stale, scale, points] of [
+    // Keep the full form between the keyboard and the top edge when
+    // the receipt can fit beside it, even on the smallest tablet.
+    [1133, 284, 284, 1],
+    [1400, 408, 0, 1],
     // A small phone rotated while typing leaves just 101 points above
     // the keyboard. The receipt needs its own space beside the draft.
     [375, 319, 319, 1],
@@ -251,6 +255,7 @@ export async function checkKeyboardDraft(page, receipt) {
           );
         };
         const audience = layer.querySelector(".pgame-who-sees");
+        const game = layer.querySelector(".gd-cancel-game");
         const timing = layer.querySelector('[role="combobox"]');
         const style = getComputedStyle(field);
         const panel = layer.getBoundingClientRect();
@@ -260,6 +265,11 @@ export async function checkKeyboardDraft(page, receipt) {
         return {
           ring:
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
+          heading: visible(layer.querySelector(".layer-heading")),
+          game: !game || visible(game),
+          aligned: layer.classList.contains("sheet")
+            ? innerWidth - panel.right <= 24
+            : Math.abs(panel.left + panel.right - innerWidth) < 1,
           timing: !timing || visible(timing),
           context: visible(field.labels[0]) && (!audience || visible(audience)),
           lines:
@@ -270,7 +280,8 @@ export async function checkKeyboardDraft(page, receipt) {
             parseFloat(style.lineHeight),
           focused: document.activeElement === field && visible(field),
           receiptRoom:
-            frame.top >= top + 48 || (innerHeight <= 101 && panel.left >= 48),
+            frame.top >= top + 48 ||
+            ((innerHeight <= 101 || innerWidth >= 960) && panel.left >= 48),
           aboveKeyboard: Math.abs(frame.bottom - bottom) < 1,
           anchoring: CSS.supports("overflow-anchor", "none")
             ? getComputedStyle(layer).getPropertyValue("overflow-anchor")
@@ -327,6 +338,19 @@ export async function checkKeyboardDraft(page, receipt) {
         );
     } else if (scale === 1) {
       assert.ok(layout.actions, "Show the full action");
+      if (width >= 960) {
+        assert.ok(
+          layout.heading &&
+            layout.game &&
+            layout.timing &&
+            layout.context &&
+            layout.aligned &&
+            layout.ring &&
+            layout.lines >= 2,
+          "Keep the full tablet editor and audience in view",
+        );
+        if (receipt) await assertToastClear(page, "Tablet note");
+      }
       if (height === 319) assert.ok(layout.timing, "Keep Timing fully visible");
       if (width === 382 && (points === 21 || points === 23))
         assert.ok(
