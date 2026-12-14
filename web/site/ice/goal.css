@@ -51,86 +51,108 @@
   &[data-cover="goal"] :is(.in-crease, .sub-goalie) {
     display: inline;
   }
-  .warmup use {
-    transform-box: fill-box;
-    transform-origin: center;
+
+  .near-blade,
+  .far-blade {
+    transform: translate(-150px, 455px);
+  }
+  .slot-shot {
+    transform: translate(225px, 299px) scale(0.63);
+  }
+  .point-shot {
+    transform: translate(415px, 304px) scale(0.63);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ice-art[data-scene="net"] {
-    .scene:is(.run, .primed) {
-      .wide-shot {
-        animation: high-corner 1.125s linear 0.07s both;
-      }
-      .low-shot {
-        animation: five-hole 0.97s linear 0.7s both;
-      }
-      .post-shot {
-        animation: off-the-post 1.37s linear 1.33s both;
-      }
-      .s-net-sign {
-        animation: bench-alert 0.31s var(--hinge) 1.41s both;
-      }
+  .ice-art[data-scene="net"] .scene:is(.run, .primed) {
+    .near-blade {
+      animation: tape-release 1.26s linear both;
     }
-    .on-bench,
-    .in-crease {
-      animation: bench-alert 0.24s var(--hinge) both;
+    .far-blade {
+      animation: tape-release 1.26s linear 0.87s both;
+    }
+    .slot-shot {
+      animation: slot-shot 1.8s linear both;
+    }
+    .point-shot {
+      animation: point-shot 1.8s linear 0.87s both;
+    }
+    .s-net-sign {
+      animation: missing-keeper 0.37s var(--hinge) 1.65s both;
     }
   }
-  @keyframes high-corner {
-    0% {
-      transform: translate(-255px, 194px) scale(1.63);
-    }
-    39% {
-      transform: translate(-21px, -76px) scale(0.85);
-    }
-    49% {
-      transform: translate(12px, -50px) scale(0.93);
-    }
-    56% {
-      transform: translate(21px, -1px);
-    }
-    70% {
-      transform: translate(9px, -14px);
-    }
-    84% {
-      transform: translate(3px, 0);
-    }
-    91% {
-      transform: translate(1px, -3px);
-    }
-  }
-  @keyframes five-hole {
-    0% {
-      transform: translate(369px, 195px) scale(1.75);
-    }
-    49% {
-      transform: translate(-16px, -16px) scale(0.96);
-    }
-    71% {
-      transform: translate(-8px, 1px);
-    }
-  }
-  @keyframes off-the-post {
-    0% {
-      transform: translate(-445px, 119px) scale(1.54);
-    }
-    34% {
-      transform: translate(-69px, -21px);
-    }
-    36% {
-      transform: translate(-67px, -20px);
-      animation-timing-function: ease-out;
-    }
-  }
-  @keyframes bench-alert {
+  @keyframes tape-release {
     from {
-      opacity: 0;
-      transform: translateY(-8px);
+      transform: translate(78px, 388px) rotate(5deg);
+    }
+    31% {
+      transform: translate(30px, 398px) rotate(9deg);
+    }
+    47% {
+      transform: translate(125px, 383px);
+    }
+    60% {
+      transform: translate(180px, 363px) rotate(-8deg);
     }
     to {
-      opacity: 1;
-      transform: none;
+      transform: translate(-150px, 455px);
+    }
+  }
+  @keyframes slot-shot {
+    from {
+      transform: translate(109px, 384px) scale(1.24);
+    }
+    21.7% {
+      transform: translate(61px, 394px) scale(1.24);
+    }
+    32.9% {
+      transform: translate(156px, 379px) scale(1.24);
+    }
+    56% {
+      transform: translate(276px, 159px) scale(0.68);
+    }
+    68% {
+      transform: translate(288px, 192px) scale(0.64);
+    }
+    83% {
+      transform: translate(253px, 299px) scale(0.62);
+    }
+    89% {
+      transform: translate(244px, 281px) scale(0.62);
+    }
+    95% {
+      transform: translate(235px, 299px) scale(0.62);
+    }
+    to {
+      transform: translate(225px, 299px) scale(0.63);
+    }
+  }
+  @keyframes point-shot {
+    from {
+      transform: translate(531px, 384px) scale(1.24);
+    }
+    21.7% {
+      transform: translate(579px, 394px) scale(1.24);
+    }
+    32.9% {
+      transform: translate(484px, 379px) scale(1.24);
+    }
+    64% {
+      transform: translate(377px, 285px) scale(0.59);
+    }
+    84% {
+      transform: translate(409px, 302px) scale(0.63);
+    }
+    to {
+      transform: translate(415px, 304px) scale(0.63);
+    }
+  }
+  @keyframes missing-keeper {
+    from {
+      transform: translateX(-490px);
+    }
+    to {
+      transform: translateX(0);
     }
   }
 }
