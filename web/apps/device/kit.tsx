@@ -2,6 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { encode } from "uqr";
 import { CopyButton, QRCode } from "../../../packages/ui/src";
+import {
+  KIT_SHEET,
+  kitLink,
+  kitLabels as labels,
+  type KitKind as Tag,
+} from "../../../src/core/kit-tags";
 import { publicUrl } from "../../../src/hosts";
 import { type Agenda, deviceKey, type Plan } from "../../../src/mobile/model";
 import { nextPlan } from "../../../src/mobile/planner";
@@ -21,14 +27,9 @@ import { usePhone } from "./context";
 import styles from "./device.css?url";
 import { clock, planLabel } from "./timeline";
 
-type Tag = "bag" | "rink";
-const labels: Record<Tag, string> = { bag: "Pack my bag", rink: "At the rink" };
 export function Tags() {
   const [kind, setKind] = useState<Tag>("bag");
-  const link = new URL(
-    publicUrl(`${playerPaths.schedule}?kit=${kind}`, location.origin),
-    location.origin,
-  ).href;
+  const link = kitLink(kind, location.origin);
   return (
     <div className="trip-stack">
       <SelectField
@@ -47,7 +48,15 @@ export function Tags() {
           size={216}
           matrix={encode(link, { border: 0, ecc: "M" }).data}
         />
-        <CopyButton text={link}>Copy NFC link</CopyButton>
+        <div className="actions">
+          <CopyButton text={link}>Copy NFC link</CopyButton>
+          <a
+            className="button button--secondary"
+            href={publicUrl(KIT_SHEET, location.origin)}
+          >
+            Printable tags
+          </a>
+        </div>
       </figure>
       <Link
         className="button button--primary"

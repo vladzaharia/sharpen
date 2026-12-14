@@ -249,6 +249,22 @@ describe("the guides under /docs", () => {
     expect(shown).toEqual(images);
   });
 
+  it("serves a printable Stride tag sheet without sign-in", async () => {
+    const link = new URL(publicUrl(docs.tags.path, origin), origin);
+    const response = await SELF.fetch(link);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/pdf");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      'inline; filename="stride-tags.pdf"',
+    );
+    const bytes = await response.arrayBuffer();
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    expect(btoa(String.fromCharCode(...new Uint8Array(hash)))).toBe(
+      docs.tags.digest,
+    );
+  });
+
   it("links only to pages, headings and images that exist", () => {
     const ids = (html: string) =>
       new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
@@ -261,6 +277,7 @@ describe("the guides under /docs", () => {
         }
         if (
           Object.hasOwn(docs.files, target) ||
+          docs.tags.path === target ||
           docs.archive.path === target ||
           docs.starter.path === target
         ) {

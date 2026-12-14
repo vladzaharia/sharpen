@@ -195,6 +195,12 @@ async function calendars(t) {
   await filters.getByRole("checkbox", { name: "Purple Team" }).click();
   await filters.getByRole("checkbox", { name: "Team events" }).click();
   await toggle(page, "Block travel and changing as busy").click();
+  const preview = filters.locator('dl[aria-label="Busy blocks"]');
+  await preview.waitFor();
+  const intervals = await preview
+    .locator("time")
+    .evaluateAll((nodes) => nodes.map((node) => Date.parse(node.dateTime)));
+  await button(filters, "Save calendar choices").scrollIntoViewIfNeeded();
   await snap(t, "filters");
   await button(sheet(page), "Save calendar choices").click();
   await page.waitForFunction(() =>
@@ -203,6 +209,14 @@ async function calendars(t) {
     ),
   );
   const { snapshot } = await command(page, "sync");
+  const savedBlocks = snapshot.plans
+    .filter((p) => p.kind === "busy" && p.end > snapshot.at)
+    .slice(0, 2);
+  assert.ok(savedBlocks.length > 0);
+  assert.deepEqual(
+    intervals,
+    savedBlocks.flatMap((p) => [p.start, p.end]),
+  );
   assert.equal(snapshot.plans.find((p) => p.id === "game-g2").include, false);
   assert.equal(snapshot.plans.find((p) => p.id === base.id).include, true);
   const preferences = JSON.parse(snapshot.refresh);
@@ -257,6 +271,10 @@ async function tags(t) {
     });
   });
   await button(sheet(page), "Bag and rink tags").click();
+  const sheetHref = await sheet(page)
+    .getByRole("link", { name: "Printable tags" })
+    .getAttribute("href");
+  assert.equal(sheetHref, publicUrl("/docs/player/stride-tags.pdf", origin));
   for (const [kind, label] of [
     ["bag", "Pack my bag"],
     ["rink", "At the rink"],

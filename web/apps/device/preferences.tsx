@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Agenda } from "../../../src/mobile/model";
 import {
   limits,
   type PersonalKind,
   type Preferences,
   personalKinds,
+  planned,
   type Trip,
 } from "../../../src/mobile/planner";
 import { Button, Checkbox, Field, Fieldset, Form, Switch } from "../../ui";
+import { clock, dateLabel } from "./timeline";
 
 const kindNames: Record<PersonalKind, string> = {
   game: "Games",
@@ -61,6 +63,49 @@ export function TravelForm({ settings, save }: Edit) {
         Save times
       </Button>
     </Form>
+  );
+}
+
+function BusyPreview({
+  agenda,
+  settings,
+}: {
+  agenda: Agenda;
+  settings: Preferences;
+}) {
+  const [all, expand] = useState(false);
+  const intervals = planned(agenda, settings).plans.filter(
+    (p) => p.kind === "busy" && p.end > agenda.at,
+  );
+  if (!intervals.length) return <span>No upcoming busy blocks.</span>;
+  return (
+    <div className="trip-stack">
+      <dl className="trip-timeline" aria-label="Busy blocks">
+        {(all ? intervals : intervals.slice(0, 2)).map((p) => (
+          <Fragment key={p.id}>
+            <dt>{dateLabel(p)}</dt>
+            <dd>
+              <time dateTime={new Date(p.start).toISOString()}>
+                {clock(p, p.start)}
+              </time>{" "}
+              –{" "}
+              <time dateTime={new Date(p.end).toISOString()}>
+                {clock(p, p.end)}
+              </time>
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+      {intervals.length > 2 && (
+        <Button
+          variant="quiet"
+          aria-expanded={all}
+          onClick={() => expand(!all)}
+        >
+          {all ? "Show fewer" : `Show all ${intervals.length} busy blocks`}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -123,6 +168,7 @@ export function Filters({ settings, agenda, save }: Edit & { agenda: Agenda }) {
             checked={prefs.protect}
             onCheckedChange={(protect) => change({ ...prefs, protect })}
           />
+          {prefs.protect && <BusyPreview agenda={agenda} settings={prefs} />}
         </>
       )}
       <Button variant="primary" onClick={() => save(prefs)}>
