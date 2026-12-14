@@ -8,14 +8,14 @@ import {
   it,
   vi,
 } from "vitest";
-import { signCookie } from "../src/auth";
 import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
-import { guildId, sessionCookie, teamsOff, userId, workshop } from "./helpers";
+import { guildId, teamsOff, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
+import { signedIn, type TestSession } from "./session";
 
 let restore = () => {};
 beforeAll(() => {
@@ -683,27 +683,22 @@ describe("Game Day team reads: who may open which team", () => {
   };
   const pages = Object.keys(expected);
   const origin = new URL(publicUrl("/apps/gameday", CANONICAL_ORIGIN)).origin;
-  const csrf = "gameday-csrf";
+  let session: TestSession;
   const REFUSED = {
     error: "Captains and Alternates only.",
     code: "not-captain",
   };
   let roles: string[] = [];
   const call = async (path: string, body?: Record<string, unknown>) => {
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    session = await signedIn({ id: userId, name: "Skater" });
     const join = path.includes("?") ? "&" : "?";
     return SELF.fetch(`${origin}${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
       headers: {
-        Cookie: cookie,
+        Cookie: session.cookie,
         Origin: origin,
         "Content-Type": "application/json",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": session.csrf,
       },
       body: body && JSON.stringify(body),
     });
@@ -770,7 +765,7 @@ describe("Game Day team reads: who may open which team", () => {
             ...view,
             guildId,
             viewer: { discordId: userId },
-            csrf,
+            csrf: session.csrf,
           });
         } else {
           expect(response.status, `${name} ${path}`).toBe(403);

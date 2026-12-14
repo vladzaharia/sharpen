@@ -1,21 +1,15 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { safeReturnPath, signCookie } from "../src/auth";
+import { safeReturnPath } from "../src/auth";
 import { PHONE_REFUSED } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
-import {
-  admin,
-  guildId,
-  registerPlayer,
-  sessionCookie,
-  userId,
-  workshop,
-} from "./helpers";
+import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
+import { signedIn, type TestSession } from "./session";
 
-const csrf = "test-profile-csrf";
+let session: TestSession;
 async function login(operator = true) {
   // Role permission bits are cached for a minute.
   vi.setSystemTime(Date.now() + 61_000);
@@ -31,12 +25,8 @@ async function login(operator = true) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  return sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-      "test-session-secret-at-least-32-characters",
-    ),
-  );
+  session = await signedIn({ id: userId, name: "Skater" });
+  return session.cookie;
 }
 async function inventory() {
   await workshop().bootstrap(guildId);
@@ -149,7 +139,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "profile-preference",
@@ -180,7 +170,7 @@ describe("profile and label HTTP boundaries", () => {
             Cookie: await login(operator),
             Origin: "https://sharpen.example",
             "Content-Type": "application/json",
-            "X-CSRF-Token": csrf,
+            "X-CSRF-Token": session.csrf,
           },
           body: JSON.stringify({
             action: "profile-save",
@@ -233,7 +223,7 @@ describe("profile and label HTTP boundaries", () => {
       Cookie: cookie,
       Origin: "https://sharpen.example",
       "Content-Type": "application/json",
-      "X-CSRF-Token": csrf,
+      "X-CSRF-Token": session.csrf,
     };
     const upload = (image: string) =>
       SELF.fetch(`https://sharpen.example/api/team-logo?guild=${guildId}`, {
@@ -333,7 +323,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           teamName: "Ice Owls",
@@ -374,7 +364,7 @@ describe("profile and label HTTP boundaries", () => {
             Cookie: cookie,
             Origin: "https://sharpen.example",
             "Content-Type": "application/json",
-            "X-CSRF-Token": csrf,
+            "X-CSRF-Token": session.csrf,
           },
           body: JSON.stringify({
             teamName: "Ice Owls",
@@ -403,7 +393,7 @@ describe("profile and label HTTP boundaries", () => {
         },
       });
     expect((await signOut("invalid")).status).toBe(403);
-    const response = await signOut(csrf);
+    const response = await signOut(session.csrf);
     expect(response.status).toBe(200);
     expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
     expect(outbound).not.toHaveBeenCalled();
@@ -459,7 +449,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "label-create",
@@ -515,7 +505,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "label-revoke",
@@ -560,7 +550,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://wrong.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "label-revoke",
@@ -610,12 +600,8 @@ describe("profile and label HTTP boundaries", () => {
         if (url.endsWith("/emojis")) return Response.json([]);
         throw new Error(`Unexpected network request ${url}`);
       });
-      const cookie = sessionCookie(
-        await signCookie(
-          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-          "test-session-secret-at-least-32-characters",
-        ),
-      );
+      session = await signedIn({ id: userId, name: "Skater" });
+      const cookie = session.cookie;
       const response = await SELF.fetch(
         `https://sharpen.example/api/teams?guild=${guildId}`,
         { headers: { Cookie: cookie } },
@@ -667,12 +653,8 @@ describe("profile and label HTTP boundaries", () => {
           return Response.json({ owner_id: "100000000000000099" });
         throw new Error(`Unexpected network request ${url}`);
       });
-      const cookie = sessionCookie(
-        await signCookie(
-          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-          "test-session-secret-at-least-32-characters",
-        ),
-      );
+      session = await signedIn({ id: userId, name: "Skater" });
+      const cookie = session.cookie;
       const response = await SELF.fetch(
         `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
         { headers: { Cookie: cookie } },
@@ -769,12 +751,8 @@ describe("who the manager phone reads and writes refuse", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error(`Unexpected network request ${url}`);
     });
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    session = await signedIn({ id: userId, name: "Skater" });
+    const cookie = session.cookie;
     return SELF.fetch(
       `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
       body
@@ -784,7 +762,7 @@ describe("who the manager phone reads and writes refuse", () => {
               Cookie: cookie,
               Origin: "https://sharpen.example",
               "Content-Type": "application/json",
-              "X-CSRF-Token": csrf,
+              "X-CSRF-Token": session.csrf,
             },
             body: JSON.stringify(body),
           }

@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { EDITOR_REFUSED, SCHEDULE_REFUSED } from "../src/copy";
 import type { Settings } from "../src/settings";
 import {
@@ -11,13 +10,13 @@ import {
   interaction,
   nextId,
   registeredHandle,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { signedIn, type TestSession } from "./session";
 
-const csrf = "test-schedule-csrf";
+let session: TestSession;
 const secret = "test-session-secret-at-least-32-characters";
 const roles = { sharpener: nextId(), manager: nextId(), organizer: nextId() };
 type Who = { roles: string[]; permissions: string };
@@ -100,12 +99,8 @@ async function signIn(who: Who) {
       return Response.json({ guild_id: guildId, type: 0 });
     throw new Error("Unexpected network request");
   });
-  return sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-      secret,
-    ),
-  );
+  session = await signedIn({ id: userId, name: "Skater" });
+  return session.cookie;
 }
 
 async function web(who: Who) {
@@ -116,7 +111,7 @@ async function web(who: Who) {
       "X-Sharpen-Guild": guildId,
       Cookie: cookie,
       Origin: "https://sharpen.example",
-      "X-CSRF-Token": csrf,
+      "X-CSRF-Token": session.csrf,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({

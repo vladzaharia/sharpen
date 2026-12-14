@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { type AppContext, type AppGrant, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
@@ -15,14 +14,8 @@ import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { replyAsk } from "../src/team/sub-asks";
 import { localInstant } from "../src/team/timing";
 import { gameTime } from "../web/brand/clock";
-import {
-  admin,
-  guildId,
-  namespace,
-  sessionCookie,
-  userId,
-  workshop,
-} from "./helpers";
+import { admin, guildId, namespace, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 
 const secret = "test-session-secret-at-least-32-characters";
 const settings = {
@@ -387,16 +380,8 @@ describe("apps over HTTP", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    const session = await signCookie(
-      {
-        id: userId,
-        name: "Skater",
-        csrf: "apps-csrf",
-        expires: Date.now() + 600000,
-      },
-      secret,
-    );
-    return sessionCookie(session);
+    const session = await signedIn({ id: userId, name: "Skater" });
+    return session.cookie;
   }
 
   it("refuses the list to someone who is not signed in", async () => {

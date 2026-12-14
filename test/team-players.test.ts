@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
@@ -34,11 +33,11 @@ import {
   guildId,
   interaction,
   namespace,
-  sessionCookie,
   teamsOff,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -1056,16 +1055,10 @@ describe("/api/team/players and the team action route", () => {
     expectLogs("request_failed:input");
     await liveServer();
     await teamsOff();
-    const csrf = "players-csrf";
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: USER_B, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    const session = await signedIn({ id: USER_B, name: "Skater" });
     const get = () =>
       SELF.fetch(`https://sharpen.example/api/team/players?guild=${guildId}`, {
-        headers: { Cookie: cookie },
+        headers: { Cookie: session.cookie },
       });
     const off = await get();
     expect(off.status).toBeGreaterThanOrEqual(400);

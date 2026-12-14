@@ -1,7 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeCard } from "../packages/ui/src/tour-place";
-import { signCookie } from "../src/auth";
 import { writeTourProgress } from "../src/core/tour-progress";
 import {
   DEMO_TOUR,
@@ -30,11 +29,11 @@ import {
 import {
   guildId,
   nextId,
-  sessionCookie,
   turnTeamsOff,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { brokenMode } from "./team-stub";
 
@@ -606,13 +605,10 @@ describe("coach card placement", () => {
   });
 });
 
-const secret = "test-session-secret-at-least-32-characters";
-async function session(id = userId) {
-  return signCookie(
-    { id, name: "Member", csrf: "csrf", expires: Date.now() + 600_000 },
-    secret,
-  );
-}
+let session: TestSession;
+beforeEach(async () => {
+  session = await signedIn({ id: userId, name: "Member" });
+});
 function discord(operator = false) {
   vi.setSystemTime(Date.now() + 61_000);
   outbound.mockImplementation(async (input) => {
@@ -633,10 +629,10 @@ async function save(body: Record<string, unknown>, headers: HeadersInit = {}) {
   return SELF.fetch(url, {
     method: "POST",
     headers: {
-      Cookie: sessionCookie(await session()),
+      Cookie: session.cookie,
       Origin: "https://sharpen.example",
       "Content-Type": "application/json",
-      "X-CSRF-Token": "csrf",
+      "X-CSRF-Token": session.csrf,
       ...headers,
     },
     body: JSON.stringify({
@@ -668,17 +664,17 @@ describe("/api/tours", () => {
       ),
     );
     const response = await SELF.fetch(url, {
-      headers: { Cookie: sessionCookie(await session()) },
+      headers: { Cookie: session.cookie },
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       progress: {},
       available: expect.arrayContaining(["sharpening-manage"]),
-      csrf: "csrf",
+      csrf: session.csrf,
     });
     expect((await save({})).status).toBe(200);
     const again = await SELF.fetch(url, {
-      headers: { Cookie: sessionCookie(await session()) },
+      headers: { Cookie: session.cookie },
     });
     expect(await again.json()).toMatchObject({
       progress: { demo: { status: "started", step: 0, version: 1 } },
@@ -703,7 +699,7 @@ describe("/api/tours", () => {
     expectLogs("request_failed:input");
     discord();
     const read = await SELF.fetch(url, {
-      headers: { Cookie: sessionCookie(await session()) },
+      headers: { Cookie: session.cookie },
     });
     expect((await read.json()) as { available: string[] }).toMatchObject({
       available: [],
@@ -718,10 +714,15 @@ describe("/api/tours", () => {
     outbound.mockImplementation(
       async () => new Response("{}", { status: 404 }),
     );
-    const cookie = sessionCookie(await session(nextId()));
-    const stranger = await SELF.fetch(url, { headers: { Cookie: cookie } });
+    const guest = await signedIn({ id: nextId(), name: "Member" });
+    const stranger = await SELF.fetch(url, {
+      headers: { Cookie: guest.cookie },
+    });
     expect(stranger.ok).toBe(false);
-    const posted = await save({ tour: "gameday-captain" }, { Cookie: cookie });
+    const posted = await save(
+      { tour: "gameday-captain" },
+      { Cookie: guest.cookie, "X-CSRF-Token": guest.csrf },
+    );
     expect(posted.ok).toBe(false);
     expect(await rows()).toEqual([]);
   });
@@ -729,12 +730,12 @@ describe("/api/tours", () => {
     expectLogs("request_failed:input");
     discord();
     const response = await SELF.fetch(`${url}&surface=dashboard`, {
-      headers: { Cookie: sessionCookie(await session()) },
+      headers: { Cookie: session.cookie },
     });
     expect(await response.json()).toEqual({
       progress: {},
       available: [],
-      csrf: "csrf",
+      csrf: session.csrf,
     });
     for (const surface of [undefined, "dashboard", "player", "sharpening"]) {
       expect((await save({ tour: "sharpening-manage", surface })).status).toBe(

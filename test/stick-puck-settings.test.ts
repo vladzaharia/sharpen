@@ -12,7 +12,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { signCookie } from "../src/auth";
 import {
   MODULE_OFF,
   SETTING_INVALID,
@@ -34,10 +33,10 @@ import {
   channelId,
   guildId,
   nextId,
-  sessionCookie,
   verifyStored,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
@@ -475,10 +474,9 @@ describe("what a save starts", () => {
               .one().n,
         );
       expect(await active(cleared)).toBeGreaterThan(0);
-      const secret = "test-session-secret-at-least-32-characters";
-      const csrf = "test-csrf-token";
       const adminRole = "100000000000000604";
       const who = nextId();
+      const session = await signedIn({ id: who, name: "Someone" });
       outbound.mockImplementation(async (input) => {
         const url = String(input);
         if (url.includes("/users/@me/guilds"))
@@ -502,20 +500,10 @@ describe("what a save starts", () => {
         {
           method: "POST",
           headers: {
-            Cookie: sessionCookie(
-              await signCookie(
-                {
-                  id: who,
-                  name: "Someone",
-                  csrf,
-                  expires: Date.now() + 600000,
-                },
-                secret,
-              ),
-            ),
+            Cookie: session.cookie,
             "X-Sharpen-Guild": guildId,
             Origin: "https://sharpen.example",
-            "X-CSRF-Token": csrf,
+            "X-CSRF-Token": session.csrf,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({

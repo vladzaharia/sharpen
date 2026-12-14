@@ -1,10 +1,10 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import { addGame, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
-import { guildId, sessionCookie, workshop } from "./helpers";
+import { guildId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -14,8 +14,6 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-const SECRET = "test-session-secret-at-least-32-characters";
-const csrf = "discipline-csrf";
 const teamRole = "100000000000000031";
 const otherRole = "100000000000000032";
 const captainRole = "100000000000000041";
@@ -100,23 +98,18 @@ async function call(who: Actor, path: string, body?: Record<string, unknown>) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  const cookie = sessionCookie(
-    await signCookie(
-      { id: who.id, name: who.name, csrf, expires: Date.now() + 600000 },
-      SECRET,
-    ),
-  );
+  const session = await signedIn({ id: who.id, name: who.name });
   const response = await SELF.fetch(
     `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     {
       method: body ? "POST" : "GET",
       headers: {
-        Cookie: cookie,
+        Cookie: session.cookie,
         ...(body
           ? {
               Origin: "https://sharpen.example",
               "Content-Type": "application/json",
-              "X-CSRF-Token": csrf,
+              "X-CSRF-Token": session.csrf,
             }
           : {}),
       },

@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { canSchedule, type Settings } from "../src/settings";
 import { Workshop } from "../src/workshop";
 import {
@@ -9,12 +8,11 @@ import {
   interaction,
   namespace,
   nextId,
-  sessionCookie,
   userId,
 } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
-const secret = "test-session-secret-at-least-32-characters";
 const other = "100000000000000555";
 type Private = { settings(): Settings; serverId(): string };
 const peek = <T>(
@@ -27,17 +25,7 @@ const peek = <T>(
 
 describe("no single-server environment", () => {
   it("refuses a request that names no server, never defaulting to one", async () => {
-    const cookie = sessionCookie(
-      await signCookie(
-        {
-          id: userId,
-          name: "Operator",
-          csrf: "c",
-          expires: Date.now() + 600000,
-        },
-        secret,
-      ),
-    );
+    const { cookie } = await signedIn({ id: userId, name: "Operator" });
     const response = await SELF.fetch("https://sharpen.example/api/dashboard", {
       headers: { Cookie: cookie },
     });
@@ -120,12 +108,7 @@ describe("no single-server environment", () => {
 
   it("does not ask a server about a live roster before the person is known to belong", async () => {
     const fresh = nextId();
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
-        secret,
-      ),
-    );
+    const { cookie } = await signedIn({ id: userId, name: "Skater" });
     const asked = vi.spyOn(Workshop.prototype, "liveRoster");
     outbound.mockResolvedValue(new Response(null, { status: 404 }));
     const response = await SELF.fetch(

@@ -1,7 +1,6 @@
 import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { signCookie } from "../src/auth";
 import {
   MODULE_OFF,
   SERVER_PAUSED,
@@ -21,20 +20,13 @@ import {
 } from "../src/core/module-registry";
 import { SECTIONS } from "../src/core/sections";
 import type { Actor } from "../src/settings";
-import {
-  admin,
-  channelId,
-  guildId,
-  nextId,
-  sessionCookie,
-  userId,
-  workshop,
-} from "./helpers";
+import { admin, channelId, guildId, nextId, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { brokenMode } from "./team-stub";
+import { signedIn, type TestSession } from "./session";
 
 const secret = "test-session-secret-at-least-32-characters";
-const csrf = "test-csrf-token";
+let session: TestSession;
 const [managerRole, sharpenerRole, captainRole, adminRole, otherRole] = [
   "100000000000000601",
   "100000000000000602",
@@ -119,13 +111,10 @@ function answer(roles: string[] = []) {
     throw new Error(`Unexpected network request ${url}`);
   });
 }
-const cookie = async () =>
-  sessionCookie(
-    await signCookie(
-      { id: who, name: "Someone", csrf, expires: Date.now() + 600000 },
-      secret,
-    ),
-  );
+const cookie = async () => {
+  session = await signedIn({ id: who, name: "Someone" });
+  return session.cookie;
+};
 const get = async (lists = false) =>
   SELF.fetch(`https://sharpen.example/api/setup${lists ? "?lists=1" : ""}`, {
     headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },
@@ -137,7 +126,7 @@ const post = async (body: object) =>
       Cookie: await cookie(),
       "X-Sharpen-Guild": guildId,
       Origin: "https://sharpen.example",
-      "X-CSRF-Token": csrf,
+      "X-CSRF-Token": session.csrf,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
@@ -1006,7 +995,7 @@ describe("POST and GET /api/setup", () => {
       roles: { id: string }[];
       steps: unknown[];
     };
-    expect(body.csrf).toBe(csrf);
+    expect(body.csrf).toBe(session.csrf);
     expect(body.channels).toHaveLength(3);
     // A poll without `lists` makes no read of the server's channels or roles.
     const before = outbound.mock.calls.length;
@@ -1181,7 +1170,7 @@ describe("POST and GET /api/setup", () => {
         Cookie: await cookie(),
         "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": session.csrf,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ action: "setup-init", requestId: "nope" }),

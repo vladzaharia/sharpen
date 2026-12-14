@@ -8,7 +8,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { signCookie } from "../src/auth";
 import { LEAGUE_NOT_FOLLOWING, PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
@@ -26,9 +25,10 @@ import { saveGameSettings } from "../src/team/settings";
 import { advanceAsks, replyAsk } from "../src/team/sub-asks";
 import { saveTeamSubs, withSub } from "../src/team/subs";
 import { lineupIds, rollGroups } from "../web/apps/gameday/ops";
-import { guildId, sessionCookie, userId, workshop } from "./helpers";
+import { guildId, userId, workshop } from "./helpers";
 import { allowNoControl, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
+import { signedIn } from "./session";
 
 let restore = () => {};
 beforeAll(() => {
@@ -1901,7 +1901,6 @@ describe("the sub list and who was asked", () => {
 });
 
 describe("the routes", () => {
-  const csrf = "bench-csrf";
   const mockDiscord = (roles: string[]) =>
     outbound.mockImplementation(async (input) => {
       const url = String(input);
@@ -1916,20 +1915,15 @@ describe("the routes", () => {
       throw new Error("Unexpected network request");
     });
   const call = async (path: string, body?: Record<string, unknown>) => {
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Me", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    const session = await signedIn({ id: userId, name: "Me" });
     const join = path.includes("?") ? "&" : "?";
     return SELF.fetch(`https://sharpen.example${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
       headers: {
-        Cookie: cookie,
+        Cookie: session.cookie,
         Origin: "https://sharpen.example",
         "Content-Type": "application/json",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": session.csrf,
       },
       body: body && JSON.stringify(body),
     });
