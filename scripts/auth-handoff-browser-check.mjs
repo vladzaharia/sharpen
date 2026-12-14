@@ -1,9 +1,94 @@
 import assert from "node:assert/strict";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { SWEATER } from "../src/core/sweater.ts";
+import { palette, themeColor } from "../src/core/theme.ts";
+import { authUrl, publicUrl } from "../src/hosts.ts";
 import { handoffPage } from "../src/web-routes.ts";
+
+// Only Auth draws the sign-in sweater. Loading its sprite late, or losing
+// it entirely, must not hide the provider or change the requested page.
+async function checkEntry(browser, origin) {
+  const base = new URL(origin);
+  base.hostname = "sharpen.localhost";
+  for (const [app, choice, width, missing] of [
+    ["gameday", "app", 390, false],
+    ["player", "teal", 320, true],
+  ]) {
+    const next = `/apps/${app}`;
+    const url = publicUrl(next, base.origin);
+    const target = authUrl(base.origin, next);
+    const art = Promise.withResolvers();
+    const page = await browser.newPage({
+      userAgent: `Mozilla/5.0 SharpenNative/1 Android ${APP_NAMES[app]} direct`,
+      viewport: { width, height: 844 },
+    });
+    try {
+      await page.context().addCookies([
+        {
+          name: "sharpen_theme",
+          value: choice,
+          domain: `.${base.hostname}`,
+          path: "/",
+        },
+      ]);
+      const appSprite = new URL(SWEATER, url).href;
+      let premature = false;
+      page.on("request", (request) => {
+        if (request.url() === appSprite) premature = true;
+      });
+      await page.route("**/api/servers", (route) =>
+        route.fulfill({ status: 401, json: { error: "Sign in." } }),
+      );
+      await page.route(new URL(SWEATER, target).href, async (route) => {
+        await art.promise;
+        return missing ? route.fulfill({ status: 503 }) : route.continue();
+      });
+      await page.goto(url, { waitUntil: "commit" });
+      await page.waitForURL(target, { waitUntil: "commit" });
+      const provider = page.getByRole("link", {
+        name: "Continue with Discord",
+      });
+      await provider.click({ trial: true });
+      assert.ok(!premature, "App rendered an intermediate sign-in screen");
+      const fabric = page.locator(".sweater-body");
+      const drawn = () => fabric.evaluate((node) => node.getBBox().width > 0);
+      assert.ok(
+        !(await drawn()),
+        "Sleeveless torso appeared before the sprite",
+      );
+      art.resolve();
+      await page.waitForLoadState("load");
+      assert.equal(await drawn(), !missing);
+      const screen = await page.locator(".access-surface").evaluate((root) => ({
+        title: root.querySelector("h1").textContent,
+        mark: root.querySelector(".site-lockup img").getAttribute("src"),
+        crest: root.querySelector(".sweater image").getAttribute("href"),
+        trim: getComputedStyle(root.querySelector(".sweater"))
+          .getPropertyValue("--yoke")
+          .trim(),
+      }));
+      assert.deepEqual(screen, {
+        title: `Sign in to ${APP_NAMES[app]}`,
+        mark: interfaceMarkPath("auth", "snow"),
+        crest: interfaceMarkPath(app, "snow"),
+        trim: palette(themeColor(app, choice))["--primary-edge"],
+      });
+      assert.equal(
+        await provider.getAttribute("href"),
+        `/auth/discord?next=${encodeURIComponent(next)}`,
+      );
+      await provider.click({ trial: true });
+    } finally {
+      art.resolve();
+      await page.close();
+    }
+  }
+}
 
 // Workers tests cover the callback, server selection and single-use approval.
 // Give a fictional player the same rendered page, CSP and local files here.
 export async function checkAuthHandoff(browser, origin) {
+  await checkEntry(browser, origin);
   const next = "/apps/player?guild=100000000000000009&team=owls";
   const target = new URL(next, origin).href;
   const entry = `${origin}/signin?next=${encodeURIComponent(next)}`;

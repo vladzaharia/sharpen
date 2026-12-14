@@ -2,7 +2,9 @@ package here.sharpen.mobile;
 
 import static org.junit.Assert.*;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.view.View;
 import android.webkit.WebSettings;
@@ -13,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import here.sharpen.mobile.OfflineRunner.Shell;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,6 +48,14 @@ public class ShellTest {
 
     @After public void close() {
         if (scenario != null) scenario.close();
+    }
+
+    @SuppressWarnings("deprecation") // The flags overload also works on API 26.
+    @Test public void onlyDirectDeclaresThePackageInstallerPermission() throws Exception {
+        String[] permissions = shell.getPackageManager().getPackageInfo(
+                shell.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+        assertEquals("direct".equals(BuildConfig.CHANNEL),
+                Arrays.asList(permissions).contains(Manifest.permission.REQUEST_INSTALL_PACKAGES));
     }
 
     @Test public void isolatedWebViewAndRecoveryKeepTheRequestedProductPage() throws Exception {
