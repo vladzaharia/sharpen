@@ -39,6 +39,7 @@ export default defineConfig({
     },
     exports: {
       Workshop: exports.durableObject({ storage: "sqlite" }),
+      ReviewWorkshop: exports.durableObject({ storage: "sqlite" }),
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
       LeagueFeed: exports.durableObject({ storage: "sqlite" }),
       RinkFeed: exports.durableObject({ storage: "sqlite" }),
@@ -48,6 +49,10 @@ export default defineConfig({
       WORKSHOPS: bindings.durableObject({
         worker: "sharpen",
         exportName: "Workshop",
+      }),
+      REVIEW_WORKSHOPS: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "ReviewWorkshop",
       }),
       EQUIPMENT_POOLS: bindings.durableObject({
         worker: "sharpen",
@@ -65,6 +70,8 @@ export default defineConfig({
       DISCORD_PUBLIC_KEY: bindings.secret(),
       DISCORD_BOT_TOKEN: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
+      // SHA-256 of a random review credential. Absent or invalid disables demo access.
+      APP_REVIEW_DIGEST: bindings.secret(),
       // Discord user ids who may open /platform, comma separated. Empty or unset means nobody.
       PLATFORM_OPERATORS: bindings.secret(),
       // Seals a team's calendar link at rest (32 or more random characters). Empty or short: no calendar link can be saved.

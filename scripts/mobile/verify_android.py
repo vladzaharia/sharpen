@@ -81,6 +81,10 @@ def pages_reader(checksums):
         },
         "Unexpected Pages metadata",
     )
+    return waiting_reader(expected)
+
+
+def waiting_reader(expected):
     # Share ten minutes of polling across all files. A failed signature,
     # wrong channel, APK mismatch or transport error is never retried.
     remaining = 20
