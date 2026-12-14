@@ -222,6 +222,10 @@ function page(repositoryOnly) {
   );
   return `<!doctype html>${renderToStaticMarkup(doc)}\n`;
 }
-writeFileSync(join(site, "index.html"), page(false));
+const home = page(false);
+for (const link of Object.values(TESTFLIGHT)) {
+  assert(home.includes(`href="${link}"`));
+}
+writeFileSync(join(site, "index.html"), home);
 // The generated QR and signed indexes remain unchanged.
 writeFileSync(repo("index.html"), page(true));

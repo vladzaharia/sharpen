@@ -788,6 +788,10 @@ class EquipmentPending extends InputError {
 }
 
 export class Workshop extends DurableObject<Env> {
+  protected get review(): boolean {
+    return false;
+  }
+  protected async afterMigrations(): Promise<void> {}
   private flushing: Promise<void> | undefined;
   private equipmentReplyId: string | null = null;
   private readonly modules: Module[];
@@ -824,6 +828,7 @@ export class Workshop extends DurableObject<Env> {
       }
       // A server nobody has used since the deploy still runs its scrub, so its posts are not held.
       else if (scrubWake(ctx.storage) !== undefined) await this.schedule();
+      await this.afterMigrations();
     });
   }
 
@@ -2408,14 +2413,15 @@ export class Workshop extends DurableObject<Env> {
     const roleIds = [...text.matchAll(/<@&(\d+)>/g)].map((m) => m[1] ?? "");
     if (roleIds.length) {
       const guildId = this.serverIdOrNull();
-      const named = guildId
-        ? await discordRequest<{ id: string; name: string }[]>(
-            "GET",
-            `/guilds/${guildId}/roles`,
-            undefined,
-            this.env.DISCORD_BOT_TOKEN,
-          ).catch(() => null)
-        : null;
+      const named =
+        guildId && !this.review
+          ? await discordRequest<{ id: string; name: string }[]>(
+              "GET",
+              `/guilds/${guildId}/roles`,
+              undefined,
+              this.env.DISCORD_BOT_TOKEN,
+            ).catch(() => null)
+          : null;
       for (const id of roleIds)
         out = out.replaceAll(
           `<@&${id}>`,
@@ -2901,6 +2907,12 @@ export class Workshop extends DurableObject<Env> {
       const read = this.benchRead(actor, (caller) =>
         bench.phone(this.ctx.storage.sql, caller, input),
       );
+      if (this.review)
+        return {
+          phone: read.view?.phone ?? null,
+          discordId: null,
+          discordName: null,
+        };
       return read.view ?? { phone: null };
     } catch (error) {
       if (error instanceof InputError) return { phone: null };
@@ -5099,6 +5111,7 @@ export class Workshop extends DurableObject<Env> {
     current?: string,
   ): Promise<Set<string>> {
     const visible = new Set<string>(current ? [current] : []);
+    if (this.review) return visible;
     const token = this.env.DISCORD_BOT_TOKEN;
     try {
       const [roles, channels] = await Promise.all([
@@ -10584,6 +10597,7 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private async schedule(): Promise<void> {
+    if (this.review) return;
     if (this.suspended()) {
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];

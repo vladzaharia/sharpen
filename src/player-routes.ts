@@ -1,6 +1,7 @@
 import { authenticate } from "./auth";
 import type { Env } from "./env";
 import type { PlayerView } from "./player/views";
+import { sessionWorkshop } from "./review/access";
 
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
@@ -37,7 +38,7 @@ export async function playerRoute(
   const auth = await authenticate(request, env, url);
   if (auth instanceof Response) return auth;
   const { actor, csrf, guildId } = auth;
-  const workshop = env.WORKSHOPS.getByName(guildId);
+  const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
   const params: Record<string, string> = {};
   for (const [key, value] of url.searchParams)

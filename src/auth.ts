@@ -10,6 +10,7 @@ import {
   hostMode,
   hostRole,
   loginReturnUrl,
+  publicUrl,
 } from "./hosts";
 import { nativeCallback } from "./native-apps";
 import {
@@ -27,6 +28,17 @@ import {
   type MemberStatus,
 } from "./protocol";
 import { bodyText, isJsonRequest } from "./request-body";
+import {
+  isReviewGuild,
+  REVIEW_PREFIX,
+  reviewDestination,
+  reviewDigest,
+  reviewKey,
+  reviewRequest,
+  reviewServer,
+  SESSION_SECONDS,
+} from "./review/access";
+import { REVIEW_USER, reviewActor } from "./review/club";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
 import {
@@ -207,7 +219,10 @@ function sessionCookieHeader(url: URL, value: string, maxAge: number): string {
 }
 /** Starts the session on every host, and drops the legacy cookie so nobody carries two. */
 function startSession(headers: Headers, url: URL, signed: string) {
-  headers.append("Set-Cookie", sessionCookieHeader(url, signed, 43200));
+  headers.append(
+    "Set-Cookie",
+    sessionCookieHeader(url, signed, SESSION_SECONDS),
+  );
   headers.append("Set-Cookie", LEGACY_CLEAR);
 }
 /** Ends the session on every host, and drops the legacy cookie. */
@@ -221,7 +236,7 @@ export interface LoginSession {
   avatar?: string;
   csrf: string;
   expires: number;
-  audience?: "activity";
+  audience?: "activity" | "review";
 }
 export type SignedIn = LoginSession & { key: string };
 export type ServerList = (Partial<StaffGrants> & {
@@ -355,12 +370,20 @@ export async function loginSession(
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
   const token = bearer || sessionToken(request);
-  const session = await readCookie<LoginSession>(token, env.SESSION_SECRET);
+  if (!token) return null;
+  const review = token.startsWith(REVIEW_PREFIX);
+  const secret = review ? reviewKey(env) : env.SESSION_SECRET;
+  if (!secret || (review && !reviewRequest(request))) return null;
+  const session = await readCookie<LoginSession>(
+    review ? token.slice(REVIEW_PREFIX.length) : token,
+    secret,
+  );
+  const audience = review ? "review" : bearer ? "activity" : undefined;
   if (
-    !token ||
     !session ||
+    session.audience !== audience ||
     !isSnowflake(session.id) ||
-    (bearer ? session.audience !== "activity" : session.audience)
+    (session.id === REVIEW_USER) !== review
   )
     return null;
   const key = hex(
@@ -515,13 +538,18 @@ function fetchGuildDetails(guildId: string, env: Env) {
   ]);
 }
 export async function guildActor(
-  session: Pick<LoginSession, "id">,
+  session: Pick<LoginSession, "id" | "audience"> & { key?: string },
   guildId: string,
   env: Env,
   fresh = false,
 ): Promise<
   (Actor & { server: { id: string; name: string; icon: string | null } }) | null
 > {
+  if (session.audience === "review") {
+    const server = reviewServer(env, session);
+    return server?.id === guildId ? { ...reviewActor, server } : null;
+  }
+  if (session.id === REVIEW_USER || isReviewGuild(guildId)) return null;
   if (!isSnowflake(guildId)) return null;
   try {
     const member = await membershipGet<
@@ -585,11 +613,17 @@ export async function managedServers(
   includeMembers?: boolean,
 ): Promise<ServerList>;
 export async function managedServers(
-  session: { id: string; key?: string },
+  session: Pick<LoginSession, "id" | "audience"> & { key?: string },
   env: Env,
   includeMembers = false,
   onMember?: (guildId: string, name: string) => void,
 ): Promise<ServerList | null> {
+  if (session.audience === "review") {
+    const server = reviewServer(env, session);
+    if (!server) return [];
+    onMember?.(server.id, reviewActor.name);
+    return includeMembers ? [{ ...server, member: true }] : [];
+  }
   const scope = includeMembers ? "members" : "operators";
   if (session.key) {
     const cached = await signIns(env, session.key).sessionServers(
@@ -695,7 +729,9 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
     // A revoked membership must also disappear from this session's cached server list.
     const actor =
       isSnowflake(guildId) &&
-      (writes(request)
+      (writes(request) ||
+      session.audience === "review" ||
+      isReviewGuild(guildId)
         ? await guildActor(session, guildId, env, true)
         : await signIns(env, session.key).readGuildActor(session.id, guildId));
     if (actor) return { actor, csrf: session.csrf, guildId, session };
@@ -741,7 +777,7 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
   }
   const token = form.get("csrf");
   // The form token is tied to the session, and SameSite=Lax keeps the cookie off cross-site posts.
-  if (typeof token !== "string" || !(await csrfMatches(token, session.csrf)))
+  if (typeof token !== "string" || !(await secretMatches(token, session.csrf)))
     return invalid();
   try {
     await revokeSession(session, env);
@@ -801,18 +837,23 @@ async function beginDiscord(
 async function finishSignIn(
   url: URL,
   env: Env,
-  { next, ...identity }: NativeIdentity,
+  { next, ...identity }: NativeIdentity & { audience?: "review" },
   handoff: boolean,
   status: 302 | 303,
 ) {
-  const signed = await signCookie(
-    {
-      ...identity,
-      csrf: randomToken(),
-      expires: Date.now() + 12 * 60 * 60_000,
-    },
-    env.SESSION_SECRET,
-  );
+  const demo = identity.audience === "review";
+  const secret = demo ? reviewKey(env) : env.SESSION_SECRET;
+  if (!secret) return new Response(null, { status: 403 });
+  const signed =
+    (demo ? REVIEW_PREFIX : "") +
+    (await signCookie(
+      {
+        ...identity,
+        csrf: randomToken(),
+        expires: Date.now() + SESSION_SECONDS * 1000,
+      },
+      secret,
+    ));
   const headers = new Headers({
     Location: loginReturnUrl(next, url.origin),
     "Cache-Control": "no-store",
@@ -831,6 +872,40 @@ async function finishSignIn(
     );
   }
   return new Response(null, { status, headers });
+}
+
+/** Only the same-origin /signin form reaches here. Never replace a live Discord session. */
+export async function signInReview(
+  request: Request,
+  env: Env,
+  form: URLSearchParams,
+) {
+  const next = reviewDestination(env, checkedReturn(form.get("next")));
+  if (
+    !next ||
+    form.size !== 3 ||
+    !form.has("username") ||
+    !form.has("password")
+  )
+    return new Response(null, { status: 400 });
+  if (!(await secretMatches(await reviewDigest(form), env.APP_REVIEW_DIGEST)))
+    return next;
+  const url = new URL(request.url);
+  if (await loginSession(request, env, true))
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: publicUrl("/signin", url.origin),
+        "Cache-Control": "no-store",
+      },
+    });
+  return finishSignIn(
+    url,
+    env,
+    { id: REVIEW_USER, name: reviewActor.name, next, audience: "review" },
+    true,
+    303,
+  );
 }
 
 async function exchangeNative(request: Request, env: Env, url: URL) {
@@ -1034,10 +1109,10 @@ export function validJsonWrite(request: Request, env: Env, csrf: string) {
   return (
     validOrigin(request, env) &&
     isJsonRequest(request) &&
-    csrfMatches(request.headers.get("X-CSRF-Token"), csrf)
+    secretMatches(request.headers.get("X-CSRF-Token"), csrf)
   );
 }
-async function csrfMatches(
+async function secretMatches(
   token: string | null | undefined,
   expected: string,
 ): Promise<boolean> {

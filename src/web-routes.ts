@@ -123,6 +123,7 @@ function shell({
   brand = "auth",
   app = brand,
   onward,
+  themeAction,
   ...art
 }: SweaterProps & {
   title: string;
@@ -133,6 +134,7 @@ function shell({
   server?: ServerBrand;
   theme?: Theme;
   onward?: string;
+  themeAction?: string;
   brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
@@ -160,7 +162,7 @@ function shell({
         <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
         ${footer}
       </div>
-    </div>${settings ? themePicker(theme) : ""}</body></html>`,
+    </div>${settings ? themePicker(theme, themeAction) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -203,7 +205,7 @@ const themeButton = `<button class="button button--quiet theme-trigger" type="bu
 
 /** Each button is a complete form submission. Closing a native dialog
  * leaves form controls intact, so there must be no unsaved radio draft. */
-function themePicker(choice: Theme) {
+function themePicker(choice: Theme, action?: string) {
   const options = Object.entries(THEMES).map(([value, label]) => {
     const selected = value === choice;
     return `<button type="submit" class="theme-option" name="theme" value="${value}" aria-pressed="${selected}"${selected ? " autofocus" : ""}><span class="theme-swatch"></span>${label}${selected ? icon("check") : ""}</button>`;
@@ -211,7 +213,7 @@ function themePicker(choice: Theme) {
   return `<dialog id="theme-picker" class="choice-dialog" aria-labelledby="theme-title" closedby="any">
     <header class="choice-heading"><h2 id="theme-title">Theme picker</h2>
     <button class="button button--quiet icon-button" aria-label="Close" type="button" commandfor="theme-picker" command="close">${icon("close")}</button></header>
-    <form class="theme-form" method="post">${options.join("")}</form>
+    <form class="theme-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>${options.join("")}</form>
   </dialog>`;
 }
 
@@ -225,7 +227,28 @@ const DISCORD_MARK =
 // Each available sign-in method supplies its own action. The surrounding page only arranges them.
 const discordAction = (next: string, label = "Continue with Discord") =>
   `<a class="button button--discord" href="${login(next)}">${DISCORD_MARK}${label}</a>`;
-const signInMethods = [discordAction];
+function demoAccount(next: string, origin: string | undefined, error: boolean) {
+  // The Auth host's public landing page is /. Post credentials only to
+  // its explicit sign-in endpoint, independent of the return destination.
+  const auth = origin ? publicUrl("/signin", origin) : "/signin";
+  const action = auth === "/signin" ? auth : new URL("/signin", auth).href;
+  return `<details class="demo-account"${error ? " open" : ""}>
+    <summary id="demo-account"${error ? ' aria-describedby="demo-error" autofocus' : ""}>Demo account</summary>
+    <form class="stack" method="post" action="${escapeHtml(action)}" aria-labelledby="demo-account">
+      <input type="hidden" name="next" value="${escapeHtml(next)}">
+      ${error ? '<p class="field-error" id="demo-error" role="alert">Incorrect email or password.</p>' : ""}
+      <div class="field">
+        <label for="demo-email">Demo email</label>
+        <input id="demo-email" type="email" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
+      </div>
+      <div class="field">
+        <label for="demo-password">Demo password</label>
+        <input id="demo-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
+      </div>
+      <button type="submit" class="button button--secondary">Sign in</button>
+    </form>
+  </details>`;
+}
 
 /** The one sign-in screen for a signed-out person. `next` is already validated. */
 export function signInPage(
@@ -233,15 +256,24 @@ export function signInPage(
   server?: ServerBrand,
   origin?: string,
   theme?: Theme,
+  demo: boolean | "error" = false,
 ) {
   const app = entryApp(next);
+  const available = demo && (app === "player" || app === "gameday");
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
   return shell({
     title,
     theme,
     app,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
-    actions: signInMethods.map((action) => action(next)).join(""),
+    actions:
+      discordAction(next) +
+      (available ? demoAccount(next, origin, demo === "error") : ""),
+    // After an unsuccessful POST the destination came from the form body.
+    themeAction:
+      available && demo === "error" && origin
+        ? publicUrl(`/signin?next=${encodeURIComponent(next)}`, origin)
+        : undefined,
     origin,
   });
 }

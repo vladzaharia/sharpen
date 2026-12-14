@@ -13,6 +13,7 @@ import type { Env } from "./env";
 import { authUrl, publicUrl } from "./hosts";
 import type { PlayerIdentity } from "./player/registration";
 import { isSnowflake } from "./protocol";
+import { sessionWorkshop } from "./review/access";
 import { SERVER_SIGNATURE } from "./server-link";
 import { serverOf, withGuild } from "./web-routes";
 
@@ -68,7 +69,7 @@ export async function listApps(
           if (!actor) return null;
           return {
             server,
-            grants: await env.WORKSHOPS.getByName(server.id).apps(actor),
+            grants: await sessionWorkshop(env, session, server.id).apps(actor),
           };
         } catch {
           // One server that cannot answer leaves the others listed.

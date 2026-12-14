@@ -6,12 +6,14 @@ import {
   loginSession,
   managedServers,
   type SignedIn,
+  sessionToken,
   signIns,
 } from "./auth";
 import { entryApp } from "./core/sweater";
 import { readTheme } from "./core/theme";
 import type { Env } from "./env";
 import { loginReturnUrl, publicUrl } from "./hosts";
+import { REVIEW_PREFIX, sessionWorkshop } from "./review/access";
 import { BRAND_WAIT_MS } from "./server-name";
 import { handoffPage, serverOf } from "./web-routes";
 
@@ -58,7 +60,11 @@ async function destination(
   );
   const member = members.length === 1 && members[0];
   if (!member) return { next };
-  const identity = await env.WORKSHOPS.getByName(member.id).signInIdentity({
+  const identity = await sessionWorkshop(
+    env,
+    session,
+    member.id,
+  ).signInIdentity({
     id: session.id,
     name: member.name,
   });
@@ -77,7 +83,10 @@ export async function signInHandoff(request: Request, env: Env) {
   const account = publicUrl("/signin", origin);
   const approval = await handoffDestination(request, env);
   if (!approval) return redirect(account);
-  const fallback = loginReturnUrl(approval.next, origin);
+  // A cross-origin redirect from the demo form violates form-action 'self'.
+  // Give its isolated team time to initialize and always land on Auth first.
+  const form = sessionToken(request)?.startsWith(REVIEW_PREFIX);
+  const fallback = form ? account : loginReturnUrl(approval.next, origin);
   const confirmed = async () => {
     const session = await loginSession(request, env, true);
     if (
@@ -90,7 +99,7 @@ export async function signInHandoff(request: Request, env: Env) {
       return redirect(account);
     const result = await destination(request, env, session, approval.next);
     if (!result.identity?.number)
-      return redirect(loginReturnUrl(result.next, origin));
+      return redirect(form ? account : loginReturnUrl(result.next, origin));
     if (
       !(await loginSession(request, env, true)) ||
       approval.expires <= Date.now()
@@ -107,6 +116,7 @@ export async function signInHandoff(request: Request, env: Env) {
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    if (form) return await confirmed();
     return await Promise.race([
       confirmed(),
       new Promise<Response>((resolve) => {

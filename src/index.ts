@@ -37,6 +37,7 @@ import {
   type ServerList,
   safeReturnPath,
   signInDestination,
+  signInReview,
   tooManyRequests,
   validJsonWrite,
   validOrigin,
@@ -96,6 +97,7 @@ import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
+import { reviewDestination } from "./review/access";
 import { validServerSignature } from "./server-link";
 import { BRAND_CACHE_SECONDS, BRAND_WAIT_MS } from "./server-name";
 import { botLines } from "./stick-puck/adapters/index";
@@ -120,6 +122,7 @@ export { LeagueFeed } from "./team/league/feed";
 
 import { errorControls } from "./workshop";
 
+export { ReviewWorkshop } from "./review/workshop";
 export { Workshop } from "./workshop";
 
 /** The two origins Cloudflare Web Analytics needs: its beacon script, and where the beacon reports. */
@@ -483,11 +486,24 @@ async function route(
       return invalid();
     let body: string;
     try {
-      body = await bodyText(request, 64);
+      body = await bodyText(request, url.pathname === "/signin" ? 1536 : 64);
     } catch {
       return invalid();
     }
     const params = new URLSearchParams(body);
+    if (url.pathname === "/signin" && params.has("username")) {
+      const result = await signInReview(request, env, params);
+      if (result instanceof Response) return result;
+      const page = signInPage(
+        result,
+        undefined,
+        url.origin,
+        readTheme(request.headers.get("Cookie")),
+        "error",
+      );
+      return new Response(page.body, { status: 401, headers: page.headers });
+    }
+    if (body.length > 64) return invalid();
     const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
     return new Response(null, {
@@ -524,6 +540,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
+      Boolean(reviewDestination(env, next)),
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -571,6 +588,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
+      Boolean(reviewDestination(env, next)),
     );
   }
   const installResponse = await appInstallRoute(request, env);
@@ -793,6 +811,8 @@ async function route(
     }
     const auth = await authenticate(request, env);
     if (auth instanceof Response) return auth;
+    if (auth.session.audience === "review")
+      return new Response(null, { status: 403 });
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
     await workshop.ensureBootstrapped(guildId);
