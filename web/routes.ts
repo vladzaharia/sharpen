@@ -30,4 +30,4 @@ export function isGrindPath(path: string): path is GrindPath {
   );
 }
 
-export { playerPaths } from "../src/core/player-paths";
+export { playerPaths } from "../src/core/player-paths.ts";
