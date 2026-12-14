@@ -242,6 +242,58 @@ async function staff(page, origin, club, writes) {
   });
 }
 
+async function checkLateRing(page, origin, open) {
+  // A cross-page job is available while the current inventory is loading.
+  const dashboard = `${origin}/api/dashboard**`;
+  const release = Promise.withResolvers();
+  await page.route(
+    dashboard,
+    async (route) => {
+      await release.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  try {
+    const loading = page.waitForRequest(dashboard);
+    await open("/hollows", operator, ["sharpening"], "rings");
+    await loading;
+    const list = await chooseTour(page);
+    const jobs = list.locator(".tour-list button");
+    const manage = button(list, "Manage sharpening");
+    await manage.focus();
+    await page.evaluate(() => document.fonts.ready);
+    assert.deepEqual(await jobs.allTextContents(), ["Manage sharpening"]);
+    const before = await manage.boundingBox();
+    assert.ok(before);
+    release.resolve();
+    await button(list, "Check ring life").waitFor();
+    assert.deepEqual((await jobs.allTextContents()).sort(), [
+      "Check ring life",
+      "Manage sharpening",
+    ]);
+    assert.deepEqual(
+      await manage.boundingBox(),
+      before,
+      "The focused tour moved",
+    );
+    assert.deepEqual(
+      await manage.evaluate(
+        (el, { x, y, width, height }) => ({
+          focused: document.activeElement === el,
+          hit: el.contains(
+            document.elementFromPoint(x + width / 2, y + height / 2),
+          ),
+        }),
+        before,
+      ),
+      { focused: true, hit: true },
+    );
+  } finally {
+    release.resolve();
+  }
+}
+
 export async function office({
   browser,
   origin,
@@ -581,6 +633,7 @@ export async function office({
       await checkCue(page, "office-common-hollows", "2 of 2");
       await done();
     }
+    await checkLateRing(page, origin, open);
     for (const id of offices.filter((id) => id.startsWith("office")))
       assert.ok(
         state.writes.some(
