@@ -88,3 +88,76 @@ describe("static and access pages", () => {
     expect(block).not.toMatch(/font-family:\s*(?!var\()/);
   });
 });
+
+describe("demo account sign-in", () => {
+  const auth = "https://auth.sharpen.here";
+  it("is opt-in and limited to Stride and Rally", async () => {
+    for (const path of ["/apps/player", "/apps/gameday"])
+      expect(await signInPage(path).text()).not.toContain("Demo account");
+    for (const path of [
+      "/go",
+      "/apps",
+      "/dashboard",
+      "/profile?id=1",
+      "/apps/sharpening",
+      "//example.org/",
+    ])
+      expect(
+        await signInPage(path, undefined, auth, undefined, true).text(),
+      ).not.toContain("Demo account");
+  });
+  it.each([
+    ["/apps/player", origin, "/signin"],
+    ["/apps/gameday", auth, `${auth}/signin`],
+  ])(
+    "keeps Discord first and posts %s to Auth without a script",
+    async (path, host, action) => {
+      const next = `${path}?view=all&filter=">`;
+      const html = await signInPage(
+        next,
+        undefined,
+        host,
+        undefined,
+        true,
+      ).text();
+      expect(html).not.toContain("<script");
+      expect(html).toMatch(
+        /Continue with Discord[\s\S]+<details class="demo-account">/,
+      );
+      expect(html).toContain(`method="post" action="${action}"`);
+      expect(html).toContain(
+        `type="hidden" name="next" value="${path}?view=all&#38;filter=&#34;&#62;"`,
+      );
+      expect(html).toMatch(
+        /type="email" name="username" autocomplete="username"[^>]* required/,
+      );
+      expect(html).toMatch(
+        /type="password" name="password" autocomplete="current-password"[^>]* required/,
+      );
+      expect(html).not.toContain("demo-error");
+    },
+  );
+  it("reopens on failure and keeps the destination when changing theme", async () => {
+    const next = "/apps/gameday?guild=111111111111111111";
+    const html = await signInPage(
+      next,
+      undefined,
+      auth,
+      undefined,
+      "error",
+    ).text();
+    expect(html).toContain('<details class="demo-account" open>');
+    expect(html).toMatch(
+      /<summary [^>]*aria-describedby="demo-error" autofocus>Demo account/,
+    );
+    expect(html).toContain(
+      'id="demo-error" role="alert">Incorrect email or password.',
+    );
+    expect(html).not.toMatch(
+      /<input [^>]*type="(?:email|password)"[^>]*value=/,
+    );
+    expect(html).toContain(
+      `action="${auth}/?next=${encodeURIComponent(next)}"`,
+    );
+  });
+});
