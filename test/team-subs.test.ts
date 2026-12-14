@@ -3,11 +3,13 @@ import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CA_ONLY } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { subWindows } from "../src/core/sub-window";
 import { Profiles } from "../src/profiles";
 import { type Answerer, answer, lastGoalieOut } from "../src/team/availability";
 import { gameDuties, saveDutiesOn, saveDutyOptIns } from "../src/team/duties";
 import { addGame, deleteGame, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { savePlayerPrefs, setSubWindow } from "../src/team/player-prefs";
 import { saveTeamKind } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import type { Rank } from "../src/team/ranks";
@@ -291,6 +293,109 @@ describe("sub list", () => {
 
 describe("sub candidates and asks, who may be asked", () => {
   beforeEach(() => allowNoControl());
+
+  it("offers the club's 10 PM through both clock changes and elapsed hours across midnight", () => {
+    for (const date of ["2027-03-14", "2027-11-07"]) {
+      const now = at(date, "00:30");
+      const ends = subWindows(now, ZONE);
+      expect(ends[0]?.until).toBe(at(date, "22:00"));
+      expect(ends[1]?.until).toBe(now + 7200);
+    }
+    expect(subWindows(at("2027-01-12", "23:00"), ZONE)[0]).toEqual({
+      until: at("2027-01-13", "01:00"),
+      label: "Tomorrow 1:00 AM PST",
+    });
+  });
+
+  it("limits an active signal to permitted teams, positions and puck drops, without accepting a seat", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, teamId, startsAt }) => {
+      const now = startsAt - 4 * 3600;
+      const until = startsAt + 3600;
+      const candidates = () =>
+        subCandidates(sql, gameId, { kind: "skater" }, now);
+      setSubWindow(sql, "s1", now, { until, expectedVersion: 0 });
+      expect(candidates()[0]).toMatchObject({
+        personId: "s1",
+        availableUntil: until,
+      });
+      expect(
+        subCandidates(sql, gameId, { kind: "goalie" }, now).some(
+          (who) => who.availableUntil,
+        ),
+      ).toBe(false);
+      expect(sql.exec("SELECT * FROM availability").toArray()).toEqual([]);
+      expect(notices(sql)).toEqual([]);
+      sql.exec("UPDATE games SET starts_at = ? WHERE id = ?", until, gameId);
+      expect(candidates()[0]).not.toHaveProperty("availableUntil");
+      sql.exec("UPDATE games SET starts_at = ? WHERE id = ?", startsAt, gameId);
+      sql.exec(
+        "DELETE FROM team_subs WHERE team_id = ? AND person_id = 's1'",
+        teamId,
+      );
+      expect(candidates().some((who) => who.personId === "s1")).toBe(false);
+      savePlayerPrefs(sql, "s1", { subRequests: "any", subPositions: ["G"] });
+      setSubWindow(sql, "s1", now, { until, expectedVersion: 2 });
+      expect(candidates().some((who) => who.personId === "s1")).toBe(false);
+      expect(
+        subCandidates(sql, gameId, { kind: "goalie" }, now),
+      ).toContainEqual(
+        expect.objectContaining({
+          personId: "s1",
+          source: "server",
+          availableUntil: until,
+        }),
+      );
+      const stale = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1"] },
+        now,
+        QUIET,
+      );
+      expect(stale.state).toBe("ended");
+      expect(notices(sql)).toEqual([]);
+    });
+  });
+
+  it("asks only active candidates, rechecking consent when an offline captain reconnects and observing quiet hours", async () => {
+    const { inside } = await server("2027-01-12", "14:00");
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = at("2027-01-12", "06:00");
+      const until = startsAt + 7200;
+      const input = {
+        kind: "skater",
+        mode: "all",
+        availableOnly: true,
+        personIds: ["s1", "s2"],
+      } as const;
+      const ask = () =>
+        startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          { ...input, personIds: [...input.personIds] },
+          now,
+          QUIET,
+        );
+      setSubWindow(sql, "s1", now, { until, expectedVersion: 0 });
+      setSubWindow(sql, "s1", now, { until: null, expectedVersion: 1 });
+      expect(ask).toThrow("Nobody available");
+      expect(notices(sql)).toEqual([]);
+      setSubWindow(sql, "s2", now, { until, expectedVersion: 0 });
+      setSubWindow(sql, "s3", now, { until, expectedVersion: 0 });
+      const selected = ask();
+      expect(Object.keys(people(sql, selected.id))).toEqual(["s2"]);
+      expect(notices(sql)).toEqual([
+        expect.objectContaining({
+          user_id: "d-s2",
+          next_attempt: at("2027-01-12", "08:00") * 1000,
+        }),
+      ]);
+      expect(sql.exec("SELECT * FROM availability").toArray()).toEqual([]);
+    });
+  });
 
   it("lists a server goalie who takes any sub request", async () => {
     const { inside } = await server();

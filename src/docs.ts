@@ -13,13 +13,13 @@ export function docsHashes(path: string): Hashes | null {
   return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;
 }
 
-/** Expose only the resources packaged with the component guide, on its own host. */
+/** Serve the guides’ packaged resources on their own host. */
 export async function docsResource(
   path: string,
   origin: string,
   assets: Fetcher,
 ): Promise<Response | null> {
-  const download = [docs.archive, docs.starter].find(
+  const download = [docs.archive, docs.starter, docs.tags].find(
     (item) => item.path === path,
   );
   if (download) {
@@ -38,8 +38,12 @@ export async function docsResource(
     return new Response(asset.body, {
       headers: {
         "Content-Type":
-          download === docs.archive ? "application/gzip" : "application/zip",
-        "Content-Disposition": `attachment; filename="${download.name}"`,
+          download === docs.tags
+            ? "application/pdf"
+            : download === docs.archive
+              ? "application/gzip"
+              : "application/zip",
+        "Content-Disposition": `${download === docs.tags ? "inline" : "attachment"}; filename="${download.name}"`,
         "Content-Digest": `sha-256=:${download.digest}:`,
       },
     });

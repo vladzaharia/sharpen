@@ -1233,6 +1233,7 @@ export function gamedaySnapshot(
           opponent_team_id: string | null;
           kind: string;
           home: number | null;
+          dress_minutes: number | null;
         }
     >("SELECT * FROM games WHERE id = ?", gameId)
     .one();
@@ -1346,6 +1347,7 @@ export function gamedaySnapshot(
     rink: game.rink,
     note: game.note,
     lockerRoom: game.locker_room,
+    ...(game.dress_minutes != null && { dressMinutes: game.dress_minutes }),
     jersey: game.jersey,
     result: resultView(sql, gameId),
     rollCall: {

@@ -1,0 +1,62 @@
+package here.sharpen.mobile;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.AlarmClock;
+import here.sharpen.mobile.DeviceMessage.Plan;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+
+final class GameTime {
+    private GameTime() {}
+
+    static String at(Plan plan, long millis) {
+        return format(plan, millis, "h:mm a");
+    }
+
+    static String when(Plan plan, long millis) {
+        return format(plan, millis, "EEE, MMM d · h:mm a z");
+    }
+
+    private static String format(Plan plan, long millis, String pattern) {
+        return DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).withZone(plan.zone())
+                .format(Instant.ofEpochMilli(millis));
+    }
+
+    static Intent directions(Plan plan) {
+        return directions(plan.place());
+    }
+
+    static Intent directions(String place) {
+        if (place.trim().isEmpty()) return null;
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)));
+    }
+
+    /** ACTION_SET_ALARM can't express a one-off date. Never hand off the wrong day or a DST fold. */
+    static boolean nextOccurrence(long time, long now, ZoneId phone) {
+        Instant target = Instant.ofEpochMilli(time).truncatedTo(ChronoUnit.MINUTES);
+        Instant current = Instant.ofEpochMilli(now);
+        if (!target.isAfter(current)) return false;
+        LocalDateTime wanted = LocalDateTime.ofInstant(target, phone);
+        LocalDateTime local = LocalDateTime.ofInstant(current, phone);
+        LocalDateTime next = local.toLocalDate().atTime(wanted.toLocalTime());
+        if (!next.isAfter(local)) next = next.plusDays(1);
+        return next.equals(wanted) && phone.getRules().getValidOffsets(next).size() == 1;
+    }
+
+    static Intent wake(Plan plan, long time, long now, String label) {
+        ZoneId phone = ZoneId.systemDefault();
+        if (time >= plan.start() || !nextOccurrence(time, now, phone)
+                || !nextOccurrence(time, System.currentTimeMillis(), phone)) return null;
+        LocalDateTime target = LocalDateTime.ofInstant(Instant.ofEpochMilli(time), phone);
+        return new Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, target.getHour())
+                .putExtra(AlarmClock.EXTRA_MINUTES, target.getMinute())
+                .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false);
+    }
+}

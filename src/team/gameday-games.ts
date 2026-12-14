@@ -189,6 +189,7 @@ function edit(
     "opponent",
     "rink",
     "lockerRoom",
+    "dressMinutes",
     "kind",
     "force",
   ]) as GameEdit;

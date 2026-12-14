@@ -4,6 +4,7 @@ import {
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  askAvailable,
   CA_ONLY,
   POSITION_NAMES,
   SPOT_TAKEN,
@@ -11,6 +12,7 @@ import {
   SUB_ASK_GONE,
   SUB_LIST,
   SUB_REQUESTS,
+  subUntil,
   TEAMS_UNAVAILABLE,
   WAITLIST,
   WRITE_REFUSAL,
@@ -174,6 +176,9 @@ function findPanel(
         name(candidate.personId),
         matched || kind === "goalie" ? seatWord(kind, candidate.position) : "",
         SOURCES[candidate.source],
+        candidate.availableUntil
+          ? subUntil(`<t:${candidate.availableUntil}:t>`)
+          : "",
         candidate.clash ? "Same day" : "",
         candidate.off ? "Sub requests off" : "",
       ]
@@ -205,10 +210,21 @@ function findPanel(
           .toJSON(),
       ],
     });
+  const available = reachable.filter(
+    (candidate) => candidate.availableUntil,
+  ).length;
   rows.push({
     type: 1,
     components: [
       button(gameId(game.id, "ask-all", code), "Ask all", !reachable.length),
+      ...(available && open.length < 2
+        ? [
+            button(
+              gameId(game.id, "ask-available", code),
+              askAvailable(available),
+            ),
+          ]
+        : []),
       button(
         gameId(game.id, "ask-order", code),
         "Ask in order",
@@ -249,7 +265,7 @@ const find =
   };
 
 const ask =
-  (mode: AskMode): TeamHandler =>
+  (mode: AskMode, availableOnly = false): TeamHandler =>
   (context) => {
     const { core, i, target } = context;
     const sql = core.storage.sql;
@@ -271,6 +287,7 @@ const ask =
             kind: code === "g" ? "goalie" : "skater",
             position: positionOf(code),
             mode,
+            availableOnly,
             personIds: askable(sql, game, code, now)
               .filter((candidate) => !candidate.off)
               .map((candidate) => candidate.personId),
@@ -462,6 +479,7 @@ export const SUB_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "find-sub": find(false),
   "find-goalie": find(true),
   "ask-all": ask("all"),
+  "ask-available": ask("all", true),
   "ask-order": ask("order"),
   "stop-asking": stop,
   "sub-list": openList,

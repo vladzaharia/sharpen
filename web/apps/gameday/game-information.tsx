@@ -11,6 +11,7 @@ import { rinkPositionName } from "../../brand/rink";
 import { plural } from "../../team/format";
 import { Badge } from "../../ui";
 import { CalendarTime } from "../calendar/row";
+import { PhoneButton } from "../device/phone";
 import { useRollRows } from "./attendance";
 import { DutiesPanel } from "./duties";
 import { GameFrame, type ScreenProps } from "./frame";
@@ -316,6 +317,9 @@ export function GameInformation(props: ScreenProps) {
   );
   const facts = (
     <>
+      {!calledOff && !after && (
+        <PhoneButton gameId={game.id} startsAt={game.startsAt} />
+      )}
       {typeof game.note === "string" && game.note.trim() && (
         <section className="gd-game-note">
           <h2>Game note</h2>

@@ -150,7 +150,7 @@ type Stored = Omit<PublishedSlot, "personId"> & {
   vacatedBy?: string;
 };
 const stored = (json: string) => JSON.parse(json) as Stored[];
-const publishedFilled = (json: string) =>
+export const publishedFilled = (json: string) =>
   stored(json).filter((s): s is PublishedSlot => s.personId !== null);
 const publishedOpen = (json: string) =>
   stored(json)

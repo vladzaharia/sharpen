@@ -85,7 +85,18 @@ class VerifyAndroid(TestCase):
                             "versionName": VERSION,
                             "signer": {"sha256": [signer(app)]},
                             "usesPermission": [
+                                {"name": "android.permission.ACCESS_NETWORK_STATE"},
                                 {"name": "android.permission.INTERNET"},
+                                {"name": "android.permission.POST_NOTIFICATIONS"},
+                                {"name": "android.permission.POST_PROMOTED_NOTIFICATIONS"},
+                                {"name": "android.permission.READ_CALENDAR"},
+                                {"name": "android.permission.RECEIVE_BOOT_COMPLETED"},
+                                {"name": "android.permission.WRITE_CALENDAR"},
+                                *(
+                                    [{"name": "com.android.alarm.permission.SET_ALARM"}]
+                                    if app == "stride"
+                                    else []
+                                ),
                                 {
                                     "name": package
                                     + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"

@@ -26,7 +26,7 @@ for app in Stride Rally; do
   # sign-in callback. Build one local Release slice for segedit without launching it.
   xcodebuild -quiet -project ios/Sharpen.xcodeproj -scheme "$app" -configuration Release \
     -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/DerivedData" ARCHS="$(uname -m)" build
-  python3 - "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/$app.app" <<'PY'
+  python3 -B - "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/$app.app" <<'PY'
 import json
 import plistlib
 import subprocess
@@ -39,19 +39,27 @@ team = json.loads(Path("src/native-certificates.json").read_text())["appleTeam"]
 bundle = "here.sharpen." + app.stem.lower()
 host = info["Sharpen"]["host"]
 # Simulator entitlements are embedded in the linked executable.
-section = subprocess.run([
-    "xcrun", "segedit", app / info["CFBundleExecutable"],
-    "-extract", "__TEXT", "__entitlements", "/dev/stdout",
-], stdout=subprocess.PIPE)
-if section.returncode:
-    raise SystemExit(f"Could not read {app.stem} simulator entitlements")
-entitlements = plistlib.loads(section.stdout.rstrip(b"\0"))
+sys.path.insert(0, "scripts/mobile")
+from apple import verify_widget
+
+def read_entitlements(product):
+    data = plistlib.loads((product / "Info.plist").read_bytes())
+    section = subprocess.run([
+        "xcrun", "segedit", product / data["CFBundleExecutable"],
+        "-extract", "__TEXT", "__entitlements", "/dev/stdout",
+    ], stdout=subprocess.PIPE)
+    if section.returncode:
+        raise SystemExit(f"Could not read {product.stem} simulator entitlements")
+    return plistlib.loads(section.stdout.rstrip(b"\0"))
+
+entitlements = read_entitlements(app)
+verify_widget(app, bundle, team, info, entitlements, read_entitlements)
 identity = entitlements.get("application-identifier")
 if info["CFBundleIdentifier"] != bundle or identity != f"{team}.{bundle}":
     raise SystemExit(f"{app.stem} simulator identity does not match its public association")
 domains = entitlements.get("com.apple.developer.associated-domains", [])
 if sorted(domains) != [f"applinks:{host}", f"webcredentials:{host}"]:
     raise SystemExit(f"{app.stem} simulator is missing its exact sign-in domains")
-print(f"Verified {app.stem} simulator sign-in identity and domains")
+print(f"Verified {app.stem} simulator identity, domains and widget isolation")
 PY
 done

@@ -5,6 +5,7 @@ import type { Core } from "../src/core/module";
 import type { Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
+import { setSubWindow } from "../src/team/player-prefs";
 import {
   askMessage,
   localWhen,
@@ -181,6 +182,32 @@ async function started(mode: "ask-all" | "ask-order" = "ask-all") {
 }
 
 describe("Find sub", () => {
+  it("shows the current deadline and asks only the available subs, without accepting for them", async () => {
+    allowNoControl();
+    await seed();
+    const now = nowSeconds();
+    const until = now + 4 * 3600;
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = 'g1'",
+        now + 3600,
+        now + 7200,
+      );
+      setSubWindow(sql, "s2", now, { until, expectedVersion: 0 });
+    });
+    const open = text(await send(click("tm:game:g1:find-sub")));
+    expect(open).toContain(`Available until <t:${until}:t>`);
+    expect(open).toContain("tm:game:g1:ask-available:s");
+    expect(await asks()).toEqual([]);
+    const request = click("tm:game:g1:ask-available:s");
+    await send(request);
+    await send(request);
+    expect(await asks()).toHaveLength(1);
+    expect(await dmFor(SUBS[0].discord)).toBeUndefined();
+    expect((await dmFor(SUBS[1].discord))?.ready).toBe("send");
+    expect(await dmFor(SUBS[2].discord)).toBeUndefined();
+  });
+
   it("lists who can be asked, in a Components V2 message with its controls", async () => {
     await seed();
     const reply = (await send(click("tm:game:g1:find-sub"))) as unknown as {
@@ -220,6 +247,7 @@ describe("Find sub", () => {
     for (const id of [
       "find-sub",
       "ask-all:w",
+      "ask-available:w",
       "ask-order:w",
       "sub-list",
       "sub-add:w",

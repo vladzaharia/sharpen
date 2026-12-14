@@ -1,8 +1,10 @@
 import { CA_ONLY } from "../copy";
+import { subWindowOpen } from "../core/sub-window";
 import { InputError } from "../errors";
-import type { Answerer } from "./availability";
+import { type Answerer, answersOpen } from "./availability";
 import { teamMembership } from "./league/matching";
 import { clashWith } from "./my-games";
+import { type SubRequests, subPositionAllowed } from "./player-prefs";
 import { type Seat, waitingFor } from "./waitlist";
 
 type Sql = SqlStorage;
@@ -17,6 +19,10 @@ export type Candidate = {
   clash: boolean;
   /** Sub requests are Off: listed, never asked. */
   off: boolean;
+  /** Shared only for an open game that starts within the player's window. */
+  availableUntil?: number;
+  /** Other matching skater vacancies while sharing with any team. */
+  alsoAt?: string[];
 };
 
 const canManage = (who: Pick<Answerer, "rank">, teamId: string) => {
@@ -212,12 +218,19 @@ const fits = (need: { kind: Seat; position?: string }, position: string) =>
 export function subCandidates(
   sql: Sql,
   gameId: string,
-  need: { kind: Seat; position?: string },
+  need: { kind: Seat; position?: string; includeOtherPositions?: boolean },
   now: number,
+  shareAvailability = true,
 ): Candidate[] {
   const game = sql
-    .exec<{ id: string; team_id: string; starts_at: number }>(
-      "SELECT id, team_id, starts_at FROM games WHERE id = ?",
+    .exec<{
+      id: string;
+      team_id: string;
+      starts_at: number;
+      status: string;
+      archived_at: number | null;
+    }>(
+      "SELECT id, team_id, starts_at, status, archived_at FROM games WHERE id = ?",
       gameId,
     )
     .toArray()[0];
@@ -249,21 +262,55 @@ export function subCandidates(
   ]);
   const prefs = new Map(
     sql
-      .exec<{ person_id: string; sub_requests: string }>(
-        "SELECT person_id, sub_requests FROM player_prefs",
+      .exec<{
+        person_id: string;
+        sub_requests: SubRequests;
+        sub_positions: string | null;
+        available_until: number | null;
+      }>(
+        `SELECT p.person_id, p.sub_requests, p.sub_positions,
+                CASE WHEN p.sub_requests != 'off' AND p.sub_available_until > ? AND
+                  EXISTS (SELECT 1 FROM profiles f LEFT JOIN dm_channels d ON d.user_id = f.discord_id
+                          WHERE f.person_id = p.person_id AND d.blocked_at IS NULL)
+                  THEN p.sub_available_until END AS available_until
+         FROM player_prefs p`,
+        now,
       )
       .toArray()
-      .map((row) => [row.person_id, row.sub_requests]),
+      .map((row) => [
+        row.person_id,
+        {
+          ...row,
+          positions: row.sub_positions
+            ? (JSON.parse(row.sub_positions) as string[])
+            : [],
+        },
+      ]),
   );
+  const allowed = (id: string, position: string) =>
+    subPositionAllowed(prefs.get(id)?.positions ?? [], need.kind, position);
+  const share = shareAvailability && answersOpen(game, now);
+  const availability = (id: string) => {
+    const until = prefs.get(id)?.available_until;
+    return share && until && subWindowOpen(until, game.starts_at, now)
+      ? { availableUntil: until }
+      : {};
+  };
   for (const sub of teamSubs(sql, game.team_id)) {
-    if (skip.has(sub.personId) || !fits(need, sub.position)) continue;
+    if (
+      skip.has(sub.personId) ||
+      !fits(need, sub.position) ||
+      !allowed(sub.personId, sub.position)
+    )
+      continue;
     skip.add(sub.personId);
     out.push({
       personId: sub.personId,
       source: "team",
       position: sub.position,
       clash: clash(sub.personId),
-      off: prefs.get(sub.personId) === "off",
+      off: prefs.get(sub.personId)?.sub_requests === "off",
+      ...availability(sub.personId),
     });
   }
   const server = sql
@@ -286,8 +333,27 @@ export function subCandidates(
     )
     .toArray()
     .map((row) => ({ person_id: row.person_id, position: "G", rank: 0 }));
-  for (const row of [...server, ...(need.kind === "goalie" ? goalies : [])]) {
-    if (skip.has(row.person_id) || !fits(need, row.position)) continue;
+  // Sub preferences may include another position than the player's regular
+  // position. Keep ranked choices ahead of those extra positions.
+  const extra = sql
+    .exec<{ person_id: string; position: string }>(
+      `SELECT p.person_id, j.value AS position FROM player_prefs p
+         JOIN people ON people.id = p.person_id, json_each(p.sub_positions) j
+       WHERE p.sub_requests = 'any' AND people.merged_into IS NULL
+       ORDER BY people.name, p.person_id, j.key`,
+    )
+    .toArray();
+  for (const row of [
+    ...server,
+    ...(need.kind === "goalie" ? goalies : []),
+    ...extra,
+  ]) {
+    if (
+      skip.has(row.person_id) ||
+      !fits(need, row.position) ||
+      !allowed(row.person_id, row.position)
+    )
+      continue;
     skip.add(row.person_id);
     out.push({
       personId: row.person_id,
@@ -295,7 +361,28 @@ export function subCandidates(
       position: row.position,
       clash: clash(row.person_id),
       off: false,
+      ...availability(row.person_id),
     });
+  }
+  // Rally reads all skater vacancies together. A Wing who also offered to
+  // play Defense should be visible for either seat, once in the general list.
+  if (share && need.includeOtherPositions && need.kind === "skater") {
+    const visible = new Map(
+      out.filter((c) => c.availableUntil).map((c) => [c.personId, c]),
+    );
+    for (const { person_id, position } of [...server, ...extra]) {
+      const candidate = visible.get(person_id);
+      if (
+        !candidate ||
+        candidate.position === position ||
+        !fits(need, position) ||
+        !allowed(person_id, position) ||
+        candidate.alsoAt?.includes(position)
+      )
+        continue;
+      candidate.alsoAt ??= [];
+      candidate.alsoAt.push(position);
+    }
   }
   return out;
 }

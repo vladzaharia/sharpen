@@ -1,0 +1,82 @@
+import { authenticate } from "../auth";
+import type { Env } from "../env";
+import { InputError } from "../errors";
+import { hostMode, hostRole } from "../hosts";
+import { isJsonRequest, jsonObject } from "../request-body";
+import { sessionWorkshop } from "../review/access";
+import { deviceScope } from "./model";
+import {
+  type Preferences,
+  planned,
+  readPreferences,
+  refreshOptions,
+} from "./planner";
+
+const headers = { "Cache-Control": "private, no-store" };
+
+export async function agendaRoute(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  const app =
+    url.pathname === "/api/player/device"
+      ? "player"
+      : url.pathname === "/api/gameday/device"
+        ? "gameday"
+        : null;
+  if (!app) return null;
+  if (request.method !== "GET" && request.method !== "POST")
+    return Response.json(
+      { error: "Method not allowed." },
+      { status: 405, headers },
+    );
+  const denied = () =>
+    Response.json({ error: "Calendar unavailable." }, { status: 403, headers });
+  if (hostMode(url.hostname) !== "single" && hostRole(url.hostname) !== app)
+    return denied();
+  const auth = await authenticate(request, env, url);
+  if (auth instanceof Response) return auth;
+  if (auth.session.audience && auth.session.audience !== "review")
+    return denied();
+  const { actor, guildId } = auth;
+  // An opt-in background refresh is a read. No stored settings or team state
+  // are changed. Keep the user's timing choices out of URLs and access logs.
+  let settings: Preferences | undefined;
+  if (request.method === "POST") {
+    if (
+      !isJsonRequest(request) ||
+      request.headers.get("X-Sharpen-Refresh") !== "1" ||
+      request.headers.get("X-Sharpen-Guild") !== guildId ||
+      (request.headers.has("Origin") &&
+        request.headers.get("Origin") !== url.origin)
+    )
+      return denied();
+    try {
+      const body = await jsonObject(request, 16384);
+      if (body.scope !== deviceScope(guildId, actor.id)) return denied();
+      if (typeof body.refresh !== "string" || body.refresh.length > 8192)
+        throw new InputError("Invalid calendar choices.");
+      settings = readPreferences(body.refresh, app);
+      if (refreshOptions(settings) !== body.refresh)
+        throw new InputError("Invalid calendar choices.");
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return Response.json(
+        { error: "Refresh in the app." },
+        { status: 400, headers },
+      );
+    }
+  }
+  const workshop = sessionWorkshop(env, auth.session, guildId);
+  await workshop.bootstrap(guildId);
+  const data = await workshop.mobileAgenda(actor, app);
+  if (!data || data.guild !== guildId) return denied();
+  const agenda = {
+    ...data,
+    expires: Math.min(data.expires, auth.session.expires),
+  };
+  return Response.json(settings ? planned(agenda, settings) : agenda, {
+    headers,
+  });
+}

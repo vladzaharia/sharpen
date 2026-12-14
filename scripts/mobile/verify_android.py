@@ -222,7 +222,14 @@ def verify_fdroid(package, app, path, digest, code, version):
     require(
         permissions
         == [
+            "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.INTERNET",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.POST_PROMOTED_NOTIFICATIONS",
+            "android.permission.READ_CALENDAR",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.WRITE_CALENDAR",
+            *(["com.android.alarm.permission.SET_ALARM"] if app == "stride" else []),
             f"here.sharpen.{app}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         ],
         f"Wrong F-Droid capabilities for {app}",

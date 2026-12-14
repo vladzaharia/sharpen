@@ -34,6 +34,8 @@ export type Candidate = {
   clash: boolean;
   off: boolean;
   name: string;
+  availableUntil?: number;
+  alsoAt?: string[];
 };
 export type AskState = "asked" | "yes" | "no" | "no-reply";
 export type AskedPerson = Mate & { state: AskState; at: number | null };
@@ -71,6 +73,7 @@ export type SubPayload =
       position?: string;
       mode: "all" | "order";
       personIds: string[];
+      availableOnly?: true;
     }
   | { action: "ask-stop"; askId: string };
 

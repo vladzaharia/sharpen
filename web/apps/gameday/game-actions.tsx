@@ -258,6 +258,7 @@ export function EditGameSheet({
           time: String(game.time),
           rink: String(game.rink ?? ""),
           lockerRoom: String(game.lockerRoom ?? ""),
+          dressMinutes: game.dressMinutes ?? null,
           opponent: game.opponent ? String(game.opponent) : "",
           opponentIsTeam: Boolean(game.opponentTeamId),
           minutes: game.minutes,

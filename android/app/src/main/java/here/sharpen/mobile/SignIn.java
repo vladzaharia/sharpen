@@ -9,9 +9,9 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Only the challenge leaves the process until the matching, single-use App Link arrives. */
+/** Only the challenge leaves the process until the matching Auth Tab or App Link return. */
 final class SignIn {
-    private static final long LIFETIME = 10 * 60 * 1000;
+    static final long LIFETIME = 10 * 60 * 1000;
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -80,8 +80,21 @@ final class SignIn {
         return pending;
     }
 
-    void expire(long now) {
-        current(now);
+    boolean matches(String attempt, long now) {
+        Pending pending = current(now);
+        return pending != null && challenge(pending.state()).equals(attempt);
+    }
+
+    Return tab(String attempt, URI link, boolean cancelled, long now) {
+        if (!matches(attempt, now)) return new Return(Result.IGNORED, null);
+        if (!cancelled) {
+            Return result = finish(link, now);
+            if (result.result() != Result.IGNORED) return result;
+        }
+        // Only a result from our registered browser activity may retire this attempt without
+        // a state parameter. A failed domain verification is never retried in a weaker mode.
+        cancel();
+        return new Return(cancelled ? Result.CANCELLED : Result.FAILED, null);
     }
 
     Return finish(URI link, long now) {

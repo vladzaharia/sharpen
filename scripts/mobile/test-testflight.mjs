@@ -1,0 +1,255 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { androidNotes, whatToTest } from "./release-notes.mjs";
+import { buildRead, distribute, selectRelease } from "./testflight.mjs";
+
+const ref = ({ type, id }) => ({ type, id });
+const attrs = (type, id, attributes) => ({ type, id, attributes });
+const pause = async () => {};
+function service(product = "Stride") {
+  const app = attrs("apps", "100", {
+    bundleId: `here.sharpen.${product.toLowerCase()}`,
+  });
+  const internal = attrs("betaGroups", "auto", {
+    name: "Internal",
+    isInternalGroup: true,
+    hasAccessToAllBuilds: true,
+  });
+  const khl = attrs("betaGroups", "other", {
+    name: "KHL",
+    isInternalGroup: false,
+  });
+  const target = attrs("betaGroups", "target", {
+    name: "KHL LTP",
+    isInternalGroup: false,
+  });
+  const groups = [internal, khl, target];
+  const build = attrs("builds", "upload", {
+    version: "1002",
+    processingState: "VALID",
+    expired: false,
+    buildAudienceType: "APP_STORE_ELIGIBLE",
+    usesNonExemptEncryption: false,
+  });
+  const release = attrs("preReleaseVersions", "release", {
+    version: "1.0.0",
+    platform: "IOS",
+  });
+  const detail = attrs("buildBetaDetails", "detail", {
+    autoNotifyEnabled: false,
+    internalBuildState: "IN_BETA_TESTING",
+    externalBuildState: "READY_FOR_BETA_SUBMISSION",
+  });
+  const notes = [
+    attrs("betaBuildLocalizations", "french", {
+      locale: "fr-FR",
+      whatsNew: "Test",
+    }),
+  ];
+  const assigned = [internal, khl];
+  const changes = [];
+  let submission;
+  async function request(method, path, payload) {
+    if (method === "GET") {
+      if (path.startsWith("/v1/apps?")) return { data: [app] };
+      if (path.startsWith("/v1/betaGroups?filter[app]=100"))
+        return { data: groups };
+      assert.ok(
+        path.startsWith(
+          "/v1/builds?filter[app]=100&filter[version]=1002&include=",
+        ),
+      );
+      return {
+        data: [
+          {
+            ...build,
+            relationships: {
+              preReleaseVersion: { data: ref(release) },
+              buildBetaDetail: { data: ref(detail) },
+              betaGroups: { data: assigned.map(ref) },
+              betaBuildLocalizations: { data: notes.map(ref) },
+              betaAppReviewSubmission: {
+                data: submission ? ref(submission) : null,
+              },
+            },
+          },
+        ],
+        included: [
+          release,
+          detail,
+          ...assigned,
+          ...notes,
+          ...(submission ? [submission] : []),
+        ],
+      };
+    }
+    changes.push([method, path]);
+    const { data } = payload;
+    if (path === "/v1/builds/upload/relationships/betaGroups") {
+      assert.deepEqual(data, [ref(target)]);
+      assigned.push(target);
+      return null;
+    }
+    if (path === "/v1/buildBetaDetails/detail") {
+      assert.deepEqual(data.attributes, { autoNotifyEnabled: true });
+      detail.attributes.autoNotifyEnabled = true;
+      return { data: detail };
+    }
+    if (path === "/v1/betaBuildLocalizations/english") {
+      const row = notes.find((n) => n.id === "english");
+      row.attributes.whatsNew = data.attributes.whatsNew;
+      return { data: row };
+    }
+    assert.deepEqual(data.relationships.build.data, ref(build));
+    if (path === "/v1/betaBuildLocalizations") {
+      assert.equal(data.attributes.locale, "en-US");
+      notes.push({ ...data, id: "english" });
+      return { data: notes.at(-1) };
+    }
+    assert.equal(path, "/v1/betaAppReviewSubmissions");
+    assert.ok(assigned.includes(target));
+    detail.attributes.externalBuildState = "WAITING_FOR_BETA_REVIEW";
+    submission = attrs("betaAppReviewSubmissions", "review", {
+      betaReviewState: "WAITING_FOR_REVIEW",
+    });
+    return { data: submission };
+  }
+  const selected = () => selectRelease(request, product, "1002", "1.0.0");
+  return {
+    app,
+    internal,
+    target,
+    groups,
+    build,
+    release,
+    detail,
+    notes,
+    assigned,
+    changes,
+    request,
+    selected,
+  };
+}
+
+for (const app of ["Stride", "Rally"]) {
+  test(`${app} gets its own testing notes before assignment and beta review, once`, async () => {
+    const t = service(app);
+    const pick = await t.selected();
+    assert.equal(
+      await distribute(t.request, pick, pause),
+      "WAITING_FOR_BETA_REVIEW",
+    );
+    assert.deepEqual(t.changes, [
+      ["POST", "/v1/betaBuildLocalizations"],
+      ["PATCH", "/v1/buildBetaDetails/detail"],
+      ["POST", "/v1/builds/upload/relationships/betaGroups"],
+      ["POST", "/v1/betaAppReviewSubmissions"],
+    ]);
+    assert.equal(t.notes[0].attributes.whatsNew, "Test");
+    const text = t.notes[1].attributes.whatsNew;
+    assert.ok(text.startsWith(`${app} 1.0.0 (1002)`));
+    assert.match(text, /Calendar → Phone/);
+    assert.match(text, /TestFlight feedback/);
+    await distribute(t.request, pick, pause);
+    assert.equal(t.changes.length, 4);
+  });
+}
+
+test("keeps an approved group assignment, updates English only and skips redundant submissions", async () => {
+  const t = service();
+  t.assigned.push(t.target);
+  t.detail.attributes.externalBuildState = "BETA_APPROVED";
+  t.detail.attributes.autoNotifyEnabled = true;
+  t.notes.push(
+    attrs("betaBuildLocalizations", "english", {
+      locale: "en-US",
+      whatsNew: "Old",
+    }),
+  );
+  await distribute(t.request, await t.selected(), pause);
+  assert.deepEqual(t.changes, [
+    ["PATCH", "/v1/betaBuildLocalizations/english"],
+  ]);
+  assert.equal(
+    t.notes[1].attributes.whatsNew,
+    whatToTest("Stride", "1.0.0", "1002"),
+  );
+});
+
+test("will not substitute a similarly named group or another app", async () => {
+  for (const change of [
+    (t) => {
+      t.target.attributes.name = "KHL";
+    },
+    (t) => t.groups.push(t.target),
+    (t) => {
+      t.target.attributes.isInternalGroup = true;
+    },
+    (t) => {
+      t.internal.attributes.hasAccessToAllBuilds = false;
+    },
+    (t) => {
+      t.app.attributes.bundleId = "here.sharpen.rally";
+    },
+  ]) {
+    const t = service();
+    change(t);
+    await assert.rejects(t.selected());
+    assert.deepEqual(t.changes, []);
+  }
+});
+
+test("refuses unrelated builds, export holds, expired builds and failed review before writing", async () => {
+  for (const change of [
+    (t) => {
+      t.build.attributes.version = "1003";
+    },
+    (t) => {
+      t.build.attributes.expired = true;
+    },
+    (t) => {
+      t.build.attributes.usesNonExemptEncryption = null;
+    },
+    (t) => {
+      t.release.attributes.platform = "TV_OS";
+    },
+    (t) => {
+      t.release.attributes.version = "1.0.1";
+    },
+    (t) => {
+      t.detail.attributes.externalBuildState = "BETA_REJECTED";
+    },
+  ]) {
+    const t = service();
+    change(t);
+    const selection = await t.selected();
+    await assert.rejects(distribute(t.request, selection, pause));
+    assert.deepEqual(t.changes, []);
+  }
+});
+
+test("does not retry failed requests or advance until Apple confirms the prior operation", async () => {
+  const t = service();
+  const pick = await t.selected();
+  let writes = 0;
+  const held = async (method, path, body) => {
+    if (method === "GET") return t.request(method, path, body);
+    writes++;
+    return null;
+  };
+  await assert.rejects(distribute(held, pick, pause), /did not confirm/);
+  assert.equal(writes, 1);
+  const refused = async () => {
+    writes++;
+    throw new Error("App Store Connect returned 403");
+  };
+  await assert.rejects(distribute(refused, pick, pause), /403/);
+  assert.equal(writes, 2);
+  assert.equal((await buildRead(t.request, pick)).notify, false);
+});
+
+test("Android notes feature both products and the installation link", () => {
+  const notes = androidNotes("1003");
+  for (const part of ["Stride", "Rally", "F-Droid", "1003", "Calendar → Phone"])
+    assert.ok(notes.includes(part));
+});

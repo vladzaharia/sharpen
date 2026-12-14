@@ -277,6 +277,42 @@ describe("sign-in from the installed apps", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
+  it("does not exchange ambiguous, prefetched or embedded Discord responses", async () => {
+    const { result } = await start();
+    const login = result.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+    const state = destination(result).searchParams.get("state");
+    const url = `${origin}/auth/callback?state=${state}&code=ok`;
+    for (const tail of [
+      `&state=${state}`,
+      "&code=other",
+      "&error=access_denied",
+    ]) {
+      const response = await SELF.fetch(url + tail, {
+        headers: { Cookie: login },
+        redirect: "manual",
+      });
+      expect(response.status).toBe(400);
+    }
+    for (const headers of [
+      { Cookie: `${login}; ${login}` },
+      { Cookie: login, "Sec-Fetch-Dest": "iframe" },
+      { Cookie: login, "Sec-Purpose": "prefetch" },
+      { Cookie: login, Purpose: "prefetch" },
+    ] as Fields[]) {
+      const response = await SELF.fetch(url, { headers, redirect: "manual" });
+      expect(response.status).toBe(400);
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("requires a valid Discord token before contacting the identity endpoint", async () => {
+    const { result } = await start();
+    outbound.mockResolvedValueOnce(Response.json({ access_token: null }));
+    const callback = await complete(result, "code=invalid-token");
+    expect(destination(callback).searchParams.get("error")).toBe("failed");
+    expect(outbound).toHaveBeenCalledTimes(1);
+  });
+
   it("returns cancellations and failed exchanges only to the authenticated request's product", async () => {
     for (const success of [false, true]) {
       const { result, state } = await start("rally");

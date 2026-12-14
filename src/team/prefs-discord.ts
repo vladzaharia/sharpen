@@ -7,10 +7,15 @@ import {
   DUTY_NAMES,
   DUTY_ON_WORDS,
   POSITION_NAMES,
+  SUB_AVAILABLE,
+  SUB_BEFORE,
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
+  subAudience,
+  subUntil,
 } from "../copy";
 import { runMutation } from "../core/ledger";
+import { subWindows } from "../core/sub-window";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -29,8 +34,10 @@ import {
   playerPrefs,
   SUB_REQUEST_CHOICES,
   savePlayerPrefs,
+  setSubWindow,
 } from "./player-prefs";
 import { POSITIONS } from "./positions";
+import { quietTimes } from "./posts";
 
 /**
  * The player's own choices that the Player app's Settings also offers: the duties they are in the rotation for on
@@ -207,7 +214,33 @@ function saveDuties(context: TeamContext) {
 
 /** Who may ask, then the positions: each option says what it means, starting on what is saved. */
 function subMessage(context: TeamContext, seat: Seat, title: string): Message {
-  const prefs = playerPrefs(context.core.storage.sql, seat.personId);
+  const now = nowSeconds();
+  const prefs = playerPrefs(context.core.storage.sql, seat.personId, now);
+  const zone = quietTimes(context.core)?.timeZone;
+  const until = prefs.subAvailableUntil;
+  const windows =
+    prefs.subRequests !== "off" && zone
+      ? [
+          {
+            text: `**${until ? subUntil(`<t:${until}:t>`) : SUB_AVAILABLE}**\n${subAudience(prefs.subRequests)}`,
+            select: new StringSelectMenuBuilder()
+              .setCustomId(
+                idOf(context, String(prefs.subVersion ?? 0), "sub-until"),
+              )
+              .setPlaceholder(SUB_BEFORE)
+              .addOptions(
+                ...subWindows(now, zone, until).map((choice) => ({
+                  label: `${SUB_BEFORE} ${choice.label}`,
+                  value: String(choice.until),
+                  default: choice.until === until,
+                })),
+                ...(until
+                  ? [{ label: "Hide availability", value: "off" }]
+                  : []),
+              ),
+          },
+        ]
+      : [];
   return selects(
     title,
     [],
@@ -239,6 +272,7 @@ function subMessage(context: TeamContext, seat: Seat, title: string): Message {
             })),
           ),
       },
+      ...windows,
     ],
   );
 }
@@ -289,4 +323,24 @@ export const PREFS_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "sub-prefs": openSubPrefs,
   "sub-who": saveSub("subRequests"),
   "sub-at": saveSub("subPositions"),
+  "sub-until": (context) => {
+    const { core, i, target } = context;
+    return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+      const seat = seatOf(context);
+      if (!seat) return refuse(context, "Profile not found");
+      const values =
+        (i.data as { values?: string[] } | undefined)?.values ?? [];
+      const value = values.length === 1 ? values[0] : undefined;
+      try {
+        setSubWindow(core.storage.sql, seat.personId, nowSeconds(), {
+          until: value === "off" ? null : Number(value),
+          expectedVersion: Number(target.subject),
+        });
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+        return refuse(context, error.message.replace(/\.$/, ""));
+      }
+      return { type: 7, data: subMessage(context, seat, "Sub requests saved") };
+    });
+  },
 };

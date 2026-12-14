@@ -12,6 +12,7 @@ import {
   ASK_REQUESTS_OFF,
   ASK_START,
   ASK_STOP,
+  askAvailable,
   askedOf,
   askOrderGets,
   askStepWords,
@@ -28,7 +29,9 @@ import {
   SUB_TEAM_LIST,
   SUB_UP_NOW,
   SUB_WAITLIST,
+  subUntil,
 } from "../../../../src/copy";
+import { subWindowOpen } from "../../../../src/core/sub-window";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Segmented } from "../../../team/segmented";
 import { useTourPlan } from "../../../tour/context";
@@ -131,10 +134,17 @@ export function FindSubPanel({
     read.data &&
     askWindow(startTime, now, read.data.timeZone, read.data.game?.scheduled);
   const pool =
-    read.data?.candidates[kind].filter(
-      (who) => !position || !who.position || who.position === position,
-    ) ?? [];
+    read.data?.candidates[kind].flatMap((who) => {
+      if (!position || !who.position || who.position === position) return [who];
+      return who.alsoAt?.includes(position) &&
+        subWindowOpen(who.availableUntil, startTime, now)
+        ? [{ ...who, position }]
+        : [];
+    }) ?? [];
   const askable = pool.filter((who) => !who.off);
+  const available = askable.filter((who) =>
+    subWindowOpen(who.availableUntil, startTime, now),
+  );
   const mine = queue.ops.filter((op) => {
     const payload = op.payload as Record<string, unknown>;
     return (
@@ -226,7 +236,7 @@ export function FindSubPanel({
   const shownMode: Mode = live ? (live.current ? "order" : "all") : mode;
   const numeral = numerals(read.data);
 
-  const start = () => {
+  const start = (availableOnly = false) => {
     if (busy || starting || closed || serverNowMs(sample) >= stops * 1000)
       return;
     setBusy(true);
@@ -236,8 +246,11 @@ export function FindSubPanel({
         game: gameId,
         kind,
         ...(position ? { position } : {}),
-        mode,
-        personIds: askable.map((who) => who.personId),
+        mode: availableOnly ? "all" : mode,
+        ...(availableOnly ? { availableOnly: true } : {}),
+        personIds: (availableOnly ? available : askable).map(
+          (who) => who.personId,
+        ),
       })
       .then((ok) => {
         if (!ok) setBusy(false);
@@ -317,6 +330,11 @@ export function FindSubPanel({
                   <Who
                     key={who.personId}
                     who={who}
+                    available={
+                      who.availableUntil && available.includes(who)
+                        ? subUntil(whenWords(who.availableUntil, zone, now))
+                        : undefined
+                    }
                     numeral={numeral.get(who.personId) ?? ""}
                     place={
                       mode === "order" && !who.off
@@ -371,10 +389,18 @@ export function FindSubPanel({
         <Button
           variant="primary"
           disabled={closed || askable.length === 0 || busy || starting}
-          onClick={start}
+          onClick={() => start()}
         >
           {ASK_START} {onClose && <Send size={18} aria-hidden />}
         </Button>
+        {mode === "all" &&
+          !closed &&
+          available.length > 0 &&
+          available.length < askable.length && (
+            <Button disabled={busy || starting} onClick={() => start(true)}>
+              {askAvailable(available.length)}
+            </Button>
+          )}
         {starting ? (
           <span className="gd-find-closed">{SUB_NOT_SAVED}</span>
         ) : closed ? (
@@ -470,11 +496,13 @@ function AskRows({
 
 function Who({
   who,
+  available,
   numeral,
   place,
   numbered,
 }: {
   who: Candidate;
+  available?: string;
   numeral: string;
   place: number;
   numbered: boolean;
@@ -493,6 +521,7 @@ function Who({
             {who.name}
             {who.position && <span className="gd-pos">{who.position}</span>}
           </strong>
+          {available && <small>{available}</small>}
         </span>
       </span>
       {(who.off || who.clash) && (

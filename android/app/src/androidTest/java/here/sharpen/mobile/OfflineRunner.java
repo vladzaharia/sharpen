@@ -6,6 +6,10 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContract;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.app.ActivityOptionsCompat;
 import androidx.test.runner.AndroidJUnitRunner;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -21,15 +25,29 @@ public final class OfflineRunner extends AndroidJUnitRunner {
 
     public static final class Shell extends MainActivity {
         final LinkedBlockingQueue<String> loaded = new LinkedBlockingQueue<>();
+        final LinkedBlockingQueue<String> answers = new LinkedBlockingQueue<>();
         volatile String exchangeMethod;
-        String browserUrl;
+        final LinkedBlockingQueue<String> browsers = new LinkedBlockingQueue<>();
+        final LinkedBlockingQueue<Intent> tabs = new LinkedBlockingQueue<>();
+        boolean authTab;
 
         @Override Updates attachUpdates() {
             return null; // never consult a release server
         }
 
         @Override boolean browse(String url) {
-            browserUrl = url;
+            browsers.add(url);
+            if (authTab) launchAuthTab(new ActivityResultLauncher<>() {
+                @Override public void launch(Intent request, ActivityOptionsCompat options) {
+                    tabs.add(request);
+                }
+
+                @Override public void unregister() {}
+
+                @Override public ActivityResultContract<Intent, ?> getContract() {
+                    return new ActivityResultContracts.StartActivityForResult();
+                }
+            }, "test.browser", url, switchingAccount());
             return true;
         }
 
@@ -63,6 +81,7 @@ public final class OfflineRunner extends AndroidJUnitRunner {
                     web.setWebChromeClient(new WebChromeClient() {
                         @Override public void onReceivedTitle(WebView ignored, String title) {
                             if ("Dismissed".equals(title)) loaded.add(title);
+                            if (title != null && title.startsWith("{")) answers.add(title);
                         }
                     });
                     loaded.add(url);

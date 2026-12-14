@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Stride</string>
     <color name="accent">#55c8ff</color>
+    <string name="available_to_sub">Available to sub</string>
+    <string name="sub_until">Until %1$s</string>
+    <string name="at_the_rink">At the rink</string>
 </resources>

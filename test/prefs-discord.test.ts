@@ -300,6 +300,36 @@ describe("Sub requests in Discord", () => {
   const prefs = (who: "me" | "lone" = "me") =>
     inServer((_, sql) => playerPrefs(sql, who));
 
+  it("sets one deadline from Discord, reuses it on redelivery and lets the same player turn it off by DM", async () => {
+    await seed();
+    const open = await workshop().handle(press("tm:me:-:sub-prefs"));
+    const control = "tm:me:0:sub-until";
+    const choice = selected(open)[control]?.values[0] ?? "";
+    expect(text(open)).toContain("Puck drop before");
+    expect(text(open)).toContain("Captains and alternates");
+    const first = press(control, [choice]);
+    const saved = await workshop().handle(first);
+    expect(text(saved)).toContain(`Available until <t:${choice}:t>`);
+    expect(selected(saved)["tm:me:1:sub-until"]?.defaults).toEqual([choice]);
+    expect(text(await workshop().handle(first))).toBe(text(saved));
+    const read = () =>
+      inServer((_, sql) =>
+        playerPrefs(sql, "me", Math.floor(Date.now() / 1000)),
+      );
+    expect((await read()).subAvailableUntil).toBe(Number(choice));
+    expect(text(await workshop().handle(press(control, [choice])))).toContain(
+      "Sub requests changed",
+    );
+    const stopped = await dm(`tm:dm:${guildId}:1:sub-until`, ["off"]);
+    expect(text(stopped)).not.toContain("Available until");
+    expect((await read()).subAvailableUntil).toBeUndefined();
+    expect(
+      text(await workshop().handle(press("tm:me:2:sub-until", []))),
+    ).toContain("24 hours");
+    const hidden = await workshop().handle(press("tm:me:-:sub-who", ["off"]));
+    expect(text(hidden)).not.toContain("sub-until");
+  });
+
   it("opens on the default and says on each option what it changes", async () => {
     await seed();
     const open = await workshop().handle(press("tm:me:-:sub-prefs"));

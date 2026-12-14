@@ -20,6 +20,7 @@ import { calendarDay, calendarRange } from "../../calendar/dates";
 import { useCalendarIce } from "../../calendar/ice";
 import type { CalendarItem } from "../../calendar/model";
 import { CalendarRow } from "../../calendar/row";
+import { PhoneButton } from "../../device/phone";
 import { rememberRun, runKey } from "../../run";
 import { RallyEventRow } from "../calendar-event";
 import { rallySelection } from "../calendar-search";
@@ -277,9 +278,12 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
           </>
         }
         actions={
-          <Button disabled={denied} onClick={() => setLayer("add")}>
-            <Plus size={16} aria-hidden /> Add
-          </Button>
+          <>
+            <PhoneButton />
+            <Button disabled={denied} onClick={() => setLayer("add")}>
+              <Plus size={16} aria-hidden /> Add
+            </Button>
+          </>
         }
       />
       {!denied && (

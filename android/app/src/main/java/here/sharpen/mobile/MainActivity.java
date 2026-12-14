@@ -3,9 +3,11 @@ package here.sharpen.mobile;
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -22,6 +24,8 @@ import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import java.net.URI;
@@ -44,6 +48,10 @@ public class MainActivity extends ComponentActivity {
             })()
             """;
     final Routes routes = new Routes(BuildConfig.PRODUCT);
+    private final ActivityResultLauncher<Intent> authTab = AuthTabIntent.registerActivityResultLauncher(
+            this, result -> authResult(result.resultCode, result.resultUri));
+    private String tabAttempt;
+    private boolean launching;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
             if (recovery.getVisibility() == View.VISIBLE) {
@@ -73,12 +81,18 @@ public class MainActivity extends ComponentActivity {
         }
     };
     private SignIn auth;
+    private SharedPreferences browserMode;
     SafeFrame frame;
     private WebView web;
     private ProgressBar progress;
     private View recovery;
+    private OfflineGame offline;
+    private DeviceBridge device;
     private Updates updates;
     private String destination = routes.home;
+    private String document = routes.home;
+    private int navigation;
+    private String unresolvedCalendar;
     private boolean signingIn;
     private final Runnable timeout = () -> {
         if (web != null) web.stopLoading();
@@ -87,6 +101,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
         EdgeToEdge.enable(this, dark, dark);
         frame = new SafeFrame(this);
@@ -100,7 +115,11 @@ public class MainActivity extends ComponentActivity {
         recovery.findViewById(R.id.retry).setOnClickListener(v -> open(destination));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
         frame.addView(recovery);
+        device = new DeviceBridge(this);
+        offline = new OfflineGame(this, recovery);
         auth = new SignIn(routes, new SignInStore(this));
+        browserMode = getSharedPreferences("browser-mode", MODE_PRIVATE);
+        if (state != null) tabAttempt = state.getString("attempt");
         updates = attachUpdates();
         getOnBackPressedDispatcher().addCallback(this, back);
         if (state != null && routes.app(Routes.https(state.getString("destination")))) {
@@ -124,7 +143,7 @@ public class MainActivity extends ComponentActivity {
         web.setBackgroundColor(getColor(R.color.canvas));
         web.setSaveEnabled(false);
         WebSettings settings = web.getSettings();
-        // The product is a web app. No native objects or message ports are exposed to scripts.
+        // Only the product's main frame can request a validated device action.
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -139,6 +158,7 @@ public class MainActivity extends ComponentActivity {
         settings.setDisplayZoomControls(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(client());
+        device.bind(web);
         frame.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -154,46 +174,132 @@ public class MainActivity extends ComponentActivity {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())
                 || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         URI uri = Routes.https(intent.getDataString());
+        int pending = ++navigation;
         if (routes.app(uri)) {
+            if (GameTarget.marked(routes, uri)) {
+                PlanStore.SERIAL.execute(() -> {
+                    PlanStore.Sample copy = new PlanStore(this).read();
+                    DeviceMessage.Plan target = copy == null ? null
+                            : GameTarget.resolve(routes, uri.toString(), copy.snapshot(), copy.now());
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing() || pending != navigation) return;
+                        boolean found = target != null && copy.valid() && target.active(copy.now());
+                        open(Routes.publicUrl(routes.host, found ? target.path() : GameTarget.calendar(routes)));
+                        if (!found) unresolvedCalendar = destination;
+                    });
+                });
+                return true;
+            }
+            if (Routes.is(uri, routes.host, routes.root) && uri.getRawQuery() != null
+                    && uri.getRawQuery().matches("finder=[0-9a-f]{32}")) {
+                startActivity(new Intent(this, GameLookupActivity.class).setAction(Intent.ACTION_SEARCH)
+                        .putExtra("finder", uri.getRawQuery().substring(7)));
+                if (web == null && recovery.getVisibility() != View.VISIBLE) finish();
+                return true;
+            }
             open(uri.toString());
             return true;
         }
         if (!Routes.is(uri, routes.host, Routes.CALLBACK)) return false;
-        SignIn.Return result = auth.finish(uri, System.currentTimeMillis());
+        SignInStore.SERIAL.execute(() -> {
+            SignIn.Return result = auth.finish(uri, System.currentTimeMillis());
+            runOnUiThread(() -> complete(result));
+        });
+        return true;
+    }
+
+    void authResult(int code, Uri redirect) {
+        String attempt = tabAttempt;
+        if (attempt == null) return;
+        tabAttempt = null;
+        URI uri = code == AuthTabIntent.RESULT_OK && redirect != null ? Routes.https(redirect.toString()) : null;
+        SignInStore.SERIAL.execute(() -> {
+            SignIn.Return result = auth.tab(attempt, uri, code == AuthTabIntent.RESULT_CANCELED,
+                    System.currentTimeMillis());
+            runOnUiThread(() -> complete(result));
+        });
+    }
+
+    private void complete(SignIn.Return result) {
+        if (isFinishing() || isDestroyed()) return;
+        if (result.result() != SignIn.Result.IGNORED) tabAttempt = null;
         switch (result.result()) {
             case ACCEPTED -> {
                 prepare();
                 signingIn = true;
-                web.postUrl(Routes.publicUrl(Routes.AUTH, Routes.EXCHANGE),
+                document = Routes.publicUrl(Routes.AUTH, Routes.EXCHANGE);
+                web.postUrl(document,
                         result.form().getBytes(StandardCharsets.UTF_8));
             }
             case FAILED -> problem(R.string.sign_in_failed);
-            case CANCELLED, IGNORED -> { return false; }
+            case CANCELLED, IGNORED -> {
+                if (web == null && recovery.getVisibility() != View.VISIBLE) open(destination);
+            }
         }
-        return true;
     }
 
     /** Called only on the Auth page's sign-in link, never for subframes or network requests. */
     void signIn(URI link) {
-        String start = auth.start(link, System.currentTimeMillis());
-        if (start == null) {
-            problem(R.string.sign_in_failed);
-        } else if (!browse(start)) {
-            auth.cancel();
-            problem(R.string.browser_needed);
-        }
+        if (launching || tabAttempt != null) return;
+        launching = true;
+        SignInStore.SERIAL.execute(() -> {
+            String start = auth.start(link, System.currentTimeMillis());
+            runOnUiThread(() -> {
+                launching = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (start == null) problem(R.string.sign_in_failed);
+                else if (!browse(start)) {
+                    tabAttempt = null;
+                    SignInStore.SERIAL.execute(auth::cancel);
+                    problem(R.string.browser_needed);
+                }
+            });
+        });
+    }
+
+    void signedOut() {
+        browserMode.edit().putBoolean("switch", true).apply();
+        SignInStore.SERIAL.execute(auth::cancel);
+        runOnUiThread(() -> {
+            tabAttempt = null;
+            signingIn = false;
+            navigation++;
+            destination = routes.home;
+            back.setEnabled(false);
+            if (web != null) web.clearHistory();
+        });
+    }
+
+    boolean switchingAccount() {
+        return browserMode.getBoolean("switch", false);
     }
 
     boolean browse(String start) {
         try {
             String browser = CustomTabsClient.getPackageName(this, null);
-            CustomTabsIntent tab = new CustomTabsIntent.Builder().build();
+            boolean isolated = switchingAccount() && browser != null
+                    && CustomTabsClient.isEphemeralBrowsingSupported(this, browser);
+            if (browser != null && CustomTabsClient.isAuthTabSupported(this, browser)) {
+                launchAuthTab(authTab, browser, start, isolated);
+                return true;
+            }
+            // Unsupported browsers use a normal Custom Tab and the verified HTTPS App Link.
+            // Their RESULT_CANCELED on closing must never race consumption of that link.
+            CustomTabsIntent tab = new CustomTabsIntent.Builder().setEphemeralBrowsingEnabled(isolated).build();
             if (browser != null) tab.intent.setPackage(browser);
             tab.launchUrl(this, Uri.parse(start));
             return true;
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             return false;
         }
+    }
+
+    void launchAuthTab(ActivityResultLauncher<Intent> launcher, String browser, String start, boolean isolated) {
+        AuthTabIntent tab = new AuthTabIntent.Builder().setEphemeralBrowsingEnabled(isolated).build();
+        tab.intent.setPackage(browser);
+        // Save only an attempt fingerprint, never the verifier, code, form or callback URI.
+        tabAttempt = SignIn.challenge(Routes.query(Routes.https(start)).get("state"));
+        tab.launch(launcher, Uri.parse(start), routes.host, Routes.CALLBACK);
     }
 
     void external(String link) {
@@ -217,6 +323,9 @@ public class MainActivity extends ComponentActivity {
 
     private void open(String page) {
         if (!routes.app(Routes.https(page))) return;
+        navigation++;
+        unresolvedCalendar = null;
+        document = page;
         destination = page;
         prepare();
         web.loadUrl(page);
@@ -224,6 +333,7 @@ public class MainActivity extends ComponentActivity {
 
     private void prepare() {
         if (web == null) createWebView();
+        offline.hide();
         recovery.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         web.setVisibility(View.INVISIBLE);
@@ -231,7 +341,14 @@ public class MainActivity extends ComponentActivity {
         frame.postDelayed(timeout, 30000);
     }
 
+    void started(String url) {
+        navigation++;
+        document = url;
+        device.started(url);
+    }
+
     void visited(String url) {
+        document = url;
         if (routes.app(Routes.https(url))) destination = url;
         back.setEnabled(routes.app(Routes.https(url)) || previousPage() > 0);
     }
@@ -239,17 +356,27 @@ public class MainActivity extends ComponentActivity {
     void loaded(WebView current, String url) {
         if (web != current || recovery.getVisibility() == View.VISIBLE || !routes.page(Routes.https(url))) return;
         boolean inApp = routes.app(Routes.https(url));
+        // A user who reaches the sign-in screen must not be able to go Back to a former account.
+        if (!inApp) web.clearHistory();
         if (signingIn && inApp) {
             signingIn = false;
+            browserMode.edit().remove("switch").apply();
             web.clearHistory();
         }
         visited(url);
+        unresolvedCalendar = null;
         frame.removeCallbacks(timeout);
         progress.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
     }
 
     void problem(int message) {
+        problem(message, document);
+    }
+
+    void problem(int message, String failed) {
+        boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
+        if (app) destination = failed;
         frame.removeCallbacks(timeout);
         progress.setVisibility(View.GONE);
         if (web != null) web.setVisibility(View.INVISIBLE);
@@ -258,6 +385,8 @@ public class MainActivity extends ComponentActivity {
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
         recovery.setVisibility(View.VISIBLE);
+        if (app && !failed.equals(unresolvedCalendar)) offline.load(failed);
+        else offline.hide();
         back.setEnabled(home);
     }
 
@@ -269,6 +398,7 @@ public class MainActivity extends ComponentActivity {
 
     private void discardWebView() {
         if (web == null) return;
+        device.retire();
         frame.removeView(web);
         web.destroy();
         web = null;
@@ -297,9 +427,10 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state);
-        // Keep only the last product destination. Browser credentials and POSTs are never serialized.
+        // Browser credentials and POSTs are never serialized.
         state.putString("destination", destination);
+        if (tabAttempt != null) state.putString("attempt", tabAttempt);
+        super.onSaveInstanceState(state);
     }
 
     @Override protected void onStart() {
@@ -310,7 +441,14 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
-        auth.expire(System.currentTimeMillis());
+        if (recovery.isShown() && recovery.findViewById(R.id.offline_game).isShown()) offline.load();
+        String attempt = tabAttempt;
+        SignInStore.SERIAL.execute(() -> {
+            boolean current = auth.matches(attempt, System.currentTimeMillis());
+            if (!current && attempt != null) runOnUiThread(() -> {
+                if (attempt.equals(tabAttempt)) tabAttempt = null;
+            });
+        });
         if (updates != null) updates.foreground();
     }
 
@@ -325,6 +463,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        offline.hide();
         frame.removeCallbacks(timeout);
         if (updates != null) updates.close();
         discardWebView();

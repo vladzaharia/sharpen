@@ -359,6 +359,7 @@ describe("migrations", () => {
       "team-0024-max-skaters",
       "team-0023-events",
       "team-0034-duty-own",
+      "team-0051-sub-availability",
     ];
     await runInDurableObject(workshop(), async (_, state) => {
       const sql = state.storage.sql;
@@ -399,6 +400,13 @@ describe("migrations", () => {
       );
       sql.exec("INSERT INTO people (id, name) VALUES ('pp', 'P')");
       sql.exec("INSERT INTO player_prefs (person_id) VALUES ('pp')");
+      expect(
+        sql
+          .exec(
+            "SELECT sub_version, sub_available_until FROM player_prefs WHERE person_id = 'pp'",
+          )
+          .one(),
+      ).toEqual({ sub_version: 0, sub_available_until: null });
       expect(
         sql
           .exec<{ sub_requests: string }>(

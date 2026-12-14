@@ -60,7 +60,7 @@ jobs:
           node-version-file: .nvmrc
       - name: Select the SDK
         run: bash scripts/mobile/xcode.sh
-      - name: Archive, verify signatures, upload and check processing
+      - name: Archive, verify and distribute to Internal and KHL LTP
         env:
           VERSION: ${{ inputs.version }}
           CODE: ${{ needs.validate.outputs.code }}

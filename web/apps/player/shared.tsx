@@ -655,7 +655,12 @@ export function useAnswerer(
           current.answer.waitlisted,
         )
       : null;
-  const seen = {
+  const seen: {
+    gameId: string;
+    expectedVersion: number | null;
+    expectedStartsAt: number;
+    expectedFixture?: string;
+  } = {
     gameId: row.id,
     expectedVersion: answerNow?.version ?? null,
     expectedStartsAt: row.startsAt,
@@ -695,7 +700,17 @@ export function useAnswerer(
   ) => {
     const options = { saysChanged: !row.reconfirm };
     const outcome = keep
-      ? await write("still-in", "still-in", seen, options)
+      ? await write(
+          "still-in",
+          "still-in",
+          {
+            ...seen,
+            ...(choice.expectedFixture && {
+              expectedFixture: choice.expectedFixture,
+            }),
+          },
+          options,
+        )
       : await write(
           choice.status,
           "answer",
@@ -765,6 +780,12 @@ export function useAnswerer(
     isBusy,
     receipt,
     answer,
+    fromAlert: (status: AnswerStatus, expectedFixture: string) =>
+      respond(
+        { ...seen, status, expectedFixture },
+        false,
+        row.reconfirm && row.mine?.status === status && status !== "out",
+      ),
     stillIn,
     runningLate,
     onTime,

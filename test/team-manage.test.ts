@@ -463,6 +463,47 @@ describe("Nudge Now", () => {
   });
 });
 
+describe("Dressed by", () => {
+  it("shows the relative team deadline only after a Captain saves it", async () => {
+    await seed();
+    const id = await game();
+    const open = `tm:game:${id}:dress`;
+    expect(text(await send(click(open, player)))).not.toContain("dress-submit");
+    expect(text(await send(click(open)))).toContain("dress-submit");
+    const submit = (value: string, member = captain) =>
+      send(
+        interaction({
+          member,
+          type: 5,
+          message: { id: "100000000000000050", flags: 64 },
+          data: {
+            custom_id: `${open}-submit`,
+            components: [
+              { type: 18, component: { type: 4, custom_id: "minutes", value } },
+            ],
+          },
+        }),
+      );
+    const minutes = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ dress_minutes: number | null }>(
+              "SELECT dress_minutes FROM games WHERE id = ?",
+              id,
+            )
+            .one().dress_minutes,
+      );
+    await submit("20", player);
+    expect(await minutes()).toBeNull();
+    expect(text(await submit("10.5"))).toContain("whole minutes");
+    expect(text(await submit("15"))).toContain("Dressed by <t:");
+    expect(await minutes()).toBe(15);
+    await submit("");
+    expect(await minutes()).toBeNull();
+  });
+});
+
 describe("Team settings", () => {
   it("shows the settings in words with no button to change them", async () => {
     await seed();

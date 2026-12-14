@@ -234,7 +234,7 @@ export function subs(
   input: { team: unknown; game?: unknown },
   now: number,
 ) {
-  const { team } = open(sql, caller, input.team);
+  const { team, access } = open(sql, caller, input.team);
   const game =
     input.game === null || input.game === undefined
       ? null
@@ -287,12 +287,20 @@ export function subs(
     addable,
     candidates: game
       ? {
-          skater: subCandidates(sql, game.id, { kind: "skater" }, now).map(
-            (who) => named(ranked ? who : { ...who, position: "" }),
-          ),
-          goalie: subCandidates(sql, game.id, { kind: "goalie" }, now).map(
-            named,
-          ),
+          skater: subCandidates(
+            sql,
+            game.id,
+            { kind: "skater", includeOtherPositions: !!ranked },
+            now,
+            access !== "manager",
+          ).map((who) => named(ranked ? who : { ...who, position: "" })),
+          goalie: subCandidates(
+            sql,
+            game.id,
+            { kind: "goalie" },
+            now,
+            access !== "manager",
+          ).map(named),
         }
       : { skater: [], goalie: [] },
     asks: game
@@ -745,6 +753,11 @@ export function subAction(
   }
   const game = teamGame(sql, team, input.game);
   if (!quiet) throw bad(REQUEST_OUT_OF_DATE);
+  if (
+    input.availableOnly !== undefined &&
+    (input.availableOnly !== true || access === "manager")
+  )
+    throw bad(REQUEST_OUT_OF_DATE, "availableOnly");
   const personIds = Array.isArray(input.personIds)
     ? input.personIds.map((id) => text(id, "personIds"))
     : [];
@@ -757,6 +770,7 @@ export function subAction(
       position: typeof input.position === "string" ? input.position : undefined,
       mode: input.mode as AskMode,
       personIds,
+      availableOnly: input.availableOnly === true,
     },
     now,
     quiet,
