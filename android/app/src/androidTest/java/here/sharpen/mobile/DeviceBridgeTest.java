@@ -149,4 +149,13 @@ public class DeviceBridgeTest {
         drain();
         assertNull(new PlanStore(shell).read());
     }
+
+    @Test public void onlyExplicitSignOutRequestsAnAccountSwitch() throws Exception {
+        shell.getSharedPreferences("browser-mode", android.content.Context.MODE_PRIVATE).edit().clear().apply();
+        assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
+        assertFalse(shell.switchingAccount());
+        assertTrue(send(new JSONObject().put("action", "clear").put("signedOut", true)).getBoolean("ok"));
+        assertTrue(shell.switchingAccount());
+        shell.getSharedPreferences("browser-mode", android.content.Context.MODE_PRIVATE).edit().clear().apply();
+    }
 }

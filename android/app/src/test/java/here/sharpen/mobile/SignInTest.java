@@ -91,4 +91,31 @@ public class SignInTest {
         assertNull(auth.start(Routes.https(LINK.toString().replace("auth.", "fake.")), 1));
         assertNull(memory.value);
     }
+
+    @Test public void oldResultsCannotCancelANewerTabOrRedeemTwice() {
+        auth.start(LINK, 100);
+        String old = SignIn.challenge(memory.value.state());
+        auth.start(LINK, 101);
+        URI callback = callback("code=" + CODE);
+        String current = SignIn.challenge(memory.value.state());
+        assertEquals(SignIn.Result.IGNORED, auth.tab(old, null, true, 102).result());
+        assertEquals(SignIn.Result.IGNORED, auth.tab(old, callback, false, 103).result());
+        assertTrue(auth.matches(current, 104));
+        assertEquals(SignIn.Result.ACCEPTED, new SignIn(app, memory).tab(current, callback, false, 105).result());
+        assertEquals(SignIn.Result.IGNORED, auth.finish(callback, 106).result());
+        assertEquals(SignIn.Result.IGNORED, auth.tab(current, callback, false, 106).result());
+    }
+
+    @Test public void anInvalidTabResultClearsTheProofButAnExternalLinkCannot() {
+        auth.start(LINK, 100);
+        String current = SignIn.challenge(memory.value.state());
+        URI wrong = Routes.https(callback("code=" + CODE).toString().replace("stride.", "rally."));
+        assertEquals(SignIn.Result.IGNORED, auth.finish(wrong, 101).result());
+        assertNotNull(memory.value);
+        assertEquals(SignIn.Result.FAILED, auth.tab(current, wrong, false, 102).result());
+        assertNull(memory.value);
+        auth.start(LINK, 200);
+        assertFalse(auth.matches(SignIn.challenge(memory.value.state()), 200 + SignIn.LIFETIME));
+        assertNull(memory.value);
+    }
 }

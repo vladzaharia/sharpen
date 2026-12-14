@@ -18,7 +18,7 @@ import org.json.JSONObject;
 
 /** The only data the two products can send to the device. No HTML, arbitrary URLs or tokens. */
 record DeviceMessage(String id, String action, String scope, Snapshot snapshot, String plan,
-                     boolean enabled, long time, List<Range> ranges) {
+                     boolean enabled, long time, List<Range> ranges, boolean signedOut) {
     static final long MINUTE = 60_000L;
     static final long DAY = 1440 * MINUTE;
     static final int MAX_BYTES = 1 << 20;
@@ -125,7 +125,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 }
             }
         }
-        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges);
+        boolean out = action.equals("clear") && object.has("signedOut") && flag(object, "signedOut");
+        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out);
     }
 
     static Snapshot snapshot(JSONObject object, Routes routes) throws JSONException {

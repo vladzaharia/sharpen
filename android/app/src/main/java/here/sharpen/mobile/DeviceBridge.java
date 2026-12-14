@@ -179,6 +179,7 @@ final class DeviceBridge {
 
         void handle() {
             if (request.action().equals("clear")) {
+                if (request.signedOut()) activity.signedOut();
                 clear();
                 finish(null);
                 return;
