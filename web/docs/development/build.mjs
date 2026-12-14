@@ -12,7 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { articlePath, resources } from "../../../packages/ui/llms.mjs";
@@ -20,6 +20,7 @@ import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
 import { articles, groups, hasRootBookmark, names } from "./catalog.ts";
 import { searchTerms } from "./search-terms.ts";
+import { buildStarter } from "./starter.mjs";
 
 const here = import.meta.dirname;
 const root = join(here, "../../..");
@@ -38,7 +39,7 @@ const dependency = (version) =>
 function markdown(version, sources) {
   const sections = [
     `# SharpenUI ${version}`,
-    `[Guide](${url(resources.guide)}) · [Package](${url(resources.archive)}) · [AGENTS.md](${url(resources.instructions)})`,
+    `[Guide](${url(resources.guide)}) · [Package](${url(resources.archive)}) · [Starter ZIP](${url(resources.starter)}) · [AGENTS.md](${url(resources.instructions)})`,
     `\`${dependency(version)}\``,
     ...articles.flatMap(({ title, key, examples }) => [
       `## [${title}](${url(paths[key])})`,
@@ -89,11 +90,9 @@ function checkSources(directory, sources) {
   );
 }
 
-function publish(directory, script) {
-  const contents = Buffer.from(script);
+function publishAsset(directory, contents, extension) {
   const hash = createHash("sha256").update(contents).digest("hex").slice(0, 8);
-  const name = `sharpen-ui-${hash}.js`;
-  const integrity = `sha384-${createHash("sha384").update(contents).digest("base64")}`;
+  const name = `sharpen-ui-${hash}.${extension}`;
   const target = join(assets, name);
   if (existsSync(target)) assert(readFileSync(target).equals(contents));
   else {
@@ -102,11 +101,29 @@ function publish(directory, script) {
     renameSync(staged, target);
   }
 
-  return { src: `/assets/${name}`, integrity };
+  return `/assets/${name}`;
+}
+
+function publish(directory, script) {
+  return {
+    src: publishAsset(directory, script, "js"),
+    integrity: `sha384-${createHash("sha384").update(script).digest("base64")}`,
+  };
+}
+
+// Keep the binaries out of the Worker bundle. The stable Guide URLs serve
+// exactly the files that were built with this revision of the examples.
+function download(directory, path, { name, bytes }) {
+  return {
+    path,
+    name,
+    src: publishAsset(directory, bytes, name.split(".").at(-1)),
+    digest: createHash("sha256").update(bytes).digest("base64"),
+  };
 }
 
 // Sweep once before publishing anything. Keep the current manifest's
-// scripts and any newer ones staged by a concurrent build.
+// assets and any newer ones staged by a concurrent build.
 function prepareAssets() {
   mkdirSync(assets, { recursive: true });
   const manifest = join(root, "web/generated/docs.json");
@@ -114,7 +131,10 @@ function prepareAssets() {
     const previous = statSync(manifest).mtimeMs;
     const html = read(manifest);
     for (const file of readdirSync(assets)) {
-      if (!/^sharpen-ui-[0-9a-f]{8}\.js$/.test(file) || html.includes(file))
+      if (
+        !/^sharpen-ui-[0-9a-f]{8}\.(js|tgz|zip)$/.test(file) ||
+        html.includes(file)
+      )
         continue;
       const path = join(assets, file);
       if (statSync(path, { throwIfNoEntry: false })?.mtimeMs < previous)
@@ -325,6 +345,15 @@ export async function buildDevelopment(ui) {
     const links = await directoryLinks(ui);
     const css = read(join(here, "guide.css"));
     return {
+      archive: download(directory, resources.archive, {
+        name: basename(ui.archive),
+        bytes: readFileSync(ui.archive),
+      }),
+      starter: download(
+        directory,
+        resources.starter,
+        buildStarter(ui, sources),
+      ),
       pages: articles.map((article, i) => {
         const { key, title, examples } = article;
         const path = paths[key];

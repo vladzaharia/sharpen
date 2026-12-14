@@ -14,17 +14,33 @@ export function docsHashes(path: string): Hashes | null {
 }
 
 /** Expose only the resources packaged with the component guide, on its own host. */
-export function docsResource(path: string, origin: string): Response | null {
-  const { archive } = docs;
-  if (path === archive.path) {
-    const bytes = Uint8Array.from(atob(archive.content), (char) =>
-      char.charCodeAt(0),
+export async function docsResource(
+  path: string,
+  origin: string,
+  assets: Fetcher,
+): Promise<Response | null> {
+  const download = [docs.archive, docs.starter].find(
+    (item) => item.path === path,
+  );
+  if (download) {
+    const asset = await assets.fetch(
+      new Request(new URL(download.src, origin)),
     );
-    return new Response(bytes, {
+    // Missing files can fall back to the app's HTML on a preview server.
+    if (
+      asset.status !== 200 ||
+      !asset.body ||
+      asset.headers.get("Content-Type")?.startsWith("text/html")
+    ) {
+      await asset.body?.cancel();
+      return new Response(null, { status: 502 });
+    }
+    return new Response(asset.body, {
       headers: {
-        "Content-Type": "application/gzip",
-        "Content-Disposition": `attachment; filename="${archive.name}"`,
-        "Content-Digest": `sha-256=:${archive.digest}:`,
+        "Content-Type":
+          download === docs.archive ? "application/gzip" : "application/zip",
+        "Content-Disposition": `attachment; filename="${download.name}"`,
+        "Content-Digest": `sha-256=:${download.digest}:`,
       },
     });
   }

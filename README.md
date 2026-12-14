@@ -93,7 +93,7 @@ To share equipment, you need **Administrator** or **Manage Server** on both serv
 
 The browser and Activity share a React and TypeScript client built with Vite, TanStack Router, TanStack Query, and Base UI. The Worker uses Discord.js builders, native Discord HTTP interactions, and a SQLite-backed Durable Object per Discord server. Reservations, usage, requests, and schedules share one transactional store per server. No Gateway connection or privileged message-content intent is needed.
 
-The apps share [SharpenUI](https://docs.sharpen.here/development/sharpen-ui) for navigation, forms, dialogs and feedback. The guide includes live React examples, TypeScript source, the API reference and the package download. See [SharpenUI usage](packages/ui/AGENTS.md) for component and accessibility conventions.
+The apps share [SharpenUI](https://docs.sharpen.here/development/sharpen-ui) for navigation, forms, dialogs and feedback. The guide pairs live React examples with TypeScript source and an API reference. Download the [Vite starter](https://docs.sharpen.here/development/sharpen-ui-starter.zip) to run the examples or the [package](https://docs.sharpen.here/development/sharpen-ui.tgz) for an existing React app. See [SharpenUI usage](packages/ui/AGENTS.md) for component and accessibility conventions.
 
 Discord messages and confirmations are delivered from a persistent queue. Capacity checks, booking, cancellation, and completion happen in transactions before confirmation. Public posts are updated serially, with persisted retry times for rate limits and failures.
 

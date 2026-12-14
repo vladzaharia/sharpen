@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 
@@ -18,10 +19,17 @@ export default defineConfig(({ mode }) => ({
       config: "./cloudflare.config.ts",
       miniflare: {
         serviceBindings: {
-          ASSETS: () =>
-            new Response("<!doctype html><title>Sharpen</title>", {
+          ASSETS: async (request) => {
+            const path = new URL(request.url).pathname;
+            // Exercise the Guide's real downloads without a network request.
+            if (/^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path))
+              return new Response(
+                new Uint8Array(await readFile(`public${path}`)),
+              );
+            return new Response("<!doctype html><title>Sharpen</title>", {
               headers: { "Content-Type": "text/html; charset=utf-8" },
-            }),
+            });
+          },
         },
         bindings: {
           DISCORD_APPLICATION_ID: "100000000000000001",

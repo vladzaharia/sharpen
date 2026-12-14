@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 
 const endpoint = "/api/gameday/bench/events";
@@ -105,8 +106,18 @@ export async function run(h, size) {
       }
       return reply(result);
     });
-    await page.goto(home ? h.url() : `${h.url("/g1")}&tab=game`);
-    await button(page, "Add announcement").waitFor();
+    const add = button(page, "Add announcement");
+    if (home)
+      await openWithHeaderFocus(
+        page,
+        h.url(),
+        `${h.origin}/api/gameday/home?*`,
+        add,
+      );
+    else {
+      await page.goto(`${h.url("/g1")}&tab=game`);
+      await add.waitFor();
+    }
     return t;
   }
   const captain = await device("Sam Ortiz", "p1", true);

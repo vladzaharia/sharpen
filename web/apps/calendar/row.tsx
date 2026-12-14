@@ -8,7 +8,6 @@ import {
   calendarTime,
   weekday,
 } from "./dates";
-import styles from "./row.css?url";
 
 /** Calendar groups by the club date. Elsewhere a row has the event's own date. */
 export const CalendarEntry = createContext<{
@@ -102,7 +101,6 @@ export function CalendarRow({
   );
   return (
     <li className="calendar-row" data-calendar-key={entry?.key}>
-      {!entry && <link rel="stylesheet" href={styles} precedence="calendar" />}
       <time dateTime={date.toString()}>
         <DayBlock
           weekday={weekday(date)}
@@ -117,8 +115,4 @@ export function CalendarRow({
       {action && <div className="calendar-action">{action}</div>}
     </li>
   );
-}
-
-export function CalendarRowStyles() {
-  return <link rel="stylesheet" href={styles} precedence="calendar" />;
 }

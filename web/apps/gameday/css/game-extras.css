@@ -1,4 +1,7 @@
 @layer tokens, base, components, layout, features, print;
+@import "../../calendar/row.css";
+@import "../../game-announcements.css";
+
 @layer features {
   .gd-game-extras {
     display: grid;
