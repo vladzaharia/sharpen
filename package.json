@@ -43,6 +43,7 @@
     "@js-temporal/polyfill": "^0.5.1",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
+    "better-auth": "1.7.30",
     "discord-api-types": "^0.38.62",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.89.0",
