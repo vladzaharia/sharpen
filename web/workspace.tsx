@@ -315,11 +315,9 @@ function SignInRedirect() {
   useEffect(() => {
     location.replace(signInUrl(pathname + searchStr));
   }, [pathname, searchStr]);
-  return (
-    <AccessCard title="Sign in">
-      <Pending page />
-    </AccessCard>
-  );
+  // Keep the app frame through navigation. Only Auth paints the sign-in
+  // page, including its destination sweater and available providers.
+  return <WorkspacePending />;
 }
 
 function Problem({

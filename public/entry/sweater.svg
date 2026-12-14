@@ -2,6 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 480">
   <title>Hockey sweater front, back and player numbers</title>
   <defs>
+    <path id="fabric" d="M167 81 110 101Q131 125 119 176L109 232q3 33-3 93l-8 81q0 6 3 14l-4 35q39 12 127 13 88-1 127-13l-4-35q3-8 3-14l-8-81q-6-60-3-93l-10-56q-12-51 9-75l-57-20Z"/>
     <g id="sleeve">
       <path d="M157 87 99 105Q81 110 76 145L47 233 13 355Q9 370 14 378L5 408 77 432 85 404 98 375 119 305 152 228Z" fill="var(--sweater-fabric, #252a30)" stroke="#080a0d" stroke-width="2"/>
       <path d="m113 330-80-25-7 22 78 26Z" fill="currentColor"/>

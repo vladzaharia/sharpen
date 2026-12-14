@@ -9,11 +9,9 @@ export function entryApp(path: string): AppId | undefined {
     return role;
 }
 
-/** The sprite holds the sleeves, hanger, panels, collar and sewn digits. Keep
- * the clip and pattern in each document so WebKit resolves their fragments. */
+/** Keep the clip and pattern local for WebKit. The fabric travels with the
+ * sleeves so a slow sprite leaves the destination crest on its own. */
 export const SWEATER = "/entry/sweater.svg";
-export const SWEATER_BODY =
-  "M167 81 110 101Q131 125 119 176L109 232q3 33-3 93l-8 81q0 6 3 14l-4 35q39 12 127 13 88-1 127-13l-4-35q3-8 3-14l-8-81q-6-60-3-93l-10-56q-12-51 9-75l-57-20Z";
 
 export type SweaterProps = {
   app?: Product;
