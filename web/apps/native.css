@@ -11,6 +11,11 @@
     &:not([data-sharpen-keyboard-zoomed]) body {
       --layer-top: 0px;
     }
+    /* Rewrapping a draft can scroll inside the textarea. Anchoring the
+       panel to that text can move the whole field behind the keyboard. */
+    & :is(.modal, .sheet):has(textarea:focus) {
+      overflow-anchor: none;
+    }
   }
 
   /* A multiline draft needs room for its text and the keyboard. On a
