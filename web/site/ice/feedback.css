@@ -24,8 +24,11 @@
     animation: take-seat 0.44s cubic-bezier(0.18, 0.72, 0.21, 1)
       calc(var(--seat) * 0.08s) backwards;
   }
+  .game-bench [data-lu] {
+    transition: transform 0.17s ease-in;
+  }
   .channel[data-answered="In"] .game-arrival[data-lu] {
-    animation: take-seat 0.48s var(--motion-land) 0.34s backwards;
+    transition: transform 0.21s var(--motion-land) 0.56s;
   }
   @keyframes take-seat {
     from {
@@ -34,6 +37,39 @@
     67% {
       transform: translateY(-7px);
     }
+  }
+
+  /* Take the clear lane beside the names, then turn into the seat.
+     Reversing the two axes lets a new answer start at the current pose. */
+  .reply-stop [data-shift] {
+    transition:
+      translate 0.69s cubic-bezier(0.78, 0, 0.34, 1),
+      transform 0.16s ease-out;
+  }
+  .reply-stop .game-shirt {
+    transition:
+      translate 0.36s ease-in-out 0.08s,
+      scale 0.44s ease-in;
+  }
+  .reply-stop :is(use, text) {
+    transition:
+      opacity 0.09s,
+      fill 0.09s;
+  }
+  .channel[data-answered="In"] .reply-stop [data-shift] {
+    transition:
+      translate 0.52s cubic-bezier(0.32, 0.04, 0.3, 1),
+      transform 0.19s ease-in-out 0.56s;
+  }
+  .channel[data-answered="In"] .reply-stop .game-shirt {
+    transition:
+      translate 0.36s ease-in-out 0.29s,
+      scale 0.31s ease-out 0.21s;
+  }
+  .channel[data-answered="In"] .reply-stop :is(use, text) {
+    transition:
+      opacity 0.11s 0.62s,
+      fill 0.11s 0.62s;
   }
 
   .changing-lines {

@@ -1,10 +1,24 @@
 import { AnswerControl, JerseyDisc, useChangeMotion } from "@sharpen/ui";
 import { Hash } from "lucide-react";
-import { type CSSProperties, Fragment, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { CapacityTicks } from "../../brand/capacity-ticks";
 import { Emoji, mark } from "./common";
-import { answers, asReply, result, roster, seats, team } from "./game";
-import { Sweater, useShifts } from "./sweater";
+import {
+  answers,
+  asReply,
+  type Reply,
+  result,
+  roster,
+  seats,
+  team,
+} from "./game";
+import { Sweater } from "./sweater";
 
 function figure() {
   const bench = document.querySelector<HTMLElement>('[data-scene="bench"]');
@@ -75,7 +89,7 @@ function Bench({ joining }: { joining: boolean }) {
       <path stroke="#8298a6" strokeWidth="2" d="M0 88H960" />
       {benchSlots.map(({ x, player }) => {
         const [number, order, rise, lean, , lid] = player ?? [];
-        const seated = number && number !== 31 && (number !== 27 || joining);
+        const seated = number && number !== 31;
         return (
           <g key={x} transform={`translate(${x} 125) scale(.83)`}>
             <path
@@ -84,17 +98,33 @@ function Bench({ joining }: { joining: boolean }) {
               strokeWidth="2"
               d="M-30-20v-49q0-7 7-7h46q7 0 7 7v49Z"
             />
+            {number === 27 && (
+              // A fixed stop behind the moving pads. The shirt's baseline at
+              // y=54 lands at y=-44 like every other number on the bench.
+              <rect
+                data-seat=""
+                x="-44"
+                y="-98"
+                width="88"
+                height="78"
+                fill="none"
+              />
+            )}
             {seated && (
               <g
-                className="game-arrival"
+                className={
+                  number === 27 && !joining ? "empty-seat" : "game-arrival"
+                }
                 data-lu={number === 27 || undefined}
                 style={{ "--seat": order, "--lid": lid } as CSSProperties}
               >
                 <g transform={`translate(0 ${rise}) rotate(${lean})`}>
                   <use href="#bench-pad" />
-                  <text textAnchor="middle" fill="currentColor" y="-44">
-                    {number}
-                  </text>
+                  {number !== 27 && (
+                    <text textAnchor="middle" fill="currentColor" y="-44">
+                      {number}
+                    </text>
+                  )}
                   <use href="#bench-helmet" />
                 </g>
               </g>
@@ -108,14 +138,57 @@ function Bench({ joining }: { joining: boolean }) {
   );
 }
 
-function ReplyStop({ active }: { active: boolean }) {
+// Keep one shirt mounted so a quick change can turn it around in flight.
+// Its number stays on the pads when Lu reaches the bench.
+function ReplyMarker({ answer }: { answer: Reply }) {
+  const origin = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const home = origin.current;
+    const area = home?.closest(".message");
+    if (!home || !area) return;
+    const stop =
+      answer === "In"
+        ? area.querySelector("[data-seat]")
+        : answer === "Maybe"
+          ? area.querySelector(".teamsheet .reply-stop")
+          : home;
+    if (!stop) return;
+    const place = () => {
+      const a = home.getBoundingClientRect();
+      const b = stop.getBoundingClientRect();
+      if (!a.width || !b.width) return;
+      // Round the end of the row clear of the other skaters' numbers.
+      const lift = answer === "In" ? b.height * 0.92 : 0;
+      home.style.setProperty("--seat-lift", `${-lift}px`);
+      home.style.setProperty(
+        "--seat-x",
+        `${b.left - a.left + (b.width - a.width) / 2}px`,
+      );
+      home.style.setProperty(
+        "--seat-y",
+        `${b.top - a.top + (b.height - a.height) / 2 + lift}px`,
+      );
+      home.style.setProperty("--seat-size", String(b.width / a.width));
+    };
+    place();
+    // Keep Lu seated across a resize without replaying the journey.
+    let width = area.clientWidth;
+    let height = area.clientHeight;
+    const size = new ResizeObserver(() => {
+      if (width === area.clientWidth && height === area.clientHeight) return;
+      width = area.clientWidth;
+      height = area.clientHeight;
+      place();
+      for (const move of home.getAnimations({ subtree: true })) move.finish();
+    });
+    size.observe(area);
+    return () => size.disconnect();
+  }, [answer]);
   return (
-    <i className="reply-stop" aria-hidden="true">
-      {active && (
-        <i data-shift="27">
-          <Sweater number="27" />
-        </i>
-      )}
+    <i className="reply-stop" ref={origin} aria-hidden="true">
+      <i data-shift="27">
+        <Sweater number="27" />
+      </i>
     </i>
   );
 }
@@ -123,7 +196,6 @@ function ReplyStop({ active }: { active: boolean }) {
 export function Card() {
   const value = useAnswer();
   const { joining, skating, status, tally } = result(value);
-  const area = useShifts<HTMLElement>();
   const inRef = useChangeMotion<HTMLSpanElement>(skating, "count");
   const maybes = value === "Maybe" ? ["Pip", "Lu"] : ["Pip"];
   const names = [
@@ -134,7 +206,7 @@ export function Card() {
     ["answer_maybe", `Maybe ${maybes.length}`, maybes],
   ] as const;
   return (
-    <article ref={area} className="channel" data-answered={value ?? undefined}>
+    <article className="channel" data-answered={value ?? undefined}>
       <div className="channel-heading">
         <Hash size={20} aria-hidden />
         ice-owls <small>Discord demo</small>
@@ -175,10 +247,8 @@ export function Card() {
                     </Fragment>
                   ))}
                 </span>
-                {(id === "pos_c" || id === "answer_maybe") && (
-                  <ReplyStop
-                    active={id === "pos_c" ? joining : value === "Maybe"}
-                  />
+                {id === "answer_maybe" && (
+                  <i className="reply-stop" aria-hidden="true" />
                 )}
               </div>
             ))}
@@ -208,7 +278,7 @@ export function Card() {
                 </>
               )}
             </span>
-            <ReplyStop active={value === null || value === "Out"} />
+            <ReplyMarker answer={value} />
           </div>
           <AnswerControl
             label="Lu’s game card reply"
