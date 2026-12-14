@@ -1,3 +1,4 @@
+import { startDiscord } from "./accounts/discord";
 import {
   endSession,
   type LoginSession,
@@ -11,22 +12,13 @@ import { readTheme } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import {
-  callbackUrl,
   cookieDomain,
   hostMode,
   hostRole,
   loginReturnUrl,
   publicUrl,
 } from "./hosts";
-import { nativeCallback } from "./native-apps";
-import {
-  type NativeIdentity,
-  type NativeRequest,
-  nativeKey,
-  nativeProof,
-  nativeStart,
-  pkce,
-} from "./native-auth";
+import { type NativeIdentity, nativeProof, nativeStart } from "./native-auth";
 import {
   avatarHash,
   canInteract,
@@ -126,9 +118,7 @@ function uniqueCookie(request: Request, name: string): string | undefined {
     .filter((v) => v.startsWith(`${name}=`));
   return found.length === 1 ? found[0]?.slice(name.length + 1) : undefined;
 }
-/** The seam's session cookie: the one the library sets and reads. */
-const SESSION_TOKEN_COOKIE = "__Secure-sharpen.session_token";
-const LOGIN_COOKIE = "__Host-sharpen_login";
+export const LOGIN_COOKIE = "__Host-sharpen_login";
 const HANDOFF_COOKIE = "__Host-sharpen_handoff";
 export const HANDOFF_PATH = "/auth/continue";
 export const HANDOFF_CLEAR = `${HANDOFF_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
@@ -142,26 +132,43 @@ export function browserNavigation(request: Request) {
   );
 }
 // An approval is valid only alongside the browser session issued with it.
-const handoffSecret = (env: Env, token: string) =>
-  `${env.SESSION_SECRET}\0handoff\0${token}`;
-export async function handoffDestination(request: Request, env: Env) {
-  const token = uniqueCookie(request, SESSION_TOKEN_COOKIE);
+const handoffSecret = (env: Env, key: string) =>
+  `${env.SESSION_SECRET}\0handoff\0${key}`;
+/** The Set-Cookie value that approves one hand-off to `next` for 30 seconds, bound to the session. `form` keeps the visit on Auth first. */
+export async function handoffApproval(
+  env: Env,
+  session: Pick<SignedIn, "key">,
+  next: string,
+  form: boolean,
+): Promise<string> {
+  const approval = await signCookie(
+    { next, form, expires: Date.now() + 30_000 },
+    handoffSecret(env, session.key),
+  );
+  return `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`;
+}
+export async function handoffDestination(
+  request: Request,
+  env: Env,
+  session: SignedIn,
+): Promise<{ next: string; expires: number; form: boolean } | null> {
   if (
-    !token ||
-    token.length > 4096 ||
     !env.SESSION_SECRET ||
     env.SESSION_SECRET.length < 32 ||
     request.headers.has("Authorization")
   )
     return null;
-  const approval = await readCookie<{ next: string; expires: number }>(
-    uniqueCookie(request, HANDOFF_COOKIE),
-    handoffSecret(env, token),
-  );
+  const approval = await readCookie<{
+    next: string;
+    form?: boolean;
+    expires: number;
+  }>(uniqueCookie(request, HANDOFF_COOKIE), handoffSecret(env, session.key));
   const next = checkedReturn(approval?.next);
-  return next && approval ? { next, expires: approval.expires } : null;
+  return next && approval
+    ? { next, expires: approval.expires, form: approval.form === true }
+    : null;
 }
-const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+export const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 
 export type { LoginSession, SignedIn };
 export type ServerList = (Partial<StaffGrants> & {
@@ -643,52 +650,6 @@ export async function accessPage(
     readTheme(request.headers.get("Cookie")),
   );
 }
-// A finished or failed attempt leaves nothing to replay.
-function withoutLogin(response: Response) {
-  response.headers.append("Set-Cookie", LOGIN_CLEAR);
-  return response;
-}
-async function beginDiscord(
-  url: URL,
-  env: Env,
-  next: string,
-  interactive: boolean,
-  native?: NativeRequest,
-) {
-  const verifier = randomToken();
-  const state = randomToken();
-  const target = new URL("https://discord.com/oauth2/authorize");
-  target.search = new URLSearchParams({
-    client_id: env.DISCORD_APPLICATION_ID,
-    response_type: "code",
-    scope: "identify",
-    redirect_uri: callbackUrl(url.origin),
-    state,
-    code_challenge: await pkce(verifier),
-    code_challenge_method: "S256",
-    prompt: interactive ? "consent" : "none",
-  }).toString();
-  const signed = await signCookie(
-    {
-      verifier,
-      state,
-      silent: !interactive,
-      next,
-      native,
-      expires: Date.now() + 10 * 60_000,
-    },
-    env.SESSION_SECRET,
-  );
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: target.toString(),
-      "Set-Cookie": `${LOGIN_COOKIE}=${signed}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
 async function finishSignIn(
   url: URL,
   env: Env,
@@ -788,9 +749,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   // Only the auth host starts or finishes OAuth, whatever the method or framing.
   if (
-    (url.pathname === "/auth/discord" ||
-      url.pathname === "/auth/callback" ||
-      url.pathname.startsWith("/auth/native/")) &&
+    url.pathname.startsWith("/auth/native/") &&
     hostMode(url.hostname) !== "single" &&
     hostRole(url.hostname) !== "auth"
   )
@@ -819,142 +778,9 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       request.headers.get("Sec-Purpose")?.includes("prefetch")
     )
       return new Response("Invalid sign-in", { status: 400 });
-    return beginDiscord(url, env, intent.next, false, intent.native);
+    return startDiscord(request, env, intent.next, false);
   }
-  if (url.pathname === "/auth/discord") {
-    return beginDiscord(
-      url,
-      env,
-      signInDestination(url.searchParams),
-      url.searchParams.get("interactive") === "1",
-    );
-  }
-  if (url.pathname !== "/auth/callback")
-    return new Response("Not found", { status: 404 });
-  const login = await readCookie<{
-    verifier: string;
-    next?: string;
-    state: string;
-    silent?: boolean;
-    native?: NativeRequest;
-    expires: number;
-  }>(cookie(request, LOGIN_COOKIE), env.SESSION_SECRET);
-  if (!login || url.searchParams.get("state") !== login.state)
-    return withoutLogin(await accessPage(request, env, "expired", 400));
-  if (
-    login.silent &&
-    ["consent_required", "login_required", "interaction_required"].includes(
-      url.searchParams.get("error") ?? "",
-    )
-  ) {
-    if (login.native)
-      return beginDiscord(
-        url,
-        env,
-        safeReturnPath(login.next),
-        true,
-        login.native,
-      );
-    const target = new URL("/auth/discord", url.origin);
-    target.searchParams.set("interactive", "1");
-    target.searchParams.set("next", safeReturnPath(login.next));
-    return Response.redirect(target.toString(), 302);
-  }
-  const back = (error: "cancelled" | "failed") =>
-    login.native
-      ? withoutLogin(
-          nativeCallback(login.native.app, url.origin, login.native.state, {
-            error,
-          }),
-        )
-      : null;
-  if (!url.searchParams.get("code"))
-    return (
-      back("cancelled") ??
-      withoutLogin(
-        await accessPage(
-          request,
-          env,
-          "cancelled",
-          400,
-          safeReturnPath(login.next),
-        ),
-      )
-    );
-  try {
-    // Discord supports public-client S256 PKCE: no client secret is needed.
-    const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: env.DISCORD_APPLICATION_ID,
-        grant_type: "authorization_code",
-        code: url.searchParams.get("code") ?? "",
-        code_verifier: login.verifier,
-        redirect_uri: callbackUrl(url.origin),
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!tokenResponse.ok) {
-      await tokenResponse.body?.cancel();
-      throw new Error("Token exchange failed");
-    }
-    const token = (await tokenResponse.json()) as { access_token: string };
-    const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
-      headers: { Authorization: `Bearer ${token.access_token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!userResponse.ok) {
-      await userResponse.body?.cancel();
-      throw new Error("Identity lookup failed");
-    }
-    const user = (await userResponse.json()) as {
-      id: string;
-      username: string;
-      avatar?: unknown;
-    };
-    if (!isSnowflake(user.id)) throw new Error("Invalid identity");
-    const avatar = avatarHash(user.avatar);
-    const identity = {
-      id: user.id,
-      name: user.username,
-      ...(avatar ? { avatar } : {}),
-      next: safeReturnPath(login.next),
-    };
-    if (login.native) {
-      const code = randomToken();
-      const proof = await nativeKey(login.native, code);
-      await signIns(env, proof.row).saveNativeApproval(
-        proof.row,
-        await proof.seal(identity),
-      );
-      return withoutLogin(
-        nativeCallback(login.native.app, url.origin, login.native.state, {
-          code,
-        }),
-      );
-    }
-    return await finishSignIn(
-      url,
-      env,
-      identity,
-      Boolean(browserNavigation(request)),
-      302,
-    );
-  } catch {
-    return (
-      back("failed") ??
-      withoutLogin(
-        await accessPage(
-          request,
-          env,
-          "discord",
-          502,
-          safeReturnPath(login.next),
-        ),
-      )
-    );
-  }
+  return new Response("Not found", { status: 404 });
 }
 
 export function validJsonWrite(request: Request, env: Env, csrf: string) {

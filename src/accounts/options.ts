@@ -20,6 +20,7 @@ import {
   COOKIE_CACHE_SECONDS,
   lifetimeOf,
   PERSON_SESSION_SECONDS,
+  PLACEHOLDER_EMAIL_DOMAIN,
   SESSION_UPDATE_AGE_SECONDS,
 } from "./lifetimes";
 import { ISSUE_SESSION_PATH, sharpenSessions } from "./plugin";
@@ -57,6 +58,9 @@ const DISABLED_PATHS = [
   "/error",
   ISSUE_SESSION_PATH,
 ];
+
+/** Where sign-in ends: the library redirects here after a callback, whether it worked or not. */
+export const FINISH_PATH = "/auth/finish";
 
 /** Demo usernames are email-shaped. */
 const USERNAME_PATTERN = /^[a-z0-9._%+@-]{3,254}$/i;
@@ -181,6 +185,26 @@ export function accountsOptions(env: Env, origin: string) {
     },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
     disabledPaths: DISABLED_PATHS,
+    // `/error` is not served: a failure the library meets before it can read the state lands on the sign-in finish route.
+    onAPIError: { errorURL: FINISH_PATH },
+    socialProviders: {
+      discord: {
+        clientId: env.DISCORD_APPLICATION_ID,
+        clientSecret: env.DISCORD_CLIENT_SECRET,
+        disableDefaultScope: true,
+        scope: ["identify"],
+        prompt: "none",
+        overrideUserInfoOnSignIn: true,
+        // No email is asked for; the library needs one, so each person gets an address that is never shown or mailed.
+        mapProfileToUser: (profile) => ({
+          name: profile.username,
+          email: `${profile.id}@${PLACEHOLDER_EMAIL_DOMAIN}`,
+          emailVerified: false,
+          discordId: profile.id,
+          kind: "person",
+        }),
+      },
+    },
     telemetry: { enabled: false },
     plugins: [
       username({

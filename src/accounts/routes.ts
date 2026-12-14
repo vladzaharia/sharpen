@@ -1,4 +1,5 @@
 import {
+  accessPage,
   loginSession,
   revokeSession,
   secretMatches,
@@ -6,7 +7,11 @@ import {
 } from "../auth";
 import { ACCESS_ERRORS } from "../copy";
 import type { Env } from "../env";
+import { hostMode, hostRole } from "../hosts";
 import { bodyText } from "../request-body";
+import { signInDestination } from "../auth";
+import { discordCallback, discordReady, startDiscord } from "./discord";
+import { finishSignIn } from "./finish";
 import { renewedCookies } from "./session";
 
 async function formLogout(request: Request, env: Env): Promise<Response> {
@@ -48,6 +53,36 @@ export async function accountsRoute(
   switch (url.pathname) {
     case "/auth/logout":
       return request.method === "POST" ? formLogout(request, env) : null;
+    case "/auth/discord":
+    case "/auth/callback/discord":
+    case "/auth/finish": {
+      // Only the auth host starts or finishes OAuth, whatever the method or framing.
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      if (!discordReady(env))
+        return accessPage(
+          request,
+          env,
+          "setup",
+          503,
+          signInDestination(url.searchParams),
+        );
+      if (url.pathname === "/auth/callback/discord")
+        return discordCallback(request, env);
+      if (request.method !== "GET")
+        return new Response("Not found", { status: 404 });
+      return url.pathname === "/auth/finish"
+        ? finishSignIn(request, env)
+        : startDiscord(
+            request,
+            env,
+            signInDestination(url.searchParams),
+            url.searchParams.get("interactive") === "1",
+          );
+    }
     default:
       return null;
   }

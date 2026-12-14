@@ -516,23 +516,32 @@ describe("dashboard authentication", () => {
     );
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(2);
   });
-  it("uses PKCE and rejects a callback with a different state", async () => {
+  it("asks for identify only and rejects a callback with a different state", async () => {
+    expectLogs(
+      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Failed to parse state",
+    );
     const login = await SELF.fetch("https://sharpen.example/auth/discord", {
+      headers: { "CF-Connecting-IP": "203.0.113.7" },
       redirect: "manual",
     });
     expect(login.status).toBe(302);
     const target = new URL(login.headers.get("Location") ?? "");
-    expect(target.searchParams.get("code_challenge_method")).toBe("S256");
     expect(target.searchParams.get("scope")).toBe("identify");
+    expect(target.searchParams.get("state")).toBeTruthy();
     const callback = await SELF.fetch(
-      "https://sharpen.example/auth/callback?code=test&state=wrong",
+      "https://sharpen.example/auth/callback/discord?code=test&state=wrong",
       {
         headers: {
-          Cookie: login.headers.get("Set-Cookie")?.split(";")[0] ?? "",
+          "CF-Connecting-IP": "203.0.113.7",
+          Cookie: login.headers
+            .getSetCookie()
+            .map((line) => line.split(";")[0])
+            .join("; "),
         },
+        redirect: "manual",
       },
     );
-    expect(callback.status).toBe(400);
+    expect(callback.headers.get("Location")).toMatch(/^\/auth\/finish\?error=/);
     expect(outbound).not.toHaveBeenCalled();
   });
   it("rejects a tampered login cookie before making any Discord requests", async () => {

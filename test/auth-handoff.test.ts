@@ -41,9 +41,28 @@ async function register(number: string, guild = guildId, name = "Kim & Lee") {
   });
 }
 
+const ipFor = (() => {
+  let n = 0;
+  return () => ({ "CF-Connecting-IP": `203.0.113.${++n % 250}` });
+})();
+const jarOf = (...responses: Response[]) => {
+  const jar = new Map<string, string>();
+  for (const response of responses)
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ""] = line.split(";");
+      const at = pair.indexOf("=");
+      if (/Max-Age=0/i.test(line) || at === pair.length - 1)
+        jar.delete(pair.slice(0, at));
+      else jar.set(pair.slice(0, at), pair.slice(at + 1));
+    }
+  return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+};
+
+/** Signs in through Discord and the finish route, as a browser would; the jersey is not shown until the handoff page is opened. */
 async function callback(next: string, guilds = [guildId]) {
-  const start = await authPage(
-    `/auth/discord?next=${encodeURIComponent(next)}`,
+  const start = await SELF.fetch(
+    `${origin}/auth/discord?next=${encodeURIComponent(next)}`,
+    { headers: ipFor(), redirect: "manual" },
   );
   const state = new URL(start.headers.get("Location") ?? "").searchParams.get(
     "state",
@@ -52,9 +71,12 @@ async function callback(next: string, guilds = [guildId]) {
     const url = String(input);
     if (url.endsWith("/oauth2/token"))
       return Response.json({ access_token: "mock-exchange" });
-    if (url.endsWith("/users/@me"))
-      return Response.json({ id: userId, username: "Skater" });
-    if (url.includes("/users/@me/guilds"))
+    if (url.endsWith("/users/@me") || url.endsWith("/users/%40me"))
+      return Response.json({ id: userId, username: "Skater", avatar: null });
+    if (
+      url.includes("/users/@me/guilds") ||
+      url.includes("/users/%40me/guilds")
+    )
       return Response.json(guilds.map((id) => ({ id, name: "Harbor" })));
     if (url.endsWith(`/members/${userId}`))
       return Response.json({ roles: [], user: { username: "Skater" } });
@@ -63,22 +85,31 @@ async function callback(next: string, guilds = [guildId]) {
       return Response.json({ owner_id: other });
     throw new Error("Unexpected request");
   });
-  const response = await authPage(
-    `/auth/callback?code=mock-code&state=${state}`,
-    start.headers.get("Set-Cookie")?.split(";")[0],
+  const done = await SELF.fetch(
+    `${origin}/auth/callback/discord?code=mock-code&state=${state}`,
+    {
+      headers: { ...ipFor(), Cookie: jarOf(start) },
+      redirect: "manual",
+    },
   );
+  expect(done.headers.get("Location")).toBe("/auth/finish");
+  const response = await authPage("/auth/finish", jarOf(start, done));
   expect(response.status).toBe(302);
   expect(response.headers.get("Location")).toBe(HANDOFF_PATH);
   expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
-  const headers = response.headers.getSetCookie();
+  const headers = [
+    ...done.headers.getSetCookie(),
+    ...response.headers.getSetCookie(),
+  ];
   const issued = (prefix: string) =>
     headers.find((value) => value.startsWith(prefix)) ?? "";
   expect(issued("__Host-sharpen_login=")).toContain("Max-Age=0");
   expect(issued("__Host-sharpen_handoff=")).toMatch(
     /; Path=\/; Max-Age=30; Secure; HttpOnly; SameSite=Lax$/,
   );
-  const session = issued("__Secure-sharpen_session=").split(";")[0];
-  const approval = issued("__Host-sharpen_handoff=").split(";")[0];
+  const session = issued("__Secure-sharpen.session_token=").split(";")[0] ?? "";
+  const approval = issued("__Host-sharpen_handoff=").split(";")[0] ?? "";
+  expect(session).not.toBe("");
   return { session, approval, cookie: `${session}; ${approval}`, state };
 }
 
@@ -199,7 +230,11 @@ describe("the browser sign-in handoff", () => {
     );
     if (!session) throw new Error("Expected the callback session");
     outbound.mockImplementationOnce(async () => {
-      await revokeSession(session, bindings);
+      await revokeSession(
+        session,
+        new Request(origin, { headers: { Cookie: cookie } }),
+        bindings,
+      );
       return Response.json([{ id: guildId, name: "Harbor" }]);
     });
     const page = await authPage(HANDOFF_PATH, cookie);
@@ -305,7 +340,7 @@ describe("the browser sign-in handoff", () => {
         ...bindings,
         WORKSHOPS: {
           getByName: () => ({
-            sessionRevoked() {
+            claimSignInHandoff() {
               begin();
               return lookup;
             },

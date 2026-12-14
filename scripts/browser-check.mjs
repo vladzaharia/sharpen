@@ -1599,7 +1599,7 @@ try {
   await page.goto(`${origin}/signin`);
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   await page.screenshot({ path: `${output}/phone-sign-in.png` });
-  const callback = await page.goto(`${origin}/auth/callback`);
+  const callback = await page.goto(`${origin}/auth/finish`);
   const configured = callback.status() === 400;
   await page
     .getByRole("heading", {
@@ -1621,7 +1621,7 @@ try {
     assert.equal(oauth.status(), 302);
     const state = new URL(oauth.headers().location).searchParams.get("state");
     await page.goto(
-      `${origin}/auth/callback?${new URLSearchParams({ error: "access_denied", state })}`,
+      `${origin}/auth/callback/discord?${new URLSearchParams({ error: "access_denied", state })}`,
     );
     await page
       .getByRole("heading", { name: "Discord sign-in cancelled" })
