@@ -427,7 +427,7 @@ describe("the demo-account script's pieces", () => {
       expect(typeof parseArgs(bad), bad.join(" ")).toBe("string");
   });
 
-  it("reads cf d1 query output and sends the batch as JSON", () => {
+  it("reads cf d1 query output and sends the batch as JSON", async () => {
     expect(rowsFromCf('[{"results":[{"id":"1"}]},{"results":[]}]', 2)).toEqual([
       [{ id: "1" }],
       [],
@@ -437,102 +437,36 @@ describe("the demo-account script's pieces", () => {
       [],
     ]);
     const seen: string[][] = [];
-    const exec = productionExec(
-      "db-id",
-      (args) => {
-        seen.push(args);
-        return "[]";
-      },
-      async () => {
-        throw new Error("A read stages no file.");
-      },
-    );
-    const statement = { sql: "select ?", params: ["it's"] };
-    return exec([statement]).then(() => {
-      expect(seen[0]?.slice(0, 3)).toEqual(["d1", "query", "db-id"]);
-      expect(JSON.parse(seen[0]?.[4] ?? "")).toEqual([statement]);
+    const exec = productionExec("db-id", (args) => {
+      seen.push(args);
+      return "[]";
     });
+    const statement = { sql: "select ?", params: ["it's"] };
+    await exec([statement]);
+    expect(seen[0]?.slice(0, 3)).toEqual(["d1", "query", "db-id"]);
+    expect(JSON.parse(seen[0]?.[4] ?? "")).toEqual([statement]);
   });
 
-  it("sends a write that carries a password hash in a private file, never in the arguments", async () => {
-    const hash = "pbkdf2-sha256$100000$c2FsdA$aGFzaC1vZi10aGUtcGFzc3dvcmQ";
+  it("the password itself never reaches the cf arguments, stdout or stderr", async () => {
     const seen: string[][] = [];
-    const staged: string[] = [];
-    let removed = 0;
-    const exec = productionExec(
-      "db-id",
-      (args) => {
-        seen.push(args);
-        return "";
-      },
-      async (sql) => {
-        staged.push(sql);
-        return {
-          dir: "/private/dir",
-          remove: () => {
-            removed += 1;
-          },
-        };
-      },
-    );
-    const written = await exec(
-      setCredentialStatements("u1", "a1", hash, "2027-03-12T00:00:00.000Z"),
-    );
-    expect(written).toEqual([[], []]);
-    expect(removed).toBe(1);
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.join(" ")).not.toContain(hash);
-    expect(seen[0]?.slice(0, 5)).toEqual([
-      "d1",
-      "migrations",
-      "apply",
-      "db-id",
-      "--dir",
-    ]);
-    expect(seen[0]?.[5]).toBe("/private/dir");
-    expect(staged[0]).toContain(`'${hash}'`);
-    expect(staged[0]).not.toContain("?");
-    const quoted = productionExec(
-      "db-id",
-      () => "",
-      async (sql) => {
-        staged.push(sql);
-        return { dir: "d", remove: () => undefined };
-      },
-    );
-    await quoted([{ sql: "update t set a = ?", params: ["it's"] }]);
-    expect(staged.at(-1)).toContain("'it''s'");
-  });
-
-  it("removes the private file even when the CLI fails", async () => {
-    let removed = 0;
-    const exec = productionExec(
-      "db-id",
-      () => {
-        throw new Error("cf failed");
-      },
-      async () => ({
-        dir: "d",
-        remove: () => {
-          removed += 1;
-        },
-      }),
-    );
-    await expect(
-      exec([{ sql: "delete from t where a = ?", params: ["x"] }]),
-    ).rejects.toThrow("cf failed");
-    expect(removed).toBe(1);
-  });
-
-  it("the real stage writes the file in its own directory and removes both", async () => {
-    const { privateStage } = await import("../scripts/demo-account.ts");
-    const fs = await import("node:fs");
-    const staged = await privateStage("select 1;\n");
-    const [file] = fs.readdirSync(staged.dir);
-    expect(fs.readFileSync(`${staged.dir}/${file}`, "utf8")).toBe(
-      "select 1;\n",
-    );
-    staged.remove();
-    expect(fs.existsSync(staged.dir)).toBe(false);
+    const production = productionExec("db-id", (args) => {
+      seen.push(args);
+      const batch = JSON.parse(args[4] ?? "[]") as Statement[];
+      return JSON.stringify(
+        batch.map(() => ({ results: [], success: true, meta: {} })),
+      );
+    });
+    const { lines } = harness();
+    const deps: Deps = { ...harness().deps, exec: production };
+    const captured = { out: [] as string[], err: [] as string[] };
+    deps.out = (line) => captured.out.push(line);
+    deps.err = (line) => captured.err.push(line);
+    expect(await run(["create", name], deps)).toBe(0);
+    const password = passwordOf(captured.out);
+    expect(password).toHaveLength(32);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.flat().join(" ")).not.toContain(password);
+    expect(captured.err.join("\n")).not.toContain(password);
+    expect(lines.err).toEqual([]);
   });
 });
