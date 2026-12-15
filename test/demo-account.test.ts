@@ -251,7 +251,7 @@ describe("the demo-account script", () => {
       [SERVICE]: { account: "skater@sharpen.here", password: "x".repeat(32) },
     });
     const before = JSON.stringify(
-      await env.ACCOUNTS.prepare('select * from "user"').all(),
+      (await env.ACCOUNTS.prepare('select * from "user"').all()).results,
     );
     for (const argv of [
       ["create", "skater@sharpen.here"],
@@ -264,7 +264,9 @@ describe("the demo-account script", () => {
     expect(lines.err.length).toBe(5);
     expect(Object.keys(stored)).toEqual([SERVICE]);
     expect(
-      JSON.stringify(await env.ACCOUNTS.prepare('select * from "user"').all()),
+      JSON.stringify(
+        (await env.ACCOUNTS.prepare('select * from "user"').all()).results,
+      ),
     ).toBe(before);
     expect(await sessions(skater.id)).toBe(0);
     lines.out.length = 0;
