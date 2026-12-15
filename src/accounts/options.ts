@@ -25,6 +25,7 @@ import {
 } from "./lifetimes";
 import { hashPassword, verifyPassword } from "./password";
 import { ISSUE_SESSION_PATH, sharpenSessions } from "./plugin";
+import { isDemoUsername } from "./username";
 
 /** Library paths nothing here serves. `disabledPaths` is enforced by `auth.handler` only, not by server-side `auth.api` calls; the library matches each entry exactly, and `sharpenSessions` refuses the `:param` entries. */
 const DISABLED_PATHS = [
@@ -62,9 +63,6 @@ const DISABLED_PATHS = [
 
 /** Where sign-in ends: the library redirects here after a callback, whether it worked or not. */
 export const FINISH_PATH = "/auth/finish";
-
-/** Demo usernames are email-shaped. */
-const USERNAME_PATTERN = /^[a-z0-9._%+@-]{3,254}$/i;
 
 /** Every origin whose requests may carry a session: all hosts, plus the legacy app hosts in production. */
 export function accountOrigins(origin: string): string[] {
@@ -220,7 +218,7 @@ export function accountsOptions(env: Env, origin: string) {
     telemetry: { enabled: false },
     plugins: [
       username({
-        usernameValidator: (value) => USERNAME_PATTERN.test(value),
+        usernameValidator: isDemoUsername,
         maxUsernameLength: 254,
       }),
       bearer({ requireSignature: true }),
