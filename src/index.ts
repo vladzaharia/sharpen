@@ -18,6 +18,7 @@ import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
+import { clearEndedSoon } from "./accounts/cleanup";
 import { signInDemo } from "./accounts/demo";
 import { nativePending } from "./accounts/native";
 import { accountsRoute } from "./accounts/routes";
@@ -1251,6 +1252,13 @@ export default {
             );
     }
     const secured = new Response(head ? null : response.body, response);
+    if (
+      response.status < 400 &&
+      secured.headers
+        .getSetCookie()
+        .some((c) => /^__Secure-sharpen\.session_token=[^;]/.test(c))
+    )
+      clearEndedSoon(env, ctx);
     // A refused request sets no cookie at all.
     renewedCookies(
       request,
