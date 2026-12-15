@@ -116,6 +116,15 @@ const audit = [
     guildId: "100000000000000003",
     name: "Old Rink",
   },
+  {
+    id: 1,
+    at: now - 2 * hour,
+    operatorId: "100000000000000900",
+    action: "sign-out-everywhere",
+    guildId: null,
+    accountId: "100000000000000061",
+    name: "skater",
+  },
 ];
 const accountsFixture = [
   { discordId: "100000000000000061", name: "skater", avatar: avatarHash },
@@ -803,6 +812,16 @@ try {
     await auditRows.getByText("Remove failed").waitFor();
     await search.fill(audit[0].operatorId);
     assert.equal(await auditRows.count(), 1);
+    await search.fill("skater");
+    assert.equal(await auditRows.count(), 2);
+    await search.fill("100000000000000061");
+    assert.equal(await auditRows.count(), 1);
+    await auditRows.getByText("Signed out everywhere").waitFor();
+    assert.equal(
+      await auditRows.getByRole("link").getAttribute("href"),
+      "/platform/accounts/100000000000000061",
+    );
+    await search.fill("");
     await search.fill("Nonexistent");
     await button("Clear search").click();
     assert.equal(await auditRows.count(), audit.length);
