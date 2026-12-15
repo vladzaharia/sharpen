@@ -1,10 +1,10 @@
 import { env, SELF } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
 import {
   parseAdditionalUserInput,
   parseAdditionalUserInputFromProviderProfile,
   parseUserInput,
 } from "better-auth/db";
+import { describe, expect, it, vi } from "vitest";
 import { accounts } from "../src/accounts";
 import {
   loginSession,
@@ -248,15 +248,12 @@ describe("Discord sign-in through the library", () => {
   it("no request body or profile can set a Discord ID", async () => {
     const { options } = await accounts(env as Env, origin).$context;
     const body = { discordId: "100000000000000099", kind: "person" };
-    expect(parseAdditionalUserInput(options, body)).not.toHaveProperty(
-      "discordId",
-    );
-    expect(parseUserInput(options, body, "create")).not.toHaveProperty(
-      "discordId",
-    );
-    expect(parseUserInput(options, body, "update")).not.toHaveProperty(
-      "discordId",
-    );
+    for (const parse of [
+      () => parseUserInput(options, body, "create"),
+      () => parseUserInput(options, body, "update"),
+      () => parseAdditionalUserInput(options, body),
+    ])
+      expect(parse).toThrow(/discordId is not allowed/);
     expect(
       parseAdditionalUserInputFromProviderProfile(options, body, "create"),
     ).not.toHaveProperty("discordId");

@@ -1,7 +1,6 @@
 import {
   browserNavigation,
   checkedReturn,
-  cookie,
   HANDOFF_PATH,
   handoffApproval,
   LOGIN_CLEAR,
@@ -11,6 +10,7 @@ import {
   revokeSession,
   signCookie,
   signIns,
+  uniqueCookie,
 } from "../auth";
 import { ACCESS_ERRORS } from "../copy";
 import type { Env } from "../env";
@@ -83,7 +83,7 @@ export async function nativeStartRoute(
 
 /** The app's sign-in this browser sheet has started and not yet ended, or null. */
 export const nativePending = (request: Request, env: Env) =>
-  readCookie<Pending>(cookie(request, NATIVE_COOKIE), env.SESSION_SECRET);
+  readCookie<Pending>(uniqueCookie(request, NATIVE_COOKIE), env.SESSION_SECRET);
 
 /** Whether the sheet is signing in an app right now: the pending sign-in is unexpired and the browser still holds only the session it started with. A stale cookie after any other sign-in is not in progress. */
 export async function nativeInProgress(

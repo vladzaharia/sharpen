@@ -95,7 +95,10 @@ export function cookie(request: Request, name: string): string | undefined {
     .find((v) => v.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
-function uniqueCookie(request: Request, name: string): string | undefined {
+export function uniqueCookie(
+  request: Request,
+  name: string,
+): string | undefined {
   const found = (request.headers.get("Cookie") ?? "")
     .split(";")
     .map((v) => v.trim())

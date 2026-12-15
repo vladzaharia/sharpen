@@ -21,7 +21,7 @@ import { REVIEW_USER } from "../src/review/club";
 import { fakeDiscord } from "./fakes/discord";
 import { guildId, userId } from "./helpers";
 import { signedIn } from "./session";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 const origin = "https://auth.sharpen.here";
 const bindings = env as unknown as Env;
@@ -654,6 +654,82 @@ describe("sign-in from the installed apps", () => {
     expect(finish.headers.get("Location")).toBeNull();
     expect(finish.headers.has("Set-Cookie")).toBe(true);
     expect(await finish.text()).not.toMatch(/native\/callback/);
+  });
+
+  /** A sheet that has gone to Discord and come back to the library's callback. */
+  async function atCallback(extra = "", tokenless = false) {
+    const sheet = await startSheet("stride", { via: "/auth/discord" });
+    const start = await visit(sheet.result.headers.get("Location") ?? "", {
+      headers: { Cookie: sheetJar(sheet) },
+    });
+    const state = params(start).get("state");
+    fakeDiscord(outbound, { id: userId, username: "Test skater" });
+    if (tokenless)
+      outbound.mockResolvedValueOnce(Response.json({ access_token: null }));
+    const held = jar(sheetJar(sheet), start);
+    const callback = await visit(
+      `/auth/callback/discord?code=c&state=${state}${extra}`,
+      { headers: { Cookie: held } },
+    );
+    return { sheet, held: jar(held, callback), callback };
+  }
+  const finishWith = (held: string, headers: Fields = {}) =>
+    visit("/auth/finish", {
+      headers: { Cookie: held, ...NAVIGATION, ...headers },
+    });
+  const sealedCode = (response: Response) =>
+    new URL(response.headers.get("Location") ?? "/", origin).searchParams.has(
+      "code",
+    );
+
+  it("does not finish from a prefetched or embedded load and leaves the sign-in to the real one", async () => {
+    const { held } = await atCallback();
+    for (const headers of [
+      { "Sec-Purpose": "prefetch" },
+      { "Sec-Fetch-Dest": "iframe" },
+    ] as Fields[]) {
+      const response = await finishWith(held, headers);
+      expect(response.status).toBe(400);
+      expect(response.headers.get("Location")).toBeNull();
+    }
+    expect(
+      await count('"verification" WHERE identifier LIKE ?', "native%"),
+    ).toBe(0);
+    const finish = await finishWith(held);
+    expect(finish.status).toBe(302);
+    expect(sealedCode(finish)).toBe(true);
+  });
+
+  it("does not finish from a doubled sign-in cookie", async () => {
+    const { held } = await atCallback();
+    const doubled = `${held}; ${held.split("; ").find((c) => c.startsWith("__Host-sharpen_native")) ?? "__Host-sharpen_native=x"}`;
+    const finish = await finishWith(doubled);
+    expect(sealedCode(finish)).toBe(false);
+  });
+
+  it("seals nothing from a callback with repeated or competing parameters", async () => {
+    for (const extra of [
+      "&state=other",
+      "&code=other",
+      "&error=access_denied",
+    ]) {
+      const { held, callback } = await atCallback(extra);
+      const finish = await finishWith(jar(held, callback));
+      expect(sealedCode(finish), extra).toBe(false);
+    }
+  });
+
+  it("ends in a failure for the app when Discord's token has no access token", async () => {
+    expectLogs(
+      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Failed to validate authorization code",
+    );
+    const { held, callback } = await atCallback("", true);
+    const finish = await finishWith(jar(held, callback));
+    const url = new URL(finish.headers.get("Location") ?? "");
+    expect(url.origin).toBe("https://stride.sharpen.here");
+    expect(url.searchParams.get("error")).toBe("failed");
+    expect(url.searchParams.has("code")).toBe(false);
+    expect(outbound).toHaveBeenCalledTimes(1);
   });
 
   it("returns cancellations and failures only to the requesting app, leaving no session", async () => {
