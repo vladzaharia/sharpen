@@ -184,7 +184,8 @@ public class ShellTest {
     private Intent launchTab() throws Exception {
         scenario.onActivity(activity -> {
             shell.authTab = true;
-            activity.signIn(Routes.https(Routes.publicUrl(Routes.AUTH, "/auth/discord")));
+            activity.signIn(Routes.https(
+                    Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(routes.root)));
         });
         Intent tab = shell.tabs.poll(15, TimeUnit.SECONDS);
         assertNotNull(tab);
