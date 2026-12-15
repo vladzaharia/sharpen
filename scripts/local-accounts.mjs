@@ -6,10 +6,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { parseEnv } from "node:util";
 
-const MIGRATION = new URL(
-  "../migrations/accounts/0001_accounts.sql",
-  import.meta.url,
-);
+const MIGRATIONS = new URL("../migrations/accounts/", import.meta.url);
 
 const originOf = (origin) =>
   (origin ?? process.env.PREVIEW_ORIGIN ?? "http://localhost:5173").replace(
@@ -42,7 +39,9 @@ export async function applyLocal(origin) {
     "select name from sqlite_master where type = 'table' and name = 'user'",
   );
   if (tables.length) return;
-  await raw(origin, fs.readFileSync(MIGRATION, "utf8"));
+  for (const file of fs.readdirSync(MIGRATIONS).sort())
+    if (file.endsWith(".sql"))
+      await raw(origin, fs.readFileSync(new URL(file, MIGRATIONS), "utf8"));
 }
 
 function sessionSecret() {

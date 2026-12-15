@@ -64,6 +64,7 @@ const child = spawn(
       DISCORD_APPLICATION_ID: "100000000000000999",
       DISCORD_PUBLIC_KEY: "00",
       DISCORD_BOT_TOKEN: "unused",
+      DISCORD_CLIENT_SECRET: "unused",
       PLATFORM_OPERATORS: "1",
     },
   },
