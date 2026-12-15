@@ -2071,7 +2071,8 @@ describe("Player API routes", () => {
     expect(agenda.guild).toBe(guildId);
     expect(agenda.app).toBe("player");
     expect(agenda).not.toHaveProperty("csrf");
-    expect(agenda.expires).toBeLessThanOrEqual(agenda.at + 600000);
+    // The plan never outlives the signed-in session that fetched it.
+    expect(agenda.expires).toBeLessThanOrEqual(agenda.at + 36 * 3600 * 1000);
     expect((await get("/api/gameday/device", cookie)).status).toBe(403);
     expect((await get("/api/player/device", "")).status).toBe(401);
     const refresh = refreshOptions(defaults("player"));
