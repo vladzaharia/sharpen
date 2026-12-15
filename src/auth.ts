@@ -1,45 +1,25 @@
-import { base64url, hex } from "./bytes";
+import {
+  endSession,
+  type LoginSession,
+  readSession,
+  type SignedIn,
+} from "./accounts/session";
+import { base64url } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
 import { platformOperators } from "./core/platform-operators";
 import { readTheme } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
-import {
-  callbackUrl,
-  cookieDomain,
-  hostMode,
-  hostRole,
-  loginReturnUrl,
-  publicUrl,
-} from "./hosts";
 import { ADMINISTRATOR } from "./install-permissions";
-import { nativeCallback } from "./native-apps";
-import {
-  type NativeIdentity,
-  type NativeRequest,
-  nativeKey,
-  nativeProof,
-  nativeStart,
-  pkce,
-} from "./native-auth";
 import {
   avatarHash,
   canInteract,
   isSnowflake,
   type MemberStatus,
 } from "./protocol";
-import { bodyText, isJsonRequest } from "./request-body";
-import {
-  isReviewGuild,
-  REVIEW_PREFIX,
-  reviewDestination,
-  reviewDigest,
-  reviewKey,
-  reviewRequest,
-  reviewServer,
-  SESSION_SECONDS,
-} from "./review/access";
+import { isJsonRequest } from "./request-body";
+import { isReviewGuild, reviewServer } from "./review/access";
 import { REVIEW_USER, reviewActor } from "./review/club";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
@@ -115,72 +95,17 @@ export function cookie(request: Request, name: string): string | undefined {
     .find((v) => v.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
-/** The session token, or undefined when the name arrives more than once: a planted copy with a narrower Path must not win, so such a request is signed out. */
-export function sessionToken(request: Request): string | undefined {
-  return uniqueCookie(request, SESSION_COOKIE);
-}
-function uniqueCookie(request: Request, name: string): string | undefined {
+export function uniqueCookie(
+  request: Request,
+  name: string,
+): string | undefined {
   const found = (request.headers.get("Cookie") ?? "")
     .split(";")
     .map((v) => v.trim())
     .filter((v) => v.startsWith(`${name}=`));
   return found.length === 1 ? found[0]?.slice(name.length + 1) : undefined;
 }
-// Expire narrower copies along the request path. Duplicates remain signed out even
-// if an unusually deep path exhausts the cleanup response's header budget.
-const COOKIE_CLEANUP_BYTES = 16 * 1024;
-export function clearPlantedSession(headers: Headers, request: Request) {
-  const url = new URL(request.url);
-  if (
-    (request.headers.get("Cookie") ?? "")
-      .split(";")
-      .filter((v) => v.trim().startsWith(`${SESSION_COOKIE}=`)).length < 2
-  )
-    return;
-  if (headers.getSetCookie().some((c) => c.startsWith(`${SESSION_COOKIE}=`)))
-    return;
-  const domain = cookieDomain(url.hostname);
-  const scopes = domain ? [`Domain=${domain}; `, ""] : [""];
-  let budget = COOKIE_CLEANUP_BYTES;
-  const pending: string[] = [];
-  function clear(path: string) {
-    const values = scopes.map(
-      (scope) =>
-        `${SESSION_COOKIE}=; ${scope}Path=${path}; Max-Age=0; Secure; HttpOnly; SameSite=Lax`,
-    );
-    const bytes = values.reduce(
-      (sum, value) => sum + "Set-Cookie: \r\n".length + value.length,
-      0,
-    );
-    if (bytes > budget) return false;
-    budget -= bytes;
-    pending.push(...values);
-    return true;
-  }
-  clear("/");
-  const path = url.pathname;
-  // A semicolon or control cannot be part of a cookie Path attribute.
-  const invalid = path.search(/[^\x20-\x3a\x3c-\x7e]/);
-  for (
-    let end = 1;
-    end <= path.length && (invalid < 0 || end < invalid);
-    end++
-  ) {
-    if (end < path.length && path[end] !== "/") continue;
-    const prefix = path.slice(0, end);
-    if (!prefix.endsWith("/") && !clear(prefix)) return;
-    if (end < path.length || !prefix.endsWith("/")) {
-      if (!clear(`${prefix}/`)) return;
-    }
-  }
-  // Partial cleanup could leave only a narrower planted cookie on the next request.
-  for (const value of pending) headers.append("Set-Cookie", value);
-}
-/** One session for every host: the cookie carries the shared Domain where the host has one. */
-export const SESSION_COOKIE = "__Secure-sharpen_session";
-/** The old host-only cookie. Never read; cleared whenever a session starts or ends. */
-const LEGACY_SESSION_COOKIE = "sharpen_session";
-const LOGIN_COOKIE = "__Host-sharpen_login";
+export const LOGIN_COOKIE = "__Host-sharpen_login";
 const HANDOFF_COOKIE = "__Host-sharpen_handoff";
 export const HANDOFF_PATH = "/auth/continue";
 export const HANDOFF_CLEAR = `${HANDOFF_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
@@ -194,53 +119,45 @@ export function browserNavigation(request: Request) {
   );
 }
 // An approval is valid only alongside the browser session issued with it.
-const handoffSecret = (env: Env, token: string) =>
-  `${env.SESSION_SECRET}\0handoff\0${token}`;
-export async function handoffDestination(request: Request, env: Env) {
-  const token = sessionToken(request);
+const handoffSecret = (env: Env, key: string) =>
+  `${env.SESSION_SECRET}\0handoff\0${key}`;
+/** The Set-Cookie value that approves one hand-off to `next` for 30 seconds, bound to the session. `form` keeps the visit on Auth first. */
+export async function handoffApproval(
+  env: Env,
+  session: Pick<SignedIn, "key">,
+  next: string,
+  form: boolean,
+): Promise<string> {
+  const approval = await signCookie(
+    { next, form, expires: Date.now() + 30_000 },
+    handoffSecret(env, session.key),
+  );
+  return `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`;
+}
+export async function handoffDestination(
+  request: Request,
+  env: Env,
+  session: SignedIn,
+): Promise<{ next: string; expires: number; form: boolean } | null> {
   if (
-    !token ||
-    token.length > 4096 ||
     !env.SESSION_SECRET ||
     env.SESSION_SECRET.length < 32 ||
     request.headers.has("Authorization")
   )
     return null;
-  const approval = await readCookie<{ next: string; expires: number }>(
-    uniqueCookie(request, HANDOFF_COOKIE),
-    handoffSecret(env, token),
-  );
+  const approval = await readCookie<{
+    next: string;
+    form?: boolean;
+    expires: number;
+  }>(uniqueCookie(request, HANDOFF_COOKIE), handoffSecret(env, session.key));
   const next = checkedReturn(approval?.next);
-  return next && approval ? { next, expires: approval.expires } : null;
+  return next && approval
+    ? { next, expires: approval.expires, form: approval.form === true }
+    : null;
 }
-const LEGACY_CLEAR = `${LEGACY_SESSION_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
-const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
-function sessionCookieHeader(url: URL, value: string, maxAge: number): string {
-  const domain = cookieDomain(url.hostname);
-  return `${SESSION_COOKIE}=${value};${domain ? ` Domain=${domain};` : ""} Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
-}
-/** Starts the session on every host, and drops the legacy cookie so nobody carries two. */
-function startSession(headers: Headers, url: URL, signed: string) {
-  headers.append(
-    "Set-Cookie",
-    sessionCookieHeader(url, signed, SESSION_SECONDS),
-  );
-  headers.append("Set-Cookie", LEGACY_CLEAR);
-}
-/** Ends the session on every host, and drops the legacy cookie. */
-export function endSession(headers: Headers, url: URL) {
-  headers.append("Set-Cookie", sessionCookieHeader(url, "", 0));
-  headers.append("Set-Cookie", LEGACY_CLEAR);
-}
-export interface LoginSession {
-  id: string;
-  name: string;
-  avatar?: string;
-  csrf: string;
-  expires: number;
-  audience?: "activity" | "review";
-}
-export type SignedIn = LoginSession & { key: string };
+export const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+
+export type { LoginSession, SignedIn };
 export type ServerList = (Partial<StaffGrants> & {
   id: string;
   name: string;
@@ -251,10 +168,9 @@ export type ServerList = (Partial<StaffGrants> & {
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
 const LISTINGS_PER_WINDOW = 10;
-// Signed sessions are stateless, so sign-out records the token's hash until it
-// expires. The same store keeps each session's server list for a few seconds:
-// authorization never reads that list, every server-scoped request rechecks
-// Discord, and a fresh denial or a sign-out drops the session's lists.
+// The store keeps each session's server list for a few seconds: authorization
+// never reads that list, every server-scoped request rechecks Discord, and a
+// fresh denial or a sign-out drops the session's lists.
 export class SignIns {
   constructor(private readonly sql: SqlStorage) {
     sql.exec(
@@ -280,9 +196,6 @@ export class SignIns {
       expiresAt,
     );
   }
-  revoked(session: string) {
-    return Boolean(this.row(`revoked:${session}`));
-  }
   saveNative(key: string, sealed: string) {
     this.put(`native:${key}`, sealed, Date.now() + 90_000);
   }
@@ -299,14 +212,9 @@ export class SignIns {
   }
   claimHandoff(session: string, expires: number) {
     const key = `handoff:${session}`;
-    if (expires <= Date.now() || this.revoked(session) || this.row(key))
-      return false;
+    if (expires <= Date.now() || this.row(key)) return false;
     this.put(key, "", expires);
     return true;
-  }
-  revoke(session: string, expires: number) {
-    this.forget(session);
-    this.put(`revoked:${session}`, "", expires);
   }
   // Returns a fresh cached list, or claims one uncached lookup from the window.
   servers(session: string, scope: string) {
@@ -343,57 +251,26 @@ export const sessionDirectory = (key: string) =>
   `session-directory:${key.slice(0, 2)}`;
 export const signIns = (env: Env, key: string) =>
   env.WORKSHOPS.getByName(sessionDirectory(key));
-// Sessions this isolate saw as not revoked, briefly: a sign-out elsewhere
-// takes effect here within NOT_REVOKED_MS, and at once in this isolate.
-const NOT_REVOKED_MS = 10_000;
-const notRevoked = new Map<string, number>();
 const writes = (request: Request) =>
   request.method !== "GET" && request.method !== "HEAD";
-async function revoked(env: Env, key: string, fresh = false) {
-  if (!fresh && (notRevoked.get(key) ?? 0) > Date.now()) return false;
-  if (await signIns(env, key).sessionRevoked(key)) return true;
-  if (notRevoked.size >= 10_000) notRevoked.clear();
-  notRevoked.set(key, Date.now() + NOT_REVOKED_MS);
-  return false;
-}
+/** Ends the session in the accounts database and returns the Set-Cookie values that clear it. */
 export async function revokeSession(
-  session: Pick<SignedIn, "key" | "expires">,
+  sessions: Pick<SignedIn, "key"> | Pick<SignedIn, "key">[],
+  request: Request,
   env: Env,
-) {
-  notRevoked.delete(session.key);
-  await signIns(env, session.key).revokeSession(session.key, session.expires);
+): Promise<string[]> {
+  const cleared = await endSession(request, env);
+  // Cached server lists lapse on their own within seconds; a failure here must not undo the sign-out.
+  for (const session of [sessions].flat())
+    await forgetServers(session, env).catch(() => undefined);
+  return cleared;
 }
 export async function loginSession(
   request: Request,
   env: Env,
   fresh = writes(request),
 ): Promise<SignedIn | null> {
-  const bearer = request.headers
-    .get("Authorization")
-    ?.match(/^Bearer (\S+)$/)?.[1];
-  const token = bearer || sessionToken(request);
-  if (!token) return null;
-  const review = token.startsWith(REVIEW_PREFIX);
-  const secret = review ? reviewKey(env) : env.SESSION_SECRET;
-  if (!secret || (review && !reviewRequest(request))) return null;
-  const session = await readCookie<LoginSession>(
-    review ? token.slice(REVIEW_PREFIX.length) : token,
-    secret,
-  );
-  const audience = review ? "review" : bearer ? "activity" : undefined;
-  if (
-    !session ||
-    session.audience !== audience ||
-    !isSnowflake(session.id) ||
-    (session.id === REVIEW_USER) !== review
-  )
-    return null;
-  const key = hex(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", encoder.encode(token)),
-    ),
-  );
-  return (await revoked(env, key, fresh)) ? null : { ...session, key };
+  return readSession(request, env, fresh);
 }
 export function validOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
@@ -405,80 +282,6 @@ export function validOrigin(request: Request, env: Env): boolean {
     origin === new URL(request.url).origin ||
     origin === `https://${env.DISCORD_APPLICATION_ID}.discordsays.com`
   );
-}
-export async function activityLogin(
-  payload: unknown,
-  env: Env,
-): Promise<Response> {
-  const input = payload as { code?: unknown; verifier?: unknown } | null;
-  if (
-    !input ||
-    typeof input.code !== "string" ||
-    input.code.length > 2048 ||
-    !input.code ||
-    typeof input.verifier !== "string" ||
-    !/^[A-Za-z0-9_-]{43,128}$/.test(input.verifier)
-  )
-    return Response.json(
-      { error: "Invalid Discord authorization." },
-      { status: 400 },
-    );
-  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32)
-    return Response.json(
-      { error: "Discord sign-in setup required." },
-      { status: 503 },
-    );
-  try {
-    const response = await fetch("https://discord.com/api/oauth2/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: env.DISCORD_APPLICATION_ID,
-        grant_type: "authorization_code",
-        code: input.code,
-        code_verifier: input.verifier,
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error("Token exchange failed");
-    }
-    const token = (await response.json()) as {
-      access_token?: string;
-      expires_in?: number;
-    };
-    if (!token.access_token) throw new Error("Missing access token");
-    const identity = await fetch("https://discord.com/api/v10/users/@me", {
-      headers: { Authorization: `Bearer ${token.access_token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!identity.ok) {
-      await identity.body?.cancel();
-      throw new Error("Identity lookup failed");
-    }
-    const user = (await identity.json()) as { id: string; username: string };
-    if (!isSnowflake(user.id)) throw new Error("Invalid identity");
-    const csrf = randomToken();
-    const expires =
-      Date.now() +
-      Math.min(3600, Math.max(60, token.expires_in || 3600)) * 1000;
-    const session = await signCookie(
-      { id: user.id, name: user.username, csrf, expires, audience: "activity" },
-      env.SESSION_SECRET,
-    );
-    return Response.json({
-      session,
-      csrf,
-      expires,
-      access_token: token.access_token,
-    });
-  } catch {
-    return Response.json(
-      { error: "Discord sign-in failed. Reopen the Activity." },
-      { status: 502 },
-    );
-  }
 }
 type GuildDetails = Awaited<ReturnType<typeof fetchGuildDetails>>;
 const GUILD_DETAILS_MS = 60_000;
@@ -789,9 +592,7 @@ export async function accessPage(
   status: number,
   next?: string,
 ) {
-  const session = sessionToken(request)
-    ? await loginSession(request, env).catch(() => null)
-    : null;
+  const session = await loginSession(request, env).catch(() => null);
   return accessError(
     kind,
     status,
@@ -801,373 +602,6 @@ export async function accessPage(
     readTheme(request.headers.get("Cookie")),
   );
 }
-async function formLogout(request: Request, env: Env): Promise<Response> {
-  const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
-  if (!validOrigin(request, env)) return invalid();
-  const session = await loginSession(request, env).catch(() => undefined);
-  if (session === undefined)
-    return new Response(ACCESS_ERRORS.session, { status: 503 });
-  if (!session) return invalid();
-  let form: FormData;
-  try {
-    const text = await bodyText(request, 8192);
-    form = await new Response(text, { headers: request.headers }).formData();
-  } catch {
-    return invalid();
-  }
-  const token = form.get("csrf");
-  // The form token is tied to the session, and SameSite=Lax keeps the cookie off cross-site posts.
-  if (typeof token !== "string" || !(await secretMatches(token, session.csrf)))
-    return invalid();
-  try {
-    await revokeSession(session, env);
-  } catch {
-    return new Response(ACCESS_ERRORS.logout, { status: 503 });
-  }
-  const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
-  endSession(headers, new URL(request.url));
-  return new Response(null, { status: 303, headers });
-}
-// A finished or failed attempt leaves nothing to replay.
-function withoutLogin(response: Response) {
-  response.headers.append("Set-Cookie", LOGIN_CLEAR);
-  return response;
-}
-async function beginDiscord(
-  url: URL,
-  env: Env,
-  next: string,
-  interactive: boolean,
-  native?: NativeRequest,
-) {
-  const verifier = randomToken();
-  const state = randomToken();
-  const target = new URL("https://discord.com/oauth2/authorize");
-  target.search = new URLSearchParams({
-    client_id: env.DISCORD_APPLICATION_ID,
-    response_type: "code",
-    scope: "identify",
-    redirect_uri: callbackUrl(url.origin),
-    state,
-    code_challenge: await pkce(verifier),
-    code_challenge_method: "S256",
-    prompt: interactive ? "consent" : "none",
-  }).toString();
-  const signed = await signCookie(
-    {
-      verifier,
-      state,
-      silent: !interactive,
-      next,
-      native,
-      expires: Date.now() + 10 * 60_000,
-    },
-    env.SESSION_SECRET,
-  );
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: target.toString(),
-      "Set-Cookie": `${LOGIN_COOKIE}=${signed}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-async function finishSignIn(
-  url: URL,
-  env: Env,
-  { next, ...identity }: NativeIdentity & { audience?: "review" },
-  handoff: boolean,
-  status: 302 | 303,
-) {
-  const demo = identity.audience === "review";
-  const secret = demo ? reviewKey(env) : env.SESSION_SECRET;
-  if (!secret) return new Response(null, { status: 403 });
-  const signed =
-    (demo ? REVIEW_PREFIX : "") +
-    (await signCookie(
-      {
-        ...identity,
-        csrf: randomToken(),
-        expires: Date.now() + SESSION_SECONDS * 1000,
-      },
-      secret,
-    ));
-  const headers = new Headers({
-    Location: loginReturnUrl(next, url.origin),
-    "Cache-Control": "no-store",
-  });
-  startSession(headers, url, signed);
-  headers.append("Set-Cookie", LOGIN_CLEAR);
-  if (handoff) {
-    const approval = await signCookie(
-      { next, expires: Date.now() + 30_000 },
-      handoffSecret(env, signed),
-    );
-    headers.set("Location", HANDOFF_PATH);
-    headers.append(
-      "Set-Cookie",
-      `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`,
-    );
-  }
-  return new Response(null, { status, headers });
-}
-
-/** Only the same-origin /signin form reaches here. Never replace a live Discord session. */
-export async function signInReview(
-  request: Request,
-  env: Env,
-  form: URLSearchParams,
-) {
-  const next = reviewDestination(env, checkedReturn(form.get("next")));
-  if (
-    !next ||
-    form.size !== 3 ||
-    !form.has("username") ||
-    !form.has("password")
-  )
-    return new Response(null, { status: 400 });
-  if (!(await secretMatches(await reviewDigest(form), env.APP_REVIEW_DIGEST)))
-    return next;
-  const url = new URL(request.url);
-  if (await loginSession(request, env, true))
-    return new Response(null, {
-      status: 303,
-      headers: {
-        Location: publicUrl("/signin", url.origin),
-        "Cache-Control": "no-store",
-      },
-    });
-  return finishSignIn(
-    url,
-    env,
-    { id: REVIEW_USER, name: reviewActor.name, next, audience: "review" },
-    true,
-    303,
-  );
-}
-
-async function exchangeNative(request: Request, env: Env, url: URL) {
-  const proof = await nativeProof(request, url).catch(() => null);
-  if (proof) {
-    try {
-      const sealed = await signIns(env, proof.row).takeNativeApproval(
-        proof.row,
-      );
-      if (sealed)
-        return await finishSignIn(
-          url,
-          env,
-          await proof.open(sealed),
-          true,
-          303,
-        );
-    } catch {
-      return new Response(ACCESS_ERRORS.session, { status: 503 });
-    }
-  }
-  return new Response("Sign in again", { status: 400 });
-}
-
-export async function authRoute(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
-  if (url.pathname === "/auth/logout" && request.method === "POST")
-    return formLogout(request, env);
-  // Only the auth host starts or finishes OAuth, whatever the method or framing.
-  if (
-    (url.pathname === "/auth/discord" ||
-      url.pathname === "/auth/callback" ||
-      url.pathname.startsWith("/auth/native/")) &&
-    hostMode(url.hostname) !== "single" &&
-    hostRole(url.hostname) !== "auth"
-  )
-    return new Response("Not found", { status: 404 });
-  if (
-    !env.SESSION_SECRET ||
-    env.SESSION_SECRET.length < 32 ||
-    !env.DISCORD_APPLICATION_ID
-  )
-    return accessError(
-      "setup",
-      503,
-      signInDestination(url.searchParams),
-      undefined,
-      url.origin,
-      readTheme(request.headers.get("Cookie")),
-    );
-  if (url.pathname === "/auth/native/exchange")
-    return exchangeNative(request, env, url);
-  if (
-    !["/auth/discord", "/auth/callback", "/auth/native/start"].includes(
-      url.pathname,
-    )
-  )
-    return new Response("Not found", { status: 404 });
-  const destination = request.headers.get("Sec-Fetch-Dest");
-  if (
-    request.method !== "GET" ||
-    (destination && destination !== "document") ||
-    request.headers.get("Sec-Purpose")?.includes("prefetch") ||
-    request.headers.get("Purpose")?.includes("prefetch")
-  )
-    return new Response("Invalid sign-in", { status: 400 });
-  if (url.pathname === "/auth/native/start") {
-    const intent = nativeStart(url, checkedReturn);
-    if (!intent) return new Response("Invalid sign-in", { status: 400 });
-    return beginDiscord(url, env, intent.next, false, intent.native);
-  }
-  if (url.pathname === "/auth/discord") {
-    return beginDiscord(
-      url,
-      env,
-      signInDestination(url.searchParams),
-      url.searchParams.get("interactive") === "1",
-    );
-  }
-  const login = await readCookie<{
-    verifier: string;
-    next?: string;
-    state: string;
-    silent?: boolean;
-    native?: NativeRequest;
-    expires: number;
-  }>(uniqueCookie(request, LOGIN_COOKIE), env.SESSION_SECRET);
-  const params = url.searchParams;
-  if (
-    !login ||
-    params.getAll("state").length !== 1 ||
-    params.get("state") !== login.state ||
-    params.getAll("code").length > 1 ||
-    params.getAll("error").length > 1 ||
-    (params.has("code") && params.has("error"))
-  )
-    return withoutLogin(await accessPage(request, env, "expired", 400));
-  if (
-    login.silent &&
-    ["consent_required", "login_required", "interaction_required"].includes(
-      url.searchParams.get("error") ?? "",
-    )
-  ) {
-    if (login.native)
-      return beginDiscord(
-        url,
-        env,
-        safeReturnPath(login.next),
-        true,
-        login.native,
-      );
-    const target = new URL("/auth/discord", url.origin);
-    target.searchParams.set("interactive", "1");
-    target.searchParams.set("next", safeReturnPath(login.next));
-    return Response.redirect(target.toString(), 302);
-  }
-  const back = (error: "cancelled" | "failed") =>
-    login.native
-      ? withoutLogin(
-          nativeCallback(login.native.app, url.origin, login.native.state, {
-            error,
-          }),
-        )
-      : null;
-  if (!url.searchParams.get("code"))
-    return (
-      back("cancelled") ??
-      withoutLogin(
-        await accessPage(
-          request,
-          env,
-          "cancelled",
-          400,
-          safeReturnPath(login.next),
-        ),
-      )
-    );
-  try {
-    // Discord supports public-client S256 PKCE: no client secret is needed.
-    const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
-      method: "POST",
-      redirect: "error",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: env.DISCORD_APPLICATION_ID,
-        grant_type: "authorization_code",
-        code: url.searchParams.get("code") ?? "",
-        code_verifier: login.verifier,
-        redirect_uri: callbackUrl(url.origin),
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!tokenResponse.ok) {
-      await tokenResponse.body?.cancel();
-      throw new Error("Token exchange failed");
-    }
-    const token = (await tokenResponse.json()) as { access_token?: unknown };
-    if (typeof token.access_token !== "string" || !token.access_token)
-      throw new Error("Invalid token response");
-    const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
-      redirect: "error",
-      headers: { Authorization: `Bearer ${token.access_token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!userResponse.ok) {
-      await userResponse.body?.cancel();
-      throw new Error("Identity lookup failed");
-    }
-    const user = (await userResponse.json()) as {
-      id: string;
-      username: string;
-      avatar?: unknown;
-    };
-    if (
-      !isSnowflake(user.id) ||
-      typeof user.username !== "string" ||
-      !user.username
-    )
-      throw new Error("Invalid identity");
-    const avatar = avatarHash(user.avatar);
-    const identity = {
-      id: user.id,
-      name: user.username,
-      ...(avatar ? { avatar } : {}),
-      next: safeReturnPath(login.next),
-    };
-    if (login.native) {
-      const code = randomToken();
-      const proof = await nativeKey(login.native, code);
-      await signIns(env, proof.row).saveNativeApproval(
-        proof.row,
-        await proof.seal(identity),
-      );
-      return withoutLogin(
-        nativeCallback(login.native.app, url.origin, login.native.state, {
-          code,
-        }),
-      );
-    }
-    return await finishSignIn(
-      url,
-      env,
-      identity,
-      Boolean(browserNavigation(request)),
-      302,
-    );
-  } catch {
-    return (
-      back("failed") ??
-      withoutLogin(
-        await accessPage(
-          request,
-          env,
-          "discord",
-          502,
-          safeReturnPath(login.next),
-        ),
-      )
-    );
-  }
-}
-
 export function validJsonWrite(request: Request, env: Env, csrf: string) {
   return (
     validOrigin(request, env) &&
@@ -1175,7 +609,7 @@ export function validJsonWrite(request: Request, env: Env, csrf: string) {
     secretMatches(request.headers.get("X-CSRF-Token"), csrf)
   );
 }
-async function secretMatches(
+export async function secretMatches(
   token: string | null | undefined,
   expected: string,
 ): Promise<boolean> {

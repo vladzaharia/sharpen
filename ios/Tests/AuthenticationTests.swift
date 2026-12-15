@@ -10,11 +10,11 @@ import XCTest
 final class AuthenticationTests: XCTestCase {
     private let product = Product.current
 
-    private func entry(_ next: String) throws -> URL {
+    private func entry(_ next: String, path: String = "/auth/discord") throws -> URL {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = product.auth
-        parts.path = "/auth/discord"
+        parts.path = path
         parts.queryItems = [.init(name: "next", value: next)]
         return try XCTUnwrap(parts.url)
     }
@@ -30,7 +30,7 @@ final class AuthenticationTests: XCTestCase {
     func testOnlyManualDiscordStartWithProductReturn() throws {
         let next = product.calendar + "?guild=100000000000000002&month=2026-12"
         let url = try entry(next)
-        XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .signIn(next: next))
+        XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .signIn(next: next, via: "/auth/discord"))
         XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: false), .reject)
         XCTAssertEqual(product.navigation(to: url, method: "POST", tapped: true), .reject)
         XCTAssertEqual(
@@ -52,12 +52,40 @@ final class AuthenticationTests: XCTestCase {
             product.root + "?guild=100000000000000002")
     }
 
+    func testAnyTappedAuthStartOpensTheSheet() throws {
+        for path in ["/auth/discord", "/auth/elsewhere"] {
+            let url = try entry(product.root, path: path)
+            XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .signIn(next: product.root, via: path))
+            XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: false), .reject)
+        }
+        let tap = { (url: URL) in self.product.navigation(to: url, method: "GET", tapped: true) }
+        XCTAssertEqual(tap(try entry(product.root, path: "/auth/continue")), .page)
+        for path in [
+            "/auth/logout", "/auth/native/start", "/auth/native/exchange", "/auth/native/x", "/auth/finish",
+            "/auth/finish/", "/auth/callback", "/auth/callback/discord",
+        ] {
+            XCTAssertEqual(tap(try entry(product.root, path: path)), .reject, path)
+        }
+        let base = try entry(product.root, path: "/auth/elsewhere")
+        XCTAssertEqual(tap(base.appending(queryItems: [.init(name: "next", value: product.root)])), .reject)
+        XCTAssertEqual(tap(base.appending(queryItems: [.init(name: "x", value: "1")])), .reject)
+        XCTAssertEqual(tap(URL(string: base.absoluteString + "#")!), .reject)
+        XCTAssertEqual(tap(URL(string: base.absoluteString + "#f")!), .reject)
+        XCTAssertEqual(tap(try entry("//evil.example", path: "/auth/elsewhere")), .reject)
+        XCTAssertEqual(tap(try entry(product.root, path: "/auth/native/exchange")), .reject)
+    }
+
+    func testStartCarriesVia() throws {
+        let flow = try XCTUnwrap(Authentication(product: product, next: product.root, via: "/auth/discord"))
+        XCTAssertEqual(try fields(in: flow.start)["via"], "/auth/discord")
+    }
+
     func testExpiredLauncherSessionReturnsOnlyToThisProduct() throws {
         let scope = "guild=100000000000000002&sig=" + String(repeating: "a", count: 22)
         let selection = "/apps?from=app&" + scope
         XCTAssertEqual(
             product.navigation(to: try entry(selection), method: "GET", tapped: true),
-            .signIn(next: product.root + "?" + scope))
+            .signIn(next: product.root + "?" + scope, via: "/auth/discord"))
         XCTAssertEqual(product.destination("/apps?from=app"), product.root)
         XCTAssertNil(product.destination(selection + "&guild=wrong"))
         XCTAssertNil(product.destination(selection + "&frame_id=x"))
@@ -68,11 +96,11 @@ final class AuthenticationTests: XCTestCase {
 
     func testSystemBrowserChallengeAndBoundFormExchange() throws {
         let next = product.calendar + "?guild=100000000000000002&note=Blue%20Team%2B4"
-        let flow = try XCTUnwrap(Authentication(product: product, next: next))
+        let flow = try XCTUnwrap(Authentication(product: product, next: next, via: "/auth/discord"))
         XCTAssertEqual(flow.start.secureHost, product.auth)
         XCTAssertEqual(flow.start.path, "/auth/native/start")
         let fields = try fields(in: flow.start)
-        XCTAssertEqual(Set(fields.keys), ["app", "next", "state", "code_challenge"])
+        XCTAssertEqual(Set(fields.keys), ["app", "next", "state", "code_challenge", "via"])
         XCTAssertEqual(fields["next"], next)
         XCTAssertEqual(fields["app"], product.id)
         let state = try XCTUnwrap(fields["state"])
@@ -81,7 +109,7 @@ final class AuthenticationTests: XCTestCase {
         XCTAssertEqual(challenge.utf8.count, 43)
         XCTAssertFalse(state.contains("="))
         XCTAssertFalse(challenge.contains("="))
-        let other = try XCTUnwrap(Authentication(product: product, next: next))
+        let other = try XCTUnwrap(Authentication(product: product, next: next, via: "/auth/discord"))
         let fresh = try self.fields(in: other.start)
         XCTAssertNotEqual(state, fresh["state"])
         XCTAssertNotEqual(challenge, fresh["code_challenge"])
@@ -118,7 +146,7 @@ final class AuthenticationTests: XCTestCase {
     }
 
     func testRejectsSpoofedAndMalformedCallbacks() throws {
-        let flow = try XCTUnwrap(Authentication(product: product, next: product.root))
+        let flow = try XCTUnwrap(Authentication(product: product, next: product.root, via: "/auth/discord"))
         let state = try XCTUnwrap(fields(in: flow.start)["state"])
         let code = String(repeating: "C", count: 43)
         let good = product.publicURL(Authentication.callbackPath).absoluteString

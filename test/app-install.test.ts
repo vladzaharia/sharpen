@@ -237,20 +237,25 @@ describe("app document head", () => {
     const next = encodeURIComponent(path);
     const signin = await get(`/signin?next=${next}`);
     expect(await signin.text()).toContain(`href="/auth/discord?next=${next}"`);
+    const ip = { "CF-Connecting-IP": "203.0.113.7" };
     const begin = await SELF.fetch(
-      `https://sharpen.example/auth/discord?next=${next}`,
-      { redirect: "manual" },
+      `https://sharpen.example/auth/discord?next=${next}&interactive=1`,
+      { headers: ip, redirect: "manual" },
     );
     const state = new URL(begin.headers.get("Location") ?? "").searchParams.get(
       "state",
     );
+    const cookie = begin.headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0])
+      .join("; ");
+    const denied = await SELF.fetch(
+      `https://sharpen.example/auth/callback/discord?error=access_denied&state=${state}`,
+      { headers: { ...ip, Cookie: cookie }, redirect: "manual" },
+    );
     const cancelled = await SELF.fetch(
-      `https://sharpen.example/auth/callback?state=${state}`,
-      {
-        headers: {
-          Cookie: begin.headers.get("Set-Cookie")?.split(";")[0] ?? "",
-        },
-      },
+      new URL(denied.headers.get("Location") ?? "", "https://sharpen.example"),
+      { headers: { ...ip, Cookie: cookie } },
     );
     expect(await cancelled.text()).toContain(`next=${next}`);
   });

@@ -1,19 +1,25 @@
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
-import {
-  admin,
-  guildId,
-  interaction,
-  sessionCookie,
-  userId,
-  workshop,
-} from "./helpers";
+import { fakeDiscord } from "./fakes/discord";
+import { admin, guildId, interaction, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { outbound } from "./setup";
 
 const appId = "100000000000000001";
 const origin = `https://${appId}.discordsays.com`;
-const secret = "test-session-secret-at-least-32-characters";
+const cookieName = "__Secure-sharpen.session_token";
+const activity = (body: unknown) =>
+  SELF.fetch("https://sharpen.example/auth/activity", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+const accountsOf = async (discordId: string) =>
+  (
+    await env.ACCOUNTS.prepare("SELECT id FROM user WHERE discordId = ?")
+      .bind(discordId)
+      .all<{ id: string }>()
+  ).results;
 describe("Discord Activities", () => {
   it("exchanges PKCE, verifies identity, and authorizes the shared dashboard with a distinct bearer audience", async () => {
     let manager = true;
@@ -147,21 +153,136 @@ describe("Discord Activities", () => {
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Cookie: sessionCookie(auth.session) },
+          headers: {
+            Cookie: `${cookieName}=${encodeURIComponent(auth.session)}`,
+          },
         })
       ).status,
     ).toBe(401);
-    const web = await signCookie(
-      { id: userId, csrf: "csrf", expires: Date.now() + 60000 },
-      secret,
-    );
+    const web = await signedIn({ id: userId, name: "Operator" });
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Authorization: `Bearer ${web}` },
+          headers: { Authorization: `Bearer ${web.cookie.split("=")[1]}` },
         })
       ).status,
     ).toBe(401);
+  });
+  it("exchanges the Activity code without a client secret and returns a 1-hour bearer", async () => {
+    const calls = fakeDiscord(outbound, {
+      id: "100000000000000041",
+      username: "skater",
+    });
+    const r = await activity({ code: "c", verifier: "v".repeat(43) });
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      session: string;
+      csrf: string;
+      expires: number;
+      access_token: string;
+    };
+    expect(calls.calls[0]?.body?.has("client_secret")).toBe(false);
+    expect(calls.calls[0]?.body?.get("code_verifier")).toBe("v".repeat(43));
+    expect(body.expires).toBe(Date.parse("2030-01-01T13:00:00Z"));
+    expect(body.access_token).toBe("discord-access-token");
+    const api = await SELF.fetch("https://sharpen.example/api/session", {
+      headers: { Authorization: `Bearer ${body.session}` },
+    });
+    expect(await api.json()).toEqual({ csrf: body.csrf });
+    expect(
+      (
+        await SELF.fetch("https://sharpen.example/api/session", {
+          headers: {
+            Cookie: `${cookieName}=${encodeURIComponent(body.session)}`,
+          },
+        })
+      ).status,
+    ).toBe(401);
+  });
+  it("creates the account on first contact and answers a failed exchange without a session", async () => {
+    fakeDiscord(outbound, { id: "100000000000000042", username: "rookie" });
+    expect(await accountsOf("100000000000000042")).toHaveLength(0);
+    expect(
+      (await activity({ code: "c", verifier: "v".repeat(43) })).status,
+    ).toBe(200);
+    expect(await accountsOf("100000000000000042")).toHaveLength(1);
+    fakeDiscord(
+      outbound,
+      { id: "100000000000000043", username: "x" },
+      { token: "fail" },
+    );
+    const failed = await activity({ code: "c", verifier: "v".repeat(43) });
+    expect(failed.status).toBe(502);
+    expect(await failed.json()).toEqual({
+      error: "Discord sign-in failed. Reopen the Activity.",
+    });
+    expect(await accountsOf("100000000000000043")).toHaveLength(0);
+  });
+  it("the Activity finds the account the web created", async () => {
+    const web = await signedIn({ id: "100000000000000041", name: "skater" });
+    fakeDiscord(outbound, { id: "100000000000000041", username: "skater" });
+    const r = await activity({ code: "c", verifier: "v".repeat(43) });
+    const body = (await r.json()) as { session: string };
+    expect(await accountsOf("100000000000000041")).toEqual([
+      { id: web.accountId },
+    ]);
+    const count = await env.ACCOUNTS.prepare(
+      "SELECT count(*) AS n FROM user",
+    ).first<{ n: number }>();
+    expect(count?.n).toBe(1);
+    const { readSession } = await import("../src/accounts/session");
+    const found = await readSession(
+      new Request("https://sharpen.example/api/session", {
+        headers: { Authorization: `Bearer ${body.session}` },
+      }),
+      env as never,
+      true,
+    );
+    expect(found).toMatchObject({
+      accountId: web.accountId,
+      id: "100000000000000041",
+      audience: "activity",
+    });
+  });
+  it("adds the account row a half-finished first sign-in left out, and never touches another person", async () => {
+    const half = async (id: string, discordId: string, name: string) => {
+      const now = Date.now();
+      await env.ACCOUNTS.prepare(
+        'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt, discordId, kind) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+      )
+        .bind(
+          id,
+          name,
+          `${discordId}@discord.placeholder.invalid`,
+          now,
+          now,
+          discordId,
+          "person",
+        )
+        .run();
+    };
+    const rows = async () =>
+      (
+        await env.ACCOUNTS.prepare(
+          "SELECT userId, accountId FROM account ORDER BY id",
+        ).all()
+      ).results;
+    await half("half", "100000000000000042", "rookie");
+    await half("bystander", "100000000000000044", "bystander");
+    fakeDiscord(outbound, { id: "100000000000000042", username: "rookie" });
+    const r = await activity({ code: "c", verifier: "v".repeat(43) });
+    expect(r.status).toBe(200);
+    expect(await rows()).toEqual([
+      { userId: "half", accountId: "100000000000000042" },
+    ]);
+    fakeDiscord(outbound, { id: "100000000000000042", username: "rookie" });
+    expect(
+      (await activity({ code: "c", verifier: "v".repeat(43) })).status,
+    ).toBe(200);
+    expect(await rows()).toHaveLength(1);
+    expect(await accountsOf("100000000000000044")).toEqual([
+      { id: "bystander" },
+    ]);
   });
   it("rejects foreign Activity origins, malformed PKCE, and unsafe image paths before any network access", async () => {
     const login = (value: string, verifier = "v".repeat(43)) =>

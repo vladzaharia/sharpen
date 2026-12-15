@@ -13,7 +13,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -31,7 +30,8 @@ import {
   syncRinks,
   unlinkRinkTeam,
 } from "../src/team/rink/link";
-import { guildId, namespace, sessionCookie, userId, workshop } from "./helpers";
+import { guildId, namespace, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
@@ -768,7 +768,6 @@ describe("matching stored rink events to games", () => {
 });
 
 describe("the dashboard row over HTTP", () => {
-  const csrf = "rink-csrf";
   const adminRole = "100000000000000050";
   const ranks: Record<string, string[] | null> = {
     player: [teamRole],
@@ -796,26 +795,21 @@ describe("the dashboard row over HTTP", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    const session = await signedIn({ id: userId, name: "Skater" });
     const get = () =>
       SELF.fetch(
         `https://sharpen.example/api/team/rink?guild=${guildId}&team=t1`,
-        { headers: { Cookie: cookie } },
+        { headers: { Cookie: session.cookie } },
       );
     const post = (body: Record<string, unknown>) =>
       SELF.fetch(`https://sharpen.example/api/team/rink?guild=${guildId}`, {
         method: "POST",
         headers: {
-          Cookie: cookie,
+          Cookie: session.cookie,
           Origin: "https://sharpen.example",
           "Sec-Fetch-Site": "same-origin",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           requestId: crypto.randomUUID(),
@@ -824,7 +818,7 @@ describe("the dashboard row over HTTP", () => {
           ...body,
         }),
       });
-    return { get, post };
+    return { get, post, csrf: session.csrf };
   }
 
   it.each(["player", "captain", "alternate"])(
@@ -887,7 +881,7 @@ describe("the dashboard row over HTTP", () => {
         matched: [],
         unmatched: [],
         ties: [],
-        csrf,
+        csrf: route.csrf,
         guildId,
       });
     },

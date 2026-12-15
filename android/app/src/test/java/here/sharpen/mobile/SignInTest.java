@@ -49,6 +49,17 @@ public class SignInTest {
         assertEquals(SignIn.Result.IGNORED, auth.finish(result, 10).result());
     }
 
+    @Test public void anyTappedAuthStartOpensTheSheet() {
+        assertEquals("/auth/discord", Routes.signInStart(URI.create("https://auth.sharpen.here/auth/discord?next=%2Fapps%2Fplayer")));
+        assertNull(Routes.signInStart(URI.create("https://auth.sharpen.here/auth/continue?next=%2Fapps%2Fplayer")));
+        assertTrue(auth.start(URI.create("https://auth.sharpen.here/auth/elsewhere?next=%2Fapps%2Fplayer"), 1).contains("&via=%2Fauth%2Felsewhere"));
+    }
+
+    @Test public void anInvalidNextOnAStartIsRefused() {
+        assertNull(auth.start(URI.create("https://auth.sharpen.here/auth/elsewhere?next=//evil.example"), 1));
+        assertNull(memory.value);
+    }
+
     @Test public void malformedOrUnrelatedLinksDoNotConsumeAValidReturn() {
         auth.start(LINK, 1);
         URI result = callback("code=" + CODE);

@@ -8,10 +8,10 @@ import {
   it,
   vi,
 } from "vitest";
-import { signCookie } from "../src/auth";
 import { teamModule } from "../src/team/module";
 import { errorControls } from "../src/workshop";
-import { guildId, sessionCookie, userId, workshop } from "./helpers";
+import { guildId, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -52,7 +52,6 @@ async function server() {
   });
 }
 
-const csrf = "captain-surfaces-csrf";
 type Who = { roles: string[]; admin?: boolean };
 const ranks: Record<string, Who> = {
   player: { roles: [teamRole] },
@@ -87,23 +86,18 @@ async function call(
       return Response.json({ owner_id: who.admin ? userId : owner });
     throw new Error("Unexpected network request");
   });
-  const cookie = sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-      "test-session-secret-at-least-32-characters",
-    ),
-  );
+  const session = await signedIn({ id: userId, name: "Skater" });
   return SELF.fetch(
     `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     {
       method: body ? "POST" : "GET",
       headers: {
-        Cookie: cookie,
+        Cookie: session.cookie,
         ...(body
           ? {
               Origin: "https://sharpen.example",
               "Content-Type": "application/json",
-              "X-CSRF-Token": csrf,
+              "X-CSRF-Token": session.csrf,
             }
           : {}),
       },

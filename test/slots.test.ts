@@ -6,7 +6,6 @@ import {
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { healthReads, slotHealth } from "../src/channel-permissions";
 import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "../src/copy";
 import type { Core, Post } from "../src/core/module";
@@ -46,10 +45,10 @@ import {
   guildId,
   interaction,
   nextId,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { swapModule } from "./team-stub";
 
@@ -832,8 +831,6 @@ describe("the posts behind the slots", () => {
 });
 
 describe("a channel from another server is refused where a slot is saved", () => {
-  const secret = "test-session-secret-at-least-32-characters";
-  const csrf = "test-csrf-token";
   const ownRole = nextId();
   const [own, news, foreign, voice, gone] = [
     nextId(),
@@ -868,28 +865,20 @@ describe("a channel from another server is refused where a slot is saved", () =>
         return Response.json({ id: own, guild_id: guildId, type: 0 });
       return Response.json({ id: nextId() });
     });
-  const post = async (path: string, body: object) =>
-    SELF.fetch(`https://sharpen.example${path}`, {
+  const post = async (path: string, body: object) => {
+    const session = await signedIn({ id: userId, name: "Operator" });
+    return SELF.fetch(`https://sharpen.example${path}`, {
       method: "POST",
       headers: {
-        Cookie: sessionCookie(
-          await signCookie(
-            {
-              id: userId,
-              name: "Operator",
-              csrf,
-              expires: Date.now() + 600000,
-            },
-            secret,
-          ),
-        ),
+        Cookie: session.cookie,
         "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": session.csrf,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
     });
+  };
   const slotOf = (slot: SlotId) =>
     runInDurableObject(workshop(), (_i, state) =>
       channelOf(resolveChannel({ storage: state.storage }, slot)),
@@ -1472,29 +1461,20 @@ describe("channels stored before saves were checked", () => {
     );
   });
 
-  const csrf = "test-csrf-token";
-  const post = async (path: string, body: object) =>
-    SELF.fetch(`https://sharpen.example${path}`, {
+  const post = async (path: string, body: object) => {
+    const session = await signedIn({ id: userId, name: "Operator" });
+    return SELF.fetch(`https://sharpen.example${path}`, {
       method: "POST",
       headers: {
-        Cookie: sessionCookie(
-          await signCookie(
-            {
-              id: userId,
-              name: "Operator",
-              csrf,
-              expires: Date.now() + 600000,
-            },
-            "test-session-secret-at-least-32-characters",
-          ),
-        ),
+        Cookie: session.cookie,
         "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": session.csrf,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
     });
+  };
   /** Every request that would post, edit or pin in a channel (the scrub's read is not one). */
   const writesTo = (channel: string) =>
     outbound.mock.calls.filter(([input]) =>

@@ -2,12 +2,16 @@ export const discordSecrets = [
   "DISCORD_APPLICATION_ID",
   "DISCORD_PUBLIC_KEY",
   "DISCORD_BOT_TOKEN",
+  "DISCORD_CLIENT_SECRET",
 ] as const;
 
 export function deploymentSecrets(
   env: Readonly<Record<string, string | undefined>>,
   existing: readonly { name: string }[],
 ) {
+  const missing = discordSecrets.filter((name) => !env[name]);
+  if (missing.length)
+    throw new Error(`Missing deployment values: ${missing.join(", ")}.`);
   const deployed = new Set(existing.map(({ name }) => name));
   const secrets = Object.fromEntries(
     discordSecrets.map((name) => [name, env[name]]),
@@ -19,7 +23,6 @@ export function deploymentSecrets(
   }
   // Omission preserves a remote setting. A new optional binding starts empty.
   for (const name of [
-    "APP_REVIEW_DIGEST",
     "PLATFORM_OPERATORS",
     "LEAGUE_LINK_KEY",
     "LEAGUE_LINK_KEYS",

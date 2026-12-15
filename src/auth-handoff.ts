@@ -6,14 +6,13 @@ import {
   loginSession,
   managedServers,
   type SignedIn,
-  sessionToken,
   signIns,
 } from "./auth";
 import { entryApp } from "./core/sweater";
 import { readTheme } from "./core/theme";
 import type { Env } from "./env";
 import { loginReturnUrl, publicUrl } from "./hosts";
-import { REVIEW_PREFIX, sessionWorkshop } from "./review/access";
+import { sessionWorkshop } from "./review/access";
 import { BRAND_WAIT_MS } from "./server-name";
 import { handoffPage, serverOf } from "./web-routes";
 
@@ -81,11 +80,12 @@ export async function signInHandoff(request: Request, env: Env) {
       headers: { Location: target, "Set-Cookie": HANDOFF_CLEAR },
     });
   const account = publicUrl("/signin", origin);
-  const approval = await handoffDestination(request, env);
+  const read = await loginSession(request, env).catch(() => null);
+  const approval = read && (await handoffDestination(request, env, read));
   if (!approval) return redirect(account);
   // A cross-origin redirect from the demo form violates form-action 'self'.
   // Give its isolated team time to initialize and always land on Auth first.
-  const form = sessionToken(request)?.startsWith(REVIEW_PREFIX);
+  const { form } = approval;
   const fallback = form ? account : loginReturnUrl(approval.next, origin);
   const confirmed = async () => {
     const session = await loginSession(request, env, true);

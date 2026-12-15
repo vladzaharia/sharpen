@@ -7,19 +7,16 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  HANDOFF_PATH,
-  loginSession,
-  SESSION_COOKIE,
-  signCookie,
-} from "../src/auth";
-import { hex } from "../src/bytes";
+import { accountsContext } from "../src/accounts";
+import { PLACEHOLDER_EMAIL_DOMAIN } from "../src/accounts/lifetimes";
+import { hashPassword } from "../src/accounts/password";
+import { HANDOFF_PATH, loginSession } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
 import type { Agenda, Snapshot } from "../src/mobile/model";
 import { defaults, minutes, refreshOptions } from "../src/mobile/planner";
 import type { PlayerHome } from "../src/player/views";
-import { REVIEW_PREFIX, sessionWorkshop } from "../src/review/access";
+import { reviewServer, sessionWorkshop } from "../src/review/access";
 import { REVIEW_USER } from "../src/review/club";
 import { guildId } from "./helpers";
 import { outbound } from "./setup";
@@ -27,6 +24,7 @@ import { outbound } from "./setup";
 const auth = "https://auth.sharpen.here";
 const stride = "https://stride.sharpen.here";
 const rally = "https://rally.sharpen.here";
+const SESSION_COOKIE = "__Secure-sharpen.session_token";
 const username = "test@example.invalid";
 const password = crypto.randomUUID();
 const credentials = { username, password, next: "/apps/player" };
@@ -40,7 +38,7 @@ async function send(url: string, init: RequestInit = {}, local = bindings) {
 }
 
 function submit(
-  values = credentials,
+  values: Record<string, string> = credentials,
   extra: Record<string, string> = {},
   local = bindings,
 ) {
@@ -48,22 +46,92 @@ function submit(
     `${auth}/signin`,
     {
       method: "POST",
-      headers: { Origin: auth, "Sec-Fetch-Site": "same-origin", ...extra },
+      headers: {
+        Origin: auth,
+        "Sec-Fetch-Site": "same-origin",
+        "CF-Connecting-IP": "203.0.113.7",
+        ...extra,
+      },
       body: new URLSearchParams(values),
     },
     local,
   );
 }
 
+/** A demo account the way the operator script makes one: a demo user with a credential. */
+async function demoAccount(name = username, secret = password) {
+  const { internalAdapter } = await accountsContext(bindings, auth);
+  const user = await internalAdapter.createUser(
+    {
+      name: "Demo",
+      email: name,
+      emailVerified: false,
+      username: name,
+      kind: "demo",
+    },
+    { method: "admin" },
+  );
+  await internalAdapter.linkAccount({
+    userId: user.id,
+    providerId: "credential",
+    accountId: user.id,
+    password: await hashPassword(secret),
+  });
+  return { id: user.id, username: name, password: secret };
+}
+
+/** A person with a password forced in directly: the library would never create one. */
+async function person(
+  discordId: string,
+  login: { username: string; password: string },
+) {
+  const { internalAdapter } = await accountsContext(bindings, auth);
+  const user = await internalAdapter.createUser(
+    {
+      name: "Skater",
+      email: `${discordId}@${PLACEHOLDER_EMAIL_DOMAIN}`,
+      emailVerified: false,
+      username: login.username,
+      discordId,
+      kind: "person",
+    },
+    { method: "oauth", oauth: { providerId: "discord" } },
+  );
+  await internalAdapter.linkAccount({
+    userId: user.id,
+    providerId: "credential",
+    accountId: user.id,
+    password: await hashPassword(login.password),
+  });
+  return user;
+}
+
+const count = async (table: string) =>
+  (
+    await env.ACCOUNTS.prepare(`SELECT COUNT(*) AS n FROM "${table}"`).first<{
+      n: number;
+    }>()
+  )?.n;
+
+const part = (response: Response, name: string) =>
+  response.headers
+    .getSetCookie()
+    .find((v) => v.startsWith(`${name}=`))
+    ?.split(";")[0] ?? "";
+
+const readSessionFrom = (response: Response) =>
+  loginSession(
+    new Request(`${stride}/api/session`, {
+      headers: { Cookie: part(response, SESSION_COOKIE) },
+    }),
+    bindings,
+  );
+
 async function signIn(next = credentials.next) {
   const response = await submit({ ...credentials, next });
   expect(response.status).toBe(303);
   expect(response.headers.get("Location")).toBe(HANDOFF_PATH);
-  const issued = response.headers.getSetCookie();
-  const part = (name: string) =>
-    issued.find((v) => v.startsWith(`${name}=`))?.split(";")[0] ?? "";
-  const cookie = part(SESSION_COOKIE);
-  expect(cookie).toContain(`=${REVIEW_PREFIX}`);
+  const cookie = part(response, SESSION_COOKIE);
   const members = await (
     await send(`${stride}/api/profile-servers`, { headers: { Cookie: cookie } })
   ).json<{ servers: { id: string }[] }>();
@@ -86,7 +154,7 @@ async function signIn(next = credentials.next) {
       send(auth + HANDOFF_PATH, {
         headers: {
           ...headers,
-          Cookie: `${cookie}; ${part("__Host-sharpen_handoff")}`,
+          Cookie: `${cookie}; ${part(response, "__Host-sharpen_handoff")}`,
           "Sec-Fetch-Dest": "document",
           Accept: "text/html",
         },
@@ -109,28 +177,45 @@ async function signIn(next = credentials.next) {
 describe("The isolated mobile demo", () => {
   beforeEach(async () => {
     vi.setSystemTime(new Date("2027-03-12T17:30:00-08:00"));
-    bindings.APP_REVIEW_DIGEST = hex(
-      new Uint8Array(
-        await crypto.subtle.digest(
-          "SHA-256",
-          new TextEncoder().encode(`${username}\0${password}`),
-        ),
-      ),
-    );
+    // The library logs each refused sign-in; refusing is what these tests do.
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await demoAccount();
   });
   afterEach(() => expect(outbound).not.toHaveBeenCalled());
 
-  it("is opt-in and never reflects credentials or follows a supplied return URL", async () => {
-    const disabled = { ...bindings, APP_REVIEW_DIGEST: "" };
+  it("a demo account signs in to a private team that ends 12 hours later", async () => {
+    vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
+    const r = await submit();
+    expect(r.status).toBe(303);
+    expect(r.headers.get("Location")).toBe(HANDOFF_PATH);
+    const s = await readSessionFrom(r);
+    expect(s).toMatchObject({ id: REVIEW_USER, audience: "review" });
+    expect(s?.expires).toBe(Date.parse("2030-01-02T00:00:00Z"));
+    if (!s) throw new Error("Missing demo");
+    expect(reviewServer(bindings, s)?.id).toMatch(/^9\d{19}$/);
+  });
+
+  it("a person never signs in with a password", async () => {
+    await person("100000000000000041", {
+      username: "skater@example.com",
+      password: "p".repeat(32),
+    });
+    const response = await submit({
+      username: "skater@example.com",
+      password: "p".repeat(32),
+      next: "/apps/player",
+    });
+    expect(response.status).toBe(401);
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+    expect(await count("session")).toBe(0);
+  });
+
+  it("is shown only for Stride and Rally, never reflects credentials or follows a supplied return URL", async () => {
     const entry = `${auth}/?next=/apps/player`;
-    expect(await (await send(entry, {}, disabled)).text()).not.toContain(
-      "Demo account",
-    );
     expect(await (await send(entry)).text()).toContain("Demo account");
     expect(await (await send(`${auth}/?next=/dashboard`)).text()).not.toContain(
       "Demo account",
     );
-    expect((await submit(credentials, {}, disabled)).status).toBe(400);
     for (const next of [
       "/setup",
       "/apps/sharpening",
@@ -154,12 +239,31 @@ describe("The isolated mobile demo", () => {
     const page = await response.text();
     expect(page).not.toContain(password);
     expect(page).not.toContain("other@example.invalid");
-    expect(
-      (await submit({ ...credentials, password: crypto.randomUUID() })).status,
-    ).toBe(401);
+    const wrong = await submit({
+      ...credentials,
+      password: crypto.randomUUID(),
+    });
+    expect(wrong.status).toBe(401);
+    expect(wrong.headers.has("Set-Cookie")).toBe(false);
     expect(
       (await submit({ ...credentials, password: "a".repeat(1800) })).status,
     ).toBe(400);
+    expect(await count("session")).toBe(0);
+  });
+
+  it("five wrong passwords in five minutes are refused before checking", async () => {
+    for (let i = 0; i < 5; i += 1)
+      expect(
+        (await submit({ ...credentials, password: crypto.randomUUID() }))
+          .status,
+      ).toBe(401);
+    const limited = await submit();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.has("Set-Cookie")).toBe(false);
+    expect(await limited.text()).toContain("Please wait a minute");
+    expect(await count("session")).toBe(0);
+    vi.setSystemTime(Date.now() + 301_000);
+    expect((await submit()).status).toBe(303);
   });
 
   it.each([
@@ -317,7 +421,7 @@ describe("The isolated mobile demo", () => {
     expect(await refresh()).toMatchObject({ cancelled: true, include: false });
   });
 
-  it("refuses live selectors, dashboard access, activities, wrong-origin writes and invalidated credentials", async () => {
+  it("refuses live selectors, dashboard access, activities, wrong-origin writes and a disabled account", async () => {
     const { get, write, cookie, headers, session } = await signIn();
     expect((await get(`/api/player?guild=${guildId}`)).status).toBe(403);
     expect(
@@ -362,13 +466,7 @@ describe("The isolated mobile demo", () => {
       (await send(url, { headers: { Authorization: `Bearer ${token}` } }))
         .status,
     ).toBe(401);
-    for (const value of [
-      token.slice(REVIEW_PREFIX.length),
-      await signCookie(
-        { ...session, id: REVIEW_USER },
-        bindings.SESSION_SECRET,
-      ),
-    ]) {
+    for (const value of [`${token.slice(0, -1)}x`, token.split(".")[0] ?? ""]) {
       expect(
         (await send(url, { headers: { Cookie: `${SESSION_COOKIE}=${value}` } }))
           .status,
@@ -377,23 +475,19 @@ describe("The isolated mobile demo", () => {
     const stale = await submit(credentials, { Cookie: cookie });
     expect(stale.status).toBe(303);
     expect(stale.headers.get("Location")).toBe(`${auth}/`);
-    expect(stale.headers.has("Set-Cookie")).toBe(false);
+    expect(part(stale, SESSION_COOKIE)).toBe("");
     expect(
       (await send(`${auth}/`, { headers: { Cookie: cookie } })).status,
     ).toBe(200);
-    for (const digest of ["", "0".repeat(64), "disabled"]) {
-      expect(
-        (
-          await send(
-            url,
-            { headers },
-            { ...bindings, APP_REVIEW_DIGEST: digest },
-          )
-        ).status,
-      ).toBe(401);
-    }
     expect((await write("/api/logout", {})).status).toBe(200);
     expect((await get("/api/player")).status).toBe(401);
+    const again = await signIn();
+    const { internalAdapter } = await accountsContext(bindings, auth);
+    await internalAdapter.updateUser(again.session.accountId, {
+      disabledAt: new Date(),
+    });
+    expect((await again.get("/api/session")).status).toBe(401);
+    expect((await submit()).status).toBe(401);
   });
 
   it("shares changes between the two roles only within one login, including across restarts", async () => {

@@ -161,28 +161,28 @@ final class AppController: UIViewController {
         cover.fail(message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home, offline: offline)
     }
 
-    private func authenticate(next: String) {
+    private func authenticate(next: String, via: String) {
         let isolated = SessionPrivacy.current.preferPrivateSession
         guard isolated && privateRetry else {
-            startBrowser(next: next, privateSession: isolated)
+            startBrowser(next: next, via: via, privateSession: isolated)
             return
         }
         // Someone who cancelled private sign-in can explicitly choose their regular
         // browser session, including a passkey provider or an existing Discord login.
         let choice = UIAlertController(title: "Sign in with Discord", message: nil, preferredStyle: .alert)
         choice.addAction(UIAlertAction(title: "Private sign-in", style: .default) { [weak self] _ in
-            self?.startBrowser(next: next, privateSession: true)
+            self?.startBrowser(next: next, via: via, privateSession: true)
         })
         choice.addAction(UIAlertAction(title: "Use browser account", style: .default) { [weak self] _ in
-            self?.startBrowser(next: next, privateSession: false)
+            self?.startBrowser(next: next, via: via, privateSession: false)
         })
         choice.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         present(choice, animated: true)
     }
 
-    private func startBrowser(next: String, privateSession: Bool) {
+    private func startBrowser(next: String, via: String, privateSession: Bool) {
         guard web.url?.secureHost == product.auth else { return }
-        signIn.begin(next: next, in: view.window, privateSession: privateSession) { [weak self] result in
+        signIn.begin(next: next, via: via, in: view.window, privateSession: privateSession) { [weak self] result in
             guard let self, web.url?.secureHost == product.auth else { return }
             if privateSession { privateRetry = true }
             switch result {
@@ -296,10 +296,10 @@ extension AppController: WKNavigationDelegate {
                 exchanging = false
                 decisionHandler(.allow)
             }
-        case .signIn(let next):
+        case .signIn(let next, let via):
             decisionHandler(.cancel)
             if web.url?.secureHost == product.auth && action.targetFrame?.isMainFrame == true {
-                authenticate(next: next)
+                authenticate(next: next, via: via)
             }
         case .external:
             decisionHandler(.cancel)

@@ -1,21 +1,15 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { safeReturnPath, signCookie } from "../src/auth";
+import { safeReturnPath } from "../src/auth";
 import { PHONE_REFUSED } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
-import {
-  admin,
-  guildId,
-  registerPlayer,
-  sessionCookie,
-  userId,
-  workshop,
-} from "./helpers";
+import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
-const csrf = "test-profile-csrf";
+let session: TestSession;
 async function login(operator = true) {
   // Role permission bits are cached for a minute.
   vi.setSystemTime(Date.now() + 61_000);
@@ -31,12 +25,8 @@ async function login(operator = true) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  return sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-      "test-session-secret-at-least-32-characters",
-    ),
-  );
+  session = await signedIn({ id: userId, name: "Skater" });
+  return session.cookie;
 }
 async function inventory() {
   await workshop().bootstrap(guildId);
@@ -67,57 +57,77 @@ describe("profile and label HTTP boundaries", () => {
   });
   it("tries automatic Discord authorization and falls back once when consent is required", async () => {
     const next = `/profile?guild=${guildId}`;
-    const begin = await SELF.fetch(
-      `https://sharpen.example/auth/discord?next=${encodeURIComponent(next)}`,
-      { redirect: "manual" },
-    );
+    const fetchAs = (input: string | URL, cookie = "") =>
+      SELF.fetch(input, {
+        headers: {
+          "CF-Connecting-IP": "203.0.113.7",
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        redirect: "manual",
+      });
+    const jarOf = (...responses: Response[]) =>
+      responses
+        .flatMap((response) => response.headers.getSetCookie())
+        .map((line) => line.split(";")[0])
+        .join("; ");
+    const start = () =>
+      fetchAs(
+        `https://sharpen.example/auth/discord?next=${encodeURIComponent(next)}`,
+      );
+    const begin = await start();
     const authorize = new URL(begin.headers.get("Location") ?? "");
     expect(authorize.searchParams.get("prompt")).toBe("none");
-    expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
-    const cookie = begin.headers.get("Set-Cookie")?.split(";")[0] ?? "";
-    const callback = `https://sharpen.example/auth/callback?state=${authorize.searchParams.get("state")}`;
-    const fallback = await SELF.fetch(`${callback}&error=consent_required`, {
-      headers: { Cookie: cookie },
-      redirect: "manual",
-    });
+    expect(authorize.searchParams.get("scope")).toBe("identify");
+    const cookie = jarOf(begin);
+    const callback = `https://sharpen.example/auth/callback/discord?state=${authorize.searchParams.get("state")}`;
+    // Discord cannot answer silently: one more start, this time asking for consent.
+    const fallback = await fetchAs(
+      `${callback}&error=consent_required`,
+      cookie,
+    );
     expect(fallback.status).toBe(302);
     const retryUrl = new URL(fallback.headers.get("Location") ?? "");
+    expect(retryUrl.pathname).toBe("/auth/discord");
     expect(retryUrl.searchParams.get("next")).toBe(next);
-    const retry = await SELF.fetch(retryUrl, { redirect: "manual" });
+    const retry = await fetchAs(retryUrl);
     expect(
       new URL(retry.headers.get("Location") ?? "").searchParams.get("prompt"),
     ).toBe("consent");
-    expect(
-      (
-        await SELF.fetch(`${callback}&error=access_denied`, {
-          headers: { Cookie: cookie },
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await SELF.fetch(
-          "https://sharpen.example/auth/callback?state=wrong&error=consent_required",
-          {
-            headers: { Cookie: cookie },
-          },
-        )
-      ).status,
-    ).toBe(400);
+    // A refused consent is not retried again: it ends on the cancelled page.
+    const denied = await fetchAs(`${callback}&error=access_denied`, cookie);
+    expect(denied.headers.get("Location")).toBe(
+      "/auth/finish?error=access_denied",
+    );
+    const cancelled = await fetchAs(
+      new URL(denied.headers.get("Location") ?? "", "https://sharpen.example"),
+      cookie,
+    );
+    expect(cancelled.status).toBe(400);
+    // The same code in a second attempt completes the sign-in.
+    const second = await start();
+    const state = new URL(
+      second.headers.get("Location") ?? "",
+    ).searchParams.get("state");
     outbound.mockImplementation(async (input) =>
       String(input).endsWith("/oauth2/token")
         ? Response.json({ access_token: "test-only" })
-        : Response.json({ id: userId, username: "Skater" }),
+        : Response.json({ id: userId, username: "Skater", avatar: null }),
     );
-    const complete = await SELF.fetch(`${callback}&code=test-only`, {
-      headers: { Cookie: cookie },
-      redirect: "manual",
-    });
+    const complete = await fetchAs(
+      `https://sharpen.example/auth/callback/discord?code=test-only&state=${state}`,
+      jarOf(second),
+    );
     expect(complete.status).toBe(302);
-    expect(complete.headers.get("Location")).toBe(next);
-    expect(complete.headers.get("Set-Cookie")).toContain(
-      "__Secure-sharpen_session=",
+    expect(complete.headers.get("Location")).toBe("/auth/finish");
+    expect(complete.headers.getSetCookie().join("\n")).toContain(
+      "__Secure-sharpen.session_token=",
     );
+    const finish = await fetchAs(
+      "https://sharpen.example/auth/finish",
+      jarOf(second, complete),
+    );
+    expect(finish.status).toBe(302);
+    expect(finish.headers.get("Location")).toBe(next);
   });
   it.each([false, true])(
     "opens a new member's own profile without a target ID (operator: %s)",
@@ -149,7 +159,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "profile-preference",
@@ -180,7 +190,7 @@ describe("profile and label HTTP boundaries", () => {
             Cookie: await login(operator),
             Origin: "https://sharpen.example",
             "Content-Type": "application/json",
-            "X-CSRF-Token": csrf,
+            "X-CSRF-Token": session.csrf,
           },
           body: JSON.stringify({
             action: "profile-save",
@@ -233,7 +243,7 @@ describe("profile and label HTTP boundaries", () => {
       Cookie: cookie,
       Origin: "https://sharpen.example",
       "Content-Type": "application/json",
-      "X-CSRF-Token": csrf,
+      "X-CSRF-Token": session.csrf,
     };
     const upload = (image: string) =>
       SELF.fetch(`https://sharpen.example/api/team-logo?guild=${guildId}`, {
@@ -333,7 +343,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           teamName: "Ice Owls",
@@ -374,7 +384,7 @@ describe("profile and label HTTP boundaries", () => {
             Cookie: cookie,
             Origin: "https://sharpen.example",
             "Content-Type": "application/json",
-            "X-CSRF-Token": csrf,
+            "X-CSRF-Token": session.csrf,
           },
           body: JSON.stringify({
             teamName: "Ice Owls",
@@ -403,7 +413,7 @@ describe("profile and label HTTP boundaries", () => {
         },
       });
     expect((await signOut("invalid")).status).toBe(403);
-    const response = await signOut(csrf);
+    const response = await signOut(session.csrf);
     expect(response.status).toBe(200);
     expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
     expect(outbound).not.toHaveBeenCalled();
@@ -459,7 +469,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "label-create",
@@ -515,7 +525,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "label-revoke",
@@ -560,7 +570,7 @@ describe("profile and label HTTP boundaries", () => {
           Cookie: cookie,
           Origin: "https://wrong.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action: "label-revoke",
@@ -610,12 +620,8 @@ describe("profile and label HTTP boundaries", () => {
         if (url.endsWith("/emojis")) return Response.json([]);
         throw new Error(`Unexpected network request ${url}`);
       });
-      const cookie = sessionCookie(
-        await signCookie(
-          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-          "test-session-secret-at-least-32-characters",
-        ),
-      );
+      session = await signedIn({ id: userId, name: "Skater" });
+      const cookie = session.cookie;
       const response = await SELF.fetch(
         `https://sharpen.example/api/teams?guild=${guildId}`,
         { headers: { Cookie: cookie } },
@@ -667,12 +673,8 @@ describe("profile and label HTTP boundaries", () => {
           return Response.json({ owner_id: "100000000000000099" });
         throw new Error(`Unexpected network request ${url}`);
       });
-      const cookie = sessionCookie(
-        await signCookie(
-          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-          "test-session-secret-at-least-32-characters",
-        ),
-      );
+      session = await signedIn({ id: userId, name: "Skater" });
+      const cookie = session.cookie;
       const response = await SELF.fetch(
         `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
         { headers: { Cookie: cookie } },
@@ -769,12 +771,8 @@ describe("who the manager phone reads and writes refuse", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error(`Unexpected network request ${url}`);
     });
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    session = await signedIn({ id: userId, name: "Skater" });
+    const cookie = session.cookie;
     return SELF.fetch(
       `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
       body
@@ -784,7 +782,7 @@ describe("who the manager phone reads and writes refuse", () => {
               Cookie: cookie,
               Origin: "https://sharpen.example",
               "Content-Type": "application/json",
-              "X-CSRF-Token": csrf,
+              "X-CSRF-Token": session.csrf,
             },
             body: JSON.stringify(body),
           }

@@ -1,14 +1,13 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { signCookie } from "../src/auth";
 import type { Env } from "../src/env";
 import { connectEquipment } from "../src/equipment-controls";
 import type { Actor } from "../src/settings";
-import { namespace, nextId, sessionCookie } from "./helpers";
+import { namespace, nextId } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
-const secret = "test-session-secret-at-least-32-characters";
 // The operator the test worker is configured with (vitest.config.ts).
 const configured = "100000000000000900";
 const withOperators = (value: string) =>
@@ -154,27 +153,20 @@ describe("equipment pool source server and the platform operator", () => {
     it(`${audience ? "refuses" : "allows"} the dashboard route for ${audience ?? "a dashboard"} session`, async () => {
       if (audience) expectLogs("request_failed:input");
       const ids = await pair(configured, "0", "8");
-      const csrf = "pool-csrf";
-      const signed = await signCookie(
-        {
-          id: configured,
-          name: "Operator",
-          csrf,
-          expires: Date.now() + 600_000,
-          ...(audience && { audience }),
-        },
-        secret,
+      const session = await signedIn(
+        { id: configured, name: "Operator" },
+        { audience },
       );
       const response = await SELF.fetch("https://sharpen.example/api/action", {
         method: "POST",
         headers: {
           // An Activity session travels as a Bearer token, never a cookie.
           ...(audience
-            ? { Authorization: `Bearer ${signed}` }
-            : { Cookie: sessionCookie(signed) }),
+            ? { Authorization: session.authorization ?? "" }
+            : { Cookie: session.cookie }),
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
           "X-Sharpen-Guild": ids.target,
         },
         body: JSON.stringify({

@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { CHANGED_SHOWING_LATEST } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
@@ -23,8 +22,9 @@ import { SUSPENSION_NOTE_MAX } from "../src/team/limits";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import fixture from "./fixtures/khl/suspensions.html?raw";
-import { guildId, namespace, sessionCookie, userId, workshop } from "./helpers";
+import { guildId, namespace, userId, workshop } from "./helpers";
 import { chooseBook } from "./helpers/team-rulebook";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -1200,18 +1200,12 @@ describe("workshop", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    const csrf = "discipline-csrf";
-    const cookie = sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    const session = await signedIn({ id: userId, name: "Skater" });
     const get = () =>
       SELF.fetch(
         `https://sharpen.example/api/team/discipline?guild=${guildId}&team=t1`,
         {
-          headers: { Cookie: cookie },
+          headers: { Cookie: session.cookie },
         },
       );
     await server(false);

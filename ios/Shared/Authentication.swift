@@ -20,14 +20,14 @@ struct Authentication: Sendable {
     private let verifier: String
     private let started: ContinuousClock.Instant
 
-    init?(product: Product, next: String, now: ContinuousClock.Instant = .now) {
+    init?(product: Product, next: String, via: String, now: ContinuousClock.Instant = .now) {
         guard product.destination(next) == next,
             let state = Self.randomToken(), let verifier = Self.randomToken()
         else { return nil }
         let challenge = Self.encode(Data(SHA256.hash(data: Data(verifier.utf8))))
         var url = Self.authURL(product, "/auth/native/start")
         url.percentEncodedQuery = Self.form([
-            ("app", product.id), ("next", next), ("state", state), ("code_challenge", challenge),
+            ("app", product.id), ("next", next), ("state", state), ("code_challenge", challenge), ("via", via),
         ])
         guard let start = url.url else { return nil }
         self.start = start

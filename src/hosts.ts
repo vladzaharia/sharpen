@@ -139,11 +139,6 @@ export const productionOrigins = () => [
   ...LEGACY_APP_HOSTS.map((role) => `https://${role}.${APEX}`),
 ];
 
-/** The redirect URI for a sign-in asked on `origin`: always the auth host's callback, or the one origin in single-host mode. The host comes from the fixed table, never from the request. */
-export function callbackUrl(origin: string): string {
-  return `${originOf(origin, "auth")}/auth/callback`;
-}
-
 /** The public address of an internal path, preserving its query and fragment. Single-host addresses stay relative. */
 export function publicUrl(full: string, origin: string): string {
   if (hostMode(new URL(origin).hostname) === "single") return full;

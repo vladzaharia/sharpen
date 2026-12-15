@@ -1,19 +1,18 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { type AppServer, accountIdentity } from "../src/apps";
-import { signCookie } from "../src/auth";
 import { APP_NAMES } from "../src/core/app-names";
 import { setModule } from "../src/core/module-registry";
-import { callbackUrl } from "../src/hosts";
 import { Profiles } from "../src/profiles";
 import { avatarUrl } from "../src/protocol";
 import { signedInPage } from "../src/web-routes";
-import { guildId, sessionCookie, userId, workshop } from "./helpers";
+import { guildId, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { outbound } from "./setup";
 
-const secret = "test-session-secret-at-least-32-characters";
 const at = (host: string, path: string) => `https://${host}${path}`;
 
+let loginCsrf = "";
 /** A signed-in browser: Discord answers the guild list and the role lookups with these permissions. */
 async function login(permissions: string, avatar?: string) {
   // Role permission bits are cached for a minute.
@@ -31,17 +30,12 @@ async function login(permissions: string, avatar?: string) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  const session = await signCookie(
-    {
-      id: userId,
-      name: "Skater <b>",
-      ...(avatar ? { avatar } : {}),
-      csrf: "router-csrf",
-      expires: Date.now() + 600000,
-    },
-    secret,
+  const session = await signedIn(
+    { id: userId, name: "Skater <b>", ...(avatar ? { avatar } : {}) },
+    { origin: "https://auth.sharpen.here" },
   );
-  return sessionCookie(session);
+  loginCsrf = session.csrf;
+  return session.cookie;
 }
 const sharpeningOff = async () => {
   await workshop().bootstrap(guildId);
@@ -166,7 +160,7 @@ describe("the auth page", () => {
       redirect: "manual",
     });
     expect(page.status).toBe(200);
-    expect(page.headers.get("cache-control")).toBe("no-store");
+    expect(page.headers.get("cache-control")).toBe("private, no-store");
     const html = await page.text();
     expect(html).toContain("Signed in as");
     expect(html).toContain(
@@ -381,7 +375,7 @@ describe("the auth page", () => {
         "Sec-Fetch-Site": "same-origin",
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ csrf: "router-csrf" }),
+      body: new URLSearchParams({ csrf: loginCsrf }),
       redirect: "manual",
     });
     expect(out.status).toBe(303);
@@ -461,7 +455,7 @@ describe("avatar URL", () => {
 });
 
 describe("the redirect URI", () => {
-  it("is the auth callback for every asking host", () => {
+  it("is the auth callback for every asking host", async () => {
     for (const host of [
       "",
       "auth.",
@@ -470,10 +464,25 @@ describe("the redirect URI", () => {
       "frontoffice.",
       "gameday.",
       "admin.",
-    ])
-      expect(callbackUrl(`https://${host}sharpen.here`)).toBe(
-        "https://auth.sharpen.here/auth/callback",
+    ]) {
+      const headers = { "CF-Connecting-IP": `203.0.113.${host.length + 1}` };
+      let start = await SELF.fetch(`https://${host}sharpen.here/auth/discord`, {
+        headers,
+        redirect: "manual",
+      });
+      // A host that is not the auth host sends the visit there first.
+      if (!start.headers.get("Location")?.startsWith("https://discord.com/"))
+        start = await SELF.fetch(start.headers.get("Location") ?? "", {
+          headers,
+          redirect: "manual",
+        });
+      const target = new URL(
+        start.headers.get("Location") ?? "https://none.invalid",
       );
+      expect(target.searchParams.get("redirect_uri"), host).toBe(
+        "https://auth.sharpen.here/auth/callback/discord",
+      );
+    }
   });
 });
 

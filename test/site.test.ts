@@ -5,18 +5,17 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
 import { CANONICAL_ORIGIN } from "../src/origin";
-import { sessionCookie, userId } from "./helpers";
+import { userId } from "./helpers";
+import { signedIn } from "./session";
 import { outbound } from "./setup";
 
 const origin = "https://sharpen.example";
-const secret = "test-session-secret-at-least-32-characters";
 
 const downloads = {
   player: {
@@ -229,12 +228,9 @@ describe("the marketing page at /", () => {
   ] as const)(
     "opens %s for signed-in reviewers with its own policy",
     async (path, title, scenes) => {
-      const session = await signCookie(
-        { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
-        secret,
-      );
+      const session = await signedIn({ id: userId, name: "Skater" });
       const response = await SELF.fetch(origin + path, {
-        headers: { Cookie: sessionCookie(session) },
+        headers: { Cookie: session.cookie },
         redirect: "manual",
       });
       expect(response.status).toBe(200);
@@ -268,13 +264,10 @@ describe("the marketing page at /", () => {
   );
 
   it("shows the homepage and the launcher link to a signed-in person", async () => {
-    const session = await signCookie(
-      { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
-      secret,
-    );
+    const session = await signedIn({ id: userId, name: "Skater" });
     const response = await SELF.fetch(`${origin}/`, {
       redirect: "manual",
-      headers: { Cookie: sessionCookie(session) },
+      headers: { Cookie: session.cookie },
     });
     expect(response.status).toBe(200);
     const html = await response.text();
@@ -316,14 +309,11 @@ describe("the marketing page at /", () => {
   });
 
   it("replaces a policy a non-marketing response sets itself with the strict default", async () => {
-    const session = await signCookie(
-      { id: userId, name: "Operator", csrf: "c", expires: Date.now() + 600000 },
-      secret,
-    );
+    const session = await signedIn({ id: userId, name: "Operator" });
     const ctx = createExecutionContext();
     const page = await worker.fetch(
       new Request(`${origin}/platform`, {
-        headers: { Cookie: sessionCookie(session) },
+        headers: { Cookie: session.cookie },
       }),
       {
         ...env,

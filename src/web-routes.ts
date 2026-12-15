@@ -1,3 +1,4 @@
+import { ACCESS_ERRORS } from "./copy.ts";
 import { productHead } from "./core/app-head.ts";
 import {
   APP_DEFAULT_ACCENTS,
@@ -227,7 +228,11 @@ const DISCORD_MARK =
 // Each available sign-in method supplies its own action. The surrounding page only arranges them.
 const discordAction = (next: string, label = "Continue with Discord") =>
   `<a class="button button--discord" href="${login(next)}">${DISCORD_MARK}${label}</a>`;
-function demoAccount(next: string, origin: string | undefined, error: boolean) {
+function demoAccount(
+  next: string,
+  origin: string | undefined,
+  error: "error" | "limited" | false,
+) {
   // The Auth host's public landing page is /. Post credentials only to
   // its explicit sign-in endpoint, independent of the return destination.
   const auth = origin ? publicUrl("/signin", origin) : "/signin";
@@ -236,7 +241,7 @@ function demoAccount(next: string, origin: string | undefined, error: boolean) {
     <summary id="demo-account"${error ? ' aria-describedby="demo-error" autofocus' : ""}>Demo account</summary>
     <form class="stack" method="post" action="${escapeHtml(action)}" aria-labelledby="demo-account">
       <input type="hidden" name="next" value="${escapeHtml(next)}">
-      ${error ? '<p class="field-error" id="demo-error" role="alert">Incorrect email or password.</p>' : ""}
+      ${error ? `<p class="field-error" id="demo-error" role="alert">${error === "limited" ? ACCESS_ERRORS.limited : "Incorrect email or password."}</p>` : ""}
       <div class="field">
         <label for="demo-email">Demo email</label>
         <input id="demo-email" type="email" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
@@ -256,7 +261,7 @@ export function signInPage(
   server?: ServerBrand,
   origin?: string,
   theme?: Theme,
-  demo: boolean | "error" = false,
+  demo: boolean | "error" | "limited" = false,
 ) {
   const app = entryApp(next);
   const available = demo && (app === "player" || app === "gameday");
@@ -268,10 +273,12 @@ export function signInPage(
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions:
       discordAction(next) +
-      (available ? demoAccount(next, origin, demo === "error") : ""),
+      (available
+        ? demoAccount(next, origin, demo === true ? false : demo)
+        : ""),
     // After an unsuccessful POST the destination came from the form body.
     themeAction:
-      available && demo === "error" && origin
+      available && typeof demo === "string" && origin
         ? publicUrl(`/signin?next=${encodeURIComponent(next)}`, origin)
         : undefined,
     origin,

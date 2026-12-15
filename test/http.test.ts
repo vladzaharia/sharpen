@@ -1,8 +1,14 @@
-import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
+import {
+  env,
+  evictDurableObject,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
+import { endSession } from "../src/accounts/session";
 import { SCHEDULE_REFUSED } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
+import type { Env } from "../src/env";
 import { dashboardPage } from "../src/web-routes";
 import {
   admin,
@@ -13,14 +19,13 @@ import {
   namespace,
   nextId,
   registerPlayer,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 
-const secret = "test-session-secret-at-least-32-characters";
-const csrf = "test-csrf-token";
+let operator: TestSession;
 const bytes = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], (part) => Number.parseInt(part, 16));
 async function signed(payload: object, age = 0) {
@@ -56,24 +61,8 @@ async function signed(payload: object, age = 0) {
   });
 }
 async function operatorCookie() {
-  return sessionCookie(
-    await signCookie(
-      { id: userId, name: "Operator", csrf, expires: Date.now() + 600000 },
-      secret,
-    ),
-  );
-}
-async function activityToken() {
-  return signCookie(
-    {
-      id: userId,
-      name: "Operator",
-      csrf,
-      expires: Date.now() + 600000,
-      audience: "activity",
-    },
-    secret,
-  );
+  operator = await signedIn({ id: userId, name: "Operator" });
+  return operator.cookie;
 }
 function membership(
   roles: string[] = [],
@@ -122,7 +111,7 @@ const write = (headers: Record<string, string>, body: object) =>
       "X-Sharpen-Guild": guildId,
       ...headers,
       Origin: "https://sharpen.example",
-      "X-CSRF-Token": csrf,
+      "X-CSRF-Token": operator.csrf,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
@@ -323,7 +312,7 @@ describe("dashboard authentication", () => {
         Cookie: cookie,
         "X-Sharpen-Guild": second,
         Origin: "https://sharpen.example",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": operator.csrf,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -427,7 +416,7 @@ describe("dashboard authentication", () => {
         "X-Sharpen-Guild": guildId,
         "Content-Type": "application/json",
         Origin: "https://sharpen.example",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": operator.csrf,
       },
       body: JSON.stringify({
         requestId: crypto.randomUUID(),
@@ -503,7 +492,7 @@ describe("dashboard authentication", () => {
       hollow: "radius-1_2",
       uses: 2,
     });
-    const post = (origin: string, type: string, token = csrf) =>
+    const post = (origin: string, type: string, token = operator.csrf) =>
       SELF.fetch("https://sharpen.example/api/action", {
         method: "POST",
         headers: {
@@ -526,23 +515,32 @@ describe("dashboard authentication", () => {
     );
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(2);
   });
-  it("uses PKCE and rejects a callback with a different state", async () => {
+  it("asks for identify only and rejects a callback with a different state", async () => {
+    expectLogs(
+      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Failed to parse state",
+    );
     const login = await SELF.fetch("https://sharpen.example/auth/discord", {
+      headers: { "CF-Connecting-IP": "203.0.113.7" },
       redirect: "manual",
     });
     expect(login.status).toBe(302);
     const target = new URL(login.headers.get("Location") ?? "");
-    expect(target.searchParams.get("code_challenge_method")).toBe("S256");
     expect(target.searchParams.get("scope")).toBe("identify");
+    expect(target.searchParams.get("state")).toBeTruthy();
     const callback = await SELF.fetch(
-      "https://sharpen.example/auth/callback?code=test&state=wrong",
+      "https://sharpen.example/auth/callback/discord?code=test&state=wrong",
       {
         headers: {
-          Cookie: login.headers.get("Set-Cookie")?.split(";")[0] ?? "",
+          "CF-Connecting-IP": "203.0.113.7",
+          Cookie: login.headers
+            .getSetCookie()
+            .map((line) => line.split(";")[0])
+            .join("; "),
         },
+        redirect: "manual",
       },
     );
-    expect(callback.status).toBe(400);
+    expect(callback.headers.get("Location")).toMatch(/^\/auth\/finish\?error=/);
     expect(outbound).not.toHaveBeenCalled();
   });
   it("rejects a tampered login cookie before making any Discord requests", async () => {
@@ -709,47 +707,36 @@ describe("dashboard access control", () => {
   it("revokes cookie and Activity sessions on logout, across restarts, without ending other sessions", async () => {
     membership();
     const cookie = await operatorCookie();
-    const other = sessionCookie(
-      await signCookie(
-        {
-          id: userId,
-          name: "Operator",
-          csrf: "other-csrf",
-          expires: Date.now() + 600000,
-        },
-        secret,
-      ),
+    // A browser holds the cache cookie too; a write served from it would outlive the sign-out.
+    const other = (await signedIn({ id: userId, name: "Operator" })).browser;
+    const activity = await signedIn(
+      { id: userId, name: "Operator" },
+      { audience: "activity" },
     );
-    const bearer = `Bearer ${await activityToken()}`;
+    const bearer = activity.authorization as string;
     const logout = (headers: Record<string, string>) =>
       SELF.fetch("https://sharpen.example/api/logout", {
         method: "POST",
         headers: {
           ...headers,
           Origin: "https://sharpen.example",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": headers.Authorization ? activity.csrf : operator.csrf,
           "Content-Type": "application/json",
         },
       });
+    // Signing out deletes only that session's row in the accounts database.
+    const rows = async () =>
+      (
+        await env.ACCOUNTS.prepare(
+          'SELECT count(*) AS n FROM "session" WHERE "userId" = ?',
+        )
+          .bind(operator.accountId)
+          .first<{ n: number }>()
+      )?.n;
+    expect(await rows()).toBe(3);
     expect((await dashboard({ Cookie: cookie })).status).toBe(200);
     expect((await logout({ Cookie: cookie })).status).toBe(200);
-    // Revocations live in a shard chosen by the session key, not in one global object.
-    const sessionKey = async (token: string) =>
-      Array.from(
-        new Uint8Array(
-          await crypto.subtle.digest(
-            "SHA-256",
-            new TextEncoder().encode(token),
-          ),
-        ),
-        (n) => n.toString(16).padStart(2, "0"),
-      ).join("");
-    const key = await sessionKey(
-      cookie.slice("__Secure-sharpen_session=".length),
-    );
-    const shard = namespace().getByName(`session-directory:${key.slice(0, 2)}`);
-    expect(await shard.sessionRevoked(key)).toBe(true);
-    await evictDurableObject(shard);
+    expect(await rows()).toBe(2);
     const lookups = memberLookups();
     expect((await dashboard({ Cookie: cookie })).status).toBe(401);
     expect((await listing(cookie)) as Response).toHaveProperty("status", 401);
@@ -759,13 +746,13 @@ describe("dashboard access control", () => {
     expect((await dashboard({ Authorization: bearer })).status).toBe(200);
     expect((await logout({ Authorization: bearer })).status).toBe(200);
     expect((await dashboard({ Authorization: bearer })).status).toBe(401);
-    // A sign-out handled by another isolate reaches this one once its short cache lapses.
-    const otherKey = await sessionKey(
-      other.slice("__Secure-sharpen_session=".length),
+    // A sign-out handled elsewhere deletes the row, so the next read refuses at once.
+    await endSession(
+      new Request("https://sharpen.example/api/logout", {
+        headers: { Cookie: other },
+      }),
+      env as unknown as Env,
     );
-    await namespace()
-      .getByName(`session-directory:${otherKey.slice(0, 2)}`)
-      .revokeSession(otherKey, Date.now() + 600000);
     expect(
       (
         await write(
@@ -774,8 +761,10 @@ describe("dashboard access control", () => {
         )
       ).status,
     ).toBe(401);
-    vi.setSystemTime(Date.now() + 10_001);
-    expect((await dashboard({ Cookie: other })).status).toBe(401);
+    // A page read may trust the 30-second cache; the token alone has none to trust.
+    expect(
+      (await dashboard({ Cookie: other.split("; ")[0] as string })).status,
+    ).toBe(401);
   });
   it("tells a signed-in browser its CSRF token, and a signed-out one to sign in", async () => {
     membership();
@@ -784,7 +773,7 @@ describe("dashboard access control", () => {
     expect((await session()).status).toBe(401);
     const response = await session({ Cookie: await operatorCookie() });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ csrf });
+    expect(await response.json()).toEqual({ csrf: operator.csrf });
   });
   it("refuses an oversized sign-out form without revoking the session", async () => {
     const cookie = await operatorCookie();
@@ -796,7 +785,7 @@ describe("dashboard access control", () => {
         redirect: "manual",
       });
     const form = new FormData();
-    form.set("csrf", csrf);
+    form.set("csrf", operator.csrf);
     form.set("padding", "x".repeat(8192));
     expect((await request(form)).status).toBe(403);
     form.delete("padding");
@@ -826,41 +815,38 @@ describe("dashboard access control", () => {
     expect(await (await page()).text()).not.toContain("/auth/logout");
     const html = await (await page({ Cookie: cookie })).text();
     expect(html).toContain('action="/auth/logout"');
-    expect(html).toContain(`name="csrf" value="${csrf}"`);
+    expect(html).toContain(`name="csrf" value="${operator.csrf}"`);
     // Wrong token, missing token and a foreign origin are refused and keep the session.
     expect(
       (await post({ csrf: "wrong-token!!!!" }, { Cookie: cookie })).status,
     ).toBe(403);
     expect((await post({}, { Cookie: cookie })).status).toBe(403);
     expect(
-      (await post({ csrf }, { Cookie: cookie, Origin: "https://evil.example" }))
-        .status,
+      (
+        await post(
+          { csrf: operator.csrf },
+          { Cookie: cookie, Origin: "https://evil.example" },
+        )
+      ).status,
     ).toBe(403);
-    expect((await post({ csrf })).status).toBe(403);
+    expect((await post({ csrf: operator.csrf })).status).toBe(403);
     expect((await dashboard({ Cookie: cookie })).status).toBe(200);
-    const done = await post({ csrf }, { Cookie: cookie });
+    const done = await post({ csrf: operator.csrf }, { Cookie: cookie });
     expect(done.status).toBe(303);
     expect(done.headers.get("Location")).toBe("/");
     expect(done.headers.get("Set-Cookie")).toContain("Max-Age=0");
     expect((await dashboard({ Cookie: cookie })).status).toBe(401);
-    expect((await post({ csrf }, { Cookie: cookie })).status).toBe(403);
+    expect(
+      (await post({ csrf: operator.csrf }, { Cookie: cookie })).status,
+    ).toBe(403);
     expect(await (await page({ Cookie: cookie })).text()).not.toContain(
       "/auth/logout",
     );
   });
   it("serves each session's server list from a short cache while every server request rechecks Discord", async () => {
     const cookie = await operatorCookie();
-    const other = sessionCookie(
-      await signCookie(
-        {
-          id: userId,
-          name: "Operator",
-          csrf: "other-csrf",
-          expires: Date.now() + 600000,
-        },
-        secret,
-      ),
-    );
+    // A browser holds the cache cookie too; a write served from it would outlive the sign-out.
+    const other = (await signedIn({ id: userId, name: "Operator" })).browser;
     membership();
     expect(await listing(cookie)).toEqual([guildId]);
     expect(await listing(cookie)).toEqual([guildId]);

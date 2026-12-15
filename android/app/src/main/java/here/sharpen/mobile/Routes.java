@@ -15,7 +15,6 @@ final class Routes {
     static final String AUTH = BuildConfig.AUTH_HOST;
     static final String CALLBACK = "/native/callback";
     static final String EXCHANGE = "/auth/native/exchange";
-    static final String DISCORD = "/auth/discord";
     private static final Pattern GAME = Pattern.compile(
             "/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTACT = Pattern.compile("(tel|sms):\\+?[0-9]{3,18}");
@@ -67,6 +66,20 @@ final class Routes {
 
     static boolean is(URI url, String host, String path) {
         return url != null && host.equals(url.getHost()) && path.equals(url.getRawPath());
+    }
+
+    /** The path of a sign-in start: any auth page but the ones that finish or leave a session. */
+    static String signInStart(URI url) {
+        if (url == null || !AUTH.equals(url.getHost()) || url.getRawFragment() != null) return null;
+        String path = url.getRawPath();
+        if (!path.startsWith("/auth/") || path.startsWith("/auth/native/")
+                || path.startsWith("/auth/callback/") || path.startsWith("/auth/finish/")) return null;
+        switch (path) {
+            case "/auth/continue", "/auth/logout", "/auth/finish", "/auth/callback" -> { return null; }
+            default -> { }
+        }
+        Map<String, String> fields = Routes.query(url);
+        return fields != null && fields.size() == 1 && fields.containsKey("next") ? path : null;
     }
 
     /** Malformed or duplicated fields cannot change which callback or destination wins. */

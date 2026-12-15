@@ -1,7 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { NO_SHOW } from "../src/copy";
 import type { Core } from "../src/core/module";
 import type { Agenda, Snapshot } from "../src/mobile/model";
@@ -29,14 +28,8 @@ import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
 import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
-import {
-  admin,
-  guildId,
-  sessionCookie,
-  userId,
-  verifyStored,
-  workshop,
-} from "./helpers";
+import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
@@ -48,7 +41,6 @@ const CAPTAIN_ROLE = "100000000000000033";
 const MATE = "100000000000000041";
 const MY_PHONE = "2065550142";
 const MATE_PHONE = "2065550187";
-const csrf = "test-player-csrf";
 
 let restoreTeam = () => {};
 let restoreIce = () => {};
@@ -1875,12 +1867,7 @@ async function login(roles: string[]) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  return sessionCookie(
-    await signCookie(
-      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-      "test-session-secret-at-least-32-characters",
-    ),
-  );
+  return (await signedIn({ id: userId, name: "Skater" })).cookie;
 }
 
 describe("Player API routes", () => {
@@ -2084,7 +2071,8 @@ describe("Player API routes", () => {
     expect(agenda.guild).toBe(guildId);
     expect(agenda.app).toBe("player");
     expect(agenda).not.toHaveProperty("csrf");
-    expect(agenda.expires).toBeLessThanOrEqual(agenda.at + 600000);
+    // The plan never outlives the signed-in session that fetched it.
+    expect(agenda.expires).toBeLessThanOrEqual(agenda.at + 36 * 3600 * 1000);
     expect((await get("/api/gameday/device", cookie)).status).toBe(403);
     expect((await get("/api/player/device", "")).status).toBe(401);
     const refresh = refreshOptions(defaults("player"));

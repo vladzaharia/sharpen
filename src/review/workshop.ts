@@ -1,6 +1,7 @@
+import { DEMO_SESSION_SECONDS } from "../accounts/lifetimes";
 import type { Env } from "../env";
 import { Workshop } from "../workshop";
-import { reviewGuildId, SESSION_SECONDS } from "./access";
+import { reviewGuildId } from "./access";
 import { seedReviewClub } from "./club";
 
 // Never pass the Worker's credentials or namespace bindings through to domain code.
@@ -35,7 +36,7 @@ export class ReviewWorkshop extends Workshop {
     const now = Date.now();
     seedReviewClub(storage, now, reviewGuildId(this.ctx.id));
     if (!storage.kv.get("review-expiry")) {
-      const expires = now + SESSION_SECONDS * 1000;
+      const expires = now + DEMO_SESSION_SECONDS * 1000;
       await storage.setAlarm(expires);
       storage.kv.put("review-expiry", expires);
     }

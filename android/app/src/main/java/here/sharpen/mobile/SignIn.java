@@ -50,7 +50,8 @@ final class SignIn {
     }
 
     String start(URI link, long now) {
-        if (!Routes.is(link, Routes.AUTH, Routes.DISCORD) || link.getRawFragment() != null) return null;
+        String via = Routes.signInStart(link);
+        if (via == null) return null;
         Map<String, String> fields = Routes.query(link);
         if (fields == null) return null;
         String next = fields.getOrDefault("next", routes.root);
@@ -62,7 +63,8 @@ final class SignIn {
         }
         return Routes.publicUrl(Routes.AUTH, "/auth/native/start")
                 + "?app=" + routes.product + "&next=" + Routes.encode(next)
-                + "&state=" + pending.state() + "&code_challenge=" + challenge(pending.verifier());
+                + "&state=" + pending.state() + "&code_challenge=" + challenge(pending.verifier())
+                + "&via=" + Routes.encode(via);
     }
 
     void cancel() {

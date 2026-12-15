@@ -11,7 +11,7 @@ final class SessionPrivacyTests: XCTestCase {
     func testCallbackMustBeCanonicalAndBelongToALiveAttempt() throws {
         let product = Product.current
         let start = ContinuousClock.now
-        let flow = try XCTUnwrap(Authentication(product: product, next: product.root, now: start))
+        let flow = try XCTUnwrap(Authentication(product: product, next: product.root, via: "/auth/discord", now: start))
         let state = try XCTUnwrap(
             URLComponents(url: flow.start, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "state" })?.value)

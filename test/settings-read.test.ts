@@ -5,7 +5,6 @@ import {
   SELF,
 } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { signCookie } from "../src/auth";
 import {
   SERVER_PAUSED,
   SETTINGS_STALE,
@@ -22,15 +21,14 @@ import {
   namespace,
   nextId,
   registerPlayer,
-  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { brokenMode, stubState } from "./team-stub";
 
-const secret = "test-session-secret-at-least-32-characters";
-const csrf = "test-csrf-token";
+let session: TestSession;
 const [managerRole, sharpenerRole, captainRole] = [
   "100000000000000601",
   "100000000000000602",
@@ -45,13 +43,10 @@ const as = (roles: string[], permissions = "0"): Actor => ({
 });
 // A fresh person per call: the server remembers a member's roles for a while.
 let who = userId;
-const cookie = async () =>
-  sessionCookie(
-    await signCookie(
-      { id: who, name: "Someone", csrf, expires: Date.now() + 600000 },
-      secret,
-    ),
-  );
+const cookie = async () => {
+  session = await signedIn({ id: who, name: "Someone" });
+  return session.cookie;
+};
 function member(roles: string[]) {
   who = nextId();
   outbound.mockImplementation(async (input) => {
@@ -105,7 +100,7 @@ const post = async (body: object) =>
       Cookie: await cookie(),
       "X-Sharpen-Guild": guildId,
       Origin: "https://sharpen.example",
-      "X-CSRF-Token": csrf,
+      "X-CSRF-Token": session.csrf,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
@@ -197,7 +192,7 @@ describe("GET /api/settings", () => {
     expect(manager.status).toBe(200);
     expect(await manager.json()).toMatchObject({
       actor: { manager: true, canSwitchModules: false },
-      csrf,
+      csrf: session.csrf,
     });
     member([captainRole]);
     expect((await get()).status).toBe(403);
@@ -535,7 +530,7 @@ describe("settings across servers and deliveries", () => {
             Cookie: await cookie(),
             "X-Sharpen-Guild": other,
             Origin: "https://sharpen.example",
-            "X-CSRF-Token": csrf,
+            "X-CSRF-Token": session.csrf,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({

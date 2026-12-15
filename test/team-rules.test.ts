@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { signCookie } from "../src/auth";
 import { RULES_PUBLISHED_LOCKED } from "../src/copy";
 import { runMigrations } from "../src/core/migrations";
 import { fileChangedKey } from "../src/team/league/rules-file";
@@ -26,11 +25,11 @@ import {
   admin,
   guildId,
   namespace,
-  sessionCookie,
   teamsOff,
   userId,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -905,7 +904,6 @@ describe("through the Workshop", () => {
 });
 
 describe("HTTP", () => {
-  const csrf = "rules-csrf";
   async function login() {
     vi.setSystemTime(Date.now() + 61_000);
     outbound.mockImplementation(async (input) => {
@@ -920,22 +918,17 @@ describe("HTTP", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    return sessionCookie(
-      await signCookie(
-        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
-        "test-session-secret-at-least-32-characters",
-      ),
-    );
+    return signedIn({ id: userId, name: "Skater" });
   }
   it("lets any member read once Teams is on and nothing before", async () => {
     expectLogs("request_failed:input");
     await teamsOff();
-    const cookie = await login();
+    const session = await login();
     const get = (query = "") =>
       SELF.fetch(
         `https://sharpen.example/api/team/rules?guild=${guildId}${query}`,
         {
-          headers: { Cookie: cookie },
+          headers: { Cookie: session.cookie },
         },
       );
     const off = await get();
@@ -959,15 +952,15 @@ describe("HTTP", () => {
   it("sits the rule writes behind the Teams gate and the member tier", async () => {
     expectLogs("request_failed:input");
     await teamsOff();
-    const cookie = await login();
+    const session = await login();
     const post = (action: string) =>
       SELF.fetch(`https://sharpen.example/api/team/action?guild=${guildId}`, {
         method: "POST",
         headers: {
-          Cookie: cookie,
+          Cookie: session.cookie,
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
+          "X-CSRF-Token": session.csrf,
         },
         body: JSON.stringify({
           action,

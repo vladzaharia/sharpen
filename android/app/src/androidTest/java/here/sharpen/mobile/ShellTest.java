@@ -154,7 +154,7 @@ public class ShellTest {
     @Test public void onlyOneBrowserReturnCanPostAndItNeverEntersTheIntentHistory() throws Exception {
         String path = routes.root + "?guild=123";
         scenario.onActivity(activity -> activity.signIn(Routes.https(
-                Routes.publicUrl(Routes.AUTH, Routes.DISCORD) + "?next=" + Routes.encode(path))));
+                Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(path))));
         Map<String, String> start = Routes.query(Routes.https(shell.browsers.poll(15, TimeUnit.SECONDS)));
         assertEquals(path, start.get("next"));
         assertEquals(routes.product, start.get("app"));
@@ -184,7 +184,8 @@ public class ShellTest {
     private Intent launchTab() throws Exception {
         scenario.onActivity(activity -> {
             shell.authTab = true;
-            activity.signIn(Routes.https(Routes.publicUrl(Routes.AUTH, Routes.DISCORD)));
+            activity.signIn(Routes.https(
+                    Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(routes.root)));
         });
         Intent tab = shell.tabs.poll(15, TimeUnit.SECONDS);
         assertNotNull(tab);

@@ -17,18 +17,26 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
+import { activitySignIn } from "./accounts/activity";
+import { clearEndedSoon } from "./accounts/cleanup";
+import { signInDemo } from "./accounts/demo";
+import { nativeInProgress } from "./accounts/native";
+import { accountsRoute } from "./accounts/routes";
+import {
+  carryRenewals,
+  doubledSessions,
+  isDoubled,
+  renewedCookies,
+  type SignedIn,
+} from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps, signedInAccount } from "./apps";
 import {
   accessPage,
   accessUnavailable,
-  activityLogin,
   apiSession,
   authenticate,
-  authRoute,
   browserNavigation,
-  clearPlantedSession,
-  endSession,
   forgetServers,
   HANDOFF_PATH,
   loginSession,
@@ -36,8 +44,8 @@ import {
   revokeSession,
   type ServerList,
   safeReturnPath,
+  secretMatches,
   signInDestination,
-  signInReview,
   tooManyRequests,
   validJsonWrite,
   validOrigin,
@@ -392,6 +400,8 @@ async function route(
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })
       : incoming;
+  // Cookie renewals the read records for the copy go out with the response to the HEAD.
+  if (request !== incoming) carryRenewals(request, incoming);
   // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&
@@ -493,7 +503,7 @@ async function route(
     }
     const params = new URLSearchParams(body);
     if (url.pathname === "/signin" && params.has("username")) {
-      const result = await signInReview(request, env, params);
+      const result = await signInDemo(request, env, params);
       if (result instanceof Response) return result;
       const page = signInPage(
         result,
@@ -524,12 +534,14 @@ async function route(
     const session = await loginSession(request, env, true).catch(() => null);
     const next = accountReturn(signInDestination(url.searchParams), request);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
-    if (session && url.searchParams.has("next"))
+    // An app's sheet shows every method even when it already holds a session.
+    const sheet = session && (await nativeInProgress(request, env, session));
+    if (session && !sheet && url.searchParams.has("next"))
       return Response.redirect(
         new URL(loginReturnUrl(next, url.origin), url).href,
         302,
       );
-    if (session)
+    if (session && !sheet)
       return signedInPage(
         session,
         url.origin,
@@ -541,7 +553,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(env, next)),
+      Boolean(reviewDestination(next)),
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -589,7 +601,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(env, next)),
+      Boolean(reviewDestination(next)),
     );
   }
   const installResponse = await appInstallRoute(request, env);
@@ -627,7 +639,7 @@ async function route(
         { status: 400 },
       );
     }
-    return activityLogin(payload, env);
+    return activitySignIn(payload, env, url.origin);
   }
   if (url.pathname === "/api/config" && request.method === "GET")
     return Response.json({ applicationId: env.DISCORD_APPLICATION_ID });
@@ -749,21 +761,47 @@ async function route(
   }
   const platform = await platformRoute(request, env);
   if (platform) return platform;
-  if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
+  if (url.pathname.startsWith("/auth/"))
+    return (
+      (await accountsRoute(request, env)) ??
+      new Response("Not found", { status: 404 })
+    );
   if (url.pathname.startsWith("/api/")) {
     if (url.pathname === "/api/logout" && request.method === "POST") {
-      const session = await apiSession(request, env);
-      if (session instanceof Response) return session;
-
-      if (!(await validJsonWrite(request, env, session.csrf)))
-        return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+      // A doubled cookie reads as no session; sign-out ends every copy that verifies.
+      const doubled = isDoubled(request);
+      let sessions: SignedIn[];
+      if (doubled) {
+        sessions = await doubledSessions(request, env).catch(() => []);
+        if (
+          !validOrigin(request, env) ||
+          !isJsonRequest(request) ||
+          (sessions.length &&
+            !(
+              await Promise.all(
+                sessions.map((s) =>
+                  secretMatches(request.headers.get("X-CSRF-Token"), s.csrf),
+                ),
+              )
+            ).some(Boolean))
+        )
+          return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+      } else {
+        const session = await apiSession(request, env);
+        if (session instanceof Response) return session;
+        if (!(await validJsonWrite(request, env, session.csrf)))
+          return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+        sessions = [session];
+      }
+      const headers = new Headers();
       try {
-        await revokeSession(session, env);
+        for (const value of await revokeSession(sessions, request, env))
+          headers.append("Set-Cookie", value);
       } catch {
         return accessUnavailable("logout");
       }
-      const headers = new Headers();
-      endSession(headers, url);
+      // A renewal from the read above must not bring the cookie back.
+      renewedCookies(request, new Headers());
       return Response.json({ signedOut: true }, { headers });
     }
     if (url.pathname === "/api/session" && request.method === "GET") {
@@ -1218,7 +1256,18 @@ export default {
             );
     }
     const secured = new Response(head ? null : response.body, response);
-    clearPlantedSession(secured.headers, request);
+    if (
+      response.status < 400 &&
+      secured.headers
+        .getSetCookie()
+        .some((c) => /^__Secure-sharpen\.session_token=[^;]/.test(c))
+    )
+      clearEndedSoon(env, ctx);
+    // A refused request sets no cookie at all.
+    renewedCookies(
+      request,
+      response.status === 403 ? new Headers() : secured.headers,
+    );
     const immutable =
       response.ok &&
       ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
@@ -1230,6 +1279,16 @@ export default {
         !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
+    // A response that sets a session cookie is for one browser and is never stored.
+    if (
+      secured.headers
+        .getSetCookie()
+        .some((c) => /^(?:__Secure-)?sharpen[._]session/.test(c)) &&
+      !/(?=.*\bprivate\b)(?=.*\bno-store\b)/.test(
+        secured.headers.get("Cache-Control") ?? "",
+      )
+    )
+      secured.headers.set("Cache-Control", "private, no-store");
     if (secured.headers.get("Content-Type") === "image/svg+xml")
       secured.headers.set(
         "Content-Security-Policy",

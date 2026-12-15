@@ -1,4 +1,4 @@
-import { reset } from "cloudflare:test";
+import { applyD1Migrations, env, reset } from "cloudflare:test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import {
   discordRequestMessages,
@@ -64,12 +64,20 @@ Response.prototype.json = async function <T>(this: Response): Promise<T> {
   const value = (await realJson.call(this)) as T;
   return checkInteraction(value);
 };
-beforeEach(() => {
+beforeEach(async () => {
   broken.clear();
   collected.clear();
   controlless = false;
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
+  await applyD1Migrations(
+    env.ACCOUNTS,
+    (
+      env as unknown as {
+        ACCOUNTS_MIGRATIONS: Parameters<typeof applyD1Migrations>[1];
+      }
+    ).ACCOUNTS_MIGRATIONS,
+  );
   outbound
     .mockReset()
     .mockRejectedValue(new Error("Unexpected network request in test"));

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 
 // Replay fault-sensitive flows with Teams and Stick and Puck both failing.
@@ -12,6 +12,8 @@ const brokenTests = [
   // Each keeps its own module working while the other one fails.
   "test/{stick-puck-posts,team-module}.test.ts",
 ];
+
+const accountsMigrations = await readD1Migrations("./migrations/accounts");
 
 export default defineConfig(({ mode }) => ({
   plugins: [
@@ -39,7 +41,8 @@ export default defineConfig(({ mode }) => ({
           DISCORD_PUBLIC_KEY:
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
           DISCORD_BOT_TOKEN: "test-only",
-          APP_REVIEW_DIGEST: "",
+          DISCORD_CLIENT_SECRET: "test-only-discord-client-secret",
+          ACCOUNTS_MIGRATIONS: accountsMigrations,
           PLATFORM_OPERATORS: "100000000000000900",
           LEAGUE_LINK_KEY: "test-only-league-link-key-32-characters-long",
           LEAGUE_LINK_KEYS: "",
@@ -60,6 +63,8 @@ export default defineConfig(({ mode }) => ({
       mode === "broken"
         ? ["default"]
         : ["default", "./test/message-reporter.ts"],
+    // The Workers pool inlines every cached module into one WebSocket message to each fresh worker, and that message passes workerd's 32 MiB limit once the accounts library is loaded.
+    fsModuleCache: false,
     setupFiles: ["./test/setup.ts"],
     deps: {
       optimizer: { ssr: { enabled: true, include: ["@discordjs/builders"] } },

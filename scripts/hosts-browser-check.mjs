@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHmac, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import net from "node:net";
 import { chromium } from "playwright";
@@ -11,6 +11,7 @@ import {
   originOf,
   publicUrl,
 } from "../src/hosts.ts";
+import { applyLocal, localSession } from "./local-accounts.mjs";
 import {
   homePayload,
   mePayload,
@@ -63,6 +64,7 @@ const child = spawn(
       DISCORD_APPLICATION_ID: "100000000000000999",
       DISCORD_PUBLIC_KEY: "00",
       DISCORD_BOT_TOKEN: "unused",
+      DISCORD_CLIENT_SECRET: "unused",
       PLATFORM_OPERATORS: "1",
     },
   },
@@ -82,12 +84,10 @@ for (let tries = 0; ; tries++) {
   assert.ok(tries < 120, "the preview did not start");
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
+// Sign-in start writes to the accounts database, so a preview with a fresh one needs its migrations first.
+await applyLocal(preview.origin);
 const at = (role, path = "/") =>
   `${originOf(`${preview.protocol}//sharpen.localhost:${preview.port}`, role)}${path}`;
-const sign = (payload) => {
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
-};
 const hostOf = (page) => new URL(page.url()).hostname;
 const guild = "100000000000000002";
 
@@ -250,14 +250,13 @@ try {
       assert.equal(authorize.hostname, "discord.com");
       assert.equal(
         authorize.searchParams.get("redirect_uri"),
-        at("auth", "/auth/callback"),
+        at("auth", "/auth/callback/discord"),
       );
-      const signed = sign({
-        id: "100000000000000041",
-        name: "Skater",
-        csrf: "check-csrf-token",
-        expires: Date.now() + 12 * 60 * 60_000,
-      });
+      process.env.SESSION_SECRET = secret;
+      const session = await localSession(
+        { discordId: "100000000000000041", name: "Skater" },
+        preview.origin,
+      );
       return route.fulfill({
         status: 302,
         headers: {
@@ -265,7 +264,7 @@ try {
             url.searchParams.get("next") || "/go",
             url.origin,
           ),
-          "Set-Cookie": `__Secure-sharpen_session=${signed}; Domain=sharpen.localhost; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
+          "Set-Cookie": `${session}; Domain=sharpen.localhost; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax`,
         },
       });
     },
