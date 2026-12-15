@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   type UseQueryResult,
   useInfiniteQuery,
   useIsFetching,
@@ -6,9 +7,21 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronLeft, History, LogOut, Server } from "lucide-react";
+import { ChevronLeft, History, LogOut, Server, Users } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { counted, MODULE_NAMES, SLOT_BADGE } from "../src/copy";
+import type { AccountSummary, PublicAccount } from "../src/accounts/directory";
+import {
+  ACCOUNTS_HEADING,
+  counted,
+  MODULE_NAMES,
+  NO_MATCHING_ACCOUNTS,
+  SIGN_IN_METHODS_HEADING,
+  SIGN_OUT_EVERYWHERE,
+  SIGN_OUT_EVERYWHERE_BODY,
+  SLOT_BADGE,
+  signedOutEverywhere,
+  signOutEverywhereTitle,
+} from "../src/copy";
 import { APP_NAMES } from "../src/core/app-names";
 import type {
   PlatformAudit,
@@ -23,7 +36,10 @@ import { FilterBar, ListRow, RowList } from "./list";
 import styles from "./platform.css?url";
 import { accessLost } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
+import { MethodList } from "./sign-in-methods";
+import staffStyles from "./staff-profile.css?url";
 import {
+  Avatar,
   Badge,
   Button,
   ConfirmDialog,
@@ -38,6 +54,7 @@ import {
   toast,
   when,
 } from "./ui";
+import { useMutationPost } from "./use-write";
 import { ExternalLink, useSignOut } from "./workspace";
 
 const moduleName = (id: string) =>
@@ -88,6 +105,31 @@ const detailQuery = (id: string) => ({
   queryFn: ({ signal }: { signal: AbortSignal }) =>
     get<Detail>(`/api/platform/servers/${id}`, { signal }),
 });
+
+type Accounts = { csrf: string; accounts: AccountSummary[] };
+type AccountRead = { csrf: string; account: PublicAccount };
+
+const accountsQuery = (q: string) => ({
+  refetchOnWindowFocus: "always" as const,
+  queryKey: ["platform", "accounts", "list", q],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    get<Accounts>(
+      q
+        ? `/api/platform/accounts?q=${encodeURIComponent(q)}`
+        : "/api/platform/accounts",
+      { signal },
+    ),
+  placeholderData: keepPreviousData,
+});
+const accountQuery = (id: string) => ({
+  refetchOnWindowFocus: "always" as const,
+  queryKey: ["platform", "accounts", "detail", id],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    get<AccountRead>(`/api/platform/accounts/${id}`, { signal }),
+});
+const accountHref = (id: string) => appHref(`/platform/accounts/${id}`);
+const avatarSrc = (id: string, hash?: string) =>
+  hash ? `/avatars/${id}/${hash}.png` : undefined;
 
 const nameOf = (server: Pick<PlatformServer, "id" | "name">) =>
   server.name ?? server.id;
@@ -812,10 +854,184 @@ function AuditList() {
   );
 }
 
+function AccountRows({
+  accounts,
+  searching,
+  clear,
+}: {
+  accounts: AccountSummary[];
+  searching: boolean;
+  clear: () => void;
+}) {
+  if (!accounts.length)
+    return searching ? (
+      <Empty action={<Button onClick={clear}>Clear search</Button>}>
+        {NO_MATCHING_ACCOUNTS}
+      </Empty>
+    ) : (
+      <EmptyReport>No accounts yet.</EmptyReport>
+    );
+  return (
+    <RowList label={ACCOUNTS_HEADING} cells={{ lead: true, last: true }}>
+      {accounts.map((account) => (
+        <ListRow
+          key={account.discordId}
+          name={account.name}
+          meta={account.discordId}
+          lead={
+            <Avatar
+              name={account.name}
+              size={32}
+              src={avatarSrc(account.discordId, account.avatar)}
+            />
+          }
+          open={<a href={accountHref(account.discordId)}>{null}</a>}
+        />
+      ))}
+    </RowList>
+  );
+}
+
+function AccountList() {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  const term = text.trim().slice(0, 100);
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(term), 250);
+    return () => clearTimeout(timer);
+  }, [term]);
+  const query = useQuery(accountsQuery(q));
+  return (
+    <>
+      <PageHeading title={ACCOUNTS_HEADING} />
+      <FilterBar
+        search={{
+          value: text,
+          onChange: setText,
+          placeholder: "Name or Discord ID",
+        }}
+      />
+      <PrivateRead query={query}>
+        {({ accounts }) => (
+          <AccountRows
+            accounts={accounts}
+            searching={q !== ""}
+            clear={() => {
+              setText("");
+              setQ("");
+            }}
+          />
+        )}
+      </PrivateRead>
+    </>
+  );
+}
+
+function AccountView({ csrf, account }: AccountRead) {
+  const client = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const send = useMutationPost(
+    `/api/platform/accounts/${account.discordId}/sign-out`,
+    "",
+    csrf,
+  );
+  const signOut = useMutation({
+    mutationFn: () => send({}, "sign-out"),
+    onSuccess: async () => {
+      setConfirming(false);
+      toast(signedOutEverywhere(account.name));
+      await client.invalidateQueries({ queryKey: ["platform", "accounts"] });
+    },
+  });
+  const close = () => {
+    setConfirming(false);
+    signOut.reset();
+  };
+  return (
+    <div className="staff-profile platform-account" data-compact>
+      <link rel="stylesheet" href={staffStyles} precedence="staff-profile" />
+      <PageHeading
+        title={account.name}
+        leading={
+          <Avatar
+            name={account.name}
+            size={40}
+            src={avatarSrc(account.discordId, account.avatar)}
+          />
+        }
+      />
+      <div className="record-list">
+        <Row label="Discord ID">{account.discordId}</Row>
+      </div>
+      <section className="staff-section">
+        <div className="preference-heading">
+          <h2>{SIGN_IN_METHODS_HEADING}</h2>
+          <Button
+            disabled={!account.signedIn}
+            onClick={() => setConfirming(true)}
+          >
+            {SIGN_OUT_EVERYWHERE}
+          </Button>
+        </div>
+        <MethodList methods={account.methods} />
+      </section>
+      {confirming && (
+        <ConfirmDialog
+          title={signOutEverywhereTitle(account.name)}
+          confirm={SIGN_OUT_EVERYWHERE}
+          tone="primary"
+          busy={signOut.isPending}
+          error={signOut.error}
+          onConfirm={() => signOut.mutate()}
+          onClose={close}
+        >
+          <p>{SIGN_OUT_EVERYWHERE_BODY}</p>
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+function AccountDetail({ id }: { id: string }) {
+  const query = useQuery(accountQuery(id));
+  if (
+    query.isError &&
+    query.error instanceof ApiError &&
+    query.error.status === 404
+  )
+    return (
+      <>
+        <PageHeading title="Account" />
+        <Empty
+          action={
+            <a
+              className="button button--primary"
+              href={appHref("/platform/accounts")}
+            >
+              {ACCOUNTS_HEADING}
+            </a>
+          }
+        >
+          No account with this Discord ID.
+        </Empty>
+      </>
+    );
+  return (
+    <>
+      {!query.isSuccess && <PageHeading title="Account" />}
+      <PrivateRead query={query}>
+        {(read) => <AccountView key={read.csrf} {...read} />}
+      </PrivateRead>
+    </>
+  );
+}
+
 export function PlatformApp() {
   const path = location.pathname.replace(/\/$/, "");
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
   const audit = path === "/platform/audit";
+  const account = /^\/platform\/accounts\/(\d{17,20})$/.exec(path)?.[1];
+  const accounts = path === "/platform/accounts" || account !== undefined;
   const { pending: leaving, signOut } = useSignOut();
   const client = useQueryClient();
   useEffect(() => {
@@ -842,9 +1058,15 @@ export function PlatformApp() {
         <AppNav label="Pages">
           <a
             href={appHref("/platform")}
-            aria-current={!audit ? "page" : undefined}
+            aria-current={!audit && !accounts ? "page" : undefined}
           >
             <Server size={18} aria-hidden /> Servers
+          </a>
+          <a
+            href={appHref("/platform/accounts")}
+            aria-current={accounts ? "page" : undefined}
+          >
+            <Users size={18} aria-hidden /> {ACCOUNTS_HEADING}
           </a>
           <a
             href={appHref("/platform/audit")}
@@ -867,6 +1089,10 @@ export function PlatformApp() {
       <main id="main" className="app-content" tabIndex={-1}>
         {detail ? (
           <ServerDetail id={detail} />
+        ) : account ? (
+          <AccountDetail id={account} />
+        ) : path === "/platform/accounts" ? (
+          <AccountList />
         ) : audit ? (
           <AuditList />
         ) : (
