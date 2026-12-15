@@ -11,7 +11,7 @@ import {
   originOf,
   publicUrl,
 } from "../src/hosts.ts";
-import { localSession } from "./local-accounts.mjs";
+import { applyLocal, localSession } from "./local-accounts.mjs";
 import {
   homePayload,
   mePayload,
@@ -84,6 +84,8 @@ for (let tries = 0; ; tries++) {
   assert.ok(tries < 120, "the preview did not start");
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
+// Sign-in start writes to the accounts database, so a preview with a fresh one needs its migrations first.
+await applyLocal(preview.origin);
 const at = (role, path = "/") =>
   `${originOf(`${preview.protocol}//sharpen.localhost:${preview.port}`, role)}${path}`;
 const hostOf = (page) => new URL(page.url()).hostname;
