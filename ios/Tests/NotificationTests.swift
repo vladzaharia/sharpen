@@ -38,8 +38,14 @@ final class NotificationTests: XCTestCase {
         let notices = queue(moved, previous: original).notices
         let change = try XCTUnwrap(notices.first(where: { $0.kind == .change })).request
         let leave = try XCTUnwrap(notices.first(where: { $0.kind == .leave })).request
-        XCTAssertTrue(change.content.body.contains("West rink"))
-        XCTAssertTrue(change.content.body.contains("East rink"))
+        let lines = change.content.body.components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertTrue(lines.first?.hasPrefix("Now ") == true)
+        XCTAssertTrue(lines.first?.contains("East rink") == true)
+        XCTAssertFalse(lines.first?.contains("West rink") == true)
+        XCTAssertTrue(lines.contains(where: { $0.hasPrefix("Leave ") }))
+        XCTAssertTrue(lines.last?.hasPrefix("Was ") == true)
+        XCTAssertTrue(lines.last?.contains("West rink") == true)
         XCTAssertFalse(change.content.body.contains("Owls"))
         XCTAssertFalse(queue(moved, previous: moved).removeDelivered(change))
         var cancelled = moved
@@ -50,11 +56,57 @@ final class NotificationTests: XCTestCase {
         XCTAssertTrue(update.removePending(leave))
         let cancellation = try XCTUnwrap(update.notices.first).request
         XCTAssertFalse(queue(cancelled, previous: cancelled).removeDelivered(cancellation))
-        XCTAssertTrue(queue(moved, previous: cancelled).removeDelivered(cancellation))
+        let restored = queue(moved, previous: cancelled)
+        XCTAssertTrue(restored.removeDelivered(cancellation))
+        let back = try XCTUnwrap(restored.notices.first(where: { $0.kind == .change }))
+        XCTAssertTrue(back.title.contains("back on"))
+        XCTAssertTrue(back.body.contains("East rink"))
+        XCTAssertFalse(back.body.contains("Was "))
         XCTAssertTrue(queue(cancelled, previous: cancelled, at: moved.plans[0].end).removeDelivered(cancellation))
         var deleted = cancelled
         deleted.plans = []
         XCTAssertTrue(queue(deleted, previous: cancelled).removeDelivered(cancellation))
+    }
+
+    func testAChangeToTheEndTimeShowsTheNewFinishFirstAndKeepsTheGamePrivate() throws {
+        let original = PhoneFixture.schedule()
+        var later = original
+        later.plans[0].end += 900_000
+        let plan = later.plans[0]
+        let changes = queue(later, previous: original).notices.filter { $0.kind == .change }
+        XCTAssertEqual(changes.count, 1)
+        let change = try XCTUnwrap(changes.first)
+        let lines = change.body.components(separatedBy: "\n")
+        XCTAssertTrue(lines.first?.contains(plan.tripTime(plan.end)) == true)
+        XCTAssertTrue(lines.last?.contains(plan.tripTime(original.plans[0].end)) == true)
+        XCTAssertFalse(change.body.contains(plan.title))
+        XCTAssertFalse(queue(later, previous: later).notices.contains { $0.kind == .change })
+    }
+
+    func testTeamDressAndGoalieChangesMoveTheTripButLocalEditsDoNotAlert() throws {
+        var first = PhoneFixture.schedule()
+        first.refresh = "{\"drive\":25}"
+        var edited = first
+        edited.plans[0].leave? -= 5 * 60_000
+        edited.refresh = "{\"drive\":30}"
+        XCTAssertFalse(queue(edited, previous: first).notices.contains { $0.kind == .change })
+        var earlier = edited
+        earlier.plans[0].dress? -= 8 * 60_000
+        earlier.plans[0].leave? -= 8 * 60_000
+        let update = queue(earlier, previous: edited).notices
+        let change = try XCTUnwrap(update.first { $0.kind == .change })
+        let plan = earlier.plans[0]
+        let leave = try XCTUnwrap(plan.leave)
+        XCTAssertEqual(update.first { $0.kind == .leave }?.time, leave)
+        XCTAssertTrue(change.body.hasPrefix("Leave \(plan.tripTime(leave)) (was "))
+        let dress = try XCTUnwrap(plan.dress)
+        XCTAssertTrue(change.body.contains("Dressed by \(plan.tripTime(dress))"))
+        XCTAssertEqual(plan.start, first.plans[0].start)
+        var goalie = earlier
+        goalie.plans[0].leave? -= 15 * 60_000
+        XCTAssertTrue(queue(goalie, previous: earlier).notices.contains { $0.kind == .change })
+        goalie.plans[0].confirmed = false
+        XCTAssertFalse(queue(goalie, previous: earlier).notices.contains { $0.kind == .change })
     }
 
     func testFutureDepartureKeepsExactRouteButNeverOpensMapsFromExpiredDetails() throws {

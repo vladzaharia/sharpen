@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
+import here.sharpen.mobile.DeviceMessage.Plan;
 import here.sharpen.mobile.DeviceMessage.Snapshot;
 import here.sharpen.mobile.PlanStore.Sample;
 import java.util.Collections;
@@ -39,6 +40,7 @@ public class GameAlertsTest {
     private PlanStore store;
     private GameAlerts alerts;
     private final Map<String, Notification> issued = new HashMap<>();
+    private String preferences = "{\"drive\":25}";
 
     @Before public void start() {
         assumeTrue(Build.PRODUCT.startsWith("sdk_") || Build.MODEL.contains("Emulator"));
@@ -88,6 +90,7 @@ public class GameAlertsTest {
 
     private Sample save(JSONObject game, long at, Set<String> calendar) throws JSONException {
         Snapshot snapshot = DeviceMessage.snapshot(new JSONObject().put("scope", SCOPE).put("at", at)
+                .put("refresh", preferences)
                 .put("from", NOW).put("to", NOW + 56 * DeviceMessage.DAY)
                 .put("expires", NOW + DeviceMessage.DAY).put("plans", new JSONArray().put(game)), routes);
         Sample previous = store.read();
@@ -113,18 +116,51 @@ public class GameAlertsTest {
         Notification change = notification(GameNotifications.GAME);
         assertNotNull(change);
         String body = change.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
-        assertTrue(body.contains("East") && body.contains("West"));
+        assertTrue(body.startsWith("West") && !body.contains("East"));
+        String title = change.extras.getCharSequence(Notification.EXTRA_TITLE).toString();
+        assertTrue(title.startsWith("Moved · "));
+        String expanded = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+        assertTrue(expanded.startsWith("Now ") && expanded.contains("West"));
+        assertTrue(expanded.contains("East") && expanded.indexOf("West") < expanded.indexOf("East"));
+        assertTrue(expanded.contains("\nLeave ") && expanded.contains("\nWas "));
         assertEquals(Notification.VISIBILITY_PRIVATE, change.visibility);
         save(moved.put("cancelled", true), NOW + 2, null);
         assertNull(save(game(), NOW, null));
         Notification cancellation = notification(GameNotifications.GAME);
         assertNotNull(cancellation);
-        assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("cancelled"));
+        assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Cancelled"));
         assertTrue(cancellation.actions == null || cancellation.actions.length == 0);
         save(moved.put("cancelled", false), NOW + 3, null);
         Notification restored = notification(GameNotifications.GAME);
-        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("back on"));
+        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Back on"));
         assertFalse(restored.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Was "));
+    }
+
+    @Test public void aRevisedEndTimeLeadsTheCollapsedNoticeEvenWithALongTeamName() throws Exception {
+        JSONObject game = game().put("title", "The Lake Lanterns visiting the Pineglass Ice Owls");
+        save(game, NOW, null);
+        Sample update = save(game.put("end", START + 120 * DeviceMessage.MINUTE), NOW + 1, null);
+        Plan plan = update.snapshot().plans().get(GAME);
+        Notification change = notification(GameNotifications.GAME);
+        assertEquals("Ends " + GameTime.changeTime(plan, plan.end()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertTrue(change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains("\nWas "));
+    }
+
+    @Test public void onlyTeamChangesAlertWhenTheTripMovesButPuckDropDoesNot() throws Exception {
+        JSONObject game = game().put("dress", START - 10 * DeviceMessage.MINUTE);
+        save(game, NOW, null);
+        preferences = "{\"drive\":30}";
+        save(game.put("leave", NOW + 5 * DeviceMessage.MINUTE), NOW + 1, null);
+        assertNull(notification(GameNotifications.GAME));
+        game.put("dress", START - 12 * DeviceMessage.MINUTE).put("leave", NOW + 3 * DeviceMessage.MINUTE);
+        Sample update = save(game, NOW + 2, null);
+        Plan plan = update.snapshot().plans().get(GAME);
+        Notification change = notification(GameNotifications.GAME);
+        assertEquals("Leave " + GameTime.timeline(plan, plan.leave()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        String text = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+        assertTrue(text.contains("Dressed by") && text.contains("(was "));
+        save(game, NOW + 3, null);
+        assertSame(change, notification(GameNotifications.GAME));
     }
 
     @Test public void oneCountdownOrActiveRollCallEndsWithThePlan() throws Exception {
