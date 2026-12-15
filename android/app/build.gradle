@@ -1,3 +1,7 @@
+import com.android.tools.build.bundletool.commands.ValidateBundleCommand
+import com.android.tools.build.bundletool.model.AppBundle
+import java.util.zip.ZipFile
+
 plugins {
     id 'com.android.application'
 }
@@ -106,6 +110,39 @@ def lintAll = tasks.register('lintAll') { group = 'verification' }
 androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     def task = "lint${variant.name.capitalize()}"
     lintAll.configure { dependsOn(task) }
+}
+
+// Use the bundletool shipped with the pinned Android Gradle plugin. Check the
+// two final archives themselves before handing them off for upload signing.
+tasks.register('verifyUnsignedPlayBundles') {
+    group = 'verification'
+    dependsOn 'bundleStridePlayRelease', 'bundleRallyPlayRelease'
+    def bundles = layout.buildDirectory.dir('outputs/bundle')
+    doLast {
+        ['stride', 'rally'].each { product ->
+            def file = bundles.get().file("${product}PlayRelease/app-${product}-play-release.aab").asFile
+            if (sign || !file.isFile() || java.nio.file.Files.isSymbolicLink(file.toPath())) {
+                throw new GradleException("Expected an unsigned ${product} Play bundle")
+            }
+            ValidateBundleCommand.builder().setBundlePath(file.toPath()).setPrintOutput(false).build().execute()
+            new ZipFile(file).withCloseable { zip ->
+                if (zip.entries().any { it.name ==~ /(?i)META-INF\/(SIG-.*|.*\.(SF|RSA|DSA|EC))/ }) {
+                    throw new GradleException("Unexpected signature in ${file.name}")
+                }
+                def manifest = AppBundle.buildFromZip(zip).baseModule.androidManifest
+                if (manifest.packageName != "here.sharpen.${product}" ||
+                        manifest.versionCode.orElse(null) != buildNumber ||
+                        manifest.versionName.orElse(null) != releaseName ||
+                        manifest.effectiveApplicationDebuggable ||
+                        manifest.usesPermissions.any {
+                            it.getAttributeIgnoringNamespace('name').orElseThrow().valueAsString ==
+                                    'android.permission.REQUEST_INSTALL_PACKAGES'
+                        }) {
+                    throw new GradleException("Wrong app, version or distribution in ${file.name}")
+                }
+            }
+        }
+    }
 }
 
 dependencies {

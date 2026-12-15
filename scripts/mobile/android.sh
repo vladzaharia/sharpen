@@ -42,4 +42,4 @@ fi
   :app:test :app:lintAll \
   :app:assembleStrideDirectRelease :app:assembleRallyDirectRelease \
   :app:assembleStrideFdroidRelease :app:assembleRallyFdroidRelease \
-  :app:bundleStridePlayRelease :app:bundleRallyPlayRelease
+  :app:verifyUnsignedPlayBundles
