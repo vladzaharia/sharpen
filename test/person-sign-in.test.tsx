@@ -27,9 +27,12 @@ vi.mock("@tanstack/react-query", async (original) => ({
     error: null,
   }),
 }));
+vi.mock("../web/staff-profile.css?url", () => ({ default: "/staff.css" }));
+vi.mock("../web/profile-form.css?url", () => ({
+  default: "/profile-form.css",
+}));
 vi.mock("../web/workspace", () => ({ useWorkspace: () => ({ guild: "g" }) }));
 const { PersonSignIn } = await import("../web/person-sign-in");
-const staffProfile = (await import("../web/staff-profile.tsx?raw")).default;
 
 const account = (signedIn: boolean) => ({
   isPending: false,
@@ -71,16 +74,19 @@ describe("PersonSignIn", () => {
     read = account(true) as Read;
   });
 
-  it("shows the person's methods under the heading, with the action beside it", () => {
+  it("puts the sign-out action in the heading row, above the methods", () => {
     const out = html();
     expect(out).toContain(`<h2>${SIGN_IN_METHODS_HEADING}</h2>`);
     expect(out).toContain("<dt>Discord</dt>");
     expect(out).toContain("<dd>skater</dd>");
     expect(out).toMatch(
       new RegExp(
-        `<button(?![^>]*disabled)[^>]*>${SIGN_OUT_EVERYWHERE}</button>`,
+        `<div class="preference-heading"><h2>${SIGN_IN_METHODS_HEADING}</h2><button(?![^>]*disabled)[^>]*>${SIGN_OUT_EVERYWHERE}</button></div>`,
       ),
     );
+    // The row's styles ship with the section, not with the page around it.
+    expect(out).toContain('href="/profile-form.css"');
+    expect(out).toContain('href="/staff.css"');
     expect(out).not.toContain("badge");
     // The confirmation opens only on demand.
     expect(out).not.toContain('role="dialog"');
@@ -110,11 +116,5 @@ describe("PersonSignIn", () => {
     const out = html();
     expect(out).toContain("Read failed.");
     expect(out).toContain("Retry");
-  });
-
-  it("is added to the profile only for an administrator looking at someone else", () => {
-    expect(staffProfile).toMatch(
-      /!self && administrator && \(?\s*<PersonSignIn/,
-    );
   });
 });

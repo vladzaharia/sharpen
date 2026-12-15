@@ -1056,7 +1056,7 @@ try {
       await signOut.click();
       await confirmation.waitFor();
       await confirmation
-        .getByText("Every app on every device signs out.")
+        .getByText("They'll need to sign in again on every device.")
         .waitFor();
       assert.deepEqual(
         (await confirmation.getByRole("button").allTextContents()).slice(-2),

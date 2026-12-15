@@ -447,7 +447,9 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       await screenshot(`sign-in-${width}`);
       await signOut.click();
       await dialog.waitFor();
-      await dialog.getByText("Every app on every device signs out.").waitFor();
+      await dialog
+        .getByText("They'll need to sign in again on every device.")
+        .waitFor();
       await screenshot(`sign-in-${width}-confirm`);
       const buttons = await dialog.getByRole("button").allTextContents();
       assert.deepEqual(buttons.slice(-2), ["Cancel", "Sign out everywhere"]);
