@@ -1,10 +1,9 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { admin, channelId, guildId, nextId, userId, workshop } from "./helpers";
-import { outbound } from "./setup";
 import { signedIn } from "./session";
+import { outbound } from "./setup";
 
-const secret = "test-session-secret-at-least-32-characters";
 const [sharpenerRole, organizerRole, managerRole] = [
   "100000000000000701",
   "100000000000000702",

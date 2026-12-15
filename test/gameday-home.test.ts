@@ -13,9 +13,9 @@ import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { guildId, teamsOff, userId, workshop } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
-import { signedIn, type TestSession } from "./session";
 
 let restore = () => {};
 beforeAll(() => {

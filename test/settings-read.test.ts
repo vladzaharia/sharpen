@@ -24,11 +24,10 @@ import {
   userId,
   workshop,
 } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { brokenMode, stubState } from "./team-stub";
-import { signedIn, type TestSession } from "./session";
 
-const secret = "test-session-secret-at-least-32-characters";
 let session: TestSession;
 const [managerRole, sharpenerRole, captainRole] = [
   "100000000000000601",

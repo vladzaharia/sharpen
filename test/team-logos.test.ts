@@ -10,15 +10,9 @@ import {
 import type { Env } from "../src/env";
 import { storeImage } from "../src/team/league/images";
 import { teamModule } from "../src/team/module";
-import {
-  admin,
-  failure,
-  guildId,
-  userId,
-  workshop,
-} from "./helpers";
-import { signedIn } from "./session";
+import { admin, failure, guildId, userId, workshop } from "./helpers";
 import { SCHEDULE_ONLY, withScheduleOnlySource } from "./schedule-only-source";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 

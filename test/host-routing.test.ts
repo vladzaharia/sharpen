@@ -5,7 +5,6 @@ import type { Env } from "../src/env";
 import worker from "../src/index";
 import { signedIn } from "./session";
 
-const secret = "test-session-secret-at-least-32-characters";
 const HOSTS = [
   "sharpen.here",
   "go.sharpen.here",

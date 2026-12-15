@@ -2,13 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
-import {
-  admin,
-  failure,
-  guildId,
-  userId,
-  workshop,
-} from "./helpers";
+import { admin, failure, guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";

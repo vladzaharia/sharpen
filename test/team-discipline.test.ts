@@ -23,8 +23,8 @@ import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import fixture from "./fixtures/khl/suspensions.html?raw";
 import { guildId, namespace, userId, workshop } from "./helpers";
-import { signedIn } from "./session";
 import { chooseBook } from "./helpers/team-rulebook";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 

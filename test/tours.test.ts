@@ -26,13 +26,7 @@ import {
   type TourAction,
   tourReducer,
 } from "../web/tour/machine";
-import {
-  guildId,
-  nextId,
-  turnTeamsOff,
-  userId,
-  workshop,
-} from "./helpers";
+import { guildId, nextId, turnTeamsOff, userId, workshop } from "./helpers";
 import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { brokenMode } from "./team-stub";
