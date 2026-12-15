@@ -20,6 +20,7 @@ import {
 import { accountsContext } from "../src/accounts";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "../src/accounts/lifetimes";
 import { verifyPassword } from "../src/accounts/password";
+import { HANDOFF_PATH, handoffDestination, loginSession } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
 import { outbound } from "./setup";
@@ -293,6 +294,50 @@ describe("the demo-account script", () => {
     const created = await person();
     expect((await signIn(placeholder, "p".repeat(32))).status).toBe(401);
     expect(await sessions(created.id)).toBe(0);
+  });
+
+  it("a demo sign-in from the form lands on Auth first and never redirects off its origin", async () => {
+    const { deps, lines } = harness();
+    expect(await run(["create", name], deps)).toBe(0);
+    const response = await signIn(name, passwordOf(lines.out));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe(HANDOFF_PATH);
+    // A browser's jar: a cookie is its name, domain and path; a later one replaces it and an empty value deletes it.
+    const jar = new Map<string, string>();
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = "", ...attributes] = line.split(";").map((p) => p.trim());
+      const at = pair.indexOf("=");
+      const scope = attributes.filter((a) => /^(domain|path)=/i.test(a));
+      const id = [pair.slice(0, at), ...scope].join(";");
+      if (pair.slice(at + 1)) jar.set(id, pair);
+      else jar.delete(id);
+    }
+    const cookie = [...jar.values()].join("; ");
+    const request = new Request(auth + HANDOFF_PATH, {
+      headers: { Cookie: cookie },
+    });
+    const session = await loginSession(request, bindings);
+    expect(session).not.toBeNull();
+    // The form flag keeps the visit on Auth: the form-action 'self' policy refuses a cross-origin redirect after the POST.
+    expect(
+      session && (await handoffDestination(request, bindings, session))?.form,
+    ).toBe(true);
+    const visit = await worker.fetch(
+      new Request(auth + HANDOFF_PATH, {
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Dest": "document",
+        },
+        redirect: "manual",
+      }),
+      bindings,
+      createExecutionContext(),
+    );
+    const location = visit.headers.get("Location");
+    expect(location === null || new URL(location, auth).origin === auth).toBe(
+      true,
+    );
   });
 
   it("refuses invalid usernames and unknown accounts", async () => {

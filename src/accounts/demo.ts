@@ -92,7 +92,7 @@ export async function signInDemo(
         key: await sessionKey(decodeURIComponent(session).split(".")[0] ?? ""),
       },
       next,
-      false,
+      true,
     ),
   );
   return new Response(null, { status: 303, headers: out });
