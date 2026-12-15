@@ -13,6 +13,8 @@ import { hashPassword } from "../src/accounts/password";
 import { HANDOFF_PATH, loginSession } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
+import type { Agenda, Snapshot } from "../src/mobile/model";
+import { defaults, minutes, refreshOptions } from "../src/mobile/planner";
 import type { PlayerHome } from "../src/player/views";
 import { reviewServer, sessionWorkshop } from "../src/review/access";
 import { REVIEW_USER } from "../src/review/club";
@@ -305,6 +307,119 @@ describe("The isolated mobile demo", () => {
       }
     },
   );
+
+  it("isolates game cards, calendar settings and background grants to one sample session", async () => {
+    const a = await signIn(),
+      b = await signIn();
+    for (const [app, origin] of [
+      ["player", stride],
+      ["gameday", rally],
+    ] as const) {
+      const path = `/api/${app}/device`;
+      const response = await a.get(path, origin);
+      expect(response.status).toBe(200);
+      const card = await response.json<Agenda>();
+      expect(card.guild).toBe(a.guild);
+      expect(card.entries.some((row) => row.plan.kind === "game")).toBe(true);
+      expect(card.expires).toBeLessThanOrEqual(a.session.expires);
+      const different = await (await b.get(path, origin)).json<Agenda>();
+      expect(different.scope).not.toBe(card.scope);
+      const refresh = (scope: string) =>
+        send(origin + path, {
+          method: "POST",
+          headers: {
+            ...a.headers,
+            "Content-Type": "application/json",
+            "X-Sharpen-Refresh": "1",
+          },
+          body: JSON.stringify({
+            scope,
+            refresh: refreshOptions(defaults(app)),
+          }),
+        });
+      expect((await refresh(different.scope)).status).toBe(403);
+      expect((await (await refresh(card.scope)).json<Snapshot>()).scope).toBe(
+        card.scope,
+      );
+      for (const outside of [guildId, b.guild])
+        expect(
+          (
+            await send(origin + path, {
+              headers: { ...a.headers, "X-Sharpen-Guild": outside },
+            })
+          ).status,
+        ).toBe(403);
+    }
+  });
+
+  it("moves Stride's trip with a Rally target and retires the same event on cancellation", async () => {
+    const login = await signIn();
+    const path = "/api/player/device";
+    const { entries, scope } = await (await login.get(path)).json<Agenda>();
+    const entry = entries.find(
+      (e) => e.plan.kind === "game" && e.plan.confirmed,
+    );
+    if (!entry?.gameId) throw new Error("Missing confirmed game");
+    const { gameId, plan } = entry;
+    const options = defaults("player");
+    options.protect = true;
+    const refresh = async () => {
+      const response = await send(stride + path, {
+        method: "POST",
+        headers: {
+          ...login.headers,
+          "Content-Type": "application/json",
+          "X-Sharpen-Refresh": "1",
+        },
+        body: JSON.stringify({ scope, refresh: refreshOptions(options) }),
+      });
+      expect(response.status).toBe(200);
+      const { plans } = await response.json<Snapshot>();
+      const current = plans.filter((p) => p.id === plan.id);
+      if (current.length !== 1 || !current[0])
+        throw new Error("Expected exactly one matching game");
+      return current[0];
+    };
+    const initial = await refresh();
+    expect(initial.include).toBe(true);
+    const update = async (change: object) => {
+      const result = await login.write(
+        "/api/gameday/action",
+        { gameId, ...change },
+        rally,
+      );
+      expect(result.status).toBe(200);
+      const saved = await result.json();
+      expect(saved).toMatchObject({
+        saved: true,
+        changed: true,
+        current: { gameId },
+      });
+      return saved;
+    };
+    const shift = 8;
+    const edit = {
+      opId: crypto.randomUUID(),
+      action: "game-edit",
+      dressMinutes: (entry.dressMinutes ?? options.trip.before) + shift,
+    };
+    const first = await update(edit);
+    await evictDurableObject(login.workshop);
+    expect(await update(edit)).toEqual(first);
+    const earlier = await refresh();
+    expect(earlier).toMatchObject({
+      start: initial.start,
+      end: initial.end,
+      back: initial.back,
+    });
+    for (const step of ["pack", "leave", "arrive", "dress"] as const) {
+      const prior = initial[step];
+      if (prior === undefined) throw new Error(`Missing ${step}`);
+      expect(earlier[step]).toBe(prior - shift * minutes);
+    }
+    await update({ opId: crypto.randomUUID(), action: "game-cancel" });
+    expect(await refresh()).toMatchObject({ cancelled: true, include: false });
+  });
 
   it("refuses live selectors, dashboard access, activities, wrong-origin writes and a disabled account", async () => {
     const { get, write, cookie, headers, session } = await signIn();

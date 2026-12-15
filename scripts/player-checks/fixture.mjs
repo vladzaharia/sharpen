@@ -1006,6 +1006,7 @@ export function sharpeningPayload(now, o = {}) {
     { id: "fire-3_8", label: 'FIRE 3/8"', available: false },
   ];
   return {
+    viewer: { discordId: "200000000000000001" },
     registered: true,
     saved: { id: "radius-5_8", label: label("radius-5_8") },
     current: { id: "radius-7_16", label: label("radius-7_16") },

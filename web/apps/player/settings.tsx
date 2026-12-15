@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   DUTY_NAMES,
@@ -38,6 +38,7 @@ import {
   useProfileWrite,
   useTabletUp,
 } from "./shared";
+import { SubAvailability } from "./sub-availability";
 
 function PhoneSection({ data }: { data: PlayerMe }) {
   const { guild } = useWorkspace();
@@ -311,14 +312,21 @@ function Reminders({ data }: { data: Read<PlayerMe> }) {
   );
 }
 
-function Messages({ data }: { data: Read<PlayerMe> }) {
+function Messages({
+  data,
+  subsFirst,
+}: {
+  data: Read<PlayerMe>;
+  subsFirst: boolean;
+}) {
   const { write } = useProfileWrite();
   const prefs = data.prefs;
   if (!prefs) return null;
   return (
     <div className="settings-columns">
-      <Reminders data={data} />
+      {!subsFirst && <Reminders data={data} />}
       <div className="settings__col">
+        <SubAvailability data={data} />
         <Choice
           name="sub-requests"
           value={prefs.subRequests}
@@ -348,6 +356,7 @@ function Messages({ data }: { data: Read<PlayerMe> }) {
           <SubPositionsSection held={prefs.subPositions} />
         )}
       </div>
+      {subsFirst && <Reminders data={data} />}
     </div>
   );
 }
@@ -443,8 +452,14 @@ function DutiesSection({ data }: { data: PlayerMe }) {
   );
 }
 
-function Body({ data }: { data: Read<PlayerMe> }) {
-  const [messages, setMessages] = useState(false);
+function Body({
+  data,
+  subsFirst,
+}: {
+  data: Read<PlayerMe>;
+  subsFirst: boolean;
+}) {
+  const [messages, setMessages] = useState(subsFirst);
   return (
     <>
       {data.prefs && (
@@ -464,7 +479,7 @@ function Body({ data }: { data: Read<PlayerMe> }) {
         </div>
       )}
       {messages && data.prefs ? (
-        <Messages data={data} />
+        <Messages data={data} subsFirst={subsFirst} />
       ) : (
         <div className="settings-columns">
           <div className="settings__col">
@@ -480,7 +495,12 @@ function Body({ data }: { data: Read<PlayerMe> }) {
 
 export function SettingsPage() {
   const { guild } = useWorkspace();
-  const me = useQuery(meQuery(guild));
+  const subsFirst = useSearch({ strict: false }).tab === "subs";
+  const me = useQuery({
+    ...meQuery(guild),
+    refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
+  });
   return (
     <PlayerApp title="Settings" fullBleed customHeading>
       <div className="settings">
@@ -490,7 +510,11 @@ export function SettingsPage() {
         ) : me.isError ? (
           <Failure error={me.error} retry={() => void me.refetch()} />
         ) : me.data.personId ? (
-          <Body key={me.data.personId} data={me.data} />
+          <Body
+            key={`${guild}:${me.data.personId}:${subsFirst}`}
+            data={me.data}
+            subsFirst={subsFirst}
+          />
         ) : (
           <PlayerEmpty
             action={

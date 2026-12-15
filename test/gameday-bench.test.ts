@@ -20,6 +20,7 @@ import {
 import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
+import { savePlayerPrefs, setSubWindow } from "../src/team/player-prefs";
 import { saveTeamKind } from "../src/team/positions";
 import { saveGameSettings } from "../src/team/settings";
 import { advanceAsks, replyAsk } from "../src/team/sub-asks";
@@ -1340,6 +1341,55 @@ describe("the sub list and who was asked", () => {
     const { addable } = await read();
     expect(addable.find((p) => p.personId === "s1")?.positions).toEqual(["G"]);
     expect(addable.find((p) => p.personId === "s2")?.positions).toEqual(["D"]);
+  });
+
+  it("shows a sub window to captains and alternates for a qualifying game only", async () => {
+    allowNoControl();
+    const { g1 } = await seed();
+    await fill();
+    const until = NOW + 6 * 3600;
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+        NOW + 3600,
+        NOW + 7200,
+        g1,
+      );
+      savePlayerPrefs(sql, "s1", {
+        subRequests: "any",
+        subPositions: ["W", "D"],
+      });
+      setSubWindow(sql, "s1", NOW, { until, expectedVersion: 1 });
+    });
+    for (const who of [captain, alternate])
+      expect(await read(who, g1)).toMatchObject({
+        candidates: {
+          skater: expect.arrayContaining([
+            expect.objectContaining({
+              personId: "s1",
+              availableUntil: until,
+              alsoAt: ["D"],
+            }),
+          ]),
+        },
+      });
+    expect(JSON.stringify(await read(manager, g1))).not.toContain(
+      "availableUntil",
+    );
+    expect(JSON.stringify(await read(captain))).not.toContain("availableUntil");
+    const action = {
+      action: "ask-start",
+      game: g1,
+      kind: "skater",
+      mode: "all",
+      availableOnly: true,
+      personIds: SUBS,
+    };
+    expect(code(await act(manager, action))).toBe("bad-input");
+    saved(await act(alternate, action));
+    expect((await read(captain, g1)).asks[0]?.askedPeople).toMatchObject([
+      { personId: "s1" },
+    ]);
   });
 
   it("shows an ask in order: who is up, who passed, who is next, then who accepted", async () => {

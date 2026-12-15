@@ -96,7 +96,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   alert-add-spare         {alertId}                   late in: add as a spare
  *   alert-keep-off          {alertId}                   late in: keep off
  *   game-add                {teamId, kind?, date, time, pick?, minutes?, opponent? | opponentTeamId?, rink?, force?}   no gameId
- *   game-edit               {date?, time?, pick?, minutes?, opponent?, rink?, kind?, force?}
+ *   game-edit               {date?, time?, pick?, minutes?, opponent?, rink?, lockerRoom?, dressMinutes?, kind?, force?}
  *   game-cancel             {}
  *   game-restore            {}
  *   game-nudge              {}                          message the players who have not answered
@@ -1233,6 +1233,7 @@ export function gamedaySnapshot(
           opponent_team_id: string | null;
           kind: string;
           home: number | null;
+          dress_minutes: number | null;
         }
     >("SELECT * FROM games WHERE id = ?", gameId)
     .one();
@@ -1346,6 +1347,7 @@ export function gamedaySnapshot(
     rink: game.rink,
     note: game.note,
     lockerRoom: game.locker_room,
+    ...(game.dress_minutes != null && { dressMinutes: game.dress_minutes }),
     jersey: game.jersey,
     result: resultView(sql, gameId),
     rollCall: {

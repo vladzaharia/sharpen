@@ -17,6 +17,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "forget",
   "remove",
   "remove-failed",
+  "admin",
 ];
 
 /** Counts and flags only. Adding a field that names a person fails test/platform.test.ts. */
@@ -217,6 +218,26 @@ export function recordOperatorAction(
     );
     return true;
   });
+}
+
+/** An operator's first use of administrator access on a server: one row per operator and server, however often it is called. */
+export function recordOperatorAdmin(
+  storage: DurableObjectStorage,
+  entry: { operatorId: string; guildId: string },
+  now: number,
+) {
+  storage.sql.exec(
+    `INSERT INTO platform_audit (at, operator_id, action, guild_id, detail)
+     SELECT ?, ?, 'admin', ?, NULL
+     WHERE NOT EXISTS (
+       SELECT 1 FROM platform_audit WHERE operator_id = ? AND guild_id = ? AND action = 'admin'
+     )`,
+    now,
+    entry.operatorId,
+    entry.guildId,
+    entry.operatorId,
+    entry.guildId,
+  );
 }
 
 /** A server as an operator sees it: its own name and icon, its marks and its last report. Nothing about a member. */

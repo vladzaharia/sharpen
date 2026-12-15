@@ -6,10 +6,11 @@ import { type Answerer, answer, answersOpen } from "./availability";
 import { tableExists } from "./games";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
+import { playerPrefs, subPositionAllowed } from "./player-prefs";
 import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
 import { usesPositions } from "./smartmatch/method";
-import { opponentMembers, teamSubs } from "./subs";
+import { opponentMembers, subCandidates, teamSubs } from "./subs";
 import {
   ASK_STOP_BEFORE,
   askStep,
@@ -161,7 +162,12 @@ function askWindow(
 }
 
 /** The Discord account to ask; null passes the person over: no account, DMs blocked, sub requests Off, or already In or Maybe. */
-function askable(sql: Sql, gameId: string, personId: string): string | null {
+function askable(
+  sql: Sql,
+  ask: AskRow,
+  game: GameRow,
+  personId: string,
+): string | null {
   const discord = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",
@@ -169,23 +175,25 @@ function askable(sql: Sql, gameId: string, personId: string): string | null {
     )
     .toArray()[0]?.discord_id;
   if (!discord || dmBlocked(sql, personId)) return null;
-  const pref = sql
-    .exec<{ sub_requests: string }>(
-      "SELECT sub_requests FROM player_prefs WHERE person_id = ?",
-      personId,
-    )
-    .toArray()[0]?.sub_requests;
-  if (pref === "off") return null;
-  const teamId = gameRow(sql, gameId)?.team_id;
+  const prefs = playerPrefs(sql, personId);
+  if (prefs.subRequests === "off") return null;
+  const listed =
+    prefs.subRequests === "teams"
+      ? teamSubs(sql, game.team_id).find((sub) => sub.personId === personId)
+      : undefined;
+  if (prefs.subRequests === "teams" && !listed) return null;
   if (
-    pref !== "any" &&
-    !(teamId && teamSubs(sql, teamId).some((sub) => sub.personId === personId))
+    !subPositionAllowed(
+      prefs.subPositions,
+      ask.kind,
+      ask.position ?? listed?.position,
+    )
   )
     return null;
   const answered = sql
     .exec(
       "SELECT 1 FROM availability WHERE game_id = ? AND person_id = ? AND status IN ('in','maybe')",
-      gameId,
+      game.id,
       personId,
     )
     .toArray().length;
@@ -259,7 +267,7 @@ function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
     .toArray();
   for (const { person_id } of waiting) {
     if (ask.mode === "order" && outstanding()) break;
-    const discord = askable(sql, ask.game_id, person_id);
+    const discord = askable(sql, ask, game, person_id);
     if (discord) askPerson(sql, ask, game, person_id, discord, now, quiet);
     else
       sql.exec(
@@ -291,6 +299,7 @@ export function startAsk(
     position?: string;
     mode: AskMode;
     personIds: string[];
+    availableOnly?: boolean;
   },
   now: number,
   quiet: Quiet,
@@ -340,8 +349,22 @@ export function startAsk(
       .toArray()
       .map((row) => row.person_id),
   );
-  const asking = ids.filter((personId) => !busy.has(personId));
+  let asking = ids.filter((personId) => !busy.has(personId));
   if (!asking.length) throw new InputError("Already asking them.", "personIds");
+  // This is one round. A captain's delayed tap can lose recipients, never
+  // gain new ones or silently turn into an ordinary ask.
+  if (input.availableOnly) {
+    if (input.mode !== "all")
+      throw new InputError("Ask available subs together.", "mode");
+    const active = new Set(
+      subCandidates(sql, gameId, input, now)
+        .filter((candidate) => candidate.availableUntil)
+        .map((candidate) => candidate.personId),
+    );
+    asking = asking.filter((id) => active.has(id));
+    if (!asking.length)
+      throw new InputError("Nobody available for this game.", "personIds");
+  }
   const id = crypto.randomUUID();
   sql.exec(
     "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES (?, ?, ?, ?, ?, 'asking', ?, ?)",

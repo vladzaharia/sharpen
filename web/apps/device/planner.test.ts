@@ -1,0 +1,218 @@
+import { describe, expect, it } from "vitest";
+import type { Agenda, Commitment, Plan } from "../../../src/mobile/model";
+import {
+  checkRange,
+  clashes,
+  defaults,
+  driveKey,
+  minutes,
+  planned,
+  readPreferences,
+  refreshOptions,
+  tripTimes,
+} from "../../../src/mobile/planner";
+
+const start = Date.parse("2027-01-17T06:00:00Z");
+const end = start + 75 * minutes;
+const at = start - 4 * 3600_000;
+const game: Commitment = {
+  teamId: "t1",
+  gameId: "game-id",
+  dressMinutes: 15,
+  role: "skater",
+  plan: {
+    id: "game-game-id",
+    kind: "game",
+    start,
+    end,
+    zone: "America/Los_Angeles",
+    title: "Hawks vs Storm",
+    place: "West",
+    confirmed: true,
+    cancelled: false,
+  },
+};
+const data = (...entries: Commitment[]): Agenda => ({
+  at,
+  from: at - 12 * 3600_000,
+  to: at + 8 * 86400_000,
+  scope: "abc",
+  guild: "100000000000000001",
+  app: "player",
+  zone: game.plan.zone,
+  expires: at + 86400_000,
+  entries,
+  teams: [{ id: "t1", name: "Hawks" }],
+});
+const prefs = defaults("player");
+const book: Commitment = {
+  gameId: "game-id",
+  plan: {
+    ...game.plan,
+    id: "sharpening",
+    kind: "sharpening",
+    start: start - 65 * minutes,
+    end: start - 60 * minutes,
+  },
+};
+const busy = (plans: Plan[]) => plans.filter((p) => p.kind === "busy");
+describe("Personal trip times", () => {
+  it("works back from the captain’s target for skaters and goalies without changing puck drop", () => {
+    const skater = tripTimes(game, prefs.trip);
+    expect(skater).toMatchObject({
+      leave: start - 65 * minutes,
+      arrive: start - 35 * minutes,
+      dress: start - 15 * minutes,
+      back: end + 50 * minutes,
+    });
+    expect(tripTimes({ ...game, role: "goalie" }, prefs.trip).leave).toBe(
+      start - 80 * minutes,
+    );
+    expect(planned(data(game), prefs).plans[0]).toMatchObject({
+      start,
+      end,
+      include: true,
+      path: "/apps/player/games/game-id?guild=100000000000000001",
+    });
+    expect(tripTimes({ ...game, dressMinutes: 0 }, prefs.trip).dress).toBe(
+      start,
+    );
+  });
+  it("uses a confirmed drive estimate only for the same arrival, start and rink", () => {
+    const id = driveKey({
+      ...game.plan,
+      arrive: tripTimes(game, prefs.trip).arrive,
+    });
+    const selected = { ...prefs, drives: [{ id, minutes: 45, at }] };
+    const wire = refreshOptions(selected);
+    expect(wire).not.toContain(String(at));
+    expect(wire).not.toContain(game.plan.place);
+    const background = readPreferences(wire, "player");
+    expect(refreshOptions(background)).toBe(wire);
+    expect(planned(data(game), background).plans[0]?.leave).toBe(
+      start - 85 * minutes,
+    );
+    expect(
+      planned(data(game, book), background).plans.find((p) => p.kind === "game")
+        ?.leave,
+    ).toBe(start - 95 * minutes);
+    expect(
+      planned(
+        data({ ...game, plan: { ...game.plan, place: "Other" } }),
+        background,
+      ).plans[0]?.leave,
+    ).toBe(start - 65 * minutes);
+    expect(
+      planned(
+        data({ ...game, plan: { ...game.plan, start: start + minutes } }),
+        background,
+      ).plans[0]?.leave,
+    ).toBe(start - 64 * minutes);
+  });
+  it("uses only an earlier, booked, linked drop-off", () => {
+    const leave = (b: Commitment) =>
+      planned(data(game, b), prefs).plans.find((p) => p.id === game.plan.id)
+        ?.leave;
+    expect(leave(book)).toBe(start - 95 * minutes);
+    expect(leave({ ...book, gameId: "other" })).toBe(start - 65 * minutes);
+    expect(leave({ ...book, plan: { ...book.plan, cancelled: true } })).toBe(
+      start - 65 * minutes,
+    );
+    expect(leave({ ...book, plan: { ...book.plan, confirmed: false } })).toBe(
+      start - 65 * minutes,
+    );
+  });
+  it("subtracts accepted activities, combines adjacent buffers and hides the destination in Busy entries", () => {
+    const second: Commitment = {
+      ...game,
+      gameId: "other",
+      plan: {
+        ...game.plan,
+        id: "game-other",
+        start: end + 40 * minutes,
+        end: end + 100 * minutes,
+      },
+    };
+    const event: Commitment = {
+      plan: {
+        ...game.plan,
+        id: "party",
+        title: "Meal",
+        kind: "event",
+        start: end + 5 * minutes,
+        end: end + 25 * minutes,
+      },
+    };
+    const three = data(game, second, event);
+    expect(busy(planned(three, prefs).plans)).toEqual([]);
+    const blocks = busy(planned(three, { ...prefs, protect: true }).plans);
+    expect(blocks.map((b) => [b.start, b.end])).toEqual([
+      [start - 65 * minutes, start],
+      [end, end + 5 * minutes],
+      [end + 25 * minutes, end + 40 * minutes],
+      [end + 100 * minutes, end + 150 * minutes],
+    ]);
+    for (const block of blocks)
+      expect(block).toMatchObject({ title: "Busy", place: "", include: true });
+    expect(new Set(blocks.map((b) => b.id)).size).toBe(blocks.length);
+    const kept = planned(
+      data({ ...game, plan: { ...game.plan, cancelled: true } }, event),
+      { ...prefs, protect: true },
+    );
+    expect(kept.plans.find((p) => p.id === "party")?.include).toBe(true);
+  });
+  it("keeps settings for different teams and distinguishes a filter from a cancellation", () => {
+    const hidden = planned(data(game), {
+      ...prefs,
+      teamIds: ["other"],
+      protect: true,
+    });
+    expect(hidden.plans).toHaveLength(1);
+    expect(hidden.plans[0]).toMatchObject({ cancelled: false, include: false });
+    expect(
+      planned(
+        data({ ...game, plan: { ...game.plan, confirmed: false } }),
+        prefs,
+      ).plans[0]?.include,
+    ).toBe(false);
+    expect(
+      planned(data({ ...game, plan: { ...game.plan, confirmed: false } }), {
+        ...prefs,
+        confirmedOnly: false,
+      }).plans[0]?.include,
+    ).toBe(true);
+    expect(planned(data({ ...game, declined: true }), prefs).plans).toEqual([]);
+  });
+  it("ignores the same game, connected booking and personal blocks when comparing commitments", () => {
+    const agenda = data(game, book);
+    const plans = planned(agenda, { ...prefs, protect: true }).plans;
+    const plan = plans.find((p) => p.id === game.plan.id) as Plan;
+    const proposed = checkRange(plan, agenda.entries);
+    expect(clashes(proposed, plans)).toBe(false);
+    const other = { ...plan, id: "other", leave: undefined, back: undefined };
+    expect(clashes(proposed, [{ ...other, start: proposed.end }])).toBe(false);
+    expect(
+      clashes(proposed, [
+        {
+          ...other,
+          start: proposed.start - 30 * minutes,
+          end: proposed.start + 1,
+        },
+      ]),
+    ).toBe(true);
+    expect(clashes(proposed, [{ ...other, cancelled: true }])).toBe(false);
+  });
+  it("bounds stored inputs and keeps the club day in routes over midnight", () => {
+    expect(readPreferences("{", "player")).toEqual(prefs);
+    expect(
+      readPreferences(
+        JSON.stringify({ trip: { drive: -5, parking: 1.5, goalie: 40 } }),
+        "player",
+      ).trip,
+    ).toMatchObject({ drive: 25, parking: 5, goalie: 40 });
+    const event = { ...game, plan: { ...game.plan, kind: "event" as const } };
+    expect(planned(data(event), prefs).plans[0]?.path).toContain(
+      "day=2027-01-16",
+    );
+  });
+});

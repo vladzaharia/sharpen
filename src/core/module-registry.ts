@@ -168,6 +168,7 @@ export type RoleSlot = {
   editor: "admin" | "manager";
   unset:
     | "administrators"
+    | "server permissions"
     | "sharpeners and administrators"
     | "everyone"
     | "no early booking"
@@ -191,6 +192,14 @@ const role = (
   ...extra,
 });
 export const ROLE_SLOTS: readonly RoleSlot[] = [
+  role(
+    "core.administrators",
+    "core",
+    { settings: "administratorRoleIds" },
+    "admin",
+    "server permissions",
+    { many: 5 },
+  ),
   role(
     "core.managers",
     "core",
@@ -444,6 +453,8 @@ const CALLS: Record<string, Owner> = {
     "handle",
     "handleDm",
     "apps",
+    // A phone can still show sharpening and public ice when Teams is off.
+    "mobileAgenda",
     "logoImage",
     "logoState",
     "leagueLogoOffered",

@@ -579,6 +579,8 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   const settings = gameSettings(sql, game.team_id);
   const lines = [status];
   if (panel.notice) lines.push(panel.notice);
+  if (game.dress_minutes != null)
+    lines.push(`Dressed by <t:${game.starts_at - 60 * game.dress_minutes}:t>`);
   lines.push(
     `Who's in opens ${settings.open_days} days before`,
     `Nudge ${settings.nudge ? "on" : "off"} · Game day ${SETTING_WORD.gameday[settings.gameday]}`,
@@ -621,6 +623,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
               type: 1 as const,
               components: [
                 button(game.id, "edit", "Edit game"),
+                button(game.id, "dress", "Dressed by"),
                 button(game.id, "cancel", "Cancel game"),
                 button(game.team_id, "add", "Add game"),
               ],
@@ -2690,6 +2693,60 @@ const rowOf = (context: TeamContext, id: string) =>
     .exec<GameRow>("SELECT * FROM games WHERE id = ?", id)
     .one();
 
+/** Captains and Alternates set a team deadline relative to the scheduled start. */
+const openDress: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  const { game } = checked;
+  if (game.status !== "scheduled") return tabHandler("game")(context);
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(customId(`tm:game:${game.id}:dress-submit`))
+      .setTitle("Dressed by")
+      .addLabelComponents(
+        textField("minutes", "Minutes before start, shown to the team", {
+          value: String(game.dress_minutes ?? ""),
+          hint: "Leave blank to clear",
+        }),
+      )
+      .toJSON(),
+  };
+};
+
+const submitDress: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const checked = allowed(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const { game } = checked;
+    if (game.status !== "scheduled") return update(gameTab(context, game));
+    const value = textOf(context, "minutes");
+    try {
+      if (!modalValue(i, "minutes") || !/^\d{0,3}$/.test(value))
+        throw new InputError("Enter 0 to 180 whole minutes.");
+      editGame(sql, whoOf(context), nowSeconds(), game.id, {
+        dressMinutes: value ? Number(value) : null,
+      });
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return privateReply(error.message, [
+        {
+          type: 1,
+          components: [
+            button(game.id, "dress", "Dressed by"),
+            button(game.id, "game", "Game"),
+          ],
+        },
+      ]);
+    }
+    return update(
+      gameTab(context, find(sql, game.id) ?? game, { notice: GAME_SAVED }),
+    );
+  });
+};
+
 /** Edit game: today's values; the opponent only for a game whose opponent is a name. */
 const openEdit: TeamHandler = (context) => {
   const checked = allowed(context, context.target.subject);
@@ -2831,6 +2888,8 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "player-remove": askRemovePlayer,
   "player-remove-yes": confirmRemovePlayer,
   edit: openEdit,
+  dress: openDress,
+  "dress-submit": submitDress,
   "edit-submit": submitEdit,
   cancel: askCancel,
   "cancel-confirm": confirmCancel,

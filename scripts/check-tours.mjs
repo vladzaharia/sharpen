@@ -6,6 +6,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { transformSync } from "esbuild";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -64,13 +65,14 @@ for (const entry of await readdir(root, {
   );
 }
 const router = await readFile(join(root, "router.tsx"), "utf8").catch(() => "");
-const routes = await readFile(join(root, "routes.ts"), "utf8").catch(() => "");
-const pages = new Set(
-  [
-    ...router.matchAll(/path:\s*"(\/[^"\s]*)"/g),
-    ...routes.matchAll(/\w+:\s*"(\/[^"\s]*)"/g),
-  ].map(([, path]) => path),
-);
+// The route tables include re-exports shared with the installed clients.
+const routes = await import(pathToFileURL(join(root, "routes.ts")).href);
+const pages = new Set([
+  ...Array.from(router.matchAll(/path:\s*"(\/[^"\s]*)"/g), ([, path]) => path),
+  ...Object.values(routes.routePaths),
+  ...Object.values(routes.grindPaths),
+  ...Object.values(routes.playerPaths),
+]);
 
 // The guard must catch a planted anchor that exists only in a comment and a string.
 const plant = new Map(anchors);

@@ -159,6 +159,7 @@ import {
   openGeneration,
   type PlatformSummary,
   recordOperatorAction,
+  recordOperatorAdmin,
   recordPage,
   recordSummary,
   unchangedServers,
@@ -256,6 +257,8 @@ import {
   hollowImage,
   hollowLabel,
 } from "./hollows";
+import { deviceAgenda } from "./mobile/agenda";
+import type { DeviceApp } from "./mobile/model";
 import {
   cancelButton,
   InputError,
@@ -1090,6 +1093,13 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a Discord server.");
     return recordOperatorAction(this.ctx.storage, entry, Date.now());
   }
+  /** Directory side: an operator's first use of administrator access on a server. Idempotent. */
+  recordOperatorAdmin(operatorId: string, guildId: string) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId) || !isSnowflake(operatorId))
+      throw new InputError("Choose a Discord server.");
+    recordOperatorAdmin(this.ctx.storage, { operatorId, guildId }, Date.now());
+  }
   /** Directory side: the servers an operator lists. */
   platformServers(after: string | null) {
     this.directoryOnly();
@@ -1716,8 +1726,10 @@ export class Workshop extends DurableObject<Env> {
               for (const team of sql
                 .exec<{
                   id: string;
-                }>(`SELECT t.id FROM teams t LEFT JOIN team_league_sources s ON t.id=s.team_id
-                WHERE t.archived_at IS NULL AND (s.team_id IS NULL OR s.inherited=1)`)
+                }>(
+                  `SELECT t.id FROM teams t LEFT JOIN team_league_sources s ON t.id=s.team_id
+                WHERE t.archived_at IS NULL AND (s.team_id IS NULL OR s.inherited=1)`,
+                )
                 .toArray()) {
                 setTeamSource(core, team.id, source, actor.id, now, true);
               }
@@ -2201,6 +2213,47 @@ export class Workshop extends DurableObject<Env> {
       who.rank,
       Math.floor(Date.now() / 1000),
     );
+  }
+  /** Read the active club only. The device never chooses a member or grants itself a team. */
+  async mobileAgenda(actor: Actor, app: DeviceApp) {
+    const guild = this.serverIdOrNull();
+    if (!guild || (app !== "player" && app !== "gameday")) return null;
+    const enabled = this.enabledModules();
+    const teamOn = enabled.has("team");
+    const who = teamOn ? this.teamGamesWho(actor) : undefined;
+    const sql = this.ctx.storage.sql;
+    const at = Date.now();
+    const agenda = deviceAgenda(
+      {
+        core: this.leagueCore(),
+        sql,
+        actorId: actor.id,
+        actorName: actor.name,
+        personId: teamOn ? personOf(sql, actor.id) : undefined,
+        rank: who?.rank ?? (() => null),
+        now: Math.floor(at / 1000),
+        zone: this.settings().timeZone,
+        roles: actor.roles,
+        guildId: guild,
+        sharpeningOn: this.sharpeningOn(),
+        teamOn,
+        iceOn: enabled.has("stick-puck"),
+      },
+      app,
+      guild,
+      at,
+    );
+    if (agenda && !teamOn && teamBroken({ storage: this.ctx.storage }))
+      agenda.incomplete = [
+        ...new Set([
+          ...(agenda.incomplete ?? []),
+          "game",
+          "practice",
+          "event",
+          "busy",
+        ] as const),
+      ];
+    return agenda;
   }
   /** `/api/player/*`: the Player app's reads, the same for everyone. Null when what the caller asked for is not theirs to read. */
   async player(
@@ -4606,7 +4659,7 @@ export class Workshop extends DurableObject<Env> {
     confirmLeavePool?: string,
   ) {
     this.pauseRefusal();
-    if (!isAdmin(actor))
+    if (!isAdmin(actor, this.settings()))
       throw new InputError("Only server managers can connect equipment pools.");
     const result = await this.ctx.blockConcurrencyWhile(async () => {
       try {
@@ -5092,12 +5145,15 @@ export class Workshop extends DurableObject<Env> {
       movedToDashboard(
         EQUIPMENT_ON_DASHBOARD,
         !!member &&
-          isAdmin({
-            id: member.user.id,
-            name: "",
-            roles: member.roles,
-            permissions: member.permissions ?? "0",
-          }),
+          isAdmin(
+            {
+              id: member.user.id,
+              name: "",
+              roles: member.roles,
+              permissions: member.permissions ?? "0",
+            },
+            this.settings(),
+          ),
         OPEN_EQUIPMENT,
         "/settings",
       ),
@@ -7743,11 +7799,15 @@ export class Workshop extends DurableObject<Env> {
     string,
     ReturnType<typeof guildActor>
   >();
-  async readGuildActor(userId: string, guildId: string) {
-    const key = `${guildId}:${userId}`;
+  async readGuildActor(
+    userId: string,
+    guildId: string,
+    audience?: "activity" | "review",
+  ) {
+    const key = `${guildId}:${userId}:${audience ?? ""}`;
     const pending = this.memberReads.get(key);
     if (pending) return pending;
-    const lookup = guildActor({ id: userId }, guildId, this.env);
+    const lookup = guildActor({ id: userId, audience }, guildId, this.env);
     this.memberReads.set(key, lookup);
     try {
       return await lookup;
@@ -8552,6 +8612,12 @@ export class Workshop extends DurableObject<Env> {
       for (const [id, own] of Object.entries(result.own ?? {}))
         owned.push([id as SectionId, own]);
     }
+    // Nobody removes the role that makes them an administrator.
+    if (
+      access.administrator &&
+      !computeAccess(actor, settings, this.sharpeningOn()).administrator
+    )
+      throw new InputError("Keep a role you hold.", "administratorRoleIds");
     if (
       settings.team.fetchScope !== before.team.fetchScope &&
       !fetchChoiceOpen(core)
@@ -8686,7 +8752,7 @@ export class Workshop extends DurableObject<Env> {
       id: actor.id,
       name: actor.name,
       avatar: actor.avatar,
-      admin: isAdmin(actor),
+      admin: isAdmin(actor, this.settings()),
       manager: computeAccess(actor, this.settings(), this.sharpeningOn())
         .manager,
       canSwitchModules: canSwitchModules(computeAccess(actor, this.settings())),

@@ -24,5 +24,39 @@ struct HockeyShortcuts: AppShortcutsProvider {
             shortTitle: "Open calendar",
             systemImageName: "calendar"
         )
+        AppShortcut(
+            intent: GameDeparture(),
+            phrases: [
+                "When do I leave for my \(.applicationName) game", "Get my departure time in \(.applicationName)",
+            ],
+            shortTitle: "Departure time", systemImageName: "car"
+        )
+        #if STRIDE
+            AppShortcut(
+                intent: GameJersey(), phrases: ["Which jersey do I wear in \(.applicationName)"],
+                shortTitle: "Jersey", systemImageName: "tshirt"
+            )
+            AppShortcut(
+                intent: PackBag(), phrases: ["Pack my bag with \(.applicationName)"],
+                shortTitle: "Pack my bag", systemImageName: "bag"
+            )
+            AppShortcut(
+                intent: AtRink(), phrases: ["Show my rink details in \(.applicationName)"],
+                shortTitle: "At the rink", systemImageName: "mappin"
+            )
+            AppShortcut(
+                intent: LogSkate(), phrases: ["Log a skate in \(.applicationName)"],
+                shortTitle: "Log a skate", systemImageName: "figure.hockey"
+            )
+            AppShortcut(
+                intent: OfferToSub(), phrases: ["Set my sub availability in \(.applicationName)"],
+                shortTitle: "Set sub availability", systemImageName: "person.badge.plus"
+            )
+        #else
+            AppShortcut(
+                intent: GoalieCount(), phrases: ["How many goalies do we have in \(.applicationName)"],
+                shortTitle: "Goalie count", systemImageName: "number"
+            )
+        #endif
     }
 }

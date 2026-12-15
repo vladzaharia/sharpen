@@ -12,6 +12,7 @@ final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProv
         next: String,
         via: String,
         in window: UIWindow?,
+        privateSession: Bool,
         completion: @escaping @MainActor (Authentication.Result) -> Void
     ) {
         guard session == nil else { return }
@@ -27,20 +28,23 @@ final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProv
             callback: .https(host: auth.product.host, path: Authentication.callbackPath)
         ) { [weak self] url, error in
             let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+            let succeeded = error == nil
             Task { @MainActor in
                 guard let self, self.active == id else { return }
                 self.active = nil
                 self.session = nil
-                if let url {
+                if succeeded, let url {
                     completion(auth.finish(url))
                 } else {
                     completion(cancelled ? .cancelled : .failed)
                 }
             }
         }
+        // Keep Discord in the system browser so its own passkeys are available.
+        session.prefersEphemeralWebBrowserSession = privateSession
         session.presentationContextProvider = self
         self.session = session
-        if !session.start() {
+        if !session.canStart || !session.start() {
             active = nil
             self.session = nil
             completion(.failed)

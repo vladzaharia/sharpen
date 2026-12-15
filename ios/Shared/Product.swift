@@ -70,3 +70,14 @@ struct Product: Sendable {
         return url.appending(queryItems: [guild])
     }
 }
+
+#if STRIDE
+    extension Product {
+        func skateLog(guild: String? = nil, pair: String? = nil) -> URL {
+            var items = [URLQueryItem(name: "skates", value: "log")]
+            if let guild { items.append(URLQueryItem(name: "guild", value: guild)) }
+            if let pair { items.append(URLQueryItem(name: "pair", value: pair)) }
+            return publicURL(root + "/sharpening").appending(queryItems: items)
+        }
+    }
+#endif

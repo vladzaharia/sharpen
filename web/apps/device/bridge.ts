@@ -1,0 +1,231 @@
+import { APP_NAMES } from "../../../src/core/app-names";
+import { nativeClient } from "../../../src/core/native-client";
+import type { DeviceApp, Snapshot } from "../../../src/mobile/model";
+import type { CheckRange } from "../../../src/mobile/planner";
+import { forgetCalendarChecks } from "./privacy";
+
+export const features = [
+  "calendar",
+  "alerts",
+  "background",
+  "search",
+  "conflicts",
+  "save",
+  "directions",
+  "print",
+  "wake",
+  "clock",
+  "wakeReminder",
+  "follow",
+  "scheduleFollow",
+  "widget",
+  "drive",
+  "reminders",
+] as const;
+export type Feature = (typeof features)[number];
+type FailureCode =
+  | "denied"
+  | "unsupported"
+  | "cancelled"
+  | "failed"
+  | "stale"
+  | "unavailable"
+  | "managed";
+export type Reply = {
+  ok: boolean;
+  /** The current plan was saved even if Calendar or another optional service failed. */
+  accepted?: boolean;
+  error?: FailureCode;
+  features?: Feature[];
+  calendar?: boolean;
+  alerts?: boolean;
+  background?: boolean;
+  search?: boolean;
+  following?: string;
+  reminders?: boolean;
+  driveMinutes?: number;
+  estimatedAt?: number;
+  alarms?: { plan: string; time: number; reminder?: boolean }[];
+  busy?: string[];
+};
+type DeviceCommand =
+  | { action: "sync"; snapshot: Snapshot }
+  | ({ action: "clear" } & ClearOptions)
+  | {
+      action: Feature;
+      scope: string;
+      enabled?: boolean;
+      ranges?: CheckRange[];
+      plan?: string;
+      time?: number;
+    };
+type Port = {
+  postMessage: (message: string) => unknown;
+  onmessage?: (event: MessageEvent) => void;
+};
+type Host = Window & {
+  webkit?: { messageHandlers?: { sharpenDevice?: Port } };
+  sharpenDevice?: Port;
+};
+const native = () =>
+  typeof window !== "undefined" && window.self === window.top
+    ? (window as Host)
+    : undefined;
+const channel = () => {
+  const host = native();
+  const ios = host?.webkit?.messageHandlers?.sharpenDevice;
+  const port = ios ?? host?.sharpenDevice;
+  if (port && typeof port.postMessage === "function")
+    return { port, ios: !!ios };
+};
+
+export function installed(app: DeviceApp) {
+  return (
+    !!channel() && nativeClient(navigator.userAgent)?.product === APP_NAMES[app]
+  );
+}
+
+const errors = new Set<FailureCode>([
+  "denied",
+  "unsupported",
+  "cancelled",
+  "failed",
+  "stale",
+  "unavailable",
+  "managed",
+]);
+export function failureText(reason?: FailureCode) {
+  switch (reason) {
+    case "managed":
+      return "Another app or device updates this calendar.";
+    case "denied":
+      return "Access is off. Check this app’s permissions.";
+    case "unsupported":
+      return "Update the app to use this feature.";
+    case "unavailable":
+      return "Unavailable on this phone.";
+    case "stale":
+      return "Plans changed. Refresh and try again.";
+    case "cancelled":
+      return "";
+    default:
+      return "Couldn’t update this phone.";
+  }
+}
+
+const waiting = new Map<string, (reply: Reply) => void>();
+function receive(input: unknown) {
+  if (typeof input !== "string" || input.length > 100_000) return;
+  try {
+    const data = JSON.parse(input);
+    if (
+      data?.v !== 1 ||
+      typeof data.id !== "string" ||
+      typeof data.ok !== "boolean"
+    )
+      return;
+    const done = waiting.get(data.id);
+    if (!done) return;
+    done({
+      ok: data.ok,
+      accepted: data.accepted === true,
+      error: errors.has(data.error) ? data.error : undefined,
+      features: Array.isArray(data.features)
+        ? features.filter((action) => data.features.includes(action))
+        : undefined,
+      calendar: typeof data.calendar === "boolean" ? data.calendar : undefined,
+      alerts: typeof data.alerts === "boolean" ? data.alerts : undefined,
+      background:
+        typeof data.background === "boolean" ? data.background : undefined,
+      search: typeof data.search === "boolean" ? data.search : undefined,
+      following:
+        typeof data.following === "string" ? data.following : undefined,
+      reminders:
+        typeof data.reminders === "boolean" ? data.reminders : undefined,
+      driveMinutes:
+        Number.isInteger(data.driveMinutes) &&
+        data.driveMinutes > 0 &&
+        data.driveMinutes <= 360
+          ? data.driveMinutes
+          : undefined,
+      estimatedAt:
+        Number.isSafeInteger(data.estimatedAt) &&
+        data.estimatedAt > 0 &&
+        data.estimatedAt < 8640000000000000
+          ? data.estimatedAt
+          : undefined,
+      alarms:
+        Array.isArray(data.alarms) &&
+        data.alarms.every(
+          (a: { plan?: unknown; time?: unknown; reminder?: unknown }) =>
+            a &&
+            typeof a.plan === "string" &&
+            /^[A-Za-z0-9_-]{1,100}$/.test(a.plan) &&
+            typeof a.time === "number" &&
+            Number.isSafeInteger(a.time) &&
+            a.time > 0 &&
+            a.time < 8640000000000000 &&
+            (a.reminder === undefined || typeof a.reminder === "boolean"),
+        )
+          ? data.alarms
+          : undefined,
+      busy:
+        Array.isArray(data.busy) &&
+        data.busy.every((id: unknown) => typeof id === "string")
+          ? data.busy
+          : undefined,
+    });
+  } catch {
+    /* Ignore malformed replies and leave the request's timeout in place. */
+  }
+}
+
+/** Both platforms reply only to the requesting document. No general window messages. */
+export function send(command: DeviceCommand): Promise<Reply> {
+  const target = channel();
+  if (!target) return Promise.resolve({ ok: false, error: "unsupported" });
+  const id = crypto.randomUUID();
+  const message = JSON.stringify({ v: 1, id, ...command });
+  return new Promise((resolve) => {
+    const done = (reply: Reply) => {
+      window.clearTimeout(timer);
+      waiting.delete(id);
+      resolve(reply);
+    };
+    const fail = () => done({ ok: false, error: "failed" });
+    const timer = window.setTimeout(
+      fail,
+      command.action === "clear" ? 1500 : 120000,
+    );
+    waiting.set(id, done);
+    try {
+      if (target.ios)
+        void Promise.resolve(target.port.postMessage(message)).then(
+          receive,
+          fail,
+        );
+      else {
+        target.port.onmessage = (event) => receive(event.data);
+        target.port.postMessage(message);
+      }
+    } catch {
+      fail();
+    }
+  });
+}
+
+type ClearOptions = { signedOut?: boolean; revoked?: boolean; scope?: string };
+
+export async function clearDevice(options: ClearOptions = {}) {
+  if (options.signedOut || options.revoked) {
+    try {
+      forgetCalendarChecks(
+        localStorage,
+        options.signedOut ? undefined : options.scope,
+      );
+    } catch {
+      // Unavailable web storage must never block revocation on the device.
+    }
+  }
+  if (channel()) await send({ action: "clear", ...options });
+}

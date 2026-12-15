@@ -4,6 +4,7 @@ import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { RuleLibrary, RuleLookup } from "../../team/rule-library";
 import { Button, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { AllRules, useLinkedEntries, useRuleLink } from "../device/rule-link";
 import { rulesQuery } from "./api";
 import { PlayerApp } from "./app";
 import { PlayerEmpty, PlayerLoading } from "./shared";
@@ -13,6 +14,7 @@ const TYPING_MS = 250;
 /** Discord's /rules for the player: search the rulebook, closest titles first. */
 export function RulesPage() {
   const { guild } = useWorkspace();
+  const { target, clear } = useRuleLink();
   const search = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState("");
@@ -22,7 +24,8 @@ export function RulesPage() {
     return () => clearTimeout(timer);
   }, [typed]);
   const read = useQuery({
-    ...rulesQuery(guild, asked),
+    ...rulesQuery(guild, target ? "" : asked),
+    ...(target && { refetchOnMount: "always" as const }),
     placeholderData: keepPreviousData,
   });
   // Keep the full set of topics available as the search result narrows.
@@ -33,23 +36,39 @@ export function RulesPage() {
   const topics = RULE_TOPICS.filter((value) => available.has(value));
   const selected = topics.find((value) => value === topic);
   const data = read.data;
-  const entries = selected
-    ? data?.entries.filter((entry) => entry.topic === selected)
-    : data?.entries;
+  const linked = useLinkedEntries(data?.entries, target);
+  const entries =
+    selected && !target
+      ? linked?.filter((entry) => entry.topic === selected)
+      : linked;
   return (
     <PlayerApp title="Rules">
       <RuleLookup
         inputRef={search}
-        search={typed}
-        onSearch={setTyped}
+        search={target ? "" : typed}
+        onSearch={(v) => {
+          clear();
+          setTyped(v);
+        }}
         topics={topics.length > 1 ? topics : undefined}
-        topic={selected ?? ""}
-        onTopic={setTopic}
+        topic={target ? "" : (selected ?? "")}
+        onTopic={(v) => {
+          clear();
+          setTopic(v);
+        }}
       >
-        {read.isPending ? (
+        {target && <AllRules clear={clear} />}
+        {read.isPending ||
+        (target &&
+          !read.isFetchedAfterMount &&
+          !read.isPaused &&
+          !read.isError) ? (
           <PlayerLoading rows={5} hero={false} />
-        ) : read.isError && !data ? (
-          <Failure error={read.error} retry={() => void read.refetch()} />
+        ) : (read.isError && (!data || target)) || (target && read.isPaused) ? (
+          <Failure
+            error={read.error ?? new Error("Connect to open this rule.")}
+            retry={() => void read.refetch()}
+          />
         ) : entries?.length === 0 ? (
           <PlayerEmpty
             action={
@@ -74,7 +93,7 @@ export function RulesPage() {
             <RuleLibrary
               groups={data.groups}
               entries={entries}
-              expanded={!!asked || !!selected}
+              expanded={!!target || !!asked || !!selected}
               entryClassName="player-rule"
             />
           </div>

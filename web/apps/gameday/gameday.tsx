@@ -23,6 +23,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
@@ -40,6 +41,7 @@ import {
 } from "../../ui";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { CalendarStyles } from "../calendar/styles";
+import { usePhone } from "../device/context";
 import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
@@ -311,6 +313,15 @@ export function OpenGame({
   exit: ScreenProps["change"];
 }) {
   const id = game.id;
+  const refresh = usePhone()?.refresh;
+  const revision = `${id}:${game.revision}`;
+  const seen = useRef(revision);
+  useEffect(() => {
+    if (refresh && online && seen.current !== revision) {
+      seen.current = revision;
+      refresh();
+    }
+  }, [refresh, online, revision]);
   const search = useSearch({ strict: false });
   const { pathname, searchStr } = useLocation();
   const client = useQueryClient();

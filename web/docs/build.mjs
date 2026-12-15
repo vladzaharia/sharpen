@@ -31,6 +31,7 @@ import {
   FDROID_URL,
   TESTFLIGHT,
 } from "../../src/core/downloads.ts";
+import { KIT_SHEET } from "../../src/core/kit-tags.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { downloadLinks, platformMark } from "../download-links.ts";
@@ -153,7 +154,20 @@ async function renderer() {
 }
 const { directory, frame, replay, symbols, messageExamples } = await renderer();
 const { pages: examples, files, archive, starter } = await buildDevelopment(ui);
-const resources = new Set([archive.path, starter.path, ...Object.keys(files)]);
+const tags = {
+  path: KIT_SHEET,
+  src: "/assets/stride-tags.pdf",
+  name: "stride-tags.pdf",
+  digest: createHash("sha256")
+    .update(readFileSync(join(PUBLIC, "assets", "stride-tags.pdf")))
+    .digest("base64"),
+};
+const resources = new Set([
+  archive.path,
+  starter.path,
+  tags.path,
+  ...Object.keys(files),
+]);
 const pages = [
   ...walk(PAGES).map(readPage),
   ...examples.map((page) => ({
@@ -668,6 +682,7 @@ const manifest = JSON.stringify({
   files,
   archive,
   starter,
+  tags,
 });
 if (!existsSync(output) || readFileSync(output, "utf8") !== manifest) {
   const temporary = `${output}.${process.pid}.tmp`;

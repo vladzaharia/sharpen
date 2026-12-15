@@ -20,6 +20,9 @@ export default defineConfig({
     ],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
+    // Discord and calendar DNS requests must reject redirects before sending
+    // credentials or accepting a response from a different origin.
+    compatibilityFlags: ["fetch_redirect_error"],
     assets: {
       htmlHandling: "none",
       runWorkerFirst: [

@@ -1,0 +1,386 @@
+import Foundation
+import UserNotifications
+
+struct PlanNotice: Sendable {
+    enum Kind: String, Sendable {
+        case change, answer, leave, pack, skates
+    }
+
+    static let prefix = "hockey."
+    static let open = "openGame"
+    static let directions = "directions"
+    static let snooze = "snooze"
+    static let done = "done"
+    static let answers = ["in", "maybe", "out"]
+
+    let key: String
+    let kind: Kind
+    let title: String
+    let body: String
+    var time: Int64?
+    var check: String?
+    var duty: String?
+    var directions = false
+    var cancellation = false
+
+    static func packing(key: String, time: Int64?, duty: String) -> Self {
+        Self(
+            key: key, kind: .pack, title: "Team duties", body: "Review your packing list.", time: time, duty: duty)
+    }
+
+    static func sharpening(key: String, revision: String) -> Self {
+        Self(key: key, kind: .skates, title: "Sharpening due", body: "Review your skate log.", check: revision)
+    }
+
+    var id: String { "\(Self.prefix)\(kind.rawValue).\(key)" }
+
+    static func categories() -> Set<UNNotificationCategory> {
+        func action(_ id: String, _ title: String, foreground: Bool = true) -> UNNotificationAction {
+            UNNotificationAction(
+                identifier: id, title: title,
+                options: foreground ? [.authenticationRequired, .foreground] : [.authenticationRequired])
+        }
+        func category(_ id: String, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+            UNNotificationCategory(
+                identifier: id, actions: actions, intentIdentifiers: [],
+                hiddenPreviewsBodyPlaceholder: "Hockey update", options: [])
+        }
+        var categories: Set<UNNotificationCategory> = [
+            category(directions, [action(directions, "Directions"), action(open, "Open game")]),
+            category(Kind.change.rawValue, []), category(Kind.leave.rawValue, []),
+            category(Kind.skates.rawValue, []),
+        ]
+        #if STRIDE
+            categories.insert(
+                category(
+                    Kind.answer.rawValue,
+                    [
+                        action("in", "In"), action("maybe", "Maybe"), action("out", "Out"),
+                    ]))
+            categories.insert(
+                category(
+                    Kind.pack.rawValue,
+                    [
+                        action(done, "Done", foreground: false),
+                        action(snooze, "In 10 minutes", foreground: false),
+                        action(open, "Open game"),
+                    ]))
+        #endif
+        return categories
+    }
+
+    var request: UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.threadIdentifier = key
+        content.userInfo["plan"] = key
+        if let check { content.userInfo["check"] = check }
+        if let duty { content.userInfo["duty"] = duty }
+        if cancellation { content.userInfo["cancellation"] = true }
+        content.categoryIdentifier = directions ? Self.directions : kind.rawValue
+        let trigger = time.map { time in
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            let components = calendar.dateComponents(
+                [.timeZone, .year, .month, .day, .hour, .minute, .second], from: time.date)
+            return UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        }
+        return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+    }
+}
+
+extension PhoneSchedule {
+    func routes(for keys: Set<String>, settings: PhoneSettings, now: Int64) -> [String: NoticeRoute] {
+        var required = keys
+        #if STRIDE
+            for (id, alarm) in settings.alarms ?? [:] where alarm.reminder { required.insert(key(id)) }
+        #endif
+        guard !required.isEmpty else { return [:] }
+        var routes = (settings.noticeRoutes ?? [:]).filter { key, route in
+            required.contains(key) && route.end > now && incomplete?.contains(route.kind) == true
+        }
+        for plan in plans where plan.end > now {
+            let id = key(plan.id)
+            guard required.contains(id) else { continue }
+            routes[id] = NoticeRoute(plan, schedule: self, settings: settings)
+        }
+        return routes
+    }
+
+    func notices(previous: PhoneSchedule?, settings: PhoneSettings, departures: Set<String>, now: Int64)
+        -> [PlanNotice]
+    {
+        let earlier = previous?.scope == scope ? previous?.plans ?? [] : []
+        let previousPlans = Dictionary(uniqueKeysWithValues: earlier.map { ($0.id, $0) })
+        var notices: [PlanNotice] = []
+        for plan in plans where plan.kind != .busy {
+            let id = key(plan.id)
+            let old = previousPlans[plan.id]
+            let change = old.flatMap {
+                plan.changeNotice(
+                    from: $0, key: id, now: now,
+                    samePreferences: refresh?.isEmpty == false && previous?.refresh == refresh)
+            }
+            if let change { notices.append(change) }
+            guard plan.canOpen, plan.start > now else { continue }
+            if let leave = plan.leave, leave > now, plan.confirmed, !departures.contains(plan.id) {
+                notices.append(
+                    PlanNotice(
+                        key: id, kind: .leave, title: "Time to leave",
+                        body: leave < expires ? plan.whenAndWhere : "Open the schedule for directions.",
+                        time: leave, directions: leave < expires && !plan.place.isEmpty))
+            }
+            #if STRIDE
+                if let check = plan.reply, !plan.confirmed, plan.kind == .game || plan.kind == .practice {
+                    let due = plan.start - 86_400_000
+                    let previousCheck = old?.reply ?? (old == nil ? settings.noticeRoutes?[id]?.check : nil)
+                    let movedInsideWindow = old.map { $0.start - 86_400_000 > now } ?? false
+                    if due > now || (change == nil && (previousCheck != check || movedInsideWindow)) {
+                        notices.append(
+                            PlanNotice(
+                                key: id, kind: .answer, title: "Can you play?",
+                                body: due < expires ? plan.whenAndWhere : "Open the schedule to confirm.",
+                                time: due > now ? due : nil, check: check))
+                    }
+                }
+                if let pack = plan.pack, let fingerprint = dutyKey(plan, settings: settings) {
+                    let choice = settings.duties[id]
+                    let due = choice?.fingerprint == fingerprint ? choice?.snooze : pack
+                    guard let due, due < plan.start else { continue }
+                    let earlierDuty =
+                        old.flatMap { dutyKey($0, settings: settings) } ?? settings.noticeRoutes?[id]?.duty
+                    if due > now
+                        || (earlierDuty != fingerprint && due == pack && choice?.fingerprint != fingerprint)
+                    {
+                        notices.append(.packing(key: id, time: due > now ? due : nil, duty: fingerprint))
+                    }
+                }
+            #endif
+        }
+        return notices.sorted {
+            ($0.time ?? now, $0.id) < ($1.time ?? now, $1.id)
+        }
+    }
+}
+
+extension PhonePlan {
+    private var noticeVenue: String {
+        guard kind == .game || kind == .practice || kind == .ice else { return "" }
+        let venue = place.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return venue.isEmpty ? "" : " · \(venue.prefix(80))"
+    }
+
+    var whenAndWhere: String { time(start, day: true) + noticeVenue }
+
+    private var intervalAndPlace: String {
+        "\(time(start, day: true)) – \(tripTime(end))\(noticeVenue)"
+    }
+
+    private func revision(_ label: String, _ time: Int64, previous: Int64?) -> String {
+        let value = "\(label) \(tripTime(time))"
+        guard let previous, previous != time else { return value }
+        return "\(value) (was \(tripTime(previous)))"
+    }
+
+    fileprivate func changeNotice(from old: PhonePlan, key: String, now: Int64, samePreferences: Bool)
+        -> PlanNotice?
+    {
+        guard end > now else { return nil }
+        if old.cancelled {
+            guard !cancelled, confirmed || include || reply != nil else { return nil }
+            return PlanNotice(
+                key: key, kind: .change, title: "\(kind.genericTitle) back on",
+                body: intervalAndPlace, directions: !place.isEmpty)
+        }
+        guard old.end > now, old.confirmed || old.include || old.reply != nil else { return nil }
+        if cancelled {
+            return PlanNotice(
+                key: key, kind: .change, title: "\(old.kind.genericTitle) cancelled",
+                body: old.whenAndWhere, cancellation: true)
+        }
+        // In a collapsed banner the player may see only the first line.
+        let moved = start != old.start || place != old.place || zone != old.zone
+        if moved || end != old.end {
+            var lines = ["Now \(intervalAndPlace)"]
+            if let leave { lines.append("Leave \(tripTime(leave))") }
+            lines.append("Was \(old.intervalAndPlace)")
+            return PlanNotice(
+                key: key, kind: .change, title: "\(kind.genericTitle) \(moved ? "moved" : "end changed")",
+                body: lines.joined(separator: "\n"), directions: !place.isEmpty)
+        }
+        // A revised team target or goalie assignment can move the trip without moving the game.
+        // Don't alert the player for adjusting their own driving or changing time.
+        guard samePreferences, confirmed, old.confirmed, start > now, kind == .game || kind == .practice,
+            let dress, let previousDress = old.dress,
+            dress != previousDress || (leave != nil && old.leave != nil && leave != old.leave)
+        else { return nil }
+        var steps = [revision("Dressed by", dress, previous: previousDress)]
+        if let leave { steps.insert(revision("Leave", leave, previous: old.leave), at: 0) }
+        steps.append(whenAndWhere)
+        return PlanNotice(
+            key: key, kind: .change, title: "Trip changed", body: steps.joined(separator: "\n"),
+            directions: !place.isEmpty)
+    }
+}
+
+enum PlanNotifications {
+    static func requestAccess() async throws -> Bool {
+        try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+    }
+
+    static func allowed() async -> Bool {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        default: return false
+        }
+    }
+
+    /// A partial read must not cancel another team's reminders. Keep previously
+    /// scheduled requests only when that kind is explicitly marked incomplete.
+    struct Queue: Sendable {
+        let schedule: PhoneSchedule
+        let settings: PhoneSettings
+        let plans: [String: PhonePlan]
+        let now: Int64
+        let notices: [PlanNotice]
+        let planned: Set<String>
+        let overflow: Bool
+        private let retained: Set<String>
+
+        init(
+            _ schedule: PhoneSchedule, previous: PhoneSchedule?, settings: PhoneSettings, departures: Set<String>,
+            now: Int64, pending: [UNNotificationRequest]
+        ) {
+            self.schedule = schedule
+            self.settings = settings
+            self.now = now
+            let plans = Dictionary(uniqueKeysWithValues: schedule.plans.map { (schedule.key($0.id), $0) })
+            self.plans = plans
+            let held = (settings.noticeRoutes ?? [:]).filter { key, route in
+                plans[key] == nil && route.end > now && schedule.incomplete?.contains(route.kind) == true
+            }
+            retained = Set(held.keys)
+            let available = max(
+                0,
+                64
+                    - pending.filter {
+                        !$0.identifier.hasPrefix(PlanNotice.prefix) || held[$0.content.threadIdentifier] != nil
+                    }.count)
+            let all = schedule.notices(previous: previous, settings: settings, departures: departures, now: now)
+            // Leave space for explicit one-off alarms. Immediate changes don't
+            // consume the slots reserved for time-triggered requests.
+            let immediate = all.filter { $0.time == nil }
+            let future = all.filter { $0.time != nil }
+            notices = immediate + future.prefix(min(56, available))
+            planned = Set(notices.map(\.id))
+            overflow = all.count > notices.count
+        }
+
+        func removePending(_ request: UNNotificationRequest) -> Bool {
+            request.identifier.hasPrefix(PlanNotice.prefix) && !planned.contains(request.identifier)
+                && !retained.contains(request.content.threadIdentifier)
+        }
+
+        func removeDelivered(_ request: UNNotificationRequest) -> Bool {
+            let id = request.identifier
+            let key = request.content.threadIdentifier
+            guard id.hasPrefix(PlanNotice.prefix), !retained.contains(key) else { return false }
+            if planned.contains(id) || planned.contains("\(PlanNotice.prefix)change.\(key)") { return true }
+            let data = request.content.userInfo
+            if id == "\(PlanNotice.prefix)skates.\(key)" {
+                guard let due = schedule.duePairs[key]?.dueKey else { return true }
+                return data["check"] as? String != due
+            }
+            guard let plan = plans[key], plan.end > now else { return true }
+            if id == "\(PlanNotice.prefix)change.\(key)" {
+                return plan.cancelled != (data["cancellation"] as? Bool == true)
+            }
+            guard plan.canOpen, plan.start > now else { return true }
+            if id == "\(PlanNotice.prefix)leave.\(key)" {
+                guard let leave = plan.leave else { return true }
+                return !plan.confirmed || leave > now
+            }
+            #if STRIDE
+                if id == "\(PlanNotice.prefix)answer.\(key)" {
+                    return plan.confirmed || plan.reply == nil || plan.reply != data["check"] as? String
+                }
+                if id == "\(PlanNotice.prefix)pack.\(key)" {
+                    guard let fingerprint = schedule.dutyKey(plan, settings: settings),
+                        fingerprint == data["duty"] as? String
+                    else { return true }
+                    let choice = settings.duties[key]
+                    return choice?.fingerprint == fingerprint && choice?.snooze == nil
+                }
+            #endif
+            return true
+        }
+
+        func routes(delivered: [UNNotificationRequest]) -> [String: NoticeRoute] {
+            var keys = Set(notices.map(\.key))
+            keys.formUnion(retained)
+            keys.formUnion(delivered.filter { !removeDelivered($0) }.map(\.content.threadIdentifier))
+            return schedule.routes(for: keys, settings: settings, now: now)
+        }
+    }
+
+    struct Update: Sendable {
+        var routes: [String: NoticeRoute]
+        var pairs: [String: String] = [:]
+        var failed: Bool
+    }
+
+    static func update(
+        _ schedule: PhoneSchedule, previous: PhoneSchedule?, settings: PhoneSettings, departures: Set<String>,
+        now: Int64
+    ) async -> Update {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        let queue = Queue(
+            schedule, previous: previous, settings: settings, departures: departures, now: now, pending: pending)
+        let delivered = await center.deliveredNotifications().map(\.request)
+        center.removePendingNotificationRequests(
+            withIdentifiers: pending.filter(queue.removePending).map(\.identifier))
+        center.removeDeliveredNotifications(
+            withIdentifiers: delivered.filter(queue.removeDelivered).map(\.identifier))
+        var update = Update(routes: queue.routes(delivered: delivered), failed: queue.overflow)
+        for notice in queue.notices {
+            do {
+                try await center.add(notice.request)
+            } catch {
+                update.failed = true
+            }
+        }
+        #if STRIDE
+            for (key, pair) in schedule.duePairs {
+                guard let revision = pair.dueKey else { continue }
+                if settings.remindedPairs?[key] != revision {
+                    do {
+                        try await center.add(PlanNotice.sharpening(key: key, revision: revision).request)
+                    } catch {
+                        update.failed = true
+                        continue
+                    }
+                }
+                update.pairs[key] = revision
+            }
+        #endif
+        return update
+    }
+
+    static func disable() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        let displayed = await center.deliveredNotifications().map(\.request.identifier)
+        center.removePendingNotificationRequests(
+            withIdentifiers: pending.filter { $0.hasPrefix(PlanNotice.prefix) })
+        center.removeDeliveredNotifications(withIdentifiers: displayed.filter { $0.hasPrefix(PlanNotice.prefix) })
+    }
+
+    static func clear() {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+    }
+}

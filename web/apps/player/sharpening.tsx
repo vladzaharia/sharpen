@@ -54,6 +54,7 @@ import {
   weekday,
   weekdayLong,
 } from "./shared";
+import { SkateLogRows } from "./skate-log-rows";
 
 const NOTE_LIMIT = 200;
 
@@ -634,6 +635,7 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
                   onWithdraw={withdraw}
                 />
               ))}
+              <SkateLogRows data={data} />
             </ul>
           </Panel>
         ) : null}

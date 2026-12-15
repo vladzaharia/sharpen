@@ -3,6 +3,8 @@ import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NO_SHOW } from "../src/copy";
 import type { Core } from "../src/core/module";
+import type { Agenda, Snapshot } from "../src/mobile/model";
+import { defaults, refreshOptions } from "../src/mobile/planner";
 import type { PlayerCtx } from "../src/player/games";
 import { playerRead } from "../src/player/home";
 import type {
@@ -2056,6 +2058,44 @@ describe("Player API routes", () => {
     );
     expect(await upcomingGames(noRoles)).toEqual([]);
     expect((await get(`/api/player/games/${sub}`, noRoles)).status).toBe(404);
+  });
+
+  it("returns the same private scope after opt-in background refresh and refuses requests for another account", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const cookie = await login([PLAYER_ROLE]);
+    const response = await get("/api/player/device", cookie);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const agenda = (await response.json()) as Agenda;
+    expect(agenda.guild).toBe(guildId);
+    expect(agenda.app).toBe("player");
+    expect(agenda).not.toHaveProperty("csrf");
+    expect(agenda.expires).toBeLessThanOrEqual(agenda.at + 600000);
+    expect((await get("/api/gameday/device", cookie)).status).toBe(403);
+    expect((await get("/api/player/device", "")).status).toBe(401);
+    const refresh = refreshOptions(defaults("player"));
+    const forecast = (scope: string, options = refresh, header = "1") =>
+      SELF.fetch("https://sharpen.example/api/player/device", {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Content-Type": "application/json",
+          "X-Sharpen-Guild": guildId,
+          "X-Sharpen-Refresh": header,
+        },
+        body: JSON.stringify({ scope, refresh: options }),
+      });
+    const plan = await forecast(agenda.scope);
+    expect(plan.status).toBe(200);
+    expect((await plan.json()) as Snapshot).toMatchObject({
+      scope: agenda.scope,
+      guild: guildId,
+      refresh,
+    });
+    expect((await forecast("0".repeat(32))).status).toBe(403);
+    expect((await forecast(agenda.scope, "{}")).status).toBe(400);
+    expect((await forecast(agenda.scope, refresh, "")).status).toBe(403);
   });
 
   it("phone and skate details appear only in the authenticated player's own read", async () => {
