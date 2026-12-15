@@ -1,5 +1,3 @@
-import { startDiscord } from "./accounts/discord";
-import { PERSON_SESSION_SECONDS } from "./accounts/lifetimes";
 import {
   endSession,
   type LoginSession,
@@ -12,8 +10,6 @@ import { type StaffGrants, staffGrants } from "./core/access";
 import { readTheme } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
-import { hostMode, hostRole, loginReturnUrl } from "./hosts";
-import { type NativeIdentity, nativeProof, nativeStart } from "./native-auth";
 import {
   avatarHash,
   canInteract,
@@ -563,100 +559,6 @@ export async function accessPage(
     readTheme(request.headers.get("Cookie")),
   );
 }
-async function finishSignIn(
-  url: URL,
-  env: Env,
-  { next, ...identity }: NativeIdentity,
-  handoff: boolean,
-  status: 302 | 303,
-) {
-  const signed = await signCookie(
-    {
-      ...identity,
-      csrf: randomToken(),
-      expires: Date.now() + PERSON_SESSION_SECONDS * 1000,
-    },
-    env.SESSION_SECRET,
-  );
-  const headers = new Headers({
-    Location: loginReturnUrl(next, url.origin),
-    "Cache-Control": "no-store",
-  });
-  headers.append("Set-Cookie", LOGIN_CLEAR);
-  if (handoff) {
-    const approval = await signCookie(
-      { next, expires: Date.now() + 30_000 },
-      handoffSecret(env, signed),
-    );
-    headers.set("Location", HANDOFF_PATH);
-    headers.append(
-      "Set-Cookie",
-      `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`,
-    );
-  }
-  return new Response(null, { status, headers });
-}
-
-async function exchangeNative(request: Request, env: Env, url: URL) {
-  const proof = await nativeProof(request, url).catch(() => null);
-  if (proof) {
-    try {
-      const sealed = await signIns(env, proof.row).takeNativeApproval(
-        proof.row,
-      );
-      if (sealed)
-        return await finishSignIn(
-          url,
-          env,
-          await proof.open(sealed),
-          true,
-          303,
-        );
-    } catch {
-      return new Response(ACCESS_ERRORS.session, { status: 503 });
-    }
-  }
-  return new Response("Sign in again", { status: 400 });
-}
-
-export async function authRoute(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
-  // Only the auth host starts or finishes OAuth, whatever the method or framing.
-  if (
-    url.pathname.startsWith("/auth/native/") &&
-    hostMode(url.hostname) !== "single" &&
-    hostRole(url.hostname) !== "auth"
-  )
-    return new Response("Not found", { status: 404 });
-  if (
-    !env.SESSION_SECRET ||
-    env.SESSION_SECRET.length < 32 ||
-    !env.DISCORD_APPLICATION_ID
-  )
-    return accessError(
-      "setup",
-      503,
-      signInDestination(url.searchParams),
-      undefined,
-      url.origin,
-      readTheme(request.headers.get("Cookie")),
-    );
-  if (url.pathname === "/auth/native/exchange")
-    return exchangeNative(request, env, url);
-  if (url.pathname === "/auth/native/start") {
-    const intent = nativeStart(url, checkedReturn);
-    if (
-      request.method !== "GET" ||
-      !intent ||
-      request.headers.get("Sec-Fetch-Dest") === "iframe" ||
-      request.headers.get("Sec-Purpose")?.includes("prefetch")
-    )
-      return new Response("Invalid sign-in", { status: 400 });
-    return startDiscord(request, env, intent.next, false);
-  }
-  return new Response("Not found", { status: 404 });
-}
-
 export function validJsonWrite(request: Request, env: Env, csrf: string) {
   return (
     validOrigin(request, env) &&
