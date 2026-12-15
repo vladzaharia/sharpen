@@ -21,6 +21,7 @@ import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { signInDemo } from "./accounts/demo";
 import { nativePending } from "./accounts/native";
+import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountsRoute } from "./accounts/routes";
 import {
   carryRenewals,
@@ -611,6 +612,8 @@ async function route(
     return new Response(accessStyles + accessThemeStyles, {
       headers: { "Content-Type": "text/css; charset=utf-8" },
     });
+  const peopleAccount = await peopleAccountRoute(request, env);
+  if (peopleAccount) return peopleAccount;
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
   const playerResponse = await playerRoute(request, env);
