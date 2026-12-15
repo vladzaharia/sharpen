@@ -73,7 +73,8 @@ public class GameSurfacesTest {
                 .put("zone", "America/Los_Angeles").put("path", routes.root + "?guild=42")
                 .put("confirmed", true).put("include", true).put("cancelled", false).put("room", "7");
         if (stride) {
-            plan.put("jersey", "Blue").put("spot", "Left wing").put("duties", new JSONArray().put("Pucks"));
+            plan.put("jersey", team == 1 ? "light" : "dark").put("pack", NOW + 10 * DeviceMessage.MINUTE)
+                    .put("spot", "Left wing").put("duties", new JSONArray().put("Pucks"));
         } else {
             plan.put("roll", new JSONObject().put("expected", 12).put("arrived", 10).put("goalies", 1)
                     .put("short", 2).put("missing", 1).put("active", true));
@@ -112,7 +113,12 @@ public class GameSurfacesTest {
     }
 
     private View widget(Sample copy, int height, int host) {
+        return widget(copy, height, host, 150);
+    }
+
+    private View widget(Sample copy, int height, int host, int width) {
         Bundle options = new Bundle();
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width);
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height);
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, host);
         return GameWidget.view(context, WIDGET, copy, options).apply(context, new FrameLayout(context));
@@ -122,16 +128,42 @@ public class GameSurfacesTest {
         return ((TextView) root.findViewById(id)).getText().toString();
     }
 
+    @Test public void kitLabelsHandleRawAndAlreadyFormattedValues() {
+        assertEquals("Dark jersey", GameLabels.jersey(context, "dark"));
+        assertEquals("Light jersey", GameLabels.jersey(context, "light"));
+        assertEquals("Dark jersey", GameLabels.jersey(context, "Dark jersey"));
+        assertEquals("Jersey · Blue", GameLabels.jersey(context, "Blue"));
+        assertEquals("Locker room 3", GameLabels.room(context, "3"));
+        assertEquals("Locker room 3", GameLabels.room(context, "Locker room 3"));
+        assertEquals("Room 3", GameLabels.room(context, "Room 3"));
+        assertEquals("Locker room A", GameLabels.room(context, "LR #a"));
+        assertEquals("Visitors at north end", GameLabels.room(context, "Visitors at north end"));
+        assertEquals("", GameLabels.room(context, ""));
+        assertEquals("Duty · Pucks", GameLabels.duties(context, java.util.Collections.singletonList("Pucks")));
+        assertEquals("Duties · Pucks, Water", GameLabels.duties(context, java.util.Arrays.asList("Pucks", "Water")));
+    }
+
     @Test public void resizedWidgetsRespectTeamIdentityAndNeverExposeLineupsOrOtherClubs() throws Exception {
         Sample copy = sample(true);
         int home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             String filter = SCOPE + ":" + HockeyLink.hash("team 2");
+            if (stride) {
+                View first = widget(copy, 190, home);
+                assertTrue(text(first, R.id.widget_extra).startsWith("Light jersey"));
+            }
             GameWidget.teams(context).edit().putString(String.valueOf(WIDGET), filter).apply();
             View rich = widget(copy, 190, home);
             assertEquals("Owls at Green", text(rich, R.id.widget_title));
             assertTrue(text(rich, R.id.widget_detail).contains(stride ? "Leave" : "10/12"));
             assertTrue(text(rich, R.id.widget_extra).contains(stride ? "Pucks" : "Updated"));
+            if (stride) {
+                assertTrue(text(rich, R.id.widget_extra).startsWith("Dark jersey"));
+                assertFalse(text(rich, R.id.widget_detail).contains("Pack "));
+                View wide = widget(copy, 190, home, 600);
+                assertEquals("Pack 12:10 AM · Leave 12:45 AM", text(wide, R.id.widget_detail));
+                assertEquals("Dark jersey · Duty · Pucks", text(wide, R.id.widget_extra));
+            }
             assertFalse(text(rich, R.id.widget_extra).contains("Kelly"));
             assertEquals(View.VISIBLE, rich.findViewById(R.id.widget_action).getVisibility());
             assertEquals(stride ? "Directions" : "Roll call", text(rich, R.id.widget_action));
@@ -141,6 +173,8 @@ public class GameSurfacesTest {
             View locked = widget(copy, 190, AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD);
             String blank = text(widget(null, 190, home), R.id.widget_title);
             assertEquals(blank, text(locked, R.id.widget_title));
+            assertEquals("", text(locked, R.id.widget_extra));
+            assertEquals("", text(locked, R.id.widget_detail));
             GameWidget.teams(context).edit().putString(String.valueOf(WIDGET), "other:" + filter).apply();
             assertEquals(blank, text(widget(copy, 190, home), R.id.widget_title));
         });
@@ -153,6 +187,31 @@ public class GameSurfacesTest {
         throw new AssertionError(id);
     }
 
+    @Test public void overnightCardAndWidgetDistinguishPackingOnThePreviousRinkDay() throws Exception {
+        if (!stride) return;
+        // NOW is Friday midnight in Los Angeles. Both steps fall on Friday in UTC.
+        long read = NOW - 60 * DeviceMessage.MINUTE;
+        JSONObject game = game(1, "Owls at Blue").put("pack", NOW - 15 * DeviceMessage.MINUTE)
+                .put("leave", NOW).put("arrive", NOW + 30 * DeviceMessage.MINUTE)
+                .put("dress", NOW + 50 * DeviceMessage.MINUTE).put("start", NOW + 60 * DeviceMessage.MINUTE);
+        JSONObject data = new JSONObject().put("scope", SCOPE).put("guild", "42").put("at", read)
+                .put("from", read).put("to", read + 56 * DeviceMessage.DAY).put("expires", read + DeviceMessage.DAY)
+                .put("plans", new JSONArray().put(game));
+        Sample copy = store.accept(DeviceMessage.snapshot(data, routes));
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            View wide = widget(copy, 190, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, 600);
+            assertEquals("Pack Thu 11:45 PM · Leave 12:00 AM", text(wide, R.id.widget_detail));
+        });
+        try (ActivityScenario<GameLookupActivity> scenario = ActivityScenario.launch(shortcut("game"))) {
+            drain();
+            scenario.onActivity(activity -> {
+                String details = text(activity.getWindow().getDecorView(), R.id.game_details);
+                assertTrue(details, details.startsWith("Pack Thu 11:45 PM\nLeave 12:00 AM\nArrive 12:30 AM\nDressed by 12:50 AM"));
+                assertTrue(details.contains("Light jersey"));
+            });
+        }
+    }
+
     @Test public void widgetTransitionsToDirectionsAndTheNextGameWithoutAlertPermission() throws Exception {
         Sample copy = sample(false);
         DeviceMessage.Plan plan = copy.snapshot().next(NOW);
@@ -160,7 +219,8 @@ public class GameSurfacesTest {
         if (stride) {
             long window = plan.start() - 180 * DeviceMessage.MINUTE;
             assertEquals(window, GameWidget.transition(plan, window - 1));
-            assertEquals(plan.leave(), GameWidget.transition(plan, window));
+            assertEquals(plan.pack(), GameWidget.transition(plan, window));
+            assertEquals(plan.leave(), GameWidget.transition(plan, plan.pack()));
             Intent intent = GameLookupActivity.directions(context, HockeyLink.hash(SCOPE + ":" + plan.id()), plan);
             assertNotNull(intent);
             assertEquals(GameLookupActivity.class.getName(), intent.getComponent().getClassName());

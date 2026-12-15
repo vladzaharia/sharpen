@@ -83,6 +83,7 @@ public final class GameWidget extends AppWidgetProvider {
         if (plan == null || !plan.active(now)) return Long.MAX_VALUE;
         long next = plan.end();
         if (plan.roll() == null) {
+            if (GameLabels.hasPack(plan) && plan.pack() > now) next = Math.min(next, plan.pack());
             if (plan.leave() > now) next = Math.min(next, plan.leave());
             long directions = plan.start() - DIRECTIONS_WINDOW;
             if (directions > now) next = Math.min(next, directions);
@@ -158,7 +159,7 @@ public final class GameWidget extends AppWidgetProvider {
                 String count = roll.active() ? context.getString(R.string.roll_arrivals, roll.arrived(), roll.expected())
                         : roll.missing() > 0 ? context.getString(R.string.missing_replies, roll.missing())
                         : context.getString(R.string.expected, roll.expected());
-                String updated = context.getString(R.string.updated_at, GameTime.at(plan, sample.snapshot().at()));
+                String updated = context.getString(R.string.updated_at, GameTime.timeline(plan, sample.snapshot().at()));
                 if (available >= 102) {
                     String goalies = context.getResources().getQuantityString(R.plurals.roll_goalies,
                             roll.goalies(), roll.goalies());
@@ -173,11 +174,19 @@ public final class GameWidget extends AppWidgetProvider {
                     detail = updated;
                 }
             } else {
-                if (plan.leave() > now) detail = context.getString(R.string.game_leave, GameTime.at(plan, plan.leave()));
-                else detail = plan.place();
-                extra = plan.jersey();
+                int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
+                boolean wide = width / context.getResources().getConfiguration().fontScale >= 300;
+                if (plan.leave() > now) {
+                    detail = context.getString(R.string.game_leave, GameTime.timeline(plan, plan.leave()));
+                    if (wide && GameLabels.hasPack(plan) && plan.pack() > now) {
+                        detail = context.getString(R.string.game_pack, GameTime.timeline(plan, plan.pack())) + " · " + detail;
+                    }
+                } else detail = plan.place();
+                extra = GameLabels.jersey(context, plan.jersey());
                 if (!plan.duties().isEmpty()) {
-                    extra += (extra.isEmpty() ? "" : " · ") + String.join(", ", plan.duties());
+                    String duties = wide || extra.isEmpty() ? GameLabels.duties(context, plan.duties())
+                            : String.join(", ", plan.duties());
+                    extra += (extra.isEmpty() ? "" : " · ") + duties;
                 }
                 if (plan.start() - now <= DIRECTIONS_WINDOW) {
                     String key = HockeyLink.hash(sample.snapshot().scope() + ":" + plan.id());

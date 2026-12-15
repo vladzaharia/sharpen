@@ -71,12 +71,13 @@ public class DeviceBridgeTest {
         JSONObject game = new JSONObject().put("id", "game-34").put("kind", "game")
                 .put("place", "West arena · North entrance").put("title", "Owls at Blue")
                 .put("start", at + 120 * DeviceMessage.MINUTE).put("end", at + 180 * DeviceMessage.MINUTE)
+                .put("pack", at + 40 * DeviceMessage.MINUTE)
                 .put("leave", at + 55 * DeviceMessage.MINUTE).put("arrive", at + 90 * DeviceMessage.MINUTE)
                 .put("dress", at + 110 * DeviceMessage.MINUTE).put("zone", "America/Los_Angeles")
                 .put("path", routes.root + "?guild=42").put("confirmed", true)
                 .put("include", true).put("cancelled", false).put("room", "3");
         if (routes.product.equals("stride")) {
-            game.put("jersey", "Blue").put("spot", "Left wing").put("duties", new JSONArray().put("Pack the pucks"));
+            game.put("jersey", "dark").put("spot", "Left wing").put("duties", new JSONArray().put("Pucks"));
         } else {
             game.put("published", at).put("bench", new JSONArray().put("Line 1 · Hall 6, Jo 9, Reed 27")
                     .put("Pair 1 · Pat 3, Kelly 18").put("Goal · Dana 31"));
@@ -186,8 +187,17 @@ public class DeviceBridgeTest {
             TextView title = activity.findViewById(R.id.game_title);
             TextView details = activity.findViewById(R.id.game_details);
             assertEquals("Owls at Blue", title.getText().toString());
-            assertTrue(details.getText().toString().contains(
-                    routes.product.equals("stride") ? "Pack the pucks" : "Kelly 18"));
+            String rows = details.getText().toString();
+            assertTrue(rows.contains("Locker room 3"));
+            if (routes.product.equals("stride")) {
+                assertTrue(rows.startsWith("Pack "));
+                assertTrue(rows.indexOf("\nLeave ") > 0);
+                assertTrue(rows.contains("Dark jersey"));
+                assertTrue(rows.contains("Duty · Pucks"));
+            } else {
+                assertFalse(rows.contains("Pack "));
+                assertTrue(rows.contains("Kelly 18"));
+            }
             View retry = activity.findViewById(R.id.retry);
             assertTrue(retry.isShown());
             retry.performClick();

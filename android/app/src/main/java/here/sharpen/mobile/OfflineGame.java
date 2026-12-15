@@ -90,13 +90,16 @@ final class OfflineGame {
             if (roll.active() && roll.shortfall() > 0) rows.add(activity.getString(R.string.roll_short, roll.shortfall()));
             if (roll.missing() > 0) rows.add(activity.getString(R.string.missing_replies, roll.missing()));
         }
-        if (game.leave() > 0) rows.add(activity.getString(R.string.game_leave, GameTime.at(game, game.leave())));
-        if (game.arrive() > 0) rows.add(activity.getString(R.string.game_arrive, GameTime.at(game, game.arrive())));
-        if (game.dress() > 0) rows.add(activity.getString(R.string.game_dress, GameTime.at(game, game.dress())));
-        if (!game.room().isEmpty()) rows.add(activity.getString(R.string.game_room, game.room()));
-        if (!game.jersey().isEmpty()) rows.add(activity.getString(R.string.game_jersey, game.jersey()));
+        if (GameLabels.hasPack(game)) rows.add(activity.getString(R.string.game_pack, GameTime.timeline(game, game.pack())));
+        if (game.leave() > 0) rows.add(activity.getString(R.string.game_leave, GameTime.timeline(game, game.leave())));
+        if (game.arrive() > 0) rows.add(activity.getString(R.string.game_arrive, GameTime.timeline(game, game.arrive())));
+        if (game.dress() > 0) rows.add(activity.getString(R.string.game_dress, GameTime.timeline(game, game.dress())));
+        String room = GameLabels.room(activity, game.room());
+        if (!room.isEmpty()) rows.add(room);
+        String jersey = GameLabels.jersey(activity, game.jersey());
+        if (!jersey.isEmpty()) rows.add(jersey);
         if (!game.spot().isEmpty()) rows.add(game.spot());
-        rows.addAll(game.duties());
+        if (!game.duties().isEmpty()) rows.add(GameLabels.duties(activity, game.duties()));
         if (!game.bench().isEmpty()) {
             rows.add(activity.getString(R.string.game_published, GameTime.when(game, game.published())));
             rows.addAll(game.bench());
