@@ -60,6 +60,8 @@ export default defineConfig(({ mode }) => ({
       mode === "broken"
         ? ["default"]
         : ["default", "./test/message-reporter.ts"],
+    // The Workers pool inlines every cached module into one WebSocket message to each fresh worker, and that message passes workerd's 32 MiB limit once the accounts library is loaded.
+    experimental: { fsModuleCache: false },
     setupFiles: ["./test/setup.ts"],
     deps: {
       optimizer: { ssr: { enabled: true, include: ["@discordjs/builders"] } },

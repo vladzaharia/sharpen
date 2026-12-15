@@ -39,21 +39,28 @@ const visit = (path: string, init: RequestInit = {}) => {
   });
 };
 /** The cookies a browser holds after these responses, over what it held before. */
+/** A browser's cookie jar: a cookie is named by its name and its Domain, so a host-only clear leaves the shared cookie alone. */
 const jar = (before: string, ...responses: Response[]) => {
-  const held = new Map<string, string>();
-  const add = (pair: string) => {
+  const held = new Map<string, [string, string]>();
+  for (const pair of before.split("; ").filter(Boolean)) {
     const at = pair.indexOf("=");
-    held.set(pair.slice(0, at), pair.slice(at + 1));
-  };
-  for (const pair of before.split("; ").filter(Boolean)) add(pair);
+    held.set(pair.slice(0, at), [pair.slice(0, at), pair.slice(at + 1)]);
+  }
   for (const response of responses)
     for (const line of response.headers.getSetCookie()) {
-      const [pair = ""] = line.split(";");
-      if (/Max-Age=0/i.test(line) || pair.endsWith("="))
-        held.delete(pair.slice(0, pair.indexOf("=")));
-      else add(pair);
+      const [pair = "", ...attributes] = line.split(";");
+      const name = pair.slice(0, pair.indexOf("="));
+      const domain = attributes.find((a) => /^\s*Domain=/i.test(a)) ?? "";
+      const key = `${name}|${domain.trim().toLowerCase()}`;
+      if (/Max-Age=0/i.test(line) || pair.endsWith("=")) {
+        held.delete(key);
+        // A cookie sent in the request has no Domain attribute to match.
+        if (!domain) held.delete(name);
+      } else held.set(key, [name, pair.slice(name.length + 1)]);
     }
-  return [...held].map(([name, value]) => `${name}=${value}`).join("; ");
+  return [...held.values()]
+    .map(([name, value]) => `${name}=${value}`)
+    .join("; ");
 };
 const part = (response: Response, name: string) =>
   response.headers
