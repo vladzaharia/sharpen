@@ -48,14 +48,6 @@ const count = async (from: string, ...binds: string[]) =>
 const sessions = (s: TestSession) =>
   count(`session WHERE "userId" = ?`, s.accountId);
 
-/** The sign-in helper makes the user only; sign-in through Discord also leaves this linked account row. */
-const linkDiscord = (s: TestSession) =>
-  env.ACCOUNTS.prepare(
-    `INSERT INTO "account" ("id","accountId","providerId","userId","createdAt","updatedAt") VALUES (?1,?2,'discord',?3,?4,?4)`,
-  )
-    .bind(crypto.randomUUID(), "unused", s.accountId, new Date().toISOString())
-    .run();
-
 beforeEach(() =>
   fakeGuilds(outbound, [
     {
@@ -85,7 +77,6 @@ describe("administrator reach", () => {
     const admin = await signedIn({ id: ADMIN });
     const pa = await signedIn({ id: PA, name: "skater" });
     const pb = await signedIn({ id: PB });
-    await linkDiscord(pa);
     expect((await read(admin, A, PB)).status).toBe(404);
     expect((await signOut(admin, A, PB)).status).toBe(404);
     expect((await signOut(admin, B, PB)).status).toBe(403);
@@ -369,11 +360,13 @@ describe("sign out everywhere", () => {
     const admin = await signedIn({ id: ADMIN });
     const other = await signedIn({ id: MS });
     const pa = await signedIn({ id: PA });
+    const start = Date.now();
     expect((await signOut(admin, A, PA)).status).toBe(200);
     await signedIn({ id: PA });
+    vi.setSystemTime(start + 4 * 60_000 + 500);
     const again = await signOut(admin, A, PA);
     expect(again.status).toBe(429);
-    expect(again.headers.get("Retry-After")).toBeTruthy();
+    expect(again.headers.get("Retry-After")).toBe("360");
     expect(await sessions(pa)).toBe(1);
     expect((await signOut(other, A, PA)).status).toBe(200);
     vi.setSystemTime(Date.now() + 10 * 60_000 + 1000);

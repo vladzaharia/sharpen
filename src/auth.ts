@@ -537,10 +537,10 @@ export async function managedServers(
     );
   return result;
 }
-export const tooManyRequests = () =>
+export const tooManyRequests = (retryAfter = 60) =>
   Response.json(
     { error: ACCESS_ERRORS.limited },
-    { status: 429, headers: { "Retry-After": "60" } },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } },
   );
 export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
   await signIns(env, session.key).forgetSessionServers(session.key);

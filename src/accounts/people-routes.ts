@@ -12,11 +12,10 @@ import {
   ACCOUNT_ADMIN_ONLY,
   ACCOUNT_NOT_IN_SERVER,
 } from "../copy";
+import { platformOperators } from "../core/platform-operators";
 import type { Env } from "../env";
-import { platformOperators } from "../platform-routes";
 import { isSnowflake } from "../protocol";
 import { jsonObject } from "../request-body";
-import { isAdmin } from "../settings";
 import { personAccount, publicAccount } from "./directory";
 import { signOutEverywhere } from "./events";
 
@@ -66,7 +65,11 @@ export async function peopleAccountRoute(
   const auth = await authenticate(request, env, url);
   if (auth instanceof Response) return auth;
   if (auth.session.audience) return refuse("Sign in with Discord.", 401);
-  if (!isAdmin(auth.actor)) return refuse(ACCOUNT_ADMIN_ONLY, 403);
+  if (
+    !(await env.WORKSHOPS.getByName(auth.guildId).accessTiers(auth.actor))
+      .administrator
+  )
+    return refuse(ACCOUNT_ADMIN_ONLY, 403);
   let id: string | null;
   if (write) {
     if (!(await validJsonWrite(request, env, auth.csrf)))
@@ -107,18 +110,27 @@ export async function peopleAccountRoute(
   )
     return refuse(ACCOUNT_ADMIN_ONLY, 403);
   // A retry that finds nobody signed in changes nothing and still answers as before.
-  const recent =
+  const now = Date.now();
+  const last =
     account.signedIn &&
     (await env.ACCOUNTS.prepare(
-      `SELECT 1 FROM "account_events" WHERE "actorAccountId" = ?1 AND "accountId" = ?2 AND "createdAt" > ?3 LIMIT 1`,
+      `SELECT "createdAt" FROM "account_events" WHERE "actorAccountId" = ?1 AND "accountId" = ?2 AND "createdAt" > ?3 ORDER BY "createdAt" DESC LIMIT 1`,
     )
       .bind(
         auth.session.accountId,
         account.accountId,
-        new Date(Date.now() - SIGN_OUT_COOLDOWN_MS).toISOString(),
+        new Date(now - SIGN_OUT_COOLDOWN_MS).toISOString(),
       )
-      .first());
-  if (recent) return tooManyRequests();
+      .first<{ createdAt: string }>());
+  if (last)
+    return tooManyRequests(
+      Math.max(
+        1,
+        Math.ceil(
+          (Date.parse(last.createdAt) + SIGN_OUT_COOLDOWN_MS - now) / 1000,
+        ),
+      ),
+    );
   await signOutEverywhere(
     env,
     { accountId: account.accountId },
