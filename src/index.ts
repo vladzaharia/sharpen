@@ -19,6 +19,7 @@ import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { signInDemo } from "./accounts/demo";
+import { nativePending } from "./accounts/native";
 import { accountsRoute } from "./accounts/routes";
 import { renewedCookies } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
@@ -28,7 +29,6 @@ import {
   accessUnavailable,
   apiSession,
   authenticate,
-  authRoute,
   browserNavigation,
   forgetServers,
   HANDOFF_PATH,
@@ -523,12 +523,14 @@ async function route(
     const session = await loginSession(request, env, true).catch(() => null);
     const next = accountReturn(signInDestination(url.searchParams), request);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
-    if (session && url.searchParams.has("next"))
+    // An app's sheet shows every method even when it already holds a session.
+    const sheet = session && (await nativePending(request, env));
+    if (session && !sheet && url.searchParams.has("next"))
       return Response.redirect(
         new URL(loginReturnUrl(next, url.origin), url).href,
         302,
       );
-    if (session)
+    if (session && !sheet)
       return signedInPage(
         session,
         url.origin,
@@ -747,7 +749,10 @@ async function route(
   const platform = await platformRoute(request, env);
   if (platform) return platform;
   if (url.pathname.startsWith("/auth/"))
-    return (await accountsRoute(request, env)) ?? authRoute(request, env);
+    return (
+      (await accountsRoute(request, env)) ??
+      new Response("Not found", { status: 404 })
+    );
   if (url.pathname.startsWith("/api/")) {
     if (url.pathname === "/api/logout" && request.method === "POST") {
       const session = await apiSession(request, env);

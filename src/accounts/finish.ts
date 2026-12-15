@@ -9,6 +9,7 @@ import {
 import type { Env } from "../env";
 import { loginReturnUrl } from "../hosts";
 import { readLogin } from "./discord";
+import { nativeFinish } from "./native";
 
 /** The library's own codes for a state that is gone, replayed or past its time: the attempt cannot be finished, only started again. */
 const EXPIRED = ["state_mismatch", "state_not_found", "state_invalid"];
@@ -25,6 +26,10 @@ export async function finishSignIn(
   env: Env,
 ): Promise<Response> {
   const url = new URL(request.url);
+  // An app's sheet finishes with its own approval, whatever method signed in.
+  const session = await loginSession(request, env, true);
+  const native = await nativeFinish(request, env, session);
+  if (native) return native;
   const login = await readLogin(request, env);
   const error = url.searchParams.get("error");
   if (error) {
@@ -36,7 +41,6 @@ export async function finishSignIn(
           : (["discord", 502] as const);
     return cleared(await accessPage(request, env, kind, status, login?.next));
   }
-  const session = login && (await loginSession(request, env, true));
   if (!login || !session)
     return cleared(await accessPage(request, env, "expired", 400));
   if (!browserNavigation(request))

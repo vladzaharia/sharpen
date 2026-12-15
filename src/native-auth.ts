@@ -17,6 +17,10 @@ export interface NativeRequest {
   challenge: string;
 }
 
+// A sign-in start the shell forwarded: an /auth/ path of lowercase words, never
+// a host, a scheme, an encoded character or a traversal.
+const startPath = /^\/auth(?:\/[a-z][a-z0-9-]*)+$/;
+
 // The native proof is independent of the Discord state and PKCE verifier.
 // Neither the app nor the returning browser gets the other's credentials.
 export function nativeStart(
@@ -27,16 +31,18 @@ export function nativeStart(
   const app = params.get("app");
   const state = params.get("state");
   const challenge = params.get("code_challenge");
+  const via = params.get("via");
   if (
     !nativeApp(app) ||
     !token(state) ||
     !token(challenge) ||
-    params.size !== 4 ||
-    !params.has("next")
+    params.size !== (params.has("via") ? 5 : 4) ||
+    !params.has("next") ||
+    (via !== null && !startPath.test(via))
   )
     return null;
   const next = checked(nativeDestination(app, checked(params.get("next"))));
-  return next ? { native: { app, state, challenge }, next } : null;
+  return next ? { native: { app, state, challenge }, next, via } : null;
 }
 
 // WebView.postUrl and WKWebView.load create top-level navigations without
@@ -77,10 +83,9 @@ export async function nativeProof(request: Request, url: URL) {
   return nativeKey({ app, state, challenge: await pkce(verifier) }, code);
 }
 
+/** What a sealed approval carries: the account and where the web view goes. */
 export interface NativeIdentity {
-  id: string;
-  name: string;
-  avatar?: string;
+  accountId: string;
   next: string;
 }
 

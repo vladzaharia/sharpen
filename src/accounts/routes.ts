@@ -12,6 +12,7 @@ import { bodyText } from "../request-body";
 import { signInDestination } from "../auth";
 import { discordCallback, discordReady, startDiscord } from "./discord";
 import { finishSignIn } from "./finish";
+import { nativeExchange, nativeStartRoute } from "./native";
 import { renewedCookies } from "./session";
 
 async function formLogout(request: Request, env: Env): Promise<Response> {
@@ -82,6 +83,25 @@ export async function accountsRoute(
             signInDestination(url.searchParams),
             url.searchParams.get("interactive") === "1",
           );
+    }
+    case "/auth/native/start":
+    case "/auth/native/exchange": {
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      if (!discordReady(env))
+        return accessPage(
+          request,
+          env,
+          "setup",
+          503,
+          signInDestination(url.searchParams),
+        );
+      return url.pathname === "/auth/native/start"
+        ? nativeStartRoute(request, env)
+        : nativeExchange(request, env);
     }
     default:
       return null;

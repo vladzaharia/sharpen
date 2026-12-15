@@ -10,6 +10,8 @@ import { originOf, publicUrl } from "../hosts";
 import { reviewDestination } from "../review/access";
 import { signInPage } from "../web-routes";
 import { accounts } from "./index";
+import { nativePending } from "./native";
+import { FINISH_PATH } from "./options";
 import { sessionKey } from "./session";
 
 const SESSION_TOKEN_COOKIE = "__Secure-sharpen.session_token";
@@ -26,7 +28,9 @@ export async function signInDemo(
   if (!next || form.size !== 3 || username === null || password === null)
     return new Response(null, { status: 400 });
   const url = new URL(request.url);
-  if (await loginSession(request, env, true))
+  // An app's sheet signs in again whatever it already holds; its old session is never approved.
+  const sheet = await nativePending(request, env);
+  if (!sheet && (await loginSession(request, env, true)))
     return new Response(null, {
       status: 303,
       headers: {
@@ -73,10 +77,11 @@ export async function signInDemo(
     ?.slice(SESSION_TOKEN_COOKIE.length + 1);
   if (!session) return new Response(null, { status: 503 });
   const out = new Headers({
-    Location: HANDOFF_PATH,
+    Location: sheet ? FINISH_PATH : HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
   for (const value of cookies) out.append("Set-Cookie", value);
+  if (sheet) return new Response(null, { status: 303, headers: out });
   out.append(
     "Set-Cookie",
     await handoffApproval(
