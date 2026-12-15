@@ -31,7 +31,8 @@ it("sign out everywhere ends every session at once, including an Activity bearer
   const phone = await signedIn({ id: P });
   const bearer = await signedIn({ id: P }, { audience: "activity" });
   const actor = await signedIn({ id: A });
-  vi.setSystemTime(new Date("2030-01-02T12:00:01Z")); // a renewal is due on the web session
+  // A renewal is due on the web session. It updates that row in place and never inserts one, so three sessions end however the race falls.
+  vi.setSystemTime(new Date("2030-01-02T12:00:01Z"));
   const [result] = await Promise.all([
     signOutEverywhere(
       env as Env,
