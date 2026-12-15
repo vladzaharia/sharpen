@@ -4,7 +4,7 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
 import { hashPassword } from "../src/accounts/password";
 import {
@@ -302,6 +302,28 @@ describe("sign-in from the installed apps", () => {
       accountId: account,
     });
     expect((await exchange(fields)).status).toBe(400);
+  });
+
+  it("an approval older than a sign out everywhere is refused", async () => {
+    const sheet = await startSheet("stride", { via: "/auth/discord" });
+    const { finish } = await discordInSheet(sheet, {
+      id: "100000000000000041",
+    });
+    const account = (await personId("100000000000000041")) as string;
+    vi.setSystemTime(Date.now() + 1000);
+    await env.ACCOUNTS.prepare(
+      `INSERT INTO "account_events" ("id","accountId","actorAccountId","kind","guildId","createdAt") VALUES (?1,?2,?2,'signed-out-everywhere',NULL,?3)`,
+    )
+      .bind(crypto.randomUUID(), account, new Date().toISOString())
+      .run();
+    const exchanged = await exchange({
+      app: "stride",
+      state: sheet.state,
+      code: params(finish).get("code") ?? "",
+      code_verifier: sheet.code_verifier,
+    });
+    expect(exchanged.status).toBe(400);
+    expect(await count("session WHERE userId = ?", account)).toBe(0);
   });
 
   it("goes straight to Discord for no start or a known one and otherwise shows the sign-in page with both methods", async () => {
