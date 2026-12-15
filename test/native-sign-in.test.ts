@@ -357,11 +357,12 @@ describe("sign-in from the installed apps", () => {
       headers: { "Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "cors" },
     });
     expect(fetched.status).toBe(400);
-    for (const headers of [
+    const allowed: Record<string, string>[] = [
       { "Sec-Fetch-Site": "none", ...NAVIGATION },
       { "Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate" },
       {},
-    ]) {
+    ];
+    for (const headers of allowed) {
       const response = await visit(`/auth/native/start?${query}`, { headers });
       expect(response.status).toBe(302);
       expect(response.headers.get("Set-Cookie")).toContain(

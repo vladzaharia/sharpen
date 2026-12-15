@@ -111,6 +111,32 @@ async function startingSession(
   };
 }
 
+/** The library drops a field a request may not set from the Discord profile, so the callback's new person gets their Discord ID from the address the profile mapping made: `<id>@placeholder`. Only Discord's callback creates a person this way. */
+async function creatingUser(
+  user: User & Record<string, unknown>,
+  ctx: HookContext,
+) {
+  if (user.discordId || !ctx?.path.startsWith("/callback/")) return;
+  const [id, domain, extra] = user.email.split("@");
+  if (domain !== PLACEHOLDER_EMAIL_DOMAIN || extra !== undefined) return;
+  if (!isSnowflake(id)) return;
+  return { data: { ...user, discordId: id } };
+}
+
+/** A Discord account row belongs only to the person whose Discord ID it names. Nothing else is ever linked, whether by the library or by this app. */
+async function linkingAccount(
+  account: { providerId: string; accountId: string; userId: string },
+  ctx: HookContext,
+) {
+  // The server's own writes carry no request: the Activity links only the person it found by Discord ID, and the demo script is the operator's.
+  if (!ctx || account.providerId === "credential") return;
+  if (account.providerId !== "discord") return false;
+  const user = (await ctx.context.internalAdapter.findUserById(
+    account.userId,
+  )) as (User & { kind?: string; discordId?: string | null }) | null;
+  return user?.kind === "person" && user.discordId === account.accountId;
+}
+
 /** The library renews every session to a person's lifetime; a demo or Activity session never moves past its own end. Never refuses: a refusal answers 401 and clears the cookie. */
 async function renewingSession(
   data: Partial<Session> & Record<string, unknown>,
@@ -150,7 +176,12 @@ export function accountsOptions(env: Env, origin: string) {
     trustedOrigins: accountOrigins(origin),
     user: {
       additionalFields: {
-        discordId: { type: "string", required: false, unique: true },
+        discordId: {
+          type: "string",
+          required: false,
+          unique: true,
+          input: false,
+        },
         kind: {
           type: "string",
           required: true,
@@ -170,7 +201,17 @@ export function accountsOptions(env: Env, origin: string) {
         audience: { type: "string", required: false, input: false },
       },
     },
+    // A person who signed in once but whose account row was never written is linked on the next sign-in, by the placeholder address only Discord's id can make.
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["discord"],
+        requireLocalEmailVerified: false,
+      },
+    },
     databaseHooks: {
+      account: { create: { before: linkingAccount } },
+      user: { create: { before: creatingUser } },
       session: {
         create: { before: startingSession },
         update: { before: renewingSession },
