@@ -99,13 +99,16 @@
   .platform-reports {
     gap: clamp(20px, 3cqi, 32px);
   }
-  .platform-reports .record--pair {
+  .platform-reports .record--pair,
+  .platform-account .record--pair {
     min-block-size: var(--control-height);
   }
-  .platform-reports .record-label {
+  .platform-reports .record-label,
+  .platform-account .record-label {
     color: var(--dim);
   }
-  .platform-reports .record-value {
+  .platform-reports .record-value,
+  .platform-account .record-value {
     flex-shrink: 0;
     font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
