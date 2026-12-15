@@ -56,7 +56,7 @@ function sample() {
       plan: {
         ...base,
         jersey: "dark",
-        room: "Locker room 3",
+        room: "3",
         spot: "Line 2, left wing",
         duties: ["Pucks"],
         dutyIds: [digest(agenda.scope, row.id, "pucks")],
@@ -144,6 +144,7 @@ async function trip(t, platform) {
   await button(page, "Phone").click();
   await button(sheet(page), "Save once").waitFor();
   await sheet(page).getByText("Locker room 3 · Dark jersey").waitFor();
+  await sheet(page).getByText("Duty · Pucks", { exact: true }).waitFor();
   await time(page, "Leave", "6:15 PM");
   await time(page, "Dressed by", "7:05 PM");
   await time(page, "Puck drop", "7:15 PM");
@@ -393,11 +394,14 @@ async function bagAndRink(t) {
   await sheet(page).getByRole("link", { name: "At the rink" }).click();
   await page.getByText("Line 2, left wing", { exact: true }).waitFor();
   await page.getByText("Pucks", { exact: true }).waitFor();
+  await time(page, "Locker room", "3");
+  await time(page, "Jersey", "Dark");
+  await time(page, "Duty", "Pucks");
   await snap(t, "rink");
   await button(page, "Directions").click();
   assert.equal((await command(page, "directions")).plan, base.id);
   await page.getByRole("link", { name: "Pack my bag" }).click();
-  const packed = page.getByRole("checkbox", { name: "Jersey · dark" });
+  const packed = page.getByRole("checkbox", { name: "Dark jersey" });
   await packed.click();
   await snap(t, "bag");
   if (page.viewportSize().width !== 820) return;
@@ -423,7 +427,7 @@ async function bagAndRink(t) {
   assert.ok(await packed.isChecked());
   agenda.entries[0].plan.jersey = "light";
   await page.goto(`${url("/schedule")}&kit=bag`);
-  const light = page.getByRole("checkbox", { name: "Jersey · light" });
+  const light = page.getByRole("checkbox", { name: "Light jersey" });
   await light.waitFor();
   assert.ok(!(await light.isChecked()));
 }

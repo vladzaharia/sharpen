@@ -1,7 +1,7 @@
 import { Clock3, DoorOpen, type LucideIcon, MapPin, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
 import { Matchup } from "../../packages/ui/src/matchup";
-import { lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
+import { jerseyName, lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
 import { type GameState, type GameTime, gameTime } from "./clock";
 import type { CrestTeam } from "./crest";
 import type { Fact } from "./facts-row";
@@ -141,7 +141,7 @@ export function GameHero(props: GameHeroProps) {
     if (jersey === "dark" || jersey === "light") {
       facts.push({
         icon: Shirt,
-        text: jersey === "dark" ? "Dark jersey" : "Light jersey",
+        text: jerseyName(jersey),
       });
     }
   }

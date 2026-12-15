@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { lockerRoomName } from "../../../src/copy";
+import { dutyHeading, jerseyName, lockerRoomName } from "../../../src/copy";
 import { localDate } from "../../../src/local-time";
 import type { Plan } from "../../../src/mobile/model";
 import { minutes, type Trip } from "../../../src/mobile/planner";
@@ -74,12 +74,7 @@ export function Timeline({
         <span>
           {[
             plan.room && lockerRoomName(plan.room),
-            plan.jersey &&
-              (plan.jersey === "light"
-                ? "Light jersey"
-                : plan.jersey === "dark"
-                  ? "Dark jersey"
-                  : plan.jersey),
+            plan.jersey && jerseyName(plan.jersey),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -100,7 +95,11 @@ export function Timeline({
           ),
         )}
       </dl>
-      {plan.duties?.length ? <p>{plan.duties.join(" · ")}</p> : null}
+      {plan.duties?.length ? (
+        <p>
+          {dutyHeading(plan.duties.length)} · {plan.duties.join(", ")}
+        </p>
+      ) : null}
       {alarm !== undefined && alarm > (plan.pack ?? plan.start) && (
         <Badge tone="warning">Alarm after packing time</Badge>
       )}

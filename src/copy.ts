@@ -815,6 +815,13 @@ export const UNOFFICIAL = "unofficial";
 export const resultAction = (scored: boolean) =>
   scored ? "Edit result" : "Enter result";
 
+export const jerseyColor = (value: string) =>
+  value === "dark" ? "Dark" : value === "light" ? "Light" : value;
+export const jerseyName = (value: string) =>
+  value === "dark" || value === "light"
+    ? `${jerseyColor(value)} jersey`
+    : value;
+
 /** A locker room as people say it: "LR5", "Locker Room 6" and "5" read "Locker room N"; anything else stays as typed. */
 export const lockerRoomName = (raw: string) => {
   const value = raw.trim();
@@ -1388,6 +1395,8 @@ export const findWho = (kind: "skater" | "goalie", position: string | null) =>
   `Find ${subNoun(kind, position)[0]}`;
 /** Game Day: a game's duties and a player's record. */
 export const DUTIES_HEADING = "Duties";
+export const dutyHeading = (count: number) =>
+  count === 1 ? "Duty" : DUTIES_HEADING;
 export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
 export const DUTY_NOBODY = "Nobody";

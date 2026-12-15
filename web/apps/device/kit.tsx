@@ -2,7 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { encode } from "uqr";
 import { CopyButton, QRCode } from "../../../packages/ui/src";
-import { DUTY_NAMES } from "../../../src/copy";
+import {
+  DUTY_NAMES,
+  dutyHeading,
+  jerseyColor,
+  jerseyName,
+  lockerRoomName,
+} from "../../../src/copy";
 import {
   KIT_SHEET,
   kitLink,
@@ -83,7 +89,7 @@ function kitItems(plan: Plan, agenda: Agenda) {
   const goalie = entry?.role === "goalie";
   return [
     ...new Set([
-      plan.jersey ? `Jersey · ${plan.jersey}` : "Jersey",
+      plan.jersey ? jerseyName(plan.jersey) : "Jersey",
       goalie ? "Mask and throat guard" : "Helmet and gloves",
       goalie ? "Pads, blocker and catcher" : "Shoulder, elbow and shin pads",
       "Pants, socks and protection",
@@ -129,13 +135,18 @@ function Checklist({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
           assignment &&
           (Object.entries(DUTY_NAMES).find(([, name]) => name === label)?.[0] ??
             label);
+        // Changing the jersey wording must not clear an existing check.
+        const savedLabel =
+          plan.jersey && label === jerseyName(plan.jersey)
+            ? `Jersey · ${plan.jersey}`
+            : label;
         const id =
           assignment &&
           duty &&
           gameId &&
           assignment !== deviceKey(agenda.scope, gameId, duty)
             ? deviceKey(plan.id, plan.start, label, assignment)
-            : deviceKey(plan.id, plan.start, label);
+            : deviceKey(plan.id, plan.start, savedLabel);
         return (
           <Checkbox
             key={id}
@@ -218,14 +229,19 @@ export function Kit({ kind }: { kind: Tag }) {
             <dl className="trip-timeline">
               {game.room && (
                 <>
-                  <dt>Room</dt>
-                  <dd>{game.room}</dd>
+                  <dt>Locker room</dt>
+                  <dd>
+                    {lockerRoomName(game.room).replace(
+                      /^(?:locker )?room\s+(?=\S)/i,
+                      "",
+                    )}
+                  </dd>
                 </>
               )}
               {game.jersey && (
                 <>
                   <dt>Jersey</dt>
-                  <dd>{game.jersey}</dd>
+                  <dd>{jerseyColor(game.jersey)}</dd>
                 </>
               )}
               {game.spot && (
@@ -242,7 +258,7 @@ export function Kit({ kind }: { kind: Tag }) {
               )}
               {!!game.duties?.length && (
                 <>
-                  <dt>Duties</dt>
+                  <dt>{dutyHeading(game.duties.length)}</dt>
                   <dd>{game.duties.join(" · ")}</dd>
                 </>
               )}
