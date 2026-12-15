@@ -1,7 +1,8 @@
-import { env, SELF } from "cloudflare:test";
+import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { ACCOUNT_SEARCH_LIMIT } from "../src/accounts/directory";
 import { REVIEW_USER } from "../src/review/club";
+import { namespace } from "./helpers";
 import { signedIn, type TestSession } from "./session";
 
 const origin = "https://sharpen.example";
@@ -67,6 +68,12 @@ const sameAsUnknown = async (
   expect(res.status).toBe(base.status);
   expect(await res.clone().text()).toBe(await base.text());
 };
+const audit = () =>
+  runInDurableObject(namespace().getByName("member-directory"), (_, state) =>
+    state.storage.sql
+      .exec("SELECT operator_id, action, guild_id FROM platform_audit")
+      .toArray(),
+  );
 const live = (id: string) => count(`session WHERE "userId" = ?`, id);
 
 describe("platform accounts", () => {
@@ -99,6 +106,30 @@ describe("platform accounts", () => {
       actorAccountId: op.accountId,
       kind: "signed-out-everywhere",
     });
+  });
+
+  it("a sign-out is audited like the other operator actions", async () => {
+    const op = await signedIn({ id: OP });
+    await signedIn({ id: P });
+    await signOut(op);
+    expect(await audit()).toEqual([
+      { operator_id: OP, action: "sign-out-everywhere", guild_id: P },
+    ]);
+  });
+
+  it("a sign-out that cannot be audited does not happen", async () => {
+    const op = await signedIn({ id: OP });
+    const target = await signedIn({ id: P });
+    await runInDurableObject(
+      namespace().getByName("member-directory"),
+      (_, state) => {
+        state.storage.sql.exec("DROP TABLE platform_audit");
+      },
+    );
+    const res = await signOut(op);
+    expect(res.status).toBe(503);
+    expect(await live(target.accountId)).toBe(1);
+    expect(await events()).toBe(0);
   });
 
   it("a signed-in person who is not an operator is refused as an unknown path, exactly like a signed-out request", async () => {
@@ -260,7 +291,7 @@ describe("platform accounts", () => {
       { requestId: 5 },
       [],
     ])
-      expect((await signOut(op, P, body)).status).toBe(400);
+      expect((await signOut(op, P, body)).status).toBe(403);
     expect(await live(target.accountId)).toBe(1);
   });
 

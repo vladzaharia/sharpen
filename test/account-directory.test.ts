@@ -122,3 +122,15 @@ it("a disabled person is not found", async () => {
   expect(await personAccount(env as Env, P)).toBeNull();
   expect(await searchAccounts(env as Env, "")).toEqual([]);
 });
+
+it("a name prefix matches whatever the letter case, also beyond ASCII", async () => {
+  await signedIn({ id: P, name: "Émile" });
+  await signedIn({ id: id(1), name: "Ünal" });
+  const names = async (q: string) =>
+    (await searchAccounts(env as Env, q)).map((row) => row.name).sort();
+  expect(await names("éMI")).toEqual(["Émile"]);
+  expect(await names("émile")).toEqual(["Émile"]);
+  expect(await names("ÜNAL")).toEqual(["Ünal"]);
+  expect(await names("ünal")).toEqual(["Ünal"]);
+  expect(await names("mile")).toEqual([]);
+});

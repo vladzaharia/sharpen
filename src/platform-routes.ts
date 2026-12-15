@@ -5,7 +5,7 @@ import {
 } from "./accounts/directory";
 import { signOutEverywhere } from "./accounts/events";
 import { appDocument } from "./app-install";
-import { loginSession, validJsonWrite } from "./auth";
+import { accessUnavailable, loginSession, validJsonWrite } from "./auth";
 import { ACCESS_ERRORS } from "./copy";
 import { readCursor } from "./core/platform";
 import { DiscordError, discordRequest } from "./discord";
@@ -168,9 +168,27 @@ export async function platformRoute(
       (body.requestId !== undefined &&
         (typeof body.requestId !== "string" || body.requestId.length > 64))
     )
-      return refused("Couldn’t sign this person out.");
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
     const account = await personAccount(env, accountWrite[1] ?? "");
     if (!account) return notFound();
+    // The audit row comes first: a sign-out that cannot be recorded does not happen.
+    try {
+      await directory.recordPlatformAction({
+        operatorId: session.id,
+        action: "sign-out-everywhere",
+        guildId: account.discordId,
+      });
+    } catch {
+      return accessUnavailable("session");
+    }
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: session.id,
+        action: "sign-out-everywhere",
+        target: account.discordId,
+      }),
+    );
     await signOutEverywhere(
       env,
       { accountId: account.accountId },

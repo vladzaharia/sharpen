@@ -17,6 +17,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "forget",
   "remove",
   "remove-failed",
+  "sign-out-everywhere",
 ];
 
 /** Counts and flags only. Adding a field that names a person fails test/platform.test.ts. */

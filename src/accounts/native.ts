@@ -126,7 +126,11 @@ export async function nativeFinish(
     );
     await signIns(env, proof.row).saveNativeApproval(
       proof.row,
-      await proof.seal({ accountId: session.accountId, next: pending.next }),
+      await proof.seal({
+        accountId: session.accountId,
+        issuedAt: new Date().toISOString(),
+        next: pending.next,
+      }),
     );
     // The system browser keeps no session.
     return end({ code }, await revokeSession(session, request, env));
@@ -151,7 +155,19 @@ export async function nativeExchange(
   } catch {
     return new Response(ACCESS_ERRORS.session, { status: 503 });
   }
-  if (typeof identity?.accountId !== "string") return again();
+  if (
+    typeof identity?.accountId !== "string" ||
+    typeof identity.issuedAt !== "string"
+  )
+    return again();
+  // A sign out everywhere after the approval ends it too.
+  const ended = await env.ACCOUNTS.prepare(
+    `SELECT 1 FROM "account_events" WHERE "accountId" = ? AND "createdAt" > ? LIMIT 1`,
+  )
+    .bind(identity.accountId, identity.issuedAt)
+    .first()
+    .catch(() => true);
+  if (ended) return again();
   const issued = await issueSession(env, url.origin, identity.accountId).catch(
     () => null,
   );
