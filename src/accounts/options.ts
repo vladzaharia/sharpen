@@ -20,9 +20,9 @@ import {
   COOKIE_CACHE_SECONDS,
   lifetimeOf,
   PERSON_SESSION_SECONDS,
-  PLACEHOLDER_EMAIL_DOMAIN,
   SESSION_UPDATE_AGE_SECONDS,
 } from "./lifetimes";
+import { socialProvidersFor } from "./methods";
 import { hashPassword, verifyPassword } from "./password";
 import { ISSUE_SESSION_PATH, sharpenSessions } from "./plugin";
 import { isDemoUsername } from "./username";
@@ -202,24 +202,8 @@ export function accountsOptions(env: Env, origin: string) {
     disabledPaths: DISABLED_PATHS,
     // `/error` is not served: a failure the library meets before it can read the state lands on the sign-in finish route.
     onAPIError: { errorURL: FINISH_PATH },
-    socialProviders: {
-      discord: {
-        clientId: env.DISCORD_APPLICATION_ID,
-        clientSecret: env.DISCORD_CLIENT_SECRET,
-        disableDefaultScope: true,
-        scope: ["identify"],
-        prompt: "none",
-        overrideUserInfoOnSignIn: true,
-        // No email is asked for; the library needs one, so each person gets an address that is never shown or mailed.
-        mapProfileToUser: (profile) => ({
-          name: profile.username,
-          email: `${profile.id}@${PLACEHOLDER_EMAIL_DOMAIN}`,
-          emailVerified: false,
-          discordId: profile.id,
-          kind: "person",
-        }),
-      },
-    },
+    socialProviders: socialProvidersFor(env),
+    account: { accountLinking: { disableImplicitLinking: true } },
     telemetry: { enabled: false },
     plugins: [
       username({

@@ -17,14 +17,17 @@ import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { type NativeApp, nativeCallback } from "../native-apps";
 import { nativeKey, nativeProof, nativeStart } from "../native-auth";
+import { SIGN_IN_METHODS } from "./methods";
 import { issueSession, type SignedIn } from "./session";
 
 const NATIVE_COOKIE = "__Host-sharpen_native";
 const NATIVE_SECONDS = 600;
 const NATIVE_CLEAR = `${NATIVE_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 
-/** The sign-in starts a shell may name with `via`. Anything else opens the sign-in page with every method. */
-export const SIGN_IN_STARTS: ReadonlySet<string> = new Set(["/auth/discord"]);
+/** The sign-in starts a shell may name with `via`. No start means the primary method; anything else opens the sign-in page with every method. */
+export const SIGN_IN_STARTS: ReadonlySet<string> = new Set(
+  SIGN_IN_METHODS.map((method) => method.start),
+);
 
 export interface Pending {
   app: NativeApp;
@@ -63,9 +66,11 @@ export async function nativeStartRoute(
     expires: now + NATIVE_SECONDS * 1000,
   };
   const query = new URLSearchParams({ next: intent.next });
+  // Apps built before `via` existed send none and want the primary method.
+  const via = intent.via ?? SIGN_IN_METHODS[0]?.start;
   const location =
-    intent.via && SIGN_IN_STARTS.has(intent.via)
-      ? `${intent.via}?${query}`
+    via && SIGN_IN_STARTS.has(via)
+      ? `${via}?${query}`
       : publicUrl(`/signin?${query}`, url.origin);
   return new Response(null, {
     status: 302,
