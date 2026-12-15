@@ -15,6 +15,7 @@ import {
   productionOrigins,
 } from "../hosts";
 import { isSnowflake } from "../protocol";
+import { accountEvents } from "./events";
 import {
   type Audience,
   COOKIE_CACHE_SECONDS,
@@ -228,6 +229,7 @@ export function accountsOptions(env: Env, origin: string) {
       }),
       bearer({ requireSignature: true }),
       sharpenSessions(),
+      accountEvents(),
     ],
   } satisfies BetterAuthOptions;
 }
