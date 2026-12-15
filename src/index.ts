@@ -20,7 +20,7 @@ import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { signInDemo } from "./accounts/demo";
-import { nativePending } from "./accounts/native";
+import { nativeInProgress } from "./accounts/native";
 import { accountsRoute } from "./accounts/routes";
 import {
   carryRenewals,
@@ -535,7 +535,7 @@ async function route(
     const next = accountReturn(signInDestination(url.searchParams), request);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
     // An app's sheet shows every method even when it already holds a session.
-    const sheet = session && (await nativePending(request, env));
+    const sheet = session && (await nativeInProgress(request, env, session));
     if (session && !sheet && url.searchParams.has("next"))
       return Response.redirect(
         new URL(loginReturnUrl(next, url.origin), url).href,

@@ -23,6 +23,23 @@ it("keeps one account per Discord ID", async () => {
   ).toBe(true);
 });
 
+it("keeps one account row per provider identity", async () => {
+  const now = Date.now();
+  const insert = (id: string) =>
+    env.ACCOUNTS.prepare(
+      'INSERT INTO "account" (id, accountId, providerId, userId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+      .bind(id, "100000000000000041", "discord", "u", now, now)
+      .run();
+  await env.ACCOUNTS.prepare(
+    'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt, kind) VALUES (?, ?, ?, 0, ?, ?, ?)',
+  )
+    .bind("u", "u", "u@example.invalid", now, now, "person")
+    .run();
+  await insert("a1");
+  await expect(insert("a2")).rejects.toThrow(/UNIQUE/i);
+});
+
 it("refuses every library path outside the allowlist", async () => {
   const auth = accounts(env as Env, "https://sharpen.example");
   for (const path of [

@@ -244,6 +244,46 @@ describe("Discord Activities", () => {
       audience: "activity",
     });
   });
+  it("adds the account row a half-finished first sign-in left out, and never touches another person", async () => {
+    const half = async (id: string, discordId: string, name: string) => {
+      const now = Date.now();
+      await env.ACCOUNTS.prepare(
+        'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt, discordId, kind) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+      )
+        .bind(
+          id,
+          name,
+          `${discordId}@discord.placeholder.invalid`,
+          now,
+          now,
+          discordId,
+          "person",
+        )
+        .run();
+    };
+    const rows = async () =>
+      (
+        await env.ACCOUNTS.prepare(
+          "SELECT userId, accountId FROM account ORDER BY id",
+        ).all()
+      ).results;
+    await half("half", "100000000000000042", "rookie");
+    await half("bystander", "100000000000000044", "bystander");
+    fakeDiscord(outbound, { id: "100000000000000042", username: "rookie" });
+    const r = await activity({ code: "c", verifier: "v".repeat(43) });
+    expect(r.status).toBe(200);
+    expect(await rows()).toEqual([
+      { userId: "half", accountId: "100000000000000042" },
+    ]);
+    fakeDiscord(outbound, { id: "100000000000000042", username: "rookie" });
+    expect(
+      (await activity({ code: "c", verifier: "v".repeat(43) })).status,
+    ).toBe(200);
+    expect(await rows()).toHaveLength(1);
+    expect(await accountsOf("100000000000000044")).toEqual([
+      { id: "bystander" },
+    ]);
+  });
   it("rejects foreign Activity origins, malformed PKCE, and unsafe image paths before any network access", async () => {
     const login = (value: string, verifier = "v".repeat(43)) =>
       SELF.fetch("https://sharpen.example/auth/activity", {

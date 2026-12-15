@@ -10,7 +10,7 @@ import { originOf, publicUrl } from "../hosts";
 import { reviewDestination } from "../review/access";
 import { signInPage } from "../web-routes";
 import { accounts } from "./index";
-import { nativePending } from "./native";
+import { nativeInProgress } from "./native";
 import { FINISH_PATH } from "./options";
 import { sessionKey, startedClears } from "./session";
 
@@ -29,8 +29,9 @@ export async function signInDemo(
     return new Response(null, { status: 400 });
   const url = new URL(request.url);
   // An app's sheet signs in again whatever it already holds; its old session is never approved.
-  const sheet = await nativePending(request, env);
-  if (!sheet && (await loginSession(request, env, true)))
+  const held = await loginSession(request, env, true);
+  const sheet = await nativeInProgress(request, env, held);
+  if (!sheet && held)
     return new Response(null, {
       status: 303,
       headers: {
@@ -91,7 +92,7 @@ export async function signInDemo(
         key: await sessionKey(decodeURIComponent(session).split(".")[0] ?? ""),
       },
       next,
-      false,
+      true,
     ),
   );
   return new Response(null, { status: 303, headers: out });

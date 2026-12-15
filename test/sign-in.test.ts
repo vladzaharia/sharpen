@@ -1,5 +1,10 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import {
+  parseAdditionalUserInput,
+  parseAdditionalUserInputFromProviderProfile,
+  parseUserInput,
+} from "better-auth/db";
 import { accounts } from "../src/accounts";
 import {
   loginSession,
@@ -182,6 +187,79 @@ describe("Discord sign-in through the library", () => {
     expect(await count("user")).toBe(1);
     expect(await count("account")).toBe(1);
     expect(await count("session")).toBe(2);
+  });
+  it("finishes a first sign-in an earlier attempt left without its account row, and exactly once", async () => {
+    const id = "100000000000000041";
+    const now = Date.now();
+    await env.ACCOUNTS.prepare(
+      'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt, discordId, kind) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+    )
+      .bind(
+        "half",
+        "skater",
+        `${id}@discord.placeholder.invalid`,
+        now,
+        now,
+        id,
+        "person",
+      )
+      .run();
+    expect(await count("account")).toBe(0);
+    const done = await signIn("next=/apps");
+    expect(done.finish.headers.get("Location")).toBe("/apps");
+    expect(await count("user")).toBe(1);
+    expect(await count("account")).toBe(1);
+    expect(await count("session")).toBe(1);
+    expect(
+      await one("SELECT userId, providerId, accountId FROM account"),
+    ).toEqual({ userId: "half", providerId: "discord", accountId: id });
+  });
+  it("never links a Discord identity to a person whose Discord ID differs", async () => {
+    expectLogs(logLine("unable_to_link_account"));
+    const now = Date.now();
+    await env.ACCOUNTS.prepare(
+      'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt, discordId, kind) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+    )
+      .bind(
+        "other",
+        "other",
+        "100000000000000041@discord.placeholder.invalid",
+        now,
+        now,
+        "100000000000000099",
+        "person",
+      )
+      .run();
+    const done = await signIn("next=/apps");
+    expect(done.finish.headers.get("Location")).not.toBe("/handoff");
+    expect(await count("account")).toBe(0);
+    expect(await count("session")).toBe(0);
+    expect(await one("SELECT discordId FROM user")).toEqual({
+      discordId: "100000000000000099",
+    });
+  });
+  it("two first sign-ins at once end with one person and one account", async () => {
+    await Promise.all([signIn("next=/apps"), signIn("next=/apps")]);
+    expect(await count("user")).toBe(1);
+    expect(await count("account")).toBe(1);
+    await signIn("next=/apps");
+    expect(await count("account")).toBe(1);
+  });
+  it("no request body or profile can set a Discord ID", async () => {
+    const { options } = await accounts(env as Env, origin).$context;
+    const body = { discordId: "100000000000000099", kind: "person" };
+    expect(parseAdditionalUserInput(options, body)).not.toHaveProperty(
+      "discordId",
+    );
+    expect(parseUserInput(options, body, "create")).not.toHaveProperty(
+      "discordId",
+    );
+    expect(parseUserInput(options, body, "update")).not.toHaveProperty(
+      "discordId",
+    );
+    expect(
+      parseAdditionalUserInputFromProviderProfile(options, body, "create"),
+    ).not.toHaveProperty("discordId");
   });
   it("a silent attempt Discord refuses retries once with consent, and that start asks for it", async () => {
     for (const error of [

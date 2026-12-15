@@ -4,7 +4,7 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
 import { hashPassword } from "../src/accounts/password";
 import {
@@ -138,6 +138,7 @@ async function approve(app: NativeApp = "stride", id = userId) {
   const sheet = await startSheet(app, { via: "/auth/discord" });
   const { finish } = await discordInSheet(sheet, { id });
   expect(finish.status).toBe(302);
+  expect(finish.headers.get("Referrer-Policy")).toBe("no-referrer");
   const link = new URL(finish.headers.get("Location") ?? "");
   expect(link.origin + link.pathname).toBe(
     `https://${app}.sharpen.here/native/callback`,
@@ -340,6 +341,61 @@ describe("sign-in from the installed apps", () => {
     });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("Demo account");
+  });
+
+  it("starts only from a navigation the browser itself began, and a website's navigation sets no cookie", async () => {
+    const { query } = await startSheet("stride", { via: "/auth/discord" });
+    const held = await signedIn({ id: "100000000000000077", name: "Other" });
+    for (const site of ["cross-site", "same-site", "same-origin"]) {
+      const response = await visit(`/auth/native/start?${query}`, {
+        headers: { "Sec-Fetch-Site": site, Cookie: held.cookie, ...NAVIGATION },
+      });
+      expect(response.status).toBe(400);
+      expect(response.headers.has("Set-Cookie")).toBe(false);
+    }
+    const fetched = await visit(`/auth/native/start?${query}`, {
+      headers: { "Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "cors" },
+    });
+    expect(fetched.status).toBe(400);
+    const allowed: Record<string, string>[] = [
+      { "Sec-Fetch-Site": "none", ...NAVIGATION },
+      { "Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate" },
+      {},
+    ];
+    for (const headers of allowed) {
+      const response = await visit(`/auth/native/start?${query}`, { headers });
+      expect(response.status).toBe(302);
+      expect(response.headers.get("Set-Cookie")).toContain(
+        "__Host-sharpen_native=",
+      );
+    }
+  });
+
+  it("a pending sign-in the browser has moved past never lets a sign-in replace a live session", async () => {
+    await demoAccount();
+    const sheet = await startSheet("stride");
+    const live = await signedIn({ id: "100000000000000077", name: "Other" });
+    const response = await SELF.fetch(`${origin}/signin`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        Origin: origin,
+        "Sec-Fetch-Site": "same-origin",
+        "CF-Connecting-IP": "203.0.113.9",
+        Cookie: jar(
+          sheetJar(sheet),
+          new Response(null, {
+            headers: { "Set-Cookie": `${live.cookie}; Path=/` },
+          }),
+        ),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ username, password, next: sheet.next }),
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe(`${origin}/`);
+    expect(part(response, SESSION_COOKIE)).toBe("");
+    expect(await count("session")).toBe(1);
   });
 
   it("a demo sign-in in the sheet finishes the native approval", async () => {
@@ -576,6 +632,28 @@ describe("sign-in from the installed apps", () => {
       ).status,
     ).toBe(400);
     expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("refuses a callback that comes after the sign-in has expired and seals nothing", async () => {
+    const sheet = await startSheet("stride", { via: "/auth/discord" });
+    const start = await visit(sheet.result.headers.get("Location") ?? "", {
+      headers: { Cookie: sheetJar(sheet) },
+    });
+    const state = params(start).get("state");
+    fakeDiscord(outbound, { id: "100000000000000041", username: "Late" });
+    const held = jar(sheetJar(sheet), start);
+    const callback = await visit(
+      `/auth/callback/discord?code=c&state=${state}`,
+      { headers: { Cookie: held } },
+    );
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    const finish = await visit(callback.headers.get("Location") ?? "", {
+      headers: { Cookie: jar(held, callback), ...NAVIGATION },
+    });
+    expect(finish.status).toBe(400);
+    expect(finish.headers.get("Location")).toBeNull();
+    expect(finish.headers.has("Set-Cookie")).toBe(true);
+    expect(await finish.text()).not.toMatch(/native\/callback/);
   });
 
   it("returns cancellations and failures only to the requesting app, leaving no session", async () => {
