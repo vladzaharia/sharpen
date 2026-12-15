@@ -1,10 +1,10 @@
 import { env, SELF } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_ADMIN_ONLY, ACCOUNT_NOT_IN_SERVER } from "../src/copy";
 import { originOf } from "../src/hosts";
 import { fakeGuilds } from "./fakes/guilds";
 import { signedIn, type TestSession } from "./session";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
 const A = "100000000000000002";
@@ -16,6 +16,8 @@ const MGR = "100000000000000064";
 const GHOST = "100000000000000065";
 const SHARPENER = "100000000000000066";
 const NOBODY = "100000000000000067";
+const MS = "100000000000000068";
+const OPERATOR = "100000000000000900";
 
 const read = (s: TestSession, guild: string, id: string, base = origin) =>
   SELF.fetch(`${base}/api/people/account?guild=${guild}&id=${id}`, {
@@ -62,6 +64,7 @@ beforeEach(() =>
         { id: "adm", permissions: "8" },
         { id: "mgr", permissions: "0" },
         { id: "shp", permissions: "0" },
+        { id: "ms", permissions: "32" },
       ],
       members: {
         [ADMIN]: ["adm"],
@@ -69,6 +72,8 @@ beforeEach(() =>
         [MGR]: ["mgr"],
         [SHARPENER]: ["shp"],
         [GHOST]: [],
+        [MS]: ["ms"],
+        [OPERATOR]: [],
       },
     },
     { id: B, members: { [ADMIN]: [], [PB]: [] } },
@@ -238,6 +243,15 @@ describe("writes", () => {
     expect(await count("account_events")).toBe(0);
   });
 
+  it("a session reads at most ten times a minute", async () => {
+    const admin = await signedIn({ id: ADMIN });
+    for (let n = 0; n < 10; n++)
+      expect((await read(admin, A, PA)).status).toBe(200);
+    expect((await read(admin, A, PA)).status).toBe(429);
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await read(admin, A, PA)).status).toBe(200);
+  });
+
   it("a GET never changes anything", async () => {
     const admin = await signedIn({ id: ADMIN });
     const pa = await signedIn({ id: PA });
@@ -332,6 +346,52 @@ describe("sign out everywhere", () => {
     expect(await sessions(admin)).toBe(0);
     expect((await signOut(admin, A, ADMIN)).status).toBe(401);
     expect(await count("account_events")).toBe(1);
+  });
+
+  it("a platform operator is not signed out by a server administrator", async () => {
+    const admin = await signedIn({ id: ADMIN });
+    const operator = await signedIn({ id: OPERATOR });
+    expect((await signOut(admin, A, OPERATOR)).status).toBe(403);
+    expect(await sessions(operator)).toBe(1);
+    expect(await count("account_events")).toBe(0);
+  });
+
+  it("only an administrator signs out an administrator", async () => {
+    const admin = await signedIn({ id: ADMIN });
+    const manager = await signedIn({ id: MS });
+    expect((await signOut(manager, A, ADMIN)).status).toBe(403);
+    expect(await sessions(admin)).toBe(1);
+    expect((await signOut(admin, A, MS)).status).toBe(200);
+    expect(await sessions(manager)).toBe(0);
+  });
+
+  it("one sign-out per administrator and person every ten minutes", async () => {
+    const admin = await signedIn({ id: ADMIN });
+    const other = await signedIn({ id: MS });
+    const pa = await signedIn({ id: PA });
+    expect((await signOut(admin, A, PA)).status).toBe(200);
+    await signedIn({ id: PA });
+    const again = await signOut(admin, A, PA);
+    expect(again.status).toBe(429);
+    expect(again.headers.get("Retry-After")).toBeTruthy();
+    expect(await sessions(pa)).toBe(1);
+    expect((await signOut(other, A, PA)).status).toBe(200);
+    vi.setSystemTime(Date.now() + 10 * 60_000 + 1000);
+    const later = await signedIn({ id: PA });
+    expect((await signOut(admin, A, PA)).status).toBe(200);
+    expect(await sessions(later)).toBe(0);
+  });
+
+  it("a database failure is not reported as Discord being unavailable", async () => {
+    const admin = await signedIn({ id: ADMIN });
+    await signedIn({ id: PA });
+    await env.ACCOUNTS.prepare(
+      `ALTER TABLE "account_events" RENAME TO "account_events_off"`,
+    ).run();
+    expectLogs("request_failed:internal");
+    const response = await signOut(admin, A, PA);
+    expect(response.status).not.toBe(503);
+    expect(response.status).toBeGreaterThanOrEqual(500);
   });
 
   it("a response never carries an email address, token or session id", async () => {

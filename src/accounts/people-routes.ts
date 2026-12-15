@@ -1,7 +1,10 @@
 import {
   accessUnavailable,
   authenticate,
+  guildActor,
   serverMember,
+  signIns,
+  tooManyRequests,
   validJsonWrite,
 } from "../auth";
 import {
@@ -10,6 +13,7 @@ import {
   ACCOUNT_NOT_IN_SERVER,
 } from "../copy";
 import type { Env } from "../env";
+import { platformOperators } from "../platform-routes";
 import { isSnowflake } from "../protocol";
 import { jsonObject } from "../request-body";
 import { isAdmin } from "../settings";
@@ -19,6 +23,11 @@ import { signOutEverywhere } from "./events";
 const READ = "/api/people/account";
 const SIGN_OUT = "/api/people/account/sign-out";
 const BODY_LIMIT = 4096;
+const SIGN_OUT_COOLDOWN_MS = 10 * 60_000;
+const ADMINISTRATOR = 8n;
+
+const administrator = (permissions: string) =>
+  /^\d+$/.test(permissions) && (BigInt(permissions) & ADMINISTRATOR) !== 0n;
 
 const refuse = (error: string, status: number) =>
   Response.json({ error }, { status });
@@ -66,23 +75,54 @@ export async function peopleAccountRoute(
     if (id === null) return refuse(ACCESS_ERRORS.stale, 403);
   } else id = url.searchParams.get("id");
   if (!isSnowflake(id)) return refuse("Choose a person.", 400);
+  let target: Awaited<ReturnType<typeof guildActor>> = null;
   try {
     if (!(await serverMember(auth.guildId, id, env)))
       return refuse(ACCOUNT_NOT_IN_SERVER, 404);
-    const account = await personAccount(env, id);
-    if (!write)
-      return Response.json({
-        csrf: auth.csrf,
-        account: account && publicAccount(account),
-      });
-    if (!account) return refuse(ACCOUNT_NOT_IN_SERVER, 404);
-    await signOutEverywhere(
-      env,
-      { accountId: account.accountId },
-      { accountId: auth.session.accountId, guildId: auth.guildId },
-    );
-    return Response.json({ signedOut: true });
+    if (write) target = await guildActor({ id }, auth.guildId, env, true);
   } catch {
     return accessUnavailable("membership");
   }
+  if (!write) {
+    // Each read makes a Discord call: one window per session, apart from the server list's.
+    const window = await signIns(env, auth.session.key).sessionServers(
+      `people:${auth.session.key}`,
+      "people",
+    );
+    if (window.limited) return tooManyRequests();
+  }
+  const account = await personAccount(env, id);
+  if (!write)
+    return Response.json({
+      csrf: auth.csrf,
+      account: account && publicAccount(account),
+    });
+  if (!account) return refuse(ACCOUNT_NOT_IN_SERVER, 404);
+  // An operator, and an owner or Administrator the actor does not match, are not theirs to sign out.
+  if (
+    platformOperators(env).has(id) ||
+    (target &&
+      administrator(target.permissions) &&
+      !administrator(auth.actor.permissions))
+  )
+    return refuse(ACCOUNT_ADMIN_ONLY, 403);
+  // A retry that finds nobody signed in changes nothing and still answers as before.
+  const recent =
+    account.signedIn &&
+    (await env.ACCOUNTS.prepare(
+      `SELECT 1 FROM "account_events" WHERE "actorAccountId" = ?1 AND "accountId" = ?2 AND "createdAt" > ?3 LIMIT 1`,
+    )
+      .bind(
+        auth.session.accountId,
+        account.accountId,
+        new Date(Date.now() - SIGN_OUT_COOLDOWN_MS).toISOString(),
+      )
+      .first());
+  if (recent) return tooManyRequests();
+  await signOutEverywhere(
+    env,
+    { accountId: account.accountId },
+    { accountId: auth.session.accountId, guildId: auth.guildId },
+  );
+  return Response.json({ signedOut: true });
 }
