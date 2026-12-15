@@ -15,12 +15,7 @@ import {
   counted,
   MODULE_NAMES,
   NO_MATCHING_ACCOUNTS,
-  SIGN_IN_METHODS_HEADING,
-  SIGN_OUT_EVERYWHERE,
-  SIGN_OUT_EVERYWHERE_BODY,
   SLOT_BADGE,
-  signedOutEverywhere,
-  signOutEverywhereTitle,
 } from "../src/copy";
 import { APP_NAMES } from "../src/core/app-names";
 import type {
@@ -36,8 +31,7 @@ import { FilterBar, ListRow, RowList } from "./list";
 import styles from "./platform.css?url";
 import { accessLost } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
-import { MethodList } from "./sign-in-methods";
-import staffStyles from "./staff-profile.css?url";
+import { SignInMethodsSection } from "./sign-in-methods";
 import {
   Avatar,
   Badge,
@@ -54,7 +48,6 @@ import {
   toast,
   when,
 } from "./ui";
-import { useMutationPost } from "./use-write";
 import { ExternalLink, useSignOut } from "./workspace";
 
 const moduleName = (id: string) =>
@@ -928,28 +921,8 @@ function AccountList() {
 }
 
 function AccountView({ csrf, account }: AccountRead) {
-  const client = useQueryClient();
-  const [confirming, setConfirming] = useState(false);
-  const send = useMutationPost(
-    `/api/platform/accounts/${account.discordId}/sign-out`,
-    "",
-    csrf,
-  );
-  const signOut = useMutation({
-    mutationFn: () => send({}, "sign-out"),
-    onSuccess: async () => {
-      setConfirming(false);
-      toast(signedOutEverywhere(account.name));
-      await client.invalidateQueries({ queryKey: ["platform", "accounts"] });
-    },
-  });
-  const close = () => {
-    setConfirming(false);
-    signOut.reset();
-  };
   return (
     <div className="staff-profile platform-account" data-compact>
-      <link rel="stylesheet" href={staffStyles} precedence="staff-profile" />
       <PageHeading
         title={account.name}
         leading={
@@ -963,31 +936,15 @@ function AccountView({ csrf, account }: AccountRead) {
       <div className="record-list">
         <Row label="Discord ID">{account.discordId}</Row>
       </div>
-      <section className="staff-section">
-        <div className="preference-heading">
-          <h2>{SIGN_IN_METHODS_HEADING}</h2>
-          <Button
-            disabled={!account.signedIn}
-            onClick={() => setConfirming(true)}
-          >
-            {SIGN_OUT_EVERYWHERE}
-          </Button>
-        </div>
-        <MethodList methods={account.methods} />
-      </section>
-      {confirming && (
-        <ConfirmDialog
-          title={signOutEverywhereTitle(account.name)}
-          confirm={SIGN_OUT_EVERYWHERE}
-          tone="primary"
-          busy={signOut.isPending}
-          error={signOut.error}
-          onConfirm={() => signOut.mutate()}
-          onClose={close}
-        >
-          <p>{SIGN_OUT_EVERYWHERE_BODY}</p>
-        </ConfirmDialog>
-      )}
+      <SignInMethodsSection
+        name={account.name}
+        account={account}
+        path={`/api/platform/accounts/${account.discordId}/sign-out`}
+        guild=""
+        csrf={csrf}
+        body={{}}
+        invalidate={["platform", "accounts"]}
+      />
     </div>
   );
 }

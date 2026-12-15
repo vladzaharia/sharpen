@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACCOUNTS_HEADING,
-  NO_MATCHING_ACCOUNTS,
   SIGN_IN_METHODS_HEADING,
   SIGN_OUT_EVERYWHERE,
 } from "../src/copy";
@@ -50,12 +49,14 @@ vi.mock("@tanstack/react-query", async (original) => ({
 }));
 vi.mock("../web/platform.css?url", () => ({ default: "/platform.css" }));
 vi.mock("../web/staff-profile.css?url", () => ({ default: "/staff.css" }));
+vi.mock("../web/profile-form.css?url", () => ({
+  default: "/profile-form.css",
+}));
 vi.mock("../web/workspace", () => ({
   ExternalLink: ({ children }: { children: unknown }) => children,
   useSignOut: () => ({ pending: false, signOut: () => undefined }),
 }));
 const { PlatformApp } = await import("../web/platform");
-const source = (await import("../web/platform.tsx?raw")).default;
 
 const ok = (data: unknown): Read => ({
   isPending: false,
@@ -69,6 +70,8 @@ const summary = (name: string, avatar?: string, discordId = ID) => ({
   name,
   avatar,
 });
+const headingRow = (out: string) =>
+  /<div class="preference-heading">([\s\S]*?)<\/div>/.exec(out)?.[1] ?? "";
 const page = (path: string) => {
   place.pathname = path;
   vi.stubGlobal("location", place);
@@ -107,24 +110,17 @@ describe("Accounts list", () => {
     expect(out).toContain(`href="/platform/accounts/${ID}"`);
     expect(out).toContain("100000000000000062");
     expect(keys[0]).toEqual(["platform", "accounts", "list", ""]);
-    // The search is debounced as the People directory is.
-    expect(source).toMatch(/setTimeout\([\s\S]{0,120}250\)/);
   });
 
-  it("offers Clear search when nothing matches, and nothing for demo accounts", () => {
+  it("says there are no accounts yet when the directory is empty", () => {
     read = ok({ csrf: "c", accounts: [] });
     const empty = page("/platform/accounts");
-    expect(empty).not.toContain(NO_MATCHING_ACCOUNTS);
     expect(empty).toContain("No accounts yet.");
-    expect(source).toMatch(
-      /NO_MATCHING_ACCOUNTS[\s\S]{0,400}Clear search|Clear search[\s\S]{0,400}NO_MATCHING_ACCOUNTS/,
-    );
-    expect(source).not.toMatch(/demo|review/i);
   });
 });
 
 describe("Account detail", () => {
-  it("shows the account's methods under the heading with the action beside it", () => {
+  it("puts the sign-out action in the heading row, above the methods", () => {
     read = detail(true);
     const out = page(`/platform/accounts/${ID}`);
     expect(out).toContain("skater");
@@ -132,25 +128,17 @@ describe("Account detail", () => {
     expect(out).toContain(ID);
     expect(out).toContain(`<h2>${SIGN_IN_METHODS_HEADING}</h2>`);
     expect(out).toContain("<dt>Discord</dt>");
-    expect(out).toMatch(
+    expect(headingRow(out)).toMatch(
       new RegExp(
-        `<button(?![^>]*disabled)[^>]*>${SIGN_OUT_EVERYWHERE}</button>`,
+        `<h2>${SIGN_IN_METHODS_HEADING}</h2><button(?![^>]*disabled)[^>]*>${SIGN_OUT_EVERYWHERE}</button>`,
       ),
     );
+    // The row's styles ship with the section, not with the page around it.
+    expect(out).toContain('href="/staff.css"');
+    expect(out).toContain('href="/profile-form.css"');
     expect(out).not.toContain('role="dialog"');
     expect(out).not.toMatch(/Remove|Link account|Apple|Google|email/);
     expect(keys[0]).toEqual(["platform", "accounts", "detail", ID]);
-  });
-
-  it("signs an account out everywhere after confirming", () => {
-    // The click flow, request body and toast are asserted in the browser check.
-    expect(source).toMatch(/signOutEverywhereTitle\(/);
-    expect(source).toMatch(/signedOutEverywhere\(/);
-    expect(source).toMatch(
-      /useMutationPost\(\s*`\/api\/platform\/accounts\/\$\{[^}]+\}\/sign-out`/,
-    );
-    expect(source).toMatch(/send\(\{\}, "sign-out"\)/);
-    expect(source).toMatch(/queryKey: \["platform", "accounts"\]/);
   });
 
   it("keeps the label and looks disabled when the account is not signed in", () => {

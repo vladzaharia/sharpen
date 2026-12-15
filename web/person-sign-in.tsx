@@ -1,18 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { PublicAccount } from "../src/accounts/directory";
-import {
-  SIGN_IN_METHODS_HEADING,
-  SIGN_OUT_EVERYWHERE,
-  SIGN_OUT_EVERYWHERE_BODY,
-  signedOutEverywhere,
-  signOutEverywhereTitle,
-} from "../src/copy";
 import { get } from "./client";
-import { QueryFailure } from "./dashboard";
-import { MethodList } from "./sign-in-methods";
-import { Button, ConfirmDialog, toast } from "./ui";
-import { useMutationPost } from "./use-write";
+import { SignInMethodsSection } from "./sign-in-methods";
+import { Failure } from "./ui";
 import { useWorkspace } from "./workspace";
 
 type PersonAccountRead = { csrf: string; account: PublicAccount | null };
@@ -38,77 +28,18 @@ export function PersonSignIn({
     queryFn: ({ signal }) => readAccount(guild, discordId, signal),
   });
   if (read.isError)
-    return (
-      <QueryFailure error={read.error} retry={() => void read.refetch()} />
-    );
+    return <Failure error={read.error} retry={() => void read.refetch()} />;
   const data = read.data;
   if (read.isPending || !data?.account) return null;
   return (
-    <SignInSection
-      guild={guild}
-      discordId={discordId}
+    <SignInMethodsSection
       name={name}
-      csrf={data.csrf}
       account={data.account}
+      path="/api/people/account/sign-out"
+      guild={guild}
+      csrf={data.csrf}
+      body={{ id: discordId }}
+      invalidate={["person-account", guild, discordId]}
     />
-  );
-}
-
-function SignInSection({
-  guild,
-  discordId,
-  name,
-  csrf,
-  account,
-}: {
-  guild: string;
-  discordId: string;
-  name: string;
-  csrf: string;
-  account: PublicAccount;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const client = useQueryClient();
-  const send = useMutationPost("/api/people/account/sign-out", guild, csrf);
-  const signOut = useMutation({
-    mutationFn: () => send({ id: discordId }, "sign-out"),
-    onSuccess: async () => {
-      setConfirming(false);
-      toast(signedOutEverywhere(name));
-      await client.invalidateQueries({
-        queryKey: ["person-account", guild, discordId],
-      });
-    },
-  });
-  const close = () => {
-    setConfirming(false);
-    signOut.reset();
-  };
-  return (
-    <section className="staff-section">
-      <div className="preference-heading">
-        <h2>{SIGN_IN_METHODS_HEADING}</h2>
-        <Button
-          disabled={!account.signedIn}
-          onClick={() => setConfirming(true)}
-        >
-          {SIGN_OUT_EVERYWHERE}
-        </Button>
-      </div>
-      <MethodList methods={account.methods} />
-      {confirming && (
-        <ConfirmDialog
-          title={signOutEverywhereTitle(name)}
-          confirm={SIGN_OUT_EVERYWHERE}
-          tone="primary"
-          busy={signOut.isPending}
-          error={signOut.error}
-          onConfirm={() => signOut.mutate()}
-          onClose={close}
-        >
-          <p>{SIGN_OUT_EVERYWHERE_BODY}</p>
-        </ConfirmDialog>
-      )}
-    </section>
   );
 }
