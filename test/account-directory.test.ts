@@ -16,12 +16,6 @@ const origin = "https://sharpen.example";
 const P = "100000000000000041";
 const id = (n: number) => `1000000000000001${String(n).padStart(2, "0")}`;
 
-const link = async (accountId: string, userId: string) =>
-  (await accountsContext(env as Env, origin)).internalAdapter.createAccount({
-    userId,
-    providerId: "discord",
-    accountId,
-  });
 const touch = (userId: string, at: string) =>
   env.ACCOUNTS.prepare(`UPDATE "user" SET "updatedAt" = ? WHERE "id" = ?`)
     .bind(at, userId)
@@ -30,11 +24,6 @@ const touch = (userId: string, at: string) =>
 it("methods come from one function and a demo account is never found", async () => {
   const { internalAdapter } = await accountsContext(env as Env, origin);
   const p = await signedIn({ id: P, name: "skater" });
-  await internalAdapter.createAccount({
-    userId: p.accountId,
-    providerId: "discord",
-    accountId: P,
-  });
   await internalAdapter.createAccount({
     userId: p.accountId,
     providerId: "credential",
@@ -100,7 +89,6 @@ it("signedIn is true only while a session lives", async () => {
 
 it("never returns an email, a token or the library's account ID", async () => {
   const s = await signedIn({ id: P, name: "skater" });
-  await link(P, s.accountId);
   const account = await personAccount(env as Env, P);
   if (!account) throw new Error("no account");
   const text = JSON.stringify(publicAccount(account));

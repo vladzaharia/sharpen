@@ -68,10 +68,10 @@ it("the sign-in page, the library and the app sheet read the same method list", 
 
 it("a Discord sign-in never joins an account by email", async () => {
   expectLogs(
-    "2030-01-01T12:00:00.000Z ERROR [Better Auth]: account_not_linked",
+    "2030-01-01T12:00:00.000Z ERROR [Better Auth]: unable_to_link_account",
   );
   const { internalAdapter } = await accountsContext(env as Env, origin);
-  // Verified email, so only implicit-linking-off refuses the join.
+  // Verified email, so only the Discord ID check refuses the join.
   await internalAdapter.createUser(
     {
       name: "Other",
@@ -84,7 +84,7 @@ it("a Discord sign-in never joins an account by email", async () => {
   );
   const done = await discordCallbackFor("100000000000000041");
   expect(done.headers.get("Location")).toMatch(
-    /^\/auth\/finish\?error=account_not_linked/,
+    /^\/auth\/finish\?error=unable_to_link_account/,
   );
   expect(await count(`account WHERE "providerId" = 'discord'`)).toBe(0);
   expect(await count("session")).toBe(0);

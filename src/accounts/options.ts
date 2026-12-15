@@ -21,6 +21,7 @@ import {
   COOKIE_CACHE_SECONDS,
   lifetimeOf,
   PERSON_SESSION_SECONDS,
+  PLACEHOLDER_EMAIL_DOMAIN,
   SESSION_UPDATE_AGE_SECONDS,
 } from "./lifetimes";
 import { socialProvidersFor } from "./methods";
@@ -245,7 +246,6 @@ export function accountsOptions(env: Env, origin: string) {
     // `/error` is not served: a failure the library meets before it can read the state lands on the sign-in finish route.
     onAPIError: { errorURL: FINISH_PATH },
     socialProviders: socialProvidersFor(env),
-    account: { accountLinking: { disableImplicitLinking: true } },
     telemetry: { enabled: false },
     plugins: [
       username({
