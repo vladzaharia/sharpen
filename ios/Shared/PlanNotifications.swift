@@ -118,21 +118,12 @@ extension PhoneSchedule {
         for plan in plans where plan.kind != .busy {
             let id = key(plan.id)
             let old = previousPlans[plan.id]
-            var changed = false
-            if let old, !old.cancelled, old.end > now, old.confirmed || old.include || old.reply != nil {
-                if plan.cancelled {
-                    notices.append(
-                        PlanNotice(
-                            key: id, kind: .change, title: "\(old.kind.genericTitle) cancelled",
-                            body: old.whenAndWhere, cancellation: true))
-                } else if plan.start != old.start || plan.place != old.place || plan.zone != old.zone {
-                    changed = true
-                    notices.append(
-                        PlanNotice(
-                            key: id, kind: .change, title: "\(plan.kind.genericTitle) moved",
-                            body: "\(old.whenAndWhere) → \(plan.whenAndWhere)", directions: !plan.place.isEmpty))
-                }
+            let change = old.flatMap {
+                plan.changeNotice(
+                    from: $0, key: id, now: now,
+                    samePreferences: refresh?.isEmpty == false && previous?.refresh == refresh)
             }
+            if let change { notices.append(change) }
             guard plan.canOpen, plan.start > now else { continue }
             if let leave = plan.leave, leave > now, plan.confirmed, !departures.contains(plan.id) {
                 notices.append(
@@ -146,7 +137,7 @@ extension PhoneSchedule {
                     let due = plan.start - 86_400_000
                     let previousCheck = old?.reply ?? (old == nil ? settings.noticeRoutes?[id]?.check : nil)
                     let movedInsideWindow = old.map { $0.start - 86_400_000 > now } ?? false
-                    if due > now || (!changed && (previousCheck != check || movedInsideWindow)) {
+                    if due > now || (change == nil && (previousCheck != check || movedInsideWindow)) {
                         notices.append(
                             PlanNotice(
                                 key: id, kind: .answer, title: "Can you play?",
@@ -175,11 +166,62 @@ extension PhoneSchedule {
 }
 
 extension PhonePlan {
-    var whenAndWhere: String {
-        let time = time(start, day: true)
-        guard kind == .game || kind == .practice || kind == .ice else { return time }
+    private var noticeVenue: String {
+        guard kind == .game || kind == .practice || kind == .ice else { return "" }
         let venue = place.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return venue.isEmpty ? time : "\(time) · \(venue.prefix(80))"
+        return venue.isEmpty ? "" : " · \(venue.prefix(80))"
+    }
+
+    var whenAndWhere: String { time(start, day: true) + noticeVenue }
+
+    private var intervalAndPlace: String {
+        "\(time(start, day: true)) – \(tripTime(end))\(noticeVenue)"
+    }
+
+    private func revision(_ label: String, _ time: Int64, previous: Int64?) -> String {
+        let value = "\(label) \(tripTime(time))"
+        guard let previous, previous != time else { return value }
+        return "\(value) (was \(tripTime(previous)))"
+    }
+
+    fileprivate func changeNotice(from old: PhonePlan, key: String, now: Int64, samePreferences: Bool)
+        -> PlanNotice?
+    {
+        guard end > now else { return nil }
+        if old.cancelled {
+            guard !cancelled, confirmed || include || reply != nil else { return nil }
+            return PlanNotice(
+                key: key, kind: .change, title: "\(kind.genericTitle) back on",
+                body: intervalAndPlace, directions: !place.isEmpty)
+        }
+        guard old.end > now, old.confirmed || old.include || old.reply != nil else { return nil }
+        if cancelled {
+            return PlanNotice(
+                key: key, kind: .change, title: "\(old.kind.genericTitle) cancelled",
+                body: old.whenAndWhere, cancellation: true)
+        }
+        // In a collapsed banner the player may see only the first line.
+        let moved = start != old.start || place != old.place || zone != old.zone
+        if moved || end != old.end {
+            var lines = ["Now \(intervalAndPlace)"]
+            if let leave { lines.append("Leave \(tripTime(leave))") }
+            lines.append("Was \(old.intervalAndPlace)")
+            return PlanNotice(
+                key: key, kind: .change, title: "\(kind.genericTitle) \(moved ? "moved" : "end changed")",
+                body: lines.joined(separator: "\n"), directions: !place.isEmpty)
+        }
+        // A revised team target or goalie assignment can move the trip without moving the game.
+        // Don't alert the player for adjusting their own driving or changing time.
+        guard samePreferences, confirmed, old.confirmed, start > now, kind == .game || kind == .practice,
+            let dress, let previousDress = old.dress,
+            dress != previousDress || (leave != nil && old.leave != nil && leave != old.leave)
+        else { return nil }
+        var steps = [revision("Dressed by", dress, previous: previousDress)]
+        if let leave { steps.insert(revision("Leave", leave, previous: old.leave), at: 0) }
+        steps.append(whenAndWhere)
+        return PlanNotice(
+            key: key, kind: .change, title: "Trip changed", body: steps.joined(separator: "\n"),
+            directions: !place.isEmpty)
     }
 }
 

@@ -5,13 +5,13 @@ export function whatToTest(app, version, code) {
     Stride: `Plan the trip to the rink
 
 1. Open Calendar → Phone. Choose a game and adjust Travel and changing. Check that packing, departure and arrival give you enough time to dress. The game should still start at puck drop.
-2. Choose Save once for a single event, or turn on calendar updates with a spare calendar. If a game moves, look for one updated entry. Check that your own events stay untouched.
+2. Try Save once or turn on updates for a spare calendar. Enable alerts. After a move, reopen Stride. Check the alert shows the new time and rink first. One game should move and personal events should stay put.
 3. Turn on private calendar checks. Try In on a game whose drive home overlaps an appointment. Check that the warning hides the appointment’s title. Tap Cancel and check your reply stayed the same.
 4. Open an upcoming game while connected, then reopen Stride in airplane mode. Check the rink, jersey and duties. Reconnect before replying.
 5. Try Pack my bag from Shortcuts. If a duty changes hands, check the right player gets the new reminder. Add a widget and check that signing out clears the game.`,
     Rally: `Take a team from the schedule to the bench
 
-1. In Calendar → Phone, choose a game. Use a spare calendar to test updates. After a schedule change, check that one entry moves and puck drop stays correct.
+1. In Calendar → Phone, enable alerts and updates for a spare calendar. Move a practice game and reopen Rally. Check the new time and rink appear first in the alert. Only one calendar entry should move.
 2. On a practice team, set the dressed-by time. Compare a goalie’s and a skater’s trip in Stride. Both should be dressed on time. Only edit a real team if you mean to send the change.
 3. Open a game with a published lineup. Preview the bench sheet. Check player numbers and goalies against the published lines, including when a newer draft exists.
 4. Choose Follow roll call. On a practice team, mark a goalie absent and correct it. Check that the Lock Screen shows the updated counts without player names.
@@ -41,7 +41,7 @@ export function androidNotes(code) {
 
 ## Both apps
 
-Open Calendar → Phone to choose a calendar and alerts. Save one event or keep a calendar updated. Open a game before leaving for the rink to keep details on hand without reception. Android now uses a dedicated sign-in tab on supported browsers.
+Open Calendar → Phone to choose a calendar and alerts. Save one event or keep a calendar updated. After a move, the alert shows the new time and rink first. Expand it to compare with the old plan. Open the app before you leave to refresh the trip and save the game for offline use. Android now uses a dedicated sign-in tab on supported browsers.
 
 [Download the apps or add the F-Droid repository](https://vladzaharia.github.io/sharpen/)
 

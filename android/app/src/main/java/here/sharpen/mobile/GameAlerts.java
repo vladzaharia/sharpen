@@ -144,13 +144,18 @@ final class GameAlerts {
                     options.edit().putString(due, pair.due()).apply();
                 }
             }
+            // An edit to this phone's travel preferences isn't a team update.
+            boolean samePreferences = previous != null && !snapshot.refresh().isEmpty()
+                    && snapshot.refresh().equals(previous.refresh());
             for (Plan plan : snapshot.plans().values()) {
                 if (plan.busy() || plan.end() <= now) continue;
                 String key = key(scope, plan.id());
                 Plan old = previous == null ? null : previous.plans().get(plan.id());
-                game(key, plan, old);
+                boolean moved = changed(plan, old);
+                boolean trip = !moved && old != null && samePreferences && changedTrip(plan, old);
+                game(key, plan, moved || trip ? old : null, trip);
                 if (!plan.active(now) || !plan.confirmed() || plan.start() <= now) continue;
-                if (plan.leave() > 0) departure(key, plan, departures.contains(plan.id()), changed(plan, old));
+                if (plan.leave() > 0) departure(key, plan, departures.contains(plan.id()), moved || trip);
                 if (stride && plan.pack() > 0 && !plan.duties().isEmpty()) duty(key, plan);
             }
         }
@@ -186,18 +191,26 @@ final class GameAlerts {
                 || !plan.zone().equals(old.zone()) || !plan.place().equals(old.place())));
     }
 
-    private void game(String key, Plan plan, Plan old) {
+    private boolean changedTrip(Plan plan, Plan old) {
+        if (!old.confirmed() || !plan.confirmed() || plan.cancelled() || plan.start() <= now
+                || !(plan.kind().equals("game") || plan.kind().equals("practice"))
+                || plan.dress() <= 0 || old.dress() <= 0) return false;
+        return plan.dress() != old.dress()
+                || plan.leave() > 0 && old.leave() > 0 && plan.leave() != old.leave();
+    }
+
+    private void game(String key, Plan plan, Plan previousChange, boolean trip) {
         String field = keep(GAME, key);
         String last = state.getString(field, "");
         boolean ask = stride && !plan.reply().isEmpty() && !plan.cancelled() && now < plan.start();
         String reply = ask ? "reply:" + plan.reply() : "";
-        if (changed(plan, old)) {
-            notifications.game(key, plan, old, until(ask ? plan.start() : plan.end()), ask);
+        if (previousChange != null) {
+            notifications.game(key, plan, previousChange, until(ask || trip ? plan.start() : plan.end()), ask, trip);
             state.edit().putString(field, ask ? reply : "changed").apply();
         } else if (ask && !last.equals(reply)) {
             if (plan.start() - DAY > now) next = Math.min(next, plan.start() - DAY);
             else {
-                notifications.game(key, plan, null, until(plan.start()), true);
+                notifications.game(key, plan, null, until(plan.start()), true, false);
                 state.edit().putString(field, reply).apply();
             }
         } else if (!ask && last.startsWith("reply:")) {

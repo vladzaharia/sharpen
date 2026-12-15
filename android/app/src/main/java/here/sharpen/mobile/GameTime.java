@@ -25,6 +25,10 @@ final class GameTime {
         return day.equals(step) ? at(plan, millis) : format(plan, millis, "EEE h:mm a");
     }
 
+    static String changeTime(Plan plan, long millis) {
+        return format(plan, millis, "h:mm a z · MMM d");
+    }
+
     static String when(Plan plan, long millis) {
         return format(plan, millis, "EEE, MMM d · h:mm a z");
     }
