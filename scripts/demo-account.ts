@@ -55,6 +55,8 @@ const COMMANDS: readonly string[] = [
   "disable",
   "enable",
 ];
+/** The shortest password adopt takes from the keychain. */
+const MIN_PASSWORD = 24;
 const NEEDS_USERNAME = ["create", "reset", "disable", "enable"];
 
 export function parseArgs(argv: string[]): Args | string {
@@ -236,6 +238,12 @@ export async function runCommand(args: Args, deps: Deps): Promise<number> {
         deps.err("The keychain item has no password.");
         return 1;
       }
+      if (adopted.length < MIN_PASSWORD) {
+        deps.err(
+          `The keychain password needs at least ${MIN_PASSWORD} characters.`,
+        );
+        return 1;
+      }
     }
     const password = adopted ?? generatePassword();
     // Stored before the database write: a lost write is retried with the same password, a lost password would need a reset.
@@ -343,7 +351,8 @@ export function rowsFromCf(output: string, count: number): Row[][] {
   return sets;
 }
 
-/** The production database through `cf d1 query --batch`; parameters travel as JSON, one transaction per call. Needs `cf auth login`. */
+/** The production database through `cf d1 query --batch`; parameters travel as JSON, one transaction per call. Needs `cf auth login`.
+ * Residual risk, accepted: a write puts the PBKDF2 hash of a generated 32-character password in the arguments, visible in the process list on the operator's own Mac for the length of the call. The password itself never is. */
 export function productionExec(
   databaseId: string,
   run: (args: string[]) => string,

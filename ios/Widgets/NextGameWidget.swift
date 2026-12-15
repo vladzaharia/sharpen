@@ -1,0 +1,166 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+struct TeamOption: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Team" }
+    static var defaultQuery: TeamOptions { TeamOptions() }
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct TeamOptions: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [TeamOption] {
+        try await suggestedEntities().filter { identifiers.contains($0.id) }
+    }
+
+    func suggestedEntities() async throws -> [TeamOption] {
+        var seen = Set<String>()
+        return (GlanceStore.read()?.games ?? []).compactMap { game in
+            guard let id = game.teamID, let team = game.team, seen.insert(id).inserted else { return nil }
+            return TeamOption(id: id, name: team)
+        }
+    }
+}
+
+struct ChooseTeam: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource { "Next game" }
+    @Parameter(title: "Team") var team: TeamOption?
+}
+
+private struct NextGame: TimelineEntry {
+    let date: Date
+    let game: GlanceGame?
+}
+
+private struct GameProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> NextGame { NextGame(date: Date(), game: nil) }
+
+    private func entry(_ game: GlanceGame?, at date: Date, family: WidgetFamily) -> NextGame {
+        let home = family == .systemSmall || family == .systemMedium
+        return NextGame(date: date, game: home ? game : game?.lockScreen)
+    }
+
+    func snapshot(for configuration: ChooseTeam, in context: Context) async -> NextGame {
+        let now = Date()
+        let game = GlanceStore.read(at: now)?.next(team: configuration.team?.id, at: now)
+        return entry(game, at: now, family: context.family)
+    }
+
+    func timeline(for configuration: ChooseTeam, in context: Context) async -> Timeline<NextGame> {
+        let now = Date()
+        let team = configuration.team?.id
+        guard let card = GlanceStore.read(at: now) else {
+            return Timeline(entries: [NextGame(date: now, game: nil)], policy: .after(now.addingTimeInterval(900)))
+        }
+        let entries = card.timeline(team: team, now: now).map {
+            entry(card.next(team: team, at: $0), at: $0, family: context.family)
+        }
+        return Timeline(entries: entries, policy: .atEnd)
+    }
+}
+
+private struct GameWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: NextGame
+
+    var body: some View {
+        Group {
+            if let game = entry.game {
+                let state = game.state
+                switch family {
+                case .accessoryInline:
+                    Text("\(state.title) \(state.time(state.start))")
+                case .accessoryRectangular:
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(state.time(state.start, day: true)).font(.headline)
+                        summary(game)
+                    }
+                default:
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(game.team ?? state.title).font(.headline).widgetAccentable()
+                        Text(state.time(state.start, day: true)).font(.subheadline)
+                        Spacer(minLength: 3)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) { summary(game) }
+                            #if STRIDE
+                                if family == .systemMedium && state.directions {
+                                    Spacer()
+                                    Button(intent: RinkDirections(key: game.key)) {
+                                        Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond")
+                                            .font(.caption.bold())
+                                    }.buttonStyle(.bordered)
+                                }
+                            #endif
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                Label("Next game", systemImage: "figure.hockey")
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .privacySensitive()
+        .widgetURL(entry.game?.state.game)
+        .containerBackground(.background, for: .widget)
+    }
+
+    @ViewBuilder
+    private func summary(_ game: GlanceGame) -> some View {
+        let state = game.state
+        #if STRIDE
+            if entry.date >= state.start {
+                Text("On the ice").font(.headline)
+            } else if let dress = state.dress, entry.date >= dress {
+                Text("Warm up").font(.headline)
+            } else if let arrive = state.arrive, entry.date >= arrive {
+                if let dress = state.dress {
+                    Text("Dress by \(state.time(dress))").font(.headline)
+                } else {
+                    Text("Get dressed").font(.headline)
+                }
+            } else if let leave = state.leave, entry.date >= leave {
+                Text("Leave now").font(.headline)
+                if let arrive = state.arrive { Text("Arrive \(state.time(arrive))").font(.caption) }
+            } else {
+                if let pack = state.pack, entry.date >= pack {
+                    Text("Pack now").font(.headline)
+                } else if let jersey = HockeyJersey(game.jersey) {
+                    Text(jersey.label).font(.headline)
+                }
+                if game.duties > 0 {
+                    Text(game.duties == 1 ? "1 duty" : "\(game.duties) duties").font(.caption)
+                }
+                if let leave = state.leave {
+                    Text("Leave \(state.time(leave))").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        #else
+            if let roll = state.roll {
+                if roll.active {
+                    Text("\(roll.arrived) of \(roll.expected) here").font(.headline)
+                } else if roll.missing > 0 && entry.date < state.start.addingTimeInterval(-3600) {
+                    Text("\(roll.missing) to reply").font(.headline)
+                } else {
+                    Text("\(roll.expected) expected").font(.headline)
+                }
+                if family != .accessoryRectangular {
+                    Text(roll.goalies == 1 ? "1 goalie" : "\(roll.goalies) goalies").font(.subheadline)
+                }
+                Text("As of \(state.time(state.checked))").font(.caption).foregroundStyle(.secondary)
+            }
+        #endif
+    }
+}
+
+struct NextGameWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "NextGame", intent: ChooseTeam.self, provider: GameProvider()) {
+            GameWidgetView(entry: $0)
+        }
+        .configurationDisplayName("Next game")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+    }
+}

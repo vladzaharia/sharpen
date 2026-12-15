@@ -6,10 +6,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { parseEnv } from "node:util";
 
-const MIGRATION = new URL(
-  "../migrations/accounts/0001_accounts.sql",
-  import.meta.url,
-);
+const MIGRATIONS = new URL("../migrations/accounts/", import.meta.url);
 
 const originOf = (origin) =>
   (origin ?? process.env.PREVIEW_ORIGIN ?? "http://localhost:5173").replace(
@@ -35,14 +32,41 @@ async function raw(origin, sql, params = []) {
   return body.result[0].results.rows;
 }
 
-/** Creates the account tables in the preview's database when they are missing. */
+/** Applies every migration in name order that the preview's database has not had yet. */
 export async function applyLocal(origin) {
-  const tables = await raw(
+  await raw(
     origin,
-    "select name from sqlite_master where type = 'table' and name = 'user'",
+    'create table if not exists "local_migrations" ("name" text primary key)',
   );
-  if (tables.length) return;
-  await raw(origin, fs.readFileSync(MIGRATION, "utf8"));
+  const applied = new Set(
+    (await raw(origin, 'select "name" from "local_migrations"')).map(
+      ([name]) => name,
+    ),
+  );
+  const files = fs
+    .readdirSync(MIGRATIONS)
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+  if (!applied.size) {
+    // A database made before this table existed already has 0001.
+    const tables = await raw(
+      origin,
+      "select name from sqlite_master where type = 'table' and name = 'user'",
+    );
+    if (tables.length) {
+      await raw(origin, 'insert into "local_migrations" ("name") values (?)', [
+        files[0],
+      ]);
+      applied.add(files[0]);
+    }
+  }
+  for (const name of files) {
+    if (applied.has(name)) continue;
+    await raw(origin, fs.readFileSync(new URL(name, MIGRATIONS), "utf8"));
+    await raw(origin, 'insert into "local_migrations" ("name") values (?)', [
+      name,
+    ]);
+  }
 }
 
 function sessionSecret() {

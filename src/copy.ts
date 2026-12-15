@@ -165,6 +165,7 @@ export const SETTINGS_STALE =
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
 export const ROLE_UNSET = {
   administrators: "Administrators only",
+  "server permissions": "Discord permissions",
   "sharpeners and administrators": "Sharpeners and administrators",
   everyone: "Everyone",
   "no early booking": "No early booking",
@@ -242,6 +243,10 @@ export const SLOT_COPY = {
 } as const;
 /** Role slots: the label and what the role grants (settings design 3.2, second table). */
 export const ROLE_SLOT_COPY = {
+  "core.administrators": {
+    label: "Administrators",
+    grants: "Everything, including roles",
+  },
   "core.managers": { label: "Managers", grants: "Settings and teams" },
   "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions" },
   "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions" },
@@ -810,6 +815,13 @@ export const UNOFFICIAL = "unofficial";
 export const resultAction = (scored: boolean) =>
   scored ? "Edit result" : "Enter result";
 
+export const jerseyColor = (value: string) =>
+  value === "dark" ? "Dark" : value === "light" ? "Light" : value;
+export const jerseyName = (value: string) =>
+  value === "dark" || value === "light"
+    ? `${jerseyColor(value)} jersey`
+    : value;
+
 /** A locker room as people say it: "LR5", "Locker Room 6" and "5" read "Locker room N"; anything else stays as typed. */
 export const lockerRoomName = (raw: string) => {
   const value = raw.trim();
@@ -976,6 +988,15 @@ export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
   any: "Asks from any team",
 };
 export const SUB_AT_ANY = "Sub at any position.";
+export const SUB_AVAILABLE = "Available to sub";
+export const SUB_BEFORE = "Puck drop before";
+export const subAudience = (scope: "teams" | "any") =>
+  scope === "teams"
+    ? "Captains and alternates whose sub lists you’re on can see this."
+    : "Captains and alternates on this server can see this.";
+export const subUntil = (time: string) => `Available until ${time}`;
+export const askAvailable = (count: number) =>
+  `Ask ${counted(count, "available sub")}`;
 export const subAt = (positions: readonly string[]) =>
   positions.length ? `Sub at ${positions.join(", ")}.` : SUB_AT_ANY;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
@@ -1374,6 +1395,8 @@ export const findWho = (kind: "skater" | "goalie", position: string | null) =>
   `Find ${subNoun(kind, position)[0]}`;
 /** Game Day: a game's duties and a player's record. */
 export const DUTIES_HEADING = "Duties";
+export const dutyHeading = (count: number) =>
+  count === 1 ? "Duty" : DUTIES_HEADING;
 export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
 export const DUTY_NOBODY = "Nobody";

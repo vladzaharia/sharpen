@@ -1,7 +1,6 @@
 import {
   browserNavigation,
   checkedReturn,
-  cookie,
   HANDOFF_PATH,
   handoffApproval,
   LOGIN_CLEAR,
@@ -11,6 +10,7 @@ import {
   revokeSession,
   signCookie,
   signIns,
+  uniqueCookie,
 } from "../auth";
 import { ACCESS_ERRORS } from "../copy";
 import type { Env } from "../env";
@@ -51,7 +51,11 @@ export async function nativeStartRoute(
     request.method !== "GET" ||
     !intent ||
     request.headers.get("Sec-Fetch-Dest") === "iframe" ||
-    request.headers.get("Sec-Purpose")?.includes("prefetch")
+    request.headers.get("Sec-Purpose")?.includes("prefetch") ||
+    // The system browser sheet opens this URL itself. A website's link, redirect or form is cross-site or same-site, and may not sign a visitor out. A client with no Fetch-Metadata is allowed, as for the exchange.
+    (request.headers.get("Sec-Fetch-Site") ?? "none") !== "none" ||
+    (request.headers.get("Sec-Fetch-Mode") ?? "navigate") !== "navigate" ||
+    (request.headers.get("Sec-Fetch-Dest") ?? "document") !== "document"
   )
     return new Response("Invalid sign-in", { status: 400 });
   const held = await loginSession(request, env, true).catch(() => undefined);
@@ -82,9 +86,21 @@ export async function nativeStartRoute(
   });
 }
 
-/** The app's sign-in this browser sheet is in the middle of, or null. */
+/** The app's sign-in this browser sheet has started and not yet ended, or null. */
 export const nativePending = (request: Request, env: Env) =>
-  readCookie<Pending>(cookie(request, NATIVE_COOKIE), env.SESSION_SECRET);
+  readCookie<Pending>(uniqueCookie(request, NATIVE_COOKIE), env.SESSION_SECRET);
+
+/** Whether the sheet is signing in an app right now: the pending sign-in is unexpired and the browser still holds only the session it started with. A stale cookie after any other sign-in is not in progress. */
+export async function nativeInProgress(
+  request: Request,
+  env: Env,
+  held: { key: string } | null,
+) {
+  const pending = await nativePending(request, env);
+  return pending && (held === null || held.key === pending.before)
+    ? pending
+    : null;
+}
 
 /** Where the sheet's sign-in ends. Null when the sheet is not signing in an app. */
 export async function nativeFinish(

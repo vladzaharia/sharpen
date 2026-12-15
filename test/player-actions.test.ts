@@ -14,6 +14,7 @@ import {
   RUNNING_LATE_GAME_DAY,
   SERVER_PAUSED,
 } from "../src/copy";
+import { fixtureKey } from "../src/mobile/model";
 import { parsePlayerAction } from "../src/player/actions";
 import type {
   PlayerGame,
@@ -403,6 +404,28 @@ describe("player actions", () => {
         expect((await detail(id)).game.reconfirm).toBe(false);
       },
     );
+
+    it("checks a notification's rink and start inside the reply transaction", async () => {
+      const id = await gameDay();
+      const before = (await detail(id)).game;
+      const reply = {
+        action: "answer",
+        gameId: id,
+        status: "in",
+        expectedVersion: null,
+        expectedStartsAt: before.startsAt,
+        expectedFixture: fixtureKey(before),
+      };
+      await inServer((sql) => {
+        sql.exec("UPDATE games SET rink='West rink' WHERE id=?", id);
+      });
+      expect(await refusal("player", reply)).toBe("Answers changed.");
+      expect(await mine("player", id)).toBeFalsy();
+      const latest = (await detail(id)).game;
+      expect(
+        await act("player", { ...reply, expectedFixture: fixtureKey(latest) }),
+      ).toMatchObject({ result: { answer: { status: "in" } } });
+    });
 
     it("allows one reply across simultaneous confirmation and withdrawal", async () => {
       const id = await gameDay();
@@ -1563,6 +1586,79 @@ describe("player actions", () => {
   it("settings-save refuses an empty save", async () => {
     expect(await refusal("player", { action: "settings-save" })).toBe(
       "This request is out of date.",
+    );
+  });
+
+  it("binds temporary sub availability to the player and their current audience across retries and a restart", async () => {
+    await gameDay();
+    const now = Math.floor(Date.now() / 1000);
+    const signal = (until: number | null, expectedVersion = 0) => ({
+      action: "settings-save",
+      subWindow: { until, expectedVersion },
+    });
+    const until = now + 4 * 3600;
+    const first = signal(until);
+    const id = crypto.randomUUID();
+    const results = await Promise.all([
+      act("player", first, id),
+      act("player", signal(until + 3600)),
+    ]);
+    expect(results).toEqual([
+      { result: { saved: true } },
+      {
+        error: "Sub requests changed. Check your choices.",
+        field: "expectedVersion",
+      },
+    ]);
+    expect((await readMe("player")).prefs).toMatchObject({
+      subAvailableUntil: until,
+      subVersion: 1,
+    });
+    expect((await readMe("other")).prefs).not.toHaveProperty(
+      "subAvailableUntil",
+    );
+    expect(
+      await workshop().player(actor("other"), "person", { id: "player" }),
+    ).not.toHaveProperty("prefs");
+    await act("player", { action: "settings-save", subRequests: "any" });
+    await evictDurableObject(workshop());
+    expect(await act("player", first, id)).toEqual(results[0]);
+    expect((await readMe("player")).prefs).not.toHaveProperty(
+      "subAvailableUntil",
+    );
+    expect(await refusal("player", signal(until, 1))).toContain("changed");
+    expect(await act("player", signal(until, 2))).toEqual({
+      result: { saved: true },
+    });
+    vi.setSystemTime(until * 1000);
+    expect((await readMe("player")).prefs).not.toHaveProperty(
+      "subAvailableUntil",
+    );
+    expect(await refusal("player", signal(until, 3))).toContain("24 hours");
+  });
+
+  it("rejects expired, unlimited and combined changes to the audience and sub window", async () => {
+    await gameDay();
+    const now = Date.now() / 1000;
+    const signal = (until: unknown, expectedVersion = 0) => ({
+      action: "settings-save",
+      subWindow: { until, expectedVersion },
+    });
+    for (const until of [
+      now - 1,
+      now,
+      now + 0.5,
+      now + 86401,
+      "forever",
+      undefined,
+    ])
+      expect(await refusal("player", signal(until))).not.toBe("");
+    expect(
+      await refusal("player", { ...signal(now + 1200), subRequests: "any" }),
+    ).toBe(REQUEST_OUT_OF_DATE);
+    await act("player", { action: "settings-save", subRequests: "off" });
+    expect(await refusal("player", signal(now + 1200, 1))).toContain(
+      "who may ask",
     );
   });
 

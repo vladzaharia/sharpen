@@ -48,6 +48,17 @@ export async function signedIn(
         ? { method: "admin" }
         : { method: "oauth", oauth: { providerId: "discord" } },
     ));
+  if (
+    !demo &&
+    !(await internalAdapter.findAccounts(user.id)).some(
+      ({ providerId }) => providerId === "discord",
+    )
+  )
+    await internalAdapter.linkAccount({
+      userId: user.id,
+      providerId: "discord",
+      accountId: person.id,
+    });
   const issued = await issueSession(env as Env, origin, user.id, audience);
   // The token alone: a stale cache cookie would keep a signed-out session readable for 30 seconds.
   const cookie = `__Secure-sharpen.session_token=${issued.signed}`;

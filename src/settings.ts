@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS = {
   /** Every member may create sessions; chosen explicitly, never implied by an empty role. */
   everyoneCanSchedule: false,
   operatorRoleId: "",
+  /** Roles whose holders are administrators, besides the Discord permissions. */
+  administratorRoleIds: [] as string[],
   managerRoleIds: [] as string[],
   captainRoleId: "",
   alternateRoleId: "",
@@ -47,9 +49,11 @@ export type Actor = {
   permissions: string;
 };
 
-export function isAdmin(actor: Actor): boolean {
+export function isAdmin(actor: Actor, settings: Settings): boolean {
   return (
-    /^\d+$/.test(actor.permissions) && (BigInt(actor.permissions) & 40n) !== 0n
+    (/^\d+$/.test(actor.permissions) &&
+      (BigInt(actor.permissions) & 40n) !== 0n) ||
+    settings.administratorRoleIds.some((id) => actor.roles.includes(id))
   );
 }
 // While Sharpening is off its roles grant nothing; administrators keep the operator layout.
@@ -59,7 +63,7 @@ export function isOperator(
   sharpening = true,
 ): boolean {
   return (
-    isAdmin(actor) ||
+    isAdmin(actor, settings) ||
     (sharpening &&
       Boolean(
         settings.operatorRoleId &&
@@ -74,7 +78,7 @@ export function canSchedule(
   sharpening = true,
 ): boolean {
   if (
-    isAdmin(actor) ||
+    isAdmin(actor, settings) ||
     settings.managerRoleIds.some((id) => actor.roles.includes(id))
   )
     return true;
@@ -144,20 +148,23 @@ export function validateSettings(
     (input as Record<string, unknown>).announcementsChannelId ??
       previous?.announcementsChannelId,
   );
-  const managers = (input as Record<string, unknown>).managerRoleIds ?? [];
-  if (
-    !Array.isArray(managers) ||
-    managers.length > 5 ||
-    new Set(managers).size !== managers.length ||
-    managers.some(
-      (id) => typeof id !== "string" || !isSnowflake(id) || id === guildId,
+  for (const [key, fallback] of [
+    ["managerRoleIds", []],
+    // A save that does not name the administrator roles keeps them.
+    ["administratorRoleIds", previous?.administratorRoleIds ?? []],
+  ] as const) {
+    const ids = (input as Record<string, unknown>)[key] ?? fallback;
+    if (
+      !Array.isArray(ids) ||
+      ids.length > 5 ||
+      new Set(ids).size !== ids.length ||
+      ids.some(
+        (id) => typeof id !== "string" || !isSnowflake(id) || id === guildId,
+      )
     )
-  )
-    throw new InputError(
-      "Choose up to 5 roles from the list.",
-      "managerRoleIds",
-    );
-  settings.managerRoleIds = managers;
+      throw new InputError("Choose up to 5 roles from the list.", key);
+    settings[key] = ids;
+  }
   if (
     settings.captainRoleId &&
     settings.captainRoleId === settings.alternateRoleId
@@ -173,11 +180,12 @@ export function validateSettings(
     if (id && team && id !== previous?.[key])
       throw new InputError(`Linked to ${team}.`, key);
   }
-  for (const id of settings.managerRoleIds) {
-    const team = linkedRoles.get(id);
-    if (team && !previous?.managerRoleIds.includes(id))
-      throw new InputError(`Linked to ${team}.`, "managerRoleIds");
-  }
+  for (const key of ["managerRoleIds", "administratorRoleIds"] as const)
+    for (const id of settings[key]) {
+      const team = linkedRoles.get(id);
+      if (team && !previous?.[key].includes(id))
+        throw new InputError(`Linked to ${team}.`, key);
+    }
   for (const [key, name] of [
     ["slotMinutes", "Slot length"],
     ["maxSlots", "Max slots"],

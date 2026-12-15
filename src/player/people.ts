@@ -386,7 +386,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     })),
     phone: phoneFor(ctx.sql, me, me, NO_ROLES),
     prefs: {
-      ...playerPrefs(ctx.sql, me),
+      ...playerPrefs(ctx.sql, me, ctx.teamOn === false ? undefined : ctx.now),
       reminders: reminderLevel(ctx.sql, me),
     },
     discipline:

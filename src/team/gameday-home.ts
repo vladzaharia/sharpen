@@ -33,7 +33,14 @@ import {
 } from "./positions";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
-import { readRoster, slotKind, slotLine, slotOrder, slotWords } from "./roster";
+import {
+  publishedFilled,
+  readRoster,
+  slotKind,
+  slotLine,
+  slotOrder,
+  slotWords,
+} from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions, usesPositions } from "./smartmatch/method";
 import { acceptedSpot } from "./sub-seat";
@@ -272,14 +279,36 @@ export function gameCounts(sql: Sql, gameId: string, teamId: string) {
 
 /** The lineup the players were told: the published one only, by line; null while none is out (a draft is never shown). No ratings travel with it. */
 export function publishedLineup(sql: Sql, gameId: string) {
-  const roster = readRoster(sql, gameId);
-  if (roster?.state !== "published" || !roster.publishedSlots) return null;
+  return publishedLineups(sql, [gameId]).get(gameId) ?? null;
+}
+
+/** Read only the last published snapshot, never the working slots. */
+export function publishedLineups(sql: Sql, ids: readonly string[]) {
+  const result = new Map<string, ReturnType<typeof publication>>();
+  if (!ids.length) return result;
+  for (const row of sql
+    .exec<{
+      game_id: string;
+      published_at: number | null;
+      published_slots: string;
+    }>(
+      `SELECT game_id, published_at, published_slots FROM rosters
+     WHERE paused = 0 AND state = 'published' AND published_slots IS NOT NULL
+     AND game_id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(ids),
+    )
+    .toArray())
+    result.set(row.game_id, publication(row.published_at, row.published_slots));
+  return result;
+}
+
+function publication(at: number | null, json: string) {
   const lines: {
     kind: ReturnType<typeof slotKind>;
     number: number;
     slots: { slot: string; label: string; personId: string }[];
   }[] = [];
-  for (const spot of [...roster.publishedSlots].sort((a, b) =>
+  for (const spot of publishedFilled(json).sort((a, b) =>
     slotOrder(a.slot, b.slot),
   )) {
     const kind = slotKind(spot.slot);
@@ -295,7 +324,7 @@ export function publishedLineup(sql: Sql, gameId: string) {
       personId: spot.personId,
     });
   }
-  return { at: roster.publishedAt, lines };
+  return { at, lines };
 }
 
 /** The players of a game's team with their answers: the rows of the game page. A suspended In counts Out, as on the card. */

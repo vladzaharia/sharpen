@@ -292,7 +292,6 @@ h1 em {
   margin-inline: 2px 0;
 }
 .app-header .login {
-  padding-inline: 0;
   min-inline-size: 48px;
   flex: none;
 }
@@ -1540,9 +1539,6 @@ footer a:hover {
   }
   .app-header .button {
     padding-inline: 10px;
-  }
-  .app-header .login {
-    padding-inline: 0;
   }
 }
 @media (max-width: 28rem) {

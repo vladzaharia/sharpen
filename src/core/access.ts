@@ -34,7 +34,7 @@ export function computeAccess(
   settings: Settings,
   sharpening = true,
 ): Access {
-  const administrator = isAdmin(actor);
+  const administrator = isAdmin(actor, settings);
   const manager =
     administrator ||
     settings.managerRoleIds.some((id) => actor.roles.includes(id));

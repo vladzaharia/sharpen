@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Earlier hosts use minWidth/minHeight and always launch the configuration activity. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31"
+    android:minWidth="150dp" android:minHeight="110dp"
+    android:minResizeWidth="110dp" android:minResizeHeight="78dp"
+    android:targetCellWidth="3" android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen|not_keyguard"
+    android:updatePeriodMillis="1800000"
+    android:configure="here.sharpen.mobile.WidgetTeam"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:initialLayout="@layout/game_widget" />

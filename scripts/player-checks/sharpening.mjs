@@ -80,7 +80,152 @@ const states = (now) => ({
   loading: { sharpening: sharpeningPayload(now), slow: 4000 },
 });
 
+export async function skateLog({ browser, origin, output }) {
+  for (const width of widths) {
+    const now = PINNED_NOW;
+    const { page, context, state } = await open(
+      browser,
+      origin,
+      width,
+      {
+        now,
+        sharpening: sharpeningPayload(now, {
+          appearances: [
+            { gameId: "game-id", at: now - 10 * 86400, practice: false },
+            { gameId: "practice-id", at: now - 18000, practice: true },
+          ],
+        }),
+      },
+      "America/New_York",
+    );
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const dialog = page.getByRole("dialog");
+    const button = (name, root = page) =>
+      root.getByRole("button", { name, exact: true });
+    const inside = (name) => button(name, dialog);
+    const pairPicker = dialog.getByRole("combobox", {
+      name: "Pair",
+      exact: true,
+    });
+    const select = async (name, choice) => {
+      await dialog.getByRole("combobox", { name, exact: true }).click();
+      await page.getByRole("option", { name: choice }).click();
+    };
+    const shot = async (name, fullPage = false) => {
+      await settled(page);
+      await noOverflow(page, `${name} ${width}`);
+      await page.screenshot({
+        path: `${output}/skate-${name}-${width}.png`,
+        fullPage,
+      });
+    };
+    const add = async (name, interval) => {
+      await dialog.getByLabel("Pair name on this device").fill(name);
+      await dialog
+        .getByRole("spinbutton", { name: "Outings between sharpenings" })
+        .fill(interval);
+      await inside("Add pair").click();
+    };
+    const pageLog = () =>
+      page.evaluate(() => {
+        const key = Object.keys(localStorage).find((key) =>
+          key.startsWith("sharpen-skates:v1:"),
+        );
+        return key ? JSON.parse(localStorage.getItem(key)) : null;
+      });
+    const url = playerUrl(origin, "/sharpening");
+    await page.goto(`${url}&skates=log`);
+    await dialog.getByRole("heading", { name: "Add pair" }).waitFor();
+    assert.equal(await pageLog(), null);
+    await add("Home ice", "1");
+    await dialog.getByRole("heading", { name: "Log a skate" }).waitFor();
+    assert.equal((await pageLog()).entries.length, 0);
+    assert.equal(await pairPicker.textContent(), "Home ice");
+    assert.equal(
+      await dialog.getByLabel("Time", { exact: true }).inputValue(),
+      "12:00",
+    );
+    await shot("outing");
+    await select("Outing", /^Game/);
+    await inside("Log a skate").click();
+    await page.getByText("Sharpening due", { exact: true }).waitFor();
+    await page.getByText("Outing logged.", { exact: true }).waitFor();
+    await page.waitForURL(url);
+    const first = (await pageLog()).pairs[0];
+    assert.match(first.id, /^[a-f0-9-]{36}$/);
+    await page.reload();
+    await page.getByText("1 of 1 outing", { exact: true }).waitFor();
+    await button("Link sharpening").click();
+    await dialog
+      .getByRole("combobox", { name: "Completed sharpening" })
+      .click();
+    await page.getByRole("option", { name: /5\/8/ }).waitFor();
+    await shot("cut");
+    assert.equal(await page.getByRole("option").count(), 2);
+    await page.getByRole("option", { name: /5\/8/ }).click();
+    await inside("Link sharpening").click();
+    await page.getByText("0 of 1 outing", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByText("Sharpening due", { exact: true }).count(),
+      0,
+    );
+    await button("Add pair").click();
+    await add("Backup", "6");
+    await page.getByText("0 of 6 outings", { exact: true }).waitFor();
+    await page.goto(`${url}&skates=log&pair=${first.id}`);
+    await pairPicker.waitFor();
+    assert.equal(await pairPicker.textContent(), "Home ice");
+    assert.equal((await pageLog()).entries.length, 2);
+    await inside("Log a skate").click();
+    await page.getByText("Sharpening due", { exact: true }).waitFor();
+    await page.getByText("Outing logged.", { exact: true }).waitFor();
+    await page
+      .getByText("Home ice", { exact: true })
+      .evaluate((name) => name.scrollIntoView({ block: "center" }));
+    await shot("log", true);
+    await button("View log").click();
+    await dialog.getByRole("heading", { name: "Skate log" }).waitFor();
+    await shot("entries");
+    await inside("Edit").first().click();
+    await select("Pair", "Backup");
+    await inside("Save changes").click();
+    await dialog.getByRole("heading", { name: "Skate log" }).waitFor();
+    assert.equal(
+      (await pageLog()).entries.at(-1).pairId,
+      (await pageLog()).pairs[1].id,
+    );
+    await inside("Edit").first().click();
+    await inside("Remove outing").click();
+    await page.getByRole("dialog", { name: "Remove outing?" }).waitFor();
+    await inside("Remove outing").click();
+    await dialog.getByRole("heading", { name: "Skate log" }).waitFor();
+    assert.equal((await pageLog()).entries.length, 2);
+    state.sharpening.history[0].outcome = "not-sharpened";
+    await page.goto(`${url}&skates=log&pair=gone`);
+    await pairPicker.waitFor();
+    assert.equal(await inside("Log a skate").isDisabled(), true);
+    await inside("Go back").click();
+    await page.getByText("1 of 1 outing", { exact: true }).waitFor();
+    assert.deepEqual(
+      (await pageLog()).entries.map((entry) => entry.kind),
+      ["game"],
+    );
+    // A second account on the same device has a different private log.
+    state.profileExtra = { discord_id: "200000000000000009" };
+    state.sharpening.viewer = { discordId: state.profileExtra.discord_id };
+    await page.reload();
+    await button("Add pair").waitFor();
+    assert.equal(await page.getByText("Home ice", { exact: true }).count(), 0);
+    assert.equal(await button("View log").count(), 0);
+    assert.deepEqual(state.actions, []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
+  await skateLog({ browser, origin, output });
   const now = PINNED_NOW;
   for (const width of widths) {
     for (const [name, initial] of Object.entries(states(now))) {

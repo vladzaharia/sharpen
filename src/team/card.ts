@@ -61,6 +61,7 @@ export type CardGame = {
   rink: string;
   /** Set on the day, often late: the card shows it only when known. */
   locker_room?: string;
+  dress_minutes?: number | null;
   home: number | null;
   jersey: string | null;
   team_name: string;
@@ -434,6 +435,8 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     .filter(Boolean)
     .join(" · ");
   if (detail) lines.push(detail);
+  if (game.dress_minutes != null)
+    lines.push(`Dressed by <t:${game.starts_at - 60 * game.dress_minutes}:t>`);
   let color = open ? GREEN : GREY;
   const roster = readRoster(sql, game.id);
   if (roster?.state === "published") {

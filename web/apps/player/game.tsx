@@ -21,6 +21,8 @@ import { playerPaths } from "../../routes";
 import { Badge, Button, Empty, Failure, Sheet, toast } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
+import { PhoneButton } from "../device/phone";
+import { AlertReply } from "../device/reply";
 import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
 import { GameExtras } from "./game-extras";
@@ -69,8 +71,16 @@ const rowsOf = (who: WhosIn, ...keys: string[]) =>
 
 function MyBar({ data, full }: { data: PlayerGame; full: boolean }) {
   const row = data.game;
-  const { value, busy, receipt, answer, runningLate, onTime, dialog } =
-    useAnswerer(row, "inline");
+  const {
+    value,
+    busy,
+    receipt,
+    answer,
+    fromAlert,
+    runningLate,
+    onTime,
+    dialog,
+  } = useAnswerer(row, "inline");
   const receiptNode = useChangeMotion<HTMLParagraphElement>(
     receipt ?? undefined,
     "receipt",
@@ -80,6 +90,9 @@ function MyBar({ data, full }: { data: PlayerGame; full: boolean }) {
   const late = data.runningLate;
   return (
     <section className="pgame-mine" aria-label="Your answer">
+      {open && !started && (
+        <AlertReply row={row} disabled={!!busy} respond={fromAlert} />
+      )}
       <PlayerPlace
         row={row}
         lineup={data.hero.lineup}
@@ -690,6 +703,9 @@ function GameBody({
         <MatchContent className="player-columns" personal={team}>
           {main && (
             <div className="pgame-stack">
+              {active && !data.ask && (
+                <PhoneButton gameId={row.id} startsAt={row.startsAt} />
+              )}
               {active &&
                 (data.ask ? (
                   <SubReply row={row} ask={data.ask} />

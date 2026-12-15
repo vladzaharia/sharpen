@@ -82,6 +82,21 @@ export async function activitySignIn(
           if (!existing) throw error;
           return existing;
         }));
+    // A first contact the web sign-in never finished has a person and no account row; the same repair as there.
+    const linked = await internalAdapter.findAccounts(account.id);
+    if (
+      !linked.some((a) => a.providerId === "discord" && a.accountId === user.id)
+    )
+      await internalAdapter
+        .linkAccount({
+          userId: account.id,
+          providerId: "discord",
+          accountId: user.id,
+        })
+        .catch(async (error) => {
+          const again = await internalAdapter.findAccounts(account.id);
+          if (!again.some((a) => a.providerId === "discord")) throw error;
+        });
     const issued = await issueSession(env, origin, account.id, "activity");
     return Response.json({
       session: issued.signed,

@@ -18,8 +18,9 @@ struct Authentication: Sendable {
     let product: Product
     private let state: String
     private let verifier: String
+    private let started: ContinuousClock.Instant
 
-    init?(product: Product, next: String, via: String) {
+    init?(product: Product, next: String, via: String, now: ContinuousClock.Instant = .now) {
         guard product.destination(next) == next,
             let state = Self.randomToken(), let verifier = Self.randomToken()
         else { return nil }
@@ -33,12 +34,17 @@ struct Authentication: Sendable {
         self.product = product
         self.state = state
         self.verifier = verifier
+        self.started = now
     }
 
-    func finish(_ callback: URL) -> Result {
-        guard callback.secureHost == product.host,
+    func finish(_ callback: URL, now: ContinuousClock.Instant = .now) -> Result {
+        // Match the lifetime of the server's Discord challenge. The server emits
+        // URL-safe tokens with literal field names, never escaped aliases.
+        guard now >= started, now < started.advanced(by: .seconds(600)),
+            callback.absoluteString.utf8.count <= 512, callback.secureHost == product.host,
             let parts = URLComponents(url: callback, resolvingAgainstBaseURL: false),
-            parts.percentEncodedPath == Self.callbackPath, parts.fragment == nil,
+            parts.port == nil, parts.percentEncodedPath == Self.callbackPath, parts.fragment == nil,
+            parts.percentEncodedQuery?.contains("%") == false,
             let items = parts.queryItems, items.count == 2,
             items.contains(URLQueryItem(name: "state", value: state))
         else { return .failed }
@@ -50,6 +56,7 @@ struct Authentication: Sendable {
         else { return .failed }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = "POST"
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data(
             Self.form([

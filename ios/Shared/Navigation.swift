@@ -110,6 +110,10 @@ extension Product {
     ) -> Navigation {
         let get = method == "GET"
         let host = url.secureHost
+        if host == self.host || host == auth || host == launcher,
+            url.path(percentEncoded: true) == "/auth/logout" {
+            return method == "POST" && url.query == nil && url.fragment == nil ? .page : .reject
+        }
         if host == self.host { return get && accepts(url) ? .page : .reject }
         if host == launcher {
             return get && ["", "/"].contains(url.path(percentEncoded: true)) ? .page : .reject
@@ -121,8 +125,6 @@ extension Product {
             switch parts.percentEncodedPath {
             case "", "/", "/signin":
                 return get || method == "POST" ? .page : .reject
-            case "/auth/logout":
-                return method == "POST" ? .page : .reject
             case "/auth/continue":
                 return get ? .page : .reject
             case Authentication.exchangePath:

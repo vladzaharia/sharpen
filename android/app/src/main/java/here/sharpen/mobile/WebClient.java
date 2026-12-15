@@ -48,10 +48,11 @@ class WebClient extends WebViewClient {
     }
 
     @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+        activity.started(url);
         // shouldOverrideUrlLoading is not called for every redirect, nor for POST requests.
         if (!routes.page(Routes.https(url))) {
             view.stopLoading();
-            activity.problem(R.string.cant_open);
+            activity.problem(R.string.cant_open, url);
         }
     }
 
@@ -64,11 +65,13 @@ class WebClient extends WebViewClient {
     }
 
     @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-        if (request.isForMainFrame()) activity.problem(R.string.cant_open);
+        if (request.isForMainFrame()) activity.problem(R.string.cant_open, request.getUrl().toString());
     }
 
     @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
-        if (request.isForMainFrame() && error.getStatusCode() >= 500) activity.problem(R.string.cant_open);
+        if (request.isForMainFrame() && error.getStatusCode() >= 500) {
+            activity.problem(R.string.cant_open, request.getUrl().toString());
+        }
     }
 
     @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {

@@ -1,0 +1,315 @@
+package here.sharpen.mobile;
+
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+import android.Manifest;
+import android.app.Notification;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
+import androidx.test.platform.app.InstrumentationRegistry;
+import here.sharpen.mobile.DeviceMessage.Plan;
+import here.sharpen.mobile.DeviceMessage.Snapshot;
+import here.sharpen.mobile.PlanStore.Sample;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+@RunWith(AndroidJUnit4.class)
+@SdkSuppress(minSdkVersion = 31)
+public class GameAlertsTest {
+    private static final String SCOPE = "1323456789abcdef0123456789abcdef";
+    private static final String GAME = "game-22";
+    private static final long NOW = 1_800_000_000_000L;
+    private static final long START = NOW + 100 * DeviceMessage.MINUTE;
+    private final Routes routes = new Routes(BuildConfig.PRODUCT);
+    private Context context;
+    private PlanStore store;
+    private GameAlerts alerts;
+    private final Map<String, Notification> issued = new HashMap<>();
+    private String preferences = "{\"drive\":25}";
+
+    @Before public void start() {
+        assumeTrue(Build.PRODUCT.startsWith("sdk_") || Build.MODEL.contains("Emulator"));
+        context = ApplicationProvider.getApplicationContext();
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(
+                    context.getPackageName(), Manifest.permission.POST_NOTIFICATIONS);
+        }
+        store = new PlanStore(context);
+        store.clear();
+        // Observe every real system call without racing NotificationManager's asynchronous queue.
+        alerts = new GameAlerts(context, new GameNotifications(context) {
+            @Override void publish(String key, int kind, Notification notification) {
+                super.publish(key, kind, notification);
+                issued.put(kind + ":" + key, notification);
+            }
+
+            @Override void cancel(String key, int kind) {
+                super.cancel(key, kind);
+                issued.remove(kind + ":" + key);
+            }
+        });
+        alerts.clear();
+        assertTrue(alerts.enable(SCOPE, true));
+    }
+
+    @After public void close() {
+        if (alerts != null) {
+            alerts.enable(SCOPE, false);
+            alerts.clear();
+        }
+        if (store != null) store.clear();
+    }
+
+    private JSONObject game() throws JSONException {
+        return new JSONObject().put("id", GAME).put("kind", "game").put("title", "Owls at Blue")
+                .put("place", "East").put("start", START).put("end", START + 90 * DeviceMessage.MINUTE)
+                .put("zone", "America/Los_Angeles").put("path", routes.root + "?guild=42")
+                .put("confirmed", true).put("include", true).put("cancelled", false)
+                .put("leave", NOW + 10 * DeviceMessage.MINUTE).put("arrive", NOW + 60 * DeviceMessage.MINUTE);
+    }
+
+    private JSONObject counts(int arrived, boolean active) throws JSONException {
+        return new JSONObject().put("active", active).put("arrived", arrived).put("expected", 12)
+                .put("missing", 1).put("goalies", 1).put("short", 12 - arrived);
+    }
+
+    private Sample save(JSONObject game, long at, Set<String> calendar) throws JSONException {
+        Snapshot snapshot = DeviceMessage.snapshot(new JSONObject().put("scope", SCOPE).put("at", at)
+                .put("refresh", preferences)
+                .put("from", NOW).put("to", NOW + 56 * DeviceMessage.DAY)
+                .put("expires", NOW + DeviceMessage.DAY).put("plans", new JSONArray().put(game)), routes);
+        Sample previous = store.read();
+        Sample sample = store.accept(snapshot);
+        if (sample != null) alerts.refresh(sample, previous == null ? null : previous.snapshot(), calendar);
+        return sample;
+    }
+
+    private Notification notification(int kind) {
+        Notification found = null;
+        for (Map.Entry<String, Notification> item : issued.entrySet()) {
+            if (!item.getKey().startsWith(kind + ":")) continue;
+            assertNull("A replacement must not leave a second notification", found);
+            found = item.getValue();
+        }
+        return found;
+    }
+
+    @Test public void aCancellationReplacesOneMoveAndSurvivesAnOlderRead() throws Exception {
+        save(game(), NOW, null);
+        JSONObject moved = game().put("place", "West").put("start", START - 30 * DeviceMessage.MINUTE);
+        save(moved, NOW + 1, null);
+        Notification change = notification(GameNotifications.GAME);
+        assertNotNull(change);
+        String body = change.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
+        assertTrue(body.startsWith("West") && !body.contains("East"));
+        String title = change.extras.getCharSequence(Notification.EXTRA_TITLE).toString();
+        assertTrue(title.startsWith("Moved · "));
+        String expanded = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+        assertTrue(expanded.startsWith("Now ") && expanded.contains("West"));
+        assertTrue(expanded.contains("East") && expanded.indexOf("West") < expanded.indexOf("East"));
+        assertTrue(expanded.contains("\nLeave ") && expanded.contains("\nWas "));
+        assertEquals(Notification.VISIBILITY_PRIVATE, change.visibility);
+        save(moved.put("cancelled", true), NOW + 2, null);
+        assertNull(save(game(), NOW, null));
+        Notification cancellation = notification(GameNotifications.GAME);
+        assertNotNull(cancellation);
+        assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Cancelled"));
+        assertTrue(cancellation.actions == null || cancellation.actions.length == 0);
+        save(moved.put("cancelled", false), NOW + 3, null);
+        Notification restored = notification(GameNotifications.GAME);
+        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Back on"));
+        assertFalse(restored.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Was "));
+    }
+
+    @Test public void aRevisedEndTimeLeadsTheCollapsedNoticeEvenWithALongTeamName() throws Exception {
+        JSONObject game = game().put("title", "The Lake Lanterns visiting the Pineglass Ice Owls");
+        save(game, NOW, null);
+        Sample update = save(game.put("end", START + 120 * DeviceMessage.MINUTE), NOW + 1, null);
+        Plan plan = update.snapshot().plans().get(GAME);
+        Notification change = notification(GameNotifications.GAME);
+        assertEquals("Ends " + GameTime.changeTime(plan, plan.end()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertTrue(change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains("\nWas "));
+    }
+
+    @Test public void onlyTeamChangesAlertWhenTheTripMovesButPuckDropDoesNot() throws Exception {
+        JSONObject game = game().put("dress", START - 10 * DeviceMessage.MINUTE);
+        save(game, NOW, null);
+        preferences = "{\"drive\":30}";
+        save(game.put("leave", NOW + 5 * DeviceMessage.MINUTE), NOW + 1, null);
+        assertNull(notification(GameNotifications.GAME));
+        game.put("dress", START - 12 * DeviceMessage.MINUTE).put("leave", NOW + 3 * DeviceMessage.MINUTE);
+        Sample update = save(game, NOW + 2, null);
+        Plan plan = update.snapshot().plans().get(GAME);
+        Notification change = notification(GameNotifications.GAME);
+        assertEquals("Leave " + GameTime.timeline(plan, plan.leave()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        String text = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+        assertTrue(text.contains("Dressed by") && text.contains("(was "));
+        save(game, NOW + 3, null);
+        assertSame(change, notification(GameNotifications.GAME));
+    }
+
+    @Test public void oneCountdownOrActiveRollCallEndsWithThePlan() throws Exception {
+        boolean captain = routes.product.equals("rally");
+        JSONObject current = game();
+        if (captain) current.put("roll", counts(10, true));
+        Sample first = save(current, NOW, null);
+        assertTrue(alerts.follow(first, GAME, true));
+        alerts.refresh(first, null, null);
+        Notification ongoing = notification(GameNotifications.FOLLOW);
+        assertNotNull(ongoing);
+        assertTrue((ongoing.flags & Notification.FLAG_ONGOING_EVENT) != 0);
+        for (Notification.Action action : ongoing.actions) assertTrue(action.isAuthenticationRequired());
+        if (captain) {
+            save(current.put("roll", counts(11, true)), NOW + 1, null);
+            Notification next = notification(GameNotifications.FOLLOW);
+            String text = next.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
+            assertTrue(text.contains("11/12") && !text.contains("Owls"));
+            save(current.put("roll", counts(12, false)), NOW + 2, null);
+        } else {
+            assertTrue(ongoing.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+            save(current.put("cancelled", true), NOW + 1, null);
+        }
+        assertNull(notification(GameNotifications.FOLLOW));
+        assertEquals("", alerts.following());
+    }
+
+    @Test public void repliesRequireUnlockAndAHandoffClearsTheDuty() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        JSONObject game = game().put("confirmed", false).put("reply", SCOPE);
+        Sample waiting = save(game, NOW, null);
+        assertFalse(alerts.follow(waiting, GAME, true));
+        Notification reply = notification(GameNotifications.GAME);
+        assertNotNull(reply);
+        assertEquals(3, reply.actions.length);
+        Set<Object> intents = new HashSet<>();
+        for (Notification.Action action : reply.actions) {
+            assertTrue(action.isAuthenticationRequired());
+            assertTrue(action.actionIntent.isImmutable());
+            assertTrue(intents.add(action.actionIntent));
+        }
+        game.remove("reply");
+        game.put("confirmed", true).put("duties", new JSONArray().put("Bring the pucks")).put("pack", NOW);
+        save(game, NOW + 1, Collections.singleton(GAME));
+        assertNull(notification(GameNotifications.GAME));
+        Notification task = notification(GameNotifications.DUTY);
+        assertNotNull(task);
+        assertEquals(2, task.actions.length);
+        assertTrue(task.actions[0].isAuthenticationRequired());
+        game.remove("duties");
+        save(game, NOW + 15 * DeviceMessage.MINUTE, Collections.singleton(GAME));
+        assertNull(notification(GameNotifications.DUTY));
+        assertNull(notification(GameNotifications.LEAVE));
+    }
+
+    @Test public void leaveTimeUsesOneAppAlertOnlyWhenTheCalendarDoesNot() throws Exception {
+        save(game(), NOW, Collections.emptySet());
+        assertNull(notification(GameNotifications.LEAVE));
+        save(game(), NOW + 11 * DeviceMessage.MINUTE, Collections.emptySet());
+        assertNotNull(notification(GameNotifications.LEAVE));
+        save(game().put("cancelled", true), NOW + 12 * DeviceMessage.MINUTE, Collections.emptySet());
+        assertNull(notification(GameNotifications.LEAVE));
+    }
+
+    @Test public void movingAfterDepartureRetiresTheOldRinkAndDoesNotRepeatLeave() throws Exception {
+        save(game(), NOW, Collections.emptySet());
+        long late = NOW + 11 * DeviceMessage.MINUTE;
+        save(game(), late, Collections.emptySet());
+        assertNotNull(notification(GameNotifications.LEAVE));
+        JSONObject moved = game().put("place", "West");
+        save(moved, late + 1, Collections.emptySet());
+        assertNull(notification(GameNotifications.LEAVE));
+        Notification updated = notification(GameNotifications.GAME);
+        assertNotNull(updated);
+        assertTrue(updated.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("West"));
+        assertEquals(1, updated.actions.length);
+        save(moved, late + 2, Collections.emptySet());
+        assertNull(notification(GameNotifications.LEAVE));
+        moved.put("leave", late + DeviceMessage.MINUTE);
+        save(moved, late + 3, Collections.emptySet());
+        save(moved, late + DeviceMessage.MINUTE, Collections.emptySet());
+        Notification later = notification(GameNotifications.LEAVE);
+        assertNotNull(later);
+        assertTrue(later.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("West"));
+    }
+
+    @Test public void aMoveRequiringAnotherReplyExpiresAtPuckDrop() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        JSONObject game = game().put("confirmed", false).put("reply", SCOPE);
+        save(game, NOW, Collections.emptySet());
+        save(game.put("place", "West"), NOW + 1, Collections.emptySet());
+        Notification moved = notification(GameNotifications.GAME);
+        assertEquals(3, moved.actions.length);
+        assertTrue(moved.getTimeoutAfter() <= START - NOW);
+        save(game, START, Collections.emptySet());
+        assertNull(notification(GameNotifications.GAME));
+        save(game.put("place", "North"), START + 1, Collections.emptySet());
+        assertEquals(1, notification(GameNotifications.GAME).actions.length);
+    }
+
+    @Test public void reassignmentInvalidatesDoneSnoozedAndDelayedOldActions() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        JSONObject game = game().put("duties", new JSONArray().put("Bring the pucks")).put("pack", NOW);
+        String key = HockeyLink.hash(SCOPE + ":" + GAME);
+        String field = "alert:" + GameNotifications.DUTY + ":" + key;
+        var prefs = context.getSharedPreferences("alert-state", Context.MODE_PRIVATE);
+        for (String action : new String[]{ReminderReceiver.DONE, ReminderReceiver.SNOOZE}) {
+            game.put("dutyIds", new JSONArray().put(HockeyLink.hash(action + "first")));
+            Sample original = save(game, NOW + 1, Collections.emptySet());
+            assertNotNull(notification(GameNotifications.DUTY));
+            String ticket = prefs.getString(field, "");
+            assertFalse(ticket.isEmpty());
+            Intent previous = new Intent(action).putExtra("key", key).putExtra("ticket", ticket);
+            alerts.receive(original, previous);
+            assertNull(notification(GameNotifications.DUTY));
+            game.put("dutyIds", new JSONArray().put(HockeyLink.hash(action + "second")));
+            Sample assigned = save(game, NOW + 1, Collections.emptySet());
+            Notification next = notification(GameNotifications.DUTY);
+            assertNotNull(next);
+            alerts.receive(assigned, previous);
+            assertSame(next, notification(GameNotifications.DUTY));
+        }
+    }
+
+    @Test public void aPairProducesOnePrivatePromptUntilItsNextInterval() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        String id = "spare-skates";
+        String due = "due:" + SCOPE + ":" + HockeyLink.hash(SCOPE + ":skates:" + id);
+        var options = context.getSharedPreferences("alert-options", Context.MODE_PRIVATE);
+        options.edit().remove(due).apply();
+        JSONObject pair = new JSONObject().put("id", id).put("name", "Spare pair")
+                .put("count", 8).put("interval", 8).put("dueKey", SCOPE);
+        JSONObject data = new JSONObject().put("scope", SCOPE).put("guild", "42").put("at", NOW)
+                .put("from", NOW).put("to", NOW + 56 * DeviceMessage.DAY).put("expires", NOW + DeviceMessage.DAY)
+                .put("plans", new JSONArray()).put("skates", new JSONArray().put(pair));
+        alerts.refresh(store.accept(DeviceMessage.snapshot(data, routes)), null, null);
+        Notification first = notification(GameNotifications.SKATES);
+        assertNotNull(first);
+        assertEquals(Notification.VISIBILITY_PRIVATE, first.visibility);
+        assertTrue(first.actions[0].isAuthenticationRequired());
+        alerts.refresh(store.read(), null, null);
+        assertSame(first, notification(GameNotifications.SKATES));
+        pair.remove("dueKey");
+        alerts.refresh(store.accept(DeviceMessage.snapshot(data, routes)), null, null);
+        assertNull(notification(GameNotifications.SKATES));
+        pair.put("dueKey", HockeyLink.hash("next interval"));
+        alerts.refresh(store.accept(DeviceMessage.snapshot(data, routes)), null, null);
+        assertNotNull(notification(GameNotifications.SKATES));
+        alerts.forget(SCOPE);
+        assertFalse(options.contains(due));
+    }
+}

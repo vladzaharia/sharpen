@@ -16,6 +16,7 @@ import type {
   SkipGame,
 } from "../../../src/player/views";
 import type { Duty } from "../../../src/team/duties";
+import type { SubWindow } from "../../../src/team/player-prefs";
 import { ApiError, get, workspaceKey } from "../../client";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
@@ -194,6 +195,7 @@ export type IcePicked = {
 };
 
 type GameChange = {
+  expectedFixture?: string;
   gameId: string;
   expectedVersion?: number | null;
   expectedStartsAt?: number;
@@ -269,6 +271,7 @@ export type Actions = {
       };
       subRequests?: string;
       subPositions?: string[];
+      subWindow?: SubWindow;
       reminders?: string;
     };
     result: { saved: true };

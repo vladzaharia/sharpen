@@ -261,15 +261,16 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
       created_at: number;
       kind: string;
       cycles: number | null;
+      pairs: number | null;
     }>(
       `SELECT events.session_id, events.hollow_id, events.created_at, events.kind,
        COALESCE(json_extract(sessions.config, '$.description'), 'Walk-in') AS description,
-       usage_log.cycles / NULLIF(2 * usage_log.uses, 0) AS cycles
+       usage_log.uses AS pairs, usage_log.cycles / NULLIF(2 * usage_log.uses, 0) AS cycles
        FROM events LEFT JOIN sessions ON sessions.id = events.session_id
        LEFT JOIN usage_log ON usage_log.id = 'booking:' || events.session_id || ':' || events.user_id
          OR usage_log.id = 'event:' || events.session_id || ':' || events.user_id OR usage_log.id = events.session_id
        WHERE events.user_id = ? AND events.kind IN ('completed', 'not-sharpened')
-       ORDER BY events.created_at DESC, events.id DESC LIMIT 200`,
+       ORDER BY events.created_at DESC, events.id DESC LIMIT 201`,
       actorId,
     )
     .toArray()
@@ -281,6 +282,9 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
         hollowId: row.hollow_id,
         hollow: hollowSize(row.hollow_id),
         outcome: row.kind === "completed" ? "sharpened" : "not-sharpened",
+        ...(row.kind === "completed" && row.pairs && row.pairs > 1
+          ? { pairs: row.pairs }
+          : {}),
         passes:
           row.kind === "completed" && row.cycles
             ? Math.round(row.cycles)
@@ -288,6 +292,7 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
       }),
     );
   return {
+    viewer: { discordId: actorId },
     registered: Boolean(profile?.registered_at),
     saved: ref(profile?.preferred_hollow ?? null),
     current: ref(profile?.current_hollow ?? null),
@@ -299,7 +304,8 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
     sessions,
     reservations,
     requests,
-    history,
+    history: history.slice(0, 200),
+    ...(history.length > 200 ? { historyTruncated: true } : {}),
     timeZone: ctx.zone,
     now,
   };

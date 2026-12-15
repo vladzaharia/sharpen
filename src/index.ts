@@ -20,7 +20,7 @@ import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { signInDemo } from "./accounts/demo";
-import { nativePending } from "./accounts/native";
+import { nativeInProgress } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountsRoute } from "./accounts/routes";
 import {
@@ -96,6 +96,7 @@ import {
   ownerOf,
   publicUrl,
 } from "./hosts";
+import { agendaRoute } from "./mobile/route";
 import { InputError } from "./model";
 import { selectNapkin } from "./napkin-preview";
 import { accountReturn, nativeDocument } from "./native-apps";
@@ -535,7 +536,7 @@ async function route(
     const next = accountReturn(signInDestination(url.searchParams), request);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
     // An app's sheet shows every method even when it already holds a session.
-    const sheet = session && (await nativePending(request, env));
+    const sheet = session && (await nativeInProgress(request, env, session));
     if (session && !sheet && url.searchParams.has("next"))
       return Response.redirect(
         new URL(loginReturnUrl(next, url.origin), url).href,
@@ -616,6 +617,8 @@ async function route(
   if (peopleAccount) return peopleAccount;
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
+  const agenda = await agendaRoute(request, env);
+  if (agenda) return agenda;
   const playerResponse = await playerRoute(request, env);
   if (playerResponse) return playerResponse;
   const playerActionResponse = await playerActionRoute(request, env);
@@ -1019,6 +1022,7 @@ async function route(
       return Response.json(
         await connectEquipment(
           auth.actor,
+          auth.session,
           guildId,
           payload.sourceGuildId,
           env,

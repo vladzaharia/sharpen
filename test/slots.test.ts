@@ -737,6 +737,7 @@ describe("one unset and one validation", () => {
 describe("role slots", () => {
   it("declares every role slot of the design", () => {
     expect(ROLE_SLOTS.map((slot) => slot.id)).toEqual([
+      "core.administrators",
       "core.managers",
       "sharpening.sharpeners",
       "sharpening.organizers",

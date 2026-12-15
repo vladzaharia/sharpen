@@ -30,15 +30,4 @@ export function isGrindPath(path: string): path is GrindPath {
   );
 }
 
-/** The Player app's pages, all under one path. */
-export const playerPaths = {
-  home: "/apps/player",
-  schedule: "/apps/player/schedule",
-  games: "/apps/player/games",
-  game: "/apps/player/games/$gameId",
-  sharpening: "/apps/player/sharpening",
-  profile: "/apps/player/profile",
-  person: "/apps/player/players/$personId",
-  settings: "/apps/player/settings",
-  rules: "/apps/player/rules",
-} as const;
+export { playerPaths } from "../src/core/player-paths.ts";

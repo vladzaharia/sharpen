@@ -26,6 +26,9 @@ import type {
 import { CalendarEntry, CalendarRow } from "../calendar/row";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
 import { CalendarStyles } from "../calendar/styles";
+import { usePhone } from "../device/context";
+import { Kit } from "../device/kit";
+import { PhoneButton } from "../device/phone";
 import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerApp } from "./app";
 import { CalendarGame, gameMarker } from "./calendar-game";
@@ -114,6 +117,7 @@ function personalRows(
  * the server's receipt selects the right day before we pin the return URL. */
 function StrideCalendar({ home }: { home: boolean }) {
   const scope = useWorkspace();
+  const phone = usePhone();
   const { guild } = scope;
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -201,6 +205,7 @@ function StrideCalendar({ home }: { home: boolean }) {
       <CalendarStyles />
       <GameClock value={clock}>
         <Calendar
+          actions={phone?.native && <PhoneButton />}
           publicIceGuide
           guild={guild}
           range={range}
@@ -336,5 +341,12 @@ export function PersonalHome() {
   return <StrideCalendar home />;
 }
 export function SchedulePage() {
+  const { kit } = useSearch({ strict: false });
+  if (kit === "bag" || kit === "rink")
+    return (
+      <PlayerApp title={kit === "bag" ? "Pack my bag" : "At the rink"}>
+        <Kit kind={kit} />
+      </PlayerApp>
+    );
   return <StrideCalendar home={false} />;
 }

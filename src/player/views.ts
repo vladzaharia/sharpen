@@ -546,6 +546,8 @@ export type PlayerMe = GameDayFlag & {
   prefs?: {
     subRequests: "off" | "teams" | "any";
     subPositions: string[];
+    subVersion?: number;
+    subAvailableUntil?: number;
     reminders: string;
   };
   /** My own discipline; null when there is nothing to show or the Team module is off. Never anyone else's. */
@@ -718,6 +720,8 @@ export type SharpeningHistoryRow = {
   hollow: string;
   outcome: "sharpened" | "not-sharpened";
   passes: number | null;
+  /** Present when the completed job covered more than one pair. */
+  pairs?: number;
 };
 export type SharpeningRequest = {
   hollowId: string;
@@ -726,6 +730,7 @@ export type SharpeningRequest = {
   createdAt: number;
 };
 export type PlayerSharpening = {
+  viewer: { discordId: string };
   /** False until the player has registered; reserving needs it. */
   registered: boolean;
   saved: SharpeningHollowRef | null;
@@ -736,6 +741,9 @@ export type PlayerSharpening = {
   reservations: SharpeningReservation[];
   requests: SharpeningRequest[];
   history: SharpeningHistoryRow[];
+  historyTruncated?: boolean;
+  /** Only confirmed attendance, offered as suggestions for a private log. */
+  appearances?: { gameId: string; at: number; practice: boolean }[];
   timeZone: string;
   now: number;
 };

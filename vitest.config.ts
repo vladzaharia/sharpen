@@ -24,7 +24,10 @@ export default defineConfig(({ mode }) => ({
           ASSETS: async (request) => {
             const path = new URL(request.url).pathname;
             // Exercise the Guide's real downloads without a network request.
-            if (/^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path))
+            if (
+              path === "/assets/stride-tags.pdf" ||
+              /^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path)
+            )
               return new Response(
                 new Uint8Array(await readFile(`public${path}`)),
               );

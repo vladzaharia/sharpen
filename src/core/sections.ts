@@ -134,6 +134,12 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     id: "roles",
     owner: "core",
     fields: [
+      slotField(
+        "administratorRoleIds",
+        "ranks",
+        "roles",
+        "core.administrators",
+      ),
       slotField("managerRoleIds", "ranks", "roles", "core.managers", {
         discord: "managers",
       }),

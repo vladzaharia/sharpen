@@ -582,6 +582,7 @@ describe("a paused server", () => {
     gamedayGame: "read",
     gamedayHome: "read",
     gamedayCalendar: "read",
+    mobileAgenda: "read of the signed-in person's schedule",
     gamedayPlayers: "read",
     gamedayRules: "read",
     gamedayDiscipline: "read",
@@ -632,6 +633,7 @@ describe("a paused server", () => {
     forgetServer: "platform: the bot left",
     reportSummary: "platform: the directory's write",
     recordPlatformAction: "platform: the directory's write",
+    recordOperatorAdmin: "platform: the directory's write",
     platformSummary: "platform: read",
     platformServers: "platform: the directory's read",
     platformServer: "platform: the directory's read",
@@ -750,6 +752,8 @@ describe("a paused server", () => {
       async (instance, state) => {
         const before = snapshot(state);
         instance.signInIdentity(admin);
+        await instance.mobileAgenda(admin, "player");
+        await instance.mobileAgenda(admin, "gameday");
         await instance.registeredDirectory(admin);
         await instance.officeHome(admin);
         await instance.settingsRead(admin, guildId);

@@ -3,12 +3,15 @@ package here.sharpen.mobile;
 import static org.junit.Assert.*;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.browser.auth.AuthTabIntent;
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -17,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import here.sharpen.mobile.OfflineRunner.Shell;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.After;
@@ -151,7 +155,7 @@ public class ShellTest {
         String path = routes.root + "?guild=123";
         scenario.onActivity(activity -> activity.signIn(Routes.https(
                 Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(path))));
-        Map<String, String> start = Routes.query(Routes.https(shell.browserUrl));
+        Map<String, String> start = Routes.query(Routes.https(shell.browsers.poll(15, TimeUnit.SECONDS)));
         assertEquals(path, start.get("next"));
         assertEquals(routes.product, start.get("app"));
         assertEquals(43, start.get("code_challenge").length());
@@ -175,5 +179,92 @@ public class ShellTest {
             assertEquals(routes.home, web.getUrl());
             assertFalse(web.canGoBack());
         });
+    }
+
+    private Intent launchTab() throws Exception {
+        scenario.onActivity(activity -> {
+            shell.authTab = true;
+            activity.signIn(Routes.https(Routes.publicUrl(Routes.AUTH, "/auth/discord")));
+        });
+        Intent tab = shell.tabs.poll(15, TimeUnit.SECONDS);
+        assertNotNull(tab);
+        assertEquals("test.browser", tab.getPackage());
+        assertTrue(tab.getBooleanExtra(AuthTabIntent.EXTRA_LAUNCH_AUTH_TAB, false));
+        assertEquals(routes.host, tab.getStringExtra(AuthTabIntent.EXTRA_HTTPS_REDIRECT_HOST));
+        assertEquals(Routes.CALLBACK, tab.getStringExtra(AuthTabIntent.EXTRA_HTTPS_REDIRECT_PATH));
+        assertNull(tab.getStringExtra(AuthTabIntent.EXTRA_REDIRECT_SCHEME));
+        return tab;
+    }
+
+    private void drainLogin() throws InterruptedException {
+        CountDownLatch drained = new CountDownLatch(1);
+        SignInStore.SERIAL.execute(drained::countDown);
+        assertTrue(drained.await(15, TimeUnit.SECONDS));
+    }
+
+    @Test public void verifiedAuthTabAndAppLinkCanOnlyRedeemOneSealedProof() throws Exception {
+        Intent tab = launchTab();
+        SignIn.Pending proof = new SignInStore(shell).read();
+        assertNotNull(proof);
+        String data = shell.getSharedPreferences("browser-return", Context.MODE_PRIVATE).getAll().toString();
+        assertFalse(data.contains(proof.verifier()));
+        assertFalse(data.contains(proof.state()));
+        assertFalse(tab.getDataString().contains(proof.verifier()));
+        assertEquals(SignIn.challenge(proof.verifier()), tab.getData().getQueryParameter("code_challenge"));
+        Uri returned = Uri.parse(Routes.publicUrl(routes.host, Routes.CALLBACK)
+                + "?code=abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE&state=" + proof.state());
+        scenario.onActivity(activity -> activity.authResult(AuthTabIntent.RESULT_OK, returned));
+        received(Routes.publicUrl(Routes.AUTH, Routes.EXCHANGE));
+        assertEquals("POST", shell.exchangeMethod);
+        assertNull(new SignInStore(shell).read());
+        shell.exchangeMethod = null;
+        link(returned.toString());
+        drainLogin();
+        assertNull(shell.exchangeMethod);
+    }
+
+    @Test public void aClosedOrUnverifiedTabNeverFallsBackOrReusesTheProof() throws Exception {
+        launchTab();
+        scenario.onActivity(activity -> activity.authResult(AuthTabIntent.RESULT_CANCELED, null));
+        drainLogin();
+        assertNull(new SignInStore(shell).read());
+        assertNull(shell.exchangeMethod);
+        launchTab();
+        scenario.onActivity(activity -> activity.authResult(AuthTabIntent.RESULT_VERIFICATION_FAILED, null));
+        drainLogin();
+        assertNull(new SignInStore(shell).read());
+        assertNull(shell.exchangeMethod);
+        scenario.onActivity(activity -> assertTrue(activity.findViewById(R.id.problem).isShown()));
+    }
+
+    @Test public void aCorruptedBrowserProofCannotBeRestored() throws Exception {
+        launchTab();
+        var prefs = shell.getSharedPreferences("browser-return", Context.MODE_PRIVATE);
+        String encrypted = prefs.getString("sealed", null);
+        assertNotNull(encrypted);
+        String corrupt = (encrypted.startsWith("A") ? "B" : "A") + encrypted.substring(1);
+        assertTrue(prefs.edit().putString("sealed", corrupt).commit());
+        assertNull(new SignInStore(shell).read());
+        assertTrue(prefs.getAll().isEmpty());
+    }
+
+    @Test public void switchingAccountsRequestsAnIsolatedTabUntilTheExchangeSucceeds() throws Exception {
+        scenario.onActivity(MainActivity::signedOut);
+        Intent tab = launchTab();
+        assertTrue(tab.getBooleanExtra(CustomTabsIntent.EXTRA_ENABLE_EPHEMERAL_BROWSING, false));
+        String state = tab.getData().getQueryParameter("state");
+        scenario.recreate();
+        scenario.onActivity(activity -> shell = (Shell) activity);
+        received(routes.home);
+        assertTrue(shell.switchingAccount());
+        Uri redirect = Uri.parse(Routes.publicUrl(routes.host, Routes.CALLBACK)
+                + "?code=abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE&state=" + state);
+        scenario.onActivity(activity -> activity.authResult(AuthTabIntent.RESULT_OK, redirect));
+        received(Routes.publicUrl(Routes.AUTH, Routes.EXCHANGE));
+        assertEquals("POST", shell.exchangeMethod);
+        link(routes.home);
+        received(routes.home);
+        assertFalse(shell.switchingAccount());
+        assertNull(new SignInStore(shell).read());
     }
 }

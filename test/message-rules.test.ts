@@ -86,6 +86,8 @@ describe("message rules", () => {
     expect(titleCase("Open Another Name")).toBe(true);
   });
   it("rejects Title Case in labels and keeps defined terms", () => {
+    expect(titleCase("Ice Owls vs Lake Lanterns")).toBe(false);
+    expect(titleCase("Ice Owls vs Lake Lanterns Game Moved")).toBe(true);
     expect(titleCase("Add as Spare")).toBe(true);
     expect(titleCase("Confirm 10 Passes")).toBe(true);
     expect(titleCase("Add as spare")).toBe(false);

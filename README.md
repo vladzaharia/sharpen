@@ -85,9 +85,9 @@ Each new ring starts at 320 cycles. **Set remaining** corrects the estimate for 
 
 ## Front Office permissions
 
-Front Office checks each server’s Discord permissions and roles. **Administrator** or **Manage Server** gives full access. Managers can set team defaults. Administrators control modules and choose the Manager, Organizer and Sharpener roles. Sharpeners can manage equipment and reservations. Scheduling access alone lets an Organizer create sessions.
+Front Office checks each server’s Discord permissions and roles. **Administrator** or **Manage Server**, or a role chosen under Administrators, gives full access. Managers can set team defaults. Administrators control modules and choose the Manager, Organizer and Sharpener roles. Sharpeners can manage equipment and reservations. Scheduling access alone lets an Organizer create sessions.
 
-To share equipment, you need **Administrator** or **Manage Server** on both servers. Shared usage and replacements update every connected server. Returning to **Own equipment** permanently ends sharing for that server. The pool keeps its history.
+To share equipment, you need administrator access on both servers. Shared usage and replacements update every connected server. Returning to **Own equipment** permanently ends sharing for that server. The pool keeps its history.
 
 ## Implementation
 
