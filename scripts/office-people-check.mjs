@@ -88,6 +88,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
   let account = "signed-in";
   const signOuts = [];
   const accountReads = [];
+  let signOutGate = Promise.resolve();
   page.on("pageerror", (e) => failures.push(e.message));
   await fixtureMedia(page);
   await page.route(`${origin}/api/**`, async (route) => {
@@ -121,6 +122,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       params.get("guild") === guildId
     ) {
       signOuts.push(req.postDataJSON());
+      await signOutGate;
       account = "signed-out";
       return json({ signedOut: true });
     }
@@ -431,19 +433,24 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
         (await signOut.boundingBox()).height,
         (await edit.boundingBox()).height,
       );
-      // At 820 px the column is too narrow for both, so the button wraps below the heading.
-      if (width > 820) {
-        const [heading, button] = await Promise.all([
-          section.getByRole("heading").boundingBox(),
-          signOut.boundingBox(),
-        ]);
-
-        assert.ok(
-          Math.abs(
-            heading.y + heading.height / 2 - (button.y + button.height / 2),
-          ) < 4,
-        );
-      }
+      // The button shares the heading's row when the column has room (820 px is too narrow, so it wraps below the heading).
+      const [heading, button, rowBox, methods] = await Promise.all([
+        section.getByRole("heading").boundingBox(),
+        signOut.boundingBox(),
+        section.locator(".preference-heading").boundingBox(),
+        section.locator("dl").boundingBox(),
+      ]);
+      const sameRow =
+        Math.abs(
+          heading.y + heading.height / 2 - (button.y + button.height / 2),
+        ) < 4;
+      if (width === 1440) assert.ok(sameRow, "the button shares the row");
+      if (width === 820) assert.ok(!sameRow, "the button wraps below");
+      // Wrapped or not, the methods keep the same gap below the row as the other sections.
+      const gap = await section.evaluate((el) =>
+        Number.parseFloat(getComputedStyle(el).rowGap),
+      );
+      assert.ok(Math.abs(methods.y - (rowBox.y + rowBox.height) - gap) < 1);
       await screenshot(`sign-in-${width}`);
       await signOut.click();
       await dialog.waitFor();
@@ -457,9 +464,24 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       await dialog.waitFor({ state: "hidden" });
       assert.deepEqual(signOuts, []);
       await signOut.click();
+      const confirmButton = dialog.getByRole("button", {
+        name: "Sign out everywhere",
+        exact: true,
+      });
+      let release = () => undefined;
+      signOutGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      await confirmButton.click();
+      // While the request is in flight both buttons are disabled and a second click sends nothing.
+      await confirmButton.and(page.locator(":disabled")).waitFor();
       await dialog
-        .getByRole("button", { name: "Sign out everywhere", exact: true })
-        .click();
+        .getByRole("button", { name: "Cancel" })
+        .and(page.locator(":disabled"))
+        .waitFor();
+      await confirmButton.click({ force: true });
+      assert.equal(signOuts.length, 1);
+      release();
       await page.getByText("Alex Skater is signed out everywhere.").waitFor();
       await dialog.waitFor({ state: "hidden" });
       assert.equal(signOuts.length, 1);
@@ -475,13 +497,15 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     }
     // Someone who never signed in has no section.
     account = "none";
-    const shown = accountReads.length;
+    const answered = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/people/account",
+      { timeout: 10_000 },
+    );
     await page.goto(person);
     await main
       .getByRole("heading", { name: "Alex Skater", exact: true })
       .waitFor();
-    while (!accountReads.length || accountReads.length === shown)
-      await page.waitForTimeout(50);
+    await answered;
     await page.waitForLoadState("networkidle");
     assert.equal(await section.count(), 0);
     // A manager who is not an administrator never asks.

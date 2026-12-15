@@ -210,6 +210,7 @@ try {
     let unavailable = false;
     const accountQueries = [];
     const accountSignOuts = [];
+    let accountGate = Promise.resolve();
     const signedOutAccounts = new Set();
     // The preview signs nobody in, so the page answers 404 there. Serve the app itself instead.
     const shell = await (await fetch(`${origin}/hollows`)).text();
@@ -232,6 +233,7 @@ try {
         if (request.method() === "POST") {
           assert.equal(request.headers()["x-csrf-token"], "csrf-token");
           accountSignOuts.push({ path, body: request.postDataJSON() });
+          await accountGate;
           signedOutAccounts.add(id);
           return route.fulfill({ json: { signedOut: true } });
         }
@@ -1043,11 +1045,29 @@ try {
         await page.getByText(/Remove|Link|Apple|Google|email|demo/i).count(),
         0,
       );
-      // The heading keeps the control height, wrapped or not.
-      const title = await section
-        .getByRole("heading", { level: 2 })
-        .boundingBox();
-      assert.ok(title.height >= (await signOut.boundingBox()).height - 1);
+      // The button shares the heading's row where there is room, and the
+      // methods sit one section gap below the row either way.
+      const [title, buttonBox, rowBox, methods] = await Promise.all([
+        section.getByRole("heading", { level: 2 }).boundingBox(),
+        signOut.boundingBox(),
+        section.locator(".preference-heading").boundingBox(),
+        section.locator("dl").boundingBox(),
+      ]);
+      assert.ok(title.height >= buttonBox.height - 1);
+      if (width >= 820)
+        assert.ok(
+          Math.abs(
+            title.y + title.height / 2 - (buttonBox.y + buttonBox.height / 2),
+          ) < 4,
+          `${name}: the button shares the heading's row`,
+        );
+      const gap = await section.evaluate((el) =>
+        Number.parseFloat(getComputedStyle(el).rowGap),
+      );
+      assert.ok(
+        Math.abs(methods.y - (rowBox.y + rowBox.height) - gap) < 1,
+        `${name}: the methods keep the section gap`,
+      );
       await noOverflow("account");
       await shot("detail");
       const confirmation = page.getByRole("dialog", {
@@ -1068,9 +1088,24 @@ try {
       await confirmation.waitFor({ state: "hidden" });
       assert.deepEqual(accountSignOuts, []);
       await signOut.click();
+      const confirmButton = confirmation.getByRole("button", {
+        name: "Sign out everywhere",
+        exact: true,
+      });
+      let release = () => undefined;
+      accountGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      await confirmButton.click();
+      // While the request is in flight both buttons are disabled and a second click sends nothing.
+      await confirmButton.and(page.locator(":disabled")).waitFor();
       await confirmation
-        .getByRole("button", { name: "Sign out everywhere", exact: true })
-        .click();
+        .getByRole("button", { name: "Cancel" })
+        .and(page.locator(":disabled"))
+        .waitFor();
+      await confirmButton.click({ force: true });
+      assert.equal(accountSignOuts.length, 1);
+      release();
       await page.getByText(`${long.name} is signed out everywhere.`).waitFor();
       await confirmation.waitFor({ state: "hidden" });
       assert.equal(accountSignOuts.length, 1);
