@@ -86,27 +86,43 @@ export async function personAccount(
   };
 }
 
-/** People only, by exact Discord ID or case-insensitive name prefix; newest first. */
+const fold = (text: string) => text.normalize("NFC").toLowerCase();
+const SCAN_PAGE = 500;
+
+/** People only, by exact Discord ID or case-insensitive name prefix; newest first. The prefix is folded here because SQLite folds ASCII only. */
 export async function searchAccounts(
   env: Env,
   query: string,
 ): Promise<AccountSummary[]> {
   const q = query.trim().slice(0, QUERY_LIMIT);
-  // Not LIKE: D1 refuses patterns past 50 bytes, and a prefix needs no escaping this way.
-  const where = isSnowflake(q)
-    ? { sql: `AND "discordId" = ?`, bind: [q] }
-    : q
-      ? {
-          sql: `AND substr("name", 1, length(?1)) = ?1 COLLATE NOCASE`,
-          bind: [q],
-        }
-      : { sql: "", bind: [] };
-  const { results } = await env.ACCOUNTS.prepare(
-    `SELECT "id","name","image","discordId" FROM "user" WHERE "kind" = 'person' AND "disabledAt" IS NULL ${where.sql} ORDER BY "updatedAt" DESC, "name" LIMIT ${ACCOUNT_SEARCH_LIMIT}`,
-  )
-    .bind(...where.bind)
-    .all<UserRow>();
-  return results.map(summary);
+  const select = `SELECT "id","name","image","discordId" FROM "user" WHERE "kind" = 'person' AND "disabledAt" IS NULL`;
+  if (isSnowflake(q) || !q) {
+    const { results } = await env.ACCOUNTS.prepare(
+      `${select} ${q ? `AND "discordId" = ?` : ""} ORDER BY "updatedAt" DESC, "name" LIMIT ${ACCOUNT_SEARCH_LIMIT}`,
+    )
+      .bind(...(q ? [q] : []))
+      .all<UserRow>();
+    return results.map(summary);
+  }
+  const prefix = fold(q);
+  const found: UserRow[] = [];
+  for (
+    let offset = 0;
+    found.length < ACCOUNT_SEARCH_LIMIT;
+    offset += SCAN_PAGE
+  ) {
+    const { results } = await env.ACCOUNTS.prepare(
+      `${select} ORDER BY "updatedAt" DESC, "name" LIMIT ${SCAN_PAGE} OFFSET ${offset}`,
+    ).all<UserRow>();
+    for (const row of results)
+      if (
+        found.length < ACCOUNT_SEARCH_LIMIT &&
+        fold(row.name).startsWith(prefix)
+      )
+        found.push(row);
+    if (results.length < SCAN_PAGE) break;
+  }
+  return found.map(summary);
 }
 
 /** What a page may see: no library account ID. */
