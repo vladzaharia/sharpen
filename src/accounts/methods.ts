@@ -1,6 +1,6 @@
 import type { BetterAuthOptions } from "better-auth";
 import type { Env } from "../env";
-import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes";
+import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes.ts";
 
 export type MethodId = "discord";
 export type Providers = NonNullable<BetterAuthOptions["socialProviders"]>;
