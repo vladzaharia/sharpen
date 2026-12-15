@@ -1,13 +1,13 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { authenticate, guildActor, signCookie } from "../src/auth";
+import { authenticate, guildActor } from "../src/auth";
 import type { Env } from "../src/env";
 import { DEFAULT_SETTINGS, isAdmin } from "../src/settings";
-import { namespace, sessionCookie } from "./helpers";
+import { namespace } from "./helpers";
+import { signedIn } from "./session";
 import { outbound } from "./setup";
 
-const secret = "test-session-secret-at-least-32-characters";
 const operator = "100000000000000950";
 const other = "100000000000000951";
 const withOperators = (value: string | undefined) =>
@@ -38,22 +38,11 @@ const auditRows = () =>
       )
       .toArray(),
   );
-const request = async (guildId: string, extra: object = {}) =>
+const request = async (guildId: string) =>
   new Request("https://sharpen.example/api/settings", {
     method: "POST",
     headers: {
-      Cookie: sessionCookie(
-        await signCookie(
-          {
-            id: operator,
-            name: "Op",
-            csrf: "c",
-            expires: Date.now() + 600000,
-            ...extra,
-          },
-          secret,
-        ),
-      ),
+      Cookie: (await signedIn({ id: operator, name: "Op" })).cookie,
       "X-Sharpen-Guild": guildId,
     },
   });
