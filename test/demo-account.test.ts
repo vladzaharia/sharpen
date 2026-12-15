@@ -272,6 +272,29 @@ describe("the demo-account script", () => {
     expect(lines.out).toEqual(["No demo accounts."]);
   });
 
+  it("adopt refuses a keychain password shorter than 24 characters and changes nothing", async () => {
+    const { deps, lines } = harness({
+      [SERVICE]: { account: name, password: "x".repeat(23) },
+    });
+    expect(await run(["adopt", "--keychain", SERVICE], deps)).toBe(1);
+    expect(lines.err.join("\n")).toContain("at least 24");
+    expect(await userId(name)).toBeUndefined();
+    const ok = harness({
+      [SERVICE]: { account: name, password: "x".repeat(24) },
+    });
+    expect(await run(["adopt", "--keychain", SERVICE], ok.deps)).toBe(0);
+  });
+
+  it("refuses a username made from a person's placeholder address, in the script and at sign-in", async () => {
+    const placeholder = `100000000000000777@${PLACEHOLDER_EMAIL_DOMAIN}`;
+    const { deps } = harness();
+    expect(await run(["create", placeholder], deps)).toBe(1);
+    expect(await run(["create", placeholder.toUpperCase()], deps)).toBe(1);
+    const created = await person();
+    expect((await signIn(placeholder, "p".repeat(32))).status).toBe(401);
+    expect(await sessions(created.id)).toBe(0);
+  });
+
   it("refuses invalid usernames and unknown accounts", async () => {
     const { deps, lines } = harness();
     for (const bad of ["ab", "a'b@x.here", "a b@x.here", `${"a".repeat(255)}`])
@@ -369,14 +392,102 @@ describe("the demo-account script's pieces", () => {
       [],
     ]);
     const seen: string[][] = [];
-    const exec = productionExec("db-id", (args) => {
-      seen.push(args);
-      return "[]";
-    });
+    const exec = productionExec(
+      "db-id",
+      (args) => {
+        seen.push(args);
+        return "[]";
+      },
+      async () => {
+        throw new Error("A read stages no file.");
+      },
+    );
     const statement = { sql: "select ?", params: ["it's"] };
     return exec([statement]).then(() => {
       expect(seen[0]?.slice(0, 3)).toEqual(["d1", "query", "db-id"]);
       expect(JSON.parse(seen[0]?.[4] ?? "")).toEqual([statement]);
     });
+  });
+
+  it("sends a write that carries a password hash in a private file, never in the arguments", async () => {
+    const hash = "pbkdf2-sha256$100000$c2FsdA$aGFzaC1vZi10aGUtcGFzc3dvcmQ";
+    const seen: string[][] = [];
+    const staged: string[] = [];
+    let removed = 0;
+    const exec = productionExec(
+      "db-id",
+      (args) => {
+        seen.push(args);
+        return "";
+      },
+      async (sql) => {
+        staged.push(sql);
+        return {
+          dir: "/private/dir",
+          remove: () => {
+            removed += 1;
+          },
+        };
+      },
+    );
+    const written = await exec(
+      setCredentialStatements("u1", "a1", hash, "2027-03-12T00:00:00.000Z"),
+    );
+    expect(written).toEqual([[], []]);
+    expect(removed).toBe(1);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.join(" ")).not.toContain(hash);
+    expect(seen[0]?.slice(0, 5)).toEqual([
+      "d1",
+      "migrations",
+      "apply",
+      "db-id",
+      "--dir",
+    ]);
+    expect(seen[0]?.[5]).toBe("/private/dir");
+    expect(staged[0]).toContain(`'${hash}'`);
+    expect(staged[0]).not.toContain("?");
+    const quoted = productionExec(
+      "db-id",
+      () => "",
+      async (sql) => {
+        staged.push(sql);
+        return { dir: "d", remove: () => undefined };
+      },
+    );
+    await quoted([{ sql: "update t set a = ?", params: ["it's"] }]);
+    expect(staged.at(-1)).toContain("'it''s'");
+  });
+
+  it("removes the private file even when the CLI fails", async () => {
+    let removed = 0;
+    const exec = productionExec(
+      "db-id",
+      () => {
+        throw new Error("cf failed");
+      },
+      async () => ({
+        dir: "d",
+        remove: () => {
+          removed += 1;
+        },
+      }),
+    );
+    await expect(
+      exec([{ sql: "delete from t where a = ?", params: ["x"] }]),
+    ).rejects.toThrow("cf failed");
+    expect(removed).toBe(1);
+  });
+
+  it("the real stage writes the file in its own directory and removes both", async () => {
+    const { privateStage } = await import("../scripts/demo-account.ts");
+    const fs = await import("node:fs");
+    const staged = await privateStage("select 1;\n");
+    const [file] = fs.readdirSync(staged.dir);
+    expect(fs.readFileSync(`${staged.dir}/${file}`, "utf8")).toBe(
+      "select 1;\n",
+    );
+    staged.remove();
+    expect(fs.existsSync(staged.dir)).toBe(false);
   });
 });

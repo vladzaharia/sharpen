@@ -55,6 +55,8 @@ const COMMANDS: readonly string[] = [
   "disable",
   "enable",
 ];
+/** The shortest password adopt takes from the keychain. */
+const MIN_PASSWORD = 24;
 const NEEDS_USERNAME = ["create", "reset", "disable", "enable"];
 
 export function parseArgs(argv: string[]): Args | string {
@@ -236,6 +238,12 @@ export async function runCommand(args: Args, deps: Deps): Promise<number> {
         deps.err("The keychain item has no password.");
         return 1;
       }
+      if (adopted.length < MIN_PASSWORD) {
+        deps.err(
+          `The keychain password needs at least ${MIN_PASSWORD} characters.`,
+        );
+        return 1;
+      }
     }
     const password = adopted ?? generatePassword();
     // Stored before the database write: a lost write is retried with the same password, a lost password would need a reset.
@@ -343,24 +351,89 @@ export function rowsFromCf(output: string, count: number): Row[][] {
   return sets;
 }
 
-/** The production database through `cf d1 query --batch`; parameters travel as JSON, one transaction per call. Needs `cf auth login`. */
+/** A private directory holding one migration file, removed by `remove`. */
+export interface Staged {
+  dir: string;
+  remove(): void;
+}
+/** Writes SQL to a file only its owner can read, in a directory only its owner can enter. */
+export type Stage = (sql: string) => Promise<Staged>;
+
+const isRead = ({ sql }: Statement) => /^\s*select\b/i.test(sql);
+/** The statement with its parameters written in as SQL literals, for a file the CLI reads. */
+function literal({ sql, params }: Statement): string {
+  let at = 0;
+  const text = sql.replace(/\?/g, () => {
+    const value = params[at++];
+    if (value === undefined) throw new Error("A parameter is missing.");
+    return `'${value.replaceAll("'", "''")}'`;
+  });
+  if (at !== params.length) throw new Error("A parameter is unused.");
+  return text;
+}
+
+/**
+ * The production database through the `cf` CLI. Reads carry only the username and the time, so they go as `--batch` JSON.
+ * Writes carry the password hash, and `cf d1 query` takes only its argument, which `ps` shows; they go through a private migration file instead, in their own table, one transaction per call. Needs `cf auth login`.
+ */
 export function productionExec(
   databaseId: string,
   run: (args: string[]) => string,
+  stage: Stage,
 ): Exec {
-  return async (statements) =>
-    rowsFromCf(
+  return async (statements) => {
+    if (statements.every(isRead))
+      return rowsFromCf(
+        run([
+          "d1",
+          "query",
+          databaseId,
+          "--batch",
+          JSON.stringify(statements),
+          "--quiet",
+        ]),
+        statements.length,
+      );
+    if (statements.some(isRead))
+      throw new Error("A write batch reads nothing.");
+    const staged = await stage(`${statements.map(literal).join(";\n")};\n`);
+    try {
       run([
         "d1",
-        "query",
+        "migrations",
+        "apply",
         databaseId,
-        "--batch",
-        JSON.stringify(statements),
-        "--quiet",
-      ]),
-      statements.length,
-    );
+        "--dir",
+        staged.dir,
+        "--table",
+        RUNS_TABLE,
+      ]);
+    } finally {
+      staged.remove();
+    }
+    return statements.map(() => []);
+  };
 }
+
+/** Where the CLI records the one-off files it applied for the operator script. */
+const RUNS_TABLE = "demo_account_runs";
+
+/** A private directory under the system's temp directory, with the SQL in a file named for this run. */
+export const privateStage: Stage = async (sql) => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "demo-account-"));
+  try {
+    writeFileSync(join(dir, `${Date.now()}_${crypto.randomUUID()}.sql`), sql, {
+      mode: 0o600,
+    });
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+  return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
+};
 
 /** Quotes a value for the one line `security -i` reads. Usernames and generated passwords never need it; a service name might. */
 const quoted = (value: string) =>
@@ -433,7 +506,7 @@ export async function main(argv: string[]): Promise<number> {
       ]),
       ACCOUNTS_DATABASE,
     );
-    exec = productionExec(id, cf);
+    exec = productionExec(id, cf, privateStage);
     target = `production database ${ACCOUNTS_DATABASE} (${id})`;
   }
   return runCommand(args, {
