@@ -84,6 +84,10 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
   let sync;
   let progress;
   let denyWrite = false;
+  // The person's sign-in methods: signed in, not signed in, or never signed in.
+  let account = "signed-in";
+  const signOuts = [];
+  const accountReads = [];
   page.on("pageerror", (e) => failures.push(e.message));
   await fixtureMedia(page);
   await page.route(`${origin}/api/**`, async (route) => {
@@ -111,7 +115,33 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
       return json({ saved: true });
     }
+    if (
+      pathname === "/api/people/account/sign-out" &&
+      req.method() === "POST" &&
+      params.get("guild") === guildId
+    ) {
+      signOuts.push(req.postDataJSON());
+      account = "signed-out";
+      return json({ signedOut: true });
+    }
     if (req.method() === "GET") {
+      if (pathname === "/api/people/account") {
+        accountReads.push(params);
+        return json({
+          csrf: "fixture-csrf",
+          account:
+            account === "none"
+              ? null
+              : {
+                  discordId: params.get("id"),
+                  name: "alex",
+                  methods: [
+                    { id: "discord", label: "Discord", identity: "alex" },
+                  ],
+                  signedIn: account === "signed-in",
+                },
+        });
+      }
       // This staff server is known. Only a mistaken trip to My profile
       // would look up member servers while opening someone from People.
       if (pathname === "/api/servers")
@@ -363,6 +393,108 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await main.getByRole("link", { name: "First page" }).click();
     await rows.waitFor();
     assert.equal(new URL(page.url()).searchParams.has("offset"), false);
+
+    // An administrator sees how a person signs in and can sign them out.
+    const alex = member(0, false).discord_id;
+    const person = `${origin}/profile?guild=${guildId}&id=${alex}`;
+    const section = main.locator("section.staff-section", {
+      has: page.getByRole("heading", { name: "Sign-in methods", exact: true }),
+    });
+    const signOut = section.getByRole("button", {
+      name: "Sign out everywhere",
+      exact: true,
+    });
+    const dialog = page.getByRole("dialog", {
+      name: "Sign Alex Skater out everywhere?",
+    });
+    live = administrator;
+    for (const [width, height] of [
+      [390, 844],
+      [820, 1180],
+      [1440, 900],
+    ]) {
+      account = "signed-in";
+      signOuts.length = 0;
+      await page.setViewportSize({ width, height });
+      await page.goto(person);
+      await section.waitFor();
+      await section.getByText("Discord", { exact: true }).waitFor();
+      await section.getByText("alex", { exact: true }).waitFor();
+      assert.equal(await section.locator(".badge, svg").count(), 0);
+      assert.ok(await signOut.isEnabled());
+      assert.equal(
+        await signOut.evaluate((el) => getComputedStyle(el).cursor),
+        "pointer",
+      );
+      const edit = main.getByRole("button", { name: "Edit profile" });
+      assert.equal(
+        (await signOut.boundingBox()).height,
+        (await edit.boundingBox()).height,
+      );
+      // At 820 px the column is too narrow for both, so the button wraps below the heading.
+      if (width > 820) {
+        const [heading, button] = await Promise.all([
+          section.getByRole("heading").boundingBox(),
+          signOut.boundingBox(),
+        ]);
+
+        assert.ok(
+          Math.abs(
+            heading.y + heading.height / 2 - (button.y + button.height / 2),
+          ) < 4,
+        );
+      }
+      await screenshot(`sign-in-${width}`);
+      await signOut.click();
+      await dialog.waitFor();
+      await dialog.getByText("Every app on every device signs out.").waitFor();
+      await screenshot(`sign-in-${width}-confirm`);
+      const buttons = await dialog.getByRole("button").allTextContents();
+      assert.deepEqual(buttons.slice(-2), ["Cancel", "Sign out everywhere"]);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.deepEqual(signOuts, []);
+      await signOut.click();
+      await dialog
+        .getByRole("button", { name: "Sign out everywhere", exact: true })
+        .click();
+      await page.getByText("Alex Skater is signed out everywhere.").waitFor();
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(signOuts.length, 1);
+      assert.equal(signOuts[0].id, alex);
+      assert.equal(typeof signOuts[0].requestId, "string");
+      await signOut.and(page.locator(":disabled")).waitFor();
+      assert.equal(await signOut.textContent(), "Sign out everywhere");
+      await screenshot(`sign-in-${width}-done`);
+      for (const toast of await page
+        .getByRole("button", { name: "Dismiss", exact: true })
+        .all())
+        await toast.click();
+    }
+    // Someone who never signed in has no section.
+    account = "none";
+    const shown = accountReads.length;
+    await page.goto(person);
+    await main
+      .getByRole("heading", { name: "Alex Skater", exact: true })
+      .waitFor();
+    while (!accountReads.length || accountReads.length === shown)
+      await page.waitForTimeout(50);
+    await page.waitForLoadState("networkidle");
+    assert.equal(await section.count(), 0);
+    // A manager who is not an administrator never asks.
+    const reads = accountReads.length;
+    live = manager;
+    await page.goto(person);
+    await main
+      .getByRole("heading", { name: "Alex Skater", exact: true })
+      .waitFor();
+    assert.equal(accountReads.length, reads);
+    assert.equal(await section.count(), 0);
+    live = { ...manager, manager: false, operator: true };
+    await page.goto(direct);
+    await rows.waitFor();
+    assert.deepEqual(failures, []);
 
     // A delayed search must not replace the menu the user just opened.
     await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
