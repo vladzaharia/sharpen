@@ -25,6 +25,20 @@ final class HockeyCalendarTests: XCTestCase {
             key, PhoneFixture.schedule(scope: String(repeating: "e", count: 32)).key(PhoneFixture.game))
     }
 
+    func testBusyBlocksNeedEveryContributingSourceBeforeRemoval() {
+        var schedule = PhoneFixture.schedule()
+        let start = schedule.plans[0].start
+        let busy = CalendarDestination.Link(eventID: "travel", kind: .busy, start: start, alarm: nil)
+        let game = CalendarDestination.Link(eventID: "game", kind: .game, start: start, alarm: nil)
+        XCTAssertTrue(busy.canRemoveIfMissing(from: schedule))
+        schedule.incomplete = [.ice]
+        XCTAssertFalse(busy.canRemoveIfMissing(from: schedule))
+        XCTAssertTrue(game.canRemoveIfMissing(from: schedule))
+        schedule.incomplete = [.game]
+        XCTAssertFalse(busy.canRemoveIfMissing(from: schedule))
+        XCTAssertFalse(game.canRemoveIfMissing(from: schedule))
+    }
+
     func testCalendarAndReminderTapsResolveOnlyWithinTheCurrentCard() throws {
         let product = Product.current
         let schedule = PhoneFixture.schedule()
@@ -69,6 +83,66 @@ final class HockeyCalendarTests: XCTestCase {
     #if targetEnvironment(simulator)
         // Never touch an account calendar or request access from a unit-test host. Run the
         // full lifecycle on an isolated simulator with an existing calendar grant.
+        @MainActor
+        func testResetRecoversOnlyThisWritersSavedMarkersAndProtectsPersonalEvents() async throws {
+            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+                throw XCTSkip("Calendar access is not granted to this simulator.")
+            }
+            let store = EKEventStore()
+            let calendar = EKCalendar(for: .event, eventStore: store)
+            calendar.title = "Reset test \(UUID().uuidString)"
+            calendar.source = try XCTUnwrap(store.sources.first(where: { $0.sourceType == .local }))
+            try store.saveCalendar(calendar, commit: true)
+            defer { try? store.removeCalendar(calendar, commit: true) }
+            let id = try XCTUnwrap(calendar.calendarIdentifier)
+            let service = HockeyCalendar()
+            let schedule = PhoneFixture.schedule()
+            let plan = schedule.plans[0]
+            let key = schedule.key(plan.id)
+            let destination = CalendarDestination(calendarID: id, writer: UUID(), detailed: true)
+            let first = try await service.refresh(schedule, destination: destination)
+            let eventID = try XCTUnwrap(first.destination.links[key]?.eventID)
+            let managed = try XCTUnwrap(store.event(withIdentifier: eventID))
+            managed.notes = "Personal note"
+            try store.save(managed, span: .thisEvent)
+            let personal = EKEvent(eventStore: store)
+            personal.calendar = calendar
+            plan.populate(personal, detailed: true)
+            try store.save(personal, span: .thisEvent)
+            let personalID = try XCTUnwrap(personal.eventIdentifier)
+            // Both identifiers changed. The stale event ID even resolves to a personal copy.
+            var missing = CalendarDestination(
+                calendarID: UUID().uuidString, writer: destination.writer, detailed: true, active: false)
+            missing.links[key] = .init(eventID: personalID, kind: plan.kind, start: plan.start, alarm: -3900)
+            let foreign = CalendarDestination(
+                calendarID: missing.calendarID, writer: UUID(), detailed: true, active: false, links: missing.links
+            )
+            for prior in [nil, foreign] {
+                do {
+                    _ = try await service.select(
+                        calendarID: id, detailed: false, previous: prior, schedule: schedule)
+                    XCTFail("No access to another installation's writer.")
+                } catch DeviceFailure.managed {}
+            }
+            let selected = try await service.select(
+                calendarID: id, detailed: false, previous: missing, schedule: schedule)
+            XCTAssertTrue(selected.active)
+            XCTAssertEqual(selected.writer, destination.writer)
+            XCTAssertEqual(selected.links[key]?.eventID, eventID)
+            let refreshed = try await service.refresh(schedule, destination: selected)
+            XCTAssertFalse(refreshed.failed)
+            let saved = EKEventStore()
+            let updated = try XCTUnwrap(saved.event(withIdentifier: eventID))
+            XCTAssertEqual(updated.notes, "Personal note")
+            XCTAssertEqual(updated.title, plan.kind.genericTitle)
+            let removed = try await service.refresh(schedule, destination: refreshed.destination, removing: true)
+            XCTAssertFalse(removed.failed)
+            XCTAssertTrue(removed.destination.links.isEmpty)
+            let verification = EKEventStore()
+            XCTAssertNil(verification.event(withIdentifier: eventID))
+            XCTAssertEqual(verification.event(withIdentifier: personalID)?.title, plan.title)
+        }
+
         @MainActor
         func testOwnedLocalCalendarMoveConflictsAndCancellation() async throws {
             guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {

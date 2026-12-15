@@ -57,13 +57,42 @@
             }
         }
 
-        func localDuties(_ plan: PhonePlan, settings: PhoneSettings) -> [String] {
-            guard let list = settings.reminders, list.active else { return plan.duties ?? [] }
-            return assignments(for: plan).compactMap { duty in
-                guard let link = list.links[duty.key] else { return duty.title }
-                let covered = link.covered ?? (link.alarm == duty.due)
-                return covered ? nil : duty.title
+        func localDuties(_ plan: PhonePlan, settings: PhoneSettings) -> [DutyAssignment] {
+            let assignments = assignments(for: plan)
+            guard let list = settings.reminders, list.active else { return assignments }
+            return assignments.filter { duty in
+                guard let link = list.links[duty.key] else { return true }
+                return !(link.covered ?? (link.alarm == duty.due))
             }
+        }
+
+        func legacyDutyKey(_ plan: PhonePlan, settings: PhoneSettings) -> String {
+            let titles = localDuties(plan, settings: settings).map(\.title)
+            return key(([plan.id] + titles).joined(separator: "\u{1F}"))
+        }
+
+        func migrateChecks(from previous: PhoneSchedule?, settings: inout PhoneSettings) {
+            guard let previous, previous.scope == scope, !settings.duties.isEmpty else { return }
+            let old = Dictionary(uniqueKeysWithValues: previous.plans.map { ($0.id, $0) })
+            for plan in plans {
+                let id = key(plan.id)
+                guard let check = settings.duties[id], let prior = old[plan.id], prior.dutyIds != nil,
+                    check.fingerprint == legacyDutyKey(prior, settings: settings),
+                    let next = dutyKey(plan, settings: settings), next == dutyKey(prior, settings: settings)
+                else { continue }
+                settings.duties[id] = .init(fingerprint: next, snooze: check.snooze)
+            }
+        }
+
+        // Include assignment identity as well as title. A new assignment can have the
+        // same label as one the player already checked off. Display order is immaterial.
+        func dutyKey(_ plan: PhonePlan, settings: PhoneSettings = PhoneSettings()) -> String? {
+            let tasks = localDuties(plan, settings: settings)
+            guard !tasks.isEmpty else { return nil }
+            if plan.dutyIds == nil {
+                return legacyDutyKey(plan, settings: settings)
+            }
+            return key(tasks.map { key($0.key + ":" + $0.title) }.sorted().joined())
         }
     }
 

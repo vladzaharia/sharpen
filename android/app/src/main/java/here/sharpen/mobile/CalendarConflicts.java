@@ -1,6 +1,8 @@
 package here.sharpen.mobile;
 
+import android.content.ContentUris;
 import android.database.Cursor;
+import android.net.Uri;
 import android.provider.CalendarContract.Attendees;
 import android.provider.CalendarContract.Events;
 import android.provider.CalendarContract.Instances;
@@ -10,6 +12,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +25,25 @@ final class CalendarConflicts {
             Instances.UID_2445, Instances.CUSTOM_APP_URI, Instances.CUSTOM_APP_PACKAGE};
 
     static Set<String> check(HockeyCalendars calendars, Snapshot snapshot, List<Range> intervals) {
+        return check(calendars, snapshot, intervals, calendars.checks(snapshot.scope()));
+    }
+
+    static Set<String> check(HockeyCalendars calendars, Snapshot snapshot, List<Range> intervals,
+                             Set<String> selected) {
+        // A pre-picker opt-in follows visible calendars. Once the player chooses, never
+        // broaden a stale selection or report "free" when a selected calendar disappeared.
+        List<String> ids = new ArrayList<>();
+        if (selected != null) {
+            for (HockeyCalendars.Destination calendar : calendars.visibleCalendars()) {
+                if (selected.contains(calendar.key())) ids.add(String.valueOf(calendar.id()));
+            }
+            if (ids.isEmpty() || ids.size() != selected.size()) {
+                throw new IllegalStateException("Selected calendar unavailable");
+            }
+        }
+        String selection = Instances.VISIBLE + "=1";
+        if (!ids.isEmpty()) selection += " AND " + Instances.CALENDAR_ID + " IN ("
+                + String.join(",", Collections.nCopies(ids.size(), "?")) + ")";
         HockeyLink link = calendars.link(snapshot.scope());
         List<Range> sorted = new ArrayList<>(intervals);
         sorted.sort(Comparator.comparingLong(Range::start));
@@ -37,8 +59,11 @@ final class CalendarConflicts {
             }
             // Instances expands recurring events and respects the user's visible calendars.
             // All-day events use UTC date boundaries, which can fall on a different local day.
-            try (Cursor rows = Instances.query(calendars.resolver, PROJECTION,
-                    from - DeviceMessage.DAY, to + DeviceMessage.DAY)) {
+            Uri.Builder query = Instances.CONTENT_URI.buildUpon();
+            ContentUris.appendId(query, from - DeviceMessage.DAY);
+            ContentUris.appendId(query, to + DeviceMessage.DAY);
+            try (Cursor rows = calendars.resolver.query(query.build(), PROJECTION, selection,
+                    ids.toArray(new String[0]), null)) {
                 if (rows == null) throw new IllegalStateException("Calendar unavailable");
                 while (rows.moveToNext()) {
                     if (rows.getInt(3) == Events.AVAILABILITY_FREE || rows.getInt(4) == Events.STATUS_CANCELED

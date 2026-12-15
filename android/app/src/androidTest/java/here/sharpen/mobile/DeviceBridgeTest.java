@@ -4,7 +4,9 @@ import static org.junit.Assert.*;
 
 import android.app.job.JobScheduler;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.provider.AlarmClock;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
@@ -69,12 +71,13 @@ public class DeviceBridgeTest {
         JSONObject game = new JSONObject().put("id", "game-34").put("kind", "game")
                 .put("place", "West arena · North entrance").put("title", "Owls at Blue")
                 .put("start", at + 120 * DeviceMessage.MINUTE).put("end", at + 180 * DeviceMessage.MINUTE)
+                .put("pack", at + 40 * DeviceMessage.MINUTE)
                 .put("leave", at + 55 * DeviceMessage.MINUTE).put("arrive", at + 90 * DeviceMessage.MINUTE)
                 .put("dress", at + 110 * DeviceMessage.MINUTE).put("zone", "America/Los_Angeles")
                 .put("path", routes.root + "?guild=42").put("confirmed", true)
                 .put("include", true).put("cancelled", false).put("room", "3");
         if (routes.product.equals("stride")) {
-            game.put("jersey", "Blue").put("spot", "Left wing").put("duties", new JSONArray().put("Pack the pucks"));
+            game.put("jersey", "dark").put("spot", "Left wing").put("duties", new JSONArray().put("Pucks"));
         } else {
             game.put("published", at).put("bench", new JSONArray().put("Line 1 · Hall 6, Jo 9, Reed 27")
                     .put("Pair 1 · Pat 3, Kelly 18").put("Goal · Dana 31"));
@@ -94,10 +97,13 @@ public class DeviceBridgeTest {
     @Test public void documentCanSaveOnlyItsOwnCurrentClubAndNeverGetsPersonalFieldsBack() throws Exception {
         JSONObject sync = send(snapshot(SCOPE, NOW));
         assertTrue(sync.toString(), sync.getBoolean("ok"));
+        assertFalse(sync.has("accepted"));
         assertFalse(sync.getBoolean("calendar"));
         assertFalse(sync.getBoolean("alerts"));
         assertFalse(sync.toString().contains("Blue"));
-        assertEquals("stale", send(snapshot(SCOPE, NOW - 1)).getString("error"));
+        JSONObject stale = send(snapshot(SCOPE, NOW - 1));
+        assertEquals("stale", stale.getString("error"));
+        assertFalse(stale.has("accepted"));
         JSONObject invalid = snapshot(SCOPE, NOW + 1);
         invalid.getJSONObject("snapshot").getJSONArray("plans").getJSONObject(0)
                 .put("path", routes.root + "?guild=42&sig=private");
@@ -110,6 +116,61 @@ public class DeviceBridgeTest {
         assertEquals(next, new PlanStore(shell).read().snapshot().scope());
         assertTrue(send(new JSONObject().put("action", "clear")).getBoolean("ok"));
         assertNull(new PlanStore(shell).read());
+    }
+
+    @Test public void anUnavailableCalendarCannotDisableTheSavedCardOrOtherActions() throws Exception {
+        SharedPreferences calendars = shell.getSharedPreferences("calendar", Context.MODE_PRIVATE);
+        String selection = "calendar:" + SCOPE;
+        calendars.edit().putString(selection, "vanished").apply();
+        try {
+            JSONObject partial = send(snapshot(SCOPE, NOW));
+            assertFalse(partial.getBoolean("ok"));
+            assertTrue(partial.getBoolean("accepted"));
+            assertFalse(partial.getBoolean("calendar"));
+            assertTrue(partial.has("features"));
+            assertEquals("vanished", calendars.getString(selection, ""));
+            assertEquals(SCOPE, new PlanStore(shell).read().snapshot().scope());
+            JSONObject unavailable = send(new JSONObject().put("action", "save").put("scope", SCOPE)
+                    .put("plan", "unknown"));
+            assertFalse(unavailable.has("accepted"));
+        } finally {
+            calendars.edit().remove(selection).apply();
+        }
+    }
+
+    @Test public void calendarConsentCanBeWithdrawnWithoutReadingAnyCalendar() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
+        HockeyCalendars calendars = new HockeyCalendars(shell);
+        calendars.checks(SCOPE, java.util.Collections.singleton("calendar-key"));
+        JSONObject off = new JSONObject().put("scope", SCOPE).put("action", "conflicts")
+                .put("enabled", false).put("ranges", new JSONArray());
+        assertTrue(send(off).getBoolean("ok"));
+        assertFalse(calendars.preferences.contains("checks:" + SCOPE));
+        assertNull(calendars.checks(SCOPE));
+        off.getJSONArray("ranges").put(new JSONObject().put("id", "game-34").put("start", NOW)
+                .put("end", NOW + DeviceMessage.MINUTE));
+        assertEquals("denied", send(off).getString("error"));
+    }
+
+    @Test public void clockHandoffOnlyShowsTheDeviceAlarmListInStride() throws Exception {
+        JSONObject status = send(snapshot(SCOPE, NOW));
+        boolean stride = routes.product.equals("stride");
+        boolean clock = stride && new Intent(AlarmClock.ACTION_SHOW_ALARMS)
+                .resolveActivity(shell.getPackageManager()) != null;
+        assertEquals(clock, status.getJSONArray("features").toString().contains("\"clock\""));
+        JSONObject request = new JSONObject().put("scope", SCOPE).put("action", "clock");
+        if (!stride) {
+            assertEquals("unsupported", send(request).getString("error"));
+            assertTrue(shell.clocks.isEmpty());
+        } else if (clock) {
+            assertTrue(send(request).getBoolean("ok"));
+            Intent handoff = shell.clocks.poll();
+            assertNotNull(handoff);
+            assertEquals(AlarmClock.ACTION_SHOW_ALARMS, handoff.getAction());
+            assertNull(handoff.getExtras());
+            assertNull(handoff.getData());
+        }
     }
 
     @Test public void recoveryShowsALastConfirmedReadOnlyCardAfterRelaunch() throws Exception {
@@ -126,8 +187,17 @@ public class DeviceBridgeTest {
             TextView title = activity.findViewById(R.id.game_title);
             TextView details = activity.findViewById(R.id.game_details);
             assertEquals("Owls at Blue", title.getText().toString());
-            assertTrue(details.getText().toString().contains(
-                    routes.product.equals("stride") ? "Pack the pucks" : "Kelly 18"));
+            String rows = details.getText().toString();
+            assertTrue(rows.contains("Locker room 3"));
+            if (routes.product.equals("stride")) {
+                assertTrue(rows.startsWith("Pack "));
+                assertTrue(rows.indexOf("\nLeave ") > 0);
+                assertTrue(rows.contains("Dark jersey"));
+                assertTrue(rows.contains("Duty · Pucks"));
+            } else {
+                assertFalse(rows.contains("Pack "));
+                assertTrue(rows.contains("Kelly 18"));
+            }
             View retry = activity.findViewById(R.id.retry);
             assertTrue(retry.isShown());
             retry.performClick();
@@ -228,7 +298,8 @@ public class DeviceBridgeTest {
         assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
         for (String owner : new String[]{SCOPE, other}) {
             calendar.edit().putString("calendar:" + owner, "target")
-                    .putBoolean("details:" + owner, true).putBoolean("checks:" + owner, true).apply();
+                    .putBoolean("details:" + owner, true).putBoolean("checks:" + owner, true)
+                    .putStringSet("checked:" + owner, java.util.Collections.singleton("first")).apply();
             alerts.edit().putBoolean(owner, true).apply();
             finder.edit().putBoolean(owner, true).apply();
             refresh.edit().putBoolean(owner, true).apply();
@@ -247,12 +318,13 @@ public class DeviceBridgeTest {
         }
         assertTrue(calendar.contains("calendar:" + SCOPE));
         assertFalse(calendar.contains("calendar:" + other));
+        assertFalse(calendar.contains("checked:" + other));
         assertTrue(send(new JSONObject().put("action", "clear").put("signedOut", true)).getBoolean("ok"));
         assertNull(new PlanStore(shell).read());
         for (SharedPreferences options : new SharedPreferences[]{alerts, finder, refresh}) {
             assertFalse(options.contains(SCOPE));
         }
-        for (String feature : new String[]{"calendar:", "details:", "checks:"}) {
+        for (String feature : new String[]{"calendar:", "details:", "checks:", "checked:"}) {
             assertFalse(calendar.contains(feature + SCOPE));
         }
         assertEquals(writer, new HockeyCalendars(shell).link(SCOPE).url("reference"));

@@ -92,7 +92,7 @@ public class MainActivity extends ComponentActivity {
     private String destination = routes.home;
     private String document = routes.home;
     private int navigation;
-    private String unresolvedCalendar;
+    private String calendarLink;
     private boolean signingIn;
     private final Runnable timeout = () -> {
         if (web != null) web.stopLoading();
@@ -112,7 +112,7 @@ public class MainActivity extends ComponentActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         recovery = getLayoutInflater().inflate(R.layout.recovery, frame, false);
         recovery.setVisibility(View.GONE);
-        recovery.findViewById(R.id.retry).setOnClickListener(v -> open(destination));
+        recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
         frame.addView(recovery);
         device = new DeviceBridge(this);
@@ -185,7 +185,9 @@ public class MainActivity extends ComponentActivity {
                         if (isDestroyed() || isFinishing() || pending != navigation) return;
                         boolean found = target != null && copy.valid() && target.active(copy.now());
                         open(Routes.publicUrl(routes.host, found ? target.path() : GameTarget.calendar(routes)));
-                        if (!found) unresolvedCalendar = destination;
+                        // Retry and offline recovery must keep the exact scoped marker. Several
+                        // bookings can share one authenticated schedule or sharpening page.
+                        calendarLink = uri.toString();
                     });
                 });
                 return true;
@@ -322,9 +324,14 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void open(String page) {
-        if (!routes.app(Routes.https(page))) return;
+        URI uri = Routes.https(page);
+        if (!routes.app(uri)) return;
+        if (GameTarget.marked(routes, uri)) {
+            receive(new Intent(Intent.ACTION_VIEW, Uri.parse(page)));
+            return;
+        }
         navigation++;
-        unresolvedCalendar = null;
+        calendarLink = null;
         document = page;
         destination = page;
         prepare();
@@ -364,7 +371,7 @@ public class MainActivity extends ComponentActivity {
             web.clearHistory();
         }
         visited(url);
-        unresolvedCalendar = null;
+        calendarLink = null;
         frame.removeCallbacks(timeout);
         progress.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
@@ -385,7 +392,7 @@ public class MainActivity extends ComponentActivity {
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
         recovery.setVisibility(View.VISIBLE);
-        if (app && !failed.equals(unresolvedCalendar)) offline.load(failed);
+        if (app) offline.load(calendarLink == null ? failed : calendarLink);
         else offline.hide();
         back.setEnabled(home);
     }

@@ -97,7 +97,7 @@ final class PlanSheets: NSObject, @MainActor EKCalendarChooserDelegate, @MainAct
         return store
     }
 
-    func destination(previous: CalendarDestination?) async throws -> CalendarDestination {
+    func destination(previous: CalendarDestination?, schedule: PhoneSchedule) async throws -> CalendarDestination {
         let store = try await store()
         let source = store.sources.first { $0.sourceType == .local } ?? store.defaultCalendarForNewEvents?.source
         var create = false
@@ -123,12 +123,8 @@ final class PlanSheets: NSObject, @MainActor EKCalendarChooserDelegate, @MainAct
         } else {
             throw DeviceFailure.cancelled
         }
-        if var previous, previous.calendarID == calendarID {
-            previous.detailed = detailed
-            previous.active = true
-            return previous
-        }
-        return CalendarDestination(calendarID: calendarID, writer: UUID(), detailed: detailed)
+        return try await HockeyCalendar.shared.select(
+            calendarID: calendarID, detailed: detailed, previous: previous, schedule: schedule)
     }
 
     func conflictCalendars(previous: [String]) async throws -> [String] {

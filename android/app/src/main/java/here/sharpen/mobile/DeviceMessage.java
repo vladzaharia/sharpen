@@ -19,7 +19,8 @@ import org.json.JSONObject;
 
 /** The only data the two products can send to the device. No HTML, arbitrary URLs or tokens. */
 record DeviceMessage(String id, String action, String scope, Snapshot snapshot, String plan,
-                     boolean enabled, long time, List<Range> ranges, boolean signedOut, boolean revoked) {
+                     boolean enabled, long time, List<Range> ranges, boolean signedOut, boolean revoked,
+                     boolean stopChecks) {
     static final long MINUTE = 60_000L;
     static final long DAY = 1440 * MINUTE;
     static final int MAX_BYTES = 1 << 20;
@@ -47,7 +48,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
     record Plan(String id, String kind, String title, String place, long start, long end, ZoneId zone,
                 String path, boolean confirmed, boolean include, boolean cancelled, String team, String teamId,
                 long leave, long arrive, long dress, long back, long pack,
-                String jersey, String spot, String room, List<String> duties, String reply,
+                String jersey, String spot, String room, List<String> duties, List<String> dutyIds, String reply,
                 List<String> bench, long published, Roll roll) {
         boolean busy() { return kind.equals("busy"); }
 
@@ -147,7 +148,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         boolean out = action.equals("clear") && object.has("signedOut") && flag(object, "signedOut");
         boolean revoked = action.equals("clear") && object.has("revoked") && flag(object, "revoked");
         if (action.equals("clear") && object.has("scope")) scope = identifier(object, "scope", DIGEST);
-        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked);
+        boolean stopChecks = action.equals("conflicts") && object.has("enabled") && !enabled && ranges.isEmpty();
+        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked, stopChecks);
     }
 
     static Snapshot snapshot(JSONObject object, Routes routes) throws JSONException {
@@ -267,16 +269,22 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         List<String> bench = strings(object, "bench", 100, 500);
         long published = optionalTime(object, "published");
         require(bench.isEmpty() || !stride && published > 0);
+        List<String> duties = strings(object, "duties", 32, 180);
+        List<String> dutyIds = strings(object, "dutyIds", 32, 32);
+        if (object.has("dutyIds")) {
+            require(stride && dutyIds.size() == duties.size());
+            for (String id : dutyIds) require(DIGEST.matcher(id).matches());
+        }
         keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed",
                 "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "back", "pack", "jersey",
-                "spot", "room", "duties", "reply", "bench", "published", "roll");
+                "spot", "room", "duties", "dutyIds", "reply", "bench", "published", "roll");
         return new Plan(key, kind, text(object.get("title"), 300), text(object.get("place"), 500),
                 start, end, zone, path, flag(object, "confirmed"), flag(object, "include"),
                 flag(object, "cancelled"), optionalText(object, "team"),
                 object.has("teamId") ? identifier(object, "teamId", DIGEST) : "", optionalTime(object, "leave"),
                 optionalTime(object, "arrive"), optionalTime(object, "dress"), optionalTime(object, "back"),
                 optionalTime(object, "pack"), optionalText(object, "jersey"), optionalText(object, "spot"),
-                optionalText(object, "room"), strings(object, "duties", 32, 180), reply, bench, published, roll);
+                optionalText(object, "room"), duties, dutyIds, reply, bench, published, roll);
     }
 
     private static List<Range> ranges(JSONArray list) throws JSONException {

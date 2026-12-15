@@ -1,7 +1,27 @@
 import UIKit
 
+extension PhonePlan {
+    /// Match lockerRoomName in the shared copy. Keep named rooms and
+    /// instructions exactly as entered, including an existing "Room 3".
+    var lockerRoomName: String? {
+        guard let name = room?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        if let match = name.wholeMatch(of: /(?i)(?:lr|locker\s*room)\s*[-#:.]?\s*([0-9]{1,2}|[a-z])/) {
+            return "Locker room \(match.1.uppercased())"
+        }
+        if name.wholeMatch(of: /[0-9]{1,2}/) != nil { return "Locker room \(name)" }
+        return name
+    }
+
+    func tripTime(_ instant: Int64) -> String {
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = timeZone
+        return time(instant, day: !clock.isDate(instant.date, inSameDayAs: start.date))
+    }
+}
+
 struct OfflinePlan {
     let plan: PhonePlan
+    private let scope: String
     let checked: Int64
     let remaining: Int64
 
@@ -11,6 +31,7 @@ struct OfflinePlan {
         let current = card.time(at: now)
         guard let selected = schedule.next(at: current, for: requestedURL) else { return nil }
         plan = selected
+        scope = schedule.scope
         checked = schedule.at
         remaining = min(schedule.expires, selected.end) - current
     }
@@ -20,10 +41,12 @@ struct OfflinePlan {
         let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = 8
-        func line(_ text: String?, style: UIFont.TextStyle = .body, secondary: Bool = false) {
+        func line(_ text: String?, style: UIFont.TextStyle = .body, secondary: Bool = false, spoken: String? = nil)
+        {
             guard let text, !text.isEmpty else { return }
             let label = UILabel()
             label.text = text
+            if let spoken { label.accessibilityLabel = spoken }
             label.textColor = secondary ? .secondaryLabel : .white
             label.font = .preferredFont(forTextStyle: style)
             label.adjustsFontForContentSizeCategory = true
@@ -34,13 +57,23 @@ struct OfflinePlan {
         stack.arrangedSubviews.first?.accessibilityTraits = .header
         line(plan.time(plan.start, day: true), style: .headline)
         line(plan.place)
-        if let leave = plan.leave { line("Leave \(plan.time(leave))") }
-        if let dress = plan.dress { line("Dressed by \(plan.time(dress))") }
-        line(plan.room)
         #if STRIDE
-            line(plan.jersey)
+            if let pack = plan.pack { line("Pack \(plan.tripTime(pack))") }
+        #endif
+        if let leave = plan.leave { line("Leave \(plan.tripTime(leave))") }
+        if let arrive = plan.arrive { line("Arrive \(plan.tripTime(arrive))") }
+        if let dress = plan.dress { line("Dressed by \(plan.tripTime(dress))") }
+        line(plan.lockerRoomName)
+        line(HockeyJersey(plan.jersey)?.label)
+        #if STRIDE
             line(plan.spot)
-            for duty in plan.duties ?? [] { line(duty) }
+            let duties = (plan.duties ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if !duties.isEmpty {
+                let title = duties.count == 1 ? "Duty" : "Duties"
+                let names = duties.joined(separator: ", ")
+                line("\(title) · \(names)", spoken: "\(title), \(names)")
+            }
         #else
             if let published = plan.published, let bench = plan.bench, !bench.isEmpty {
                 line("Lines · \(plan.time(published, day: true))", style: .headline)
@@ -51,12 +84,20 @@ struct OfflinePlan {
         let actions = UIStackView()
         actions.axis =
             retry.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+        actions.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
+            (view: UIStackView, _: UITraitCollection) in
+            view.axis =
+                view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+        }
         actions.spacing = 12
         actions.distribution = .fillEqually
-        if let url = plan.directionsURL {
+        if plan.directionsURL != nil {
             let directions = UIButton(configuration: .tinted())
             directions.configuration?.title = "Directions"
-            directions.addAction(UIAction { _ in UIApplication.shared.open(url) }, for: .touchUpInside)
+            directions.addAction(
+                UIAction { _ in
+                    Task { _ = await RinkSelections.shared.open(plan, scope: scope) }
+                }, for: .touchUpInside)
             actions.addArrangedSubview(directions)
             directions.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         }

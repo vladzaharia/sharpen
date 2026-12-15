@@ -5,7 +5,7 @@ import { type Answerer, answersOpen } from "./availability";
 import { teamMembership } from "./league/matching";
 import { clashWith } from "./my-games";
 import { type SubRequests, subPositionAllowed } from "./player-prefs";
-import { type Seat, waitingFor } from "./waitlist";
+import { type Seat, suspendedAmong, waitingFor } from "./waitlist";
 
 type Sql = SqlStorage;
 
@@ -363,6 +363,18 @@ export function subCandidates(
       off: false,
       ...availability(row.person_id),
     });
+  }
+  // A previously eligible player may now be suspended for this game. Keep
+  // the ordinary sub list intact but withhold the opt-in signal and round.
+  if (share) {
+    const active = out.filter((candidate) => candidate.availableUntil);
+    const suspended = suspendedAmong(
+      sql,
+      gameId,
+      active.map((candidate) => candidate.personId),
+    );
+    for (const candidate of active)
+      if (suspended.has(candidate.personId)) delete candidate.availableUntil;
   }
   // Rally reads all skater vacancies together. A Wing who also offered to
   // play Defense should be visible for either seat, once in the general list.

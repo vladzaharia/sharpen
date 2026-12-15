@@ -91,6 +91,41 @@ final class PhonePlanTests: XCTestCase {
         XCTAssertFalse(ConflictWindow(id: "tooLong", start: now, end: now + 3 * 86_400_000).valid(for: schedule))
     }
 
+    func testPartialCalendarFailureReportsAcceptedCardAndOtherActiveSettings() throws {
+        let schedule = PhoneFixture.schedule()
+        let request = DeviceRequest(v: 1, id: "sync", action: "sync", snapshot: schedule)
+        var result = DeviceReply(id: request.id)
+        result.record(DeviceFailure.unavailable)
+        XCTAssertNil(result.accepted)
+        var settings = PhoneSettings(alerts: true)
+        settings.calendar = CalendarDestination(calendarID: "reset", writer: UUID(), detailed: true, active: false)
+        result.report(settings, for: request)
+        let fields = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(try result.encoded().utf8)) as? [String: Any])
+        XCTAssertEqual(fields["ok"] as? Bool, false)
+        XCTAssertEqual(fields["error"] as? String, "unavailable")
+        XCTAssertEqual(fields["accepted"] as? Bool, true)
+        XCTAssertEqual(fields["calendar"] as? Bool, false)
+        XCTAssertEqual(fields["alerts"] as? Bool, true)
+        var action = DeviceReply(id: "calendar")
+        action.report(settings, for: DeviceRequest(v: 1, id: action.id, action: "calendar", scope: schedule.scope))
+        XCTAssertNil(action.accepted)
+    }
+
+    func testOnlyAnExplicitEmptyDisableForgetsConflictCalendars() throws {
+        func clears(_ fields: String) throws -> Bool {
+            try DeviceRequest.decode(
+                "{\"v\":1,\"id\":\"r1\",\"action\":\"conflicts\",\(fields)}"
+            ).clearsConflicts
+        }
+        XCTAssertTrue(try clears(#""enabled":false,"ranges":[]"#))
+        XCTAssertFalse(try clears(#""enabled":true,"ranges":[]"#))
+        XCTAssertFalse(try clears(#""enabled":false"#))
+        XCTAssertFalse(try clears(#""ranges":[]"#))
+        XCTAssertFalse(try clears(#""enabled":false,"ranges":[{"id":"g1","start":1,"end":2}]"#))
+        XCTAssertThrowsError(try DeviceRequest.decode(#"{"v":1,"id":"r1","action":"sync"}"#))
+    }
+
     func testCardSurvivesRelaunchExpiresAndCannotOverwriteNewerRead() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -106,6 +141,7 @@ final class PhonePlanTests: XCTestCase {
         earlier.at -= 1
         XCTAssertThrowsError(try relaunched.save(earlier, at: deviceTime + 120_000))
         try relaunched.save(schedule, at: deviceTime + 120_000)
+        XCTAssertNil(relaunched.card(at: schedule.expires))
         XCTAssertNil(relaunched.card(at: deviceTime + 36 * 3_600_000))
         var settings = PhoneSettings()
         settings.alerts = true
@@ -116,6 +152,97 @@ final class PhonePlanTests: XCTestCase {
         XCTAssertEqual(relaunched.card(at: deviceTime)?.schedule.scope, other.scope)
         store.clear()
         XCTAssertNil(relaunched.card(at: deviceTime))
+    }
+
+    func testLockerRoomLabelsPreserveNamedRoomsAndAvoidDuplicatePrefixes() {
+        var plan = PhoneFixture.plan()
+        for (room, expected) in [
+            ("3", "Locker room 3"), ("Room 3", "Room 3"), ("Locker room 3", "Locker room 3"),
+            ("Locker Room 6", "Locker room 6"), (" LR-12 ", "Locker room 12"), ("lr b", "Locker room B"),
+            ("Visitors B", "Visitors B"), ("Zamboni room", "Zamboni room"), ("B", "B"),
+        ] {
+            plan.room = room
+            XCTAssertEqual(plan.lockerRoomName, expected)
+        }
+        plan.room = "  "
+        XCTAssertNil(plan.lockerRoomName)
+    }
+
+    func testPackingOnThePreviousDayIncludesItsRinkDate() throws {
+        // The fixture starts at midnight in Los Angeles.
+        let plan = PhoneFixture.plan()
+        let pack = try XCTUnwrap(plan.pack)
+        XCTAssertEqual(plan.tripTime(pack), plan.time(pack, day: true))
+        XCTAssertNotEqual(plan.tripTime(pack), plan.time(pack))
+        XCTAssertEqual(plan.tripTime(plan.start), plan.time(plan.start))
+    }
+
+    @MainActor
+    func testOfflineDetailsUseReadableScheduleFieldsAndAccessibleActions() throws {
+        var schedule = PhoneFixture.schedule()
+        var plan = schedule.plans[0]
+        plan.title = "Ice Owls vs Lake Lanterns"
+        plan.place = "Pineglass Arena, Rink 2"
+        plan.room = "3"
+        plan.jersey = "dark"
+        plan.spot = "You're on Line 1 · Center"
+        plan.duties = ["Pucks"]
+        plan.start = now + 225 * 60_000
+        plan.end = plan.start + 3_600_000
+        plan.pack = plan.start - 75 * 60_000
+        plan.leave = plan.start - 60 * 60_000
+        plan.arrive = plan.start - 35 * 60_000
+        plan.dress = plan.start - 10 * 60_000
+        plan.published = now - 3_600_000
+        plan.bench = ["Line 1 · #7 Sam · #19 Kim · #88 Moe"]
+        schedule.plans[0] = plan
+        func details() throws -> UIStackView {
+            let saved = PhoneStore.Card(schedule: schedule, received: now)
+            let offline = try XCTUnwrap(OfflinePlan(card: saved, for: Product.current.home, now: now))
+            return offline.details(retry: UIButton(configuration: .filled()))
+        }
+        let stack = try details()
+        let labels = stack.arrangedSubviews.compactMap { $0 as? UILabel }
+        XCTAssertTrue(labels.allSatisfy { $0.numberOfLines == 0 && $0.adjustsFontForContentSizeCategory })
+        XCTAssertTrue(labels.first?.accessibilityTraits.contains(.header) == true)
+        let words = labels.compactMap(\.text)
+        var times: [String] = []
+        #if STRIDE
+            times.append("Pack \(plan.time(try XCTUnwrap(plan.pack)))")
+        #endif
+        times.append("Leave \(plan.time(try XCTUnwrap(plan.leave)))")
+        times.append("Arrive \(plan.time(try XCTUnwrap(plan.arrive)))")
+        times.append("Dressed by \(plan.time(try XCTUnwrap(plan.dress)))")
+        XCTAssertEqual(Array(words.dropFirst(3).prefix(times.count)), times)
+        XCTAssertTrue(words.contains("Locker room 3"))
+        XCTAssertTrue(words.contains("Dark jersey"))
+        XCTAssertFalse(words.contains("3") || words.contains("dark") || words.contains("Pucks"))
+        #if STRIDE
+            XCTAssertTrue(words.contains("Duty · Pucks"))
+            XCTAssertTrue(labels.contains { $0.accessibilityLabel == "Duty, Pucks" })
+            XCTAssertTrue(words.contains("You're on Line 1 · Center"))
+            schedule.plans[0].duties = ["Pucks", " ", "Snacks"]
+            let changed = try details().arrangedSubviews.compactMap { ($0 as? UILabel)?.text }
+            XCTAssertTrue(changed.contains("Duties · Pucks, Snacks"))
+        #else
+            XCTAssertFalse(words.contains { $0.hasPrefix("Pack ") || $0.contains("Pucks") })
+            XCTAssertTrue(words.contains("Line 1 · #7 Sam · #19 Kim · #88 Moe"))
+        #endif
+        let actions = try XCTUnwrap(stack.arrangedSubviews.last as? UIStackView)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        stack.frame = controller.view.bounds.insetBy(dx: 20, dy: 10)
+        controller.view.addSubview(stack)
+        controller.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        window.layoutIfNeeded()
+        XCTAssertEqual(actions.axis, .vertical)
+        controller.traitOverrides.preferredContentSizeCategory = .large
+        window.layoutIfNeeded()
+        XCTAssertEqual(actions.axis, .horizontal)
     }
 
     func testOfflinePlanHonoursGuildGameAndExpiry() throws {
@@ -193,16 +320,20 @@ final class PhonePlanTests: XCTestCase {
         let notices = schedule.notices(previous: nil, settings: PhoneSettings(), departures: [], now: now)
         let tap = NotificationAction(
             key: schedule.key(plan.id), action: "in", check: PhoneFixture.reply, duty: nil)
+        func destination(for schedule: PhoneSchedule) -> URL? {
+            guard let plan = schedule.plans.first(where: { schedule.key($0.id) == tap.key }) else { return nil }
+            return NoticeRoute(plan, schedule: schedule, settings: PhoneSettings()).destination(for: tap, now: now)
+        }
         #if STRIDE
             XCTAssertEqual(notices.map(\.kind), [.answer])
-            XCTAssertTrue(tap.destination(in: schedule)?.query?.contains("answer=in") == true)
+            XCTAssertTrue(destination(for: schedule)?.query?.contains("answer=in") == true)
             schedule.plans[0].reply = String(repeating: "e", count: 32)
         #else
             XCTAssertTrue(notices.isEmpty)
         #endif
-        XCTAssertEqual(tap.destination(in: schedule), plan.destination)
+        XCTAssertEqual(destination(for: schedule), plan.destination)
         let other = PhoneFixture.schedule(scope: String(repeating: "c", count: 32))
-        XCTAssertNil(tap.destination(in: other))
+        XCTAssertNil(destination(for: other))
     }
 
     #if STRIDE
@@ -210,7 +341,7 @@ final class PhonePlanTests: XCTestCase {
             var schedule = PhoneFixture.schedule()
             let plan = schedule.plans[0]
             let id = schedule.key(plan.id)
-            let fingerprint = schedule.dutyKey(plan)
+            let fingerprint = try XCTUnwrap(schedule.dutyKey(plan))
             var settings = PhoneSettings()
             func due() -> Int64? {
                 schedule.notices(previous: nil, settings: settings, departures: [], now: now)

@@ -29,6 +29,22 @@
     padding-block: var(--space-sm);
     border-block-start: 1px solid var(--line);
   }
+  .trip-wakeups {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .trip-wakeups li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .trip-wakeups time {
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
   .trip-fields {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
     align-items: end;

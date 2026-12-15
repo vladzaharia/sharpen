@@ -37,9 +37,15 @@ private struct NextGame: TimelineEntry {
 private struct GameProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> NextGame { NextGame(date: Date(), game: nil) }
 
+    private func entry(_ game: GlanceGame?, at date: Date, family: WidgetFamily) -> NextGame {
+        let home = family == .systemSmall || family == .systemMedium
+        return NextGame(date: date, game: home ? game : game?.lockScreen)
+    }
+
     func snapshot(for configuration: ChooseTeam, in context: Context) async -> NextGame {
         let now = Date()
-        return NextGame(date: now, game: GlanceStore.read(at: now)?.next(team: configuration.team?.id, at: now))
+        let game = GlanceStore.read(at: now)?.next(team: configuration.team?.id, at: now)
+        return entry(game, at: now, family: context.family)
     }
 
     func timeline(for configuration: ChooseTeam, in context: Context) async -> Timeline<NextGame> {
@@ -49,7 +55,7 @@ private struct GameProvider: AppIntentTimelineProvider {
             return Timeline(entries: [NextGame(date: now, game: nil)], policy: .after(now.addingTimeInterval(900)))
         }
         let entries = card.timeline(team: team, now: now).map {
-            NextGame(date: $0, game: card.next(team: team, at: $0))
+            entry(card.next(team: team, at: $0), at: $0, family: context.family)
         }
         return Timeline(entries: entries, policy: .atEnd)
     }
@@ -119,7 +125,11 @@ private struct GameWidgetView: View {
                 Text("Leave now").font(.headline)
                 if let arrive = state.arrive { Text("Arrive \(state.time(arrive))").font(.caption) }
             } else {
-                if let jersey = game.jersey, !jersey.isEmpty { Text(jersey).font(.headline) }
+                if let pack = state.pack, entry.date >= pack {
+                    Text("Pack now").font(.headline)
+                } else if let jersey = HockeyJersey(game.jersey) {
+                    Text(jersey.label).font(.headline)
+                }
                 if game.duties > 0 {
                     Text(game.duties == 1 ? "1 duty" : "\(game.duties) duties").font(.caption)
                 }

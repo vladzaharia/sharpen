@@ -1,9 +1,11 @@
 package here.sharpen.mobile;
 
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -24,9 +26,10 @@ import java.util.Locale;
 
 /** A launcher shortcut or a private AppSearch result. No WebView or network is needed for a glance. */
 public final class GameLookupActivity extends ComponentActivity {
+    private static final String DIRECTIONS = BuildConfig.APPLICATION_ID + ".DIRECTIONS";
     private final Routes routes = new Routes(BuildConfig.PRODUCT);
     private final SharedPreferences.OnSharedPreferenceChangeListener changed = (prefs, key) -> {
-        if ("copy".equals(key)) load();
+        if ("copy".equals(key) || key != null && key.matches("[0-9a-f]{32}")) load();
     };
     private final Runnable expire = this::load;
     private final List<Item> shown = new ArrayList<>();
@@ -39,6 +42,41 @@ public final class GameLookupActivity extends ComponentActivity {
     private ArrayAdapter<String> results;
     private SearchView query;
 
+    /** A launcher may keep an old PendingIntent. Never hand it a raw rink address. */
+    static Intent directions(Context context, String key, DeviceMessage.Plan plan) {
+        if (plan.place().trim().isEmpty()) return null;
+        return new Intent(context, GameLookupActivity.class).setAction(DIRECTIONS)
+                .setData(Uri.fromParts("hockey", key, null));
+    }
+
+    private void route() {
+        Uri data = getIntent().getData();
+        String key = data == null ? null : data.getSchemeSpecificPart();
+        int current = ++revision;
+        PlanStore.SERIAL.execute(() -> {
+            Sample copy = store.read();
+            var plan = copy == null ? null : GameTarget.active(copy.snapshot(), key, copy.now());
+            runOnUiThread(() -> {
+                if (current != revision || isFinishing() || isDestroyed()) return;
+                if (plan == null || !copy.valid() || !plan.active(copy.now())) {
+                    open("/");
+                    return;
+                }
+                Intent map = GameTime.directions(plan);
+                if (map != null) {
+                    try {
+                        startActivity(map);
+                        finish();
+                        return;
+                    } catch (ActivityNotFoundException | SecurityException unavailable) {
+                        // The authenticated page still has the current rink address.
+                    }
+                }
+                open(plan.path());
+            });
+        });
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
@@ -47,6 +85,7 @@ public final class GameLookupActivity extends ComponentActivity {
         frame = new SafeFrame(this);
         setContentView(frame);
         store = new PlanStore(this);
+        if (DIRECTIONS.equals(getIntent().getAction())) return;
         if (Intent.ACTION_SEARCH.equals(getIntent().getAction())) {
             requested = getIntent().getStringExtra("finder");
             getLayoutInflater().inflate(R.layout.finder, frame, true);
@@ -153,17 +192,21 @@ public final class GameLookupActivity extends ComponentActivity {
     @Override protected void onStart() {
         super.onStart();
         frame.start();
-        if (glance != null) glance.load();
+        if (DIRECTIONS.equals(getIntent().getAction())) route();
+        else if (glance != null) glance.load();
         else {
             store.watch(changed, true);
+            getSharedPreferences("finder", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(changed);
             load();
         }
     }
 
     @Override protected void onStop() {
-        if (glance != null) glance.hide();
+        if (DIRECTIONS.equals(getIntent().getAction())) revision++;
+        else if (glance != null) glance.hide();
         else {
             store.watch(changed, false);
+            getSharedPreferences("finder", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(changed);
             reset();
         }
         frame.stop();

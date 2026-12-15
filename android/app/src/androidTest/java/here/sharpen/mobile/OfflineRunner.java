@@ -2,6 +2,7 @@ package here.sharpen.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.provider.AlarmClock;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -29,7 +30,14 @@ public final class OfflineRunner extends AndroidJUnitRunner {
         volatile String exchangeMethod;
         final LinkedBlockingQueue<String> browsers = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<Intent> tabs = new LinkedBlockingQueue<>();
+        final LinkedBlockingQueue<Intent> clocks = new LinkedBlockingQueue<>();
         boolean authTab;
+
+        @Override public void startActivity(Intent intent) {
+            if (AlarmClock.ACTION_SET_ALARM.equals(intent.getAction())
+                    || AlarmClock.ACTION_SHOW_ALARMS.equals(intent.getAction())) clocks.add(intent);
+            else super.startActivity(intent);
+        }
 
         @Override Updates attachUpdates() {
             return null; // never consult a release server

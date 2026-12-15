@@ -300,33 +300,42 @@ export const dutiesOf = (sql: Sql, gameId: string, personId: string): Duty[] =>
     .filter((row) => row.personId === personId)
     .map((row) => row.duty);
 
-/** `dutiesOf` for several games from one read of who holds what, each person's duties in the fixed duty order. */
+type Assignment = { duty: Duty; version: number; setAt: number };
+
+/** A person's assignments in duty order. A handover changes the version even if
+ * the same person takes the duty back before the next read. */
 export function dutiesHeldBy(
   sql: Sql,
   games: readonly { id: string; team_id: string }[],
   personId: string,
-): Map<string, Duty[]> {
-  const out = new Map<string, Duty[]>();
+): Map<string, Assignment[]> {
+  const out = new Map<string, Assignment[]>();
   if (games.length === 0) return out;
-  const mine = new Map<string, Set<string>>();
+  const mine = new Map<string, Map<Duty, Assignment>>();
   for (const row of sql
-    .exec<{ game_id: string; duty: string }>(
-      `SELECT game_id, duty FROM game_duties WHERE person_id = ? AND game_id IN (${games.map(() => "?").join(",")})`,
+    .exec<{ game_id: string; duty: Duty; version: number; set_at: number }>(
+      `SELECT game_id, duty, version, set_at FROM game_duties WHERE person_id = ? AND game_id IN (${games.map(() => "?").join(",")})`,
       personId,
       ...games.map((game) => game.id),
     )
-    .toArray())
-    mine.set(row.game_id, (mine.get(row.game_id) ?? new Set()).add(row.duty));
+    .toArray()) {
+    const held = mine.get(row.game_id) ?? new Map<Duty, Assignment>();
+    held.set(row.duty, {
+      duty: row.duty,
+      version: row.version,
+      setAt: row.set_at,
+    });
+    mine.set(row.game_id, held);
+  }
   const on = new Map<string, Duty[]>();
   for (const game of games) {
-    if (!mine.has(game.id)) continue;
-    if (!on.has(game.team_id))
-      on.set(game.team_id, dutiesOn(sql, game.team_id));
+    const held = mine.get(game.id);
+    if (!held) continue;
+    const duties = on.get(game.team_id) ?? dutiesOn(sql, game.team_id);
+    on.set(game.team_id, duties);
     out.set(
       game.id,
-      (on.get(game.team_id) as Duty[]).filter((duty) =>
-        mine.get(game.id)?.has(duty),
-      ),
+      duties.flatMap((duty) => held.get(duty) ?? []),
     );
   }
   return out;

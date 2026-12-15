@@ -1,3 +1,4 @@
+import MapKit
 import XCTest
 
 #if STRIDE
@@ -16,6 +17,48 @@ final class DriveEstimateTests: XCTestCase {
         for invalid in [0, -1, .nan, .infinity, 21_601.0] {
             XCTAssertThrowsError(try DriveEstimate(travel: invalid, checked: PhoneFixture.now))
         }
+    }
+
+    @MainActor
+    func testSelectedRinkIsEphemeralAndCannotCrossAMoveTeamOrAccount() throws {
+        let selection = RinkSelections()
+        var original = PhoneFixture.schedule()
+        original.plans[0].teamId = String(repeating: "1", count: 32)
+        let plan = original.plans[0]
+        let destination: MKMapItem
+        if #available(iOS 26.0, *) {
+            destination = MKMapItem(location: CLLocation(latitude: 0, longitude: 0), address: nil)
+        } else {
+            destination = MKMapItem(
+                placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: 0, longitude: 0)))
+        }
+        selection.remember(.forCurrentLocation(), for: plan, scope: original.scope)
+        XCTAssertNil(selection.rink(for: plan, scope: original.scope))
+        selection.remember(destination, for: plan, scope: original.scope)
+        selection.reconcile(original, now: original.at)
+        XCTAssertTrue(selection.rink(for: plan, scope: original.scope) === destination)
+        let other = PhoneFixture.schedule(scope: String(repeating: "d", count: 32))
+        XCTAssertNil(selection.rink(for: plan, scope: other.scope))
+        var time = original
+        time.plans[0].start += 60_000
+        var place = original
+        place.plans[0].place = "East rink"
+        var team = original
+        team.plans[0].teamId = String(repeating: "2", count: 32)
+        var cancelled = original
+        cancelled.plans[0].cancelled = true
+        for changed in [time, place, team, other, cancelled] {
+            selection.remember(destination, for: plan, scope: original.scope)
+            selection.reconcile(changed, now: original.at)
+            selection.reconcile(original, now: original.at)
+            XCTAssertNil(selection.rink(for: plan, scope: original.scope))
+        }
+        selection.remember(destination, for: plan, scope: original.scope)
+        selection.reconcile(original, now: original.expires)
+        XCTAssertNil(selection.rink(for: plan, scope: original.scope))
+        selection.remember(destination, for: plan, scope: original.scope)
+        selection.clear()
+        XCTAssertNil(selection.rink(for: plan, scope: original.scope))
     }
 
     func testOnlyApprovedDurationAndCheckTimeGoToThePage() throws {

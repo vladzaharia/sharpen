@@ -85,6 +85,63 @@ public class DeviceMessageTest {
                 new JSONArray().put(interval.put("end", NOW + 3 * DeviceMessage.DAY)))));
     }
 
+    @Test public void disablingCalendarChecksIsAnExplicitEmptyRequest() throws JSONException {
+        JSONObject message = new JSONObject().put("v", 1).put("id", "check").put("action", "conflicts")
+                .put("scope", SCOPE).put("ranges", new JSONArray());
+        assertFalse(parse(message).stopChecks());
+        assertFalse(parse(message.put("enabled", true)).stopChecks());
+        assertTrue(parse(message.put("enabled", false)).stopChecks());
+        message.getJSONArray("ranges").put(new JSONObject().put("id", "game-34")
+                .put("start", NOW).put("end", NOW + 1000));
+        assertFalse(parse(message).stopChecks());
+    }
+
+    @Test public void dutyIdentitiesMatchTheAssignmentLabelsAndSurviveStorage() throws JSONException {
+        JSONObject plan = game().put("duties", new JSONArray().put("Bring pucks"));
+        assertTrue(parse(request(snapshot(plan))).snapshot().next(NOW).dutyIds().isEmpty());
+        plan.put("dutyIds", new JSONArray().put(SCOPE));
+        String stored = parse(request(snapshot(plan))).snapshot().json();
+        DeviceMessage.Snapshot copy = DeviceMessage.snapshot(DeviceMessage.read(stored), stride);
+        assertEquals(Collections.singletonList(SCOPE), copy.next(NOW).dutyIds());
+        plan.put("dutyIds", new JSONArray().put("not-an-identity"));
+        assertThrows(JSONException.class, () -> parse(request(snapshot(plan))));
+        plan.put("dutyIds", new JSONArray().put(SCOPE).put(SCOPE));
+        assertThrows(JSONException.class, () -> parse(request(snapshot(plan))));
+    }
+
+    @Test public void aCalendarTapSelectsOnlyItsOwnLiveCommitment() throws JSONException {
+        HockeyLink link = new HockeyLink(stride, SCOPE, "E877F30D-271F-44CF-B0DD-FEED4534B619");
+        String day = stride.root + "/schedule?guild=42&day=2027-01-15";
+        for (String kind : new String[]{"sharpening", "ice", "event", "busy"}) {
+            String path = kind.equals("sharpening") ? stride.root + "/sharpening?guild=42" : day;
+            JSONObject target = game().put("id", "target").put("kind", kind).put("path", path);
+            JSONObject data = snapshot(game());
+            data.getJSONArray("plans").put(target);
+            DeviceMessage.Snapshot copy = parse(request(data)).snapshot();
+            String url = link.url(link.key("target"));
+            assertNull(GameTarget.resolve(stride, Routes.publicUrl(stride.host, day), copy, NOW));
+            if (kind.equals("busy")) assertNull(GameTarget.resolve(stride, url, copy, NOW));
+            else assertEquals(path, GameTarget.resolve(stride, url, copy, NOW).path());
+            assertNull(GameTarget.resolve(stride, url, copy, NOW + 2000));
+            target.put("cancelled", true);
+            assertNull(GameTarget.resolve(stride, url, parse(request(data)).snapshot(), NOW));
+        }
+    }
+
+    @Test public void savedDirectionsFollowTheLatestRinkUntilCancellationOrExpiry() throws JSONException {
+        String key = HockeyLink.hash(SCOPE + ":game-34");
+        JSONObject event = game();
+        JSONObject data = snapshot(event).put("expires", NOW + 1500);
+        assertEquals("West", GameTarget.active(parse(request(data)).snapshot(), key, NOW).place());
+        event.put("place", "East");
+        DeviceMessage.Snapshot moved = parse(request(data)).snapshot();
+        assertEquals("East", GameTarget.active(moved, key, NOW).place());
+        assertNull(GameTarget.active(moved, key, NOW + 1500));
+        assertNull(GameTarget.active(moved, HockeyLink.hash("different:game-34"), NOW));
+        event.put("cancelled", true);
+        assertNull(GameTarget.active(parse(request(data)).snapshot(), key, NOW));
+    }
+
     @Test public void productsRecognizeTheSamePlanButOnlyTheOriginalInstallationOwnsIt() throws JSONException {
         HockeyLink first = new HockeyLink(stride, SCOPE, "writer-one");
         HockeyLink alternate = new HockeyLink(new Routes("rally"), SCOPE, "writer-two");

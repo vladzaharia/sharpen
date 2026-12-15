@@ -79,6 +79,9 @@ export default function PhoneSettings({
         )?.plan.start
       : undefined;
   const schedule = status?.alarms?.find((a) => a.plan === plan?.id);
+  const others = status?.alarms?.filter(
+    (a) => a !== schedule || !plan?.confirmed,
+  );
   const alarm = schedule?.time;
   const wake = plan && wakeAt(plan, settings.trip);
   const follow = plan && status?.following === plan.id;
@@ -97,6 +100,12 @@ export default function PhoneSettings({
       : "Schedule changes and departures",
     background: "Refresh in the background",
     search: "Show rinks and rules in phone search",
+  };
+  const stopChecking = async () => {
+    // An empty list with enabled=false explicitly forgets the selected
+    // calendars. Ordinary private reads always send one or more ranges.
+    const result = await run("conflicts", { enabled: false, ranges: [] });
+    if (result?.ok) save({ ...settings, check: false });
   };
   const check = async () => {
     if (!agenda) return;
@@ -290,6 +299,54 @@ export default function PhoneSettings({
             ) : (
               <Empty>No upcoming plans.</Empty>
             )}
+            {player && others?.length ? (
+              <div className="trip-stack">
+                <h3>
+                  {schedule && plan?.confirmed ? "Other wake-ups" : "Wake-ups"}
+                </h3>
+                <ul className="trip-options trip-wakeups">
+                  {others.map((entry) => {
+                    const game = snapshot.plans.find(
+                      (p) => p.id === entry.plan,
+                    );
+                    const label = new Intl.DateTimeFormat("en-US", {
+                      timeZone: game?.zone ?? agenda.zone,
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                      timeZoneName: "short",
+                    }).format(entry.time);
+                    const action = entry.reminder
+                      ? "Cancel reminder"
+                      : "Cancel alarm";
+                    return (
+                      <li key={entry.plan}>
+                        <div>
+                          {game && <strong>{game.title}</strong>}
+                          <time dateTime={new Date(entry.time).toISOString()}>
+                            {label}
+                          </time>
+                        </div>
+                        <Button
+                          disabled={blocked}
+                          aria-label={`${action} · ${label}`}
+                          onClick={() =>
+                            void run("wake", {
+                              plan: entry.plan,
+                              enabled: false,
+                            })
+                          }
+                        >
+                          {action}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
             <div className="actions">
               <Button onClick={() => setPage("times")}>{menu.times}</Button>
               {player && (
@@ -333,9 +390,7 @@ export default function PhoneSettings({
                     disabled={blocked}
                     pending={pending === "conflicts"}
                     onCheckedChange={(enabled) =>
-                      enabled
-                        ? void check()
-                        : save({ ...settings, check: false })
+                      enabled ? void check() : void stopChecking()
                     }
                   />
                   {settings.check && (
@@ -349,6 +404,15 @@ export default function PhoneSettings({
               )}
             </div>
             <div className="actions">
+              {player && supports("clock") && (
+                <Button
+                  disabled={blocked}
+                  onClick={() => void run("clock", {})}
+                >
+                  Review alarms in Clock
+                  <ArrowUpRight size={16} aria-hidden />
+                </Button>
+              )}
               {supports("widget") && (
                 <Button
                   disabled={blocked}

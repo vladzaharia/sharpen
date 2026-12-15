@@ -85,6 +85,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
 import { IceRow } from "../calendar/ice-pick";
 import { CalendarRow, CalendarTime } from "../calendar/row";
+import { useTripCheck } from "../device/trip-check";
 import {
   type ActionName,
   type Actions,
@@ -605,6 +606,7 @@ export function useAnswerer(
   savedAnswer?: () => void,
 ) {
   const { busy, isBusy, write } = useWrite();
+  const trip = useTripCheck(row);
   const { guild } = useWorkspace();
   const fetching = useIsFetching({ queryKey: playerKey(guild) });
   const [changed, setChanged] = useState(false);
@@ -742,13 +744,28 @@ export function useAnswerer(
       setChanged(true);
     }
   };
-  const answer = (status: AnswerStatus) => respond({ ...seen, status });
+  const review = (
+    status: AnswerStatus,
+    keep = false,
+    expectedFixture?: string,
+  ) => {
+    const send = (checked?: string) =>
+      respond(
+        {
+          ...seen,
+          status,
+          ...((expectedFixture || checked) && {
+            expectedFixture: expectedFixture ?? checked,
+          }),
+        },
+        false,
+        keep,
+      );
+    return status === "in" ? trip.check(send) : send();
+  };
+  const answer = (status: AnswerStatus) => review(status);
   const stillIn = () =>
-    respond(
-      { ...seen, status: row.mine?.status === "maybe" ? "maybe" : "in" },
-      false,
-      true,
-    );
+    review(row.mine?.status === "maybe" ? "maybe" : "in", true);
   const runningLate = async (minutes?: number) => {
     const outcome = await write("running-late", "running-late", {
       ...seen,
@@ -773,18 +790,20 @@ export function useAnswerer(
         void respond(asking, true);
       }}
     />
-  ) : null;
+  ) : (
+    trip.dialog
+  );
   return {
     value: answerNow?.status ?? null,
-    busy,
+    busy: trip.checking ? "in" : busy,
     isBusy,
     receipt,
     answer,
     fromAlert: (status: AnswerStatus, expectedFixture: string) =>
-      respond(
-        { ...seen, status, expectedFixture },
-        false,
+      review(
+        status,
         row.reconfirm && row.mine?.status === status && status !== "out",
+        expectedFixture,
       ),
     stillIn,
     runningLate,

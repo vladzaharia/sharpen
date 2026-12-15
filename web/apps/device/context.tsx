@@ -53,6 +53,7 @@ export type Phone = {
   request: (feature: Feature, options: Options) => Promise<Reply>;
   status?: Reply;
   checkedAt?: number;
+  syncing: boolean;
 };
 
 const DeviceContext = createContext<Phone | null>(null);
@@ -79,7 +80,7 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
   const client = useQueryClient();
   const [settings, setSettings] = useState(() => read(key, app));
   const [status, setStatus] = useState<Reply>();
-  const [synced, setSynced] = useState<Snapshot>();
+  const [sync, setSync] = useState<{ snapshot: Snapshot; accepted: boolean }>();
   const queryKey = useMemo(
     () => [...workspaceKey(guild), app, "device", scope],
     [guild, app, scope],
@@ -137,7 +138,9 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
     void send({ action: "sync", snapshot }).then((result) => {
       if (sequence.current !== request) return;
       setStatus(result);
-      if (result.ok) setSynced(snapshot);
+      // A protected calendar event can block a single edit. The phone may
+      // still have accepted this exact snapshot for alerts and other actions.
+      setSync({ snapshot, accepted: result.ok || result.accepted === true });
     });
     return () => {
       sequence.current++;
@@ -224,7 +227,14 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
     request,
     refresh,
     // Editing a trip changes the plan without changing the server timestamp.
-    checkedAt: synced === snapshot ? synced?.at : undefined,
+    checkedAt:
+      sync?.snapshot === snapshot && sync?.accepted ? snapshot?.at : undefined,
+    syncing:
+      !!snapshot &&
+      native &&
+      sync?.snapshot !== snapshot &&
+      !query.isError &&
+      !query.isPaused,
     loading: query.isLoading || (!!snapshot && native && !status),
     refreshing: query.isFetching,
     failed: query.isPaused || query.isError,

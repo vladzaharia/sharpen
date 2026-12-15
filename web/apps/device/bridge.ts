@@ -14,6 +14,7 @@ export const features = [
   "directions",
   "print",
   "wake",
+  "clock",
   "wakeReminder",
   "follow",
   "scheduleFollow",
@@ -32,6 +33,8 @@ type FailureCode =
   | "managed";
 export type Reply = {
   ok: boolean;
+  /** The current plan was saved even if Calendar or another optional service failed. */
+  accepted?: boolean;
   error?: FailureCode;
   features?: Feature[];
   calendar?: boolean;
@@ -125,6 +128,7 @@ function receive(input: unknown) {
     if (!done) return;
     done({
       ok: data.ok,
+      accepted: data.accepted === true,
       error: errors.has(data.error) ? data.error : undefined,
       features: Array.isArray(data.features)
         ? features.filter((action) => data.features.includes(action))
@@ -153,8 +157,15 @@ function receive(input: unknown) {
       alarms:
         Array.isArray(data.alarms) &&
         data.alarms.every(
-          (a: { plan?: unknown; time?: unknown }) =>
-            a && typeof a.plan === "string" && Number.isSafeInteger(a.time),
+          (a: { plan?: unknown; time?: unknown; reminder?: unknown }) =>
+            a &&
+            typeof a.plan === "string" &&
+            /^[A-Za-z0-9_-]{1,100}$/.test(a.plan) &&
+            typeof a.time === "number" &&
+            Number.isSafeInteger(a.time) &&
+            a.time > 0 &&
+            a.time < 8640000000000000 &&
+            (a.reminder === undefined || typeof a.reminder === "boolean"),
         )
           ? data.alarms
           : undefined,

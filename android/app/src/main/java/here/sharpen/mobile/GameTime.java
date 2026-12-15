@@ -18,6 +18,13 @@ final class GameTime {
         return format(plan, millis, "h:mm a");
     }
 
+    /** Compare civil dates at the rink, including on short and long daylight-saving days. */
+    static String timeline(Plan plan, long millis) {
+        var day = Instant.ofEpochMilli(plan.start()).atZone(plan.zone()).toLocalDate();
+        var step = Instant.ofEpochMilli(millis).atZone(plan.zone()).toLocalDate();
+        return day.equals(step) ? at(plan, millis) : format(plan, millis, "EEE h:mm a");
+    }
+
     static String when(Plan plan, long millis) {
         return format(plan, millis, "EEE, MMM d · h:mm a z");
     }

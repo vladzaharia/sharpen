@@ -76,7 +76,7 @@ struct WakeTime: Encodable {
             } else {
                 _ = try await sheets.ask("Reminder for \(date) \(zone)?", ["Set reminder"])
             }
-            guard try await PlanNotifications.allowed(request: true) else { throw DeviceFailure.denied }
+            guard try await PlanNotifications.requestAccess() else { throw DeviceFailure.denied }
             reminder = true
         }
 
@@ -125,33 +125,67 @@ struct WakeTime: Encodable {
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [identifier])
         }
 
+        struct Update: Sendable {
+            var records: [String: WakeAlarm] = [:]
+            var issue: DeviceFailure?
+        }
+
+        static func obsoleteDelivery(_ request: UNNotificationRequest, schedule: PhoneSchedule, now: Int64) -> Bool
+        {
+            guard request.identifier.hasPrefix(prefix), let key = request.content.userInfo["plan"] as? String
+            else { return false }
+            guard let plan = schedule.plans.first(where: { schedule.key($0.id) == key }) else {
+                return schedule.incomplete?.isEmpty != false
+            }
+            return !plan.canOpen || !plan.confirmed || plan.end <= now
+        }
+
         @MainActor
         static func reconcile(_ records: [String: Self], schedule: PhoneSchedule, now: Int64) async throws
-            -> [String: Self]
+            -> Update
         {
-            guard !records.isEmpty else { return [:] }
+            let center = UNUserNotificationCenter.current()
+            let obsolete = await center.deliveredNotifications().map(\.request).filter {
+                obsoleteDelivery($0, schedule: schedule, now: now)
+            }
+            if !obsolete.isEmpty {
+                center.removeDeliveredNotifications(withIdentifiers: obsolete.map(\.identifier))
+            }
+            var result = Update()
+            guard !records.isEmpty else { return result }
             var active = Set<UUID>()
-            if #available(iOS 26.0, *), AlarmManager.shared.authorizationState == .authorized {
-                active = Set(try AlarmManager.shared.alarms.map(\.id))
+            if #available(iOS 26.0, *), records.values.contains(where: { !$0.reminder && $0.time > now }) {
+                if AlarmManager.shared.authorizationState == .authorized {
+                    active = Set(try AlarmManager.shared.alarms.map(\.id))
+                } else {
+                    result.issue = .denied
+                }
             }
             if records.values.contains(where: \.reminder) {
-                let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
+                if !(await PlanNotifications.allowed()) { result.issue = .denied }
+                let requests = await center.pendingNotificationRequests()
                 active.formUnion(
                     requests.compactMap { request in
                         request.identifier.hasPrefix(prefix)
                             ? UUID(uuidString: String(request.identifier.dropFirst(prefix.count))) : nil
                     })
             }
-            var next: [String: Self] = [:]
             for (planID, alarm) in records where active.contains(alarm.id) {
-                guard let update = alarm.updated(plan: planID, schedule: schedule, now: now) else {
-                    if alarm.time > now { try alarm.cancel() }
-                    continue
+                do {
+                    guard let update = alarm.updated(plan: planID, schedule: schedule, now: now) else {
+                        if alarm.time > now { try alarm.cancel() }
+                        continue
+                    }
+                    if update.time != alarm.time { try await update.schedule(key: schedule.key(planID)) }
+                    result.records[planID] = update
+                } catch {
+                    // Keep the old identifier available for manual cancellation
+                    // and still reconcile the player's other games.
+                    result.records[planID] = alarm
+                    result.issue = .failed
                 }
-                if update.time != alarm.time { try await update.schedule(key: schedule.key(planID)) }
-                next[planID] = update
             }
-            return next
+            return result
         }
     }
 #endif

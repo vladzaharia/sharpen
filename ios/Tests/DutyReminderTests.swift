@@ -56,10 +56,12 @@
                 card.notices(previous: nil, settings: settings, departures: [], now: card.at)
                     .first { $0.kind == .pack }
             }
-            XCTAssertEqual(prompt()?.body, "Snacks")
+            XCTAssertEqual(card.localDuties(plan, settings: settings).map(\.title), ["Snacks"])
+            XCTAssertFalse(try XCTUnwrap(prompt()).body.contains("Snacks"))
             let previous = prompt()?.duty
             settings.reminders?.active = false
-            XCTAssertEqual(prompt()?.body, "Pucks, Snacks")
+            XCTAssertEqual(card.localDuties(plan, settings: settings).map(\.title), ["Pucks", "Snacks"])
+            XCTAssertFalse(try XCTUnwrap(prompt()).body.contains("Pucks"))
             XCTAssertNotEqual(prompt()?.duty, previous)
         }
 

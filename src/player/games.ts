@@ -209,7 +209,7 @@ function myAnswer(row: AnswerRow): MyAnswer {
 /** What one list of games needs from the database for this viewer, read once per kind for all the games. */
 type RowFacts = {
   answers: Map<string, AnswerRow>;
-  duties: Map<string, string[]>;
+  duties: ReturnType<typeof dutiesHeldBy>;
   spots: Map<string, Spot>;
   mvps: Map<string, string>;
   noShows: Set<string>;
@@ -287,7 +287,9 @@ export function gameRow(
   // Only a player whose own answer holds a place on the waitlist is looked up further.
   const place =
     mine?.wait_seq != null ? waitlistFor(sql, row.id, personId) : null;
-  const duties = guest ? [] : (facts.duties.get(row.id) ?? []);
+  const duties = guest
+    ? []
+    : (facts.duties.get(row.id) ?? []).map(({ duty }) => duty);
   const spot = facts.spots.get(row.id);
   const state = stateOf(row, now);
   const words = scoreWords(row);

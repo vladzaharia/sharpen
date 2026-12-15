@@ -150,7 +150,7 @@ final class GameAlerts {
                 Plan old = previous == null ? null : previous.plans().get(plan.id());
                 game(key, plan, old);
                 if (!plan.active(now) || !plan.confirmed() || plan.start() <= now) continue;
-                if (plan.leave() > 0) departure(key, plan, departures.contains(plan.id()));
+                if (plan.leave() > 0) departure(key, plan, departures.contains(plan.id()), changed(plan, old));
                 if (stride && plan.pack() > 0 && !plan.duties().isEmpty()) duty(key, plan);
             }
         }
@@ -192,12 +192,12 @@ final class GameAlerts {
         boolean ask = stride && !plan.reply().isEmpty() && !plan.cancelled() && now < plan.start();
         String reply = ask ? "reply:" + plan.reply() : "";
         if (changed(plan, old)) {
-            notifications.game(key, plan, old, until(plan.end()));
+            notifications.game(key, plan, old, until(ask ? plan.start() : plan.end()), ask);
             state.edit().putString(field, ask ? reply : "changed").apply();
         } else if (ask && !last.equals(reply)) {
             if (plan.start() - DAY > now) next = Math.min(next, plan.start() - DAY);
             else {
-                notifications.game(key, plan, null, until(plan.start()));
+                notifications.game(key, plan, null, until(plan.start()), true);
                 state.edit().putString(field, reply).apply();
             }
         } else if (!ask && last.startsWith("reply:")) {
@@ -206,28 +206,35 @@ final class GameAlerts {
         }
     }
 
-    private void departure(String key, Plan plan, boolean calendar) {
+    private void departure(String key, Plan plan, boolean calendar, boolean moved) {
         String field = keep(LEAVE, key);
         String last = state.getString(field, "");
         String when = String.valueOf(plan.leave());
+        // A delivered leave alert can outlive a move that keeps the same departure minute.
+        // The change alert carries the current directions. Never leave the old ones beside it.
         if (plan.leave() > now) {
             next = Math.min(next, plan.leave());
             if (!last.equals(when)) {
                 notifications.cancel(key, LEAVE);
                 state.edit().putString(field, when).apply();
             }
+        } else if (moved && "sent".equals(last)) {
+            notifications.cancel(key, LEAVE);
         } else if (last.equals(when)) {
             // Only deliver a previously scheduled departure. Never create a new alarm in the past.
             // Recheck at delivery so a deleted reminder falls back to the app and a newly
             // added one takes over, without creating a second alert.
-            if (!calendar) notifications.departure(key, plan, until(plan.start()));
+            if (!calendar && !moved) notifications.departure(key, plan, until(plan.start()));
             state.edit().putString(field, "sent").apply();
         }
     }
 
     private void duty(String key, Plan plan) {
         String field = keep(DUTY, key);
-        String ticket = HockeyLink.hash(plan.pack() + ":" + String.join("\n", plan.duties()));
+        // The same wording can return to the same player after a handoff. Keep the legacy
+        // ticket for saved copies made before the server supplied assignment identities.
+        String assignments = plan.dutyIds().isEmpty() ? "" : "\n:" + String.join(":", plan.dutyIds());
+        String ticket = HockeyLink.hash(plan.pack() + ":" + String.join("\n", plan.duties()) + assignments);
         String last = state.getString(field, "");
         if (ticket.equals(last)) return;
         long at = plan.pack();

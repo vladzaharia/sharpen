@@ -359,6 +359,43 @@ describe("sub candidates and asks, who may be asked", () => {
     });
   });
 
+  it("hides the signal and blocks a cached available-only ask if the game becomes ineligible", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, teamId, startsAt }) => {
+      const now = startsAt - 3600;
+      const until = startsAt + 3600;
+      const available = () =>
+        subCandidates(sql, gameId, { kind: "skater" }, now)
+          .filter((candidate) => candidate.availableUntil)
+          .map((candidate) => candidate.personId);
+      for (const id of ["s1", "s2"])
+        setSubWindow(sql, id, now, { until, expectedVersion: 0 });
+      expect(available()).toEqual(["s1", "s2"]);
+      sql.exec(
+        `INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at)
+         VALUES ('susp', 's1', ?, 'entered', 'active', '2027-01-11', 1, 'test', 1)`,
+        teamId,
+      );
+      expect(available()).toEqual(["s2"]);
+      expect(() =>
+        startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          {
+            kind: "skater",
+            mode: "all",
+            availableOnly: true,
+            personIds: ["s1"],
+          },
+          now,
+          QUIET,
+        ),
+      ).toThrow("Nobody available for this game.");
+      expect(notices(sql)).toEqual([]);
+    });
+  });
+
   it("asks only active candidates, rechecking consent when an offline captain reconnects and observing quiet hours", async () => {
     const { inside } = await server("2027-01-12", "14:00");
     await inside(({ sql, gameId, startsAt }) => {
