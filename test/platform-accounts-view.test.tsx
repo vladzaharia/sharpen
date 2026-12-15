@@ -162,6 +162,39 @@ describe("Account detail", () => {
   });
 });
 
+describe("Audit", () => {
+  it("shows a sign-out as the person's row, linked to their account", () => {
+    read = ok({
+      csrf: "c",
+      audit: [
+        {
+          id: 1,
+          at: 1_700_000_000_000,
+          operatorId: "100000000000000900",
+          action: "sign-out-everywhere",
+          guildId: null,
+          accountId: ID,
+          name: "skater",
+        },
+        {
+          id: 2,
+          at: 1_700_000_000_000,
+          operatorId: "100000000000000900",
+          action: "suspend",
+          guildId: "100000000000000777",
+          accountId: null,
+          name: null,
+        },
+      ],
+    });
+    const out = page("/platform/audit");
+    expect(out).toContain("skater");
+    expect(out).toContain("Signed out everywhere");
+    expect(out).toContain(`href="/platform/accounts/${ID}"`);
+    expect(out).toContain('href="/platform/servers/100000000000000777"');
+  });
+});
+
 describe("Platform navigation", () => {
   it("has three items with one icon each, and marks the current page", () => {
     read = ok({ csrf: "c", accounts: [] });

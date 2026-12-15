@@ -91,7 +91,7 @@ describe("platform accounts", () => {
       account: {
         discordId: P,
         name: "skater",
-        methods: [], // the test helper links no provider account
+        methods: [{ id: "discord", label: "Discord", identity: "skater" }],
         signedIn: true,
       },
     });
@@ -115,6 +115,25 @@ describe("platform accounts", () => {
     expect(await audit()).toEqual([
       { operator_id: OP, action: "sign-out-everywhere", guild_id: P },
     ]);
+  });
+
+  it("reads a sign-out as an account row with the person's name, never a server", async () => {
+    const op = await signedIn({ id: OP });
+    await signedIn({ id: P });
+    await signOut(op);
+    const read = await get(op, "/api/platform/audit");
+    const { audit: rows } = await read.json<{
+      audit: Record<string, unknown>[];
+    }>();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: "sign-out-everywhere",
+      operatorId: OP,
+      guildId: null,
+      accountId: P,
+      name: expect.any(String),
+    });
+    expect(rows[0]?.name).not.toBeNull();
   });
 
   it("a sign-out that cannot be audited does not happen", async () => {

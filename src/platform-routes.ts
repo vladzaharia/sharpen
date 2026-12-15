@@ -113,11 +113,32 @@ export async function platformRoute(
         ...(await directory.platformServers(after)),
       });
     }
-    if (url.pathname === "/api/platform/audit")
+    if (url.pathname === "/api/platform/audit") {
+      const audit = await directory.platformAudit();
+      const ids = audit.flatMap((row) =>
+        row.accountId ? [row.accountId] : [],
+      );
+      const names = new Map<string, string>();
+      if (ids.length)
+        try {
+          const { results } = await env.ACCOUNTS.prepare(
+            `SELECT "discordId","name" FROM "user" WHERE "kind" = 'person' AND "discordId" IN (${[...new Set(ids)].map(() => "?").join(",")})`,
+          )
+            .bind(...new Set(ids))
+            .all<{ discordId: string; name: string }>();
+          for (const row of results) names.set(row.discordId, row.name);
+        } catch {
+          // A name that cannot be read leaves the Discord id to stand in.
+        }
       return json({
         csrf: session.csrf,
-        audit: await directory.platformAudit(),
+        audit: audit.map((row) =>
+          row.accountId
+            ? { ...row, name: names.get(row.accountId) ?? null }
+            : row,
+        ),
       });
+    }
     if (url.pathname === "/api/platform/accounts") {
       const q = url.searchParams.get("q") ?? "";
       if (q.trim().length > SEARCH_LIMIT)

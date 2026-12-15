@@ -770,6 +770,7 @@ const ACTIONS: Record<string, string> = {
   "retry-posts": "Retried posts",
   "retry-notices": "Retried notices",
   admin: "Used administrator access",
+  "sign-out-everywhere": "Signed out everywhere",
 };
 
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
@@ -782,6 +783,7 @@ function AuditRows({ audit }: { audit: PlatformAudit[] }) {
     [
       entry.name,
       entry.guildId,
+      entry.accountId,
       entry.operatorId,
       actionLabel(entry.action),
     ].some((field) => field && normalize(field).includes(term)),
@@ -806,7 +808,9 @@ function AuditRows({ audit }: { audit: PlatformAudit[] }) {
                 className="list-row--wrap platform-event"
                 name={
                   <>
-                    <span>{entry.name ?? entry.guildId}</span>
+                    <span>
+                      {entry.name ?? entry.accountId ?? entry.guildId}
+                    </span>
                     {entry.action === "remove-failed" ? (
                       <Badge tone="error">{action}</Badge>
                     ) : (
@@ -820,7 +824,17 @@ function AuditRows({ audit }: { audit: PlatformAudit[] }) {
                     <span>Operator {entry.operatorId}</span>
                   </>
                 }
-                open={<a href={serverHref(entry.guildId)}>{null}</a>}
+                open={
+                  <a
+                    href={
+                      entry.accountId
+                        ? accountHref(entry.accountId)
+                        : serverHref(entry.guildId ?? "")
+                    }
+                  >
+                    {null}
+                  </a>
+                }
               />
             );
           })}
