@@ -10,7 +10,7 @@ import { originOf, publicUrl } from "../hosts";
 import { reviewDestination } from "../review/access";
 import { signInPage } from "../web-routes";
 import { accounts } from "./index";
-import { sessionKey } from "./session";
+import { sessionKey, startedClears } from "./session";
 
 const SESSION_TOKEN_COOKIE = "__Secure-sharpen.session_token";
 
@@ -76,7 +76,8 @@ export async function signInDemo(
     Location: HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
-  for (const value of cookies) out.append("Set-Cookie", value);
+  for (const value of [...cookies, ...startedClears(request.url)])
+    out.append("Set-Cookie", value);
   out.append(
     "Set-Cookie",
     await handoffApproval(

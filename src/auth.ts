@@ -254,13 +254,14 @@ const writes = (request: Request) =>
   request.method !== "GET" && request.method !== "HEAD";
 /** Ends the session in the accounts database and returns the Set-Cookie values that clear it. */
 export async function revokeSession(
-  session: Pick<SignedIn, "key">,
+  sessions: Pick<SignedIn, "key"> | Pick<SignedIn, "key">[],
   request: Request,
   env: Env,
 ): Promise<string[]> {
   const cleared = await endSession(request, env);
   // Cached server lists lapse on their own within seconds; a failure here must not undo the sign-out.
-  await forgetServers(session, env).catch(() => undefined);
+  for (const session of [sessions].flat())
+    await forgetServers(session, env).catch(() => undefined);
   return cleared;
 }
 export async function loginSession(

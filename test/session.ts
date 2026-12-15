@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { accountsContext } from "../src/accounts";
+import { accounts, accountsContext } from "../src/accounts";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "../src/accounts/lifetimes";
 import { issueSession } from "../src/accounts/session";
 import type { Env } from "../src/env";
@@ -7,6 +7,8 @@ import type { Env } from "../src/env";
 export interface TestSession {
   /** Value for a Cookie header; "" for an Activity session. */
   cookie: string;
+  /** What a browser holds after one read: the token and the 30-second session_data cache cookie. "" for an Activity session. */
+  browser: string;
   /** "Bearer …" for an Activity session only. */
   authorization?: string;
   csrf: string;
@@ -49,8 +51,20 @@ export async function signedIn(
   const issued = await issueSession(env as Env, origin, user.id, audience);
   // The token alone: a stale cache cookie would keep a signed-out session readable for 30 seconds.
   const cookie = `__Secure-sharpen.session_token=${issued.signed}`;
+  const read =
+    audience === "activity"
+      ? null
+      : await accounts(env as Env, origin).api.getSession({
+          headers: new Headers({ Cookie: cookie }),
+          returnHeaders: true,
+        });
+  const cache = read?.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .find((c) => c?.startsWith("__Secure-sharpen.session_data="));
   return {
     cookie: audience === "activity" ? "" : cookie,
+    browser: audience === "activity" ? "" : `${cookie}; ${cache}`,
     ...(audience === "activity"
       ? { authorization: `Bearer ${issued.signed}` }
       : {}),

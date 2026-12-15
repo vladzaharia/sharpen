@@ -57,11 +57,10 @@ describe("profile and label HTTP boundaries", () => {
   });
   it("tries automatic Discord authorization and falls back once when consent is required", async () => {
     const next = `/profile?guild=${guildId}`;
-    let visitor = 0;
     const fetchAs = (input: string | URL, cookie = "") =>
       SELF.fetch(input, {
         headers: {
-          "CF-Connecting-IP": `203.0.113.${++visitor}`,
+          "CF-Connecting-IP": "203.0.113.7",
           ...(cookie ? { Cookie: cookie } : {}),
         },
         redirect: "manual",

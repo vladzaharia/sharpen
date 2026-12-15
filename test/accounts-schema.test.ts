@@ -57,6 +57,56 @@ it("refuses every library path outside the allowlist", async () => {
       ).toBe(404);
 });
 
+/** The only library endpoints this app serves. A route a library upgrade adds is refused until it is listed here on purpose. */
+const SERVED = new Set([
+  "POST /sign-in/social",
+  "GET /callback/:id",
+  "POST /callback/:id",
+  "POST /sign-in/username",
+]);
+
+it("refuses every endpoint the library registers unless it is served on purpose", async () => {
+  const auth = accounts(env as Env, "https://sharpen.example");
+  const endpoints = Object.values(auth.api) as {
+    path?: string;
+    options?: { method?: string | string[] };
+  }[];
+  expect(endpoints.length).toBeGreaterThan(20);
+  const seen = new Set<string>();
+  for (const endpoint of endpoints) {
+    // An endpoint with no path is not reachable over HTTP at all.
+    if (!endpoint.path) continue;
+    const methods = [endpoint.options?.method ?? "GET"].flat();
+    for (const method of methods) {
+      const key = `${method} ${endpoint.path}`;
+      seen.add(key);
+      if (SERVED.has(key)) continue;
+      for (const shape of [
+        endpoint.path.replace(/:\w+/g, "abc"),
+        `${endpoint.path.replace(/:\w+/g, "abc")}/`,
+      ])
+        expect(
+          (
+            await auth.handler(
+              new Request(`https://sharpen.example/auth${shape}`, {
+                method,
+                headers: {
+                  "Content-Type": "application/json",
+                  Origin: "https://sharpen.example",
+                  "CF-Connecting-IP": "203.0.113.7",
+                },
+                body: method === "GET" ? undefined : "{}",
+              }),
+            )
+          ).status,
+          key,
+        ).toBe(404);
+    }
+  }
+  // Everything served is something the library still registers.
+  for (const key of SERVED) expect(seen.has(key), key).toBe(true);
+});
+
 it("refuses to build without a session secret of at least 32 characters", () => {
   for (const secret of [undefined, "", "x".repeat(31)])
     expect(() =>

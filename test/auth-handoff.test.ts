@@ -45,17 +45,21 @@ const ipFor = (() => {
   let n = 0;
   return () => ({ "CF-Connecting-IP": `203.0.113.${++n % 250}` });
 })();
+/** A browser's jar: a cookie is kept by name and Domain, and Max-Age=0 removes it. */
 const jarOf = (...responses: Response[]) => {
   const jar = new Map<string, string>();
   for (const response of responses)
     for (const line of response.headers.getSetCookie()) {
-      const [pair = ""] = line.split(";");
+      const [pair = "", ...attributes] = line.split("; ");
       const at = pair.indexOf("=");
-      if (/Max-Age=0/i.test(line) || at === pair.length - 1)
-        jar.delete(pair.slice(0, at));
-      else jar.set(pair.slice(0, at), pair.slice(at + 1));
+      const domain =
+        attributes.find((a) => a.startsWith("Domain="))?.slice(7) ?? "";
+      const key = `${pair.slice(0, at)};${domain}`;
+      if (attributes.includes("Max-Age=0") || at === pair.length - 1)
+        jar.delete(key);
+      else jar.set(key, pair);
     }
-  return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  return [...jar.values()].join("; ");
 };
 
 /** Signs in through Discord and the finish route, as a browser would; the jersey is not shown until the handoff page is opened. */
@@ -124,7 +128,7 @@ describe("the browser sign-in handoff", () => {
     expect(page.headers.get("Set-Cookie")).toContain(
       "__Host-sharpen_handoff=; Path=/; Max-Age=0",
     );
-    expect(page.headers.get("Cache-Control")).toBe("no-store");
+    expect(page.headers.get("Cache-Control")).toBe("private, no-store");
     expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(page.headers.get("Content-Security-Policy")).toBe(
       (await authPage("/")).headers.get("Content-Security-Policy"),

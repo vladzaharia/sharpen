@@ -20,7 +20,13 @@ import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { signInDemo } from "./accounts/demo";
 import { accountsRoute } from "./accounts/routes";
-import { renewedCookies } from "./accounts/session";
+import {
+  carryRenewals,
+  doubledSessions,
+  isDoubled,
+  renewedCookies,
+  type SignedIn,
+} from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps, signedInAccount } from "./apps";
 import {
@@ -37,6 +43,7 @@ import {
   revokeSession,
   type ServerList,
   safeReturnPath,
+  secretMatches,
   signInDestination,
   tooManyRequests,
   validJsonWrite,
@@ -391,6 +398,8 @@ async function route(
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })
       : incoming;
+  // Cookie renewals the read records for the copy go out with the response to the HEAD.
+  if (request !== incoming) carryRenewals(request, incoming);
   // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&
@@ -750,14 +759,34 @@ async function route(
     return (await accountsRoute(request, env)) ?? authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
     if (url.pathname === "/api/logout" && request.method === "POST") {
-      const session = await apiSession(request, env);
-      if (session instanceof Response) return session;
-
-      if (!(await validJsonWrite(request, env, session.csrf)))
-        return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+      // A doubled cookie reads as no session; sign-out ends every copy that verifies.
+      const doubled = isDoubled(request);
+      let sessions: SignedIn[];
+      if (doubled) {
+        sessions = await doubledSessions(request, env).catch(() => []);
+        if (
+          !validOrigin(request, env) ||
+          !isJsonRequest(request) ||
+          (sessions.length &&
+            !(
+              await Promise.all(
+                sessions.map((s) =>
+                  secretMatches(request.headers.get("X-CSRF-Token"), s.csrf),
+                ),
+              )
+            ).some(Boolean))
+        )
+          return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+      } else {
+        const session = await apiSession(request, env);
+        if (session instanceof Response) return session;
+        if (!(await validJsonWrite(request, env, session.csrf)))
+          return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+        sessions = [session];
+      }
       const headers = new Headers();
       try {
-        for (const value of await revokeSession(session, request, env))
+        for (const value of await revokeSession(sessions, request, env))
           headers.append("Set-Cookie", value);
       } catch {
         return accessUnavailable("logout");
@@ -1217,7 +1246,11 @@ export default {
             );
     }
     const secured = new Response(head ? null : response.body, response);
-    renewedCookies(request, secured.headers);
+    // A refused request sets no cookie at all.
+    renewedCookies(
+      request,
+      response.status === 403 ? new Headers() : secured.headers,
+    );
     const immutable =
       response.ok &&
       ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
@@ -1229,6 +1262,16 @@ export default {
         !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
+    // A response that sets a session cookie is for one browser and is never stored.
+    if (
+      secured.headers
+        .getSetCookie()
+        .some((c) => /^(?:__Secure-)?sharpen[._]session/.test(c)) &&
+      !/(?=.*\bprivate\b)(?=.*\bno-store\b)/.test(
+        secured.headers.get("Cache-Control") ?? "",
+      )
+    )
+      secured.headers.set("Cache-Control", "private, no-store");
     if (secured.headers.get("Content-Type") === "image/svg+xml")
       secured.headers.set(
         "Content-Security-Policy",

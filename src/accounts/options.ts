@@ -194,7 +194,12 @@ export function accountsOptions(env: Env, origin: string) {
       storage: "database",
       window: 60,
       max: 100,
-      customRules: { "/sign-in/username": { window: 300, max: 5 } },
+      customRules: {
+        // A team signing in from one rink's Wi-Fi shares an IP, so Discord's start and return get room.
+        "/sign-in/social": { window: 60, max: 30 },
+        "/callback/discord": { window: 60, max: 30 },
+        "/sign-in/username": { window: 300, max: 5 },
+      },
     },
     disabledPaths: DISABLED_PATHS,
     // `/error` is not served: a failure the library meets before it can read the state lands on the sign-in finish route.

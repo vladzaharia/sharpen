@@ -1,5 +1,7 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { signCookie } from "../src/auth";
+import { cookieDomain } from "../src/hosts";
 import { signServer } from "../src/server-link";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
@@ -8,6 +10,19 @@ const secret = "test-session-secret-at-least-32-characters";
 const TOKEN = "__Secure-sharpen.session_token";
 const cleared = (c: string) =>
   c.startsWith(`${TOKEN}=;`) && c.includes("Max-Age=0");
+const DATA = "__Secure-sharpen.session_data";
+const LEGACY = ["sharpen_session", "__Secure-sharpen_session"];
+/** The shared Domain the host registry gives every app host. */
+const DOMAIN = cookieDomain("rally.sharpen.here") as string;
+const gone = (name: string, domain?: string) =>
+  `${name}=; ${domain ? `Domain=${domain}; ` : ""}Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+const both = (name: string) => [gone(name, DOMAIN), gone(name)];
+const legacyClears = LEGACY.flatMap(both);
+const libraryClear = (name: string) =>
+  `${name}=; Max-Age=0; Domain=${DOMAIN}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+const signOutClears = [TOKEN, DATA, "__Secure-sharpen.dont_remember"]
+  .map(libraryClear)
+  .concat(legacyClears);
 const HOSTS = [
   "sharpen.here",
   "go.sharpen.here",
@@ -20,11 +35,11 @@ const HOSTS = [
   "docs.sharpen.here",
 ];
 const at = (host: string, path: string) => `https://${host}${path}`;
-let visitor = 0;
-/** A request from its own address, as separate people's are. */
+let address = 7;
+/** One address for the requests of a test: the sign-in limit is per address, and one person signs in a few times. */
 const visit = (input: string | URL, init: RequestInit = {}) => {
   const headers = new Headers(init.headers);
-  headers.set("CF-Connecting-IP", `203.0.113.${++visitor % 250}`);
+  headers.set("CF-Connecting-IP", `203.0.113.${address}`);
   return SELF.fetch(input, { ...init, headers });
 };
 const USER = "100000000000000041";
@@ -38,11 +53,20 @@ const discordOk = () =>
           avatar: "a".repeat(32),
         }),
   );
-const jarOf = (...responses: Response[]) =>
-  responses
-    .flatMap((response) => response.headers.getSetCookie())
-    .map((line) => line.split(";")[0])
-    .join("; ");
+/** A browser's jar: a cookie is kept by name and Domain, and Max-Age=0 removes it. */
+const jarOf = (...responses: Response[]) => {
+  const jar = new Map<string, string>();
+  for (const line of responses.flatMap((r) => r.headers.getSetCookie())) {
+    const [pair = "", ...attributes] = line.split("; ");
+    const name = pair.split("=")[0] ?? "";
+    const domain =
+      attributes.find((a) => a.startsWith("Domain="))?.slice(7) ?? "";
+    const key = `${name};${domain}`;
+    if (attributes.includes("Max-Age=0")) jar.delete(key);
+    else jar.set(key, pair);
+  }
+  return [...jar.values()].join("; ");
+};
 // RFC 6265 domain-match: the cookie reaches a host equal to its Domain or beneath it.
 const domainMatches = (domain: string, host: string) =>
   host === domain || host.endsWith(`.${domain}`);
@@ -105,8 +129,17 @@ describe("one sign-in on every host", () => {
     );
     const token = sessionOf(callback);
     expect(token).not.toBe("");
-    const issued = cookies(callback).filter((c) => c.startsWith(`${TOKEN}=`));
+    const issued = cookies(callback).filter(
+      (c) => c.startsWith(`${TOKEN}=`) && !c.includes("Max-Age=0"),
+    );
     expect(issued).toHaveLength(1);
+    // The old cookies and a host-only copy that would sit beside the shared one are dropped.
+    expect(cookies(callback).filter((c) => c.includes("Max-Age=0"))).toEqual([
+      libraryClear("__Secure-sharpen.state"),
+      ...legacyClears,
+      gone(TOKEN),
+      gone(DATA),
+    ]);
     expect(issued[0]).toMatch(
       /Max-Age=2592000; Domain=sharpen\.here; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
     );
@@ -262,7 +295,7 @@ describe("one sign-in on every host", () => {
       body: "{}",
     });
     expect(out.status).toBe(200);
-    expect(cookies(out).some(cleared)).toBe(true);
+    expect(cookies(out)).toEqual(signOutClears);
     for (const host of HOSTS) {
       const response = await visit(at(host, "/api/session"), {
         headers: { Cookie: cookie },
@@ -289,7 +322,7 @@ describe("one sign-in on every host", () => {
       redirect: "manual",
     });
     expect(out.status).toBe(303);
-    expect(cookies(out).some(cleared)).toBe(true);
+    expect(cookies(out)).toEqual(signOutClears);
     const after = await visit(at("frontoffice.sharpen.here", "/api/session"), {
       headers: { Cookie: cookie },
     });
@@ -297,9 +330,17 @@ describe("one sign-in on every host", () => {
   });
 
   it("never reads the old signed cookie", async () => {
-    const old = `${btoa(JSON.stringify({ id: USER, name: "Skater", csrf: "c", expires: Date.now() + 600000 }))}.x`;
+    const old = await signCookie(
+      {
+        id: USER,
+        name: "Skater",
+        csrf: "c",
+        expires: Date.now() + 600000,
+      },
+      env.SESSION_SECRET,
+    );
     for (const host of HOSTS)
-      for (const name of ["sharpen_session", "__Secure-sharpen_session"]) {
+      for (const name of LEGACY) {
         const response = await visit(at(host, "/api/session"), {
           headers: { Cookie: `${name}=${old}` },
         });
@@ -363,9 +404,7 @@ describe("writes must be same-origin", () => {
         const { response } = await post(host, headers);
         expect(response.status, `${host} ${JSON.stringify(headers)}`).toBe(403);
         expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
-        expect(
-          cookies(response).filter((c) => c.startsWith(`${TOKEN}=`)),
-        ).toEqual([]);
+        expect(cookies(response)).toEqual([]);
       }
     }
   });
@@ -438,6 +477,8 @@ describe("next never leaves the host table", () => {
   it("lands on the default page of the same fixed host for every hostile value", async () => {
     for (const host of HOSTS)
       for (const next of hostile) {
+        // Each is a different person signing in once.
+        address = (address % 250) + 1;
         const { done } = await signIn(host, next);
         expect(done.status, `${host} ${next}`).toBe(302);
         expect(done.headers.get("Location"), `${host} ${next}`).toBe(
@@ -517,7 +558,9 @@ describe("a doubled session cookie", () => {
       });
       expect(response.status, path).not.toBe(200);
       expect(
-        cookies(response).filter((c) => c.startsWith(`${TOKEN}=`)),
+        cookies(response).filter(
+          (c) => c.startsWith(`${TOKEN}=`) && !c.includes("Max-Age=0"),
+        ),
         path,
       ).toEqual([]);
     }
@@ -553,7 +596,112 @@ describe("a doubled session cookie", () => {
         `^${TOKEN}=[^;]+; Max-Age=2592000; Domain=sharpen\\.here; Path=/;`,
       ),
     );
-    expect(set.filter(cleared)).toEqual([]);
+    expect(set.filter(cleared).filter((c) => c.includes("Domain="))).toEqual(
+      [],
+    );
+  });
+});
+
+describe("a doubled session cookie, then sign-in and sign-out", () => {
+  const twice = async () => {
+    const a = await signedIn({ id: "100000000000000042", name: "Skater" });
+    const b = await signedIn({ id: "100000000000000043", name: "Skater" });
+    return { a, b, both: `${a.cookie}; ${b.cookie}` };
+  };
+  const readClears = [TOKEN, DATA].flatMap(both);
+  it("clears both scopes on a read, and signing in then works", async () => {
+    const { a, both: doubled } = await twice();
+    const read = await visit(at("rally.sharpen.here", "/api/session"), {
+      headers: { Cookie: doubled },
+    });
+    expect(read.status).toBe(401);
+    expect(cookies(read)).toEqual(readClears);
+    // The browser dropped both copies; the next sign-in is the only cookie it sends.
+    expect(jarOf(read)).toBe("");
+    const { callback } = await signIn("auth.sharpen.here", "/profile");
+    const next = await visit(at("rally.sharpen.here", "/api/session"), {
+      headers: { Cookie: `${TOKEN}=${sessionOf(callback)}` },
+    });
+    expect(next.status).toBe(200);
+    const alone = await visit(at("rally.sharpen.here", "/api/session"), {
+      headers: { Cookie: a.cookie },
+    });
+    expect(alone.status).toBe(200);
+  });
+  it("ends every session that verifies on /api/logout and clears both scopes", async () => {
+    const { a, b, both: doubled } = await twice();
+    const out = await visit(at("rally.sharpen.here", "/api/logout"), {
+      method: "POST",
+      headers: {
+        Cookie: doubled,
+        Origin: "https://rally.sharpen.here",
+        "Sec-Fetch-Site": "same-origin",
+        "X-CSRF-Token": b.csrf,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(out.status).toBe(200);
+    const set = cookies(out);
+    for (const clear of [...readClears, ...legacyClears])
+      expect(set).toContain(clear);
+    for (const one of [a, b])
+      expect(
+        (
+          await visit(at("rally.sharpen.here", "/api/session"), {
+            headers: { Cookie: one.cookie },
+          })
+        ).status,
+      ).toBe(401);
+  });
+  it("ends every session that verifies on /auth/logout and clears both scopes", async () => {
+    const { a, b, both: doubled } = await twice();
+    const out = await visit(at("home.sharpen.here", "/auth/logout"), {
+      method: "POST",
+      headers: {
+        Cookie: doubled,
+        Origin: "https://home.sharpen.here",
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ csrf: a.csrf }),
+      redirect: "manual",
+    });
+    expect(out.status).toBe(303);
+    const set = cookies(out);
+    for (const clear of [...readClears, ...legacyClears])
+      expect(set).toContain(clear);
+    for (const one of [a, b])
+      expect(
+        (
+          await visit(at("rally.sharpen.here", "/api/session"), {
+            headers: { Cookie: one.cookie },
+          })
+        ).status,
+      ).toBe(401);
+  });
+  it("still clears when a copy does not verify", async () => {
+    const { a } = await twice();
+    const out = await visit(at("rally.sharpen.here", "/api/logout"), {
+      method: "POST",
+      headers: {
+        Cookie: `${a.cookie}; ${TOKEN}=garbage.value`,
+        Origin: "https://rally.sharpen.here",
+        "Sec-Fetch-Site": "same-origin",
+        "X-CSRF-Token": a.csrf,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(out.status).toBe(200);
+    for (const clear of readClears) expect(cookies(out)).toContain(clear);
+    expect(
+      (
+        await visit(at("rally.sharpen.here", "/api/session"), {
+          headers: { Cookie: a.cookie },
+        })
+      ).status,
+    ).toBe(401);
   });
 });
 
