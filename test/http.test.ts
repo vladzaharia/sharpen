@@ -25,7 +25,6 @@ import {
 import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 
-const secret = "test-session-secret-at-least-32-characters";
 let operator: TestSession;
 const bytes = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], (part) => Number.parseInt(part, 16));
@@ -708,7 +707,8 @@ describe("dashboard access control", () => {
   it("revokes cookie and Activity sessions on logout, across restarts, without ending other sessions", async () => {
     membership();
     const cookie = await operatorCookie();
-    const other = (await signedIn({ id: userId, name: "Operator" })).cookie;
+    // A browser holds the cache cookie too; a write served from it would outlive the sign-out.
+    const other = (await signedIn({ id: userId, name: "Operator" })).browser;
     const activity = await signedIn(
       { id: userId, name: "Operator" },
       { audience: "activity" },
@@ -761,7 +761,10 @@ describe("dashboard access control", () => {
         )
       ).status,
     ).toBe(401);
-    expect((await dashboard({ Cookie: other })).status).toBe(401);
+    // A page read may trust the 30-second cache; the token alone has none to trust.
+    expect(
+      (await dashboard({ Cookie: other.split("; ")[0] as string })).status,
+    ).toBe(401);
   });
   it("tells a signed-in browser its CSRF token, and a signed-out one to sign in", async () => {
     membership();
@@ -842,7 +845,8 @@ describe("dashboard access control", () => {
   });
   it("serves each session's server list from a short cache while every server request rechecks Discord", async () => {
     const cookie = await operatorCookie();
-    const other = (await signedIn({ id: userId, name: "Operator" })).cookie;
+    // A browser holds the cache cookie too; a write served from it would outlive the sign-out.
+    const other = (await signedIn({ id: userId, name: "Operator" })).browser;
     membership();
     expect(await listing(cookie)).toEqual([guildId]);
     expect(await listing(cookie)).toEqual([guildId]);

@@ -1,15 +1,9 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { fakeDiscord } from "./fakes/discord";
-import {
-  admin,
-  guildId,
-  interaction,
-  userId,
-  workshop,
-} from "./helpers";
-import { outbound } from "./setup";
+import { admin, guildId, interaction, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
+import { outbound } from "./setup";
 
 const appId = "100000000000000001";
 const origin = `https://${appId}.discordsays.com`;
@@ -208,7 +202,9 @@ describe("Discord Activities", () => {
   it("creates the account on first contact and answers a failed exchange without a session", async () => {
     fakeDiscord(outbound, { id: "100000000000000042", username: "rookie" });
     expect(await accountsOf("100000000000000042")).toHaveLength(0);
-    expect((await activity({ code: "c", verifier: "v".repeat(43) })).status).toBe(200);
+    expect(
+      (await activity({ code: "c", verifier: "v".repeat(43) })).status,
+    ).toBe(200);
     expect(await accountsOf("100000000000000042")).toHaveLength(1);
     fakeDiscord(
       outbound,
@@ -230,7 +226,9 @@ describe("Discord Activities", () => {
     expect(await accountsOf("100000000000000041")).toEqual([
       { id: web.accountId },
     ]);
-    const count = await env.ACCOUNTS.prepare("SELECT count(*) AS n FROM user").first<{ n: number }>();
+    const count = await env.ACCOUNTS.prepare(
+      "SELECT count(*) AS n FROM user",
+    ).first<{ n: number }>();
     expect(count?.n).toBe(1);
     const { readSession } = await import("../src/accounts/session");
     const found = await readSession(

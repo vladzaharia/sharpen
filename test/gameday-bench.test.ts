@@ -26,9 +26,9 @@ import { advanceAsks, replyAsk } from "../src/team/sub-asks";
 import { saveTeamSubs, withSub } from "../src/team/subs";
 import { lineupIds, rollGroups } from "../web/apps/gameday/ops";
 import { guildId, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { allowNoControl, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
-import { signedIn } from "./session";
 
 let restore = () => {};
 beforeAll(() => {

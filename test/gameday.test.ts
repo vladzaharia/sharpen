@@ -31,9 +31,9 @@ import type { Who } from "../src/team/games";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, interaction, userId, workshop } from "./helpers";
+import { signedIn, type TestSession } from "./session";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
-import { signedIn, type TestSession } from "./session";
 
 let restore = () => {};
 beforeAll(() => {

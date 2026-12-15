@@ -1,4 +1,4 @@
-import { env } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { beforeEach, expect, it, vi } from "vitest";
 import { accounts, accountsContext } from "../src/accounts";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "../src/accounts/lifetimes";
@@ -21,21 +21,28 @@ let demo: { id: string };
 
 beforeEach(async () => {
   const { internalAdapter } = await accountsContext(testEnv, origin);
-  person = await internalAdapter.createUser({
-    name: "Skater",
-    email: `100000000000000041@${PLACEHOLDER_EMAIL_DOMAIN}`,
-    emailVerified: false,
-    image: "https://cdn.discordapp.com/avatars/100000000000000041/a_0123456789abcdef0123456789abcdef.gif",
-    discordId: "100000000000000041",
-    kind: "person",
-  }, { method: "oauth", oauth: { providerId: "discord" } });
-  demo = await internalAdapter.createUser({
-    name: "Demo",
-    email: "reviewer@sharpen.example",
-    emailVerified: false,
-    username: "reviewer@sharpen.example",
-    kind: "demo",
-  }, { method: "admin" });
+  person = await internalAdapter.createUser(
+    {
+      name: "Skater",
+      email: `100000000000000041@${PLACEHOLDER_EMAIL_DOMAIN}`,
+      emailVerified: false,
+      image:
+        "https://cdn.discordapp.com/avatars/100000000000000041/a_0123456789abcdef0123456789abcdef.gif",
+      discordId: "100000000000000041",
+      kind: "person",
+    },
+    { method: "oauth", oauth: { providerId: "discord" } },
+  );
+  demo = await internalAdapter.createUser(
+    {
+      name: "Demo",
+      email: "reviewer@sharpen.example",
+      emailVerified: false,
+      username: "reviewer@sharpen.example",
+      kind: "demo",
+    },
+    { method: "admin" },
+  );
 });
 
 /** The cookies a browser would send back after this sign-in. */
@@ -144,7 +151,9 @@ it("a demo session read after 11 hours still ends 12 hours after sign-in", async
     Date.parse("2030-01-02T00:00:00Z"),
   );
   vi.setSystemTime(new Date("2030-01-02T00:00:01Z"));
-  expect(await readSession(reviewRequestWith(issued), testEnv, true)).toBeNull();
+  expect(
+    await readSession(reviewRequestWith(issued), testEnv, true),
+  ).toBeNull();
 });
 
 it("an Activity session read after 50 minutes still ends 1 hour after sign-in", async () => {
@@ -244,9 +253,9 @@ it("ending a session deletes its row and clears both cookies", async () => {
     "__Secure-sharpen.session_token=",
     "__Secure-sharpen.session_data=",
   ])
-    expect(
-      cleared.some((c) => c.startsWith(name) && /Max-Age=0/.test(c)),
-    ).toBe(true);
+    expect(cleared.some((c) => c.startsWith(name) && /Max-Age=0/.test(c))).toBe(
+      true,
+    );
   expect(await readSession(withCookie(issued), testEnv, true)).toBeNull();
 });
 
@@ -312,9 +321,14 @@ it("a bearer read never leaves cookies to send", async () => {
 it("reading a demo or Activity session never writes to the database", async () => {
   const review = await issueSession(testEnv, origin, demo.id, "review");
   const activity = await issueSession(testEnv, origin, person.id, "activity");
-  const before = [await rowUpdated(review.token), await rowUpdated(activity.token)];
+  const before = [
+    await rowUpdated(review.token),
+    await rowUpdated(activity.token),
+  ];
   vi.setSystemTime(new Date("2030-01-01T12:30:00Z"));
-  expect(await readSession(reviewRequestWith(review), testEnv, true)).not.toBeNull();
+  expect(
+    await readSession(reviewRequestWith(review), testEnv, true),
+  ).not.toBeNull();
   expect(await readSession(withBearer(activity), testEnv, true)).not.toBeNull();
   expect([
     await rowUpdated(review.token),
@@ -363,20 +377,26 @@ it("no session starts outside an endpoint, for a bad Discord ID or for another k
   const { internalAdapter } = await accountsContext(testEnv, origin);
   expect(await internalAdapter.createSession(person.id, false)).toBeNull();
   expect(await sessionRows(person.id)).toBe(0);
-  const badId = await internalAdapter.createUser({
-    name: "Bad ID",
-    email: `bad-id@${PLACEHOLDER_EMAIL_DOMAIN}`,
-    emailVerified: false,
-    discordId: "not-a-snowflake",
-    kind: "person",
-  }, { method: "oauth", oauth: { providerId: "discord" } });
-  const other = await internalAdapter.createUser({
-    name: "Other",
-    email: `100000000000000042@${PLACEHOLDER_EMAIL_DOMAIN}`,
-    emailVerified: false,
-    discordId: "100000000000000042",
-    kind: "bot",
-  }, { method: "admin" });
+  const badId = await internalAdapter.createUser(
+    {
+      name: "Bad ID",
+      email: `bad-id@${PLACEHOLDER_EMAIL_DOMAIN}`,
+      emailVerified: false,
+      discordId: "not-a-snowflake",
+      kind: "person",
+    },
+    { method: "oauth", oauth: { providerId: "discord" } },
+  );
+  const other = await internalAdapter.createUser(
+    {
+      name: "Other",
+      email: `100000000000000042@${PLACEHOLDER_EMAIL_DOMAIN}`,
+      emailVerified: false,
+      discordId: "100000000000000042",
+      kind: "bot",
+    },
+    { method: "admin" },
+  );
   for (const user of [badId, other]) {
     await expect(issueSession(testEnv, origin, user.id)).rejects.toThrow();
     expect(await sessionRows(user.id)).toBe(0);
@@ -412,7 +432,58 @@ it("a demo sign-in never shows its token to page script", async () => {
       .some((c) => c.startsWith("__Secure-sharpen.session_token=")),
   ).toBe(true);
   expect(response.headers.get("set-auth-token")).toBeNull();
-  expect(response.headers.get("Access-Control-Expose-Headers") ?? "").not.toMatch(
-    /set-auth-token/i,
-  );
+  expect(
+    response.headers.get("Access-Control-Expose-Headers") ?? "",
+  ).not.toMatch(/set-auth-token/i);
+});
+
+/** What a read of this request asks the response to set. */
+const renewalsOf = (request: Request) => {
+  const headers = new Headers();
+  renewedCookies(request, headers);
+  return headers.getSetCookie();
+};
+
+it("a read that is refused sends no session_data cookie", async () => {
+  const activity = await issueSession(testEnv, origin, person.id, "activity");
+  const viaCookie = new Request(`${origin}/api/session`, {
+    headers: {
+      Cookie: `__Secure-sharpen.session_token=${encodeURIComponent(activity.signed)}`,
+    },
+  });
+  expect(await readSession(viaCookie, testEnv, true)).toBeNull();
+  expect(renewalsOf(viaCookie)).toEqual([]);
+
+  const review = await issueSession(testEnv, origin, demo.id, "review");
+  const outside = withCookie(review, "/api/dashboard");
+  expect(await readSession(outside, testEnv, true)).toBeNull();
+  expect(renewalsOf(outside)).toEqual([]);
+
+  const web = await issueSession(testEnv, origin, person.id);
+  const { internalAdapter } = await accountsContext(testEnv, origin);
+  await internalAdapter.updateUser(person.id, { disabledAt: new Date() });
+  const disabled = withCookie(web);
+  expect(await readSession(disabled, testEnv, true)).toBeNull();
+  expect(renewalsOf(disabled)).toEqual([]);
+});
+
+it("a session cookie is never stored, on a GET and on a HEAD alike", async () => {
+  const issued = await issueSession(testEnv, origin, person.id);
+  const headers = { Cookie: tokenCookie(issued) ?? "" };
+  for (const method of ["GET", "HEAD"]) {
+    const response = await SELF.fetch(`${origin}/api/session`, {
+      method,
+      headers,
+    });
+    expect(response.status, method).toBe(200);
+    expect(
+      response.headers
+        .getSetCookie()
+        .some((c) => c.startsWith("__Secure-sharpen.session_data=")),
+      method,
+    ).toBe(true);
+    expect(response.headers.get("Cache-Control"), method).toBe(
+      "private, no-store",
+    );
+  }
 });

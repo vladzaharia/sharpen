@@ -27,10 +27,10 @@ import { setPhone } from "../src/team/phone";
 import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
 import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
-import { signedIn } from "./session";
 
 const ZONE = "America/Los_Angeles";
 const PLAYER_ROLE = "100000000000000031";

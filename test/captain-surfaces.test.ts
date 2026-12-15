@@ -11,9 +11,9 @@ import {
 import { teamModule } from "../src/team/module";
 import { errorControls } from "../src/workshop";
 import { guildId, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
-import { signedIn } from "./session";
 
 let restore = () => {};
 beforeAll(() => {

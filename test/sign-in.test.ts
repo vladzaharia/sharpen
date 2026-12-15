@@ -1,5 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { accounts } from "../src/accounts";
 import {
   loginSession,
   readCookie,
@@ -45,11 +46,10 @@ const NAVIGATION = {
 };
 const stateOf = (response: Response) =>
   new URL(response.headers.get("Location") ?? "").searchParams.get("state");
-let visitor = 0;
-/** A request from its own address, as separate people's are. */
+/** One address for every request: the sign-in limit is per address, and one person signs in a few times. */
 const visit = (input: string | URL, init: RequestInit = {}) => {
   const headers = new Headers(init.headers);
-  headers.set("CF-Connecting-IP", `203.0.113.${++visitor % 250}`);
+  headers.set("CF-Connecting-IP", "203.0.113.7");
   return SELF.fetch(input, { ...init, headers });
 };
 const begin = (query: string) =>
@@ -301,7 +301,7 @@ describe("Discord sign-in through the library", () => {
     const { finish } = await signIn("next=%2Fapps%3Fx%3D1");
     expect(finish.status).toBe(302);
     expect(finish.headers.get("Location")).toBe("/apps?x=1");
-    expect(finish.headers.get("Cache-Control")).toBe("no-store");
+    expect(finish.headers.get("Cache-Control")).toBe("private, no-store");
     expect(finish.headers.getSetCookie().join("\n")).not.toContain(
       "sharpen_handoff",
     );
@@ -545,7 +545,7 @@ describe("signed-in visitors", () => {
         redirect: "manual",
       });
       expect(response.status, path).toBe(302);
-      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
       const location = new URL(response.headers.get("Location") ?? "");
       expect(location.pathname + location.search, path).toBe(target);
     }
@@ -914,5 +914,24 @@ describe("the server named by a signed link", () => {
   it("sends a destination with an empty server to My profile, as with any malformed one", () => {
     // The whole destination goes to My profile, as for any other malformed one.
     expect(safeReturnPath("/games/g1?guild=")).toBe("/go");
+  });
+});
+
+describe("the sign-in rate limit", () => {
+  it("lets ten Discord starts from one address through in ten seconds", async () => {
+    for (let n = 0; n < 10; n++) {
+      const response = await begin("next=%2Fprofile");
+      expect(response.status, `start ${n + 1}`).toBe(302);
+      expect(new URL(response.headers.get("Location") ?? "").host).toBe(
+        "discord.com",
+      );
+    }
+  });
+  it("keeps the password sign-in rule at five a window of five minutes", async () => {
+    const rules =
+      accounts(env as Env, origin).options.rateLimit?.customRules ?? {};
+    expect(rules["/sign-in/username"]).toEqual({ window: 300, max: 5 });
+    expect(rules["/sign-in/social"]).toEqual({ window: 60, max: 30 });
+    expect(rules["/callback/discord"]).toEqual({ window: 60, max: 30 });
   });
 });

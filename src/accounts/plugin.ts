@@ -1,6 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { setSessionCookie } from "better-auth/cookies";
 import { APIError, createAuthEndpoint } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { type Audience, lifetimeOf } from "./lifetimes";
 
 export const ISSUE_SESSION_PATH = "/sharpen/issue-session";
@@ -39,8 +39,7 @@ const namesRoute = (pattern: string, path: string) => {
   return (
     want.length === have.length &&
     want.every(
-      (part, i) =>
-        part === have[i] || (part.startsWith(":") && have[i] !== ""),
+      (part, i) => part === have[i] || (part.startsWith(":") && have[i] !== ""),
     )
   );
 };

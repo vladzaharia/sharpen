@@ -10,8 +10,8 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { expectLogs, outbound } from "./setup";
 import { signedIn } from "./session";
+import { expectLogs, outbound } from "./setup";
 
 describe("equipment pool permissions", () => {
   it("requires current management permission in both servers before linking their equipment", async () => {

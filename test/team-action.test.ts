@@ -4,15 +4,9 @@ import { LEAGUE_NOT_FOLLOWING, LEAGUE_NOT_OFFERED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { LEAGUE_SOURCES } from "../src/team/league/sources";
 import { teamModule } from "../src/team/module";
-import {
-  admin,
-  failure,
-  guildId,
-  userId,
-  workshop,
-} from "./helpers";
-import { signedIn } from "./session";
+import { admin, failure, guildId, userId, workshop } from "./helpers";
 import { SCHEDULE_ONLY, withScheduleOnlySource } from "./schedule-only-source";
+import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 

@@ -13,11 +13,10 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { expectLogs, outbound } from "./setup";
 import { signedIn, type TestSession } from "./session";
+import { expectLogs, outbound } from "./setup";
 
 let session: TestSession;
-const secret = "test-session-secret-at-least-32-characters";
 const roles = { sharpener: nextId(), manager: nextId(), organizer: nextId() };
 type Who = { roles: string[]; permissions: string };
 const people = {

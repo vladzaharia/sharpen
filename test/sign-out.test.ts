@@ -38,24 +38,14 @@ const formPost = (s: TestSession, csrf: string) => ({
 
 it("sign-out refuses the next write at once and a refresh racing deletion never restores the session", async () => {
   const s = await signedIn({ id: PERSON, name: "Skater" });
-  // A browser that has read once holds the cookie cache too.
-  const first = await SELF.fetch(`${origin}/api/session`, {
-    headers: { Cookie: s.cookie },
-  });
-  const cache = first.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .find((c) => c?.startsWith("__Secure-sharpen.session_data="));
-  expect(cache).toBeTruthy();
-  s.cookie = `${s.cookie}; ${cache}`;
-  const [out] = await Promise.all([
+  // The session is a day old: a read now is due to refresh it.
+  vi.setSystemTime(new Date("2030-01-02T12:00:01Z"));
+  const [out, read] = await Promise.all([
     SELF.fetch(`${origin}/api/logout`, jsonPost(s)),
-    SELF.fetch(
-      `${origin}/api/profile?guild=${GUILD}`,
-      jsonPost(s, { name: "x" }),
-    ),
+    SELF.fetch(`${origin}/api/session`, { headers: { Cookie: s.cookie } }),
   ]);
   expect(out.status).toBe(200);
+  expect([200, 401]).toContain(read.status);
   expect(
     (
       await SELF.fetch(
@@ -64,7 +54,6 @@ it("sign-out refuses the next write at once and a refresh racing deletion never 
       )
     ).status,
   ).toBe(401);
-  vi.setSystemTime(new Date("2030-01-02T12:00:01Z")); // refresh due
   expect(
     (
       await SELF.fetch(`${origin}/api/session`, {

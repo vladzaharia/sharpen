@@ -10,6 +10,7 @@ import type { Env } from "../env";
 import { originOf } from "../hosts";
 import { accounts } from "./index";
 import { FINISH_PATH } from "./options";
+import { startedClears } from "./session";
 
 const LOGIN_SECONDS = 600;
 /** Discord answers a silent attempt it cannot complete with one of these. */
@@ -106,5 +107,18 @@ export async function discordCallback(
       return Response.redirect(retry.toString(), 302);
     }
   }
-  return accounts(env, url.origin).handler(request);
+  const response = await accounts(env, url.origin).handler(request);
+  // A session that starts drops what the old sessions left in the browser.
+  const started = response.headers
+    .getSetCookie()
+    .some(
+      (c) =>
+        c.startsWith("__Secure-sharpen.session_token=") &&
+        !/;\s*Max-Age=0\b/i.test(c),
+    );
+  if (!started) return response;
+  const out = new Response(response.body, response);
+  for (const value of startedClears(request.url))
+    out.headers.append("Set-Cookie", value);
+  return out;
 }

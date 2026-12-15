@@ -3,24 +3,30 @@ import {
   loginSession,
   revokeSession,
   secretMatches,
+  signInDestination,
   validOrigin,
 } from "../auth";
 import { ACCESS_ERRORS } from "../copy";
 import type { Env } from "../env";
 import { hostMode, hostRole } from "../hosts";
 import { bodyText } from "../request-body";
-import { signInDestination } from "../auth";
 import { discordCallback, discordReady, startDiscord } from "./discord";
 import { finishSignIn } from "./finish";
-import { renewedCookies } from "./session";
+import { doubledSessions, isDoubled, renewedCookies } from "./session";
 
 async function formLogout(request: Request, env: Env): Promise<Response> {
   const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
   if (!validOrigin(request, env)) return invalid();
-  const session = await loginSession(request, env).catch(() => undefined);
-  if (session === undefined)
+  // A doubled cookie reads as no session; sign-out ends every copy that verifies.
+  const doubled = isDoubled(request);
+  const sessions = doubled
+    ? await doubledSessions(request, env).catch(() => undefined)
+    : await loginSession(request, env)
+        .then((session) => session && [session])
+        .catch(() => undefined);
+  if (sessions === undefined)
     return new Response(ACCESS_ERRORS.session, { status: 503 });
-  if (!session) return invalid();
+  if (!sessions?.length && !doubled) return invalid();
   let form: FormData;
   try {
     const text = await bodyText(request, 8192);
@@ -30,11 +36,19 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
   }
   const token = form.get("csrf");
   // The form token is tied to the session, and SameSite=Lax keeps the cookie off cross-site posts.
-  if (typeof token !== "string" || !(await secretMatches(token, session.csrf)))
+  if (
+    typeof token !== "string" ||
+    (sessions?.length &&
+      !(
+        await Promise.all(
+          sessions.map((session) => secretMatches(token, session.csrf)),
+        )
+      ).some(Boolean))
+  )
     return invalid();
   const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
   try {
-    for (const value of await revokeSession(session, request, env))
+    for (const value of await revokeSession(sessions ?? [], request, env))
       headers.append("Set-Cookie", value);
   } catch {
     return new Response(ACCESS_ERRORS.logout, { status: 503 });

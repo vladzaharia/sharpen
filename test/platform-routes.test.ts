@@ -235,14 +235,20 @@ describe("platform routes answer only operators", () => {
   });
 
   it("reads no session for a visitor without a session cookie", async () => {
-    let touched = 0;
-    const spy = Object.defineProperty({ ...env }, "ACCOUNTS", {
-      get() {
-        touched++;
-        return env.ACCOUNTS;
-      },
-      enumerable: true,
-    }) as unknown as Env;
+    // Counts the statements that read the session table, not the building of the library instance.
+    let sessionReads = 0;
+    const spy = {
+      ...env,
+      ACCOUNTS: new Proxy(env.ACCOUNTS, {
+        get: (target, key) =>
+          key === "prepare"
+            ? (sql: string) => {
+                if (/FROM\s+"session"/i.test(sql)) sessionReads++;
+                return target.prepare(sql);
+              }
+            : Reflect.get(target, key).bind(target),
+      }),
+    } as unknown as Env;
     const request = (headers: Record<string, string>) =>
       new Request(`${origin}/platform`, { headers });
     expect(await requirePlatformOperator(request({}), spy)).toBeNull();
@@ -252,14 +258,17 @@ describe("platform routes answer only operators", () => {
         spy,
       ),
     ).toBeNull();
-    expect(touched).toBe(0);
+    expect(sessionReads).toBe(0);
+    // A signed-in visitor who is not an operator is read once, then refused.
     expect(
       await requirePlatformOperator(request(await cookie(admin)), spy),
     ).toBeNull();
+    expect(sessionReads).toBeGreaterThan(0);
+    const adminReads = sessionReads;
     expect(
       await requirePlatformOperator(request(await cookie(operator)), spy),
     ).toMatchObject({ id: operator });
-    expect(touched).toBeGreaterThan(0);
+    expect(sessionReads).toBeGreaterThan(adminReads);
   });
 
   it("reads a list of Discord ids and nothing else", () => {
@@ -286,7 +295,8 @@ describe("platform routes answer only operators", () => {
 
 describe("an operator's pages and API", () => {
   it("drops a session that was signed out elsewhere at once", async () => {
-    const headers = await asOperator();
+    // The browser holds the cache cookie too: a read from it would still answer 200.
+    const headers = { Cookie: (await sessionOf(operator)).browser };
     expect((await get("/api/platform/servers", headers)).status).toBe(200);
     // The sign-out happens beside this request: it deletes the session's row.
     await endSession(

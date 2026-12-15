@@ -30,9 +30,9 @@ import {
   verifyStored,
   workshop,
 } from "./helpers";
+import { signedIn } from "./session";
 import { outbound } from "./setup";
 import { brokenMode, swapModule } from "./team-stub";
-import { signedIn } from "./session";
 
 const monday = "2026-12-14";
 const rinkId = "snoking-kirkland";

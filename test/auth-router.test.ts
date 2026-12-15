@@ -160,7 +160,7 @@ describe("the auth page", () => {
       redirect: "manual",
     });
     expect(page.status).toBe(200);
-    expect(page.headers.get("cache-control")).toBe("no-store");
+    expect(page.headers.get("cache-control")).toBe("private, no-store");
     const html = await page.text();
     expect(html).toContain("Signed in as");
     expect(html).toContain(
