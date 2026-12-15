@@ -70,10 +70,14 @@ async function approve(app: NativeApp = "stride", prompt = false) {
   expect(destination(grant).searchParams.get("prompt")).toBe(
     prompt ? "consent" : "none",
   );
-  outbound.mockImplementation(async (input) => {
-    if (String(input).endsWith("/oauth2/token"))
+  // Exercise workerd's Request parser before stubbing the network. A plain
+  // fetch mock accepts options the deployed runtime may reject synchronously.
+  outbound.mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    expect(request.redirect).toBe("error");
+    if (request.url.endsWith("/oauth2/token"))
       return Response.json({ access_token: "test-token" });
-    if (String(input).endsWith("/users/@me"))
+    if (request.url.endsWith("/users/@me"))
       return Response.json({ id: userId, username: "Test skater" });
     throw new Error("Unexpected request");
   });
@@ -304,6 +308,28 @@ describe("sign-in from the installed apps", () => {
     }
     expect(outbound).not.toHaveBeenCalled();
   });
+
+  it.each(["token", "identity"])(
+    "rejects a redirect at the Discord %s endpoint",
+    async (step) => {
+      const { result, state } = await start();
+      outbound.mockImplementation(async (input) => {
+        if (step === "identity" && String(input).endsWith("/oauth2/token"))
+          return Response.json({ access_token: "test-token" });
+        throw new TypeError("Redirect refused");
+      });
+      const callback = destination(
+        await complete(result, "code=discord-authorization"),
+      );
+      expect(callback.searchParams.get("error")).toBe("failed");
+      expect(callback.searchParams.get("state")).toBe(state);
+      expect(callback.searchParams.has("code")).toBe(false);
+      expect(outbound).toHaveBeenCalledTimes(step === "identity" ? 2 : 1);
+      for (const [input, init] of outbound.mock.calls) {
+        expect(new Request(input, init).redirect).toBe("error");
+      }
+    },
+  );
 
   it("requires a valid Discord token before contacting the identity endpoint", async () => {
     const { result } = await start();
