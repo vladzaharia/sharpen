@@ -59,6 +59,25 @@ struct GameActivity: ActivityAttributes, Sendable {
     let key: String
 }
 
+/// Shortcuts return the original value to automations. Spoken feedback, the
+/// offline card and Home Screen widgets all use the same readable wording.
+struct HockeyJersey: Sendable {
+    let value: String
+    let label: String
+
+    init?(_ raw: String?) {
+        guard let raw else { return nil }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        value = raw
+        switch name.lowercased() {
+        case "dark": label = "Dark jersey"
+        case "light": label = "Light jersey"
+        default: label = name
+        }
+    }
+}
+
 struct GlanceGame: Codable, Hashable, Sendable {
     let key: String
     let state: GameActivity.ContentState

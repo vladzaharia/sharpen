@@ -154,6 +154,97 @@ final class PhonePlanTests: XCTestCase {
         XCTAssertNil(relaunched.card(at: deviceTime))
     }
 
+    func testLockerRoomLabelsPreserveNamedRoomsAndAvoidDuplicatePrefixes() {
+        var plan = PhoneFixture.plan()
+        for (room, expected) in [
+            ("3", "Locker room 3"), ("Room 3", "Room 3"), ("Locker room 3", "Locker room 3"),
+            ("Locker Room 6", "Locker room 6"), (" LR-12 ", "Locker room 12"), ("lr b", "Locker room B"),
+            ("Visitors B", "Visitors B"), ("Zamboni room", "Zamboni room"), ("B", "B"),
+        ] {
+            plan.room = room
+            XCTAssertEqual(plan.lockerRoomName, expected)
+        }
+        plan.room = "  "
+        XCTAssertNil(plan.lockerRoomName)
+    }
+
+    func testPackingOnThePreviousDayIncludesItsRinkDate() throws {
+        // The fixture starts at midnight in Los Angeles.
+        let plan = PhoneFixture.plan()
+        let pack = try XCTUnwrap(plan.pack)
+        XCTAssertEqual(plan.tripTime(pack), plan.time(pack, day: true))
+        XCTAssertNotEqual(plan.tripTime(pack), plan.time(pack))
+        XCTAssertEqual(plan.tripTime(plan.start), plan.time(plan.start))
+    }
+
+    @MainActor
+    func testOfflineDetailsUseReadableScheduleFieldsAndAccessibleActions() throws {
+        var schedule = PhoneFixture.schedule()
+        var plan = schedule.plans[0]
+        plan.title = "Ice Owls vs Lake Lanterns"
+        plan.place = "Pineglass Arena, Rink 2"
+        plan.room = "3"
+        plan.jersey = "dark"
+        plan.spot = "You're on Line 1 · Center"
+        plan.duties = ["Pucks"]
+        plan.start = now + 225 * 60_000
+        plan.end = plan.start + 3_600_000
+        plan.pack = plan.start - 75 * 60_000
+        plan.leave = plan.start - 60 * 60_000
+        plan.arrive = plan.start - 35 * 60_000
+        plan.dress = plan.start - 10 * 60_000
+        plan.published = now - 3_600_000
+        plan.bench = ["Line 1 · #7 Sam · #19 Kim · #88 Moe"]
+        schedule.plans[0] = plan
+        func details() throws -> UIStackView {
+            let saved = PhoneStore.Card(schedule: schedule, received: now)
+            let offline = try XCTUnwrap(OfflinePlan(card: saved, for: Product.current.home, now: now))
+            return offline.details(retry: UIButton(configuration: .filled()))
+        }
+        let stack = try details()
+        let labels = stack.arrangedSubviews.compactMap { $0 as? UILabel }
+        XCTAssertTrue(labels.allSatisfy { $0.numberOfLines == 0 && $0.adjustsFontForContentSizeCategory })
+        XCTAssertTrue(labels.first?.accessibilityTraits.contains(.header) == true)
+        let words = labels.compactMap(\.text)
+        var times: [String] = []
+        #if STRIDE
+            times.append("Pack \(plan.time(try XCTUnwrap(plan.pack)))")
+        #endif
+        times.append("Leave \(plan.time(try XCTUnwrap(plan.leave)))")
+        times.append("Arrive \(plan.time(try XCTUnwrap(plan.arrive)))")
+        times.append("Dressed by \(plan.time(try XCTUnwrap(plan.dress)))")
+        XCTAssertEqual(Array(words.dropFirst(3).prefix(times.count)), times)
+        XCTAssertTrue(words.contains("Locker room 3"))
+        XCTAssertTrue(words.contains("Dark jersey"))
+        XCTAssertFalse(words.contains("3") || words.contains("dark") || words.contains("Pucks"))
+        #if STRIDE
+            XCTAssertTrue(words.contains("Duty · Pucks"))
+            XCTAssertTrue(labels.contains { $0.accessibilityLabel == "Duty, Pucks" })
+            XCTAssertTrue(words.contains("You're on Line 1 · Center"))
+            schedule.plans[0].duties = ["Pucks", " ", "Snacks"]
+            let changed = try details().arrangedSubviews.compactMap { ($0 as? UILabel)?.text }
+            XCTAssertTrue(changed.contains("Duties · Pucks, Snacks"))
+        #else
+            XCTAssertFalse(words.contains { $0.hasPrefix("Pack ") || $0.contains("Pucks") })
+            XCTAssertTrue(words.contains("Line 1 · #7 Sam · #19 Kim · #88 Moe"))
+        #endif
+        let actions = try XCTUnwrap(stack.arrangedSubviews.last as? UIStackView)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        stack.frame = controller.view.bounds.insetBy(dx: 20, dy: 10)
+        controller.view.addSubview(stack)
+        controller.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        window.layoutIfNeeded()
+        XCTAssertEqual(actions.axis, .vertical)
+        controller.traitOverrides.preferredContentSizeCategory = .large
+        window.layoutIfNeeded()
+        XCTAssertEqual(actions.axis, .horizontal)
+    }
+
     func testOfflinePlanHonoursGuildGameAndExpiry() throws {
         let schedule = PhoneFixture.schedule()
         let plan = schedule.plans[0]

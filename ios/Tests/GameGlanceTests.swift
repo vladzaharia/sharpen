@@ -74,6 +74,22 @@ final class GameGlanceTests: XCTestCase {
     }
 
     #if STRIDE
+        func testHomeAndSpokenJerseyKeepTheRawShortcutValueAndRedactOnLock() throws {
+            var schedule = PhoneFixture.schedule()
+            for (value, label) in [
+                ("dark", "Dark jersey"), ("light", "Light jersey"), ("Light jersey", "Light jersey"),
+                ("Away whites", "Away whites"),
+            ] {
+                schedule.plans[0].jersey = value
+                let game = try XCTUnwrap(schedule.glance(at: now).games.first)
+                let jersey = try XCTUnwrap(HockeyJersey(game.jersey))
+                XCTAssertEqual(jersey.label, label)
+                XCTAssertEqual(jersey.value, value)
+                XCTAssertNil(HockeyJersey(game.lockScreen.jersey))
+            }
+            XCTAssertNil(HockeyJersey("  "))
+        }
+
         func testTripTransitionsAndCountdownStartAvoidDepartureAndDuty() throws {
             let schedule = PhoneFixture.schedule()
             let plan = schedule.plans[0]

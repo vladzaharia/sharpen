@@ -127,8 +127,8 @@ private struct GameWidgetView: View {
             } else {
                 if let pack = state.pack, entry.date >= pack {
                     Text("Pack now").font(.headline)
-                } else if let jersey = game.jersey, !jersey.isEmpty {
-                    Text(jersey).font(.headline)
+                } else if let jersey = HockeyJersey(game.jersey) {
+                    Text(jersey.label).font(.headline)
                 }
                 if game.duties > 0 {
                     Text(game.duties == 1 ? "1 duty" : "\(game.duties) duties").font(.caption)

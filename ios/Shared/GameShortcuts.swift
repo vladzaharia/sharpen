@@ -79,8 +79,8 @@ struct GameDeparture: AppIntent {
 
         func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
             let (plan, checked) = try HockeyGame.selection(game)
-            guard let jersey = plan.jersey, !jersey.isEmpty else { throw GameLookupError.jersey }
-            return .result(value: jersey, dialog: "\(jersey). Last checked \(checked).")
+            guard let jersey = HockeyJersey(plan.jersey) else { throw GameLookupError.jersey }
+            return .result(value: jersey.value, dialog: "\(jersey.label). Last checked \(checked).")
         }
     }
 
