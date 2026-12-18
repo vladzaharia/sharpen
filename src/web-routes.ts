@@ -1,6 +1,5 @@
 import {
   DISCORD_METHOD,
-  readyOAuthMethods,
   SIGN_IN_METHODS,
   type SignInMethod,
 } from "./accounts/methods.ts";
@@ -373,9 +372,9 @@ export function signInPage(
             : 200,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions:
-      (env
-        ? readyOAuthMethods(env)
-        : SIGN_IN_METHODS.filter((method) => method.id === "discord")
+      // Discord is how a person is known, so it is always offered; Apple and Google only when set up.
+      SIGN_IN_METHODS.filter(
+        (method) => method.id === "discord" || (env && method.ready(env)),
       )
         .filter((method) => canOpenSignIn(userAgent, method.start))
         .map((method) => methodAction(method, next, undefined, sheet))
