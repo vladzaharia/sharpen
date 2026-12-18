@@ -20,7 +20,8 @@ function issueInput(body: unknown) {
     input.accountId.length > 64 ||
     (input.audience !== undefined &&
       input.audience !== "activity" &&
-      input.audience !== "review") ||
+      input.audience !== "review" &&
+      input.audience !== "link") ||
     (input.method !== undefined && !method)
   )
     return null;

@@ -94,3 +94,38 @@ it("a cleanup that fails never fails the response and is tried again", async () 
   clearEndedSoon(testEnv, ctx);
   expect(waiting).toHaveLength(2);
 });
+
+it("removes an Apple or Google row whose ten minutes passed and keeps one still waiting", async () => {
+  const user = await person();
+  const now = Date.now();
+  const row = (id: string, provider: string) =>
+    testEnv.ACCOUNTS.prepare(
+      'INSERT INTO "account" ("id","accountId","providerId","userId","createdAt","updatedAt") VALUES (?,?,?,?,?,?)',
+    ).bind(id, id, provider, user.id, now, now);
+  const waiting = (id: string, provider: string, expiresAt: number) =>
+    testEnv.ACCOUNTS.prepare(
+      'INSERT INTO "account_link_pending" ("accountRowId","userId","providerId","sheet","expiresAt") VALUES (?,?,?,?,?)',
+    ).bind(id, user.id, provider, "sheet", expiresAt);
+  await testEnv.ACCOUNTS.batch([
+    row("expired", "google"),
+    row("fresh", "apple"),
+    waiting("expired", "google", now - 1),
+    waiting("fresh", "apple", now + 600_000),
+  ]);
+
+  await clearEnded(testEnv, now);
+
+  const left = (
+    await testEnv.ACCOUNTS.prepare(
+      'SELECT "id" FROM "account" WHERE "providerId" IN (\'apple\', \'google\')',
+    ).all<{ id: string }>()
+  ).results.map((r) => r.id);
+  expect(left).toEqual(["fresh"]);
+  expect(
+    (
+      await testEnv.ACCOUNTS.prepare(
+        'SELECT "accountRowId" FROM "account_link_pending"',
+      ).all<{ accountRowId: string }>()
+    ).results.map((r) => r.accountRowId),
+  ).toEqual(["fresh"]);
+});

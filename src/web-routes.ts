@@ -6,9 +6,10 @@ import {
 import {
   CODE_EXPIRED,
   CODE_LABEL,
+  CODE_SENT_AFTER,
+  CODE_SENT_BEFORE,
   CODE_WRONG,
   CONTINUE,
-  codeSentTo,
   EMAIL_INVALID,
   EMAIL_LABEL,
   EMAIL_LIMITED,
@@ -20,10 +21,13 @@ import {
   LINK_WITH_DISCORD,
   linkContinueTitle,
   linkEmailTitle,
+  linkProviderTitle,
   PASSWORD_LABEL,
   PASSWORD_WRONG,
+  providerNotLinked,
   REPORT_LABEL,
   SIGN_IN,
+  SIGN_IN_OR,
   UNKNOWN_EMAIL_HEADING,
   USE_ANOTHER_EMAIL,
 } from "./copy.ts";
@@ -43,6 +47,7 @@ import {
   sweaterFor,
 } from "./core/sweater.ts";
 import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
+import type { Env } from "./env.ts";
 import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
@@ -263,6 +268,13 @@ const methodAction = (
   `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}">${method.button.mark}${label ?? method.button.text}</a>`;
 const discordAction = (next: string, label?: string) =>
   methodAction(DISCORD_METHOD, next, label);
+/** One address on one line: it shortens with an ellipsis and its full value is the title. */
+const addressLine = (address: string, before = "", after = "") =>
+  `<p class="notice notice--neutral" role="status"><span class="address-line">${before ? `<span>${before}</span>` : ""}<bdi title="${escapeHtml(address)}">${escapeHtml(address)}</bdi>${after ? `<span>${after}</span>` : ""}</span></p>`;
+/** Google on the left, Apple on the right, whatever the registry's order. */
+const PROVIDER_ROW = ["google", "apple"];
+const providerButton = (method: SignInMethod, next: string, sheet?: string) =>
+  `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}" aria-label="${escapeHtml(method.button.text)}">${method.button.mark}<span class="provider-full">${escapeHtml(method.button.text)}</span><span class="provider-short" aria-hidden="true">${escapeHtml(method.label)}</span></a>`;
 /** The step after the email field. An error belongs to the step it was answered on. */
 export type SignInStep =
   | { kind: "email"; error?: "invalid" | "limited" | "expired" }
@@ -308,7 +320,7 @@ function emailForm(
   if (step.kind === "code")
     return (
       form(
-        `<p class="sign-in-address">${escapeHtml(codeSentTo(step.address))}</p>
+        `${addressLine(step.address, CODE_SENT_BEFORE, CODE_SENT_AFTER)}
       <div class="field">
         <label for="sign-in-code">${CODE_LABEL}</label>
         <input id="sign-in-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
@@ -321,7 +333,7 @@ function emailForm(
   if (step.kind === "password")
     return (
       form(
-        `<p class="sign-in-address"><bdi>${escapeHtml(step.address)}</bdi></p>
+        `${addressLine(step.address)}
       <div class="field">
         <label for="sign-in-password">${PASSWORD_LABEL}</label>
         <input id="sign-in-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
@@ -342,6 +354,35 @@ function emailForm(
   );
 }
 
+/** Discord, then Google and Apple side by side, then "or" and the email field. */
+function signInActions(
+  next: string,
+  origin: string | undefined,
+  step: SignInStep,
+  userAgent: string,
+  sheet: string | undefined,
+  env: Env | undefined,
+) {
+  // Discord is how a person is known, so it is always offered; Apple and Google only when set up.
+  const offered = SIGN_IN_METHODS.filter(
+    (method) => method.id === "discord" || (env && method.ready(env)),
+  ).filter((method) => canOpenSignIn(userAgent, method.start));
+  const discord = offered
+    .filter((method) => method.id === "discord")
+    .map((method) => methodAction(method, next, undefined, sheet));
+  const row = PROVIDER_ROW.flatMap((id) =>
+    offered.filter((method) => method.id === id),
+  );
+  const providers = row.length
+    ? `<div class="provider-row provider-row--${row.length === 1 ? "single" : "pair"}">${row.map((method) => providerButton(method, next, sheet)).join("")}</div>`
+    : "";
+  const divider =
+    discord.length + row.length
+      ? `<p class="sign-in-or"><span>${SIGN_IN_OR}</span></p>`
+      : "";
+  return `${discord.join("")}${providers}${divider}${emailForm(next, origin, step, sheet)}`;
+}
+
 /** The one sign-in screen for a signed-out person. `next` is already validated. */
 export function signInPage(
   next = DEFAULT_RETURN,
@@ -351,6 +392,7 @@ export function signInPage(
   step: SignInStep = { kind: "email" },
   userAgent = "",
   sheet?: string,
+  env?: Env,
 ) {
   const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
@@ -367,10 +409,7 @@ export function signInPage(
             ? 400
             : 200,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
-    actions:
-      SIGN_IN_METHODS.filter((method) => canOpenSignIn(userAgent, method.start))
-        .map((method) => methodAction(method, next, undefined, sheet))
-        .join("") + emailForm(next, origin, step, sheet),
+    actions: signInActions(next, origin, step, userAgent, sheet, env),
     // After an unsuccessful POST the destination came from the form body.
     themeAction:
       step.kind !== "email" || step.error
@@ -450,6 +489,43 @@ export function unknownEmailPage(
   });
 }
 
+/** The page after an Apple or Google sign-in no account holds: the one way on is Discord. */
+export function unknownProviderPage(
+  label: string,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  const title = providerNotLinked(label);
+  const interactive = `/auth/discord?interactive=1&next=${encodeURIComponent(next)}`;
+  return shell({
+    title: escapeHtml(title),
+    theme,
+    app: entryApp(next) ?? undefined,
+    heading: `<h1>${escapeHtml(title)}</h1>`,
+    actions: `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>`,
+    origin,
+  });
+}
+
+/** After Discord: the signed-in person decides whether this joins their account. */
+function confirmPage(
+  title: string,
+  csrf: string,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  return shell({
+    title: escapeHtml(title),
+    theme,
+    app: entryApp(next) ?? undefined,
+    heading: `<h1>${escapeHtml(title)}</h1>`,
+    actions: `<form method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${LINK_CHOICE}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
+    origin,
+  });
+}
+
 /** After Discord: the signed-in person decides whether the address joins this account. */
 export function linkConfirmPage(
   address: string,
@@ -459,15 +535,19 @@ export function linkConfirmPage(
   origin: string,
   theme?: Theme,
 ) {
-  const title = linkEmailTitle(address, name);
-  return shell({
-    title: escapeHtml(title),
-    theme,
-    app: entryApp(next) ?? undefined,
-    heading: `<h1>${escapeHtml(title)}</h1>`,
-    actions: `<form method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${LINK_CHOICE}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
-    origin,
-  });
+  return confirmPage(linkEmailTitle(address, name), csrf, next, origin, theme);
+}
+
+/** After Discord: the signed-in person decides whether their Apple or Google account joins this account. */
+export function linkProviderPage(
+  label: string,
+  name: string,
+  csrf: string,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  return confirmPage(linkProviderTitle(label, name), csrf, next, origin, theme);
 }
 
 /** A link that ended in a refusal: a heading and the one way on. */

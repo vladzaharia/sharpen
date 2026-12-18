@@ -391,13 +391,14 @@
       margin-inline-start: 0;
     }
     .calendar-controls > .field {
-      flex: 0 1 14rem;
+      flex: 0 1 max(14rem, 224px);
     }
     .calendar-filter {
       flex: 0 0 auto;
     }
     .calendar-body-grid {
-      grid-template-columns: max(19.25rem, 38.25%) minmax(0, 1fr);
+      /* Seven full day targets even when the device uses smaller text. */
+      grid-template-columns: max(308px, 19.25rem, 38.25%) minmax(0, 1fr);
     }
     .calendar-dates [data-unit="week"] {
       display: none;
@@ -409,7 +410,7 @@
       font-size: var(--text-display);
     }
     .calendar-days button {
-      min-block-size: 3.6rem;
+      min-block-size: max(44px, 3.6rem);
     }
     @media (min-height: 40rem) {
       .calendar-dates {

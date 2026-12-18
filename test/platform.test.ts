@@ -660,7 +660,12 @@ describe("a paused server", () => {
   };
   // Only the session directory can redeem or save these, even if the
   // server is active. The same no-write assertion applies below.
-  const sessionOnly = ["saveNativeApproval", "takeNativeApproval"];
+  const sessionOnly = [
+    "saveNativeApproval",
+    "takeNativeApproval",
+    "saveLinkTicket",
+    "takeLinkTicket",
+  ];
   const methods = () => {
     const start = source.indexOf("export class Workshop");
     const end = source.indexOf("\n}\n", start);

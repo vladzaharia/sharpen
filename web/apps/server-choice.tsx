@@ -1,10 +1,10 @@
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronRight, ChevronsUpDown } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import type { AppServer } from "../../src/apps";
 import { Crest } from "../brand";
 import { ChoiceDialog } from "./choice-dialog";
 
-type Server = Pick<AppServer, "guildId" | "name" | "icon" | "identity">;
+export type Server = Pick<AppServer, "guildId" | "name" | "icon" | "identity">;
 
 export function ServerLabel({
   server,
@@ -87,42 +87,62 @@ export function ServerChoice({
           end={!chooser}
           onClose={close}
         >
-          <ul className="server-choices">
-            {servers.map((server) => {
-              const active = server.guildId === activeServer?.guildId;
-              const identity = server.identity;
-              return (
-                <li key={server.guildId}>
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      close();
-                      if (!active) onChange(server.guildId);
-                    }}
-                  >
-                    <Crest
-                      team={{ name: server.name, logoUrl: server.icon }}
-                      size={32}
-                      decorative
-                    />
-                    <span>
-                      <strong>{server.name}</strong>
-                      {identity && (
-                        <small>
-                          {identity.name}
-                          {identity.number && ` #${identity.number}`}
-                        </small>
-                      )}
-                    </span>
-                    {active && <Check size={18} aria-hidden />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <ServerChoices
+            servers={servers}
+            current={activeServer?.guildId}
+            onSelect={(id) => {
+              close();
+              if (id !== activeServer?.guildId) onChange(id);
+            }}
+          />
         </ChoiceDialog>
       )}
     </>
+  );
+}
+
+/** Rally drills into the teams on a server before changing workspaces. */
+export function ServerChoices({
+  servers,
+  current,
+  onSelect,
+  drillDown = false,
+  returnTo,
+}: {
+  servers: readonly Server[];
+  current?: string;
+  onSelect: (id: string) => void;
+  drillDown?: boolean;
+  returnTo?: string;
+}) {
+  return (
+    <ul className="server-choices choice-list">
+      {servers.map(({ guildId, name, icon, identity }) => (
+        <li key={guildId}>
+          <button
+            type="button"
+            data-return-focus={guildId === returnTo || undefined}
+            aria-pressed={guildId === current}
+            onClick={() => onSelect(guildId)}
+          >
+            <Crest team={{ name, logoUrl: icon }} size={32} decorative />
+            <span>
+              <strong>{name}</strong>
+              {identity && (
+                <small>
+                  {identity.name}
+                  {identity.number && ` #${identity.number}`}
+                </small>
+              )}
+            </span>
+            {drillDown ? (
+              <ChevronRight size={18} aria-hidden />
+            ) : (
+              guildId === current && <Check size={18} aria-hidden />
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

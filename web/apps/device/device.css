@@ -2,6 +2,8 @@
 
 @layer features {
   .app-preferences {
+    --preference-inset: max(16px, var(--space));
+    container: preferences / inline-size;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 20.5rem), 1fr));
     gap: clamp(16px, 2dvw, 24px);
@@ -12,9 +14,39 @@
   .app-preferences > :not(section) {
     grid-column: 1 / -1;
   }
-  .preference-links:has(> li + li) {
+  @container preferences (width >= 43rem) {
+    /* With no device controls, sign-in fits directly under the trip tools. */
+    .trip-settings + .account-settings:has(+ .staff-section) {
+      grid-column: 2;
+      grid-row: span 2;
+    }
+  }
+  .list-rows > .preference-links {
+    column-gap: 12px;
+  }
+  .list-rows > .preference-links:has(> li + li) {
     background: var(--surface);
     border-radius: var(--radius-panel);
+  }
+  .preference-links > .list-row {
+    padding: 12px var(--preference-inset);
+    border-block-start: 0;
+  }
+  .preference-links > .list-row:first-child {
+    border-start-start-radius: var(--radius-panel);
+    border-start-end-radius: var(--radius-panel);
+  }
+  .preference-links > .list-row:last-child {
+    border-end-start-radius: var(--radius-panel);
+    border-end-end-radius: var(--radius-panel);
+  }
+  .preference-links > .list-row + .list-row::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: var(--preference-inset);
+    border-block-start: 1px solid var(--line);
+    pointer-events: none;
   }
   .preference-links .list-row__lead,
   .trip-extras .list-row__lead {
@@ -338,6 +370,19 @@
   }
   .trip-steps li[aria-current] time {
     color: var(--accent);
+  }
+  .app-preferences .trip-stack {
+    gap: 12px;
+  }
+  .app-preferences .staff-audience {
+    order: 1;
+  }
+  .app-preferences .staff-records.my-methods {
+    padding-inline: var(--preference-inset);
+  }
+  .app-preferences .my-methods > * {
+    padding-block: var(--space-sm);
+    min-block-size: calc(var(--control-height) + 2 * var(--space-sm));
   }
   .trip-tag {
     display: grid;

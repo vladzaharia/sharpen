@@ -86,6 +86,18 @@ export default defineConfig({
       RALLY_ACTIVITY_KEY: bindings.secret(),
       // Discord user ids who may open /platform, comma separated. Empty or unset means nobody.
       PLATFORM_OPERATORS: bindings.secret(),
+      // Sign in with Apple. All four set turns it on; any missing turns it off. The Services ID.
+      APPLE_CLIENT_ID: bindings.secret(),
+      // Apple Developer team ID, the issuer of Apple's client secret.
+      APPLE_TEAM_ID: bindings.secret(),
+      // ID of the Sign in with Apple key.
+      APPLE_KEY_ID: bindings.secret(),
+      // The key's whole .p8 file (PKCS#8 PEM, P-256). The client secret is signed from it at run time.
+      APPLE_PRIVATE_KEY: bindings.secret(),
+      // Sign in with Google. Both set turns it on; either missing turns it off. The OAuth client ID.
+      GOOGLE_CLIENT_ID: bindings.secret(),
+      // The OAuth client's secret.
+      GOOGLE_CLIENT_SECRET: bindings.secret(),
       // Seals a team's calendar link at rest (32 or more random characters). Empty or short: no calendar link can be saved.
       LEAGUE_LINK_KEY: bindings.secret(),
       // Ordered [id, key] pairs for rotation. Old keys can read ciphertext until it is re-sealed.

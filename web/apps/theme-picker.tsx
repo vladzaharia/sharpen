@@ -1,7 +1,7 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Palette } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
-import { ColorSwatches, ListRow } from "../../packages/ui/src";
+import { useId, useLayoutEffect, useRef } from "react";
+import { ColorSwatches } from "../../packages/ui/src";
 import { isTheme, THEMES, type Theme, themeColor } from "../../src/core/theme";
 import type { ProductTheme } from "../theme";
 import { Button } from "../ui";
@@ -19,12 +19,13 @@ const title = "Theme picker";
  * header so Back or a lost workspace always discards the preview. */
 export function ThemeButton({
   theme,
-  row = false,
+  settings = false,
 }: {
   theme: ProductTheme;
-  row?: boolean;
+  settings?: boolean;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
+  const selection = useId();
   const router = useRouter();
   const open = useLocation({
     select: (location) => location.state.themePicker,
@@ -50,19 +51,20 @@ export function ThemeButton({
   };
   return (
     <>
-      {row ? (
-        <ListRow
-          name="Theme"
-          meta={THEMES[choice]}
-          lead={<Palette size={21} aria-hidden />}
-          open={<button type="button" {...trigger} />}
-        />
-      ) : (
-        <Button {...trigger} variant="quiet" className="theme-trigger">
-          <Palette size={18} aria-hidden />
-          <span>Theme</span>
-        </Button>
-      )}
+      <Button
+        {...trigger}
+        aria-describedby={settings ? selection : undefined}
+        variant={settings ? "secondary" : "quiet"}
+        className={settings ? undefined : "theme-trigger"}
+      >
+        <Palette size={18} aria-hidden />
+        <span>Theme</span>
+        {settings && (
+          <span id={selection} className="settings-theme">
+            {THEMES[choice]}
+          </span>
+        )}
+      </Button>
       {open && (
         <ChoiceDialog
           title={title}

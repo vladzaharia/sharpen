@@ -17,8 +17,19 @@ import { DELETE_ACCOUNT } from "../core/app-head";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { deletionReturn, type NativeApp, nativeCallback } from "../native-apps";
-import { nativeKey, nativeProof, nativeStart } from "../native-auth";
-import { accountMethodId, SIGN_IN_METHODS } from "./methods";
+import {
+  type NativeIdentity,
+  nativeKey,
+  nativeProof,
+  nativeStart,
+} from "../native-auth";
+import { redeemLinkTicket } from "./link-ticket.ts";
+import {
+  accountMethodId,
+  readyMethods,
+  SIGN_IN_METHODS,
+  signInStarts,
+} from "./methods";
 import { FINISH_PATH } from "./options";
 import {
   issueSession,
@@ -26,15 +37,11 @@ import {
   sessionKey,
   startedClears,
 } from "./session";
+import { confirmSheetLink } from "./unconfirmed.ts";
 
 const NATIVE_COOKIE = "__Host-sharpen_native";
 const NATIVE_SECONDS = 600;
 const NATIVE_CLEAR = `${NATIVE_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
-
-/** The sign-in starts a shell may name with `via`. No start means the primary method; anything else opens the sign-in page with every method. */
-export const SIGN_IN_STARTS: ReadonlySet<string> = new Set(
-  SIGN_IN_METHODS.map((method) => method.start),
-);
 
 export interface Pending {
   app: NativeApp;
@@ -48,6 +55,15 @@ export interface Pending {
   approved?: string;
   /** Key of the session the sheet held when it started; that session is never approved. */
   before: string | null;
+  /** The account whose web view asked to link a provider, from a spent ticket: `key` is the web view's session, `session` the link-only session once the sheet has started its link. */
+  link?: {
+    accountId: string;
+    method: "apple" | "google";
+    key: string;
+    session?: string;
+  };
+  /** Set only by the link's own end, after the provider is held by that account. A link sheet is approved by nothing else. */
+  linked?: true;
   expires: number;
 }
 
@@ -61,9 +77,6 @@ export async function nativeStartRoute(
   if (
     request.method !== "GET" ||
     !intent ||
-    // A link requires redemption of the ticket for this app and provider.
-    // Until that handler is available, never open the ordinary chooser.
-    intent.link ||
     request.headers.get("Sec-Fetch-Dest") === "iframe" ||
     request.headers.get("Sec-Purpose")?.includes("prefetch") ||
     // The system browser sheet opens this URL itself. A website's link, redirect or form is cross-site or same-site, and may not sign a visitor out. A client with no Fetch-Metadata is allowed, as for the exchange.
@@ -75,6 +88,17 @@ export async function nativeStartRoute(
   const held = await loginSession(request, env, true).catch(() => undefined);
   if (held === undefined)
     return new Response(ACCESS_ERRORS.session, { status: 503 });
+  // A link spends its ticket, which must be for this app and this provider.
+  let link: Pending["link"];
+  if (intent.link) {
+    const { method, ticket } = intent.link;
+    const spent = readyMethods(env).some((m) => m.id === method)
+      ? await redeemLinkTicket(env, ticket, intent.native.app)
+      : null;
+    if (!spent || spent.method !== method)
+      return new Response("Invalid sign-in", { status: 400 });
+    link = spent;
+  }
   const now = Date.now();
   const pending: Pending = {
     ...intent.native,
@@ -82,6 +106,7 @@ export async function nativeStartRoute(
     started: now,
     attempt: randomToken(),
     before: held?.key ?? null,
+    ...(link ? { link } : {}),
     expires: now + NATIVE_SECONDS * 1000,
   };
   const query = new URLSearchParams({
@@ -89,9 +114,11 @@ export async function nativeStartRoute(
     sheet: pending.attempt,
   });
   // Apps built before `via` existed send none and want the primary method.
-  const via = intent.via ?? SIGN_IN_METHODS[0]?.start;
+  const via = link
+    ? `/auth/link/${link.method}`
+    : (intent.via ?? SIGN_IN_METHODS[0]?.start);
   const location =
-    via && SIGN_IN_STARTS.has(via)
+    via && (link || signInStarts(env).has(via))
       ? `${via}?${query}`
       : publicUrl(`/signin?${query}`, url.origin);
   return new Response(null, {
@@ -104,7 +131,7 @@ export async function nativeStartRoute(
   });
 }
 
-async function pendingCookie(pending: Pending, env: Env) {
+export async function pendingCookie(pending: Pending, env: Env) {
   const seconds = Math.max(0, Math.ceil((pending.expires - Date.now()) / 1000));
   return `${NATIVE_COOKIE}=${await signCookie(pending, env.SESSION_SECRET)}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`;
 }
@@ -142,7 +169,12 @@ export async function bindNativeSession(
     env,
     new URL(location, request.url),
   );
-  if (!pending || pending.approved || location !== finishPath(pending.attempt))
+  if (
+    !pending ||
+    pending.link ||
+    pending.approved ||
+    location !== finishPath(pending.attempt)
+  )
     return;
   const token = headers
     .getSetCookie()
@@ -195,12 +227,56 @@ export async function nativeFinish(
       response.headers.append("Set-Cookie", value);
     return response;
   };
+  // A link sheet's own session ends with the sheet, however it ends.
+  const linkEnd = async () =>
+    pending.link?.session ? await revokeSession([], request, env) : [];
   const error = url.searchParams.get("error");
   if (error)
-    return end({ error: error === "access_denied" ? "cancelled" : "failed" });
+    return end(
+      { error: error === "access_denied" ? "cancelled" : "failed" },
+      await linkEnd(),
+    );
   // A prefetch must not spend the sign-in.
   if (!browserNavigation(request))
     return new Response("Sign in again", { status: 400 });
+  // Seals an approval the app can redeem once with its own verifier.
+  const approve = async (identity: NativeIdentity) => {
+    const code = randomToken();
+    const proof = await nativeKey(
+      { app: pending.app, state: pending.state, challenge: pending.challenge },
+      code,
+    );
+    await signIns(env, proof.row).saveNativeApproval(
+      proof.row,
+      await proof.seal(identity),
+    );
+    return code;
+  };
+  if (pending.link) {
+    const cleared = await linkEnd();
+    // Only the link's own end, after the provider is held, approves; a session never does. Nor does a link without the asking session's key.
+    if (!pending.linked || typeof pending.link.key !== "string")
+      return end({ error: "failed" }, cleared);
+    try {
+      return end(
+        {
+          code: await approve({
+            accountId: pending.link.accountId,
+            issuedAt: new Date().toISOString(),
+            next: pending.next,
+            method: "discord",
+            kind: "link",
+            link: pending.link.key,
+            provider: pending.link.method,
+            sheet: pending.attempt,
+          }),
+        },
+        cleared,
+      );
+    } catch {
+      return end({ error: "failed" }, cleared);
+    }
+  }
   // A session the sheet already had is not this sign-in.
   if (
     !session ||
@@ -209,20 +285,12 @@ export async function nativeFinish(
   )
     return end({ error: "failed" });
   try {
-    const code = randomToken();
-    const proof = await nativeKey(
-      { app: pending.app, state: pending.state, challenge: pending.challenge },
-      code,
-    );
-    await signIns(env, proof.row).saveNativeApproval(
-      proof.row,
-      await proof.seal({
-        accountId: session.accountId,
-        issuedAt: new Date().toISOString(),
-        next: pending.next,
-        method: session.method,
-      }),
-    );
+    const code = await approve({
+      accountId: session.accountId,
+      issuedAt: new Date().toISOString(),
+      next: pending.next,
+      method: session.method,
+    });
     // The system browser keeps no session.
     return end({ code }, await revokeSession(session, request, env));
   } catch {
@@ -230,7 +298,7 @@ export async function nativeFinish(
   }
 }
 
-/** Trades an approved code for the web view's own session. */
+/** Trades an approved code for the web view's own session. A link approval is redeemed only by the web view session that asked, which stays; nothing new is issued. */
 export async function nativeExchange(
   request: Request,
   env: Env,
@@ -263,6 +331,41 @@ export async function nativeExchange(
     .first()
     .catch(() => true);
   if (ended) return again();
+  // The destination alias is restored only after the app's one-time proof.
+  const next =
+    identity.next === deletionReturn(request) ? DELETE_ACCOUNT : identity.next;
+  // An approval of a link is never traded for a session, whatever it lacks.
+  if (identity.kind === "link" || identity.link !== undefined) {
+    const held = await loginSession(request, env, true).catch(() => null);
+    if (
+      !held ||
+      held.audience ||
+      held.method !== "discord" ||
+      held.key !== identity.link ||
+      held.accountId !== identity.accountId
+    )
+      return again();
+    // The identity the sheet linked becomes usable only now, when the asking session is confirmed.
+    if (
+      (identity.provider !== "apple" && identity.provider !== "google") ||
+      typeof identity.sheet !== "string" ||
+      !(await confirmSheetLink(
+        env,
+        identity.accountId,
+        identity.provider,
+        identity.sheet,
+      ))
+    )
+      return again();
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: HANDOFF_PATH,
+        "Cache-Control": "no-store",
+        "Set-Cookie": await handoffApproval(env, held, next, false),
+      },
+    });
+  }
   const issued = await issueSession(
     env,
     url.origin,
@@ -278,9 +381,6 @@ export async function nativeExchange(
   // The app has its own cookie store. Clearing the browser sheet can't clean it.
   for (const value of [...issued.setCookie, ...startedClears(request.url)])
     headers.append("Set-Cookie", value);
-  // Restore only the exact approved alias after the app's one-time proof.
-  const next =
-    identity.next === deletionReturn(request) ? DELETE_ACCOUNT : identity.next;
   headers.append(
     "Set-Cookie",
     await handoffApproval(env, issued.session, next, false),

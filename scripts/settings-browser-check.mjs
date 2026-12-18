@@ -1846,7 +1846,7 @@ try {
     await scenario(
       "book-confirm",
       {},
-      async ({ page, open, league, shot, writes }) => {
+      async ({ page, open, league, shot, writes, written }) => {
         league.rulebooks.books[0].enabled = true;
         league.rulebooks.teams[1].suspensions = 1;
         await open("/teams?part=rulebooks");
@@ -1872,9 +1872,12 @@ try {
         );
         assert.equal(writes.length, 0);
         await edit.getByRole("button", { name: "Save" }).click();
-        await confirm
-          .getByRole("button", { name: "Change", exact: true })
-          .click();
+        // The confirmation hides the editor from the accessibility tree
+        // before it saves. Wait for the write and for both dialogs to close.
+        await written(() =>
+          confirm.getByRole("button", { name: "Change", exact: true }).click(),
+        );
+        await confirm.waitFor({ state: "hidden" });
         await edit.waitFor({ state: "hidden" });
         assert.equal(writes.length, 1);
         assert.equal(writes[0].confirmed, true);

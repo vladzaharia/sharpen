@@ -431,6 +431,7 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
       <div className="app-switcher">
         <Link
           className="app-wordmark"
+          aria-label={appName(app)}
           to={app === "player" ? "/apps/player" : "/apps/gameday"}
           search={scopedSearch(
             search,
@@ -481,9 +482,9 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
 }
 
 // Keep the theme preview owned by the header that resolved the active team.
-const ThemeTarget = createContext<{
-  slot: HTMLDivElement | null;
-  attach: (node: HTMLDivElement | null) => void;
+const SettingsTarget = createContext<{
+  slot: HTMLFieldSetElement | null;
+  attach: (node: HTMLFieldSetElement | null) => void;
 } | null>(null);
 
 export function AppSignOut({ row = false }: { row?: boolean }) {
@@ -508,27 +509,19 @@ function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
   const [open, show] = useState(false);
   const updater = nativeUpdateHref(app, window.location, navigator.userAgent);
   return (
-    <RowList
-      className="preference-links"
-      label="General"
-      cells={{ lead: true }}
-    >
-      <ThemeButton theme={theme} row />
+    <>
+      <ThemeButton theme={theme} settings />
       {!!tours?.items.length && (
         <>
-          <ListRow
-            name={TOUR_COPY.button}
-            lead={<Compass size={21} aria-hidden />}
-            open={
-              <button
-                type="button"
-                ref={trigger}
-                aria-haspopup="dialog"
-                aria-expanded={open}
-                onClick={() => show(true)}
-              />
-            }
-          />
+          <Button
+            ref={trigger}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => show(true)}
+          >
+            <Compass size={18} aria-hidden />
+            {TOUR_COPY.button}
+          </Button>
           {open && (
             <Suspense fallback={null}>
               <TourPicker
@@ -546,45 +539,50 @@ function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
         </>
       )}
       {updater && (
-        <ListRow
-          name="Check for updates"
-          lead={<RefreshCw size={21} aria-hidden />}
-          open={<a href={updater} />}
-        />
+        <a className="button button--secondary" href={updater}>
+          <RefreshCw size={18} aria-hidden />
+          Check for updates
+        </a>
       )}
-    </RowList>
+    </>
   );
 }
 
-export function AppTools() {
-  const { guild, enabledModules } = useWorkspace();
-  const target = useContext(ThemeTarget);
+export function SettingsHeading() {
+  const target = useContext(SettingsTarget);
   return (
-    <>
-      <section className="trip-stack">
-        <h2>General</h2>
-        <div ref={target?.attach} />
-      </section>
-      {(!embedded || enabledModules.includes("team")) && (
-        <section className="trip-stack">
-          <h2>Account</h2>
-          <RowList
-            className="preference-links"
-            label="Account"
-            cells={{ lead: true }}
-          >
-            {enabledModules.includes("team") && (
-              <BlockedPeopleRow key={guild} guild={guild} />
-            )}
-            {!embedded && (
-              <AccountActions rows>
-                <AppSignOut row />
-              </AccountActions>
-            )}
-          </RowList>
-        </section>
-      )}
-    </>
+    <header className="settings-heading">
+      <h1>Settings</h1>
+      <fieldset
+        className="settings-tools"
+        aria-label="General"
+        ref={target?.attach}
+      />
+    </header>
+  );
+}
+
+export function AccountSettings() {
+  const { guild, enabledModules } = useWorkspace();
+  if (embedded && !enabledModules.includes("team")) return null;
+  return (
+    <section className="trip-stack account-settings">
+      <h2>Account</h2>
+      <RowList
+        className="preference-links"
+        label="Account"
+        cells={{ lead: true }}
+      >
+        {enabledModules.includes("team") && (
+          <BlockedPeopleRow key={guild} guild={guild} />
+        )}
+        {!embedded && (
+          <AccountActions rows>
+            <AppSignOut row />
+          </AccountActions>
+        )}
+      </RowList>
+    </section>
   );
 }
 
@@ -614,7 +612,7 @@ export function AppHeader({
   identity?: ReactNode;
 }) {
   const { guild } = useWorkspace();
-  const target = useContext(ThemeTarget);
+  const target = useContext(SettingsTarget);
   const chooser = useLocation({ select: ({ state }) => state.appChooser });
   const staff = app === "dashboard" || app === "sharpening";
   const grants = useQuery({
@@ -719,9 +717,9 @@ export function AppShell({
   children?: ReactNode;
 }) {
   const { guild } = useWorkspace();
-  const [slot, attach] = useState<HTMLDivElement | null>(null);
+  const [slot, attach] = useState<HTMLFieldSetElement | null>(null);
   return (
-    <ThemeTarget.Provider value={{ slot, attach }}>
+    <SettingsTarget.Provider value={{ slot, attach }}>
       <Frame
         id="main"
         data-app={app}
@@ -749,6 +747,6 @@ export function AppShell({
           </Sheet>
         )}
       </Frame>
-    </ThemeTarget.Provider>
+    </SettingsTarget.Provider>
   );
 }

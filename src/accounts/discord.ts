@@ -9,6 +9,7 @@ import {
 import type { Env } from "../env";
 import { originOf } from "../hosts";
 import { accounts } from "./index";
+import type { OAuthMethodId } from "./methods";
 import { finishPath, nativePending } from "./native";
 import { startedClears } from "./session";
 
@@ -22,6 +23,8 @@ const RETRY_ERRORS = [
 
 export type Login = {
   silent: boolean;
+  /** The provider this attempt started with. */
+  method?: OAuthMethodId;
   next: string;
   expires: number;
   sheet?: string;
@@ -39,10 +42,11 @@ export async function readLogin(request: Request, env: Env) {
 
 export { discordReady } from "./methods";
 
-/** Starts Discord sign-in through the library and sends the browser to Discord. A silent attempt asks for nothing on screen; an interactive one asks for consent. */
-export async function startDiscord(
+/** Starts sign-in with one provider through the library and sends the browser there. For Discord, a silent attempt asks for nothing on screen and an interactive one asks for consent; Apple and Google always show their own screen. */
+export async function startProvider(
   request: Request,
   env: Env,
+  method: OAuthMethodId,
   next: string,
   interactive: boolean,
 ): Promise<Response> {
@@ -68,11 +72,14 @@ export async function startDiscord(
         method: "POST",
         headers,
         body: JSON.stringify({
-          provider: "discord",
+          provider: method,
           callbackURL: finish,
           errorCallbackURL: finish,
           disableRedirect: true,
-          additionalParams: interactive ? { prompt: "consent" } : undefined,
+          additionalParams:
+            method === "discord" && interactive
+              ? { prompt: "consent" }
+              : undefined,
         }),
       }),
     )
@@ -82,7 +89,13 @@ export async function startDiscord(
         ?.url
     : null;
   if (!started || typeof target !== "string")
-    return accessPage(request, env, "discord", 502, next);
+    return accessPage(
+      request,
+      env,
+      method === "discord" ? "discord" : "setup",
+      502,
+      next,
+    );
   const response = new Response(null, {
     status: 302,
     headers: { Location: target, "Cache-Control": "no-store" },
@@ -91,7 +104,8 @@ export async function startDiscord(
     response.headers.append("Set-Cookie", value);
   const login = await signCookie(
     {
-      silent: !interactive,
+      silent: method === "discord" && !interactive,
+      method,
       next,
       expires: Date.now() + LOGIN_SECONDS * 1000,
       ...(pending
@@ -132,6 +146,15 @@ export async function discordCallback(
       return Response.redirect(retry.toString(), 302);
     }
   }
+  return providerCallback(request, env);
+}
+
+/** The library's callback for any provider. */
+export async function providerCallback(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const url = new URL(request.url);
   const response = await accounts(env, url.origin).handler(request);
   // A session that starts drops what the old sessions left in the browser.
   const started = response.headers

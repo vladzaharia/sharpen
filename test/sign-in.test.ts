@@ -1014,5 +1014,7 @@ describe("the sign-in rate limit", () => {
     expect(rules["/sign-in/username"]).toEqual({ window: 300, max: 5 });
     expect(rules["/sign-in/social"]).toEqual({ window: 60, max: 30 });
     expect(rules["/callback/discord"]).toEqual({ window: 60, max: 30 });
+    expect(rules["/callback/apple"]).toEqual({ window: 60, max: 30 });
+    expect(rules["/callback/google"]).toEqual({ window: 60, max: 30 });
   });
 });

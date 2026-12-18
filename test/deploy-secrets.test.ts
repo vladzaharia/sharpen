@@ -28,6 +28,12 @@ describe("deployment secrets", () => {
       LEAGUE_LINK_KEYS: "",
       LEAGUE_URL_SERVERS: "",
       LEAGUE_URL_DENY: "",
+      APPLE_CLIENT_ID: "",
+      APPLE_TEAM_ID: "",
+      APPLE_KEY_ID: "",
+      APPLE_PRIVATE_KEY: "",
+      GOOGLE_CLIENT_ID: "",
+      GOOGLE_CLIENT_SECRET: "",
     });
   });
 
@@ -59,6 +65,8 @@ describe("deployment secrets", () => {
   it("forwards explicitly supplied settings, including a deliberate clear", () => {
     const updated = {
       ...discord,
+      APPLE_CLIENT_ID: "here.sharpen.signin",
+      GOOGLE_CLIENT_SECRET: "",
       LEAGUE_URL_SERVERS: "100000000000000001",
       LEAGUE_URL_DENY: "fixture.invalid",
       PLATFORM_OPERATORS: "",

@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { userAgent } from "../mobile-browser-fixture.mjs";
+import { setTextScale } from "../player-checks/fixture.mjs";
+
+/** The team id is only meaningful inside its server. Previewing another
+ * server must never change the current team or warm it from a stale read. */
+export async function run(h, size) {
+  const { guildId, origin, logo } = h;
+  const home = { guildId, name: "Pacific Hockey", icon: null };
+  const away = {
+    guildId: "100000000000000003",
+    name:
+      size[0] === "phone"
+        ? "Cedar Club Northwest Regional Hockey Association"
+        : "Cedar Club",
+    icon: null,
+  };
+  const other = {
+    guildId: "100000000000000004",
+    name: "Player only",
+    icon: null,
+  };
+  const teams = [
+    { id: "t1", name: "Cedar Rapids", logo: logo("#128879") },
+    { id: "t2", name: "Timber Wolves", logo: logo("#207ad4") },
+  ];
+  const captain = size[0] !== "desktop";
+  const t = await h.open(
+    size,
+    (s) => {
+      s.teams.push({ id: "t2", name: "Red Team", logo: logo("#ef3844") });
+    },
+    size[0] === "phone" ? { userAgent: userAgent("Rally", "iOS") } : {},
+  );
+  const { page, server } = t;
+  const button = (name) => page.getByRole("button", { name });
+  const dialog = page.getByRole("dialog");
+  const team = (name) => dialog.getByRole("radio", { name });
+  const entry = button(/Switch server, Pacific Hockey, Blue Team/);
+  const awayButton = button(/Cedar Club/);
+  const saved = () =>
+    page.evaluate(() => localStorage.getItem("sharpen-server"));
+  const destinations = [];
+  let failure;
+  const club = (item) => ({ id: item.guildId, name: item.name, icon: null });
+  const who = {
+    guildId: away.guildId,
+    timeZone: "America/Los_Angeles",
+    date: h.clubDate(server.now),
+    now: server.now,
+    viewer: { ...server.viewer, personId: "other-profile" },
+    csrf: server.csrf,
+    teams,
+    calledOff: [],
+  };
+  await page.route(`${origin}/api/**`, (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const answer = (json) => route.fulfill({ json });
+    if (pathname === "/api/apps")
+      return answer({
+        apps: [
+          { id: "player", servers: [home, away, other] },
+          { id: "gameday", servers: captain ? [home, away] : [home] },
+          {
+            id: "dashboard",
+            servers: [
+              { ...away, teams },
+              { ...other, teams },
+            ],
+          },
+        ],
+      });
+    if (pathname === "/api/servers" || pathname === "/api/profile-servers")
+      return answer({
+        servers: [
+          club(home),
+          { ...club(away), manager: !captain },
+          { ...club(other), operator: true },
+        ],
+      });
+    if (searchParams.get("guild") !== away.guildId) return route.fallback();
+    if (pathname === "/api/gameday/today") {
+      if (failure)
+        return route.fulfill({
+          status: failure,
+          json: { error: "Unavailable." },
+        });
+      return answer({ ...who, games: [] });
+    }
+    if (pathname === "/api/profile")
+      return answer({
+        ...who,
+        server: club(away),
+        enabledModules: ["team"],
+        manager: !captain,
+        profile: { discord_id: server.viewer.discordId, name: "Kim" },
+      });
+    if (pathname === "/api/gameday/home") {
+      destinations.push(searchParams.get("team"));
+      return answer({
+        ...who,
+        team: teams[0],
+        today: null,
+        upcoming: [],
+        played: [],
+        attention: [],
+        players: 10,
+        subs: 0,
+      });
+    }
+    return route.fallback();
+  });
+  try {
+    const start = `${h.url("/team/calendar")}&team=t1&day=2026-12-09&view=month&mode=mine`;
+    await page.goto(start);
+    await page.locator('.calendar-events[aria-busy="false"]').waitFor();
+    const previous = await saved();
+    await entry.click();
+    await dialog.getByRole("heading", { name: "Switch server" }).waitFor();
+    assert.equal(await dialog.getByText("Player only").count(), 0);
+    assert.equal(await dialog.getByRole("radio").count(), 0);
+    await h.shot(t, "rally-servers");
+    await dialog.getByRole("button", { name: "Pacific Hockey" }).click();
+    assert.equal(await team(/Blue Team/).isChecked(), true);
+    await team(/Red Team/).click();
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    assert.equal(new URL(page.url()).searchParams.get("view"), "month");
+
+    const trigger = button(/Switch server, Pacific Hockey, Red Team/);
+    await trigger.click();
+    await awayButton.click();
+    await team("Cedar Rapids").and(page.locator(":focus")).waitFor();
+    assert.equal(await team("Timber Wolves").isChecked(), false);
+    assert.equal(await team(/Red Team/).count(), 0);
+    assert.equal(await saved(), previous);
+    await h.shot(t, "rally-teams");
+    if (size[0] === "phone") {
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 480 });
+      await setTextScale(page, 200);
+      await team("Timber Wolves").scrollIntoViewIfNeeded();
+      await h.noOverflow(t, "Large team picker");
+      const back = await button("Back to servers").boundingBox();
+      const panel = await dialog.boundingBox();
+      assert.ok(back.y >= panel.y, "Keep Back in reach when the list scrolls");
+      await setTextScale(page, null);
+      await page.setViewportSize(viewport);
+    }
+    await button("Back to servers").click();
+    await awayButton.and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("Escape");
+    await trigger.and(page.locator(":focus")).waitFor();
+    assert.equal(await saved(), previous);
+
+    // The same server was just viewed. Reconfirm before showing any names.
+    await trigger.click();
+    failure = 403;
+    await awayButton.click();
+    await dialog.getByText("No teams available.").waitFor();
+    assert.equal(await team("Cedar Rapids").count(), 0);
+    await button("Back to servers").click();
+    failure = 503;
+    await awayButton.click();
+    await button("Retry").waitFor();
+    failure = undefined;
+    await button("Retry").click();
+    await team("Cedar Rapids").click();
+    await page.getByRole("heading", { name: "No upcoming games" }).waitFor();
+    const url = new URL(page.url());
+    assert.equal(url.pathname, "/apps/gameday");
+    assert.deepEqual(Object.fromEntries(url.searchParams), {
+      guild: away.guildId,
+      team: "t1",
+    });
+    assert.equal(await saved(), away.guildId);
+    assert.deepEqual([...new Set(destinations)], ["t1"]);
+    await button(/Switch server, Cedar Club.*, Cedar Rapids/).waitFor();
+    await h.noOverflow(t, "Rally server change");
+    assert.deepEqual(t.errors, []);
+    assert.deepEqual(t.writes, []);
+  } finally {
+    await t.context.close();
+  }
+}

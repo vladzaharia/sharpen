@@ -84,9 +84,11 @@ export function ChoiceDialog({
     const wasLoading = loading.current;
     loading.current = focusKey === "pending";
     if (loading.current) {
-      panel
-        .querySelector<HTMLElement>('[role="status"]')
-        ?.focus({ preventScroll: true });
+      const status = panel.querySelector<HTMLElement>('[role="status"]');
+      if (status) {
+        status.tabIndex = -1;
+        status.focus({ preventScroll: true });
+      }
       return;
     }
     if (
@@ -96,12 +98,14 @@ export function ChoiceDialog({
       return;
     return focusAfterDialog(
       () =>
+        panel.querySelector<HTMLElement>("[data-return-focus]") ??
         panel.querySelector<HTMLElement>(
           '[aria-current], [aria-pressed="true"], input[type="radio"]:checked',
         ) ??
         panel.querySelector<HTMLElement>(
-          "li a, li button, .failure button, .empty button",
-        ),
+          'li a, li button, input[type="radio"]:enabled, .failure button, .empty button',
+        ) ??
+        panel.querySelector<HTMLElement>(".choice-heading button"),
     );
   }, [focusKey]);
   return createPortal(

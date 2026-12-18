@@ -1675,6 +1675,18 @@ export const MAIL_SIGN_IN_SUBJECT = "Sign in to Sharpen";
 export const MAIL_SIGN_IN_LINK = "Sign in";
 export const mailSignInText = (code: string, link: string) =>
   `Your code is ${code}.\n\nOr sign in with this link:\n${link}\n\nThe code and link work once, for 10 minutes, where you asked for them.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_APP_SIGN_IN_HELP = "Sign-in help";
+export function mailAppSignIn(
+  app: "player" | "gameday" | null,
+  code: string,
+  link: string,
+) {
+  const name = app && APP_NAMES[app];
+  return {
+    subject: `Your ${name ?? "Sharpen"} sign-in code`,
+    text: `Your code is ${code}.\n\nEnter it in ${name ?? "the app"} within 10 minutes. It works once.\n\nIf you didn’t ask for a code, ignore this email.\n\n${MAIL_APP_SIGN_IN_HELP}\n${link}`,
+  };
+}
 export const MAIL_NOT_LINKED_SUBJECT = "This email isn’t on a Sharpen account";
 export const MAIL_APP_NOT_LINKED_TEXT =
   "This email isn’t on a Sharpen account.\n\nTo add it, go back to the app and sign in with Discord. In Stride, open Settings → App. In Rally, open Settings. Choose Add email and enter the new code there.\n\nIf you didn’t ask, ignore this email.";
@@ -1690,7 +1702,13 @@ export const MAIL_REMOVED_TEXT =
 
 export const EMAIL_LABEL = "Email";
 export const CODE_LABEL = "Code";
-export const codeSentTo = (address: string) => `Check ${address} for a code.`;
+/** The sentence around the address, so a long address can shorten without breaking the sentence. */
+export const CODE_SENT_BEFORE = "Check ";
+export const CODE_SENT_AFTER = " for a code.";
+export const codeSentTo = (address: string) =>
+  `${CODE_SENT_BEFORE}${address}${CODE_SENT_AFTER}`;
+/** The word between the sign-in buttons and the email field. */
+export const SIGN_IN_OR = "or";
 export const USE_ANOTHER_EMAIL = "Use another email";
 export const PASSWORD_LABEL = "Password";
 export const PASSWORD_WRONG = "Incorrect email or password.";
@@ -1701,6 +1719,12 @@ export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
   `Link ${address} to ${name}?`;
+export const providerNotLinked = (label: string) =>
+  `This ${label} account isn’t linked`;
+export const linkProviderTitle = (label: string, name: string) =>
+  `Link ${label} to ${name}?`;
+export const PROVIDER_TAKEN = "This sign-in is on another account";
+export const PROVIDER_ALREADY = "Your account already has this sign-in";
 export const LINK_CHOICE = "Link";
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
@@ -1737,3 +1761,7 @@ export const REMOVE_EMAIL_TITLE = "Remove email?";
 export const removeEmailBody = (address: string) =>
   `${address} can no longer sign in.`;
 export const EMAIL_REMOVED = "Email removed.";
+export const removeProviderTitle = (label: string) => `Remove ${label}?`;
+export const removeProviderBody = (label: string) =>
+  `${label} can no longer sign in.`;
+export const providerRemoved = (label: string) => `${label} removed.`;
