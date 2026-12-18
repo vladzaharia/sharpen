@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 from urllib.parse import quote
@@ -25,7 +26,9 @@ def gh(path):
     return subprocess.check_output(["gh", "api", f"repos/{REPOSITORY}/actions/{path}"])
 
 
-def recover(site):
+def release_artifact(name):
+    """Verify the source, size and digest before opening a release archive."""
+    require(name in {"github-pages", "unsigned-play-aabs"}, "Unexpected artifact name")
     runs = gh(
         "workflows/android.yml/runs?branch=main&event=workflow_dispatch"
         "&status=success&per_page=1"
@@ -46,29 +49,39 @@ def recover(site):
     subprocess.run(
         ["git", "merge-base", "--is-ancestor", run["head_sha"], "HEAD"], check=True
     )
-    listing = gh(f"runs/{run['id']}/artifacts?name=github-pages")
+    listing = gh(f"runs/{run['id']}/artifacts?name={name}")
     artifacts = json.loads(listing)["artifacts"]
     require(
         len(artifacts) == 1 and not artifacts[0]["expired"],
-        "Latest Android Pages artifact is missing or expired",
+        f"Latest Android {name} artifact is missing or expired",
     )
     artifact = artifacts[0]
     owner = artifact["workflow_run"]
     require(
-        artifact["name"] == "github-pages"
+        artifact["name"] == name
         and owner["id"] == run["id"]
         and owner["head_sha"] == run["head_sha"]
         and owner["head_branch"] == "main"
         and owner["head_repository_id"] == owner["repository_id"]
         and 0 < artifact["size_in_bytes"] <= MAX_ARCHIVE,
-        "Unexpected Pages artifact",
+        f"Unexpected {name} artifact",
     )
     data = gh(f"artifacts/{artifact['id']}/zip")
     require(
         len(data) == artifact["size_in_bytes"]
         and "sha256:" + hashlib.sha256(data).hexdigest() == artifact["digest"],
-        "Pages artifact checksum mismatch",
+        f"{name} artifact checksum mismatch",
     )
+    code = 1000 + run["run_number"]
+    print(
+        f"Android build {code}, run {run['id']}, artifact {artifact['id']}",
+        file=sys.stderr,
+    )
+    return code, data
+
+
+def recover(site):
+    code, data = release_artifact("github-pages")
     with ZipFile(io.BytesIO(data)) as archive:
         require(
             archive.namelist() == ["artifact.tar"]
@@ -82,8 +95,6 @@ def recover(site):
             require(all(m.isreg() or m.isdir() for m in tar), "Link or device in Pages")
             site.mkdir()
             tar.extractall(site, filter="data")
-    code = 1000 + run["run_number"]
-    print(f"Android build {code}, run {run['id']}, artifact {artifact['id']}")
     return code
 
 

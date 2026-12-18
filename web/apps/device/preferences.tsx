@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
-import type { Agenda } from "../../../src/mobile/model";
+import { Accordion, Disclosure } from "../../../packages/ui/src";
+import type { Agenda, Plan } from "../../../src/mobile/model";
 import {
   limits,
   type PersonalKind,
@@ -8,8 +9,10 @@ import {
   planned,
   type Trip,
 } from "../../../src/mobile/planner";
-import { Button, Checkbox, Field, Fieldset, Form, Switch } from "../../ui";
-import { clock, dateLabel } from "./timeline";
+import { Button, Checkbox, Fieldset, Form, Switch } from "../../ui";
+import { MinuteField } from "./minutes";
+import { previewTrip, savedDrive } from "./plans";
+import { clock, dateLabel, TripSummary } from "./timeline";
 
 const kindNames: Record<PersonalKind, string> = {
   game: "Games",
@@ -20,65 +23,96 @@ const kindNames: Record<PersonalKind, string> = {
 };
 const allowances: Record<keyof Trip, string> = {
   drive: "Drive to rink",
-  parking: "Parking",
+  parking: "Parking each way",
   before: "Dressed before start",
   skater: "Change as skater",
   goalie: "Change as goalie",
   returning: "Drive home",
-  pack: "Pack",
+  pack: "Pack my bag",
   breakfast: "Wake before packing",
 };
 type Edit = { settings: Preferences; save: (value: Preferences) => void };
 
-const groups = [
-  ["Driving", ["drive", "returning", "parking"]],
-  ["At the rink", ["skater", "goalie", "before"]],
-  ["Before leaving", ["breakfast", "pack"]],
-] as const;
-
 export function TravelForm({
   settings,
   save,
-  pending,
-}: Edit & { pending: boolean }) {
-  const fields = Object.keys(allowances) as (keyof Trip)[];
+  formId,
+  agenda,
+  plan,
+}: Edit & { formId: string; agenda?: Agenda; plan?: Plan }) {
+  const [draft, update] = useState(settings.trip);
+  const preview =
+    agenda && plan?.arrive !== undefined
+      ? previewTrip(agenda, { ...settings, trip: draft }, plan)
+      : undefined;
+  const drive = preview && savedDrive(settings, preview);
+  const groups = [
+    [
+      "Driving",
+      ["drive", "returning", "parking"],
+      draft.drive === draft.returning
+        ? `${draft.drive} min each way`
+        : `${draft.drive} min there · ${draft.returning} back`,
+    ],
+    [
+      "At the rink",
+      ["skater", "goalie", "before"],
+      `${draft.skater} min skater · ${draft.goalie} goalie`,
+    ],
+    ["At home", ["pack", "breakfast"], `${draft.pack} min to pack`],
+  ] as const;
   return (
     <Form
       className="trip-stack"
+      id={formId}
+      aria-label="Travel times"
       onSubmit={(event) => {
         event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const trip = { ...settings.trip };
-        for (const name of fields) trip[name] = Number(data.get(name));
-        save({ ...settings, trip });
+        save({ ...settings, trip: draft });
       }}
     >
+      {preview && (
+        <div className="trip-stack" aria-live="polite" aria-atomic="true">
+          <strong>{preview.title}</strong>
+          <TripSummary plan={preview} />
+        </div>
+      )}
       <p className="trip-explanation">
-        These times apply to every trip unless you use a drive estimate.
+        Set your usual times in minutes.{" "}
+        {drive
+          ? `This trip uses a separate ${drive.minutes} min drive.`
+          : "A drive estimate only changes one trip."}
       </p>
-      {groups.map(([label, names]) => (
-        <Fieldset key={label} label={label}>
-          <div className="trip-fields">
-            {names.map((name) => (
-              <Field key={name} label={allowances[name]} suffix="min">
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  max={limits[name]}
-                  step={1}
-                  inputMode="numeric"
+      <Accordion label="Travel times" className="trip-editor">
+        {groups.map(([label, names, summary], index) => (
+          <Disclosure
+            key={label}
+            open={index === 0}
+            summary={
+              <>
+                <strong>{label}</strong>
+                <span>{summary}</span>
+              </>
+            }
+          >
+            <div className="trip-stack">
+              {names.map((name) => (
+                <MinuteField
+                  key={name}
+                  label={allowances[name]}
                   name={name}
-                  defaultValue={settings.trip[name]}
+                  max={limits[name]}
+                  value={settings.trip[name]}
+                  onValue={(n) => {
+                    if (n !== undefined)
+                      update((prev) => ({ ...prev, [name]: n }));
+                  }}
                 />
-              </Field>
-            ))}
-          </div>
-        </Fieldset>
-      ))}
-      <Button type="submit" variant="primary" disabled={pending}>
-        Save times
-      </Button>
+              ))}
+            </div>
+          </Disclosure>
+        ))}
+      </Accordion>
     </Form>
   );
 }
@@ -126,16 +160,31 @@ function BusyPreview({
   );
 }
 
-export function Filters({ settings, agenda, save }: Edit & { agenda: Agenda }) {
+export function Filters({
+  settings,
+  agenda,
+  save,
+  formId,
+}: Edit & { agenda: Agenda; formId: string }) {
   const [prefs, change] = useState(settings);
   const { teamIds, kinds } = prefs;
   const all = agenda.teams.map((t) => t.id);
+  const selected = all.filter((id) => teamIds === null || teamIds.includes(id));
   return (
-    <div className="trip-stack">
+    <Form
+      className="trip-stack trip-filters"
+      id={formId}
+      aria-label="Calendar choices"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(prefs);
+      }}
+    >
       {agenda.teams.length > 0 && (
         <Fieldset label="Teams">
           <Checkbox
-            checked={teamIds === null}
+            checked={selected.length === all.length}
+            indeterminate={selected.length > 0 && selected.length < all.length}
             label="All teams"
             onCheckedChange={(on) =>
               change({ ...prefs, teamIds: on ? null : [] })
@@ -148,9 +197,12 @@ export function Filters({ settings, agenda, save }: Edit & { agenda: Agenda }) {
               checked={teamIds === null || teamIds.includes(id)}
               onCheckedChange={(on) => {
                 const next = on
-                  ? [...(teamIds ?? []), id]
-                  : (teamIds ?? all).filter((key) => key !== id);
-                change({ ...prefs, teamIds: next });
+                  ? [...selected, id]
+                  : selected.filter((key) => key !== id);
+                change({
+                  ...prefs,
+                  teamIds: next.length === all.length ? null : next,
+                });
               }}
             />
           ))}
@@ -188,9 +240,6 @@ export function Filters({ settings, agenda, save }: Edit & { agenda: Agenda }) {
           {prefs.protect && <BusyPreview agenda={agenda} settings={prefs} />}
         </>
       )}
-      <Button variant="primary" onClick={() => save(prefs)}>
-        Save calendar choices
-      </Button>
-    </div>
+    </Form>
   );
 }

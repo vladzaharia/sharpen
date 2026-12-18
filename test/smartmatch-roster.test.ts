@@ -714,6 +714,18 @@ describe("Hone access", () => {
         code: "bad-input",
       });
     }
+    const spam = "Claim free Nitro https://example.org";
+    for (const change of [
+      { note: spam },
+      { reports: [{ ...one, report: { ...report, focus: spam } }] },
+    ]) {
+      expect(
+        await refusal(op(skater, { ...payload, ...change })),
+      ).toMatchObject({
+        code: "bad-input",
+      });
+      expect(await snapshot()).toMatchObject({ revision: payload.revision });
+    }
     expect(await op(member, payload)).toHaveProperty("error");
     expect(await op(rival, payload)).toHaveProperty("error");
     const key = crypto.randomUUID();

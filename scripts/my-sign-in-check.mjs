@@ -5,8 +5,7 @@ import fs from "node:fs/promises";
 // Shared by the dashboard profile check and the Stride profile check.
 
 export const SIGN_IN_SHOTS =
-  process.env.SHARPEN_EMAIL_SHOTS ||
-  "/Users/vlad/kb/projects/sharpen/work/auth-revamp/shots/email-profile";
+  process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-profile-review";
 const widths = [
   [390, 844],
   [820, 1180],

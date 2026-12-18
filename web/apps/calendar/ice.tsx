@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSessionClock } from "../../session-clock";
 import { Failure, Notice } from "../../ui";
 import { iceQuery } from "../player/api";
-import { iceCoverage } from "./ice-listings";
+import { canPickIce, iceCoverage, rinkListings } from "./ice-listings";
 import { IceRow } from "./ice-pick";
 import type { CalendarIce, CalendarRange } from "./model";
 
@@ -63,20 +63,11 @@ export function useCalendarIce(
         ),
     };
   }
-  const sources = new Map(
-    data.arenas.map((arena) => [arena.rinkId, arena.listings]),
-  );
+  const listed = rinkListings(data);
   const items = data.sessions
     .filter((session) => session.endsAt > now)
     .map((session) => {
       const { kind, startsAt, endsAt, rinkId, mine } = session;
-      const url = sources
-        .get(rinkId)
-        ?.find((source) => source.kind === kind)?.url;
-      const source =
-        data.areaName && data.iceTimeZone && url
-          ? { areaName: data.areaName, timeZone: data.iceTimeZone, url }
-          : undefined;
       return {
         key: `ice-${session.key}`,
         kind,
@@ -84,11 +75,10 @@ export function useCalendarIce(
         endsAt,
         rinkId,
         mine,
-        canPick:
-          session.canGo && (kind !== "drop-in" || session.goingAs.length > 0),
+        canPick: canPickIce(session),
         row: (
           <IceRow
-            session={{ ...session, source }}
+            session={listed(session)}
             now={now}
             timeZone={data.timeZone}
             serverClock={data.serverClock}

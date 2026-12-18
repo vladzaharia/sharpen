@@ -135,7 +135,7 @@ export async function run(h, size) {
     await button(page, "Upcoming trips").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
-    await button(sheet, "Save once").waitFor();
+    await button(sheet, "Add to calendar").waitFor();
     assert.equal(await button(sheet, "Find ice").count(), 0);
     assert.equal(
       await sheet
@@ -144,6 +144,22 @@ export async function run(h, size) {
       0,
     );
     await h.shot(t, "mobile-trip");
+    await button(sheet, "Drive estimate").click();
+    const estimate = button(sheet, "Estimate drive from here");
+    if (platform === "iOS") {
+      await estimate.click();
+      assert.equal((await command(page, "drive")).plan, plan.id);
+    } else {
+      await sheet
+        .getByRole("spinbutton", { name: "Drive in minutes" })
+        .fill("35");
+      assert.equal(await estimate.count(), 0);
+    }
+    await sheet.getByText("Leave 10 min earlier").waitFor();
+    await h.shot(t, "mobile-drive");
+    await button(sheet, "Use for this trip").click();
+    await sheet.getByText("Full schedule").waitFor();
+    await sheet.locator(".trip-summary").getByText("6:05 PM").waitFor();
 
     if (size[0] === "phone") {
       // A newer publication cannot print a stale cached bench sheet.

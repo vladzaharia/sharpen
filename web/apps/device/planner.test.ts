@@ -11,6 +11,14 @@ import {
   refreshOptions,
   tripTimes,
 } from "../../../src/mobile/planner";
+import {
+  canEstimate,
+  firstTrip,
+  previewTrip,
+  savedDrive,
+  upcoming,
+  withDrive,
+} from "./plans";
 
 const start = Date.parse("2027-01-17T06:00:00Z");
 const end = start + 75 * minutes;
@@ -76,6 +84,73 @@ describe("Personal trip times", () => {
     });
     expect(tripTimes({ ...game, dressMinutes: 0 }, prefs.trip).dress).toBe(
       start,
+    );
+  });
+  it("offers an upcoming game ahead of its drop-off and omits ended, cancelled and busy entries", () => {
+    const snapshot = planned(data(book, game), { ...prefs, protect: true });
+    const first = firstTrip(upcoming(snapshot));
+    if (!first) throw new Error("Missing game");
+    expect(first.id).toBe(game.plan.id);
+    expect(first.arrive).toBe(book.plan.start);
+    const edit = {
+      ...prefs,
+      protect: true,
+      trip: { ...prefs.trip, parking: 15, returning: 38 },
+    };
+    const agenda = data(book, game);
+    const preview = previewTrip(agenda, edit, first);
+    expect(preview).toEqual(
+      planned(agenda, edit).plans.find((p) => p.id === first.id),
+    );
+    expect(preview?.leave).toBe(book.plan.start - 40 * minutes);
+    expect(preview?.back).toBe(end + 73 * minutes);
+    expect(canEstimate(first, at)).toBe(true);
+    expect(canEstimate(first, book.plan.start)).toBe(false);
+    expect(canEstimate({ ...first, place: "" }, at)).toBe(false);
+    expect(
+      upcoming({
+        ...snapshot,
+        plans: [
+          ...snapshot.plans,
+          { ...first, cancelled: true },
+          { ...first, end: at },
+          { ...first, kind: "busy" },
+        ],
+      }).map((p) => p.id),
+    ).toEqual([book.plan.id, game.plan.id]);
+  });
+
+  it("previews, replaces and clears one drive without changing a return trip or another rink", () => {
+    const agenda = data(game, book);
+    const original = firstTrip(upcoming(planned(agenda, prefs)));
+    if (!original) throw new Error("Missing trip");
+    const other = { ...original, place: "East" };
+    const before = withDrive(prefs, other, { minutes: 40, at });
+    const changed = withDrive(before, original, { minutes: 37 });
+    const preview = planned(agenda, changed).plans.find(
+      (p) => p.id === game.plan.id,
+    );
+    expect(preview?.leave).toBe(
+      book.plan.start - (37 + prefs.trip.parking) * minutes,
+    );
+    expect(preview?.back).toBe(original.back);
+    expect(savedDrive(before, original)).toBeUndefined();
+    expect(savedDrive(changed, original)?.minutes).toBe(37);
+    expect(savedDrive(changed, other)?.minutes).toBe(40);
+    const revised = withDrive(changed, original, { minutes: 50, at });
+    expect(revised.drives).toHaveLength(2);
+    expect(withDrive(revised, original)).toEqual(before);
+    expect(changed.trip).toEqual(prefs.trip);
+    let recent = changed;
+    for (let i = 0; i < 20; i++)
+      recent = withDrive(
+        recent,
+        { ...original, id: `game-${i}` },
+        { minutes: i + 1 },
+      );
+    expect(recent.drives).toHaveLength(16);
+    expect(recent.drives?.map((d) => d.minutes)).toEqual(
+      Array.from({ length: 16 }, (_, i) => 20 - i),
     );
   });
   it("uses a confirmed drive estimate only for the same arrival, start and rink", () => {
