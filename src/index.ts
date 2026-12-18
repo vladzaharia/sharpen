@@ -765,7 +765,7 @@ async function route(
       commit: env.COMMIT,
     });
   }
-  const platform = await platformRoute(request, env);
+  const platform = await platformRoute(request, env, ctx);
   if (platform) return platform;
   if (url.pathname.startsWith("/auth/"))
     return (

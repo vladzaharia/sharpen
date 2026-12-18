@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACCOUNTS_HEADING,
+  AUDIT_REMOVED_METHOD,
   SIGN_IN_METHODS_HEADING,
   SIGN_OUT_EVERYWHERE,
 } from "../src/copy";
@@ -141,6 +142,35 @@ describe("Account detail", () => {
     expect(keys[0]).toEqual(["platform", "accounts", "detail", ID]);
   });
 
+  it("puts Remove on the Email row only, which shows no address", () => {
+    read = ok({
+      csrf: "c",
+      account: {
+        ...summary("skater"),
+        methods: [
+          {
+            id: "discord",
+            label: "Discord",
+            identity: "skater",
+            removable: false,
+          },
+          { id: "email", label: "Email", removable: true },
+        ],
+        signedIn: true,
+      },
+    });
+    const out = page(`/platform/accounts/${ID}`);
+    const rows = out.match(/<div><dt>[\s\S]*?<\/div>/g) ?? [];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("<dt>Discord</dt>");
+    expect(rows[0]).not.toContain("Remove");
+    expect(rows[1]).toMatch(
+      /<dt>Email<\/dt><dd><button[^>]*>Remove<\/button><\/dd>/,
+    );
+    expect(out).not.toContain("@");
+    expect(out).not.toContain('role="dialog"');
+  });
+
   it("keeps the label and looks disabled when the account is not signed in", () => {
     read = detail(false);
     expect(page(`/platform/accounts/${ID}`)).toMatch(
@@ -185,9 +215,19 @@ describe("Audit", () => {
           accountId: null,
           name: null,
         },
+        {
+          id: 3,
+          at: 1_700_000_000_000,
+          operatorId: "100000000000000900",
+          action: "remove-method",
+          guildId: null,
+          accountId: ID,
+          name: "skater",
+        },
       ],
     });
     const out = page("/platform/audit");
+    expect(out).toContain(AUDIT_REMOVED_METHOD);
     expect(out).toContain("skater");
     expect(out).toContain("Signed out everywhere");
     expect(out).toContain(`href="/platform/accounts/${ID}"`);

@@ -18,6 +18,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "remove",
   "remove-failed",
   "sign-out-everywhere",
+  "remove-method",
   "admin",
 ];
 
@@ -376,7 +377,7 @@ export type PlatformAudit = {
 };
 
 /** Actions whose target column holds a person's Discord id, not a server. */
-const ACCOUNT_ACTIONS = new Set(["sign-out-everywhere"]);
+const ACCOUNT_ACTIONS = new Set(["sign-out-everywhere", "remove-method"]);
 
 /** The latest operator writes, newest first. */
 export function auditRows(storage: DurableObjectStorage, limit = 200) {

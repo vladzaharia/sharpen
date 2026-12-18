@@ -56,8 +56,18 @@ describe("MethodList", () => {
     const out = renderToStaticMarkup(
       <MethodList
         methods={[
-          { id: "discord", label: "Discord", identity: "skater" },
-          { id: "discord", label: "Second", identity: "other" },
+          {
+            id: "discord",
+            label: "Discord",
+            identity: "skater",
+            removable: false,
+          },
+          {
+            id: "discord",
+            label: "Second",
+            identity: "other",
+            removable: false,
+          },
         ]}
       />,
     );

@@ -138,7 +138,13 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
                   discordId: params.get("id"),
                   name: "alex",
                   methods: [
-                    { id: "discord", label: "Discord", identity: "alex" },
+                    {
+                      id: "discord",
+                      label: "Discord",
+                      identity: "alex",
+                      removable: false,
+                    },
+                    { id: "email", label: "Email", removable: true },
                   ],
                   signedIn: account === "signed-in",
                 },
@@ -422,6 +428,14 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       await section.waitFor();
       await section.getByText("Discord", { exact: true }).waitFor();
       await section.getByText("alex", { exact: true }).waitFor();
+      // The email method shows by name only, and an administrator cannot remove it.
+      await section.getByText("Email", { exact: true }).waitFor();
+      assert.equal(await section.locator("dl > div").count(), 2);
+      assert.equal(await section.getByText("@").count(), 0);
+      assert.equal(
+        await section.getByRole("button", { name: "Remove" }).count(),
+        0,
+      );
       assert.equal(await section.locator(".badge, svg").count(), 0);
       assert.ok(await signOut.isEnabled());
       assert.equal(
