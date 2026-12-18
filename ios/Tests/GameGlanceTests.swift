@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 #if STRIDE
@@ -8,6 +9,20 @@ import XCTest
 
 final class GameGlanceTests: XCTestCase {
     let now = PhoneFixture.now
+
+    func testCountdownRoundsUpToTheDeadlineAndNeverShowsSeconds() {
+        guard #available(iOS 18.0, *) else { return }
+        let deadline = Date(timeIntervalSince1970: 1_790_000_000)
+        let range = deadline.addingTimeInterval(-7200)...deadline
+        let display = GameDay.minuteTimer(range).locale(Locale(identifier: "en_US"))
+        for (seconds, expected) in [
+            (0.25, "1 minute"), (29, "1 minute"), (60, "1 minute"), (60.25, "2 minutes"),
+            (570, "10 minutes"), (3_600, "60 minutes"), (3_601, "61 minutes"),
+        ] {
+            let actual = display.format(deadline.addingTimeInterval(-seconds))
+            XCTAssertEqual(String(actual.characters), expected)
+        }
+    }
 
     func testClubUpdatesKeepPersonalBuffersAndTheSignedInDestination() throws {
         var schedule = PhoneFixture.schedule()
