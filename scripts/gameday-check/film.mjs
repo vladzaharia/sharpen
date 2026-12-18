@@ -39,7 +39,12 @@ export async function run(h, size) {
       goalsAgainst: 0,
     },
   };
+  const jerseyColors = {
+    home: { primary: "#123664", secondary: "#ff941a" },
+    away: { primary: "#fffdf4", secondary: "#167dcf" },
+  };
   const film = {
+    jerseyColors,
     reviews: [
       review,
       {
@@ -77,7 +82,13 @@ export async function run(h, size) {
         status: "final",
         startsAt: now - 8000,
         endsAt: now - 1800,
-        film: { reviews: [], scout: [], note: "" },
+        film: {
+          reviews: [],
+          scout: [],
+          note: "",
+          jerseyColors,
+          expectedSide: "away",
+        },
       }),
     ];
     s.action = (route, p) => {
@@ -131,6 +142,8 @@ export async function run(h, size) {
   await button("Edit reports").click();
   const dialog = p.getByRole("dialog");
   await dialog.waitFor();
+  assert.equal(await dialog.locator(".film-jerseys .sweater").count(), 2);
+  assert.equal(await dialog.getByText(/Scheduled/).count(), 0);
   assert.equal(await button("Add goalie").count(), 0);
   assert.equal(await dialog.getByRole("combobox").count(), 1);
   await button("Remove Skater #19").click();
@@ -191,6 +204,16 @@ export async function run(h, size) {
   assert.equal(await panel.count(), 0);
   await go("g4");
   await button("Edit reports").click();
+  await dialog.getByText("Away · Scheduled").waitFor();
+  const download = dialog.getByRole("link", { name: "Download colors" });
+  if (!native) {
+    const uri = await download.getAttribute("href");
+    assert.deepEqual(JSON.parse(decodeURIComponent(uri.split(",")[1])), {
+      jerseyColors,
+      expectedSide: "away",
+    });
+  }
+  await shot(t, "film-jerseys");
   await button("Add goalie").click();
   await dialog.getByRole("combobox").click();
   await p.getByRole("option", { name: /Dana Cruz/ }).click();

@@ -1,10 +1,27 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Palette } from "lucide-react";
-import { useId, useLayoutEffect, useRef } from "react";
-import { ColorSwatches } from "../../packages/ui/src";
-import { isTheme, THEMES, type Theme, themeColor } from "../../src/core/theme";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ColorSwatch, RadioGroup, Segmented } from "../../packages/ui/src";
+import {
+  canChoosePack,
+  type IconPack,
+  iconColors,
+  iconImage,
+  iconPacks,
+  launcherIcon,
+} from "../../src/core/app-icons";
+import { prideStripe } from "../../src/core/editions";
+import {
+  isTheme,
+  jerseySwatch,
+  type Preference,
+  productPalette,
+  standardThemes,
+  THEMES,
+  type Theme,
+} from "../../src/core/theme";
 import type { ProductTheme } from "../theme";
-import { Button } from "../ui";
+import { Button, InFlight, Notice } from "../ui";
 import { ChoiceDialog } from "./choice-dialog";
 
 declare module "@tanstack/react-router" {
@@ -30,9 +47,78 @@ export function ThemeButton({
   const open = useLocation({
     select: (location) => location.state.themePicker,
   });
-  const { app, team, choice, setPreview } = theme;
+  const { app, team, choice, icon, setPreview } = theme;
+  const [field, setField] = useState<Preference>("theme");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const { native, canChangeIcon, pack } = theme;
+  const icons = field === "icon";
+  function option(value: Theme) {
+    const label = THEMES[value];
+    const colors = productPalette(app, value, team);
+    const swatch =
+      value === "pride"
+        ? prideStripe
+        : value === "team-light" || value === "team-dark"
+          ? jerseySwatch(colors)
+          : undefined;
+    return {
+      value,
+      label,
+      content: (
+        <span className="ui-color-option">
+          {icons ? (
+            <img
+              className="icon-preview"
+              src={iconImage(
+                app,
+                native
+                  ? launcherIcon(app, value, team, pack)
+                  : iconColors(app, value, team),
+              )}
+              alt=""
+              width="32"
+              height="32"
+            />
+          ) : swatch ? (
+            <img
+              className="ui-color-swatch"
+              src={swatch}
+              alt=""
+              width="26"
+              height="26"
+            />
+          ) : (
+            <ColorSwatch
+              value={colors["--primary"]}
+              aria-hidden
+              style={{
+                borderColor: colors["--ground"] ?? colors["--primary-edge"],
+              }}
+            />
+          )}
+          {label}
+        </span>
+      ),
+    };
+  }
+  const group = {
+    className: "ui-color-list",
+    name: field,
+    value: icons ? icon : choice,
+    disabled: busy,
+    onValueChange(value: string) {
+      setFailure("");
+      if (isTheme(value)) setPreview((draft) => ({ ...draft, [field]: value }));
+    },
+  };
   useLayoutEffect(() => {
-    if (open) return () => setPreview(undefined);
+    if (open)
+      return () => {
+        setPreview(undefined);
+        setField("theme");
+        setFailure("");
+      };
   }, [open, setPreview]);
   const trigger = {
     ref: anchor,
@@ -53,6 +139,7 @@ export function ThemeButton({
     <>
       <Button
         {...trigger}
+        title={settings ? `Theme · ${THEMES[choice]}` : undefined}
         aria-describedby={settings ? selection : undefined}
         variant={settings ? "secondary" : "quiet"}
         className={settings ? undefined : "theme-trigger"}
@@ -60,8 +147,9 @@ export function ThemeButton({
         <Palette size={18} aria-hidden />
         <span>Theme</span>
         {settings && (
-          <span id={selection} className="settings-theme">
-            {THEMES[choice]}
+          <span id={selection} className="sr-only">
+            <span>{THEMES[choice]}</span>
+            {canChangeIcon && ` · App icon · ${THEMES[icon]}`}
           </span>
         )}
       </Button>
@@ -69,36 +157,92 @@ export function ThemeButton({
         <ChoiceDialog
           title={title}
           anchor={anchor}
-          onClose={() => router.history.back()}
+          onClose={() => {
+            if (!busy) router.history.back();
+          }}
+          heading={
+            canChangeIcon ? (
+              <Segmented
+                label="Customize"
+                hideLabel
+                value={field}
+                disabled={busy}
+                options={[
+                  { value: "theme", label: "Theme" },
+                  { value: "icon", label: "App icon" },
+                ]}
+                onValueChange={(v) => setField(v === "icon" ? "icon" : "theme")}
+              />
+            ) : (
+              <h1>Theme</h1>
+            )
+          }
         >
           <form
             className="theme-form"
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault();
-              theme.save();
+              if (busy) return;
+              const form = event.currentTarget;
+              setBusy(true);
+              setFailure("");
+              const error = await theme.save({
+                ...theme.preview,
+                ...(icons && native && { icon }),
+              });
+              setBusy(false);
+              if (!form.isConnected) return;
+              if (error) {
+                setFailure(error);
+                setField("icon");
+                return;
+              }
               if (router.state.location.state.appChooser) router.history.go(-2);
               else router.history.back();
             }}
           >
-            <ColorSwatches
-              layout="list"
-              label="Accent"
-              hideLabel
-              name="theme"
-              value={choice}
-              onValueChange={(value) => {
-                if (isTheme(value)) setPreview(value);
-              }}
-              options={(Object.keys(THEMES) as Theme[]).map((value) => ({
-                value,
-                label: THEMES[value],
-                color: themeColor(app, value, team),
-              }))}
-            />
+            <div className="theme-options">
+              {icons && native && canChoosePack(icon) && (
+                <Segmented
+                  label="Icon pack"
+                  value={pack}
+                  hideLabel
+                  className="icon-pack"
+                  disabled={busy}
+                  options={Object.entries(iconPacks).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                  onValueChange={(value) => {
+                    if (!Object.hasOwn(iconPacks, value)) return;
+                    setFailure("");
+                    setPreview((draft) => ({
+                      ...draft,
+                      icon,
+                      pack: value as IconPack,
+                    }));
+                  }}
+                />
+              )}
+              <RadioGroup
+                {...group}
+                label={icons ? "App icon" : "Theme"}
+                hideLabel
+                options={standardThemes.map(option)}
+              />
+              <RadioGroup
+                {...group}
+                label="Special editions"
+                options={theme.editions.map(option)}
+              />
+            </div>
+            {failure && <Notice tone="error">{failure}</Notice>}
             <div className="theme-actions">
-              <Button onClick={() => router.history.back()}>Cancel</Button>
-              <Button type="submit" variant="primary">
-                Done
+              <Button disabled={busy} onClick={() => router.history.back()}>
+                Cancel
+              </Button>
+              <Button disabled={busy} type="submit" variant="primary">
+                {busy && <InFlight>{null}</InFlight>}Done
               </Button>
             </div>
           </form>

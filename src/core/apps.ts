@@ -85,7 +85,7 @@ function ranked(context: AppContext, leadersOnly = true): AppTeam[] {
   if (!person) return [];
   return sql
     .exec<MarkRow>(
-      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
+      "SELECT id, name, logo_emoji_id, label_color, jerseys FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
     )
     .toArray()
     .filter((team) => {
@@ -156,6 +156,7 @@ export const APPS: AppDefinition[] = [
         context.sql,
         context.actor,
         context.modules.has("team"),
+        context.now,
       );
       return { ...game, ...(identity ? { identity } : {}) };
     },
@@ -224,7 +225,7 @@ function staffTeams({ sql, actor, access }: AppContext): AppTeam[] {
   const ids = new Set(memberships.map((team) => team.id));
   return sql
     .exec<MarkRow>(
-      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL ORDER BY name, id",
+      "SELECT id, name, logo_emoji_id, label_color, jerseys FROM teams WHERE archived_at IS NULL ORDER BY name, id",
     )
     .toArray()
     .filter((team) => !ids.size || ids.has(team.id))

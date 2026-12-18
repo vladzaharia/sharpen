@@ -1,6 +1,6 @@
 import { validOrigin } from "../auth";
 import { PINNED_ACCOUNT } from "../core/app-head";
-import { readTheme } from "../core/theme";
+import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { hostMode, publicUrl } from "../hosts";
 import { bodyText } from "../request-body";
@@ -37,7 +37,7 @@ export function page(
     status,
     customize: false,
     origin: new URL(request.url).origin,
-    theme: readTheme(request.headers.get("Cookie")),
+    ...readAppearance(request),
   });
 }
 

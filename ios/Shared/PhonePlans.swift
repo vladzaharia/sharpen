@@ -12,6 +12,7 @@ struct DeviceRequest: Decodable {
     var scope: String?
     var snapshot: PhoneSchedule?
     var plan: String?
+    var icon: String?
     var enabled: Bool?
     var signedOut: Bool?
     var revoked: Bool?
@@ -25,6 +26,9 @@ struct DeviceRequest: Decodable {
         let request = try JSONDecoder().decode(Self.self, from: Data(text.utf8))
         guard request.v == 1, request.id.isToken(max: 64), request.action.isToken(max: 24) else {
             throw DeviceFailure.unsupported
+        }
+        if let icon = request.icon {
+            guard request.action == "icon", icon.isToken(max: 32) else { throw DeviceFailure.failed }
         }
         if request.action == "sync" {
             guard let snapshot = request.snapshot else { throw DeviceFailure.failed }

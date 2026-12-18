@@ -4686,9 +4686,13 @@ try {
       field: "pick",
     };
     await adding.getByRole("button", { name: "Add game", exact: true }).click();
-    await adding.getByRole("combobox", { name: "Time zone" }).waitFor();
+    // The fold error moves focus to the new field so it can be resolved immediately.
+    await adding
+      .getByRole("combobox", { name: "Time zone" })
+      .and(page.locator(":focus"))
+      .waitFor();
     await screenshot("game-add");
-    await adding.getByRole("combobox", { name: "Time zone" }).click();
+    await page.keyboard.press("Enter");
     await page.getByRole("option", { name: /PST \(second\)/ }).click();
     writeError = { error: "A league game is within 3 hours.", field: "force" };
     const nearby = await written(() =>

@@ -10,9 +10,9 @@ extension ActivityViewContext where Attributes == GameActivity {
 }
 
 #if RALLY
-    private let accent = Color(red: 237 / 255, green: 103 / 255, blue: 113 / 255)
+    private let accent = Color(red: 1, green: 80 / 255, blue: 100 / 255)
 #else
-    private let accent = Color(red: 85 / 255, green: 200 / 255, blue: 1)
+    private let accent = Color(red: 20 / 255, green: 214 / 255, blue: 1)
 #endif
 private let ink = Color(red: 22 / 255, green: 28 / 255, blue: 31 / 255)
 

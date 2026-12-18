@@ -190,6 +190,21 @@ final class DeviceBridge {
         }
 
         void handle() {
+            if (request.action().equals("icon")) {
+                // An unnamed request checks support without touching the launcher.
+                if (request.icon().isEmpty()) finish(null);
+                else show(() -> work(() -> {
+                    if (!LauncherIcons.select(activity, request.icon())) {
+                        finish("unsupported");
+                        return;
+                    }
+                    Sample sample = device.store.read();
+                    GameShortcuts.update(activity, sample != null && sample.valid()
+                            && GameFinder.enabled(activity, sample.snapshot().scope()));
+                    finish(null);
+                }));
+                return;
+            }
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
                 activity.runOnUiThread(() -> {

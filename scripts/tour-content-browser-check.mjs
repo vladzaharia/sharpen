@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { EDITIONS, unlockAt } from "../src/core/editions.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 import { button, chooseTour } from "./tours/harness.mjs";
@@ -44,6 +45,7 @@ try {
       hasTouch: width <= 850,
     });
     const page = await context.newPage();
+    await page.clock.setFixedTime(unlockAt("new-year"));
     await fixtureMedia(page);
     page.on("pageerror", (error) => failures.push(error.message));
     const writes = [];
@@ -300,6 +302,14 @@ try {
       exact: true,
     });
     await page.goto(`${origin}/sessions`);
+    // On release day the tour waits until the non-modal icon offer closes.
+    const release = page.getByRole("dialog", {
+      name: `${EDITIONS["new-year"].label} icon`,
+      exact: true,
+    });
+    await release.waitFor();
+    assert.equal(await offer.count(), 0, "one offer at a time");
+    await release.getByRole("button", { name: "Dismiss" }).click();
     await offer.waitFor();
     assert.equal(await teamsOffer.count(), 0);
     assert.equal(await offer.getAttribute("data-anchor"), "sessions-schedule");

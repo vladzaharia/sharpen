@@ -1,6 +1,9 @@
 import { useRef, useState } from "react";
+import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
 import type { Film, Review } from "../../../src/team/film-types";
 import { get } from "../../client";
+import { HockeySweater } from "../../entry-sweater";
+import { appWindow } from "../../hosts";
 import { plural } from "../../team/format";
 import { Button, Field, Form, Notice, SelectField, toast } from "../../ui";
 import { useTeamText } from "../team-text";
@@ -84,6 +87,37 @@ function valid(r: Film, game: Game) {
         p.seconds > 0 &&
         p.seconds <= r.seconds,
     )
+  );
+}
+
+function FilmJerseys({ jerseyColors, expectedSide }: JerseyHint) {
+  const data = JSON.stringify({ jerseyColors, expectedSide });
+  return (
+    <section className="film-jerseys">
+      <div className="spread">
+        <h3>Team jerseys</h3>
+        {!appWindow() && (
+          <a
+            className="button button--quiet"
+            download="jerseys.json"
+            href={`data:application/json,${encodeURIComponent(data)}`}
+          >
+            Download colors
+          </a>
+        )}
+      </div>
+      <div className="gd-film-fields">
+        {JERSEY_SIDES.map((side) => (
+          <figure key={side}>
+            <HockeySweater jersey={jerseyColors[side]} />
+            <figcaption>
+              {side === "home" ? "Home" : "Away"}
+              {expectedSide === side && <strong> · Scheduled</strong>}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -216,6 +250,12 @@ export function FilmEditor({
       }}
     >
       {sharing.dialog}
+      {game.film?.jerseyColors && (
+        <FilmJerseys
+          jerseyColors={game.film.jerseyColors}
+          expectedSide={game.film.expectedSide}
+        />
+      )}
       <Field label="Opponent notes for captains and alternates">
         <textarea
           rows={2}

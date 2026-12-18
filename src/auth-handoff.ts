@@ -47,14 +47,14 @@ async function destination(
     return { next };
   // Run the workspace's normal first listing here, so its request reads the same
   // session cache. Only a fresh Discord response may supply the viewer's name.
-  const members: { id: string; name: string }[] = [];
+  const members: { id: string; name: string; roles: string[] }[] = [];
   const self = pathname === "/profile" && !searchParams.get("id");
   await managedServers(
     session,
     env,
     self || pathname === "/apps",
-    (id, name) => {
-      if (!guild || guild === id) members.push({ id, name });
+    (id, name, roles) => {
+      if (!guild || guild === id) members.push({ id, name, roles });
     },
   );
   const member = members.length === 1 && members[0];
@@ -66,6 +66,7 @@ async function destination(
   ).signInIdentity({
     id: session.id,
     name: member.name,
+    roles: member.roles,
   });
   return { next, identity };
 }
@@ -110,6 +111,7 @@ export async function signInHandoff(request: Request, env: Env) {
       result.next,
       origin,
       readTheme(request.headers.get("Cookie")),
+      readTheme(request.headers.get("Cookie"), "icon"),
     );
     page.headers.append("Set-Cookie", HANDOFF_CLEAR);
     return page;

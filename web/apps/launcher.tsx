@@ -88,7 +88,7 @@ export function Launcher() {
       </a>
       <div className="launcher-screen">
         <div className="wardrobe">
-          <EntryHeader>
+          <EntryHeader team={identity?.jersey}>
             <ServerChoice
               key={clubs.map(({ guildId }) => guildId).join(":")}
               selected={selected}

@@ -34,18 +34,15 @@ import {
   RowList,
 } from "../../packages/ui/src";
 import { MY_PROFILE, TOUR_COPY } from "../../src/copy";
-import {
-  APP_NAMES,
-  type AppId,
-  interfaceMarkPath,
-} from "../../src/core/app-names";
+import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
-import { activeTeamColor, type TeamColor } from "../../src/core/theme";
+import { activeTeam, type TeamColor } from "../../src/core/theme";
 import { AccountActions } from "../account-actions";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
 import { accountHref, appWindow } from "../hosts";
 import { useOwnProfilePath } from "../own-profile";
+import { ProductIcon } from "../product-icon";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
 import { type ProductTheme, useProductTheme } from "../theme";
@@ -66,6 +63,7 @@ import {
   plainClick,
   useAppDirectory,
 } from "./directory";
+import { IconUnlock } from "./icon-unlock";
 import { BlockedPeopleRow } from "./people-blocks";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
@@ -218,9 +216,9 @@ const appName = (app: Interface) =>
 export function AppMark({ app }: { app: Interface }) {
   return (
     <>
-      <img
+      <ProductIcon
         className="app-header-mark"
-        src={interfaceMarkPath(app, "snow")}
+        app={app}
         width="28"
         height="28"
         alt=""
@@ -392,7 +390,15 @@ function AppChooser({
   );
 }
 
-function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
+function AppSwitcher({
+  app,
+  theme,
+  authorized,
+}: {
+  app: AppId;
+  theme: ProductTheme;
+  authorized: boolean;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const anchor = useRef<HTMLAnchorElement>(null);
@@ -426,10 +432,15 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
       resetScroll: false,
       hashScrollIntoView: false,
     });
+  const unlock =
+    !embedded && authorized ? (
+      <IconUnlock key={app} anchor={anchor} theme={theme} enabled={!layer} />
+    ) : null;
   if ((app === "player" || app === "gameday") && appWindow())
     return (
       <div className="app-switcher">
         <Link
+          ref={anchor}
           className="app-wordmark"
           aria-label={appName(app)}
           to={app === "player" ? "/apps/player" : "/apps/gameday"}
@@ -441,6 +452,7 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
         >
           <AppMark app={app} />
         </Link>
+        {unlock}
       </div>
     );
   return (
@@ -464,6 +476,7 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
         <AppMark app={app} />
         <ChevronDown size={15} aria-hidden />
       </Link>
+      {unlock}
       {layer && (
         <AppChooser
           key={guild}
@@ -635,7 +648,7 @@ export function AppHeader({
       : (themeTeams ?? teams);
   const theme = useProductTheme(
     app,
-    grant ? activeTeamColor(eligible, themeTeamId) : undefined,
+    grant ? activeTeam(eligible, themeTeamId) : undefined,
   );
   const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
   const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
@@ -655,7 +668,7 @@ export function AppHeader({
           <ChevronLeft size={20} aria-hidden />
         </Link>
       )}
-      <AppSwitcher app={app} theme={theme} />
+      <AppSwitcher app={app} theme={theme} authorized={!!grant} />
       {target?.slot && !chooser && (
         <Portal container={target.slot}>
           <GeneralTools app={app} theme={theme} />
@@ -687,12 +700,7 @@ export function AppHeader({
 export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
   return (
     <div className="app-sheet-title">
-      <img
-        src={interfaceMarkPath(app, "snow")}
-        width="28"
-        height="28"
-        alt={APP_NAMES[app]}
-      />
+      <ProductIcon app={app} width="28" height="28" alt={APP_NAMES[app]} />
       <strong>{title}</strong>
     </div>
   );

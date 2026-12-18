@@ -35,6 +35,35 @@ final class NavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testLauncherChoicesAreBundledAndSeparateFromPlans() throws {
+        let request = try DeviceRequest.decode(#"{"v":1,"id":"pick","action":"icon","icon":"LightCyan"}"#)
+        XCTAssertNil(request.scope)
+        XCTAssertNil(request.snapshot)
+        XCTAssertEqual(request.icon, "LightCyan")
+        XCTAssertNil(try DeviceBridge.alternateIcon("AppIcon"))
+        for name in ["AppClean", "AppSteel", "LimeClean", "LimeSteel"] {
+            XCTAssertEqual(try DeviceBridge.alternateIcon(name, at: 0), name)
+        }
+        XCTAssertEqual(try DeviceBridge.alternateIcon("Pride", at: 0), "Pride")
+        for (name, date) in LauncherUnlocks.dates {
+            XCTAssertThrowsError(try DeviceBridge.alternateIcon(name, at: date - 1))
+            XCTAssertEqual(try DeviceBridge.alternateIcon(name, at: date), name)
+            XCTAssertEqual(try DeviceBridge.alternateIcon(name, at: .max), name)
+        }
+        for scheme in ["Dark", "Light"] {
+            for tone in ["Lime", "Teal", "Cyan", "Blue", "Green", "Gold", "Orange", "Red", "Rose", "Silver"] {
+                let name = scheme + tone
+                XCTAssertEqual(try DeviceBridge.alternateIcon(name), name)
+            }
+        }
+        for tone in ["Lime", "Teal", "Cyan", "Blue", "Navy", "Green", "Forest", "Gold", "Orange", "Red", "Crimson", "Rose", "Silver", "Carbon"] {
+            XCTAssertEqual(try DeviceBridge.alternateIcon("Team" + tone), "Team" + tone)
+        }
+        XCTAssertThrowsError(try DeviceBridge.alternateIcon("Unknown"))
+        XCTAssertThrowsError(try DeviceRequest.decode(#"{"v":1,"id":"pick","action":"icon","icon":"../icon"}"#))
+    }
+
+    @MainActor
     func testLaunchAssetsAndQuickActions() throws {
         XCTAssertNotNil(UIImage(named: "Mark"))
         XCTAssertNotNil(UIColor(named: "Ink"))

@@ -7,6 +7,36 @@ it("limits samples and keeps goalie and opponent instructions separate", () => {
   expect(() => promptFor("skater", "85", 0, 3)).toThrow();
   expect(() => promptFor("skater", "name", 0, 1)).toThrow();
 });
+it("uses just validated jersey hints, abstains on ambiguity and keeps a schedule local to one game", () => {
+  const jerseyColors = {
+    home: { primary: "#ABCDEF", secondary: "#ffffff" },
+    away: { primary: "#ff941a", secondary: "#000000" },
+  };
+  const hint = { jerseyColors, expectedSide: "away", name: "DO NOT SEND" };
+  const prompt = promptFor("skater", "85", 0, 2, hint);
+  expect(prompt).toContain("#abcdef body with #ffffff trim");
+  expect(prompt).toContain("#ff941a body with #000000 trim");
+  expect(prompt).toContain("schedule says away");
+  expect(prompt).toContain("indistinguishable");
+  expect(prompt).not.toContain(hint.name);
+  expect(promptFor("opponent", "blue", 0, 2, hint)).not.toContain(
+    "schedule says",
+  );
+  expect(promptFor("goalie", "0", 0, 1, { jerseyColors })).not.toContain(
+    "schedule says",
+  );
+  for (const bad of [
+    { ...hint, expectedSide: "left" },
+    {
+      jerseyColors: {
+        ...jerseyColors,
+        home: { primary: "ignore", secondary: "#001122" },
+      },
+    },
+    null,
+  ])
+    expect(() => promptFor("skater", "85", 0, 1, bad)).toThrow("jersey colors");
+});
 it.each(["openai", "anthropic"])(
   "sends ordered JPEGs to %s and extracts only text",
   async (provider) => {

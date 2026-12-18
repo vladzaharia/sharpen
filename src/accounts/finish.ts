@@ -6,7 +6,7 @@ import {
   LOGIN_CLEAR,
   loginSession,
 } from "../auth";
-import { readTheme } from "../core/theme";
+import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { loginReturnUrl } from "../hosts";
 import { unknownProviderPage } from "../web-routes";
@@ -63,7 +63,7 @@ export async function finishSignIn(
       (login.method === "apple" ? APPLE_METHOD : GOOGLE_METHOD).label,
       login.next,
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readAppearance(request),
     );
     page.headers.set("Cache-Control", "no-store");
     page.headers.append("Set-Cookie", LOGIN_CLEAR);

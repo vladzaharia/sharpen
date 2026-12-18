@@ -32,21 +32,39 @@ import {
   USE_ANOTHER_EMAIL,
 } from "./copy.ts";
 import { DELETE_ACCOUNT, productHead, REPORT_ABUSE } from "./core/app-head.ts";
+import { iconColors, iconImage } from "./core/app-icons.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
   APP_NAMES,
   APP_THEME,
-  interfaceMarkPath,
+  type Product,
 } from "./core/app-names.ts";
+import {
+  availableEditions,
+  editionNames,
+  prideStripe,
+} from "./core/editions.ts";
+import { type JerseyHint, jerseyColors } from "./core/jerseys.ts";
 import { canOpenSignIn } from "./core/native-client.ts";
 import {
+  chooseJersey,
   entryApp,
   SWEATER,
   type SweaterProps,
   sweaterFor,
+  sweaterStyle,
 } from "./core/sweater.ts";
-import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
+import {
+  type Appearance,
+  jerseySwatch,
+  palette,
+  productPalette,
+  standardThemes,
+  type TeamPalette,
+  THEMES,
+  type Theme,
+} from "./core/theme.ts";
 import type { Env } from "./env.ts";
 import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
@@ -109,7 +127,11 @@ export function serverOf(next: string) {
   const guild = params.get("guild") ?? undefined;
   return { guild, sig: guild ? (params.get("sig") ?? undefined) : undefined };
 }
-export type ServerBrand = { name: string; icon: string | null };
+export type ServerBrand = {
+  name: string;
+  icon: string | null;
+  jersey?: JerseyHint;
+};
 export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // The icon is only ever a same-origin path built from a checked hash.
@@ -124,16 +146,16 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
-function sweaterFace(art: ReturnType<typeof sweaterFor>) {
+function sweaterFace(art: ReturnType<typeof sweaterFor>, mark?: string) {
   const detail =
     art.side === "front"
-      ? `<image href="${art.mark}" x="160" y="219" width="128" height="128"/>`
+      ? `<image href="${mark ?? art.mark}" x="160" y="219" width="128" height="128"/>`
       : `<text x="224" y="193" clip-path="url(#cut)"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
   return `<g class="sweater-${art.side}"><use href="${SWEATER}#${art.side}"/>
     <g class="sweater-stitches">${detail}</g></g>`;
 }
 /** Keep the hanger, sleeves and destination trim in place while the collar and stitching change sides. */
-function sweater(props: SweaterProps, turning: boolean) {
+function sweater(props: SweaterProps, turning: boolean, mark?: string) {
   const art = sweaterFor(props);
   return `<div class="sweater-rack${turning ? " sweater-turn" : ""}"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
     <defs>
@@ -142,10 +164,18 @@ function sweater(props: SweaterProps, turning: boolean) {
     <use href="${SWEATER}#body"/>
     <use class="sweater-body" href="${SWEATER}#fabric"/>
     <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/></g>
-    ${turning ? sweaterFace(sweaterFor({ app: props.app })) : ""}
-    ${sweaterFace(art)}
+    ${turning ? sweaterFace(sweaterFor({ app: props.app, jersey: props.jersey }), mark) : ""}
+    ${sweaterFace(art, mark)}
   </svg>${turning ? `<svg class="sweater sweater-edge" viewBox="0 0 448 480" aria-hidden="true"><use href="${SWEATER}#edge"/></svg>` : ""}</div>`;
 }
+
+// Bind the one generated stylesheet to this response. No arbitrary inline
+// styles or scripts, and no team data in stylesheet URLs or shared caches.
+export const accessStyleNonce = new WeakMap<Response, string>();
+const paletteCss = (tokens: ReturnType<typeof productPalette>) =>
+  Object.entries(tokens)
+    .map(([name, value]) => `--palette${name.slice(1)}:${value}`)
+    .join(";");
 
 export function shell({
   title,
@@ -155,6 +185,8 @@ export function shell({
   origin,
   server,
   theme = "app",
+  iconChoice = "app",
+  jerseyHint,
   brand = "auth",
   app = brand,
   onward,
@@ -169,6 +201,8 @@ export function shell({
   origin?: string;
   server?: ServerBrand;
   theme?: Theme;
+  iconChoice?: Theme;
+  jerseyHint?: JerseyHint;
   onward?: string;
   themeAction?: string;
   customize?: boolean;
@@ -176,30 +210,68 @@ export function shell({
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
   const settings = customize && !onward && status === 200;
+  const hint = art.identity?.jersey ?? jerseyHint;
+  const jersey = chooseJersey(hint);
+  const team = jersey
+    ? { color: jersey.primary, jerseyColors: jerseyColors(hint?.jerseyColors) }
+    : undefined;
+  const tokens = productPalette(app, theme, team);
+  const scheme = tokens["--ground"]
+    ? theme === "team-light"
+      ? "light"
+      : "dark"
+    : undefined;
+  const customMark = (id: Product) =>
+    iconChoice === "app" && scheme !== "light"
+      ? undefined
+      : iconImage(id, iconColors(id, iconChoice, team));
+  const logo = customMark(brand) ?? iconImage(brand);
+  const nonce = jersey ? crypto.randomUUID() : undefined;
+  const kit = Object.entries(sweaterStyle(jersey) ?? {})
+    .map(([key, value]) => `${key}:${value}`)
+    .join(";");
+  const style = nonce
+    ? `<style nonce="${nonce}">.access-surface .sweater{${kit}}
+    @media screen and (forced-colors:none) {
+      :root[data-product][data-theme]{${paletteCss(tokens)};${scheme === "light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
+      ${(["team", "team-light", "team-dark"] as const)
+        .map((mode) => {
+          const option = productPalette(app, mode, team);
+          return `:root[data-product] #theme-picker [value="${mode}"]{${teamSample(option)}}`;
+        })
+        .join("")}
+    }</style>`
+    : "";
+  const tabs = productHead(
+    brand,
+    settings
+      ? !!origin && hostMode(new URL(origin).hostname) !== "single"
+      : undefined,
+  );
   const name =
     brand === "auth"
       ? 'Sharpen <span class="entry-auth">Auth</span>'
       : "Sharpen";
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath(brand, "snow")}" alt="" width="30" height="30"><span>${name}</span></a>${entryServer(server)}${settings ? themeButton : ""}</header>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${logo}" alt="" width="30" height="30"><span>${name}</span></a>${entryServer(server)}${settings ? themeButton : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
-  return new Response(
-    `<!doctype html><html lang="en" data-product="${app}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="${onward ? "no-referrer" : "same-origin"}">
+  const response = new Response(
+    `<!doctype html><html lang="en" data-product="${app}" data-theme="${theme}"${scheme ? ` data-scheme="${scheme}"` : ""}><head><meta charset="utf-8"><meta name="referrer" content="${onward ? "no-referrer" : "same-origin"}">
     ${onward ? `<noscript><meta http-equiv="refresh" content="0;url=${onward}"></noscript><script defer src="/entry/handoff.js"></script>` : ""}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="color-scheme" content="dark">
-    <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
-    ${productHead(brand, settings ? !!origin && hostMode(new URL(origin).hostname) !== "single" : undefined)}
+    <meta name="color-scheme" content="${scheme ?? "dark"}">
+    <meta name="theme-color" content="${tokens["--ground"] ?? APP_THEME}"><title>${title} · Sharpen</title>
+    ${iconChoice === "app" ? tabs : tabs.replace(`/app-icons/${brand}/favicon.svg`, logo)}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/access.css"></head>
+    <link rel="stylesheet" href="/access.css">${style}</head>
     <body class="access-page"><a class="skip-link" href="#main">Skip to content</a>
     <div class="access-surface">
-      <div class="wardrobe">${header}${sweater({ app, ...art }, Boolean(onward))}</div>
+      <div class="wardrobe">${header}${sweater({ app, ...art, jersey }, Boolean(onward), customMark(app))}</div>
       <div class="entry-content">
         <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
         ${footer}
       </div>
-    </div>${settings ? themePicker(theme, themeAction) : ""}</body></html>`,
+    </div>${settings ? themePicker(theme, iconChoice, brand, team, themeAction) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -208,6 +280,8 @@ export function shell({
       },
     },
   );
+  if (nonce) accessStyleNonce.set(response, nonce);
+  return response;
 }
 const login = (next: string) =>
   `${DISCORD_METHOD.start}?next=${encodeURIComponent(next)}`;
@@ -215,24 +289,30 @@ const icon = (
   action: "apps" | "profile" | "logout" | "palette" | "close" | "check",
 ) =>
   `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="/entry/actions.svg#${action}"/></svg>`;
-/** Every account page gets the same cacheable CSS, without inline styles
- * or a private palette. Team color follows the app until a roster loads. */
+function teamSample(tokens: ReturnType<typeof productPalette>) {
+  const sample = jerseySwatch(tokens);
+  return `--swatch:${sample ? `url("${sample}") center/100% 100%` : tokens["--primary"]};--swatch-edge:${sample ? "var(--line-strong)" : tokens["--primary-edge"]}`;
+}
+/** The shared stylesheet never contains an individual team palette. */
 function accessPalettes() {
   function colors(fill: string) {
-    return Object.entries(palette(fill))
-      .map(([name, value]) => `--palette${name.slice(1)}:${value}`)
-      .join(";");
+    return paletteCss(palette(fill));
   }
   const swatch = (fill: string) =>
     `--swatch:${fill};--swatch-edge:${palette(fill)["--primary-edge"]}`;
-  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(
-    ([app, fill]) =>
-      `:root[data-product="${app}"]{${swatch(fill)};${colors(fill)}}`,
-  );
-  const overrides = (["lime", "teal"] as const).map((choice) => {
-    const fill = themeColor("launcher", choice);
-    return `:root[data-product][data-theme="${choice}"]{${colors(fill)}}
-      #theme-picker [value="${choice}"]{${swatch(fill)}}`;
+  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(([app, fill]) => {
+    const root = `:root[data-product="${app}"]`;
+    const schemes = (["team-light", "team-dark"] as const).map((mode) => {
+      const tokens = productPalette(app as Product, mode);
+      return `${root}[data-theme="${mode}"]{${paletteCss(tokens)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
+      ${root} #theme-picker [value="${mode}"]{${teamSample(tokens)}}`;
+    });
+    return `${root}{${swatch(fill)};${colors(fill)}}${schemes.join("")}`;
+  });
+  const overrides = (["lime", ...editionNames] as const).map((choice) => {
+    const tokens = productPalette("launcher", choice);
+    return `:root[data-product][data-theme="${choice}"]{${paletteCss(tokens)}}
+      #theme-picker [value="${choice}"]{${swatch(tokens["--primary"])}${choice === "pride" ? `;--swatch:url("${prideStripe}") center/100% 100%` : ""}}`;
   });
   return `@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow}}@media screen {${defaults.join("")}${overrides.join("")}}}`;
 }
@@ -242,15 +322,38 @@ const themeButton = `<button class="button button--quiet theme-trigger" type="bu
 
 /** Each button is a complete form submission. Closing a native dialog
  * leaves form controls intact, so there must be no unsaved radio draft. */
-function themePicker(choice: Theme, action?: string) {
-  const options = Object.entries(THEMES).map(([value, label]) => {
-    const selected = value === choice;
-    return `<button type="submit" class="theme-option" name="theme" value="${value}" aria-pressed="${selected}"${selected ? " autofocus" : ""}><span class="theme-swatch"></span>${label}${selected ? icon("check") : ""}</button>`;
-  });
-  return `<dialog id="theme-picker" class="choice-dialog" aria-labelledby="theme-title" closedby="any">
-    <header class="choice-heading"><h2 id="theme-title">Theme picker</h2>
+function themePicker(
+  theme: Theme,
+  iconChoice: Theme,
+  brand: Product,
+  team: TeamPalette | undefined,
+  action?: string,
+) {
+  const options = (key: "theme" | "icon", choice: Theme) => {
+    const button = (value: Theme) => {
+      const label = THEMES[value];
+      const selected = value === choice;
+      const preview =
+        key === "theme"
+          ? '<span class="theme-swatch"></span>'
+          : `<img class="icon-preview" src="${iconImage(brand, iconColors(brand, value, team))}" alt="" width="32" height="32">`;
+      return `<button type="submit" class="theme-option" name="${key}" value="${value}" aria-pressed="${selected}"${selected && key === "theme" ? " autofocus" : ""}>${preview}${label}${selected ? icon("check") : ""}</button>`;
+    };
+    return `${standardThemes.map(button).join("")}<h3 class="theme-editions">Special editions</h3>${availableEditions().map(button).join("")}`;
+  };
+  return `<dialog id="theme-picker" class="choice-dialog" aria-label="Theme picker" closedby="any">
+    <header class="choice-heading">
+      <fieldset class="ui-fieldset ui-choices"><legend class="sr-only">Customize</legend>
+        <div class="ui-segments">
+          <label class="ui-choice"><input type="radio" name="appearance" value="theme" checked><span>Theme</span></label>
+          <label class="ui-choice"><input type="radio" name="appearance" value="icon"><span>App icon</span></label>
+        </div>
+      </fieldset>
     <button class="button button--quiet icon-button" aria-label="Close" type="button" commandfor="theme-picker" command="close">${icon("close")}</button></header>
-    <form class="theme-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>${options.join("")}</form>
+    <form class="theme-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>
+      <div class="theme-options" data-choice="theme">${options("theme", theme)}</div>
+      <div class="theme-options" data-choice="icon">${options("icon", iconChoice)}</div>
+    </form>
   </dialog>`;
 }
 
@@ -393,12 +496,15 @@ export function signInPage(
   userAgent = "",
   sheet?: string,
   env?: Env,
+  iconChoice?: Theme,
 ) {
   const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
   return shell({
     title,
     theme,
+    iconChoice,
+    jerseyHint: server?.jersey,
     app,
     status:
       step.error === "limited"
@@ -434,7 +540,7 @@ export type EmailLinkPage =
 export function emailLinkPage(
   page: EmailLinkPage,
   origin: string,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
   const again = (next?: string) =>
     `<a class="button button--primary" href="${escapeHtml(publicUrl(`/signin${next ? `?next=${encodeURIComponent(next)}` : ""}`, origin))}">${SIGN_IN}</a>`;
@@ -459,7 +565,7 @@ export function emailLinkPage(
           : "";
   return shell({
     title: heading,
-    theme,
+    ...appearance,
     status: page.kind === "expired" ? 400 : 200,
     app: app ?? undefined,
     heading: `<h1>${escapeHtml(heading)}</h1>`,
@@ -477,11 +583,11 @@ export function unknownEmailPage(
   token: string,
   next: string,
   origin: string,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
   return shell({
     title: UNKNOWN_EMAIL_HEADING,
-    theme,
+    ...appearance,
     app: entryApp(next) ?? undefined,
     heading: `<h1>${UNKNOWN_EMAIL_HEADING}</h1>`,
     actions: `<form method="post" action="${escapeHtml(authAction("/auth/email/attach", origin))}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" class="${DISCORD_METHOD.button.className}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</button></form>`,
@@ -494,13 +600,13 @@ export function unknownProviderPage(
   label: string,
   next: string,
   origin: string,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
   const title = providerNotLinked(label);
   const interactive = `/auth/discord?interactive=1&next=${encodeURIComponent(next)}`;
   return shell({
     title: escapeHtml(title),
-    theme,
+    ...appearance,
     app: entryApp(next) ?? undefined,
     heading: `<h1>${escapeHtml(title)}</h1>`,
     actions: `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>`,
@@ -514,11 +620,11 @@ function confirmPage(
   csrf: string,
   next: string,
   origin: string,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
   return shell({
     title: escapeHtml(title),
-    theme,
+    ...appearance,
     app: entryApp(next) ?? undefined,
     heading: `<h1>${escapeHtml(title)}</h1>`,
     actions: `<form method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${LINK_CHOICE}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
@@ -533,9 +639,15 @@ export function linkConfirmPage(
   csrf: string,
   next: string,
   origin: string,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
-  return confirmPage(linkEmailTitle(address, name), csrf, next, origin, theme);
+  return confirmPage(
+    linkEmailTitle(address, name),
+    csrf,
+    next,
+    origin,
+    appearance,
+  );
 }
 
 /** After Discord: the signed-in person decides whether their Apple or Google account joins this account. */
@@ -545,9 +657,15 @@ export function linkProviderPage(
   csrf: string,
   next: string,
   origin: string,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
-  return confirmPage(linkProviderTitle(label, name), csrf, next, origin, theme);
+  return confirmPage(
+    linkProviderTitle(label, name),
+    csrf,
+    next,
+    origin,
+    appearance,
+  );
 }
 
 /** A link that ended in a refusal: a heading and the one way on. */
@@ -556,11 +674,11 @@ export function linkNoticePage(
   next: string,
   origin: string,
   status: number,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
   return shell({
     title: escapeHtml(title),
-    theme,
+    ...appearance,
     status,
     heading: `<h1>${escapeHtml(title)}</h1>`,
     actions: `<a class="button button--primary" href="${escapeHtml(loginReturnUrl(next, origin))}">${CONTINUE}</a>`,
@@ -573,11 +691,13 @@ export function handoffPage(
   next: string,
   origin: string,
   theme?: Theme,
+  iconChoice?: Theme,
 ) {
   const app = entryApp(next);
   const onward = escapeHtml(loginReturnUrl(next, origin));
   return shell({
     title: "Signed in",
+    iconChoice,
     app,
     origin,
     theme,
@@ -599,6 +719,7 @@ export function signedInPage(
   origin: string,
   account?: { identity?: PlayerIdentity; guild?: string; server?: ServerBrand },
   theme?: Theme,
+  iconChoice?: Theme,
 ) {
   const { identity, guild, server } = account ?? {};
   const name = escapeHtml(identity?.name || session.name);
@@ -615,6 +736,7 @@ export function signedInPage(
     : "";
   return shell({
     title: `Signed in as ${name}`,
+    iconChoice,
     theme,
     heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
     actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}
@@ -634,10 +756,10 @@ const errorBrand = (origin?: string) =>
   origin && hostRole(new URL(origin).hostname) === "auth" ? "auth" : "launcher";
 
 /** The page for a failure nobody planned for. */
-export function errorPage(origin?: string, theme?: Theme) {
+export function errorPage(origin?: string, appearance?: Appearance) {
   return shell({
     title: "Something went wrong",
-    theme,
+    ...appearance,
     status: 500,
     brand: errorBrand(origin),
     actions: homeAction(origin),
@@ -650,7 +772,7 @@ export function accessError(
   next = DEFAULT_RETURN,
   signOutToken?: string,
   origin?: string,
-  theme?: Theme,
+  appearance?: Appearance,
 ) {
   const title = {
     expired: "Sign in again",
@@ -670,7 +792,7 @@ export function accessError(
           );
   return shell({
     title,
-    theme,
+    ...appearance,
     status,
     brand: kind === "missing" ? errorBrand(origin) : "auth",
     app: entryApp(next),

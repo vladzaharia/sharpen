@@ -1380,7 +1380,9 @@ export function gamedaySnapshot(
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     ...options,
-    ...(settings.honePlusEnabled && { film: filmView(sql, game, now, ids) }),
+    ...(settings.honePlusEnabled && {
+      film: filmView(sql, game, now, ids, team?.jerseyColors),
+    }),
     leagueLinked: leagueLinked(sql, game.team_id),
     /** The opponent's players to look out for, up to three; empty when there is nothing to show. */
     watch: watchOf(sql, game),
@@ -1667,7 +1669,7 @@ export const dayOf = (seconds: number, zone: string) =>
 export function teamRef(sql: Sql, id: string) {
   const team = sql
     .exec<MarkRow>(
-      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE id = ?",
+      "SELECT id, name, logo_emoji_id, label_color, jerseys FROM teams WHERE id = ?",
       id,
     )
     .one();

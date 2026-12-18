@@ -23,6 +23,7 @@ targetTemplates:
           - Info.plist
           - AssociatedDomains.entitlements
       - path: ${target_name}/Assets.xcassets
+      - path: ${target_name}/Icons
       - path: Glance
     dependencies:
       - target: ${target_name}Widgets
