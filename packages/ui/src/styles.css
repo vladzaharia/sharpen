@@ -1743,10 +1743,6 @@
       --app-header-y: clamp(4px, 20dvh - 2rem, 10px);
       --identity-size: min(2rem, var(--control-height));
     }
-    /* Centering a control must scroll the page, never the fixed frame. */
-    .app:has(> .app-page--flow) {
-      overflow: clip;
-    }
     /* The compact 48px row keeps 44px of each target above the gesture. */
     .app-nav {
       --nav-action-y: 4px;
@@ -1841,6 +1837,8 @@
       max(1rem, env(safe-area-inset-left));
   }
   .app:has(> .app-page--flow) {
+    /* Moving focus to a section must scroll the page, never the fixed frame. */
+    overflow: clip;
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   }

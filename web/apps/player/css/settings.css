@@ -1,14 +1,9 @@
 @layer features {
-  .player-page > .settings,
-  .settings-columns,
-  .settings__col {
+  .player-page > .settings {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     min-inline-size: 0;
-    gap: clamp(16px, 2dvw, 24px);
-  }
-  .player-page > .settings {
     inline-size: 100%;
     max-inline-size: calc(58rem + 2 * var(--pad));
     margin-inline: auto;
@@ -16,21 +11,50 @@
       max(var(--pad), env(safe-area-inset-right));
     padding-block: clamp(18px, 2.35dvw, 32px);
     gap: clamp(16px, 2dvw, 20px);
-    container: settings / inline-size;
-  }
-  @container settings (width > 26rem) {
-    .settings-areas {
-      max-inline-size: 21rem;
-    }
-  }
-  .settings-columns {
-    align-items: start;
   }
   .settings-panel {
     padding: 0;
     background: transparent;
-    gap: 12px;
+    gap: var(--space-sm);
     min-inline-size: 0;
+    container: settings-panel / inline-size;
+  }
+  .player-preferences .line-diagram {
+    inline-size: 32px;
+    color: var(--ink);
+  }
+  .settings-duties {
+    gap: var(--space-sm);
+  }
+  .settings-duties .preference-heading > .field {
+    inline-size: min(100%, 13rem);
+  }
+  @container member-preference (width < 20rem) {
+    .settings-duties .preference-heading > .field {
+      inline-size: 100%;
+    }
+  }
+  .sub-settings {
+    display: contents;
+  }
+  @container preferences (width >= 43rem) {
+    /* Keep the paired headings aligned, including those with actions. */
+    .settings .app-preferences .trip-stack:not(.account-settings),
+    .settings .app-preferences .settings-panel,
+    .settings .app-preferences .settings-duties {
+      gap: 12px;
+    }
+    .settings .app-preferences .trip-stack:not(.account-settings) > h2 {
+      min-block-size: var(--control-height);
+      display: flex;
+      align-items: center;
+    }
+    /* When requests start a row, keep their choices in place as the
+       positions and availability below them appear or disappear. */
+    .sub-settings:nth-child(odd of section, .sub-settings)
+      > section:first-of-type {
+      grid-column: 1 / -1;
+    }
   }
   .settings-panel > .panel-heading {
     min-block-size: var(--control-height);
@@ -44,14 +68,6 @@
     font-size: var(--text-sm);
     color: var(--muted);
   }
-  @container settings (width > 42rem) {
-    .settings-columns:has(> :nth-child(2)) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .settings-columns > .settings__col:only-child {
-      max-inline-size: 28rem;
-    }
-  }
   .settings-list {
     margin: 0;
     padding: 0 max(16px, var(--space));
@@ -63,6 +79,33 @@
   }
   .settings-list > :not(legend) + :not(legend) {
     border-block-start: 1px solid var(--line);
+  }
+  @container settings-panel (width >= 43rem) {
+    .settings-choice {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .settings-choice .settings-pick + .settings-pick {
+      border-block-start: 0;
+      border-inline-start: 1px solid var(--line);
+      padding-inline-start: var(--space);
+    }
+    .settings-choice .settings-pick:not(:last-child) {
+      padding-inline-end: var(--space);
+    }
+  }
+  @container (width >= 22rem) {
+    ul.settings-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: clamp(20px, 6cqi, 32px);
+    }
+    ul.settings-list > li:nth-child(2) {
+      border-block-start: 0;
+    }
+    .settings-duties ul.settings-list {
+      grid-template-columns: minmax(0, 1fr) minmax(10rem, 1fr);
+    }
   }
   .settings-row,
   .settings-team {

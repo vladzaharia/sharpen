@@ -69,6 +69,19 @@ export async function accountControls(page, shot) {
   await button(picker, "Cancel").click();
   await picker.waitFor({ state: "hidden" });
   await general.getByText("App color", { exact: true }).waitFor();
+  const sections = button(page, "Settings sections");
+  await sections.click();
+  const menu = page.getByRole("menu", { name: "Settings sections" });
+  await menu.waitFor();
+  assert.deepEqual(
+    await menu.getByRole("menuitem").allTextContents(),
+    await page.locator(".app-preferences h2").allTextContents(),
+  );
+  await menu.getByRole("menuitem", { name: "Account", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Account", exact: true })
+    .and(page.locator(":focus"))
+    .waitFor();
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [
     ["Report a user or content", "/signin?report=abuse"],

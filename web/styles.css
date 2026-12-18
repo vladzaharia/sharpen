@@ -1214,6 +1214,19 @@
     container: settings-heading / inline-size;
     justify-content: space-between;
   }
+  .settings-heading h1 {
+    display: flex;
+    margin-inline-start: calc(-1 * var(--space-sm));
+  }
+  .settings-heading .settings-jump {
+    padding: 0 var(--space-sm);
+    gap: var(--space-xs);
+    font: inherit;
+    letter-spacing: inherit;
+  }
+  .settings-jump > svg {
+    color: var(--muted);
+  }
   .settings-tools {
     border: 0;
     max-inline-size: 100%;
@@ -1222,6 +1235,11 @@
     color: var(--accent);
   }
   /* Keep names on the controls whenever the heading and shortcuts fit. */
+  @container settings-heading (width < 24rem) {
+    .settings-tools {
+      --tool-pad: 12px;
+    }
+  }
   @container settings-heading (width < 33rem) {
     .settings-tools:has(a) {
       --tool-label: none;
@@ -1229,7 +1247,7 @@
       --tool-pad: 0;
     }
   }
-  @container settings-heading (width < 21rem) {
+  @container settings-heading (width < 22.1rem) {
     .settings-tools {
       --tool-label: none;
       --tool-width: var(--control-height);

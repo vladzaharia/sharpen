@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { Crosshair, Phone } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ListRow, RowList } from "../../../packages/ui/src";
 import {
   DUTY_NAMES,
   DUTY_ON_WORDS,
   PHONE_CLEARED_LINE,
   PHONE_NONE,
   PHONE_SAVED_BY,
-  PHONE_WHO,
   POSITION_NAMES,
+  RANK_WORDS,
   REMINDER_LEVELS,
   SUB_AT_ANY,
   SUB_REQUEST_WORDS,
@@ -20,18 +22,18 @@ import {
 } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { type Ranking, SKATER_POSITIONS } from "../../../src/team/positions";
-import { Crest, clubCrest } from "../../brand";
+import { Crest, clubCrest, LineDiagram } from "../../brand";
 import { ApiError } from "../../client";
-import { PositionPreference } from "../../positions";
+import { RankEditor } from "../../positions";
+import { ProfileFormStyles } from "../../profile-form";
 import { PhoneEditor } from "../../profile-phone";
 import { playerPaths } from "../../routes";
 import { serverNowMs, useSessionClock } from "../../session-clock";
-import { Segmented } from "../../team/segmented";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
 import { rememberRun, runKey, storedRun } from "../run";
-import { SettingsHeading } from "../shell";
+import { focusSettingsSection, SettingsHeading } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
 import {
@@ -43,7 +45,7 @@ import {
 } from "./shared";
 import { SubAvailability } from "./sub-availability";
 
-function PhoneSection({ data }: { data: PlayerMe }) {
+function PhoneRow({ data }: { data: PlayerMe }) {
   const { guild } = useWorkspace();
   const { write } = useProfileWrite();
   const sheet = !useTabletUp();
@@ -51,28 +53,29 @@ function PhoneSection({ data }: { data: PlayerMe }) {
   const { phone, phoneSource } = data;
   const by = phoneSource?.by;
   const label = !phone
-    ? PHONE_NONE
+    ? phoneSource?.refused
+      ? PHONE_CLEARED_LINE
+      : PHONE_NONE
     : by === "self"
-      ? "You saved it"
+      ? "Saved by you"
       : by
         ? PHONE_SAVED_BY[by]
         : "Number saved";
   return (
-    <section className="member-preference">
-      <div className="preference-heading">
-        <h2>Phone number</h2>
-        <Button
-          aria-label={phone ? "Edit phone" : "Add phone"}
-          onClick={() => setEditing(true)}
-        >
-          {phone ? "Edit" : "Add"}
-        </Button>
-      </div>
-      <div className="phone-summary">
-        <b>{label}</b>
-        {phoneSource?.refused && <p>{PHONE_CLEARED_LINE}</p>}
-        <p>{PHONE_WHO}</p>
-      </div>
+    <>
+      <ListRow
+        lead={<Phone size={21} aria-hidden />}
+        name="Phone number"
+        meta={label}
+        open={
+          <button
+            type="button"
+            aria-label={phone ? "Edit phone number" : "Add phone number"}
+            aria-haspopup="dialog"
+            onClick={() => setEditing(true)}
+          />
+        }
+      />
       {editing && (
         <PhoneEditor
           guild={guild}
@@ -97,7 +100,7 @@ function PhoneSection({ data }: { data: PlayerMe }) {
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -112,37 +115,75 @@ function ranking(data: PlayerMe): Ranking | null {
   return choices;
 }
 
-function PositionsSection({ data }: { data: PlayerMe }) {
+function PositionsRow({ data }: { data: PlayerMe }) {
   const { guild } = useWorkspace();
   const { write } = useProfileWrite();
   const sheet = !useTabletUp();
+  const [editing, setEditing] = useState(false);
+  const ranks = ranking(data);
+  const goalie = data.kind === "goalie";
+  const first = goalie ? "G" : SKATER_POSITIONS.find((p) => ranks?.[p] === 1);
+  const ordered = SKATER_POSITIONS.flatMap((p) => {
+    const rank = ranks?.[p];
+    return rank ? [{ name: POSITION_NAMES[p], rank }] : [];
+  }).sort((a, b) => a.rank - b.rank);
   return (
-    <PositionPreference
-      guild={guild}
-      sheet={sheet}
-      kind={data.kind}
-      ranking={ranking(data)}
-      save={async (positions) => {
-        const result = await write(
-          "positions",
-          "settings-save",
-          { positions },
-          { waitForRead: true, inlineFailure: true },
-        );
-        if (!result.ok)
-          throw new ApiError(
-            result.message,
-            result.kind === "failed" ? (result.status ?? 400) : 400,
-          );
-        const first =
-          positions.kind === "goalie"
-            ? "G"
-            : SKATER_POSITIONS.find((p) => positions[p] === 1);
-        result.notify(
-          first ? `${POSITION_NAMES[first]} first.` : "Positions saved.",
-        );
-      }}
-    />
+    <>
+      <ListRow
+        lead={
+          first ? (
+            <LineDiagram position={first} />
+          ) : (
+            <Crosshair size={21} aria-hidden />
+          )
+        }
+        name="Positions"
+        meta={
+          goalie
+            ? POSITION_NAMES.G
+            : ordered
+                .map(({ name, rank }) => `${name} ${RANK_WORDS[rank - 1]}`)
+                .join(" · ") || "No positions set"
+        }
+        open={
+          <button
+            type="button"
+            aria-label="Edit positions"
+            aria-haspopup="dialog"
+            onClick={() => setEditing(true)}
+          />
+        }
+      />
+      {editing && (
+        <RankEditor
+          onClose={() => setEditing(false)}
+          guild={guild}
+          sheet={sheet}
+          kind={data.kind}
+          ranking={ranks}
+          save={async (positions) => {
+            const result = await write(
+              "positions",
+              "settings-save",
+              { positions },
+              { waitForRead: true, inlineFailure: true },
+            );
+            if (!result.ok)
+              throw new ApiError(
+                result.message,
+                result.kind === "failed" ? (result.status ?? 400) : 400,
+              );
+            const first =
+              positions.kind === "goalie"
+                ? "G"
+                : SKATER_POSITIONS.find((p) => positions[p] === 1);
+            result.notify(
+              first ? `${POSITION_NAMES[first]} first.` : "Positions saved.",
+            );
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -311,6 +352,7 @@ function Reminders({
       title="Discord reminders"
       actions={
         <Button
+          data-tour="player-messages"
           disabled={isBusy("test-dm") || wait > 0}
           onClick={async () => {
             const outcome = await write(
@@ -350,21 +392,28 @@ function Reminders({
 
 function Messages({
   data,
-  subsFirst,
+  focusSubs,
 }: {
   data: Read<PlayerMe>;
-  subsFirst: boolean;
+  focusSubs: boolean;
 }) {
   const { write } = useProfileWrite();
   // The controls already show the saved value. A floating confirmation
   // would cover the next switch at the bottom of a phone screen.
   const [saved, announce] = useState("");
+  const requests = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Existing invitation links jump to this category without changing a preference.
+    const heading = requests.current?.querySelector("h2");
+    if (!focusSubs || !heading) return;
+    focusSettingsSection(heading);
+  }, [focusSubs]);
   const prefs = data.prefs;
   if (!prefs) return null;
   return (
-    <div className="settings-columns">
-      {!subsFirst && <Reminders data={data} announce={announce} />}
-      <div className="settings__col">
+    <>
+      <Reminders data={data} announce={announce} />
+      <div className="sub-settings" ref={requests}>
         <span className="sr-only" role="status">
           {saved}
         </span>
@@ -393,13 +442,17 @@ function Messages({
             return outcome.ok;
           }}
         />
-        <SubAvailability data={data} announce={announce} />
         {prefs.subRequests !== "off" && (
-          <SubPositionsSection held={prefs.subPositions} announce={announce} />
+          <>
+            <SubPositionsSection
+              held={prefs.subPositions}
+              announce={announce}
+            />
+            <SubAvailability data={data} announce={announce} />
+          </>
         )}
       </div>
-      {subsFirst && <Reminders data={data} announce={announce} />}
-    </div>
+    </>
   );
 }
 
@@ -435,7 +488,9 @@ function DutiesSection({
       { waitForRead: true },
     );
     if (outcome.ok) {
-      const label = DUTY_NAMES[duty];
+      const label = multiple
+        ? `${team.name} · ${DUTY_NAMES[duty]}`
+        : DUTY_NAMES[duty];
       announce(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
     }
     setPending(({ [key]: _gone, ...rest }) => rest);
@@ -448,44 +503,26 @@ function DutiesSection({
       </span>
       <div className="preference-heading">
         <h2>Duties</h2>
-        {!multiple && <span className="settings-any">{DUTY_ON_WORDS}</span>}
-      </div>
-      {multiple && (
-        <>
-          {data.teams.length === 2 ? (
-            <Segmented label="Duty team" hideLabel fill>
-              {data.teams.map((club) => (
-                <Button
-                  key={club.id}
-                  aria-pressed={team.id === club.id}
-                  onClick={() => select(club.id)}
-                >
+        {multiple && (
+          <SelectField
+            label="Duty team"
+            hideLabel
+            value={team.id}
+            onValueChange={select}
+            options={data.teams.map((club) => ({
+              value: club.id,
+              label: club.name,
+              content: (
+                <span className="settings-team">
                   <Crest team={clubCrest(club)} size={22} decorative />
                   {club.name}
-                </Button>
-              ))}
-            </Segmented>
-          ) : (
-            <SelectField
-              label="Duty team"
-              hideLabel
-              value={team.id}
-              onValueChange={select}
-              options={data.teams.map((club) => ({
-                value: club.id,
-                label: club.name,
-                content: (
-                  <span className="settings-team">
-                    <Crest team={clubCrest(club)} size={22} decorative />
-                    {club.name}
-                  </span>
-                ),
-              }))}
-            />
-          )}
-          <p className="settings-any">{DUTY_ON_WORDS}</p>
-        </>
-      )}
+                </span>
+              ),
+            }))}
+          />
+        )}
+      </div>
+      <p className="settings-any">{DUTY_ON_WORDS}</p>
       <ul className="settings-list">
         {DUTIES.map((duty) => {
           const key = `${team.id}:${duty}`;
@@ -505,17 +542,8 @@ function DutiesSection({
   );
 }
 
-function Body({
-  data,
-  subsFirst,
-}: {
-  data: Read<PlayerMe>;
-  subsFirst: boolean;
-}) {
-  const [area, setArea] = useState(
-    subsFirst && data.prefs ? "Messages" : "App",
-  );
-  const team = useSearch({ strict: false }).team;
+function Body({ data }: { data: Read<PlayerMe> }) {
+  const { team, tab } = useSearch({ strict: false });
   const key = runKey("player", `duties-${data.personId}`, data.guildId);
   const [dutyTeam, setDutyTeam] = useState(() => {
     const validTeam = (id: unknown) =>
@@ -526,45 +554,26 @@ function Body({
     );
   });
   useEffect(() => {
-    if (
-      area === "Player" &&
-      dutyTeam &&
-      data.teams.some((club) => club.id === dutyTeam)
-    )
+    if (dutyTeam && data.teams.some((club) => club.id === dutyTeam))
       rememberRun(key, dutyTeam, data.timeZone, data.serverClock);
-  }, [area, dutyTeam, key, data.teams, data.timeZone, data.serverClock]);
+  }, [dutyTeam, key, data.teams, data.timeZone, data.serverClock]);
   return (
-    <>
-      <div className="settings-areas">
-        <Segmented label="Settings" hideLabel fill>
-          {["App", "Player", ...(data.prefs ? ["Messages"] : [])].map(
-            (name) => (
-              <Button
-                key={name}
-                data-tour={name === "Messages" ? "player-messages" : undefined}
-                aria-pressed={area === name}
-                onClick={() => setArea(name)}
-              >
-                {name}
-              </Button>
-            ),
-          )}
-        </Segmented>
-      </div>
-      {area === "App" ? (
-        <AppPreferences app="player" />
-      ) : area === "Messages" && data.prefs ? (
-        <Messages data={data} subsFirst={subsFirst} />
-      ) : (
-        <div className="settings-columns">
-          <div className="settings__col">
-            <PositionsSection data={data} />
-            <PhoneSection data={data} />
-          </div>
-          <DutiesSection data={data} selected={dutyTeam} select={setDutyTeam} />
-        </div>
-      )}
-    </>
+    <AppPreferences app="player">
+      <section className="trip-stack player-preferences">
+        <ProfileFormStyles />
+        <h2>Player</h2>
+        <RowList
+          className="preference-links"
+          label="Player"
+          cells={{ lead: true, last: true }}
+        >
+          <PositionsRow data={data} />
+          <PhoneRow data={data} />
+        </RowList>
+      </section>
+      <DutiesSection data={data} selected={dutyTeam} select={setDutyTeam} />
+      {data.prefs && <Messages data={data} focusSubs={tab === "subs"} />}
+    </AppPreferences>
   );
 }
 
@@ -572,7 +581,6 @@ export function SettingsPage() {
   const scope = useWorkspace();
   const { guild } = scope;
   const teamOn = moduleOn(scope, "team");
-  const subsFirst = useSearch({ strict: false }).tab === "subs";
   const me = useQuery({
     ...meQuery(guild),
     enabled: teamOn,
@@ -593,11 +601,7 @@ export function SettingsPage() {
             <Failure error={me.error} retry={() => void me.refetch()} />
           </>
         ) : me.data.personId ? (
-          <Body
-            key={`${guild}:${me.data.personId}:${subsFirst}`}
-            data={me.data}
-            subsFirst={subsFirst}
-          />
+          <Body key={`${guild}:${me.data.personId}`} data={me.data} />
         ) : (
           <>
             <AppPreferences app="player" />

@@ -9,7 +9,7 @@ import {
   Smartphone,
   Timer,
 } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { embedded } from "../../client";
@@ -29,7 +29,9 @@ const MySignInMethods = lazy(() =>
 );
 
 export function AppPreferences(
-  props: { app: "player" } | { app: "gameday"; canPlanTrips: boolean },
+  props:
+    | { app: "player"; children?: ReactNode }
+    | { app: "gameday"; canPlanTrips: boolean },
 ) {
   const phone = usePhone();
   const player = props.app === "player";
@@ -39,6 +41,7 @@ export function AppPreferences(
       {phone && (player || props.canPlanTrips) && (
         <PlanPreferences phone={phone} player={player} />
       )}
+      {player && props.children}
       <AccountSettings />
       {!embedded && (
         <Suspense fallback={null}>

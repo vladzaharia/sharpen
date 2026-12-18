@@ -37,7 +37,7 @@ type Preference = {
   save: (choice: Submission) => Promise<void>;
 };
 
-function RankEditor({
+export function RankEditor({
   kind,
   ranking,
   guild,

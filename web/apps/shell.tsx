@@ -30,6 +30,8 @@ import {
   Frame,
   FrameHeader,
   ListRow,
+  Menu,
+  MenuItem,
   Portal,
   RowList,
 } from "../../packages/ui/src";
@@ -556,11 +558,63 @@ function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
   );
 }
 
+export function focusSettingsSection(heading: HTMLHeadingElement) {
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "start", behavior: "instant" });
+}
+
 export function SettingsHeading() {
   const target = useContext(SettingsTarget);
+  const header = useRef<HTMLElement>(null);
+  const [sections, setSections] = useState<HTMLHeadingElement[]>([]);
   return (
-    <header className="settings-heading">
-      <h1>Settings</h1>
+    <header className="settings-heading" ref={header}>
+      <h1 aria-label="Settings">
+        <Menu
+          label="Settings sections"
+          align="start"
+          open={sections.length > 0}
+          onOpenChange={(open) => {
+            // Use the actual headings so permission and device checks stay in one place.
+            const content = header.current?.parentElement;
+            setSections(
+              open && content
+                ? Array.from(
+                    content.querySelectorAll<HTMLHeadingElement>(
+                      ".app-preferences h2",
+                    ),
+                  )
+                : [],
+            );
+          }}
+          trigger={
+            <button
+              className="button button--quiet settings-jump"
+              type="button"
+              aria-label="Settings sections"
+              title="Jump to section"
+            >
+              Settings
+              <ChevronDown size={18} aria-hidden />
+            </button>
+          }
+        >
+          {sections.map((heading) => (
+            <MenuItem
+              key={heading.textContent}
+              onClick={() => {
+                // Let the menu finish restoring its trigger before moving focus.
+                requestAnimationFrame(() => {
+                  if (heading.isConnected) focusSettingsSection(heading);
+                });
+              }}
+            >
+              {heading.textContent}
+            </MenuItem>
+          ))}
+        </Menu>
+      </h1>
       <fieldset
         className="settings-tools"
         aria-label="General"

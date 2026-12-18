@@ -14,6 +14,9 @@
   .app-preferences > :not(section) {
     grid-column: 1 / -1;
   }
+  .app-preferences h2 {
+    scroll-margin-block-start: var(--space);
+  }
   @container preferences (width >= 43rem) {
     /* With no device controls, sign-in fits directly under the trip tools. */
     .trip-settings + .account-settings:has(+ .staff-section) {

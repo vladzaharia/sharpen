@@ -107,7 +107,7 @@ export function SubAvailability({
       }
     >
       <p className="settings-any" id={audience}>
-        {subAudience(prefs.subRequests)}
+        {subAudience(prefs.subRequests, !!active)}
       </p>
       <SelectField
         label={SUB_BEFORE}

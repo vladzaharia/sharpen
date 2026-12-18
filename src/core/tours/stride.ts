@@ -312,9 +312,9 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
       {
         route: "/apps/player/settings",
         anchor: "player-messages",
-        kind: "do",
-        title: "Your choices",
-        body: "Open this tab for reminders.",
+        kind: "point",
+        title: "Test Discord",
+        body: "Send yourself a test message.",
       },
       {
         route: "/apps/player/settings",
