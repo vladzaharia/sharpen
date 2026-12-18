@@ -124,6 +124,7 @@ describe("how a session started", () => {
           "CF-Connecting-IP": "203.0.113.200",
         },
         body: new URLSearchParams({
+          step: "password",
           username: "review@sharpen.here",
           password: "d".repeat(32),
           next: "/apps/player",

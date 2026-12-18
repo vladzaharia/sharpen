@@ -19,7 +19,7 @@ import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
-import { signInDemo } from "./accounts/demo";
+import { emailStep } from "./accounts/email-routes";
 import { nativeInProgress } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountsRoute } from "./accounts/routes";
@@ -108,7 +108,6 @@ import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
-import { reviewDestination } from "./review/access";
 import { validServerSignature } from "./server-link";
 import { BRAND_CACHE_SECONDS, BRAND_WAIT_MS } from "./server-name";
 import { botLines } from "./stick-puck/adapters/index";
@@ -504,18 +503,8 @@ async function route(
       return invalid();
     }
     const params = new URLSearchParams(body);
-    if (url.pathname === "/signin" && params.has("username")) {
-      const result = await signInDemo(request, env, params);
-      if (result instanceof Response) return result;
-      const page = signInPage(
-        result,
-        undefined,
-        url.origin,
-        readTheme(request.headers.get("Cookie")),
-        "error",
-      );
-      return new Response(page.body, { status: 401, headers: page.headers });
-    }
+    if (url.pathname === "/signin" && params.has("step"))
+      return emailStep(request, env, ctx, params);
     if (body.length > 64) return invalid();
     const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
@@ -555,7 +544,6 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(next)),
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -603,7 +591,6 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(next)),
     );
   }
   const installResponse = await appInstallRoute(request, env);

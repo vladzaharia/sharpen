@@ -1681,7 +1681,22 @@ export const MAIL_REMOVED_SUBJECT = "Email removed from Sharpen";
 export const MAIL_REMOVED_TEXT =
   "This email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check My profile.";
 
-// My profile: sign-in methods. T4's block may define the shared names below (EMAIL_INVALID to EMAIL_ALREADY); keep one copy of each when merging.
+export const EMAIL_LABEL = "Email";
+export const CODE_LABEL = "Code";
+export const codeSentTo = (address: string) => `Check ${address} for a code.`;
+export const USE_ANOTHER_EMAIL = "Use another email";
+export const PASSWORD_LABEL = "Password";
+export const PASSWORD_WRONG = "Incorrect email or password.";
+export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
+export const LINK_IN_APP = "Enter the code in the app";
+export const LINK_ELSEWHERE = "Enter the code where you asked";
+export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
+export const LINK_WITH_DISCORD = "Link with Discord";
+export const linkEmailTitle = (address: string, name: string) =>
+  `Link ${address} to ${name}?`;
+export const LINK_CHOICE = "Link";
+export const LINK_CANCEL = "Cancel";
+// Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";
 export const CODE_WRONG = "That code didn’t work.";
 export const CODE_EXPIRED = "That code has expired.";

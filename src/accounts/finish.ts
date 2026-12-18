@@ -9,6 +9,7 @@ import {
 import type { Env } from "../env";
 import { loginReturnUrl } from "../hosts";
 import { readLogin } from "./discord";
+import { readLink } from "./link";
 import { nativeFinish } from "./native";
 
 /** The library's own codes for a state that is gone, replayed or past its time: the attempt cannot be finished, only started again. */
@@ -28,6 +29,17 @@ export async function finishSignIn(
   const url = new URL(request.url);
   // An app's sheet finishes with its own approval, whatever method signed in.
   const session = await loginSession(request, env, true);
+  // An unknown email waits on Discord: its confirmation comes before anything else.
+  if (
+    session?.method === "discord" &&
+    !session.audience &&
+    !url.searchParams.get("error") &&
+    browserNavigation(request) &&
+    (await readLink(request, env))
+  )
+    return cleared(
+      new Response(null, { status: 302, headers: { Location: "/auth/link" } }),
+    );
   const native = await nativeFinish(request, env, session);
   if (native) return native;
   const login = await readLogin(request, env);

@@ -338,6 +338,20 @@ export async function peekLink(
   return row ? requestOf(row) : null;
 }
 
+/** Reads a not-linked request by id for the browser that asked, without spending it (for the confirm page). */
+export async function peekRequest(
+  env: Env,
+  input: { id: string; browser: string },
+): Promise<EmailRequest | null> {
+  const row = await env.ACCOUNTS.prepare(
+    `SELECT ${COLUMNS} FROM "email_requests"
+     WHERE "id" = ?1 AND "purpose" = 'not-linked' AND "browserKey" = ?2 AND "usedAt" IS NULL AND "expiresAt" > ?3`,
+  )
+    .bind(input.id, await sha256(input.browser), iso(Date.now()))
+    .first<Row>();
+  return row ? requestOf(row) : null;
+}
+
 /** Spends a link: needs the same binding as takeCode. */
 export async function takeLink(
   env: Env,

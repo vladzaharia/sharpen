@@ -97,20 +97,11 @@ describe("demo account sign-in", () => {
     expect(privacy).toContain("send no messages to Discord");
   });
   const auth = "https://auth.sharpen.here";
-  it("is opt-in and limited to Stride and Rally", async () => {
-    for (const path of ["/apps/player", "/apps/gameday"])
-      expect(await signInPage(path).text()).not.toContain("Demo account");
-    for (const path of [
-      "/go",
-      "/apps",
-      "/dashboard",
-      "/profile?id=1",
-      "/apps/sharpening",
-      "//example.org/",
-    ])
-      expect(
-        await signInPage(path, undefined, auth, undefined, true).text(),
-      ).not.toContain("Demo account");
+  it("shows no demo wording and no disclosure on any destination", async () => {
+    for (const path of ["/apps/player", "/apps/gameday", "/go", "/dashboard"])
+      expect(await signInPage(path, undefined, auth).text()).not.toMatch(
+        /demo|<details/i,
+      );
   });
   it.each([
     ["/apps/player", origin, "/signin"],
@@ -119,53 +110,36 @@ describe("demo account sign-in", () => {
     "keeps Discord first and posts %s to Auth without a script",
     async (path, host, action) => {
       const next = `${path}?view=all&filter=">`;
-      const html = await signInPage(
-        next,
-        undefined,
-        host,
-        undefined,
-        true,
-      ).text();
+      const html = await signInPage(next, undefined, host).text();
       expect(html).not.toContain("<script");
       expect(html).toMatch(
-        /Continue with Discord[\s\S]+<details class="demo-account">/,
+        /Continue with Discord[\s\S]+<form class="stack sign-in-form"/,
       );
       expect(html).toContain(`method="post" action="${action}"`);
       expect(html).toContain(
         `type="hidden" name="next" value="${path}?view=all&#38;filter=&#34;&#62;"`,
       );
       expect(html).toMatch(
-        /type="email" name="username" autocomplete="username"[^>]* required/,
+        /type="email" name="email" autocomplete="username"[^>]* required/,
       );
-      expect(html).toMatch(
-        /type="password" name="password" autocomplete="current-password"[^>]* required/,
-      );
-      expect(html).toContain('for="demo-email">Demo email</label>');
-      expect(html).toContain('for="demo-password">Demo password</label>');
-      expect(html).not.toContain("demo-error");
+      expect(html).not.toContain("sign-in-error");
     },
   );
-  it("reopens on failure and keeps the destination when changing theme", async () => {
+  it("keeps the destination and the typed address on the password step", async () => {
     const next = "/apps/gameday?guild=111111111111111111";
-    const html = await signInPage(
-      next,
-      undefined,
-      auth,
-      undefined,
-      "error",
-    ).text();
-    expect(html).toContain('<details class="demo-account" open>');
+    const html = await signInPage(next, undefined, auth, undefined, {
+      kind: "password",
+      address: "a@example.invalid",
+      error: "wrong",
+    }).text();
     expect(html).toMatch(
-      /<summary [^>]*aria-describedby="demo-error" autofocus>Demo account/,
+      /type="password" name="password" autocomplete="current-password"[^>]* required/,
     );
     expect(html).toContain(
-      'id="demo-error" role="alert">Incorrect email or password.',
+      'id="sign-in-error" role="alert">Incorrect email or password.',
     );
-    expect(html).not.toMatch(
-      /<input [^>]*type="(?:email|password)"[^>]*value=/,
-    );
-    expect(html).toContain(
-      `action="${auth}/?next=${encodeURIComponent(next)}"`,
-    );
+    expect(html).not.toMatch(/<input [^>]*type="password"[^>]*value=/);
+    expect(html).toContain(`action="${auth}/signin"`);
+    expect(html).toContain(`name="next" value="${next}"`);
   });
 });

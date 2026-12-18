@@ -11,7 +11,9 @@ import type { Env } from "../env";
 import { hostMode, hostRole } from "../hosts";
 import { bodyText } from "../request-body";
 import { discordCallback, discordReady, startDiscord } from "./discord";
+import { emailLinkRoute } from "./email-routes";
 import { finishSignIn } from "./finish";
+import { attachRoute, linkRoute } from "./link";
 import { nativeExchange, nativeStartRoute } from "./native";
 import { addEmailLink } from "./self-routes";
 import { doubledSessions, isDoubled, renewedCookies } from "./session";
@@ -106,6 +108,23 @@ export async function accountsRoute(
             url.searchParams.get("interactive") === "1",
           );
     }
+    case "/auth/email/attach":
+    case "/auth/link":
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      return url.pathname === "/auth/link"
+        ? linkRoute(request, env)
+        : attachRoute(request, env);
+    case "/auth/email":
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      return emailLinkRoute(request, env);
     case "/auth/native/start":
     case "/auth/native/exchange": {
       if (

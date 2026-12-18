@@ -95,7 +95,7 @@ async function accountOf(env: Env, accountId: string) {
 }
 
 /** Puts a verified address on an account that has only its placeholder. One batch: the event and the update stand or fall together, and an address another account holds rolls both back. */
-async function addEmail(
+export async function addEmail(
   env: Env,
   accountId: string,
   address: string,
