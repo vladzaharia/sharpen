@@ -115,8 +115,9 @@ const sheetJar = (sheet: Sheet) => jar(sheet.held, sheet.result);
 async function discordInSheet(
   sheet: Sheet,
   person: { id: string; error?: string },
+  path = sheet.result.headers.get("Location") ?? "",
 ) {
-  const start = await visit(sheet.result.headers.get("Location") ?? "", {
+  const start = await visit(path, {
     headers: { Cookie: sheetJar(sheet) },
   });
   expect(start.status).toBe(302);
@@ -219,6 +220,65 @@ async function demoAccount(disabled = false) {
 
 describe("sign-in from the installed apps", () => {
   it.each(["stride", "rally"] as const)(
+    "keeps the deletion form on Auth after a %s browser approval without a server",
+    async (app) => {
+      const agent = app === "stride" ? "Android Stride play" : "iOS Rally";
+      const headers = {
+        ...NAVIGATION,
+        "User-Agent": `Mozilla/5.0 SharpenNative/1 ${agent}`,
+      };
+      const address = "/?delete=account";
+      const html = await (await visit(address, { headers })).text();
+      const target =
+        html.match(/href="([^"]+)">Sign in to request deletion/)?.[1] ?? "";
+      const next = new URL(target).searchParams.get("next") ?? "";
+      expect(next).toBe(
+        (app === "stride" ? "/apps/player" : "/apps/gameday") +
+          "?delete=account",
+      );
+      const login = await (await visit(target, { headers })).text();
+      expect(login).toContain(
+        `href="/auth/discord?next=${encodeURIComponent(next)}"`,
+      );
+      // Older shipped shells omit via. They may get the method chooser in the sheet.
+      const sheet = await startSheet(app, { next });
+      const to = new URL(sheet.result.headers.get("Location") ?? "", origin);
+      let method = to.href;
+      if (to.pathname === "/") {
+        const choices = await visit(to.href, {
+          headers: { ...NAVIGATION, Cookie: sheetJar(sheet) },
+        });
+        const href = (await choices.text()).match(
+          /href="(\/auth\/discord\?next=[^"]+)"/,
+        )?.[1];
+        expect(href).toBe(`/auth/discord?next=${encodeURIComponent(next)}`);
+        method = href ?? "";
+      }
+      const { finish } = await discordInSheet(sheet, { id: userId }, method);
+      const issued = await exchange(
+        {
+          app,
+          state: sheet.state,
+          code: params(finish).get("code") ?? "",
+          code_verifier: sheet.code_verifier,
+        },
+        { "User-Agent": headers["User-Agent"] },
+      );
+      expect(issued.status).toBe(303);
+      const cookie = jar("", issued);
+      const approved = await visit(HANDOFF_PATH, {
+        headers: { ...headers, Cookie: cookie },
+      });
+      expect(approved.headers.get("Location")).toBe(origin + address);
+      const page = await visit(address, {
+        headers: { ...headers, Cookie: cookie },
+      });
+      expect(await page.text()).toContain("Request deletion");
+      expect(await count("account_deletions")).toBe(0);
+    },
+  );
+
+  it.each(["stride", "rally"] as const)(
     "returns to %s after Discord and hands the verified player to the ordinary jersey transition",
     async (app) => {
       const { fields, next, link, proof } = await approve(app);
@@ -305,9 +365,43 @@ describe("sign-in from the installed apps", () => {
     expect((await exchange(fields)).status).toBe(400);
   });
 
-  it("goes straight to Discord only for a known start and otherwise shows the sign-in page with both methods", async () => {
+  it("an approval older than a sign out everywhere is refused", async () => {
+    const sheet = await startSheet("stride", { via: "/auth/discord" });
+    const { finish } = await discordInSheet(sheet, {
+      id: "100000000000000041",
+    });
+    const account = (await personId("100000000000000041")) as string;
+    vi.setSystemTime(Date.now() + 1000);
+    await env.ACCOUNTS.prepare(
+      `INSERT INTO "account_events" ("id","accountId","actorAccountId","kind","guildId","createdAt") VALUES (?1,?2,?2,'signed-out-everywhere',NULL,?3)`,
+    )
+      .bind(crypto.randomUUID(), account, new Date().toISOString())
+      .run();
+    const exchanged = await exchange({
+      app: "stride",
+      state: sheet.state,
+      code: params(finish).get("code") ?? "",
+      code_verifier: sheet.code_verifier,
+    });
+    expect(exchanged.status).toBe(400);
+    expect(await count("session WHERE userId = ?", account)).toBe(0);
+  });
+
+  it("goes straight to Discord for no start or a known one and otherwise shows the sign-in page with both methods", async () => {
+    for (const extra of [{} as Fields, { via: "/auth/discord" }]) {
+      const sheet = await startSheet("stride", extra);
+      expect(sheet.result.status).toBe(302);
+      const target = new URL(
+        sheet.result.headers.get("Location") ?? "",
+        origin,
+      );
+      expect(target.pathname).toBe("/auth/discord");
+      expect(target.searchParams.get("next")).toBe(sheet.next);
+      expect(sheet.result.headers.get("Set-Cookie")).toMatch(
+        /^__Host-sharpen_native=.*Path=\/; Max-Age=600; Secure; HttpOnly; SameSite=Lax/,
+      );
+    }
     for (const extra of [
-      {} as Fields,
       { via: "/auth/elsewhere" },
       { via: "/auth/continue" },
     ]) {
@@ -334,7 +428,11 @@ describe("sign-in from the installed apps", () => {
 
   it("shows every method even when the sheet already holds a session", async () => {
     const held = await signedIn({ id: "100000000000000077", name: "Other" });
-    const sheet = await startSheet("stride", {}, held.cookie);
+    const sheet = await startSheet(
+      "stride",
+      { via: "/auth/elsewhere" },
+      held.cookie,
+    );
     const target = new URL(sheet.result.headers.get("Location") ?? "", origin);
     const page = await visit(target.pathname + target.search, {
       headers: { Cookie: sheetJar(sheet), ...NAVIGATION },

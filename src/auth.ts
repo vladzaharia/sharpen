@@ -7,6 +7,7 @@ import {
 import { base64url } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
+import { DELETE_ACCOUNT } from "./core/app-head";
 import { platformOperators } from "./core/platform-operators";
 import { readTheme } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
@@ -433,6 +434,22 @@ export async function guildActor(
     throw error;
   }
 }
+/** Whether `userId` is a current member of `guildId`. False on Discord 404/403 and for a review server; throws on other failures. */
+export async function serverMember(guildId: string, userId: string, env: Env) {
+  if (!isSnowflake(guildId) || !isSnowflake(userId) || isReviewGuild(guildId))
+    return false;
+  try {
+    await membershipGet(`/guilds/${guildId}/members/${userId}`, env);
+    return true;
+  } catch (error) {
+    if (
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return false;
+    throw error;
+  }
+}
 // Returns null when the session has used up its uncached lookups for the minute.
 // With a session key the list is cached briefly and lookups are rate limited:
 // null means the session is over its limit.
@@ -521,10 +538,10 @@ export async function managedServers(
     );
   return result;
 }
-export const tooManyRequests = () =>
+export const tooManyRequests = (retryAfter = 60) =>
   Response.json(
     { error: ACCESS_ERRORS.limited },
-    { status: 429, headers: { "Retry-After": "60" } },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } },
   );
 export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
   await signIns(env, session.key).forgetSessionServers(session.key);
@@ -629,6 +646,7 @@ export const safeReturnPath = (value: unknown) =>
 
 /** The destination `value` names, or null when it is absent or fails the checks. */
 export function checkedReturn(value: unknown): string | null {
+  if (value === DELETE_ACCOUNT) return value;
   if (
     typeof value !== "string" ||
     value.length > 300 ||

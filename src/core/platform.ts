@@ -17,6 +17,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "forget",
   "remove",
   "remove-failed",
+  "sign-out-everywhere",
   "admin",
 ];
 
@@ -367,9 +368,15 @@ export type PlatformAudit = {
   at: number;
   operatorId: string;
   action: string;
-  guildId: string;
+  /** The server acted on; null for a row about a person's account. */
+  guildId: string | null;
+  /** The person's Discord id for an account row; null for a server row. */
+  accountId: string | null;
   name: string | null;
 };
+
+/** Actions whose target column holds a person's Discord id, not a server. */
+const ACCOUNT_ACTIONS = new Set(["sign-out-everywhere"]);
 
 /** The latest operator writes, newest first. */
 export function auditRows(storage: DurableObjectStorage, limit = 200) {
@@ -388,16 +395,18 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
       limit,
     )
     .toArray()
-    .map(
-      (row): PlatformAudit => ({
+    .map((row): PlatformAudit => {
+      const account = ACCOUNT_ACTIONS.has(row.action);
+      return {
         id: row.id,
         at: row.at,
         operatorId: row.operator_id,
         action: row.action,
-        guildId: row.guild_id,
-        name: row.name,
-      }),
-    );
+        guildId: account ? null : row.guild_id,
+        accountId: account ? row.guild_id : null,
+        name: account ? null : row.name,
+      };
+    });
 }
 
 /** The bot has left: the server shows as removed until a pass lists it again. */

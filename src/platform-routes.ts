@@ -1,5 +1,11 @@
+import {
+  personAccount,
+  publicAccount,
+  searchAccounts,
+} from "./accounts/directory";
+import { signOutEverywhere } from "./accounts/events";
 import { appDocument } from "./app-install";
-import { loginSession, validJsonWrite } from "./auth";
+import { accessUnavailable, loginSession, validJsonWrite } from "./auth";
 import { ACCESS_ERRORS } from "./copy";
 import { readCursor } from "./core/platform";
 import { platformOperators } from "./core/platform-operators";
@@ -9,7 +15,10 @@ import { InputError } from "./model";
 import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
-const PAGE = /^\/platform(?:\/audit|\/servers\/\d{17,20})?$/;
+const PAGE =
+  /^\/platform(?:\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20})?$/;
+const ACCOUNT = /^\/api\/platform\/accounts\/(\d{17,20})(\/sign-out)?$/;
+const SEARCH_LIMIT = 100;
 const SERVER =
   /^\/api\/platform\/servers\/(\d{17,20})(?:\/([a-z]+(?:\/[a-z]+)?))?$/;
 const WRITES = [
@@ -104,11 +113,50 @@ export async function platformRoute(
         ...(await directory.platformServers(after)),
       });
     }
-    if (url.pathname === "/api/platform/audit")
+    if (url.pathname === "/api/platform/audit") {
+      const audit = await directory.platformAudit();
+      const ids = audit.flatMap((row) =>
+        row.accountId ? [row.accountId] : [],
+      );
+      const names = new Map<string, string>();
+      if (ids.length)
+        try {
+          const { results } = await env.ACCOUNTS.prepare(
+            `SELECT "discordId","name" FROM "user" WHERE "kind" = 'person' AND "discordId" IN (${[...new Set(ids)].map(() => "?").join(",")})`,
+          )
+            .bind(...new Set(ids))
+            .all<{ discordId: string; name: string }>();
+          for (const row of results) names.set(row.discordId, row.name);
+        } catch {
+          // A name that cannot be read leaves the Discord id to stand in.
+        }
       return json({
         csrf: session.csrf,
-        audit: await directory.platformAudit(),
+        audit: audit.map((row) =>
+          row.accountId
+            ? { ...row, name: names.get(row.accountId) ?? null }
+            : row,
+        ),
       });
+    }
+    if (url.pathname === "/api/platform/accounts") {
+      const q = url.searchParams.get("q") ?? "";
+      if (q.trim().length > SEARCH_LIMIT)
+        return refused("Search with fewer characters.");
+      return json({
+        csrf: session.csrf,
+        accounts: await searchAccounts(env, q),
+      });
+    }
+    const accountRead = ACCOUNT.exec(url.pathname);
+    if (accountRead) {
+      const account =
+        accountRead[2] === undefined &&
+        (await personAccount(env, accountRead[1] ?? ""));
+      return account
+        ? json({ csrf: session.csrf, account: publicAccount(account) })
+        : notFound();
+    }
     const read = target(url.pathname);
     if (!read || read.action) return notFound();
     const server = await directory.platformServer(read.guildId);
@@ -120,6 +168,46 @@ export async function platformRoute(
       leagueUse(env, server.id),
     ]);
     return json({ csrf: session.csrf, server, live, league });
+  }
+  const accountWrite = ACCOUNT.exec(url.pathname);
+  if (request.method === "POST" && accountWrite?.[2]) {
+    if (!(await validJsonWrite(request, env, session.csrf)))
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+    const body = await jsonObject(request, 1024).catch(() => null);
+    const keys = body ? Object.keys(body) : [];
+    if (
+      !body ||
+      keys.some((key) => key !== "requestId") ||
+      (body.requestId !== undefined &&
+        (typeof body.requestId !== "string" || body.requestId.length > 64))
+    )
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+    const account = await personAccount(env, accountWrite[1] ?? "");
+    if (!account) return notFound();
+    // The audit row comes first: a sign-out that cannot be recorded does not happen.
+    try {
+      await directory.recordPlatformAction({
+        operatorId: session.id,
+        action: "sign-out-everywhere",
+        guildId: account.discordId,
+      });
+    } catch {
+      return accessUnavailable("session");
+    }
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: session.id,
+        action: "sign-out-everywhere",
+        target: account.discordId,
+      }),
+    );
+    await signOutEverywhere(
+      env,
+      { accountId: account.accountId },
+      { accountId: session.accountId, guildId: null },
+    );
+    return json({ signedOut: true });
   }
   const write = target(url.pathname);
   if (request.method !== "POST" || !write || !WRITES.includes(write.action))

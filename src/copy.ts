@@ -7,6 +7,7 @@ import type { BookId } from "./team/rules/books/books";
 
 /** The captain app's label on Discord links and in the tour. */
 export const GAME_DAY = APP_NAMES.gameday;
+export const REPORT_LABEL = "Report a user or content";
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) =>
   `${name} requests the Discord team role`;
@@ -1653,3 +1654,16 @@ export const SCHEDULE_EXPIRED =
   "Closed: that time passed before anyone answered";
 export const SCHEDULE_CLOSED = "Closed: nothing is left to decide";
 export const SCHEDULE_SOMEONE = "A manager";
+
+export const SIGN_IN_METHODS_HEADING = "Sign-in methods";
+export const SIGN_OUT_EVERYWHERE = "Sign out everywhere";
+export const signOutEverywhereTitle = (name: string) =>
+  `Sign ${name} out everywhere?`;
+export const SIGN_OUT_EVERYWHERE_BODY =
+  "They'll need to sign in again on every device.";
+export const signedOutEverywhere = (name: string) =>
+  `${name} is signed out everywhere.`;
+export const ACCOUNT_ADMIN_ONLY = "Only a server administrator can do this.";
+export const ACCOUNT_NOT_IN_SERVER = "This person isn’t in this server.";
+export const ACCOUNTS_HEADING = "Accounts";
+export const NO_MATCHING_ACCOUNTS = "No matching accounts.";

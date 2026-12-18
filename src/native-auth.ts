@@ -83,9 +83,10 @@ export async function nativeProof(request: Request, url: URL) {
   return nativeKey({ app, state, challenge: await pkce(verifier) }, code);
 }
 
-/** What a sealed approval carries: the account and where the web view goes. */
+/** What a sealed approval carries: the account, when it was approved and where the web view goes. */
 export interface NativeIdentity {
   accountId: string;
+  issuedAt: string;
   next: string;
 }
 
