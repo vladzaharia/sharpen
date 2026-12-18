@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// A stage is the next deadline in the player's plan. Passing a deadline
 /// says nothing about the player's location, attendance or the final score.
@@ -53,6 +54,17 @@ struct GameDay: Equatable, Sendable {
             case .wrap: "Wrap-up"
             }
         }
+    }
+
+    // Apple’s timer truncates partial units. Extend only the display
+    // interval to round up through the final minute. The trip itself
+    // advances at the original deadline, including while suspended.
+    @available(iOS 18.0, *)
+    static func minuteTimer(_ interval: ClosedRange<Date>) -> SystemFormatStyle.Timer {
+        let end = Date(timeIntervalSinceReferenceDate: (interval.upperBound.timeIntervalSinceReferenceDate + 60).nextDown)
+        return .init(
+            countingDownIn: interval.lowerBound..<end, showsHours: false,
+            maxFieldCount: 1, maxPrecision: .seconds(60))
     }
 
     let next: Step

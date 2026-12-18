@@ -78,6 +78,43 @@ public class CalendarProviderTest {
         assertTrue(calendars.preferences.edit().clear().commit());
     }
 
+    // The fixture grants the debug app access on an emulator. Change only
+    // that app's operation and restore it before cleaning up the test calendar.
+    private void calendarMode(String operation, String mode) throws java.io.IOException {
+        String command = "cmd appops set --uid " + context.getPackageName() + " " + operation + " " + mode;
+        UiAutomation ui = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        try (var output = new android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command))) {
+            assertEquals(-1, output.read());
+        }
+    }
+
+    @Test public void calendarOperationsCanBeDeniedEvenWithPermission() throws Exception {
+        assertTrue(calendars.writable());
+        try {
+            calendarMode("WRITE_CALENDAR", "ignore");
+            assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                    context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR));
+            assertTrue(calendars.readable());
+            assertFalse(calendars.writable());
+            assertThrows(SecurityException.class, calendars::local);
+        } finally {
+            calendarMode("WRITE_CALENDAR", "allow");
+        }
+        assertTrue(calendars.writable());
+        try {
+            calendarMode("READ_CALENDAR", "ignore");
+            assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                    context.checkSelfPermission(Manifest.permission.READ_CALENDAR));
+            assertFalse(calendars.readable());
+            assertFalse(calendars.writable());
+            assertThrows(SecurityException.class, calendars::visibleCalendars);
+        } finally {
+            calendarMode("READ_CALENDAR", "allow");
+        }
+        assertTrue(calendars.writable());
+        assertTrue(calendars.writableCalendars().contains(destination));
+    }
+
     private Uri localUri(long id) {
         Uri uri = id > 0 ? ContentUris.withAppendedId(Calendars.CONTENT_URI, id) : Calendars.CONTENT_URI;
         return uri.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
