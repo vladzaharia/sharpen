@@ -7,7 +7,7 @@ from contextlib import closing
 
 from .detection import Detector
 from .jersey import Palette
-from .media import MAX_FEED_MS, SCAN_HZ, Source, VisionError, repeated_opening
+from .media import MAX_FEED_MS, SCAN_HZ, Record, Source, VisionError, repeated_opening
 from .selection import similar
 from .tracking import Sample, scan
 from .windows import WINDOW_MS, Proposal, propose
@@ -64,7 +64,7 @@ def _index(
     return count, b"".join(marks) if len(set(marks)) >= 3 else b""
 
 
-def coverage(spans: list[tuple[int, int]], full: bool, count: int) -> dict:
+def coverage(spans: list[tuple[int, int]], full: bool, count: int) -> Record:
     intervals: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if intervals and start <= intervals[-1][1]:
@@ -88,7 +88,7 @@ def coverage(spans: list[tuple[int, int]], full: bool, count: int) -> dict:
 
 def collect(
     sources: list[Source], colors: Palette | None, full: bool, limits: list[str]
-) -> tuple[dict, list[Proposal]]:
+) -> tuple[Record, list[Proposal]]:
     if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
         raise VisionError("input_limit")
     detector = Detector()

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# cf build writes a local Docker tag into the Worker output. Every Actions
+# runner has its own Docker daemon, so keep that image alongside the Worker.
+set -euo pipefail
+
+bundle="${RUNNER_TEMP:?}/sharpen-film"
+config=.cloudflare/output/v1/containers/sharpen-hone-video/container.config.json
+
+case "${1:-}" in
+  save)
+    mkdir -m 700 "$bundle"
+    cp "$config" "$bundle/container.config.json"
+    ;;
+  test) ;;
+  restore)
+    # A tag from a different build must never be loaded for this Worker.
+    cmp "$config" "$bundle/container.config.json"
+    ;;
+  *) echo "Expected save, test or restore" >&2; exit 1 ;;
+esac
+
+image=$(jq -er 'select(.name == "sharpen-hone-video") | .image.localReference | strings' "$bundle/container.config.json")
+if ! [[ "$image" =~ ^cloudflare-build/[a-z0-9]+/sharpen-hone-video:[a-z0-9]+$ ]]; then
+  echo "Missing or unexpected film image reference" >&2
+  exit 1
+fi
+
+image_id() {
+  docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$image"
+}
+
+if [ "$1" = save ]; then
+  image_id > "$bundle/identity"
+  grep -Eq '^sha256:[0-9a-f]{64} linux/amd64$' "$bundle/identity"
+  docker image save "$image" | zstd -q -T2 -o "$bundle/film.tar.zst"
+else
+  zstd -qdc "$bundle/film.tar.zst" | docker image load --quiet
+  image_id | cmp - "$bundle/identity"
+  if [ "$1" = test ]; then
+    docker run --rm --network none -v "$PWD/video/tests:/app/video/tests:ro" \
+      -e HONE_YOLOX_PATH= "$image" python3 -B -m unittest discover -s tests
+  fi
+fi

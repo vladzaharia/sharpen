@@ -13,7 +13,7 @@ import cv2 as cv
 
 from .index import collect, coverage
 from .jersey import palette
-from .media import VisionError, probe, render
+from .media import Record, VisionError, probe, render
 from .selection import Pick, select
 
 __all__ = ["VisionError", "process"]
@@ -24,7 +24,7 @@ MAX_OUTPUT_BYTES = 2 * 1024**3
 cv.setNumThreads(2)
 
 
-def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) -> dict:
+def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) -> Record:
     p = pick.item
     src = p.source
     key = "c-" + hashlib.sha256(p.token.encode()).hexdigest()[:16]
@@ -59,7 +59,7 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
 
 def _export(
     picks: list[Pick], output: Path, expected: str | None, skaters_only: bool
-) -> list[dict]:
+) -> list[Record]:
     if not picks:
         return []
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -99,7 +99,7 @@ def _focus_numbers(links: object) -> set[str] | None:
 
 
 def _validate(
-    inputs: list[dict], output_dir: str | os.PathLike[str], options: dict
+    inputs: list[Record], output_dir: str | os.PathLike[str], options: Record
 ) -> tuple[int, str, str | None]:
     if not isinstance(inputs, list) or not inputs or not all(isinstance(i, dict) for i in inputs):
         raise VisionError("invalid_input")
@@ -126,7 +126,7 @@ def _validate(
     return maximum, kind, expected
 
 
-def _abstentions(report: dict, clips: list[dict], limits: list[str], has_colors: bool) -> None:
+def _abstentions(report: Record, clips: list[Record], limits: list[str], has_colors: bool) -> None:
     if len(report["intervals"]) > 1:
         limits.append("Recording gaps were excluded.")
     if not clips:
@@ -137,7 +137,7 @@ def _abstentions(report: dict, clips: list[dict], limits: list[str], has_colors:
         limits.append("No uniform match had two separated, agreeing views.")
 
 
-def process(inputs: list[dict], output_dir: str | os.PathLike[str], options: dict) -> dict:
+def process(inputs: list[Record], output_dir: str | os.PathLike[str], options: Record) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
     Inputs have local path, signed game-relative offset (seconds) and angle
