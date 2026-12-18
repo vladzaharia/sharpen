@@ -1,5 +1,5 @@
-import { hostRole, publicUrl } from "../hosts";
-import { APP_NAMES } from "./app-names";
+import { hostRole, publicUrl } from "../hosts.ts";
+import { APP_NAMES } from "./app-names.ts";
 
 /** Shared navigation hint only. Sign-in always verifies a separate one-time proof. */
 export function nativeClient(userAgent: string) {
