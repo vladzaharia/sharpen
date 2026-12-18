@@ -78,10 +78,8 @@ final class GameAlerts {
     }
 
     private boolean eligible(Plan plan) {
-        return plan != null && plan.active(now) && (stride
-                ? plan.confirmed() && (plan.kind().equals("game") || plan.kind().equals("practice"))
-                        && plan.start() > now
-                : plan.roll() != null && plan.roll().active());
+        if (stride) return GameDay.eligible(plan, now);
+        return plan != null && plan.active(now) && plan.roll() != null && plan.roll().active();
     }
 
     boolean follow(Sample sample, String id, boolean enabled) {
@@ -159,7 +157,7 @@ final class GameAlerts {
                 if (stride && plan.pack() > 0 && !plan.duties().isEmpty()) duty(key, plan);
             }
         }
-        if (followed != null) follow(key(scope, followed.id()), followed, snapshot.at());
+        if (followed != null) follow(key(scope, followed.id()), followed, snapshot);
         notifications.retain(keep);
         // Forget tickets as soon as an alert stops applying. A handoff invalidates even a snooze.
         SharedPreferences.Editor prune = state.edit();
@@ -261,29 +259,16 @@ final class GameAlerts {
         }
     }
 
-    private void follow(String key, Plan plan, long updated) {
-        long end = stride ? plan.start() : plan.end();
-        long target = end;
-        int label = R.string.game_starts;
-        if (stride) {
-            long start = Math.min(plan.start() - 3 * 60 * MINUTE,
-                    (plan.pack() > 0 ? plan.pack() : plan.start()) - 15 * MINUTE);
-            if (start > now) {
-                next = Math.min(next, start);
-                return;
-            }
-            long[] times = {plan.pack(), plan.leave(), plan.arrive(), plan.dress()};
-            int[] labels = {R.string.pack_by, R.string.game_leave, R.string.arrive_by, R.string.game_dress};
-            for (int i = 0; i < times.length; i++) {
-                if (times[i] > now && times[i] < target) {
-                    target = times[i];
-                    label = labels[i];
-                }
-            }
+    private void follow(String key, Plan plan, Snapshot snapshot) {
+        GameDay day = stride ? GameDay.at(plan, now) : null;
+        if (stride && day == null) {
+            next = Math.min(next, GameDay.opens(plan));
+            return;
         }
-        next = Math.min(next, target);
+        next = Math.min(next, stride ? day.refreshAt(now) : plan.end());
         keep(FOLLOW, key);
-        notifications.follow(key, plan, now, updated, until(end), target, label);
+        notifications.follow(key, plan, now, snapshot.at(), until(stride ? GameDay.ends(plan) : plan.end()),
+                day, !snapshot.skates().isEmpty());
     }
 
     void receive(Sample sample, Intent intent) {

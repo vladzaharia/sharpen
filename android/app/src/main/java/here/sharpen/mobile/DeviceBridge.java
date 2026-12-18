@@ -361,6 +361,7 @@ final class DeviceBridge {
                     "follow", "background", "search"));
             if (GameWidget.supported(activity)) features.add("widget");
             if (stride) {
+                features.add("gameDay");
                 features.add("conflicts");
                 if (new Intent(AlarmClock.ACTION_SET_ALARM).resolveActivity(activity.getPackageManager()) != null) {
                     features.add("wake");

@@ -47,7 +47,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
 
     record Plan(String id, String kind, String title, String place, long start, long end, ZoneId zone,
                 String path, boolean confirmed, boolean include, boolean cancelled, String team, String teamId,
-                long leave, long arrive, long dress, long back, long pack,
+                long leave, long arrive, long dress, long headHome, long back, long pack,
                 String jersey, String spot, String room, List<String> duties, List<String> dutyIds, String reply,
                 List<String> bench, long published, Roll roll) {
         boolean busy() { return kind.equals("busy"); }
@@ -276,13 +276,14 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             for (String id : dutyIds) require(DIGEST.matcher(id).matches());
         }
         keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed",
-                "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "back", "pack", "jersey",
+                "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "headHome", "back", "pack", "jersey",
                 "spot", "room", "duties", "dutyIds", "reply", "bench", "published", "roll");
         return new Plan(key, kind, text(object.get("title"), 300), text(object.get("place"), 500),
                 start, end, zone, path, flag(object, "confirmed"), flag(object, "include"),
                 flag(object, "cancelled"), optionalText(object, "team"),
                 object.has("teamId") ? identifier(object, "teamId", DIGEST) : "", optionalTime(object, "leave"),
-                optionalTime(object, "arrive"), optionalTime(object, "dress"), optionalTime(object, "back"),
+                optionalTime(object, "arrive"), optionalTime(object, "dress"),
+                optionalTime(object, "headHome"), optionalTime(object, "back"),
                 optionalTime(object, "pack"), optionalText(object, "jersey"), optionalText(object, "spot"),
                 optionalText(object, "room"), duties, dutyIds, reply, bench, published, roll);
     }

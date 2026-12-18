@@ -20,9 +20,17 @@ final class GameTime {
 
     /** Compare civil dates at the rink, including on short and long daylight-saving days. */
     static String timeline(Plan plan, long millis) {
+        return timeline(plan, millis, false);
+    }
+
+    static String timeline(Plan plan, long millis, boolean use24) {
         var day = Instant.ofEpochMilli(plan.start()).atZone(plan.zone()).toLocalDate();
         var step = Instant.ofEpochMilli(millis).atZone(plan.zone()).toLocalDate();
-        return day.equals(step) ? at(plan, millis) : format(plan, millis, "EEE h:mm a");
+        return format(plan, millis, (day.equals(step) ? "" : "EEE ") + (use24 ? "H:mm" : "h:mm a"));
+    }
+
+    static String chip(Plan plan, long millis, boolean use24) {
+        return format(plan, millis, use24 ? "H:mm" : "h:mm");
     }
 
     static String changeTime(Plan plan, long millis) {

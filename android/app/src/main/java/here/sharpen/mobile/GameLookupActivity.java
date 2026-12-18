@@ -27,6 +27,7 @@ import java.util.Locale;
 /** A launcher shortcut or a private AppSearch result. No WebView or network is needed for a glance. */
 public final class GameLookupActivity extends ComponentActivity {
     private static final String DIRECTIONS = BuildConfig.APPLICATION_ID + ".DIRECTIONS";
+    private static final String TRIP = BuildConfig.APPLICATION_ID + ".TRIP";
     private final Routes routes = new Routes(BuildConfig.PRODUCT);
     private final SharedPreferences.OnSharedPreferenceChangeListener changed = (prefs, key) -> {
         if ("copy".equals(key) || key != null && key.matches("[0-9a-f]{32}")) load();
@@ -49,20 +50,34 @@ public final class GameLookupActivity extends ComponentActivity {
                 .setData(Uri.fromParts("hockey", key, null));
     }
 
+    static Intent trip(Context context, String key, GameDay.Task task) {
+        return new Intent(context, GameLookupActivity.class).setAction(TRIP)
+                .setData(Uri.fromParts("hockey", key, task.name()));
+    }
+
+    private boolean hasRoute() {
+        String action = getIntent().getAction();
+        return DIRECTIONS.equals(action) || TRIP.equals(action);
+    }
+
     private void route() {
         Uri data = getIntent().getData();
         String key = data == null ? null : data.getSchemeSpecificPart();
+        boolean trip = TRIP.equals(getIntent().getAction());
         int current = ++revision;
         PlanStore.SERIAL.execute(() -> {
             Sample copy = store.read();
-            var plan = copy == null ? null : GameTarget.active(copy.snapshot(), key, copy.now());
+            var destination = copy == null || data == null ? null : trip
+                    ? GameTarget.trip(routes, copy.snapshot(), new GameAlerts(this).following(),
+                            key, data.getFragment(), copy.now())
+                    : GameTarget.directions(copy.snapshot(), key, copy.now());
             runOnUiThread(() -> {
                 if (current != revision || isFinishing() || isDestroyed()) return;
-                if (plan == null || !copy.valid() || !plan.active(copy.now())) {
+                if (destination == null || !copy.valid() || destination.until() <= copy.now()) {
                     open("/");
                     return;
                 }
-                Intent map = GameTime.directions(plan);
+                Intent map = GameTime.directions(destination.place());
                 if (map != null) {
                     try {
                         startActivity(map);
@@ -72,7 +87,7 @@ public final class GameLookupActivity extends ComponentActivity {
                         // The authenticated page still has the current rink address.
                     }
                 }
-                open(plan.path());
+                open(destination.path());
             });
         });
     }
@@ -85,7 +100,7 @@ public final class GameLookupActivity extends ComponentActivity {
         frame = new SafeFrame(this);
         setContentView(frame);
         store = new PlanStore(this);
-        if (DIRECTIONS.equals(getIntent().getAction())) return;
+        if (hasRoute()) return;
         if (Intent.ACTION_SEARCH.equals(getIntent().getAction())) {
             requested = getIntent().getStringExtra("finder");
             getLayoutInflater().inflate(R.layout.finder, frame, true);
@@ -192,7 +207,7 @@ public final class GameLookupActivity extends ComponentActivity {
     @Override protected void onStart() {
         super.onStart();
         frame.start();
-        if (DIRECTIONS.equals(getIntent().getAction())) route();
+        if (hasRoute()) route();
         else if (glance != null) glance.load();
         else {
             store.watch(changed, true);
@@ -202,7 +217,7 @@ public final class GameLookupActivity extends ComponentActivity {
     }
 
     @Override protected void onStop() {
-        if (DIRECTIONS.equals(getIntent().getAction())) revision++;
+        if (hasRoute()) revision++;
         else if (glance != null) glance.hide();
         else {
             store.watch(changed, false);

@@ -31,6 +31,38 @@ final class GameTarget {
         return null;
     }
 
+    record Destination(String path, String place, long until) {}
+
+    static Destination directions(Snapshot snapshot, String key, long now) {
+        Plan plan = active(snapshot, key, now);
+        return plan == null ? null : new Destination(plan.path(), plan.place(), plan.end());
+    }
+
+    /** Notification intents carry only the scoped hash and task. Resolve fresh data after unlock. */
+    static Destination trip(Routes routes, Snapshot snapshot, String following, String key, String task, long now) {
+        if (!routes.product.equals("stride") || snapshot.expires() <= now
+                || !HockeyLink.hash(snapshot.scope() + ":" + following).equals(key)) return null;
+        Plan plan = snapshot.plans().get(following);
+        if (!GameDay.eligible(plan, now)) return null;
+        GameDay day = GameDay.at(plan, now);
+        if (day == null) return null;
+        String path = plan.path();
+        String place = "";
+        // A button from the previous stage can still open this game, never a different trip.
+        GameDay.Task current = day.task(!snapshot.skates().isEmpty());
+        if (GameDay.Task.MAP.name().equals(task) && day.directions()) {
+            place = plan.place();
+        } else if (current != null && current.name().equals(task)) {
+            if (current == GameDay.Task.SKATES) {
+                path = routes.root + "/sharpening?guild=" + snapshot.guild() + "&skates=log";
+            } else {
+                String kit = current == GameDay.Task.BAG ? "bag" : "rink";
+                path = calendar(routes) + "?guild=" + snapshot.guild() + "&kit=" + kit + "&trip=" + plan.id();
+            }
+        }
+        return new Destination(path, place, day.target().time());
+    }
+
     static Plan resolve(Routes routes, String requested, Snapshot snapshot, long now) {
         URI uri = Routes.https(requested);
         if (!routes.app(uri) || snapshot.expires() <= now) return null;

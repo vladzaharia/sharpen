@@ -100,6 +100,7 @@ public class DeviceBridgeTest {
         assertFalse(sync.has("accepted"));
         assertFalse(sync.getBoolean("calendar"));
         assertFalse(sync.getBoolean("alerts"));
+        assertEquals(routes.product.equals("stride"), sync.getJSONArray("features").toString().contains("\"gameDay\""));
         assertFalse(sync.toString().contains("Blue"));
         JSONObject stale = send(snapshot(SCOPE, NOW - 1));
         assertEquals("stale", stale.getString("error"));
