@@ -3,7 +3,7 @@ import {
   APP_NAMES,
   APP_THEME,
 } from "../../src/core/app-names";
-import { header, mark, qr, text } from "./artwork";
+import { header, mark, qr, text } from "./graphics";
 import {
   apps,
   type Channels,
