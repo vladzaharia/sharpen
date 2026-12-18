@@ -10,6 +10,7 @@ import {
   Button,
   Empty,
   Failure,
+  IconButton,
   Notice,
   Pending,
   SelectField,
@@ -23,37 +24,35 @@ import styles from "./device.css?url";
 import { Drive } from "./drive";
 import { FindIce } from "./find-ice";
 import { Tags } from "./kit";
-import { useCommand } from "./phone";
+import { menu, type PreferencePage, useCommand } from "./phone";
 import { Filters, TravelForm } from "./preferences";
 import { clock, planLabel, Timeline, wakeAt } from "./timeline";
 
-const menu = {
-  main: "Phone",
-  times: "Travel and changing",
-  filters: "Calendar choices",
-  ice: "Find ice",
-  kit: "Bag and rink tags",
-};
-const preferences = [
-  "calendar",
-  "alerts",
-  "reminders",
-  "background",
-  "search",
-] as const;
+const optionsByPage = {
+  calendar: ["calendar"],
+  alerts: ["alerts", "reminders"],
+  device: ["background", "search"],
+} as const;
+
 export default function PhoneSettings({
   phone,
   chosen,
+  initial,
   close,
 }: {
   phone: Phone;
   chosen?: string;
+  initial: PreferencePage;
   close: () => void;
 }) {
   const { snapshot, agenda, settings, status, supports } = phone;
   const [selected, setSelected] = useState(chosen);
-  const [page, setPage] = useState<keyof typeof menu>("main");
+  const [page, setPage] = useState(initial);
   const { run, pending, problem, setProblem } = useCommand(phone);
+  const move = (to: PreferencePage) => {
+    setProblem("");
+    setPage(to);
+  };
   const loaded = !!snapshot && !!agenda;
   const player = agenda?.app === "player";
   const now = snapshot?.at ?? 0;
@@ -86,21 +85,73 @@ export default function PhoneSettings({
   const wake = plan && wakeAt(plan, settings.trip);
   const follow = plan && status?.following === plan.id;
   const blocked =
-    !!pending || phone.failed || !loaded || phone.checkedAt !== now;
+    !!pending ||
+    phone.failed ||
+    !loaded ||
+    (phone.native && phone.checkedAt !== now);
   const save = (value: Preferences) => {
     if (!phone.save(value)) return setProblem("Couldn’t save on this device.");
     setProblem("");
-    setPage("main");
+    if (page === "times" || page === "filters") {
+      if (page === initial) close();
+      else move(initial);
+    }
   };
-  const labels = {
-    calendar: "Keep my calendar updated",
-    reminders: "Add my duties to Reminders",
-    alerts: player
-      ? "Changes, replies, duties and departures"
-      : "Schedule changes and departures",
-    background: "Refresh in the background",
-    search: "Show rinks and rules in phone search",
-  };
+  const prompts = {
+    calendar: [
+      "Keep my calendar updated",
+      "Add selected events to your phone calendar and update them when plans change.",
+    ],
+    reminders: [
+      "Add my duties to Reminders",
+      "Create a reminder for each assigned duty.",
+    ],
+    alerts: [
+      "Trip alerts",
+      player
+        ? "Get notified about changes, replies, duties and when to leave."
+        : "Get notified about schedule changes and when to leave.",
+    ],
+    background: [
+      "Refresh in the background",
+      "Update trips while the app is closed. Shares trip minutes and calendar filters with Sharpen.",
+    ],
+    search: [
+      "Search for rinks and rules",
+      "Include rinks and rulebook entries in phone search.",
+    ],
+  } as const;
+  const preferences =
+    page === "calendar" || page === "alerts" || page === "device"
+      ? optionsByPage[page]
+      : [];
+  const chooser = options.length > 0 && (
+    <SelectField
+      label="Upcoming plans"
+      hideLabel
+      value={plan?.id ?? ""}
+      options={options.map((p) => ({ value: p.id, label: planLabel(p) }))}
+      onValueChange={(id) => {
+        setSelected(id);
+        setProblem("");
+      }}
+    />
+  );
+  const estimate =
+    plan?.place && plan.arrive && plan.arrive > now && supports("drive") ? (
+      <Drive
+        key={plan.id}
+        phone={phone}
+        plan={plan}
+        blocked={blocked}
+        save={(next) => {
+          if (!phone.save(next))
+            return setProblem("Couldn’t save on this device.");
+          setProblem("");
+        }}
+        run={run}
+      />
+    ) : null;
   const stopChecking = async () => {
     // An empty list with enabled=false explicitly forgets the selected
     // calendars. Ordinary private reads always send one or more ranges.
@@ -126,41 +177,60 @@ export default function PhoneSettings({
   return (
     <Sheet
       title={menu[page]}
+      titleContent={
+        page !== initial && (
+          <div className="trip-heading">
+            <IconButton
+              label={`Back to ${menu[initial]}`}
+              variant="quiet"
+              disabled={!!pending}
+              onClick={() => move(initial)}
+            >
+              <ArrowLeft size={18} aria-hidden />
+            </IconButton>
+            <span className="display" aria-hidden>
+              {menu[page]}
+            </span>
+          </div>
+        )
+      }
       onClose={close}
       busy={!!pending}
       className="phone-sheet"
     >
       <link rel="stylesheet" href={styles} precedence="trip" />
       <div className="trip-stack" key={page}>
-        {page !== "main" && (
-          <div>
-            <Button
-              variant="quiet"
-              onClick={() => {
-                setProblem("");
-                setPage("main");
-              }}
-            >
-              <ArrowLeft size={16} aria-hidden /> Phone
-            </Button>
-          </div>
-        )}
-        {!loaded && phone.loading ? (
+        {page === "kit" ? (
+          <Tags />
+        ) : phone.unavailable ? (
+          <Empty>{phone.unavailable}</Empty>
+        ) : page === "times" ? (
+          <>
+            {supports("drive") && loaded && !phone.failed && (
+              <div className="trip-stack">
+                <h3>Drive from here</h3>
+                {chooser}
+                {estimate ?? (
+                  <p className="trip-explanation">
+                    Choose an upcoming trip with a rink to estimate the drive.
+                  </p>
+                )}
+              </div>
+            )}
+            <TravelForm settings={settings} save={save} pending={!!pending} />
+          </>
+        ) : !loaded && phone.loading ? (
           <Pending />
         ) : !loaded || phone.failed ? (
           <Failure
-            error={new Error("Couldn’t refresh plans.")}
+            error={new Error("Couldn’t refresh trips.")}
             retry={phone.refresh}
           />
-        ) : page === "times" ? (
-          <TravelForm settings={settings} save={save} />
         ) : page === "filters" ? (
           <Filters settings={settings} agenda={agenda} save={save} />
         ) : page === "ice" ? (
           <FindIce phone={phone} agenda={agenda} snapshot={snapshot} />
-        ) : page === "kit" ? (
-          <Tags />
-        ) : (
+        ) : page === "trips" ? (
           <>
             {status && !status.ok && (
               <Failure
@@ -177,19 +247,7 @@ export default function PhoneSettings({
             ) : null}
             {options.length ? (
               <>
-                <SelectField
-                  label="Upcoming plans"
-                  hideLabel
-                  value={plan?.id ?? ""}
-                  options={options.map((p) => ({
-                    value: p.id,
-                    label: planLabel(p),
-                  }))}
-                  onValueChange={(id) => {
-                    setSelected(id);
-                    setProblem("");
-                  }}
-                />
+                {chooser}
                 {plan ? (
                   <>
                     <Timeline
@@ -198,19 +256,7 @@ export default function PhoneSettings({
                       alarm={alarm}
                       reminder={schedule?.reminder}
                     />
-                    {plan.place &&
-                      plan.arrive &&
-                      plan.arrive > now &&
-                      supports("drive") && (
-                        <Drive
-                          key={plan.id}
-                          phone={phone}
-                          plan={plan}
-                          blocked={blocked}
-                          save={save}
-                          run={run}
-                        />
-                      )}
+                    {estimate}
                     <div className="actions">
                       {plan.place && supports("directions") && (
                         <Button
@@ -348,62 +394,9 @@ export default function PhoneSettings({
               </div>
             ) : null}
             <div className="actions">
-              <Button onClick={() => setPage("times")}>{menu.times}</Button>
-              {player && (
-                <Button onClick={() => setPage("ice")}>{menu.ice}</Button>
-              )}
-            </div>
-            <div className="trip-options">
-              {preferences.map(
-                (action) =>
-                  supports(action) && (
-                    <div key={action} className="trip-stack">
-                      <Switch
-                        label={labels[action]}
-                        checked={!!status?.[action]}
-                        pending={pending === action}
-                        disabled={blocked}
-                        onCheckedChange={(enabled) =>
-                          void run(action, { enabled })
-                        }
-                      />
-                      {action === "calendar" && (
-                        <div>
-                          <Button onClick={() => setPage("filters")}>
-                            {menu.filters}
-                          </Button>
-                        </div>
-                      )}
-                      {action === "background" && (
-                        <small>
-                          Shares trip minutes and calendar filters with Sharpen.
-                        </small>
-                      )}
-                    </div>
-                  ),
-              )}
-              {player && supports("conflicts") && (
-                <div className="trip-stack">
-                  <Switch
-                    label="Check private calendar conflicts"
-                    checked={settings.check}
-                    disabled={blocked}
-                    pending={pending === "conflicts"}
-                    onCheckedChange={(enabled) =>
-                      enabled ? void check() : void stopChecking()
-                    }
-                  />
-                  {settings.check && (
-                    <div>
-                      <Button disabled={blocked} onClick={() => void check()}>
-                        Choose calendars
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="actions">
+              <Button disabled={!!pending} onClick={() => move("times")}>
+                {menu.times}
+              </Button>
               {player && supports("clock") && (
                 <Button
                   disabled={blocked}
@@ -413,18 +406,8 @@ export default function PhoneSettings({
                   <ArrowUpRight size={16} aria-hidden />
                 </Button>
               )}
-              {supports("widget") && (
-                <Button
-                  disabled={blocked}
-                  onClick={() => void run("widget", {})}
-                >
-                  Add widget
-                </Button>
-              )}
-              {player && (
-                <Button onClick={() => setPage("kit")}>{menu.kit}</Button>
-              )}
               <Button
+                variant="quiet"
                 disabled={!!pending || phone.refreshing}
                 onClick={() => {
                   setProblem("");
@@ -435,6 +418,70 @@ export default function PhoneSettings({
               </Button>
             </div>
           </>
+        ) : (
+          <div className="trip-options">
+            {preferences.map(
+              (action) =>
+                supports(action) && (
+                  <div key={action} className="trip-stack">
+                    <Switch
+                      label={prompts[action][0]}
+                      checked={!!status?.[action]}
+                      pending={pending === action}
+                      disabled={blocked}
+                      onCheckedChange={(enabled) =>
+                        void run(action, { enabled })
+                      }
+                    />
+                    <small>{prompts[action][1]}</small>
+                    {action === "calendar" && (
+                      <div>
+                        <Button
+                          disabled={!!pending}
+                          onClick={() => move("filters")}
+                        >
+                          {menu.filters}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ),
+            )}
+            {page === "calendar" && player && supports("conflicts") && (
+              <div className="trip-stack">
+                <Switch
+                  label="Check private calendar conflicts"
+                  checked={settings.check}
+                  disabled={blocked}
+                  pending={pending === "conflicts"}
+                  onCheckedChange={(enabled) =>
+                    enabled ? void check() : void stopChecking()
+                  }
+                />
+                <small>
+                  Check for busy times on this phone. Your calendar details stay
+                  private.
+                </small>
+                {settings.check && (
+                  <div>
+                    <Button disabled={blocked} onClick={() => void check()}>
+                      Choose calendars
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            {page === "device" && supports("widget") && (
+              <div className="actions">
+                <Button
+                  disabled={blocked}
+                  onClick={() => void run("widget", {})}
+                >
+                  Add widget
+                </Button>
+              </div>
+            )}
+          </div>
         )}
         {problem && <Notice tone="error">{problem}</Notice>}
       </div>

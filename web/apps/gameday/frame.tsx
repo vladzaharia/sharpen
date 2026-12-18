@@ -4,13 +4,15 @@ import {
   BookOpen,
   CalendarDays,
   Goal,
+  Settings,
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { Portal } from "../../../packages/ui/src";
-import { RULES_TITLE, SUBS } from "../../../src/copy";
+import { RULEBOOK, SUBS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { appWindow } from "../../hosts";
 import { useTourTeam } from "../../tour/context";
 import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -20,6 +22,7 @@ import {
   AppNav,
   AppPage,
   AppShell,
+  AppSignOut,
   type GameBack,
   StaffIdentity,
 } from "../shell";
@@ -76,7 +79,8 @@ const routes = [
   { view: "calendar", label: "Calendar", icon: CalendarDays },
   { view: "players", label: "Players", icon: UsersRound },
   { view: "subs", label: SUBS, icon: UserRoundPlus },
-  { view: "rules", label: RULES_TITLE, icon: BookOpen },
+  { view: "rules", label: RULEBOOK, icon: BookOpen },
+  { view: "settings", label: "Settings", icon: Settings },
 ] as const;
 
 export function GameHeader({
@@ -162,7 +166,13 @@ export function GameHeader({
           loading={teamLoading || list.isLoading}
         />
       }
-      identity={<StaffIdentity />}
+      identity={
+        appWindow() ? (
+          !team && !teamLoading && <AppSignOut />
+        ) : (
+          <StaffIdentity />
+        )
+      }
     >
       {children}
     </AppHeader>

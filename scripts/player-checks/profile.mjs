@@ -451,9 +451,8 @@ export default async function ({ browser, origin, output }) {
         kind === "goalie" ? "Dee Moss" : "Sam Ortiz",
       );
       await page
-        .locator(".app-nav")
-        .getByRole("link", { name: "Profile" })
-        .and(page.locator('[aria-current="page"]'))
+        .locator(".app-identity")
+        .getByRole("link", { name: /My profile/ })
         .waitFor();
       // A teammate's page never shows penalty minutes, reliability or settings.
       for (const word of [
@@ -464,7 +463,11 @@ export default async function ({ browser, origin, output }) {
         "My skates",
         "Upcoming games",
       ])
-        assert.equal(await page.getByText(word).count(), 0, word);
+        assert.equal(
+          await page.locator(".profile").getByText(word).count(),
+          0,
+          word,
+        );
       if (kind === "limited") {
         await page.getByText("No games played yet.").waitFor();
         assert.equal(
@@ -509,8 +512,12 @@ export default async function ({ browser, origin, output }) {
   await page.goto(playerUrl(origin, "/profile"), {
     waitUntil: "domcontentloaded",
   });
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page
+    .locator(".app-nav")
+    .getByRole("link", { name: "Settings" })
+    .click();
   await page.waitForURL(/\/apps\/player\/settings/);
+  await page.getByRole("button", { name: "Player", exact: true }).click();
   await page.getByRole("button", { name: "Edit positions" }).waitFor();
   await assertStyleOrder(page, "profile-form");
   await page.goBack();
@@ -1154,11 +1161,17 @@ async function profileScopes(browser, origin) {
     await page.getByRole("heading", { name: "Sam Ortiz" }).waitFor();
     await page.getByRole("heading", { name: "Next game together" }).waitFor();
     assert.equal(
-      await page
-        .locator(".profile-actions,.profile-details,.profile-pair")
-        .count(),
+      await page.locator(".profile-details,.profile-pair").count(),
       0,
     );
+    const actions = page.locator(".profile-actions");
+    assert.deepEqual(await actions.locator("button, a").allTextContents(), [
+      "Block player",
+    ]);
+    await actions.getByRole("button", { name: "Block player" }).click();
+    await page.getByRole("dialog", { name: "Block Sam Ortiz?" }).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
     assert.equal(
       (await page.locator(".profile-head figcaption").textContent()).trim(),
       "Jersey 17",

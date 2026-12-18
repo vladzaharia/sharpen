@@ -178,7 +178,10 @@ export default async function ({ browser, origin, output }) {
       await page.goto(playerUrl(origin, "/settings"), {
         waitUntil: "domcontentloaded",
       });
-      await page.getByRole("heading", { name: "Phone", exact: true }).waitFor();
+      await area(page, "Player");
+      await page
+        .getByRole("heading", { name: "Phone number", exact: true })
+        .waitFor();
       assert.equal(
         await page.getByRole("textbox", { name: "Phone" }).count(),
         0,
@@ -211,7 +214,10 @@ export default async function ({ browser, origin, output }) {
       await page.goto(playerUrl(origin, "/settings"), {
         waitUntil: "domcontentloaded",
       });
-      await page.getByRole("heading", { name: "Phone", exact: true }).waitFor();
+      await area(page, "Player");
+      await page
+        .getByRole("heading", { name: "Phone number", exact: true })
+        .waitFor();
       assert.equal(
         await page.getByRole("textbox", { name: "Phone" }).count(),
         0,
@@ -260,6 +266,7 @@ export default async function ({ browser, origin, output }) {
       });
       if (kind === "loading") {
         pending.resolve();
+        await area(page, "Player");
         await button(page, "Edit positions").waitFor();
       }
       await context.close();
@@ -280,7 +287,7 @@ export default async function ({ browser, origin, output }) {
     await noOverflow(page, "settings at 150%");
     await page.screenshot({ path: `${output}/settings-large-320.png` });
     const profile = page.locator('.app-nav [aria-current="page"]');
-    assert.equal(await profile.textContent(), "Profile");
+    assert.equal(await profile.textContent(), "Settings");
     assert.ok(
       await page.getByRole("switch").evaluateAll((nodes) =>
         nodes.every((node) => {
@@ -332,6 +339,7 @@ export default async function ({ browser, origin, output }) {
   await page.goto(playerUrl(origin, "/settings"), {
     waitUntil: "domcontentloaded",
   });
+  await area(page, "Player");
   const phone = page.getByRole("textbox", { name: "Phone" });
   await button(page, "Edit phone").click();
   await phone.waitFor();
@@ -652,6 +660,7 @@ async function exactRanks(browser, origin, output) {
     const { page, state, context } = await open(browser, origin, 390, payload);
     try {
       await page.goto(playerUrl(origin, "/settings"));
+      await area(page, "Player");
       const summary = page.locator(".member-positions");
       await summary.getByText("Wing").waitFor();
       assert.equal(await button(page, "Messages").count(), 0);

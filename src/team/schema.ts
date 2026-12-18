@@ -1845,7 +1845,17 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
-    name: "team-0053-person-blocks",
+    name: "team-0053-hone",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS team_hone (
+        team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+        plus_enabled INTEGER NOT NULL DEFAULT 0 CHECK (plus_enabled IN (0,1))
+      )`);
+    },
+  },
+  {
+    name: "team-0054-person-blocks",
     run(sql) {
       sql.exec(`
         CREATE TABLE IF NOT EXISTS person_blocks (

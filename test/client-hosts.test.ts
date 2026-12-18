@@ -154,6 +154,23 @@ describe("client host routing", () => {
     expect(signInHref("/apps?x=1", local)).toBe("/signin?next=%2Fapps%3Fx%3D1");
     expect(signedOutHref(local)).toBe("/");
   });
+
+  it("returns an installed app to its own sign-in without carrying private page details", () => {
+    for (const app of ["player", "gameday"] as const) {
+      const home = `/apps/${app}`;
+      const hosted = originOf(apex.origin, app);
+      for (const url of [
+        new URL(hosted),
+        new URL(`${home}/settings?guild=1`, hosted),
+        new URL(`${home}?guild=1`, apex),
+        new URL(`${home}?guild=1`, "http://127.0.0.1:8787"),
+      ]) {
+        expect(signedOutHref(url, true)).toBe(signInHref(home, url));
+      }
+    }
+    const consoleUrl = new URL("/platform/accounts", apex);
+    expect(signedOutHref(consoleUrl, true)).toBe(signedOutHref(consoleUrl));
+  });
 });
 
 describe("legacy app links", () => {

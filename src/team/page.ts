@@ -1,10 +1,11 @@
+import { HONE_PLUS, LINEUP_METHOD_SWITCH_LABEL } from "../copy";
 import type { Access } from "../core/access";
 import { InputError } from "../model";
 import type { Actor } from "../settings";
 import { teamMembership } from "./league/matching";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
 import {
-  lineupOptions,
+  lineupSettings,
   type WireMethod,
   wireOptions,
 } from "./smartmatch/method";
@@ -40,6 +41,9 @@ export type TeamPage = {
   administrator: boolean;
   manager: boolean;
   method: WireMethod;
+  honeEnabled: boolean;
+  serverHoneEnabled?: boolean;
+  honePlusEnabled?: boolean;
   lineupEnabled: boolean;
   matchPositions: boolean;
   members: Member[];
@@ -47,6 +51,12 @@ export type TeamPage = {
 };
 
 const ORDER: Record<string, number> = { captain: 0, alternate: 1, player: 2 };
+const SWITCHES: Record<string, string> = {
+  "lineup-enabled": "Lineups",
+  "lineup-positions": "Position matching",
+  hone: LINEUP_METHOD_SWITCH_LABEL,
+  "hone-plus": HONE_PLUS,
+};
 const LABEL: Record<Rank, string> = {
   captain: "Captain",
   alternate: "Alternate",
@@ -164,6 +174,7 @@ export function teamPage(
         ? (people.get(row.person_id)?.name ?? "A player")
         : "";
       const after = row.after as Rank | null;
+      const setting = SWITCHES[row.subject];
       return {
         id: row.id,
         at: row.at,
@@ -181,23 +192,22 @@ export function teamPage(
                   ? "Rulebook changed"
                   : row.subject === "lineup-method"
                     ? "Lineup method changed"
-                    : row.subject === "lineup-enabled"
-                      ? row.after === "true"
-                        ? "Lineups turned on"
-                        : "Lineups turned off"
-                      : row.subject === "lineup-positions"
-                        ? row.after === "true"
-                          ? "Position matching turned on"
-                          : "Position matching turned off"
-                        : "Changed",
+                    : setting
+                      ? `${setting} turned ${row.after === "true" ? "on" : "off"}`
+                      : "Changed",
       };
     });
+  const { options, serverHoneEnabled, honePlusEnabled } = lineupSettings(
+    sql,
+    teamId,
+  );
   return {
     team,
     administrator: access.administrator,
     manager: access.manager,
     // The page is for the team's Captains and Alternates and managers; players never reach it.
-    ...wireOptions(lineupOptions(sql, teamId)),
+    ...wireOptions(options),
+    ...(access.administrator && { serverHoneEnabled, honePlusEnabled }),
     members,
     history,
   };

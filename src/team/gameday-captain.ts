@@ -31,6 +31,7 @@ import { answerSchedule } from "./schedule-alerts";
 import { questionById } from "./schedule-question";
 import {
   lineupOptions,
+  lineupSettings,
   parseOptions,
   storeOptions,
   wireOptions,
@@ -327,7 +328,10 @@ export function chooseMethod(
 ) {
   const sql = caller.core.storage.sql;
   const id = gamedayTeam(sql, caller, teamId);
-  const before = lineupOptions(sql, id);
+  const { saved: before, options } = lineupSettings(sql, id);
+  // A stale or offline picker cannot enable Hone or overwrite the saved preference.
+  if (!options.honeEnabled && patch.method !== undefined)
+    throw new GamedayRefusal("Hone is off for this team.", "bad-input");
   const next = parseOptions(before, patch);
   if (!next)
     throw new GamedayRefusal("This request is out of date.", "bad-input");
@@ -354,7 +358,12 @@ export function chooseMethod(
         now,
       );
   }
-  return { teamId: id, ...wireOptions(next), changed, gameId: game?.id };
+  return {
+    teamId: id,
+    ...wireOptions(lineupOptions(sql, id)),
+    changed,
+    gameId: game?.id,
+  };
 }
 
 function lineupMethod(
@@ -378,6 +387,7 @@ function lineupMethod(
     changed: done.changed,
     current: {
       method: done.method,
+      honeEnabled: done.honeEnabled,
       lineupEnabled: done.lineupEnabled,
       matchPositions: done.matchPositions,
       teamId: done.teamId,

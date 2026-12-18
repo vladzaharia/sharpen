@@ -69,9 +69,22 @@
     gap: 6px;
     align-items: center;
   }
-  .pgame-mine__bar .button {
-    padding-inline: 4px;
-    gap: 6px;
+  .pgame-note-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .pgame-note-row > div {
+    display: grid;
+    min-inline-size: 0;
+    flex: 1 1 9rem;
+    overflow-wrap: anywhere;
+  }
+  .pgame-note-row span {
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   .pgame-note {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
@@ -125,24 +138,6 @@
     .pgame-who-sees {
       grid-area: 1 / 2;
       place-self: center end;
-    }
-  }
-  @container self (inline-size >= 21rem) {
-    .pgame-mine__bar {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    /* Beside Add note, every label reserves its own check. Changing the
-       confirmed answer must never move a hit area under a finger. */
-    .pgame-mine__bar .answer-control__segment {
-      flex-basis: auto;
-      font-weight: var(--weight-strong);
-    }
-    .pgame-mine__bar .answer-control__segment:not(.is-chosen) {
-      padding-inline: calc(
-        0.25rem +
-        (var(--check-size) + var(--check-gap)) /
-        2
-      );
     }
   }
   .pgame-head,

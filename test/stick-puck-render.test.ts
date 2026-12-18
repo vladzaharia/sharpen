@@ -681,7 +681,8 @@ describe("drop-in lines", () => {
     expect(row([0, 20], [0, 2])).toBe("Full");
     expect(row([12, 20], undefined)).toBe("12 skater spots left");
     expect(row([1, 20], undefined)).toBe("1 skater spot left");
-    expect(row([0, 20], undefined)).toBe("Full");
+    expect(row([0, 20], undefined)).toBe("Skaters full");
+    expect(row(undefined, [0, 2])).toBe("Goalies full");
     expect(row(undefined, [1, 2])).toBe("1 goalie spot left");
     expect(row(undefined, undefined)).toBeNull();
   });

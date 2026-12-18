@@ -358,6 +358,17 @@ export const CORE_MIGRATIONS: Migration[] = [
     name: "core-0010-usage-pool",
     run: (sql) => addColumns(sql, "usage_log", [["pool_id", "TEXT"]]),
   },
+  {
+    // Platform policy is local to the server, even when Teams is unavailable.
+    name: "core-0011-server-hone",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS server_hone (
+          id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL CHECK (enabled IN (0,1))
+        );
+      `);
+    },
+  },
 ];
 
 /**

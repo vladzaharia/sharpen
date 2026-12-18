@@ -1053,9 +1053,6 @@
   .choice-utilities > a.native-update::before {
     content: none;
   }
-  .choice-utilities > .choice-blocks {
-    grid-column: 1 / -1;
-  }
   .people-blocks,
   .people-blocks ul {
     display: grid;
@@ -1199,6 +1196,24 @@
   .app-context > :is(button, a):hover {
     background: var(--well);
     color: var(--snow);
+  }
+  /* Keep six destinations in two balanced rows when they no longer fit
+     across the bottom. The side rail has its own sizing. */
+  @container app-header (inline-size < 20rem) {
+    .app:is([data-app="player"], [data-app="gameday"])
+      .app-nav:has(> a:nth-child(6))
+      > a {
+      min-inline-size: 26%;
+      padding-inline: 4px;
+    }
+  }
+  @container app-header (inline-size < 12rem) {
+    .app:is([data-app="player"], [data-app="gameday"])
+      .app-nav:has(> a:nth-child(6))
+      > a {
+      font-family: var(--heading);
+      font-stretch: var(--display-width);
+    }
   }
   @container app-header (max-width: 30rem) {
     .app-context {

@@ -300,13 +300,16 @@ describe("Isolated review club", () => {
     });
   });
 
-  it("refuses a real server and orphaned data without marking or partly populating them", async () => {
-    for (const state of ["guild", "member", "settings", "stock", "lineup"]) {
+  it.each(["guild", "member", "settings", "stock", "lineup", "hone"])(
+    "refuses a Workshop with existing %s data without marking or partly populating it",
+    async (state) => {
       await runInDurableObject(workshop(), (_, { storage }) => {
         const { kv, sql } = storage;
         if (state === "guild") kv.put("guild-id", "100000000000000002");
         if (state === "settings") kv.put("settings", {});
         if (state === "stock") sql.exec("UPDATE hollows SET enabled=0");
+        if (state === "hone")
+          sql.exec("INSERT INTO server_hone (id, enabled) VALUES (1, 0)");
         if (state === "lineup")
           sql.exec("UPDATE team_game_settings SET max_pairs=2");
         if (state === "member")
@@ -320,8 +323,8 @@ describe("Isolated review club", () => {
         expect([...kv.list()]).toEqual(existing);
         expect(sql.exec("SELECT * FROM teams").toArray()).toEqual([]);
       });
-    }
-  });
+    },
+  );
 
   it("rolls back a late seeding error and can retry in the same Workshop", async () => {
     const server = workshop();

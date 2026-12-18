@@ -13,17 +13,19 @@ import {
   RefreshCw,
 } from "lucide-react";
 import {
+  createContext,
   lazy,
   type ReactNode,
   type RefObject,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { Frame, FrameHeader } from "../../packages/ui/src";
+import { Frame, FrameHeader, Portal } from "../../packages/ui/src";
 import { MY_PROFILE, TOUR_COPY } from "../../src/copy";
 import {
   APP_NAMES,
@@ -32,9 +34,10 @@ import {
 } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
+import { AccountActions } from "../account-actions";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
-import { accountHref } from "../hosts";
+import { accountHref, appWindow } from "../hosts";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
@@ -45,6 +48,7 @@ import {
   MembershipActions,
   scopedSearch,
   useMembershipRefresh,
+  useSignOut,
   useWorkspace,
 } from "../workspace";
 import { ChoiceDialog } from "./choice-dialog";
@@ -55,7 +59,7 @@ import {
   plainClick,
   useAppDirectory,
 } from "./directory";
-import { BlockedPeople } from "./people-blocks";
+import { BlockedPeopleButton } from "./people-blocks";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
@@ -88,7 +92,7 @@ export type HeaderTeam = {
 type Interface = AppId | "launcher";
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    appChooser?: "apps" | "server" | "tours" | "blocks";
+    appChooser?: "apps" | "server" | "tours";
     headerMenu?: { label: string; owner: string };
   }
 }
@@ -131,21 +135,28 @@ function useRegistrations() {
 export function AccountLink({
   number,
   profile,
+  local = false,
 }: {
+  local?: boolean;
   number?: string | null;
   profile: ReturnType<typeof useOwnProfilePath>;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const destination = embedded ? MY_PROFILE : "Account";
+  const destination = local || embedded ? MY_PROFILE : "Account";
   const identity = (
     <>
       <span className="sr-only">{destination}</span>
       <HeaderIdentity number={number} />
     </>
   );
-  return embedded ? (
-    <Link title={destination} to={profile} search={scopedSearch(search, guild)}>
+  return local || embedded ? (
+    <Link
+      title={destination}
+      to={profile}
+      activeProps={{ "aria-current": "page" }}
+      search={scopedSearch(search, guild)}
+    >
       {identity}
     </Link>
   ) : (
@@ -238,7 +249,6 @@ function AppChooser({
   serverOpen,
   chooseServer,
   chooseTours,
-  chooseBlocks,
   toursOpen,
   dismiss,
 }: {
@@ -248,14 +258,12 @@ function AppChooser({
   serverOpen: boolean;
   chooseServer: () => void;
   chooseTours: () => void;
-  chooseBlocks?: () => void;
   toursOpen: boolean;
   dismiss: () => void;
 }) {
   const { guild, server } = useWorkspace();
   const [selected, setSelected] = useState(guild);
   const tours = useTours();
-  const updater = nativeUpdateHref(app, window.location, navigator.userAgent);
   const router = useRouter();
   const tourTrigger = useRef<HTMLButtonElement>(null);
   const { clubs, list, error, pendingCount } = useAppDirectory(selected);
@@ -358,21 +366,6 @@ function AppChooser({
       <div className="choice-utilities">
         <MyAppsLink guild={selected} chooser />
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
-        {club && selected === guild && chooseBlocks && (
-          <Button
-            className="choice-blocks"
-            variant="quiet"
-            aria-haspopup="dialog"
-            onClick={chooseBlocks}
-          >
-            Blocked people
-          </Button>
-        )}
-        {updater && (
-          <a className="native-update" href={updater} onClick={dismiss}>
-            <RefreshCw size={16} aria-hidden /> Check for updates
-          </a>
-        )}
       </div>
       {toursOpen && canTour && tours && (
         <Suspense fallback={null}>
@@ -393,9 +386,7 @@ function AppChooser({
 }
 
 function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
-  const { guild, enabledModules } = useWorkspace();
-  const personal =
-    (app === "player" || app === "gameday") && enabledModules.includes("team");
+  const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const anchor = useRef<HTMLAnchorElement>(null);
   const router = useRouter();
@@ -416,7 +407,7 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
     hadChooser.current = !!layer;
   }, [layer]);
   // Leave the task URL and its filters untouched. Back dismisses one chooser at a time.
-  const show = (next: "apps" | "server" | "tours" | "blocks") =>
+  const show = (next: "apps" | "server" | "tours") =>
     void router.navigate({
       to: ".",
       search: true,
@@ -428,6 +419,22 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
       resetScroll: false,
       hashScrollIntoView: false,
     });
+  if ((app === "player" || app === "gameday") && appWindow())
+    return (
+      <div className="app-switcher">
+        <Link
+          className="app-wordmark"
+          to={app === "player" ? "/apps/player" : "/apps/gameday"}
+          search={scopedSearch(
+            search,
+            guild,
+            app === "gameday" ? { team: search.team } : {},
+          )}
+        >
+          <AppMark app={app} />
+        </Link>
+      </div>
+    );
   return (
     <div className="app-switcher">
       <Link
@@ -449,25 +456,97 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
         <AppMark app={app} />
         <ChevronDown size={15} aria-hidden />
       </Link>
-      {layer === "blocks" && personal ? (
-        <BlockedPeople key={guild} guild={guild} onClose={dismiss} />
-      ) : (
-        layer && (
-          <AppChooser
-            key={guild}
-            app={app}
-            theme={theme}
-            anchor={anchor}
-            serverOpen={layer === "server"}
-            chooseServer={() => show("server")}
-            chooseTours={() => show("tours")}
-            chooseBlocks={personal ? () => show("blocks") : undefined}
-            toursOpen={layer === "tours"}
-            dismiss={dismiss}
-          />
-        )
+      {layer && (
+        <AppChooser
+          key={guild}
+          app={app}
+          theme={theme}
+          anchor={anchor}
+          serverOpen={layer === "server"}
+          chooseServer={() => show("server")}
+          chooseTours={() => show("tours")}
+          toursOpen={layer === "tours"}
+          dismiss={dismiss}
+        />
       )}
     </div>
+  );
+}
+
+// Keep the theme preview owned by the header that resolved the active team.
+const ThemeTarget = createContext<{
+  slot: HTMLDivElement | null;
+  attach: (node: HTMLDivElement | null) => void;
+} | null>(null);
+
+export function AppSignOut() {
+  const { pending, signOut } = useSignOut();
+  return embedded ? null : (
+    <Button variant="quiet" disabled={pending} onClick={signOut}>
+      Sign out
+    </Button>
+  );
+}
+
+export function AppTools({ app }: { app: "player" | "gameday" }) {
+  const { guild, enabledModules } = useWorkspace();
+  const target = useContext(ThemeTarget);
+  const tours = useTours();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, show] = useState(false);
+  const updater = nativeUpdateHref(app, window.location, navigator.userAgent);
+  return (
+    <>
+      <div className="actions app-tools">
+        <div ref={target?.attach} />
+        {!!tours?.items.length && (
+          <>
+            <Button
+              ref={trigger}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={() => show(true)}
+            >
+              <Compass size={17} aria-hidden /> {TOUR_COPY.button}
+            </Button>
+            {open && (
+              <Suspense fallback={null}>
+                <TourPicker
+                  app={app}
+                  items={tours.items}
+                  anchor={trigger}
+                  close={() => show(false)}
+                  start={(tour) => {
+                    show(false);
+                    tours.start(tour);
+                  }}
+                />
+              </Suspense>
+            )}
+          </>
+        )}
+        {updater && (
+          <a className="button button--secondary native-update" href={updater}>
+            <RefreshCw size={16} aria-hidden /> Check for updates
+          </a>
+        )}
+      </div>
+      {(!embedded || enabledModules.includes("team")) && (
+        <div className="trip-stack app-tools">
+          <h2>Account</h2>
+          <div className="actions">
+            {enabledModules.includes("team") && (
+              <BlockedPeopleButton key={guild} guild={guild} />
+            )}
+            {!embedded && (
+              <AccountActions>
+                <AppSignOut />
+              </AccountActions>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -497,6 +576,8 @@ export function AppHeader({
   identity?: ReactNode;
 }) {
   const { guild } = useWorkspace();
+  const target = useContext(ThemeTarget);
+  const chooser = useLocation({ select: ({ state }) => state.appChooser });
   const staff = app === "dashboard" || app === "sharpening";
   const grants = useQuery({
     ...appsQuery(),
@@ -539,6 +620,11 @@ export function AppHeader({
         </Link>
       )}
       <AppSwitcher app={app} theme={theme} />
+      {target?.slot && !chooser && (
+        <Portal container={target.slot}>
+          <ThemeButton theme={theme} />
+        </Portal>
+      )}
       {nav}
       {context !== undefined ? (
         context && <div className="app-context">{context}</div>
@@ -595,32 +681,36 @@ export function AppShell({
   children?: ReactNode;
 }) {
   const { guild } = useWorkspace();
+  const [slot, attach] = useState<HTMLDivElement | null>(null);
   return (
-    <Frame
-      id="main"
-      data-app={app}
-      label={label}
-      skipTo={app === "launcher" ? null : "app-content"}
-      header={
-        header ?? (app !== "launcher" && <AppHeader app={app} title={title} />)
-      }
-      dock={dock}
-    >
-      {children}
-      {options && (
-        <Sheet
-          title={options.title}
-          onClose={options.onClose}
-          titleContent={
-            app !== "launcher" && (
-              <AppSheetTitle app={app} title={options.title} />
-            )
-          }
-        >
-          {options.children}
-          <MyAppsLink guild={guild} />
-        </Sheet>
-      )}
-    </Frame>
+    <ThemeTarget.Provider value={{ slot, attach }}>
+      <Frame
+        id="main"
+        data-app={app}
+        label={label}
+        skipTo={app === "launcher" ? null : "app-content"}
+        header={
+          header ??
+          (app !== "launcher" && <AppHeader app={app} title={title} />)
+        }
+        dock={dock}
+      >
+        {children}
+        {options && (
+          <Sheet
+            title={options.title}
+            onClose={options.onClose}
+            titleContent={
+              app !== "launcher" && (
+                <AppSheetTitle app={app} title={options.title} />
+              )
+            }
+          >
+            {options.children}
+            <MyAppsLink guild={guild} />
+          </Sheet>
+        )}
+      </Frame>
+    </ThemeTarget.Provider>
   );
 }

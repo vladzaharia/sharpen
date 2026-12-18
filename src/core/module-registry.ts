@@ -378,6 +378,8 @@ const WRITES: Record<string, Owner> = {
   ]),
   ...owned("team", [
     "positions-save",
+    "hone",
+    "hone-plus",
     "rulebooks-set",
     "team-rulebook-set",
     "team-save",
@@ -464,8 +466,9 @@ const CALLS: Record<string, Owner> = {
     "logoUsed",
     // The shared pool keeps syncing while Sharpening is off, so turning it on finds current counts.
     "refreshEquipment",
-    // An operator's pause and retry answer whatever the server has switched on.
+    // Platform controls work independently of the server's module switches.
     "platformSuspend",
+    "platformHone",
     "platformRetry",
     "platformForget",
     "platformLeave",

@@ -3,6 +3,7 @@ import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
   guildId,
+  iceSession,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
@@ -203,6 +204,9 @@ async function agenda(browser, origin, output, width) {
   await shot(page, output, "filters");
   await group(page, "types");
   assert.equal(await dialog.getByRole("checkbox").count(), 4);
+  await dialog
+    .getByRole("checkbox", { name: "Stick and Puck", exact: true })
+    .waitFor();
   await dialog.getByLabel("Team events", { exact: true }).check();
   const include = dialog.getByLabel("Include");
   assert.deepEqual(await include.locator("option").allTextContents(), [
@@ -238,6 +242,10 @@ async function agenda(browser, origin, output, width) {
     "North Sound",
   ]);
   const search = dialog.getByLabel("Search rinks");
+  assert.equal(
+    await search.evaluate((el) => el === document.activeElement),
+    false,
+  );
   await region.selectOption("south");
   await dialog.getByLabel(/^Iceplex/).check();
   await search.fill("Kraken");
@@ -275,13 +283,9 @@ async function agenda(browser, origin, output, width) {
   );
   await day(page, "2026-12-21").click();
   await row(page, "Cancelled").waitFor();
-  await page.locator(".ice-listings summary").click();
-  await page
-    .locator(".ice-listings")
-    .getByText(/Not published yet/)
-    .first()
-    .waitFor();
-  await assertTouchLink(page.locator(".ice-listings a").first());
+  assert.equal(await page.locator(".ice-listings").count(), 0);
+  // Only one rink has reached its publication horizon.
+  assert.equal(await page.getByText(/rink times .*published/i).count(), 0);
   await button(page, "Next month").click();
   await expectDay(page, "2027-01-21");
   assert.equal(await page.locator(".calendar-days button").count(), 42);
@@ -342,13 +346,14 @@ async function replies(browser, origin, output) {
   await action(match).filter({ hasText: "Out" }).waitFor();
   assert.equal(state.actions.at(-1).expectedVersion, 2);
 
-  // Public listings and personal picks are distinct. A full rink has no
-  // fictional queue, but club members can still share their plans.
+  // A full skater list does not prevent a goalie pick.
   await button(page, "All events").click();
   const drop = row(page, "Iceplex").filter({ hasText: "Drop-In" });
   await drop.getByText(/Skaters full/).waitFor();
   assert.equal(await drop.getByText(/Waitlist/).count(), 0);
   await action(drop).click();
+  assert.ok(await button(dialog, "Skater").isDisabled());
+  await assertTouchLink(dialog.getByRole("link", { name: /Rink site/ }));
   await button(dialog, "Goalie").click();
   await dialog.waitFor({ state: "hidden" });
   await action(drop).filter({ hasText: "Goalie" }).waitFor();
@@ -370,6 +375,68 @@ async function replies(browser, origin, output) {
   await drop.waitFor({ state: "hidden" });
   await expectDay(page, "2026-12-10", true);
   assert.equal(state.actions.at(-1).going, false);
+  await end();
+}
+
+async function publicIce(browser, origin, output) {
+  const slot = (name, offset, options) =>
+    iceSession(PINNED_NOW, {
+      key: name,
+      surface: name,
+      name: null,
+      startsAt: PINNED_NOW + offset,
+      endsAt: PINNED_NOW + offset + 3600,
+      ...options,
+    });
+  const closed = { state: "started", canGo: false, goingAs: [] };
+  const { page, visit, end } = await openCalendar(browser, origin, 390, {
+    scheduleNow: false,
+    iceSessions: [
+      slot("Finished", -3600, closed),
+      slot("Main rink", -1800, closed),
+      slot("Small ice", 3600, {
+        kind: "stick-puck",
+        goingCount: 0,
+        goingSkaters: 0,
+        goingGoalies: 0,
+        goingAs: [],
+      }),
+      slot("Rink 2", 7200, {
+        spots: "1 skater spot left · Goalies full",
+        goingAs: ["skater"],
+      }),
+      slot("Rink 3", 10800, {
+        spots: "Full",
+        state: "full",
+        goingAs: [],
+        canGo: false,
+        mine: true,
+        as: "goalie",
+      }),
+    ],
+  });
+  await visit();
+  await button(page, "All events").click();
+  const dialog = sheet(page);
+  await action(row(page, "Main rink")).click();
+  await dialog.getByText("In progress", { exact: true }).waitFor();
+  assert.equal(await row(page, "Finished").count(), 0);
+  assert.equal(await dialog.locator("fieldset").count(), 0);
+  await page.keyboard.press("Escape");
+  await action(row(page, "Small ice")).click();
+  await button(dialog, "I’m going").waitFor();
+  assert.equal(await dialog.getByText("0 players").count(), 0);
+  await shot(page, output, "going");
+  await page.keyboard.press("Escape");
+  await action(row(page, "Rink 2").filter({ hasText: "Drop-In" })).click();
+  assert.ok(await button(dialog, "Goalie").isDisabled());
+  assert.ok(await button(dialog, "Skater").isEnabled());
+  await shot(page, output, "goalies-full");
+  await page.keyboard.press("Escape");
+  await action(row(page, "Rink 3").filter({ hasText: "Drop-In" })).click();
+  for (const choice of ["Skater", "Goalie"])
+    assert.ok(await button(dialog, choice).isDisabled());
+  assert.ok(await button(dialog, "Remove pick").isEnabled());
   await end();
 }
 
@@ -597,7 +664,7 @@ async function access(browser, origin, output) {
       "Home",
       "Calendar",
       ...(sharp ? ["Sharpening"] : []),
-      "Profile",
+      "Settings",
     ]);
     if (sharp) {
       await row(page, "Slot 2").waitFor();
@@ -641,7 +708,7 @@ async function access(browser, origin, output) {
         0,
       );
     }
-    await nav.getByRole("link", { name: "Profile", exact: true }).click();
+    await page.locator(".app-identity a").click();
     await button(page, sharp ? "Edit profile" : "Set up profile").click();
     const editor = sheet(page);
     await editor.getByLabel("Name", { exact: true }).waitFor();
@@ -762,6 +829,7 @@ async function feeds(browser, origin, output) {
 }
 
 export default async function calendar({ browser, origin, output }) {
+  await publicIce(browser, origin, output);
   await access(browser, origin, output);
   await feeds(browser, origin, output);
   await keyboard(browser, origin, output);

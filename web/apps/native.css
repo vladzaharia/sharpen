@@ -263,8 +263,8 @@
       flex: 0 0 auto;
       flex-direction: column;
       min-inline-size: 0;
-      /* All five destinations fit the shortest supported gap. */
-      min-block-size: clamp(60px, 11dvh, min(80px, 20%));
+      /* Six targets fit even in the shortest 340pt gap. */
+      min-block-size: clamp(54px, 11dvh, min(80px, 16.66%));
       padding-inline: 2px;
       overflow-wrap: anywhere;
     }

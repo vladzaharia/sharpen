@@ -1,16 +1,20 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  FULL,
+  GOALIES_FULL,
   GOING_EXPIRED,
   GOING_NO_SESSIONS,
   GOING_NOT_OFFERED,
   GOING_WEEK_ENDED,
   REQUEST_OUT_OF_DATE,
   SCHEDULE_NOT_AVAILABLE,
+  SKATERS_FULL,
 } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
   type ArenaWeek,
+  availableRoles,
   compareSessions,
   listedSessions,
   loaded,
@@ -27,6 +31,7 @@ export type SessionOption = {
   key: string;
   label: string;
   description?: string;
+  roles: GoingRole[];
 };
 
 /** Discord's longest option label or description. */
@@ -67,6 +72,7 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
       const description = dropInSpotsLabel(s);
       options.push({
         key,
+        roles: availableRoles(s),
         label: `${when}${s.name ? ` · ${s.name}` : ""}`.slice(0, LONGEST),
         ...(description && { description: description.slice(0, LONGEST) }),
       });
@@ -75,6 +81,7 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     const spots = spotsLabel(s);
     options.push({
       key,
+      roles: availableRoles(s),
       label: `${when}${spots ? ` · ${spots}` : ""}`,
     });
   }
@@ -234,6 +241,28 @@ export function goingGate(
   return { week, options };
 }
 
+/** The rink may fill after someone shared a plan. Keep that exact pick
+ * removable, including when Discord submits an entire day at once. */
+export function pickRefusal(
+  week: ArenaWeek,
+  option: SessionOption,
+  user: string,
+  role: GoingRole,
+) {
+  if (option.roles.includes(role)) return;
+  if (
+    week.going.get(option.key)?.includes(user) &&
+    (week.goalies.get(option.key)?.includes(user) ? "goalie" : "skater") ===
+      role
+  )
+    return;
+  return week.kind === "stick-puck"
+    ? FULL
+    : role === "goalie"
+      ? GOALIES_FULL
+      : SKATERS_FULL;
+}
+
 export type IcePick = {
   kind: SessionKind;
   monday: string;
@@ -257,8 +286,8 @@ export function icePick(
     throw new InputError(GOING_EXPIRED);
   const gate = goingGate(core, monday, rinkId, kind, now);
   if ("refusal" in gate) throw new InputError(gate.refusal);
-  if (!gate.options.some((o) => o.key === key))
-    throw new InputError(GOING_EXPIRED);
+  const option = gate.options.find((o) => o.key === key);
+  if (!option) throw new InputError(GOING_EXPIRED);
   if (
     kind === "drop-in" &&
     pick.going &&
@@ -266,6 +295,15 @@ export function icePick(
     pick.as !== "goalie"
   )
     throw new InputError(REQUEST_OUT_OF_DATE);
+  if (pick.going) {
+    const refusal = pickRefusal(
+      gate.week,
+      option,
+      userId,
+      kind === "drop-in" && pick.as === "goalie" ? "goalie" : "skater",
+    );
+    if (refusal) throw new InputError(refusal);
+  }
   setPicks(
     core,
     monday,

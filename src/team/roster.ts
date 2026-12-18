@@ -431,7 +431,9 @@ function generate(
   generator: string,
   cached: string | null = null,
 ) {
-  const { matchPositions } = lineupOptions(sql, game.team_id);
+  const { matchPositions, honeEnabled } = lineupOptions(sql, game.team_id);
+  // An older draft may still carry its original generator after a restore or a failed rebuild.
+  if (!honeEnabled) generator = TRADITIONAL_GENERATOR;
   const players = pool(sql, game.id, game.team_id, matchPositions);
   const shape = template(sql, game.team_id, matchPositions);
   const lineLocks = new Map<string, number>();

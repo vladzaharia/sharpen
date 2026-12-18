@@ -1,6 +1,6 @@
 import { NotebookPen } from "lucide-react";
 import { useState } from "react";
-import { TIMING_CHOICES } from "../../../src/copy";
+import { TIMING_CHOICES, timingWords } from "../../../src/copy";
 import { Button, Form, Modal, SelectField, TextArea } from "../../ui";
 import { useTeamText } from "../team-text";
 import type { PlayerGameRow, Timing } from "./api";
@@ -30,6 +30,7 @@ function NoteModal({
   );
   const [timing, setTiming] = useState<Timing>(first);
   const timed = row.mine?.status !== "out";
+  const removing = !!row.mine?.note && !note.trim();
   return (
     <Modal
       title={row.mine?.note ? "Edit note" : "Add note"}
@@ -46,7 +47,7 @@ function NoteModal({
             variant="primary"
             disabled={busy !== null}
           >
-            Save
+            {removing ? "Remove note" : "Save"}
           </Button>
         </>
       }
@@ -65,7 +66,7 @@ function NoteModal({
           });
           if (outcome.ok) {
             onClose();
-            outcome.notify("Note saved.");
+            outcome.notify(removing ? "Note removed." : "Note saved.");
           } else if (outcome.kind === "changed") onClose();
         }}
       >
@@ -108,6 +109,14 @@ export function GameReply({
   full: boolean;
 }) {
   const [noting, setNoting] = useState(false);
+  const { mine } = row;
+  const timing =
+    mine && value !== "out"
+      ? timingWords(
+          timingOf(mine.late, mine.leavesEarly),
+          mine.runningLate?.minutes,
+        )
+      : null;
   return (
     <div className="pgame-mine__bar">
       <GameAnswer
@@ -116,15 +125,21 @@ export function GameReply({
         busy={busy}
         answer={answer}
       />
-      <Button
-        variant="quiet"
-        aria-haspopup="dialog"
-        disabled={busy !== null || value === null}
-        onClick={() => setNoting(true)}
-      >
-        <NotebookPen size={17} aria-hidden />{" "}
-        {row.mine?.note ? "Edit note" : "Add note"}
-      </Button>
+      <div className="pgame-note-row">
+        <div>
+          {timing && <strong>{timing}</strong>}
+          {mine?.note && <p>{mine.note}</p>}
+          <span>For Captains and Alternates</span>
+        </div>
+        <Button
+          aria-haspopup="dialog"
+          disabled={busy !== null || value === null}
+          onClick={() => setNoting(true)}
+        >
+          <NotebookPen size={17} aria-hidden />
+          {mine?.note ? "Edit note" : "Add note"}
+        </Button>
+      </div>
       {noting && <NoteModal row={row} onClose={() => setNoting(false)} />}
     </div>
   );

@@ -1055,6 +1055,7 @@ export function ReplyChoices({
             key={status}
             disabled={busy}
             aria-pressed={reconfirm ? undefined : value === status}
+            data-choice={value === status ? status : undefined}
             variant={value === status ? "primary" : "secondary"}
             onClick={() => answer(status)}
           >

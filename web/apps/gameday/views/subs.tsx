@@ -101,20 +101,25 @@ export default function Subs({ team, guild }: ViewProps) {
 
   const saving = mine.length > 0;
   return (
-    <section className="player-panel gd-panel gd-subs">
-      <header className="gd-panel-head">
-        {saving &&
-          (queue.sending && online ? (
-            <InFlight>{SUB_NOT_SAVED}</InFlight>
-          ) : (
-            <span className="gd-subs-pending" role="status">
-              {SUB_NOT_SAVED}
-            </span>
-          ))}
-        <Button onClick={() => setAdding(true)}>
+    <>
+      <div className="gd-title">
+        <h1>{title}</h1>
+        <Button
+          variant="primary"
+          onClick={() => setAdding(true)}
+          aria-haspopup="dialog"
+        >
           <Plus size={16} aria-hidden /> {SUB_ADD}
         </Button>
-      </header>
+      </div>
+      {saving &&
+        (queue.sending && online ? (
+          <InFlight>{SUB_NOT_SAVED}</InFlight>
+        ) : (
+          <span className="gd-subs-pending" role="status">
+            {SUB_NOT_SAVED}
+          </span>
+        ))}
       {queue.legacy && <UnclaimedSubs />}
       <HeldNotice
         ops={mine}
@@ -127,18 +132,23 @@ export default function Subs({ team, guild }: ViewProps) {
       {list.length === 0 ? (
         <Empty>{NO_SUBS}</Empty>
       ) : (
-        groups.map((group) => (
-          <Group
-            key={group.position}
-            position={group.position}
-            subs={group.subs}
-            moved={moved}
-            selected={selected}
-            onSelect={setSelected}
-            onMove={move}
-            onRemove={remove}
-          />
-        ))
+        <section
+          className="player-panel gd-panel gd-subs"
+          aria-label="Subs by position"
+        >
+          {groups.map((group) => (
+            <Group
+              key={group.position}
+              position={group.position}
+              subs={group.subs}
+              moved={moved}
+              selected={selected}
+              onSelect={setSelected}
+              onMove={move}
+              onRemove={remove}
+            />
+          ))}
+        </section>
       )}
       {adding && (
         <AddSheet
@@ -156,7 +166,7 @@ export default function Subs({ team, guild }: ViewProps) {
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -213,7 +223,9 @@ function AddSheet({
             onChange={(event) => setText(event.target.value)}
           />
           {found.length === 0 ? (
-            <Empty>No players match.</Empty>
+            <Empty>
+              {people.length ? "No players match." : "No players available."}
+            </Empty>
           ) : (
             <div className="player-panel">
               <ul className="player-rows">

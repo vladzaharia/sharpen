@@ -629,7 +629,7 @@ export const KIND_NAMES = {
   "drop-in": "Drop in",
 } as const;
 export const CALENDAR_ICE_NAMES = {
-  "stick-puck": "S&P",
+  "stick-puck": KIND_NAMES["stick-puck"],
   "drop-in": "Drop-In",
 } as const;
 export const GROUP_NAMES = {
@@ -1124,6 +1124,7 @@ export const CLAIM_TAKEN = "Linked to someone else";
 export const NO_THANKS = "No thanks";
 /** The rules lookup, as the Player app names it in its menus. */
 export const RULES = "Rules";
+export const RULEBOOK = "Rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
 export const TEST_DM_SENT = "Test DM sent";
@@ -1275,6 +1276,8 @@ export const SUSPENSIONS_TITLE = "Suspensions";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const TEAM_LINEUPS = "Team lineups";
+export const ALLOW_HONE = "Allow Hone";
+export const HONE_PLUS = "Hone+";
 export const MATCH_POSITIONS = "Match positions";
 export const SKATER_LINES = "Skater lines";
 export const LINEUP_METHOD_LABEL = "Lineup method";

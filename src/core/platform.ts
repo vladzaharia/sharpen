@@ -12,6 +12,8 @@ export const HEARTBEAT_MS = 15 * 60 * 1000;
 export const DIRECTORY_ACTIONS: readonly string[] = [
   "suspend",
   "resume",
+  "hone-on",
+  "hone-off",
   "retry-posts",
   "retry-notices",
   "forget",

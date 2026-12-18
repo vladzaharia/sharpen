@@ -167,6 +167,7 @@ export function Lineup(props: ScreenProps) {
   const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
   const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
   const enabled = method?.lineupEnabled !== false;
+  const showMethod = enabled && game.honeEnabled !== false && !!method;
   const chip =
     !enabled && (!selected || selected === "short")
       ? "in"
@@ -429,7 +430,7 @@ export function Lineup(props: ScreenProps) {
     else if (lineupOpen && !roster && game.people.length)
       steps.push("gd-line-in", "gd-line-build");
     else if (lineupOpen && onIce) {
-      if (method)
+      if (showMethod)
         steps.push(
           method.method === "smart" ? "gd-line-method" : "gd-line-traditional",
         );
@@ -609,7 +610,7 @@ export function Lineup(props: ScreenProps) {
           />
         </div>
       )}
-      {enabled && method && (
+      {showMethod && (
         <MethodSwitch
           method={method.method}
           queued={method.queued}

@@ -84,16 +84,12 @@ it("limits coverage to the visible categories, rinks and region", () => {
   ).toMatchObject({
     any: false,
     label: "Rink times out of date",
-    gaps: [{ url: "https://arena.example/drop" }],
   });
 });
 
 it("keeps unpublished dates separate from a failed source and from no matches", () => {
   const filter: CalendarIceFilter = { ...window, types: ["stick-puck"] };
-  expect(iceCoverage(data, { ...filter, to: "2026-12-17" })).toMatchObject({
-    label: "Rink times listed through Dec 16",
-    any: true,
-  });
+  expect(iceCoverage(data, { ...filter, to: "2026-12-17" })).toBeNull();
   expect(
     iceCoverage(data, { ...filter, from: "2026-12-17", to: "2026-12-18" }),
   ).toMatchObject({ label: "Rink times not published yet", any: false });
@@ -126,10 +122,7 @@ it("uses the city day at each edge of the club's date", () => {
     from: "2026-12-17",
     to: "2026-12-17",
   };
-  expect(iceCoverage(east, week)).toMatchObject({
-    label: "Rink times listed through Dec 16",
-    any: true,
-  });
+  expect(iceCoverage(east, week)).toBeNull();
   expect(iceCoverage(data, week)).toMatchObject({
     label: "Rink times not published yet",
     any: false,

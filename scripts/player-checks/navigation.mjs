@@ -7,6 +7,7 @@ import {
   mockPlayer,
   PINNED_NOW,
   playerUrl,
+  setTextScale,
   settle,
   teams,
   whileTabLoads,
@@ -130,12 +131,12 @@ async function switchClub(browser, origin, output) {
   );
   const positions = () =>
     header
-      .locator(".app-wordmark, .player-header__rules, .app-identity a")
+      .locator(".app-wordmark, .app-identity a")
       .evaluateAll((nodes) =>
         nodes.map((node) => node.getBoundingClientRect().toJSON()),
       );
   const before = await positions();
-  assert.equal(before.length, 3);
+  assert.equal(before.length, 2);
   identity.resolve();
   const trigger = page.getByRole("button", {
     name: "Switch server, Ice Owls, Blue Team",
@@ -359,7 +360,8 @@ export default async function ({ browser, origin, output }) {
       "Calendar",
       "Games",
       "Sharpening",
-      "Profile",
+      "Rulebook",
+      "Settings",
     ]);
     const screen = await page.locator(".game-hero").boundingBox();
     assert.equal(screen.x, 0);
@@ -406,12 +408,12 @@ export default async function ({ browser, origin, output }) {
       name: "Stride, Switch apps",
       exact: true,
     });
-    const rules = header.getByRole("link", { name: "Rules" });
+    const rules = dock.getByRole("link", { name: "Rulebook" });
     for (const trigger of [
       launch,
       rules,
       header.getByRole("link", {
-        name: `Account Jersey ${numeral}`,
+        name: `My profile Jersey ${numeral}`,
         exact: true,
       }),
     ]) {
@@ -429,6 +431,17 @@ export default async function ({ browser, origin, output }) {
     assert.deepEqual(await page.locator(".game-hero").boundingBox(), screen);
     await page.screenshot({ path: `${output}/player-dock-${width}.png` });
     if (width === 320) {
+      for (const percent of [100, 200]) {
+        await setTextScale(page, percent);
+        await settle(page);
+        const rows = await dock
+          .getByRole("link")
+          .evaluateAll((links) =>
+            links.map((link) => link.getBoundingClientRect().top),
+          );
+        assert.equal(new Set(rows).size, 2);
+      }
+      await setTextScale(page, null);
       home.hero.lineup = null;
       await page.reload({ waitUntil: "domcontentloaded" });
       assert.equal(await ice.locator(".jersey-disc").textContent(), numeral);
@@ -448,7 +461,7 @@ export default async function ({ browser, origin, output }) {
       assert.equal(requests, 1);
       assert.equal(await ice.locator(".jersey-disc").count(), 0);
       await header
-        .getByRole("link", { name: "Account", exact: true })
+        .getByRole("link", { name: "My profile", exact: true })
         .waitFor();
     }
     if (width === 390) {

@@ -19,6 +19,7 @@ import {
   Modal,
   Notice,
   Pagination,
+  Panel,
   SelectField,
   Sheet,
   TextField,
@@ -419,9 +420,7 @@ function OwnedLog({
 
   if (!log || snapshot === undefined)
     return (
-      <li className="player-sharp__skate">
-        <Notice tone="error">Can’t open the skate log on this device.</Notice>
-      </li>
+      <Notice tone="error">Can’t open the skate log on this device.</Notice>
     );
 
   function close() {
@@ -440,51 +439,73 @@ function OwnedLog({
     ({ id }) => suggestions(log, data, id).cuts.length > 0,
   );
   return (
-    <>
-      <li className="player-sharp__skate">
-        {log.entries.length ? (
-          <Button onClick={() => setScreen("list")}>View log</Button>
-        ) : (
-          <span>Outings on this device</span>
-        )}
-        <Button onClick={() => setScreen({ kind: "pair" })}>Add pair</Button>
-      </li>
-      {pairs.map((pair) => (
-        <li className="player-sharp__skate" key={pair.id}>
-          <div>
-            <p className="player-row__title">{pair.name}</p>
-            <p className="player-facts">
-              <Fact>
-                {pair.count} of {plural(pair.interval, "outing")}
-              </Fact>
-              {pair.dueKey && (
-                <Fact>
-                  <Badge tone="warning">Sharpening due</Badge>
-                </Fact>
-              )}
-            </p>
-          </div>
-          <Button onClick={() => setScreen({ kind: "pair", pair })}>
-            Edit pair
-          </Button>
-        </li>
-      ))}
-      {pairs.length > 0 && (
-        <li className="player-sharp__skate">
-          <Button variant="ink" onClick={() => setScreen({ kind: "outing" })}>
-            Log a skate
-          </Button>
-          {canLink && (
-            <Button onClick={() => setScreen({ kind: "cut" })}>
-              Link sharpening
-            </Button>
-          )}
-        </li>
+    <Panel
+      title="Skate log"
+      className="player-sharp__panel player-sharp__skates"
+      actions={
+        <Button
+          aria-haspopup="dialog"
+          onClick={() => setScreen({ kind: "pair" })}
+        >
+          Add pair
+        </Button>
+      }
+    >
+      {!pairs.length && (
+        <p className="player-facts">
+          <Fact>Track outings between sharpenings.</Fact>
+        </p>
       )}
-      {correctionFailed && log !== saved && (
-        <li className="player-sharp__skate">
-          <Notice tone="error">Couldn’t update the skate log.</Notice>
-        </li>
+      {(pairs.length > 0 || log.entries.length > 0 || correctionFailed) && (
+        <ul className="player-rows">
+          {pairs.map((pair) => (
+            <li className="player-sharp__skate" key={pair.id}>
+              <div>
+                <p className="player-row__title">{pair.name}</p>
+                <p className="player-facts">
+                  <Fact>
+                    {pair.count} of {plural(pair.interval, "outing")}
+                  </Fact>
+                  {pair.dueKey && (
+                    <Fact>
+                      <Badge tone="warning">Sharpening due</Badge>
+                    </Fact>
+                  )}
+                </p>
+              </div>
+              <Button onClick={() => setScreen({ kind: "pair", pair })}>
+                Edit pair
+              </Button>
+            </li>
+          ))}
+          {pairs.length > 0 && (
+            <li className="player-sharp__skate">
+              <Button
+                variant="ink"
+                onClick={() => setScreen({ kind: "outing" })}
+              >
+                Log a skate
+              </Button>
+              {canLink && (
+                <Button onClick={() => setScreen({ kind: "cut" })}>
+                  Link sharpening
+                </Button>
+              )}
+            </li>
+          )}
+          {log.entries.length > 0 && (
+            <li className="player-sharp__skate">
+              <Button variant="quiet" onClick={() => setScreen("list")}>
+                View log
+              </Button>
+            </li>
+          )}
+          {correctionFailed && log !== saved && (
+            <li className="player-sharp__skate">
+              <Notice tone="error">Couldn’t update the skate log.</Notice>
+            </li>
+          )}
+        </ul>
       )}
       {screen === "list" ? (
         <EntryList
@@ -520,11 +541,11 @@ function OwnedLog({
           }}
         />
       ) : null}
-    </>
+    </Panel>
   );
 }
 
-export function SkateLogRows({ data }: { data: Data }) {
+export function SkateLogSection({ data }: { data: Data }) {
   const { guild } = useWorkspace();
   const profile = useQuery({ ...profileQuery(guild), enabled: false });
   const search = useSearch({ strict: false });

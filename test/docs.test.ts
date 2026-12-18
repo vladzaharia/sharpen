@@ -535,6 +535,8 @@ describe("the guides under /docs", () => {
     const approved =
       /^(?:Hone |Hone A way to build a lineup that )?learns from previous games,? (?:and )?league records(?: when the team has a league)?[.!?]?$/i;
     const labels = [
+      /\bAllow Hone\b/g,
+      /\bHone\+(?!\w)/g,
       /\bthe Hone switch\b/g,
       /\bHone or Traditional\b/g,
       /\bswitch labelled Hone\b/g,
@@ -583,6 +585,8 @@ describe("the guides under /docs", () => {
       "<p>Hone uses each player stats and plus-minus.</p>",
       "<p>Hone sorts players by points.</p>",
       "<p>Hone grades every skater.</p>",
+      "<p>Hone+ grades every skater.</p>",
+      "<p>Turn on Allow Hone. It sorts players by points.</p>",
       "<p>Hone builds lines. It uses goals and assists.</p>",
       '<meta name="description" content="Hone grades every skater.">',
       '<img alt="Hone sorts players by points">',
@@ -593,6 +597,7 @@ describe("the guides under /docs", () => {
       "<p>Hone learns from previous games and league records.</p>",
       "<p>Turn on the Hone switch, or choose Hone or Traditional.</p>",
       "<p>Set to Hone. Next, pick the date.</p>",
+      "<p>Turn on Allow Hone. Hone+ is off by default.</p>",
     ])
       expect(problems(good), good).toHaveLength(0);
     let named = 0;

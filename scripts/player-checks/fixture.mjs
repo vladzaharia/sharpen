@@ -213,7 +213,7 @@ export function hero(stage, now) {
   };
 }
 
-const iceSession = (now, o = {}) => ({
+export const iceSession = (now, o = {}) => ({
   key: "ice-1",
   kind: "drop-in",
   kindName: "Drop in",
@@ -523,6 +523,7 @@ export function schedulePayload({
 
 /** The personal read carries no names or IDs of people going to a session. */
 export function calendarIcePayload({
+  openSkaters = false,
   now = PINNED_NOW,
   picks = {},
   empty = false,
@@ -555,6 +556,7 @@ export function calendarIcePayload({
         .filter((item) => item.type === "ice")
         .map(({ session }) => {
           const { kind, key, startsAt } = session;
+          const skatersFull = !openSkaters && session.state === "full";
           const as = picks[key];
           const mine = !!as;
           const goingCount = session.goingCount + Number(mine);
@@ -567,14 +569,15 @@ export function calendarIcePayload({
             goingCount,
             goingGoalies,
             goingSkaters: goingCount - goingGoalies,
-            spots:
-              session.state === "full"
-                ? "Skaters full · 1 goalie spot left"
-                : null,
+            spots: skatersFull ? "Skaters full · 1 goalie spot left" : null,
             canGo: startsAt > now,
-            state: startsAt > now ? session.state : "started",
+            state: startsAt > now ? (skatersFull ? "full" : "open") : "started",
             goingAs:
-              kind === "drop-in" && startsAt > now ? ["skater", "goalie"] : [],
+              kind === "drop-in" && startsAt > now
+                ? skatersFull
+                  ? ["goalie"]
+                  : ["skater", "goalie"]
+                : [],
           };
         });
   return {
@@ -1464,6 +1467,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             }).epochMilliseconds / 1000
           : state.now;
       const read = calendarIcePayload({
+        openSkaters: state.openSkaters,
         from: url.searchParams.get("from") ?? undefined,
         to: url.searchParams.get("to") ?? undefined,
         today,
@@ -1473,6 +1477,7 @@ export async function mockPlayer(page, origin, initial = {}) {
         picks: state.icePicks,
         empty: state.empty,
       });
+      if (state.iceSessions) read.sessions = state.iceSessions;
       return route.fulfill({ json: { ...base, ...read } });
     }
     if (path === "/api/player/schedule") {

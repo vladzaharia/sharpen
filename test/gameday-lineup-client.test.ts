@@ -244,6 +244,45 @@ describe("Game Day lineup on the device", () => {
     expect(effectiveMethod(game, [])).toBeNull();
   });
 
+  it("keeps Hone off when a queued choice or an older acknowledgement arrives after access changed", () => {
+    const restricted = {
+      ...game,
+      teamId: "t1",
+      method: "traditional",
+      honeEnabled: false,
+      revision: 12,
+    } as Game;
+    const smart = methodOp(restricted, "smart");
+    expect(effectiveMethod(restricted, [op(smart)])).toMatchObject({
+      method: "traditional",
+      queued: false,
+    });
+    expect(
+      applySaved(restricted, smart, {
+        saved: true,
+        changed: true,
+        current: { method: "smart", honeEnabled: true },
+        revision: 11,
+      }),
+    ).toMatchObject({ method: "traditional", honeEnabled: false });
+    expect(
+      applySaved(
+        { ...restricted, honeEnabled: true },
+        { ...smart, method: undefined, matchPositions: false },
+        {
+          saved: true,
+          changed: true,
+          current: {
+            method: "traditional",
+            honeEnabled: false,
+            matchPositions: false,
+          },
+          revision: 13,
+        },
+      ),
+    ).toMatchObject({ honeEnabled: false, matchPositions: false });
+  });
+
   it("keeps independent pending choices and retires a withdrawn lineup on the device", () => {
     const current = {
       ...game,

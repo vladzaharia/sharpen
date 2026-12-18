@@ -122,7 +122,9 @@ function MyBar({ data, full }: { data: PlayerGame; full: boolean }) {
       {open && !started && <WaitlistLine guide row={row} />}
       {open && !started && row.reconfirm && <Reconfirm guide row={row} />}
       {open && !started ? <ClashLine row={row} /> : null}
-      {row.mine?.note && <p className="pgame-line">{row.mine.note}</p>}
+      {(!open || started || row.reconfirm) && row.mine?.note && (
+        <p className="pgame-line">{row.mine.note}</p>
+      )}
       {open && !started && receipt ? (
         <p className="pgame-line" ref={receiptNode} aria-live="polite">
           <b>{receipt}</b>

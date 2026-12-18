@@ -255,6 +255,7 @@ export function effectiveMethod(
   for (const { payload } of ops) {
     const patch = payload as Payload;
     if (patch.action !== "lineup-method" || patch.gameId !== game.id) continue;
+    if (game.honeEnabled === false && patch.method !== undefined) continue;
     choices.method = patch.method ?? choices.method;
     choices.lineupEnabled = patch.lineupEnabled ?? choices.lineupEnabled;
     choices.matchPositions = patch.matchPositions ?? choices.matchPositions;

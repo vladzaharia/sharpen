@@ -107,6 +107,41 @@ export async function run(h, size) {
   assert.deepEqual(t.errors, []);
   await t.context.close();
 
+  const traditional = await open(size, (s) => {
+    s.games = [
+      lineupGame({
+        method: "traditional",
+        honeEnabled: false,
+        lineupEnabled: true,
+        matchPositions: true,
+        startsAt: now + 3 * 3600,
+      }),
+    ];
+  });
+  await traditional.page.goto(`${url("/g1")}&tab=lineup`);
+  const positions = traditional.page.getByRole("switch", {
+    name: "Match positions",
+  });
+  await positions.waitFor();
+  assert.equal(await traditional.page.locator(".method-switch").count(), 0);
+  assert.equal(await traditional.page.getByText(/Hone|Traditional/).count(), 0);
+  assert.equal(
+    await traditional.page
+      .getByRole("switch", { name: "Team lineups" })
+      .isChecked(),
+    true,
+  );
+  await noOverflow(traditional, "no method picker");
+  await shot(traditional, "lineup-hone-off");
+  await traditional.written(
+    () => positions.click(),
+    (body) => body.matchPositions === false,
+  );
+  await positions.and(traditional.page.locator(":not(:checked)")).waitFor();
+  assert.equal(await traditional.page.locator(".method-switch").count(), 0);
+  assert.deepEqual(traditional.errors, []);
+  await traditional.context.close();
+
   const bare = await open(size, (s) => {
     s.bench = h.benchSeed();
     s.games = [
