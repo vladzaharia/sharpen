@@ -10,6 +10,7 @@ import {
   approvedLine,
 } from "../../../src/copy";
 import { Button, Field, Form, SelectField } from "../../ui";
+import { useTeamText } from "../team-text";
 import type { Game, Payload, Person } from "./ops";
 
 /** Whether the league roster leaves this player out: the Approved control belongs to exactly these rows. */
@@ -38,6 +39,7 @@ export function ApprovedControl({
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<"game" | "season">("game");
   const [note, setNote] = useState("");
+  const sharing = useTeamText();
   const current = game.approvals?.find((item) => item.personId === person.id);
   if (!needsApproval(person)) return null;
   const scopes = [
@@ -55,8 +57,9 @@ export function ApprovedControl({
       {open ? (
         <Form
           className="stack"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
+            if (!(await sharing.allow(note))) return;
             void send({
               action: "approval-set",
               gameId: game.id,
@@ -86,6 +89,7 @@ export function ApprovedControl({
           <Button type="submit" variant="primary">
             {APPROVE}
           </Button>
+          {sharing.dialog}
         </Form>
       ) : (
         <div className="gd-approval-actions">

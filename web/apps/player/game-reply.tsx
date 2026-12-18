@@ -2,6 +2,7 @@ import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { TIMING_CHOICES } from "../../../src/copy";
 import { Button, Form, Modal, SelectField, TextArea } from "../../ui";
+import { useTeamText } from "../team-text";
 import type { PlayerGameRow, Timing } from "./api";
 import { GameAnswer, type useAnswerer, useWrite } from "./shared";
 
@@ -16,6 +17,7 @@ function NoteModal({
   onClose: () => void;
 }) {
   const { busy, write } = useWrite();
+  const sharing = useTeamText();
   const [note, setNote] = useState(row.mine?.note ?? "");
   const [seen] = useState({
     gameId: row.id,
@@ -54,6 +56,8 @@ function NoteModal({
         className="form-grid form-grid--top pgame-note"
         onSubmit={async (event) => {
           event.preventDefault();
+          if (note.trim() !== row.mine?.note && !(await sharing.allow(note)))
+            return;
           const outcome = await write("note", "note", {
             ...seen,
             note: note.trim(),
@@ -87,6 +91,7 @@ function NoteModal({
           </p>
         </div>
       </Form>
+      {sharing.dialog}
     </Modal>
   );
 }

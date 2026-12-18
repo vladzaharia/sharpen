@@ -478,6 +478,13 @@ describe("player sharpening actions", () => {
       await refusal(me, { action: "request-hollow", hollow: "nope" }),
     ).toBe(REQUEST_HOLLOW_INVALID);
     expect(
+      await refusal(me, {
+        action: "request-hollow",
+        hollow: missing,
+        note: "I will kill you",
+      }),
+    ).toMatch(/threats/);
+    expect(
       await act(me, {
         action: "request-hollow",
         hollow: missing,

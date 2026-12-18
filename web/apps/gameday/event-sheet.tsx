@@ -27,6 +27,7 @@ import {
   Sheet,
   TextField,
 } from "../../ui";
+import { useTeamText } from "../team-text";
 import { useCalendarGames } from "./data";
 import { useEventGrant } from "./event-access";
 import {
@@ -261,6 +262,7 @@ export function EventSheet({
       (fields.endDate ?? fields.date) !== original.endDate ||
       fields.end !== original.end);
   const action = event ? EVENT_SAVE : EVENT_ADD;
+  const sharing = useTeamText();
 
   async function submit(unlink = false, keep = false) {
     if (disabled) return;
@@ -274,6 +276,13 @@ export function EventSheet({
     const changed = gameId !== (base?.gameId ?? null);
     const confirm = link && (changed || (moved && (keep || changedTime)));
     const values = unlink && original ? original : fields;
+    if (
+      !(await sharing.allow(
+        values.title !== original?.title ? values.title : "",
+        values.place !== original?.place ? values.place : "",
+      ))
+    )
+      return;
     setBusy(true);
     setFailure(null);
     const result = await save(
@@ -414,6 +423,7 @@ export function EventSheet({
           <Notice tone="error">{failure.message}</Notice>
         )}
       </Form>
+      {sharing.dialog}
     </Sheet>
   );
 }

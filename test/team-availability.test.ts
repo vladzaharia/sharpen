@@ -133,6 +133,11 @@ describe("answers", () => {
         ),
       ).toBe("Keep it under 60 characters.");
       expect(
+        fails(() =>
+          answer(sql, as("p1"), NOW, { ...base, note: "I will kill you" }),
+        ),
+      ).toMatch(/threats/);
+      expect(
         fails(() => answer(sql, as("p1"), NOW, { ...base, source: "ca" })),
       ).toBe("This request is out of date.");
       expect(fails(() => answer(sql, as("outsider"), NOW, base))).toBe(

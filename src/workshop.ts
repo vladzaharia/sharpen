@@ -193,6 +193,7 @@ import {
   verifiedChannels,
 } from "./core/slots";
 import { TeamLogos } from "./core/team-logos";
+import { checkTeamText } from "./core/team-text";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
   DEMO_TOUR,
@@ -2750,6 +2751,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(REQUEST_HOLLOW_INVALID);
     if (this.stock().some((h) => h.id === hollow && bookable(h)))
       throw new InputError(REQUEST_HOLLOW_AVAILABLE);
+    checkTeamText(note, "note");
     // The timestamp identifies the reviewed request and its notification.
     // Retain it through withdrawal, even when the next note arrives in the same millisecond.
     const last =

@@ -1,4 +1,5 @@
 import { PLAYER_NAME_MAX as NAME_MAX } from "../copy";
+import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
 import type { Who } from "./games";
 import { teamMembership } from "./league/matching";
@@ -70,6 +71,7 @@ export function addManualPlayer(
   if (!name) throw new InputError("Enter a name.", "name");
   if (name.length > NAME_MAX)
     throw new InputError(`Name is ${NAME_MAX} characters or fewer.`, "name");
+  checkTeamText(name, "name");
   const jersey = jerseyOf(input.jersey);
   const kind = PLAYER_KINDS.find((k) => k === input.kind);
   if (!kind) throw new InputError("Choose Skater or Goalie.", "kind");

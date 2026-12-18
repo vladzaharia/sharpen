@@ -14,6 +14,7 @@ import { dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Field, Form, Notice, Sheet } from "../../ui";
 import { CalendarTime } from "../calendar/row";
 import { AnnouncementText, GameAnnouncements } from "../game-announcements";
+import { useTeamText } from "../team-text";
 import { type AnnouncementChange, waitingForGame } from "./announcement-queue";
 import { gameKey, todayKey } from "./data";
 import { gameLink } from "./game-links";
@@ -57,6 +58,7 @@ function Composer({
 }) {
   const id = useId();
   const { announcements } = useRallyQueues();
+  const sharing = useTeamText();
   const [text, setText] = useState("text" in change ? change.text : "");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Error | null>(null);
@@ -93,6 +95,7 @@ function Composer({
         setFailure(new Error(problem));
         return;
       }
+      if (!(await sharing.allow(text))) return;
     }
     const payload = removing
       ? change
@@ -187,6 +190,7 @@ function Composer({
           />
         </Field>
       </Form>
+      {sharing.dialog}
     </Sheet>
   );
 }

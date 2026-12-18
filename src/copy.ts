@@ -1498,6 +1498,7 @@ export const EVENT_DATE_LABEL = "Date";
 export const EVENT_START_LABEL = "Start";
 export const EVENT_END_LABEL = "End";
 export const EVENT_WHO = "The team sees the title and place.";
+export const TEAM_TEXT_REFUSED = "Remove threats or spam before sharing.";
 export const EVENT_END_AFTER = "The end must be after the start.";
 export const EVENT_BAD_DATE = "That date doesn’t exist.";
 export const EVENT_CANCEL = "Cancel event";

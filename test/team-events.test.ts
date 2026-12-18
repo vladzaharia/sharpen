@@ -195,6 +195,8 @@ describe("team events", () => {
       );
       expect(add({ place: "p".repeat(81) })).not.toBe("");
       expect(add({ note: "n".repeat(301) })).not.toBe("");
+      for (const field of ["title", "place", "note"])
+        expect(add({ [field]: "Go kill yourself" })).toMatch(/threats/);
       expect(sql.exec("SELECT COUNT(*) AS n FROM team_events").one().n).toBe(0);
     }));
 

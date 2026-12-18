@@ -1,3 +1,4 @@
+import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
 import { forgetEventAnswers } from "./event-answers";
 import { onGameMerged } from "./league/game-merged";
@@ -139,6 +140,7 @@ function clean(
     const title = (input.title ?? "").trim();
     if (!title || title.length > TITLE_MAX)
       throw new InputError(`Use 1 to ${TITLE_MAX} characters.`, "title");
+    checkTeamText(title, "title");
     out.title = title;
   }
   for (const [field, max] of [
@@ -150,6 +152,7 @@ function clean(
     const text = value.trim();
     if (text.length > max)
       throw new InputError(`Keep it under ${max} characters.`, field);
+    checkTeamText(text, field);
     out[field] = text;
   }
   return out;
