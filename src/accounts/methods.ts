@@ -1,5 +1,6 @@
 import type { BetterAuthOptions } from "better-auth";
 import type { Env } from "../env";
+import { googleProvider } from "./google.ts";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes.ts";
 
 /** A method signed in to through a provider's page. */
@@ -181,6 +182,7 @@ export const GOOGLE_METHOD: SignInMethod = {
     className: "button button--secondary button--provider",
   },
   ready: googleReady,
+  provider: googleProvider,
   identity: () => "",
 };
 
