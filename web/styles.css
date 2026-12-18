@@ -1253,7 +1253,6 @@
     padding: 0;
   }
   .settings-heading {
-    container: settings-heading / inline-size;
     justify-content: space-between;
   }
   .settings-heading h1 {
@@ -1276,20 +1275,20 @@
   .settings-tools :where(.button) > svg {
     color: var(--accent);
   }
-  /* Keep names on the controls whenever the heading and shortcuts fit. */
-  @container settings-heading (width < 24rem) {
+  /* The heading and section list must respond to the same container on resize. */
+  @container preferences (width < 24rem) {
     .settings-tools {
       --tool-pad: 12px;
     }
   }
-  @container settings-heading (width < 33rem) {
+  @container preferences (width < 33rem) {
     .settings-tools:has(a) {
       --tool-label: none;
       --tool-width: var(--control-height);
       --tool-pad: 0;
     }
   }
-  @container settings-heading (width < 22.1rem) {
+  @container preferences (width < 22.1rem) {
     .settings-tools {
       --tool-label: none;
       --tool-width: var(--control-height);
