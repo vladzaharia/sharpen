@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { publicUrl } from "../src/hosts.ts";
 
 export const digest = (...parts) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
@@ -25,6 +26,40 @@ export const userAgent = (product, platform) =>
 
 export const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
+
+// The installed apps have no app chooser. Account actions must remain
+// reachable in Settings, including when a phone has no calendar access.
+export async function accountControls(page) {
+  const origin = new URL(page.url()).origin;
+  for (const [name, path] of [
+    ["Report a user or content", "/signin?report=abuse"],
+    ["Delete account", "/signin?delete=account"],
+  ]) {
+    const link = page.getByRole("link", { name, exact: true });
+    assert.equal(
+      await link.evaluate((n) => n.href),
+      new URL(publicUrl(path, origin), origin).href,
+    );
+  }
+  const blocks = `${origin}/api/people/blocks**`;
+  const api = (route) =>
+    route.fulfill({
+      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
+    });
+  await page.route(blocks, api);
+  try {
+    await button(page, "Blocked people").click();
+    const list = page.getByRole("dialog", { name: "Blocked people" });
+    await button(list, "Unblock Sam").click();
+    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
+    await page.keyboard.press("Escape");
+    await button(list, "Unblock Sam").waitFor();
+    await button(list, "Close").click();
+    await list.waitFor({ state: "hidden" });
+  } finally {
+    await page.unroute(blocks, api);
+  }
+}
 
 // iOS replies to postMessage. Android posts the serialized reply back to the
 // requesting document. Both paths run the production bridge and planner.

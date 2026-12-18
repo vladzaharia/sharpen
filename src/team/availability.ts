@@ -1,4 +1,5 @@
 import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
+import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
 import { afterAnswer } from "./answer-effects";
 import { checkAnswerIn, suspendedAmong } from "./eligibility";
@@ -130,6 +131,7 @@ export const leavesEarly = (timing: Timing) =>
 function cleanNote(value: unknown): string {
   if (typeof value !== "string" || value.length > NOTE_MAX)
     throw new InputError(`Keep it under ${NOTE_MAX} characters.`, "note");
+  checkTeamText(value, "note");
   return value.trim();
 }
 

@@ -10,6 +10,7 @@ import {
   shownAnswers,
 } from "./availability";
 import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
+import { cannotContact, contactLimits } from "./contact";
 import {
   type AnsweredBy,
   answeredForMessage,
@@ -207,10 +208,14 @@ export function nudgeReach(
   sql: Sql,
   gameId: string,
   now = Math.floor(Date.now() / 1000),
+  actorId?: string,
 ): string[] {
   const game = findGame(sql, gameId);
   if (!game || !live(game, now) || !gameSeasonStarted(sql, gameId)) return [];
-  return recipients(sql, game, "nudge").map(({ who }) => who.personId);
+  const limited = contactLimits(sql, actorId).people;
+  return recipients(sql, game, "nudge")
+    .map(({ who }) => who.personId)
+    .filter((id) => !limited.has(id));
 }
 
 function queue(
@@ -227,6 +232,8 @@ function queue(
   if (!guildId) return 0;
   let queued = 0;
   for (const { who, mine } of recipients(sql, game, kind, only)) {
+    if (kind === "nudge" && by !== AUTO && cannotContact(sql, by, who.personId))
+      continue;
     enqueueNotice(core.storage, {
       id:
         kind === "nudge"
@@ -736,6 +743,13 @@ export function noticeReady(
   const settings = gameSettings(sql, game.team_id);
   // A Captain's own nudge stands when the team's schedule is off.
   const by = sentBy(sql, game, who.personId, kind);
+  if (
+    kind === "nudge" &&
+    by &&
+    by !== AUTO &&
+    cannotContact(sql, by, who.personId)
+  )
+    return "drop";
   if (kind === "nudge" && by === AUTO && !settings.nudge) return "drop";
   if (kind === "gameday" && settings.gameday === "off") return "drop";
   if (kind === "gameday")

@@ -34,6 +34,7 @@ import {
 } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
+import { AccountActions } from "../account-actions";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
 import { accountHref, appWindow } from "../hosts";
@@ -58,6 +59,7 @@ import {
   plainClick,
   useAppDirectory,
 } from "./directory";
+import { BlockedPeopleButton } from "./people-blocks";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
@@ -487,47 +489,64 @@ export function AppSignOut() {
 }
 
 export function AppTools({ app }: { app: "player" | "gameday" }) {
+  const { guild, enabledModules } = useWorkspace();
   const target = useContext(ThemeTarget);
   const tours = useTours();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, show] = useState(false);
   const updater = nativeUpdateHref(app, window.location, navigator.userAgent);
   return (
-    <div className="actions app-tools">
-      <div ref={target?.attach} />
-      {!!tours?.items.length && (
-        <>
-          <Button
-            ref={trigger}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={() => show(true)}
-          >
-            <Compass size={17} aria-hidden /> {TOUR_COPY.button}
-          </Button>
-          {open && (
-            <Suspense fallback={null}>
-              <TourPicker
-                app={app}
-                items={tours.items}
-                anchor={trigger}
-                close={() => show(false)}
-                start={(tour) => {
-                  show(false);
-                  tours.start(tour);
-                }}
-              />
-            </Suspense>
-          )}
-        </>
+    <>
+      <div className="actions app-tools">
+        <div ref={target?.attach} />
+        {!!tours?.items.length && (
+          <>
+            <Button
+              ref={trigger}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={() => show(true)}
+            >
+              <Compass size={17} aria-hidden /> {TOUR_COPY.button}
+            </Button>
+            {open && (
+              <Suspense fallback={null}>
+                <TourPicker
+                  app={app}
+                  items={tours.items}
+                  anchor={trigger}
+                  close={() => show(false)}
+                  start={(tour) => {
+                    show(false);
+                    tours.start(tour);
+                  }}
+                />
+              </Suspense>
+            )}
+          </>
+        )}
+        {updater && (
+          <a className="button button--secondary native-update" href={updater}>
+            <RefreshCw size={16} aria-hidden /> Check for updates
+          </a>
+        )}
+      </div>
+      {(!embedded || enabledModules.includes("team")) && (
+        <div className="trip-stack app-tools">
+          <h2>Account</h2>
+          <div className="actions">
+            {enabledModules.includes("team") && (
+              <BlockedPeopleButton key={guild} guild={guild} />
+            )}
+            {!embedded && (
+              <AccountActions>
+                <AppSignOut />
+              </AccountActions>
+            )}
+          </div>
+        </div>
       )}
-      {updater && (
-        <a className="button button--secondary native-update" href={updater}>
-          <RefreshCw size={16} aria-hidden /> Check for updates
-        </a>
-      )}
-      <AppSignOut />
-    </div>
+    </>
   );
 }
 

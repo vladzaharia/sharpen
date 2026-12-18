@@ -215,6 +215,54 @@ async function noAccess(who: Person) {
   expect(schedule.items).toEqual([]);
 }
 
+it("blocking an outside sender withdraws only their invitation and a fresh ask still needs permission", async () => {
+  const askId = await ask("all");
+  const actor = actors.first;
+  const saved = await workshop().peopleBlocks(actor, {
+    action: "block",
+    source: "ask",
+    askId,
+    requestId: crypto.randomUUID(),
+  });
+  if ("error" in saved) throw new Error(saved.error);
+  const id = saved.result.blocked[0]?.id;
+  expect(saved.result).toMatchObject({
+    blocked: [{ name: "Sub request sender" }],
+    players: [],
+  });
+  expect(JSON.stringify(saved)).not.toContain(actors.alternate.id);
+  await noAccess("first");
+  expect((await detail("second"))?.ask).toMatchObject({ askId });
+  const retry = (sender: typeof actors.alternate) =>
+    workshop().gamedaySubAction(sender, {
+      requestId: crypto.randomUUID(),
+      team: "t1",
+      game: gameId,
+      action: "ask-start",
+      kind: "goalie",
+      mode: "all",
+      personIds: ["first"],
+    });
+  const refused = await retry(actors.alternate);
+  expect(refused).toHaveProperty("error");
+  expect(JSON.stringify(refused)).not.toContain("blocked");
+  await noAccess("first");
+  const other = await retry(actors.captain);
+  expect(other).toHaveProperty("result.current.askId");
+  const next = (await detail("first"))?.ask?.askId;
+  expect(next).toBeTruthy();
+  expect(next).not.toBe(askId);
+  expect(
+    await workshop().peopleBlocks(actor, {
+      action: "unblock",
+      id,
+      requestId: crypto.randomUUID(),
+    }),
+  ).toMatchObject({ result: { blocked: [] } });
+  expect(await reply("first", askId)).toHaveProperty("error");
+  expect((await detail("first"))?.ask?.askId).toBe(next);
+});
+
 it.each(["all", "order"] as const)(
   "shows the same %s invitation and enforces the game cutoff before the alarm",
   async (mode) => {

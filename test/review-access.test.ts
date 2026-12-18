@@ -490,6 +490,58 @@ describe("The isolated mobile demo", () => {
     expect((await submit()).status).toBe(401);
   });
 
+  it("blocks and restores a synthetic sender across Stride and Rally inside just this review club", async () => {
+    const [a, b] = await Promise.all([signIn(), signIn("/apps/gameday")]);
+    const path = "/api/people/blocks";
+    const home = (login: typeof a) =>
+      login.get("/api/player").then((r) => r.json<PlayerHome>());
+    const notice = (await home(a)).hero?.announcements?.[0];
+    if (!notice) throw new Error("Missing announcement");
+    expect(notice).toMatchObject({ by: "Sam", canBlock: true });
+    const before = await a.get(path, rally);
+    expect(before.headers.get("Cache-Control")).toContain("no-store");
+    expect(await before.json()).toMatchObject({
+      players: [{ name: "Sam" }],
+      blocked: [],
+    });
+    const choice = {
+      action: "block",
+      source: "announcement",
+      announcementId: notice.id,
+      version: notice.version,
+      requestId: crypto.randomUUID(),
+    };
+    expect((await b.get(`${path}?guild=${a.guild}`)).status).toBe(403);
+    expect((await a.write(path, choice, stride, "wrong")).status).toBe(403);
+    const response = await a.write(path, choice);
+    expect(response.status).toBe(200);
+    const { blocked } = await response.json<{ blocked: { id: string }[] }>();
+    expect(blocked).toMatchObject([{ name: "Sam" }]);
+    expect((await home(a)).hero?.announcements).toEqual([]);
+    expect(
+      await (await a.get("/api/gameday/today", rally)).text(),
+    ).not.toContain(notice.text);
+    expect((await home(b)).hero?.announcements).toMatchObject([
+      { by: "Sam", text: notice.text },
+    ]);
+    expect(
+      (
+        await a.write(
+          path,
+          {
+            action: "unblock",
+            id: blocked[0]?.id,
+            requestId: crypto.randomUUID(),
+          },
+          rally,
+        )
+      ).status,
+    ).toBe(200);
+    expect((await home(a)).hero?.announcements).toMatchObject([
+      { by: "Sam", text: notice.text },
+    ]);
+  });
+
   it("shares changes between the two roles only within one login, including across restarts", async () => {
     const [a, b] = await Promise.all([signIn(), signIn("/apps/gameday")]);
     expect(a.guild).not.toBe(b.guild);

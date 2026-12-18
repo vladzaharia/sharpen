@@ -24,7 +24,9 @@ import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
+import { changeBlock } from "./blocks";
 import { type CardGame, GAME_SQL, gameName, people, rankRoles } from "./card";
+import { contactLimits } from "./contact";
 import type { TeamContext, TeamHandler } from "./discord";
 import { dmRows, refusalRows } from "./dm";
 import { type Standing, standing } from "./game-discord";
@@ -106,7 +108,13 @@ function allowed(context: TeamContext, gameId: string): Allowed {
 }
 
 /** Whom to ask: the engine's order, without anyone already asked for this game. */
-function askable(sql: Sql, game: CardGame, code: Code, now: number) {
+function askable(
+  sql: Sql,
+  game: CardGame,
+  code: Code,
+  now: number,
+  actorId: string,
+) {
   const asked = new Set(
     sql
       .exec<{ person_id: string }>(
@@ -116,12 +124,16 @@ function askable(sql: Sql, game: CardGame, code: Code, now: number) {
       .toArray()
       .map((row) => row.person_id),
   );
+  const limited = contactLimits(sql, actorId).people;
   return subCandidates(
     sql,
     game.id,
     { kind: code === "g" ? "goalie" : "skater", position: positionOf(code) },
     now,
-  ).filter((candidate) => !asked.has(candidate.personId));
+  ).filter(
+    (candidate) =>
+      !asked.has(candidate.personId) && !limited.has(candidate.personId),
+  );
 }
 
 const button = (customId: string, label: string, disabled = false) =>
@@ -168,7 +180,7 @@ function findPanel(
       );
     } else lines.push(`${word} · ${ENDED[ask.state]}`);
   }
-  const candidates = askable(sql, game, code, now);
+  const candidates = askable(sql, game, code, now, context.actor.id);
   const reachable = candidates.filter((candidate) => !candidate.off);
   for (const candidate of candidates.slice(0, 12))
     lines.push(
@@ -288,7 +300,7 @@ const ask =
             position: positionOf(code),
             mode,
             availableOnly,
-            personIds: askable(sql, game, code, now)
+            personIds: askable(sql, game, code, now, context.actor.id)
               .filter((candidate) => !candidate.off)
               .map((candidate) => candidate.personId),
           },
@@ -550,6 +562,7 @@ export function askMessage(guildId: string, askId: string, ask: AskGame) {
         components: [
           button(dmId(guildId, askId, "sub-accept"), "I'm in"),
           button(dmId(guildId, askId, "sub-decline"), "Can't"),
+          button(dmId(guildId, askId, "sub-block"), "Block sender"),
         ],
       },
     ],
@@ -567,14 +580,20 @@ export function subNoticeReady(core: Core, noticeId: string): "send" | "drop" {
   const sql = core.storage.sql;
   const live = sql
     .exec(
-      "SELECT 1 FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id JOIN profiles ON profiles.person_id = p.person_id WHERE a.id = ? AND profiles.discord_id = ? AND a.state = 'asking' AND p.state = 'asked'",
+      "SELECT a.started_by FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id JOIN profiles ON profiles.person_id = p.person_id WHERE a.id = ? AND profiles.discord_id = ? AND a.state = 'asking' AND p.state = 'asked'",
       askId,
       discordId,
     )
-    .toArray().length;
+    .toArray()[0]?.started_by;
   const guildId = core.storage.kv.get<string>("guild-id");
   const game = askGame(sql, askId);
-  if (!live || !guildId || !game) return "drop";
+  if (
+    typeof live !== "string" ||
+    !guildId ||
+    !game ||
+    contactLimits(sql, discordId).people.has(live)
+  )
+    return "drop";
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(askMessage(guildId, askId, game)),
@@ -653,8 +672,54 @@ const reply =
     });
   };
 
+/** The invited player's private DM. Undo is keyed to this block, so an old
+ * button can't remove a newer decision or another player's block. */
+const senderChoice: TeamHandler = (context) => {
+  const { core, i, actor, target, access } = context;
+  const { storage } = core;
+  const guild = storage.kv.get<string>("guild-id");
+  if (!context.dm || !guild || i.user?.id !== actor.id)
+    return privateReply(SUB_ASK_GONE, dmRows());
+  try {
+    return runMutation(storage, "mutations", `tm-int:${i.id}`, () => {
+      const undo = target.action === "sub-unblock";
+      const id = changeBlock(
+        storage.sql,
+        gameWho(storage.sql, rankRoles(core), access, actor),
+        undo
+          ? { action: "unblock", id: target.subject }
+          : { action: "block", source: "ask", askId: target.subject },
+        nowSeconds(),
+        quietTimes(core),
+      );
+      return {
+        type: 7,
+        data: richMessage(
+          undo ? "Sender unblocked" : "Sender blocked",
+          [],
+          id
+            ? [
+                {
+                  type: 1,
+                  components: [
+                    button(dmId(guild, id, "sub-unblock"), "Unblock sender"),
+                  ],
+                },
+              ]
+            : dmRows(),
+        ),
+      };
+    });
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    return privateReply(SUB_ASK_GONE, dmRows());
+  }
+};
+
 /** `tm:dm:<guildId>:<askId>:<action>` in the sub-ask DM; the person answers only for themself. */
 export const DM_SUB_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "sub-accept": reply("accept"),
   "sub-decline": reply("decline"),
+  "sub-block": senderChoice,
+  "sub-unblock": senderChoice,
 };

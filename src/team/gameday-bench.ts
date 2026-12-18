@@ -11,6 +11,7 @@ import {
   isAnnouncement,
 } from "./announcements";
 import { type Answerer, answersOpen } from "./availability";
+import { contactLimits } from "./contact";
 import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
 import { eventsWithAnswers } from "./event-answers";
 import {
@@ -258,6 +259,8 @@ export function subs(
     positions: positionsOf(personId),
   });
   const list = teamSubs(sql, team);
+  const limited = contactLimits(sql, caller.discordId).people;
+  const reachable = (p: { personId: string }) => !limited.has(p.personId);
   const skip = new Set([
     ...list.map((sub) => sub.personId),
     ...teamMembership(sql, team).map((m) => m.personId),
@@ -293,14 +296,18 @@ export function subs(
             { kind: "skater", includeOtherPositions: !!ranked },
             now,
             access !== "manager",
-          ).map((who) => named(ranked ? who : { ...who, position: "" })),
+          )
+            .filter(reachable)
+            .map((who) => named(ranked ? who : { ...who, position: "" })),
           goalie: subCandidates(
             sql,
             game.id,
             { kind: "goalie" },
             now,
             access !== "manager",
-          ).map(named),
+          )
+            .filter(reachable)
+            .map(named),
         }
       : { skater: [], goalie: [] },
     asks: game
@@ -438,6 +445,8 @@ export function phone(
     (m) => m.personId === input.person && (m.discord || m.league || m.manual),
   );
   if (!onTeam || typeof input.person !== "string") return none;
+  if (contactLimits(sql, caller.discordId).people.has(input.person))
+    return none;
   // Access to the named team is settled above, so the contact is read directly.
   const account = sql
     .exec<{ discord_id: string; name: string | null }>(
@@ -790,6 +799,7 @@ export function authorizeEventReplay(
   input: Record<string, unknown>,
   requestId: string,
   result: BenchResult,
+  actorId: string,
 ) {
   const current =
     "conflict" in result
@@ -802,11 +812,14 @@ export function authorizeEventReplay(
     if (
       current &&
       !gameAnnouncements(sql, team, game.id, {
+        actorId,
         id:
           input.action === "announcement-add"
             ? requestId
             : text(input.announcementId, "announcementId"),
-      }).length
+      }).some(
+        (note) => "version" in current && current.version === note.version,
+      )
     )
       throw notFound();
     return;
@@ -845,7 +858,12 @@ export function eventAction(
     const game = teamGame(sql, team, input.gameId);
     if (input.audience !== undefined && input.audience !== "team")
       throw bad(REQUEST_OUT_OF_DATE, "audience");
-    const actor = { teamId: team, gameId: game.id, personId: caller.personId };
+    const actor = {
+      teamId: team,
+      gameId: game.id,
+      personId: caller.personId,
+      discordId: caller.discordId,
+    };
     const message = () => optionalText(input.text, "text") ?? "";
     if (action === "announcement-add")
       return changeAnnouncement(

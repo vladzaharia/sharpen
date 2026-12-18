@@ -729,6 +729,7 @@ describe("team-only game announcements", () => {
       announce(" "),
       announce("\0"),
       announce("x".repeat(301)),
+      announce("I will kill you"),
       announce("Send", { audience: "server" }),
       announce("Send", { text: 100 }),
     ])
@@ -738,6 +739,9 @@ describe("team-only game announcements", () => {
       );
     const add = announce("x".repeat(300));
     expect(await write(people.cap, add)).toHaveProperty("result.saved", true);
+    expect(
+      await write(people.cap, revise(add.requestId, 1, "Go kill yourself.")),
+    ).toHaveProperty("code", "bad-input");
     expect(
       await write(people.cap, { ...add, text: "collision" }),
     ).toHaveProperty("code", "bad-input");

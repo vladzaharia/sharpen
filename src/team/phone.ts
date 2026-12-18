@@ -3,6 +3,7 @@ import { PHONE_REFUSED } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { cannotContact } from "./contact";
 import { phoneSetMessage } from "./dm-messages";
 import { leagueRoster } from "./league/matching";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -127,7 +128,8 @@ export function phoneFor(
 ): string | null {
   if (
     viewerPersonId !== personId &&
-    !leadsTeamOf(sql, roles, viewerPersonId, personId)
+    (!leadsTeamOf(sql, roles, viewerPersonId, personId) ||
+      cannotContact(sql, viewerPersonId, personId))
   )
     return null;
   return (
@@ -198,7 +200,7 @@ export function setPhone(
     actorPersonId === personId ||
     actor.manager === true ||
     leadsTeamOf(sql, actor.roles, actorPersonId, personId);
-  if (!mayWrite)
+  if (!mayWrite || cannotContact(sql, actorPersonId, personId))
     throw new InputError("Only the player or a Captain can set this.");
   if (input !== null && typeof input !== "string")
     throw new InputError("Enter a valid phone number.");

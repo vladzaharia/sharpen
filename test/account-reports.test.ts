@@ -90,7 +90,8 @@ it("keeps the reporter, context and contents out of receipts, links and other ac
     content(s, {
       kind: "user",
       subject: "  Goalie  ",
-      details: "First line\r\nSecond line",
+      // People need to be able to quote the very messages blocked on a team.
+      details: "Threat received:\r\nI will kill you",
     }),
   );
   expect(response.status).toBe(200);
@@ -106,7 +107,7 @@ it("keeps the reporter, context and contents out of receipts, links and other ac
       kind: "user",
       subject: "Goalie",
       context: "Lakeside",
-      details: "First line\nSecond line",
+      details: "Threat received:\nI will kill you",
       resolved_at: null,
       resolved_by: null,
       outcome: null,
@@ -121,7 +122,7 @@ it("keeps the reporter, context and contents out of receipts, links and other ac
   for (const privateText of [
     "Goalie",
     "Lakeside",
-    "Second line",
+    "I will kill you",
     player,
     s.accountId,
   ]) {

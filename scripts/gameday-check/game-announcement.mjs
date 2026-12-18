@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { publicUrl } from "../../src/hosts.ts";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
+import { userAgent } from "../mobile-browser-fixture.mjs";
 
 const endpoint = "/api/gameday/bench/events";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -14,6 +16,7 @@ const edit = async (page, text) => {
 /** Two authorized devices use the same game. The Workshop suite exercises
  * their real role grants and request ledger with the network blocked. */
 export async function run(h, size) {
+  const phone = size[0] === "phone";
   const posts = [];
   const saved = new Map();
   const game = h.lineupGame({
@@ -29,7 +32,7 @@ export async function run(h, size) {
 
   async function device(by, personId, home) {
     const dismissed = new Map();
-    const t = await h.open(size, (s) => {
+    const setup = (s) => {
       const red = { id: "t2", name: "Red Team", logo: null };
       s.teams.push(red);
       s.games = [
@@ -48,6 +51,9 @@ export async function run(h, size) {
         discordId: `20000000000000000${personId.slice(1)}`,
         personId,
       };
+    };
+    const t = await h.open(size, setup, {
+      userAgent: home && phone ? userAgent("Rally", "Android") : undefined,
     });
     clients.push(t);
     const { page } = t;
@@ -111,6 +117,7 @@ export async function run(h, size) {
       home ? h.url() : `${h.url("/g1")}&tab=game`,
       `${h.origin}/api/gameday/${home ? "home" : "game"}?*`,
       button(page, "Add announcement"),
+      home && phone ? page.locator(".app-switcher a.app-wordmark") : undefined,
     );
     return t;
   }
@@ -135,6 +142,18 @@ export async function run(h, size) {
   assert.equal(posts.length, 0);
   await field.fill(first);
   await button(add, "Post").click();
+  if (phone) {
+    const terms = page.getByRole("dialog", { name: "Accept the terms?" });
+    assert.equal(
+      await terms.getByRole("link").getAttribute("href"),
+      publicUrl("/terms", h.origin),
+    );
+    await button(terms, "Go back").click();
+    assert.equal(await field.inputValue(), first);
+    assert.equal(posts.length, 0);
+    await button(add, "Post").click();
+    await button(terms, "Accept and share").click();
+  }
   await add.waitFor({ state: "hidden" });
   await menu(page, first).waitFor();
   await notice.shows(first);
@@ -251,6 +270,9 @@ export async function run(h, size) {
   // A queued draft is tied to this player, team and game.
   await captain.context.setOffline(true);
   await button(page, "Add announcement").click();
+  await field.fill("Claim free Nitro https://spam.example");
+  await button(add, "Post").click();
+  await add.getByText("Remove threats or spam before sharing.").waitFor();
   await field.fill("Room 5 after all.");
   await button(add, "Post").click();
   await add.waitFor({ state: "hidden" });

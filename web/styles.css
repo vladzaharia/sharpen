@@ -1053,6 +1053,34 @@
   .choice-utilities > a.native-update::before {
     content: none;
   }
+  .people-blocks,
+  .people-blocks ul {
+    display: grid;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .people-blocks {
+    gap: var(--space);
+  }
+  .people-blocks-pick,
+  .people-blocks-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .people-blocks-item {
+    align-items: center;
+    padding-block: var(--space-xs);
+    border-block-start: 1px solid var(--line);
+  }
+  .people-blocks small {
+    display: block;
+    color: var(--muted);
+  }
   .choice-utilities {
     border-block-start: 1px solid var(--line);
     margin-block-start: var(--space-sm);

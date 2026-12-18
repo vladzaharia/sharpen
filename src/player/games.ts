@@ -375,6 +375,11 @@ export function gameRows(ctx: PlayerCtx, rows: Row[]): PlayerGameRow[] {
  * retains the existing counts-only detail after closure. */
 const invited = `FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id
   WHERE p.person_id = ? AND p.asked_at IS NOT NULL AND
+    (p.state='accepted' OR NOT EXISTS (
+      SELECT 1 FROM profiles f,profiles r,person_blocks b
+      WHERE f.person_id=a.started_by AND r.person_id=p.person_id AND
+        ((b.owner=f.discord_id AND b.target=r.discord_id) OR
+         (b.owner=r.discord_id AND b.target=f.discord_id)))) AND
     (p.state IN ('asked','accepted') OR (p.state = 'expired' AND a.state = 'asking'))`;
 
 /** Read only this player's seats for the games in this response. An accepted seat

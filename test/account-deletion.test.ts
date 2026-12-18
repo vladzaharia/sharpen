@@ -49,8 +49,16 @@ const rows = async () =>
 it("links both apps to public deletion information, requires sign-in and never submits on navigation", async () => {
   expect(direct).toBe("https://auth.sharpen.here/?delete=account");
   const policy = await get(publicUrl("/privacy", apex));
-  expect(await policy.text()).toContain(
-    `href="${direct}">Request account deletion`,
+  const disclosure = await policy.text();
+  expect(disclosure).toContain(`href="${direct}">Request account deletion`);
+  expect(disclosure).toContain('id="delete-data"');
+  expect(disclosure).toContain("time on ice, shifts");
+  expect(disclosure).toContain(
+    "Players can see their own feedback in Discord.",
+  );
+  expect(disclosure).toContain("approximate location inferred");
+  expect(disclosure).toContain(
+    "mailto:support@sharpen.here?subject=Privacy%20request",
   );
   expect(checkedReturn(DELETE_ACCOUNT)).toBe(DELETE_ACCOUNT);
   expect(checkedReturn(`${DELETE_ACCOUNT}&next=/apps`)).toBeNull();

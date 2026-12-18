@@ -21,6 +21,7 @@ const reviewRoutes = new Set([
   "/api/profile",
   "/api/tours",
   "/api/announcements/dismiss",
+  "/api/people/blocks",
   "/api/player",
   "/api/player/action",
   "/api/player/games",

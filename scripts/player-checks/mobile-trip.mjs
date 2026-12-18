@@ -4,6 +4,7 @@ import jsQR from "jsqr";
 import { publicUrl } from "../../src/hosts.ts";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
+  accountControls,
   button,
   command,
   digest,
@@ -798,6 +799,7 @@ export default async function run(options) {
         .click();
       await button(t.page, "Travel times").waitFor();
       await snap(t, platform ? "settings" : "web-settings");
+      if (platform) await accountControls(t.page);
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
         await openSetting(t.page, "Travel times");
