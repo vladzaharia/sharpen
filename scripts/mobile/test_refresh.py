@@ -91,6 +91,18 @@ class Refresh(TestCase):
             data,
         ]
 
+    def test_play_uploads_have_their_own_release_archive(self):
+        with self.assertRaisesRegex(ValueError, "Unexpected unsigned-play-aabs"):
+            refresh.release_artifact("unsigned-play-aabs")
+        self.stage(name="unsigned-play-aabs")
+        code, data = refresh.release_artifact("unsigned-play-aabs")
+        self.assertEqual(code, 1002)
+        self.assertTrue(data)
+        self.api.assert_any_call("runs/42/artifacts?name=unsigned-play-aabs")
+        self.api.assert_called_with("artifacts/88/zip")
+        self.fetch.assert_not_called()
+        self.assertFalse(self.site.exists())
+
     def test_render_and_verify(self):
         original = refresh.source(self.site)
         self.git.assert_called_once_with(
