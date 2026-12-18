@@ -243,7 +243,8 @@ async function sheetLink(
   if (
     !pending?.link ||
     pending.link.method !== method ||
-    pending.approved ||
+    pending.link.session ||
+    pending.linked ||
     pending.expires <= Date.now() ||
     !next ||
     pending.next !== next ||
@@ -285,10 +286,16 @@ async function sheetLink(
   );
   for (const value of [...issued.setCookie, ...startedClears(request.url)])
     response.headers.append("Set-Cookie", value);
-  // The sheet's one link session is the only one its sign-in may approve, and only once.
+  // The sheet's one link session, started once; it approves nothing, only the link's own end does.
   response.headers.append(
     "Set-Cookie",
-    await pendingCookie({ ...pending, approved: issued.session.key }, env),
+    await pendingCookie(
+      {
+        ...pending,
+        link: { ...pending.link, session: issued.session.key },
+      },
+      env,
+    ),
   );
   return response;
 }
@@ -441,14 +448,14 @@ export async function linkedRoute(
     const sheet = await nativePending(request, env);
     const mine =
       sheet?.link &&
-      sheet.approved === session.key &&
+      sheet.link.session === session.key &&
       sheet.link.accountId === session.accountId;
     const ended = async (response: Response) => {
       for (const value of await revokeSession(session, request, env))
         response.headers.append("Set-Cookie", value);
       return refuse(response);
     };
-    if (!sheet || !mine)
+    if (!sheet?.link || !mine)
       return ended(await accessPage(request, env, "expired", 400, next));
     if (error === "account_already_linked_to_different_user")
       return ended(
@@ -469,7 +476,24 @@ export async function linkedRoute(
           },
         }),
       );
-    return onward(env, session, next, [], sheet.attempt);
+    // Only a provider the account now holds ends the link as done.
+    if (!(await heldProvider(env, sheet.link.accountId, sheet.link.method)))
+      return ended(
+        new Response(null, {
+          status: 303,
+          headers: { Location: `${finishPath(sheet.attempt)}&error=failed` },
+        }),
+      );
+    const done = await onward(
+      env,
+      session,
+      next,
+      [await pendingCookie({ ...sheet, linked: true }, env)],
+      sheet.attempt,
+    );
+    for (const value of await revokeSession(session, request, env))
+      done.headers.append("Set-Cookie", value);
+    return done;
   }
   if (error === "account_already_linked_to_different_user")
     return refuse(

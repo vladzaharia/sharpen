@@ -331,6 +331,9 @@ export function accountsOptions(env: Env, origin: string) {
         // A team signing in from one rink's Wi-Fi shares an IP, so Discord's start and return get room.
         "/sign-in/social": { window: 60, max: 30 },
         "/callback/discord": { window: 60, max: 30 },
+        // Each Apple return makes two outbound calls, so it is limited as Discord's is.
+        "/callback/apple": { window: 60, max: 30 },
+        "/callback/google": { window: 60, max: 30 },
         "/sign-in/username": { window: 300, max: 5 },
       },
     },

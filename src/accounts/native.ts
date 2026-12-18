@@ -17,7 +17,12 @@ import { DELETE_ACCOUNT } from "../core/app-head";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { deletionReturn, type NativeApp, nativeCallback } from "../native-apps";
-import { nativeKey, nativeProof, nativeStart } from "../native-auth";
+import {
+  type NativeIdentity,
+  nativeKey,
+  nativeProof,
+  nativeStart,
+} from "../native-auth";
 import { redeemLinkTicket } from "./link-ticket.ts";
 import {
   accountMethodId,
@@ -49,8 +54,15 @@ export interface Pending {
   approved?: string;
   /** Key of the session the sheet held when it started; that session is never approved. */
   before: string | null;
-  /** The account whose web view asked to link a provider, from a spent ticket. */
-  link?: { accountId: string; method: "apple" | "google" };
+  /** The account whose web view asked to link a provider, from a spent ticket: `key` is the web view's session, `session` the link-only session once the sheet has started its link. */
+  link?: {
+    accountId: string;
+    method: "apple" | "google";
+    key: string;
+    session?: string;
+  };
+  /** Set only by the link's own end, after the provider is held by that account. A link sheet is approved by nothing else. */
+  linked?: true;
   expires: number;
 }
 
@@ -156,7 +168,12 @@ export async function bindNativeSession(
     env,
     new URL(location, request.url),
   );
-  if (!pending || pending.approved || location !== finishPath(pending.attempt))
+  if (
+    !pending ||
+    pending.link ||
+    pending.approved ||
+    location !== finishPath(pending.attempt)
+  )
     return;
   const token = headers
     .getSetCookie()
@@ -209,12 +226,52 @@ export async function nativeFinish(
       response.headers.append("Set-Cookie", value);
     return response;
   };
+  // A link sheet's own session ends with the sheet, however it ends.
+  const linkEnd = async () =>
+    pending.link?.session ? await revokeSession([], request, env) : [];
   const error = url.searchParams.get("error");
   if (error)
-    return end({ error: error === "access_denied" ? "cancelled" : "failed" });
+    return end(
+      { error: error === "access_denied" ? "cancelled" : "failed" },
+      await linkEnd(),
+    );
   // A prefetch must not spend the sign-in.
   if (!browserNavigation(request))
     return new Response("Sign in again", { status: 400 });
+  // Seals an approval the app can redeem once with its own verifier.
+  const approve = async (identity: NativeIdentity) => {
+    const code = randomToken();
+    const proof = await nativeKey(
+      { app: pending.app, state: pending.state, challenge: pending.challenge },
+      code,
+    );
+    await signIns(env, proof.row).saveNativeApproval(
+      proof.row,
+      await proof.seal(identity),
+    );
+    return code;
+  };
+  if (pending.link) {
+    const cleared = await linkEnd();
+    // Only the link's own end, after the provider is held, approves; a session never does.
+    if (!pending.linked) return end({ error: "failed" }, cleared);
+    try {
+      return end(
+        {
+          code: await approve({
+            accountId: pending.link.accountId,
+            issuedAt: new Date().toISOString(),
+            next: pending.next,
+            method: "discord",
+            link: pending.link.key,
+          }),
+        },
+        cleared,
+      );
+    } catch {
+      return end({ error: "failed" }, cleared);
+    }
+  }
   // A session the sheet already had is not this sign-in.
   if (
     !session ||
@@ -223,20 +280,12 @@ export async function nativeFinish(
   )
     return end({ error: "failed" });
   try {
-    const code = randomToken();
-    const proof = await nativeKey(
-      { app: pending.app, state: pending.state, challenge: pending.challenge },
-      code,
-    );
-    await signIns(env, proof.row).saveNativeApproval(
-      proof.row,
-      await proof.seal({
-        accountId: session.accountId,
-        issuedAt: new Date().toISOString(),
-        next: pending.next,
-        method: session.method,
-      }),
-    );
+    const code = await approve({
+      accountId: session.accountId,
+      issuedAt: new Date().toISOString(),
+      next: pending.next,
+      method: session.method,
+    });
     // The system browser keeps no session.
     return end({ code }, await revokeSession(session, request, env));
   } catch {
@@ -244,7 +293,7 @@ export async function nativeFinish(
   }
 }
 
-/** Trades an approved code for the web view's own session. */
+/** Trades an approved code for the web view's own session. A link approval is redeemed only by the web view session that asked, which stays; nothing new is issued. */
 export async function nativeExchange(
   request: Request,
   env: Env,
@@ -277,6 +326,28 @@ export async function nativeExchange(
     .first()
     .catch(() => true);
   if (ended) return again();
+  // The destination alias is restored only after the app's one-time proof.
+  const next =
+    identity.next === deletionReturn(request) ? DELETE_ACCOUNT : identity.next;
+  if (identity.link !== undefined) {
+    const held = await loginSession(request, env, true).catch(() => null);
+    if (
+      !held ||
+      held.audience ||
+      held.method !== "discord" ||
+      held.key !== identity.link ||
+      held.accountId !== identity.accountId
+    )
+      return again();
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: HANDOFF_PATH,
+        "Cache-Control": "no-store",
+        "Set-Cookie": await handoffApproval(env, held, next, false),
+      },
+    });
+  }
   const issued = await issueSession(
     env,
     url.origin,
@@ -292,9 +363,6 @@ export async function nativeExchange(
   // The app has its own cookie store. Clearing the browser sheet can't clean it.
   for (const value of [...issued.setCookie, ...startedClears(request.url)])
     headers.append("Set-Cookie", value);
-  // Restore only the exact approved alias after the app's one-time proof.
-  const next =
-    identity.next === deletionReturn(request) ? DELETE_ACCOUNT : identity.next;
   headers.append(
     "Set-Cookie",
     await handoffApproval(env, issued.session, next, false),

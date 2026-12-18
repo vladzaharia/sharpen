@@ -286,12 +286,17 @@ describe("Apple's form post", () => {
     const first = await begin();
     fake.setNonce(first.nonce);
     expect(startsSession(await returnFromApple(first, "same-code"))).toBe(true);
+    const before = fake.calls.length;
     const second = await begin();
     fake.setNonce(second.nonce);
     const again = await returnFromApple(second, "same-code");
     expect(errorOf(again)).toBe("invalid_code");
     expect(startsSession(again)).toBe(false);
     expect(await appleSessions(person.accountId)).toBe(1);
+    // A refused code is asked once, and its (absent) token is never looked for in the key set.
+    expect(fake.calls.slice(before).map((c) => c.url)).toEqual([
+      `${APPLE}/auth/token`,
+    ]);
   });
 
   it("an id_token in the callback itself is ignored; only the token endpoint's is read", async () => {
@@ -394,13 +399,14 @@ describe("the id token", () => {
     identity:
       | Parameters<typeof fakeApple>[1]
       | ((nonce?: string) => Parameters<typeof fakeApple>[1]),
+    keys?: "down",
   ) {
     const person = await linkedPerson(id, sub);
     const attempt = await begin();
     await fakeApple(
       outbound,
       typeof identity === "function" ? identity(attempt.nonce) : identity,
-      { secretKey: key.publicKey },
+      { secretKey: key.publicKey, ...(keys ? { keys } : {}) },
     );
     const done = await returnFromApple(attempt);
     expect(errorOf(done)).toBe("unable_to_get_user_info");
@@ -461,6 +467,13 @@ describe("the id token", () => {
       (nonce) => ({ sub: "001.apple-none", nonce, alg: "none" }),
     );
     expect(JSON.parse(unsigned)).toMatchObject({ reason: "signature" });
+    // A symmetric algorithm is never accepted, whatever key it names.
+    const symmetric = await refused(
+      "001.apple-hs",
+      "100000000000000419",
+      (nonce) => ({ sub: "001.apple-hs", nonce, alg: "HS256" }),
+    );
+    expect(JSON.parse(symmetric)).toMatchObject({ reason: "signature" });
     // The token itself is never logged.
     expect(loggedLines().join("\n")).not.toMatch(/eyJ/);
   });
@@ -477,6 +490,87 @@ describe("the id token", () => {
       }),
     );
     expect(JSON.parse(line)).toMatchObject({ reason: "expired" });
+  });
+
+  it("a token whose key id Apple does not list is refused after one fresh read of the keys", async () => {
+    expectLogs(libraryLine(NO_USER_INFO), REFUSED);
+    const person = await linkedPerson("100000000000000431", "001.apple-kid");
+    const attempt = await begin();
+    const fake = await fakeApple(
+      outbound,
+      { sub: "001.apple-kid", nonce: attempt.nonce, kid: "not-in-the-set" },
+      { secretKey: key.publicKey },
+    );
+    const done = await returnFromApple(attempt);
+    expect(errorOf(done)).toBe("unable_to_get_user_info");
+    expect(startsSession(done)).toBe(false);
+    expect(await appleSessions(person.accountId)).toBe(0);
+    expect(
+      JSON.parse(
+        loggedLines()
+          .filter((l) => l.includes(REFUSED))
+          .at(-1) ?? "",
+      ),
+    ).toMatchObject({ reason: "signature" });
+    expect(
+      fake.calls.filter((c) => c.url === `${APPLE}/auth/keys`),
+    ).toHaveLength(2);
+  });
+
+  it("an unreachable key set fails closed", async () => {
+    expectLogs(libraryLine(NO_USER_INFO), REFUSED);
+    const line = await refused(
+      "001.apple-down",
+      "100000000000000432",
+      (nonce) => ({ sub: "001.apple-down", nonce }),
+      "down",
+    );
+    expect(JSON.parse(line)).toMatchObject({ reason: "keys" });
+  });
+
+  it("a token issued more than ten minutes ago or in the future is refused", async () => {
+    expectLogs(libraryLine(NO_USER_INFO), REFUSED);
+    const now = () => Math.floor(Date.now() / 1000);
+    for (const [name, iat] of [
+      ["old", now() - 601],
+      ["future", now() + 120],
+      ["missing", undefined],
+    ] as const) {
+      const line = await refused(
+        `001.apple-iat-${name}`,
+        `10000000000000044${name.length}`,
+        (nonce) => ({
+          sub: `001.apple-iat-${name}`,
+          nonce,
+          claims: { iat },
+        }),
+      );
+      expect(JSON.parse(line), name).toMatchObject({ reason: "issued" });
+    }
+  });
+
+  it("the key set is read once an hour and never without a time limit", async () => {
+    const person = await linkedPerson("100000000000000433", "001.apple-cache");
+    const fake = await fakeApple(
+      outbound,
+      { sub: "001.apple-cache" },
+      { secretKey: key.publicKey },
+    );
+    for (let round = 0; round < 2; round++) {
+      const attempt = await begin();
+      fake.setNonce(attempt.nonce);
+      expect(
+        startsSession(await returnFromApple(attempt, `code-${round}`)),
+      ).toBe(true);
+    }
+    expect(await appleSessions(person.accountId)).toBe(2);
+    expect(
+      fake.calls.filter((c) => c.url === `${APPLE}/auth/keys`),
+    ).toHaveLength(1);
+    const read = outbound.mock.calls.find(
+      ([input]) => String(input) === `${APPLE}/auth/keys`,
+    );
+    expect(read?.[1]?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("a missing or mismatched nonce is refused", async () => {

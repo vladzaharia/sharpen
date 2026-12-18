@@ -101,6 +101,8 @@ export interface NativeIdentity {
   next: string;
   /** How the approving session started; an approval sealed before this field existed has none. */
   method?: "discord" | "apple" | "google" | "email" | "password" | null;
+  /** Key of the web view session that asked to link a provider; only that session may redeem this approval, which then mints none. */
+  link?: string;
 }
 
 // Each random code has a separate key. A wrong proof cannot read or

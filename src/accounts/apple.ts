@@ -94,19 +94,63 @@ type Refusal =
   | "issuer"
   | "audience"
   | "expired"
+  | "issued"
   | "subject"
   | "nonce";
 
-/** Apple's current signing key for this token, or null when Apple has none by that id. */
+const KEYS_REQUEST = new Request(APPLE_KEYS);
+const KEYS_SECONDS = 3600;
+const KEYS_TIMEOUT_MS = 5000;
+type AppleJwk = { kid?: unknown; kty?: unknown; n?: unknown; e?: unknown };
+
+/** Apple's key set, from the cache for an hour; `fresh` goes to Apple. Null when Apple cannot be reached. */
+async function appleKeys(fresh: boolean): Promise<AppleJwk[] | null> {
+  const cache = await caches.open("apple-keys").catch(() => null);
+  const read = async (response: Response | undefined) =>
+    (
+      (await response?.json().catch(() => null)) as {
+        keys?: AppleJwk[];
+      } | null
+    )?.keys ?? null;
+  const hit = fresh
+    ? undefined
+    : await cache?.match(KEYS_REQUEST).catch(() => undefined);
+  const cached = await read(hit);
+  if (cached) return cached;
+  const response = await fetch(APPLE_KEYS, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(KEYS_TIMEOUT_MS),
+  }).catch(() => null);
+  if (!response?.ok) return null;
+  const body = await response.text().catch(() => null);
+  const keys = body === null ? null : await read(new Response(body));
+  if (!keys) return null;
+  await cache
+    ?.put(
+      KEYS_REQUEST,
+      new Response(body, {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": `max-age=${KEYS_SECONDS}`,
+        },
+      }),
+    )
+    .catch(() => undefined);
+  return keys;
+}
+
+/** Apple's current signing key for this token, or null when Apple has none by that id. A key id the cache does not know goes to Apple once. */
 async function appleKey(kid: string): Promise<CryptoKey | null | "keys"> {
-  const response = await fetch(APPLE_KEYS, { redirect: "manual" }).catch(
-    () => null,
-  );
-  if (!response?.ok) return "keys";
-  const set = (await response.json().catch(() => null)) as {
-    keys?: { kid?: unknown; kty?: unknown; n?: unknown; e?: unknown }[];
-  } | null;
-  const jwk = set?.keys?.find((k) => k.kid === kid && k.kty === "RSA");
+  const named = (keys: AppleJwk[]) =>
+    keys.find((k) => k.kid === kid && k.kty === "RSA");
+  let keys = await appleKeys(false);
+  if (!keys) return "keys";
+  let jwk = named(keys);
+  if (!jwk) {
+    keys = await appleKeys(true);
+    if (!keys) return "keys";
+    jwk = named(keys);
+  }
   if (typeof jwk?.n !== "string" || typeof jwk.e !== "string") return null;
   return crypto.subtle.importKey(
     "jwk",
@@ -155,6 +199,13 @@ async function verifiedSubject(
   if (!audiences.includes(clientId(env))) return "audience";
   const seconds = Math.floor(now / 1000);
   if (typeof claims.exp !== "number" || claims.exp <= seconds) return "expired";
+  // The token comes from the token endpoint just now: not older than ten minutes, not from the future past a minute of skew.
+  if (
+    typeof claims.iat !== "number" ||
+    claims.iat < seconds - 600 ||
+    claims.iat > seconds + 60
+  )
+    return "issued";
   if (typeof claims.sub !== "string" || !claims.sub) return "subject";
   if (!nonce || claims.nonce !== nonce) return "nonce";
   return { sub: claims.sub };

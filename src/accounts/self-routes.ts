@@ -23,6 +23,7 @@ import {
   PROVIDER_ALREADY,
   SIGN_IN,
 } from "../copy";
+import { nativeClient } from "../core/native-client.ts";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { nativeAppAt } from "../native-apps";
@@ -260,9 +261,11 @@ export async function selfAccountRoute(
       return refuse(ACCESS_ERRORS.stale, 400);
     if (!readyOAuthMethods(env).some((m) => m.id === provider))
       return refuse("Not found.", 404);
-    // The ticket is for an installed app's sheet, so only an app's own host asks for one.
+    // The ticket is for an installed app's sheet, so only that app's own web view, on its own host, asks for one.
     const app = nativeAppAt(url.hostname);
-    if (!app) return refuse("Not found.", 404);
+    const agent = nativeClient(request.headers.get("User-Agent") ?? "");
+    if (!app || agent?.product.toLowerCase() !== app)
+      return refuse("Not found.", 404);
     const held = await accountOf(env, accountId);
     if (!held) return refuse("Sign in with Discord.", 401);
     if (held.accounts.some((a) => a.providerId === provider))

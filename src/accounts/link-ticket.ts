@@ -3,6 +3,7 @@ import { hex } from "../bytes.ts";
 import type { Env } from "../env.ts";
 import type { NativeApp } from "../native-apps.ts";
 import { LINK_TICKET_SECONDS } from "./lifetimes.ts";
+import { sessionKey } from "./session.ts";
 
 interface Ticket {
   accountId: string;
@@ -42,12 +43,32 @@ export async function issueLinkTicket(
   return ticket;
 }
 
-/** Spends the ticket. Null for one that is unknown, spent, past its minute, or made for the other app. */
+/** Whether the Discord-started session that asked still exists, is the person's own and is not past its end. */
+async function stillAsking(env: Env, accountId: string, key: string) {
+  const rows = await env.ACCOUNTS.prepare(
+    `SELECT "token", "expiresAt" FROM "session" WHERE "userId" = ? AND "audience" IS NULL AND "method" = 'discord'`,
+  )
+    .bind(accountId)
+    .all<{ token: string; expiresAt: string | number }>();
+  for (const row of rows.results)
+    if (
+      new Date(row.expiresAt).getTime() > Date.now() &&
+      (await sessionKey(row.token)) === key
+    )
+      return true;
+  return false;
+}
+
+/** Spends the ticket. Null for one that is unknown, spent, past its minute, made for the other app, or whose asking session has ended. */
 export async function redeemLinkTicket(
   env: Env,
   ticket: string,
   app: NativeApp,
-): Promise<{ accountId: string; method: "apple" | "google" } | null> {
+): Promise<{
+  accountId: string;
+  method: "apple" | "google";
+  key: string;
+} | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) return null;
   const hash = await hashOf(ticket);
   const stored = await signIns(env, hash).takeLinkTicket(hash);
@@ -61,10 +82,12 @@ export async function redeemLinkTicket(
   if (
     held.app !== app ||
     typeof held.accountId !== "string" ||
+    typeof held.key !== "string" ||
     (held.method !== "apple" && held.method !== "google") ||
     typeof held.expires !== "number" ||
     held.expires <= Date.now()
   )
     return null;
-  return { accountId: held.accountId, method: held.method };
+  if (!(await stillAsking(env, held.accountId, held.key))) return null;
+  return { accountId: held.accountId, method: held.method, key: held.key };
 }

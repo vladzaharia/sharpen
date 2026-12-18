@@ -159,7 +159,7 @@ export function startedClears(url: string): string[] {
 
 /** The only paths a link-only session is ever read on: the link's own start, the library's link callback and where it ends. */
 const LINK_PATHS =
-  /^\/auth\/(?:link\/(?:apple|google)|linked|callback\/(?:apple|google)|finish)$/;
+  /^\/auth\/(?:link\/(?:apple|google)|linked|callback\/(?:apple|google))$/;
 
 const bearerOf = (request: Request) =>
   request.headers.get("Authorization")?.match(/^Bearer (\S+)$/)?.[1];

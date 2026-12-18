@@ -4,7 +4,11 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { issueSession, SESSION_TOKEN_COOKIE } from "../src/accounts/session";
+import {
+  endSession,
+  issueSession,
+  SESSION_TOKEN_COOKIE,
+} from "../src/accounts/session";
 import { loginSession, randomToken } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
@@ -13,7 +17,7 @@ import { fakeGoogle } from "./fakes/google";
 import { generateKey, withCredentials } from "./fakes/oauth-keys";
 import { guildId } from "./helpers";
 import { signedIn, type TestSession } from "./session";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 const base = env as unknown as Env;
 const AUTH = "https://auth.sharpen.here";
@@ -28,6 +32,10 @@ const NAVIGATION = {
   Accept: "text/html",
 };
 const STRIDE_AGENT = "Mozilla/5.0 SharpenNative/1 Android Stride direct";
+const AGENTS = {
+  [PLAYER]: "Mozilla/5.0 SharpenNative/1 iOS Stride",
+  [GAMEDAY]: "Mozilla/5.0 SharpenNative/1 iOS Rally",
+} as Record<string, string>;
 
 let configured: Env;
 beforeAll(async () => {
@@ -105,10 +113,12 @@ async function ticketFor(
   who: TestSession,
   method: "apple" | "google" = "google",
   host = PLAYER,
+  agent: string | null = AGENTS[host] ?? AGENTS[PLAYER] ?? null,
 ) {
   const response = await call(`${host}/api/account/link-ticket`, {
     method: "POST",
     headers: {
+      ...(agent ? { "User-Agent": agent } : {}),
       Cookie: who.cookie,
       Origin: host,
       "Content-Type": "application/json",
@@ -148,6 +158,75 @@ async function startSheet(
   });
   held.take(result);
   return { result, held, state, code_verifier, challenge, app };
+}
+
+/** The app trades the code, in the web view that holds `cookie`. */
+const exchange = (
+  sheet: { state: string; code_verifier: string },
+  code: string,
+  cookie = "",
+) =>
+  call(`${AUTH}/auth/native/exchange`, {
+    method: "POST",
+    headers: {
+      "User-Agent": STRIDE_AGENT,
+      Origin: "null",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Site": "none",
+      "Sec-Fetch-Dest": "document",
+      "Content-Type": "application/x-www-form-urlencoded",
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    body: new URLSearchParams({
+      app: "stride",
+      state: sheet.state,
+      code,
+      code_verifier: sheet.code_verifier,
+    }),
+  });
+
+/** A sheet that has reached the provider: the ticket spent, the link session issued. */
+async function linking(who: TestSession) {
+  const { ticket } = await ticketFor(who);
+  const sheet = await startSheet("stride", "google", ticket);
+  const start = locationOf(sheet.result);
+  const started = await sheetGet(start, sheet.held);
+  expect(started.status).toBe(303);
+  return {
+    ...sheet,
+    finishPath: `/auth/finish?sheet=${new URL(start, AUTH).searchParams.get("sheet")}`,
+    state: sheet.state,
+    providerState: new URL(locationOf(started)).searchParams.get("state") ?? "",
+  };
+}
+
+/** The sheet's path after the provider answers, ending at the app's callback. */
+async function returned(
+  sheet: Awaited<ReturnType<typeof linking>>,
+  query: string,
+) {
+  const back = await sheetGet(
+    `/auth/callback/google?${query}&state=${sheet.providerState}`,
+    sheet.held,
+  );
+  let response = back;
+  for (let hops = 0; hops < 4 && locationOf(response).startsWith("/"); hops++)
+    response = await sheetGet(locationOf(response), sheet.held);
+  return new URL(locationOf(response));
+}
+
+/** The app's callback after a link that completed with the person's own provider identity. */
+async function linked(who: TestSession) {
+  const sheet = await linking(who);
+  const sub = `g-${randomToken()}`;
+  fakeGoogle(outbound, { sub });
+  const callback = await returned(sheet, "code=google-code");
+  return {
+    sheet,
+    sub,
+    callback,
+    code: callback.searchParams.get("code") ?? "",
+  };
 }
 
 describe("a link ticket", () => {
@@ -224,8 +303,10 @@ describe("a link ticket", () => {
         new Request(`${AUTH}${path}`, { headers: { Cookie: cookie } }),
         base,
       );
-    expect((await readAt("/auth/finish"))?.audience).toBe("link");
+    expect((await readAt("/auth/linked"))?.audience).toBe("link");
+    // The sheet's finish never reads it: a link session cannot be handed to an app.
     for (const path of [
+      "/auth/finish",
       "/signin",
       "/auth/continue",
       "/api/session",
@@ -308,29 +389,18 @@ describe("a link ticket", () => {
       .first<{ userId: string }>();
     expect(linked?.userId).toBe(who.accountId);
 
-    // The app trades the code for the same person's web view session.
-    const exchanged = await call(`${AUTH}/auth/native/exchange`, {
-      method: "POST",
-      headers: {
-        "User-Agent": STRIDE_AGENT,
-        Origin: "null",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "none",
-        "Sec-Fetch-Dest": "document",
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        app: "stride",
-        state: sheet.state,
-        code,
-        code_verifier: sheet.code_verifier,
-      }),
-    });
+    // The app trades the code in the web view that asked, and keeps that session.
+    const exchanged = await exchange(sheet, code, who.cookie);
     expect(exchanged.status).toBe(303);
-    const web = new Jar();
-    web.take(exchanged);
+    expect(
+      exchanged.headers
+        .getSetCookie()
+        .filter(
+          (c) => c.startsWith(`${SECURE_COOKIE}=`) && !/Max-Age=0/.test(c),
+        ),
+    ).toEqual([]);
     const me = await call(`${PLAYER}/api/account/methods`, {
-      headers: { Cookie: web.header },
+      headers: { Cookie: who.cookie },
     });
     expect(me.status).toBe(200);
 
@@ -343,5 +413,163 @@ describe("a link ticket", () => {
     expect(rows?.n).toBe(0);
     const replay = await sheetGet(locationOf(done), sheet.held);
     expect(locationOf(replay)).not.toContain("code=");
+  });
+
+  it("a ticket spent in a sheet gives the app no approval until the link is proven", async () => {
+    const who = await person();
+    const sheet = await linking(who);
+    // The reviewer's sequence: skip the provider and go straight to the finish.
+    const finish = await sheetGet(sheet.finishPath, sheet.held);
+    const callback = new URL(locationOf(finish));
+    expect(callback.origin + callback.pathname).toBe(
+      "https://stride.sharpen.here/native/callback",
+    );
+    expect(callback.searchParams.get("error")).toBe("failed");
+    expect(callback.searchParams.has("code")).toBe(false);
+    // Whatever the attacker's own verifier proves, nothing was approved.
+    const exchanged = await exchange(sheet, randomToken(), who.cookie);
+    expect(exchanged.status).toBe(400);
+    expect(exchanged.headers.getSetCookie()).toEqual([]);
+    // The link session did not outlive the sheet.
+    const rows = await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "session" WHERE "userId" = ? AND "audience" = 'link'`,
+    )
+      .bind(who.accountId)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(0);
+    const held = await env.ACCOUNTS.prepare(
+      `SELECT 1 AS held FROM "account" WHERE "userId" = ? AND "providerId" = 'google'`,
+    )
+      .bind(who.accountId)
+      .first();
+    expect(held).toBeNull();
+  });
+
+  it("a link the person cancels or the provider fails gives the app no approval", async () => {
+    for (const [error, result] of [
+      ["access_denied", "cancelled"],
+      ["server_error", "failed"],
+    ] as const) {
+      const who = await person();
+      const sheet = await linking(who);
+      const callback = await returned(sheet, `error=${error}`);
+      expect(callback.origin, error).toBe("https://stride.sharpen.here");
+      expect(callback.searchParams.get("error"), error).toBe(result);
+      expect(callback.searchParams.has("code"), error).toBe(false);
+      // A finish replayed with the sheet's cookies approves nothing either.
+      const again = await sheetGet(sheet.finishPath, sheet.held);
+      expect(locationOf(again), error).not.toContain("code=");
+      const rows = await env.ACCOUNTS.prepare(
+        `SELECT count(*) AS n FROM "session" WHERE "userId" = ? AND "audience" = 'link'`,
+      )
+        .bind(who.accountId)
+        .first<{ n: number }>();
+      expect(rows?.n, error).toBe(0);
+    }
+  });
+
+  it("a provider that answers without a link made leaves no approval", async () => {
+    expectLogs(
+      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Failed to parse state",
+    );
+    const who = await person();
+    const sheet = await linking(who);
+    // The callback with a state the sheet never got is the library's error ending.
+    const back = await sheetGet(
+      `/auth/callback/google?code=google-code&state=${randomToken()}`,
+      sheet.held,
+    );
+    let response = back;
+    for (let hops = 0; hops < 4 && locationOf(response).startsWith("/"); hops++)
+      response = await sheetGet(locationOf(response), sheet.held);
+    expect(locationOf(response)).not.toContain("code=");
+    const finish = await sheetGet(sheet.finishPath, sheet.held);
+    expect(locationOf(finish)).not.toContain("code=");
+  });
+
+  it("a link approval is redeemed only in the web view that asked, and mints no session", async () => {
+    // No web view session: nothing to hand over.
+    const first = await person();
+    const bare = await linked(first);
+    expect(bare.code).not.toBe("");
+    expect((await exchange(bare.sheet, bare.code)).status).toBe(400);
+    // The same code is spent by that refusal.
+    expect((await exchange(bare.sheet, bare.code, first.cookie)).status).toBe(
+      400,
+    );
+
+    // Another session of the same account is not the one that asked.
+    const second = await person();
+    const other = await linked(second);
+    const issued = await issueSession(
+      base,
+      "https://sharpen.example",
+      second.accountId,
+      undefined,
+      "discord",
+    );
+    const elsewhere = await exchange(
+      other.sheet,
+      other.code,
+      `${SECURE_COOKIE}=${issued.signed}`,
+    );
+    expect(elsewhere.status).toBe(400);
+
+    // The asking session is signed out before the app returns.
+    const third = await person();
+    const gone = await linked(third);
+    await endSession(
+      new Request(`${AUTH}/auth/logout`, {
+        method: "POST",
+        headers: { Cookie: third.cookie },
+      }),
+      base,
+    );
+    expect((await exchange(gone.sheet, gone.code, third.cookie)).status).toBe(
+      400,
+    );
+
+    // The asking session in the web view: accepted, and no other session is made.
+    const fourth = await person();
+    const before = await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "session" WHERE "userId" = ?`,
+    )
+      .bind(fourth.accountId)
+      .first<{ n: number }>();
+    const own = await linked(fourth);
+    const done = await exchange(own.sheet, own.code, fourth.cookie);
+    expect(done.status).toBe(303);
+    const after = await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "session" WHERE "userId" = ?`,
+    )
+      .bind(fourth.accountId)
+      .first<{ n: number }>();
+    expect(after?.n).toBe(before?.n);
+  });
+
+  it("a ticket dies with the session that asked, and only a Discord session in an app asks", async () => {
+    const who = await person();
+    const { ticket } = await ticketFor(who);
+    await endSession(
+      new Request(`${AUTH}/auth/logout`, {
+        method: "POST",
+        headers: { Cookie: who.cookie },
+      }),
+      base,
+    );
+    const sheet = await startSheet("stride", "google", ticket);
+    expect(sheet.result.status).toBe(400);
+    expect(sheet.held.header).toBe("");
+
+    // A page in an ordinary browser is not an app's web view.
+    const browser = await person();
+    for (const agent of [
+      null,
+      "Mozilla/5.0 Safari/605.1.15",
+      AGENTS[GAMEDAY] ?? "",
+    ]) {
+      const asked = await ticketFor(browser, "google", PLAYER, agent);
+      expect(asked.response.status, `${agent}`).toBe(404);
+    }
   });
 });

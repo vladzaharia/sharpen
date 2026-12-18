@@ -50,13 +50,15 @@ export interface AppleIdentity {
   signer?: "apple" | "forged";
   /** The header's algorithm; anything but RS256 is signed as RS256 regardless. */
   alg?: string;
+  /** The header's key id, when it should not be the key set's. */
+  kid?: string;
 }
 
 /** A fake Apple with its own RSA key set. It answers the token endpoint (checking the ES256 client secret against `secretKey`, and each code only once) and the key set; every other URL rejects. */
 export async function fakeApple(
   outbound: Mock,
   identity: AppleIdentity,
-  options: { secretKey: CryptoKey },
+  options: { secretKey: CryptoKey; keys?: "down" },
 ) {
   const apple = await rsaPair();
   const forged = await rsaPair();
@@ -91,7 +93,7 @@ export async function fakeApple(
     for (const [name, value] of Object.entries(who.claims ?? {}))
       if (value === undefined) delete claims[name];
       else claims[name] = value;
-    const signing = `${text({ alg: who.alg ?? "RS256", kid })}.${text(claims)}`;
+    const signing = `${text({ alg: who.alg ?? "RS256", kid: who.kid ?? kid })}.${text(claims)}`;
     const key = who.signer === "forged" ? forged.privateKey : apple.privateKey;
     const signature = await crypto.subtle.sign(
       RSA.name,
@@ -160,6 +162,8 @@ export async function fakeApple(
       }
       if (method === "GET" && url === KEYS_URL) {
         calls.push({ url });
+        if (options.keys === "down")
+          return new Response("unavailable", { status: 503 });
         return Response.json({
           keys: [{ ...jwk, kid, alg: "RS256", use: "sig" }],
         });
