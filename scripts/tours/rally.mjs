@@ -456,7 +456,7 @@ export async function rally({
       await coach(page).waitFor({ state: "detached" });
 
       if (width === 320 && scale === 200) {
-        // The off-day board retains all six destinations below the tour.
+        // The off-day board keeps every destination on two rows below the tour.
         for (const size of [
           { width, height },
           { width: 360, height: 320 },
@@ -470,6 +470,7 @@ export async function rally({
                 const rect = a.getBoundingClientRect();
                 const label = a.querySelector("span").getBoundingClientRect();
                 return {
+                  text: a.querySelector("span").textContent.split(",")[0],
                   top: rect.top,
                   left: label.left,
                   right: label.right,
@@ -482,7 +483,18 @@ export async function rally({
                 };
               }),
             );
-          assert.equal(links.length, 6);
+          assert.deepEqual(
+            links.map((link) => link.text),
+            [
+              "Game day",
+              "Calendar",
+              "Players",
+              "Hone",
+              "Subs",
+              "Rulebook",
+              "Settings",
+            ],
+          );
           assert.equal(new Set(links.map((link) => link.top)).size, 2);
           for (const [i, link] of links.entries()) {
             assert.ok(link.reachable);
