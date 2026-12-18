@@ -135,6 +135,24 @@ async function demoAddress(env: Env, address: string) {
   );
 }
 
+const LOOKUP_WINDOW_MS = 10 * 60_000;
+const LOOKUP_MAX = 20;
+
+/** Counts one demo-address lookup against the visitor's address, in the library's rate-limit table: the same 20 in 10 minutes the email step gives. */
+async function lookupAllowed(env: Env, ip: string) {
+  const now = Date.now();
+  const row = await env.ACCOUNTS.prepare(
+    `INSERT INTO "rateLimit" ("id","key","count","lastRequest") VALUES (?1, ?2, 1, ?3)
+     ON CONFLICT ("key") DO UPDATE SET
+       "count" = CASE WHEN ?3 - "lastRequest" > ?4 THEN 1 ELSE "count" + 1 END,
+       "lastRequest" = ?3
+     RETURNING "count"`,
+  )
+    .bind(crypto.randomUUID(), `demo-lookup\0${ip}`, now, LOOKUP_WINDOW_MS)
+    .first<{ count: number }>();
+  return (row?.count ?? 1) <= LOOKUP_MAX;
+}
+
 async function askStep(
   request: Request,
   env: Env,
@@ -145,12 +163,13 @@ async function askStep(
   const url = new URL(request.url);
   const typed = (params.get("email") ?? "").trim().toLowerCase();
   // A demo address has no mailbox: it goes straight to its password.
-  if (
-    reviewDestination(next) &&
-    isDemoUsername(typed) &&
-    (await demoAddress(env, typed))
-  )
-    return page(request, next, { kind: "password", address: typed });
+  if (reviewDestination(next) && isDemoUsername(typed)) {
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    if (!(await lookupAllowed(env, ip)))
+      return page(request, next, { kind: "email", error: "limited" });
+    if (await demoAddress(env, typed))
+      return page(request, next, { kind: "password", address: typed });
+  }
   const address = normalEmail(typed);
   if (!address) return page(request, next, { kind: "email", error: "invalid" });
   const held = await loginSession(request, env, true);

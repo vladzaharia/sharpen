@@ -195,6 +195,24 @@ describe("sign-in by email", () => {
     expect(signedInResponse.headers.get("Location")).toContain(HANDOFF_PATH);
   });
 
+  it("asking whether an address is a demo address is limited per visitor", async () => {
+    await demo();
+    const ip = "203.0.113.77";
+    const ask = (email: string) =>
+      post({ step: "email", email, next: "/apps/player" }, "", {}, ip);
+    let last: Response | undefined;
+    for (let tried = 0; tried < 25; tried++)
+      last = await ask(`probe${tried}@sharpen.here`);
+    expect(await last?.text()).toContain(EMAIL_LIMITED);
+    const other = await post(
+      { step: "email", email: demoName, next: "/apps/player" },
+      "",
+      {},
+      "203.0.113.78",
+    );
+    expect(await other.text()).toContain('name="password"');
+  });
+
   it("a code signs in, and an email sign-in issues a new session and never keeps one the browser held", async () => {
     const mail = fakeMail();
     const accountId = await person("code@example.com");
