@@ -51,6 +51,7 @@ export const nonceOf = (request: Request) => {
 
 function page(
   request: Request,
+  env: Env,
   next: string,
   step: Parameters<typeof signInPage>[4],
   extra: string[] = [],
@@ -62,6 +63,9 @@ function page(
     url.origin,
     readTheme(request.headers.get("Cookie")),
     step,
+    "",
+    undefined,
+    env,
   );
   const response = new Response(result.body, {
     status: result.status,
@@ -172,12 +176,13 @@ async function askStep(
   if (reviewDestination(next) && isDemoUsername(typed)) {
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     if (!(await lookupAllowed(env, ip)))
-      return page(request, next, { kind: "email", error: "limited" });
+      return page(request, env, next, { kind: "email", error: "limited" });
     if (await demoAddress(env, typed))
-      return page(request, next, { kind: "password", address: typed });
+      return page(request, env, next, { kind: "password", address: typed });
   }
   const address = normalEmail(typed);
-  if (!address) return page(request, next, { kind: "email", error: "invalid" });
+  if (!address)
+    return page(request, env, next, { kind: "email", error: "invalid" });
   const held = await loginSession(request, env, true);
   const native = Boolean(await nativeInProgress(request, env, held));
   const browser =
@@ -191,10 +196,14 @@ async function askStep(
     origin: url.origin,
   });
   if ("limited" in asked)
-    return page(request, next, { kind: "email", error: "limited" });
-  return page(request, next, { kind: "code", address, request: asked.id }, [
-    emailCookie(browser),
-  ]);
+    return page(request, env, next, { kind: "email", error: "limited" });
+  return page(
+    request,
+    env,
+    next,
+    { kind: "code", address, request: asked.id },
+    [emailCookie(browser)],
+  );
 }
 
 async function codeStep(
@@ -211,7 +220,7 @@ async function codeStep(
   const { sheet, held } = await heldSession(request, env);
   if (held) return backToSignIn(new URL(request.url));
   const again = (error: "wrong") =>
-    page(request, next, { kind: "code", address, request: id, error });
+    page(request, env, next, { kind: "code", address, request: id, error });
   if (!CODE.test(code)) return again("wrong");
   const taken = await takeCode(env, {
     id,
@@ -222,12 +231,12 @@ async function codeStep(
   if ("error" in taken)
     return taken.error === "wrong"
       ? again("wrong")
-      : page(request, next, { kind: "email", error: "expired" }, [
+      : page(request, env, next, { kind: "email", error: "expired" }, [
           EMAIL_COOKIE_CLEAR,
         ]);
   return (
     (await signedIn(request, env, taken.request, Boolean(sheet))) ??
-    page(request, next, { kind: "email", error: "expired" })
+    page(request, env, next, { kind: "email", error: "expired" })
   );
 }
 
@@ -251,7 +260,7 @@ export async function emailStep(
   if (step === "password" && params.size === 4) {
     const result = await signInDemo(request, env, params);
     if (result instanceof Response) return result;
-    return page(request, result, {
+    return page(request, env, result, {
       kind: "password",
       address: params.get("username") ?? "",
       error: "wrong",

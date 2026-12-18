@@ -3,7 +3,7 @@ import type { Env } from "../env";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes.ts";
 
 /** A method signed in to through a provider's page. */
-export type OAuthMethodId = "discord";
+export type OAuthMethodId = "discord" | "apple" | "google";
 export type MethodId = OAuthMethodId | "email";
 export type Providers = NonNullable<BetterAuthOptions["socialProviders"]>;
 
@@ -20,8 +20,8 @@ export interface SignInMethod {
   button: { text: string; mark: string; className: string };
   /** Whether this environment holds what the method needs. */
   ready(env: Env): boolean;
-  /** This method's entry for the library's `socialProviders`. */
-  provider(env: Env): Providers;
+  /** This method's entry for the library's `socialProviders`. A method with none is not offered to the library. */
+  provider?(env: Env): Providers;
   /** The linked identity a row shows. Never an email, placeholder or token. */
   identity(user: { name: string }, account: { accountId: string }): string;
 }
@@ -73,6 +73,117 @@ export const DISCORD_METHOD: SignInMethod = {
   identity: (user) => user.name,
 };
 
+/** Every secret Apple needs. Sign in with Apple is on only when all are set. */
+export const APPLE_SECRETS = [
+  "APPLE_CLIENT_ID",
+  "APPLE_TEAM_ID",
+  "APPLE_KEY_ID",
+  "APPLE_PRIVATE_KEY",
+] as const;
+/** Every secret Google needs. Sign in with Google is on only when both are set. */
+export const GOOGLE_SECRETS = [
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+] as const;
+
+const present = (env: Env, names: readonly string[]) =>
+  names.every((name) =>
+    Boolean(
+      (env as unknown as Record<string, string | undefined>)[name]?.trim(),
+    ),
+  );
+
+const BER_LENGTH = (bytes: Uint8Array, at: number) => {
+  const first = bytes[at];
+  if (first === undefined) return null;
+  if (first < 0x80) return { length: first, next: at + 1 };
+  const width = first & 0x7f;
+  if (width < 1 || width > 2) return null;
+  let length = 0;
+  for (let i = 1; i <= width; i += 1)
+    length = length * 256 + (bytes[at + i] ?? 0);
+  return { length, next: at + 1 + width };
+};
+const hasBytes = (bytes: Uint8Array, needle: number[]) =>
+  bytes.some((_, i) => needle.every((b, j) => bytes[i + j] === b));
+/** The ecPublicKey and prime256v1 object identifiers. */
+const EC_PUBLIC_KEY = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+const PRIME_256_V1 = [
+  0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07,
+];
+
+/** Whether the PEM is a PKCS#8 private key on the P-256 curve, which is what Apple issues and WebCrypto's ES256 imports. Checked structurally, so readiness stays synchronous. */
+export function isApplePrivateKey(pem: string): boolean {
+  const body =
+    /^\s*-----BEGIN PRIVATE KEY-----([A-Za-z0-9+/=\s]+)-----END PRIVATE KEY-----\s*$/.exec(
+      pem,
+    )?.[1];
+  if (!body) return false;
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(body.replace(/\s/g, "")), (c) =>
+      c.charCodeAt(0),
+    );
+  } catch {
+    return false;
+  }
+  const outer = bytes[0] === 0x30 ? BER_LENGTH(bytes, 1) : null;
+  return Boolean(
+    outer &&
+      outer.next + outer.length === bytes.length &&
+      hasBytes(bytes, EC_PUBLIC_KEY) &&
+      hasBytes(bytes, PRIME_256_V1),
+  );
+}
+
+const checkedKeys = new Map<string, boolean>();
+/** Apple's key is judged once per isolate; a bad one is logged then, never its content. */
+function appleKeyUsable(pem: string) {
+  let usable = checkedKeys.get(pem);
+  if (usable === undefined) {
+    usable = isApplePrivateKey(pem);
+    checkedKeys.set(pem, usable);
+    if (!usable) console.error(JSON.stringify({ event: "apple_key_invalid" }));
+  }
+  return usable;
+}
+
+export const appleReady = (env: Env) =>
+  present(env, APPLE_SECRETS) && appleKeyUsable(env.APPLE_PRIVATE_KEY);
+export const googleReady = (env: Env) => present(env, GOOGLE_SECRETS);
+
+/** Apple's own mark and colours belong to the button (see the buttons task); the entry names the control. */
+export const APPLE_METHOD: SignInMethod = {
+  id: "apple",
+  kind: "oauth",
+  label: "Apple",
+  removable: true,
+  start: "/auth/apple",
+  button: {
+    text: "Continue with Apple",
+    mark: "",
+    className: "button button--secondary button--provider",
+  },
+  ready: appleReady,
+  // We ask Apple for no name or address, so a row shows the label only.
+  identity: () => "",
+};
+
+export const GOOGLE_METHOD: SignInMethod = {
+  id: "google",
+  kind: "oauth",
+  label: "Google",
+  removable: true,
+  start: "/auth/google",
+  button: {
+    text: "Continue with Google",
+    mark: "",
+    className: "button button--secondary button--provider",
+  },
+  ready: googleReady,
+  identity: () => "",
+};
+
 /** Email has no provider page, button or start: it signs in with a code or link (see `email.ts`). */
 export interface EmailMethod {
   id: "email";
@@ -91,17 +202,38 @@ export const EMAIL_METHOD: EmailMethod = {
 };
 
 /** The methods that start from a provider's page, in the order the sign-in page offers them. */
-export const SIGN_IN_METHODS: readonly SignInMethod[] = [DISCORD_METHOD];
+export const SIGN_IN_METHODS: readonly SignInMethod[] = [
+  DISCORD_METHOD,
+  APPLE_METHOD,
+  GOOGLE_METHOD,
+];
 
 /** Every method a person can hold, in the order My Profile lists them. */
 export const ACCOUNT_METHODS: readonly (SignInMethod | EmailMethod)[] = [
   DISCORD_METHOD,
+  APPLE_METHOD,
+  GOOGLE_METHOD,
   EMAIL_METHOD,
 ];
 
 export const methodById = (id: string) =>
   SIGN_IN_METHODS.find((method) => method.id === id);
 
-/** The library's `socialProviders`: every method's entry, in registry order. */
+/** Every method this environment can offer, in registry order. Nothing else is shown, routed or listed. */
+export const readyMethods = (env: Env): (SignInMethod | EmailMethod)[] =>
+  ACCOUNT_METHODS.filter((method) => method.ready(env));
+
+/** The provider-page methods this environment can offer, in the order the sign-in page lists them. */
+export const readyOAuthMethods = (env: Env): SignInMethod[] =>
+  SIGN_IN_METHODS.filter((method) => method.ready(env));
+
+/** The starts a shell may name with `via`: those of the ready provider-page methods. */
+export const signInStarts = (env: Env): ReadonlySet<string> =>
+  new Set(readyOAuthMethods(env).map((method) => method.start));
+
+/** The library's `socialProviders`: each ready method's entry, in registry order. */
 export const socialProvidersFor = (env: Env): Providers =>
-  Object.assign({}, ...SIGN_IN_METHODS.map((method) => method.provider(env)));
+  Object.assign(
+    {},
+    ...readyOAuthMethods(env).map((method) => method.provider?.(env) ?? {}),
+  );

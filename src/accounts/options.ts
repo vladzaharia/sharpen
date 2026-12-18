@@ -4,6 +4,7 @@ import type {
   Session,
   User,
 } from "better-auth";
+import { getOAuthState } from "better-auth/api";
 import { bearer } from "better-auth/plugins/bearer";
 import { username } from "better-auth/plugins/username";
 import type { Env } from "../env";
@@ -25,7 +26,7 @@ import {
   SESSION_UPDATE_AGE_SECONDS,
   type SignInMethodUsed,
 } from "./lifetimes";
-import { socialProvidersFor } from "./methods";
+import { appleReady, socialProvidersFor } from "./methods";
 import { hashPassword, verifyPassword } from "./password";
 import { ISSUE_SESSION_PATH, sharpenSessions } from "./plugin";
 import { isDemoUsername } from "./username";
@@ -107,8 +108,9 @@ async function startingSession(
   const audience: Audience | null = demo ? "review" : requested;
   let method: SignInMethodUsed | null;
   // The library names the route by its pattern, `/callback/:id`.
-  if (ctx.path.startsWith("/callback/") && ctx.params?.id === "discord")
-    method = "discord";
+  const provider = ctx.path.startsWith("/callback/") ? ctx.params?.id : null;
+  if (provider === "discord" || provider === "apple" || provider === "google")
+    method = provider;
   else if (ctx.path === "/sign-in/username") method = "password";
   else if (ctx.path === ISSUE_SESSION_PATH)
     method = (session.method as SignInMethodUsed | null | undefined) ?? null;
@@ -135,18 +137,48 @@ async function creatingUser(
   return { data: { ...user, discordId: id } };
 }
 
-/** A Discord account row belongs only to the person whose Discord ID it names. Nothing else is ever linked, whether by the library or by this app. */
+/** Provider data kept off every account row: nothing here is ever needed after the identity is proven. */
+const TOKEN_FIELDS = {
+  accessToken: undefined,
+  refreshToken: undefined,
+  idToken: undefined,
+  accessTokenExpiresAt: undefined,
+  refreshTokenExpiresAt: undefined,
+  scope: undefined,
+};
+
+/** A Discord account row belongs only to the person whose Discord ID it names. An Apple or Google row is made only by a person asking from their own session to link it, never by a sign-in. Nothing else is ever linked, whether by the library or by this app. No row keeps a provider token. */
 async function linkingAccount(
   account: { providerId: string; accountId: string; userId: string },
   ctx: HookContext,
 ) {
   // The server's own writes carry no request: the Activity links only the person it found by Discord ID, and the demo script is the operator's.
   if (!ctx || account.providerId === "credential") return;
-  if (account.providerId !== "discord") return false;
+  if (
+    account.providerId !== "discord" &&
+    account.providerId !== "apple" &&
+    account.providerId !== "google"
+  )
+    return false;
   const user = (await ctx.context.internalAdapter.findUserById(
     account.userId,
   )) as (User & { kind?: string; discordId?: string | null }) | null;
-  return user?.kind === "person" && user.discordId === account.accountId;
+  if (user?.kind !== "person") return false;
+  if (account.providerId === "discord") {
+    if (user.discordId !== account.accountId) return false;
+  } else {
+    // A sign-in that meets an address it knows would join the two; only a link the person started, for their own account, may add the row.
+    const link = (await getOAuthState().catch(() => null))?.link as
+      | { userId?: string }
+      | undefined;
+    if (!link || link.userId !== account.userId) return false;
+  }
+  return { data: { ...account, ...TOKEN_FIELDS } };
+}
+
+/** An update never brings a provider token back onto a row. */
+async function updatingAccount(data: Record<string, unknown>) {
+  return { data: { ...data, ...TOKEN_FIELDS } };
 }
 
 /** Discord's profile mapping writes a placeholder address and `emailVerified: false` over the person's own on every sign-in. A callback never changes either. */
@@ -195,7 +227,11 @@ export function accountsOptions(env: Env, origin: string) {
     baseURL: originOf(origin, "auth"),
     basePath: "/auth",
     secret: `${env.SESSION_SECRET}\0accounts`,
-    trustedOrigins: accountOrigins(origin),
+    // Apple posts its callback from its own origin.
+    trustedOrigins: [
+      ...accountOrigins(origin),
+      ...(appleReady(env) ? ["https://appleid.apple.com"] : []),
+    ],
     user: {
       additionalFields: {
         discordId: {
@@ -224,16 +260,20 @@ export function accountsOptions(env: Env, origin: string) {
         method: { type: "string", required: false, input: false },
       },
     },
-    // A person who signed in once but whose account row was never written is linked on the next sign-in, by the placeholder address only Discord's id can make.
+    // A person who signed in once but whose account row was never written is linked on the next sign-in, by the placeholder address only Discord's id can make. Apple and Google map to a placeholder no person has, and `linkingAccount` lets them link only from a link a person started; they are trusted only because the library refuses an unverified, untrusted provider's link, and a different address is allowed because they report none.
     account: {
       accountLinking: {
         enabled: true,
-        trustedProviders: ["discord"],
+        trustedProviders: ["discord", "apple", "google"],
+        allowDifferentEmails: true,
         requireLocalEmailVerified: false,
       },
     },
     databaseHooks: {
-      account: { create: { before: linkingAccount } },
+      account: {
+        create: { before: linkingAccount },
+        update: { before: updatingAccount },
+      },
       user: {
         create: { before: creatingUser },
         update: { before: updatingUser },

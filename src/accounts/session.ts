@@ -120,7 +120,11 @@ async function shape(
 }
 
 const methodOf = (value: string | null | undefined): SignInMethodUsed | null =>
-  value === "discord" || value === "email" || value === "password"
+  value === "discord" ||
+  value === "apple" ||
+  value === "google" ||
+  value === "email" ||
+  value === "password"
     ? value
     : null;
 

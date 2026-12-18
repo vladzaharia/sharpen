@@ -4,9 +4,9 @@ import { accountsContext } from "../src/accounts";
 import {
   methodById,
   SIGN_IN_METHODS,
+  signInStarts,
   socialProvidersFor,
 } from "../src/accounts/methods";
-import { SIGN_IN_STARTS } from "../src/accounts/native";
 import type { Env } from "../src/env";
 import { fakeDiscord } from "./fakes/discord";
 import { expectLogs, outbound } from "./setup";
@@ -52,8 +52,13 @@ async function discordCallbackFor(id: string) {
 }
 
 it("the sign-in page, the library and the app sheet read the same method list", async () => {
-  expect(SIGN_IN_METHODS.map((m) => m.id)).toEqual(["discord"]);
-  expect([...SIGN_IN_STARTS]).toEqual(SIGN_IN_METHODS.map((m) => m.start));
+  expect(SIGN_IN_METHODS.map((m) => m.id)).toEqual([
+    "discord",
+    "apple",
+    "google",
+  ]);
+  // Apple and Google have no credentials here, so only Discord starts.
+  expect([...signInStarts(env as Env)]).toEqual(["/auth/discord"]);
   expect(Object.keys(socialProvidersFor(env as Env))).toEqual(["discord"]);
   expect(methodById("github")).toBeUndefined();
   const page = await (

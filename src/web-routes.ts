@@ -1,5 +1,6 @@
 import {
   DISCORD_METHOD,
+  readyOAuthMethods,
   SIGN_IN_METHODS,
   type SignInMethod,
 } from "./accounts/methods.ts";
@@ -43,6 +44,7 @@ import {
   sweaterFor,
 } from "./core/sweater.ts";
 import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
+import type { Env } from "./env.ts";
 import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
@@ -351,6 +353,7 @@ export function signInPage(
   step: SignInStep = { kind: "email" },
   userAgent = "",
   sheet?: string,
+  env?: Env,
 ) {
   const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
@@ -368,7 +371,11 @@ export function signInPage(
             : 200,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions:
-      SIGN_IN_METHODS.filter((method) => canOpenSignIn(userAgent, method.start))
+      (env
+        ? readyOAuthMethods(env)
+        : SIGN_IN_METHODS.filter((method) => method.id === "discord")
+      )
+        .filter((method) => canOpenSignIn(userAgent, method.start))
         .map((method) => methodAction(method, next, undefined, sheet))
         .join("") + emailForm(next, origin, step, sheet),
     // After an unsuccessful POST the destination came from the form body.

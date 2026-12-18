@@ -30,7 +30,7 @@ import { hasEmail, type MethodRow, methodRows } from "./directory";
 import { askToAdd, normalEmail, peekLink, takeCode, takeLink } from "./email";
 import { recordEvent } from "./events";
 import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
-import { ACCOUNT_METHODS, EMAIL_METHOD } from "./methods";
+import { ACCOUNT_METHODS, EMAIL_METHOD, readyOAuthMethods } from "./methods";
 import { removeMethod } from "./remove";
 
 const escapeHtml = (value: string) =>
@@ -171,6 +171,15 @@ export async function selfAccountRoute(
     );
     const listed: (MethodRow & { action: "add" | "remove" | null })[] =
       rows.map((row) => ({ ...row, action: row.removable ? "remove" : null }));
+    // A ready provider the person has not linked yet is offered to add.
+    for (const method of readyOAuthMethods(env))
+      if (!listed.some((row) => row.id === method.id))
+        listed.push({
+          id: method.id,
+          label: method.label,
+          removable: method.removable,
+          action: "add",
+        });
     if (EMAIL_METHOD.ready(env) && !hasEmail(held.user))
       listed.push({
         id: EMAIL_METHOD.id,
@@ -178,6 +187,8 @@ export async function selfAccountRoute(
         removable: EMAIL_METHOD.removable,
         action: "add",
       });
+    const order = (id: string) => ACCOUNT_METHODS.findIndex((m) => m.id === id);
+    listed.sort((a, b) => order(a.id) - order(b.id));
     return Response.json(
       {
         csrf: session.csrf,

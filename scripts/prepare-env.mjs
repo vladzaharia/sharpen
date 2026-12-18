@@ -31,3 +31,17 @@ console.log(
     ? `.env prepared. Add: ${missing.join(", ")}.`
     : ".env prepared. All Discord variable names have values.",
 );
+// Optional: each provider turns on only when every value of its group is set.
+const optional = {
+  Apple: [
+    "APPLE_CLIENT_ID",
+    "APPLE_TEAM_ID",
+    "APPLE_KEY_ID",
+    "APPLE_PRIVATE_KEY",
+  ],
+  Google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+};
+for (const [provider, names] of Object.entries(optional))
+  console.log(
+    `Optional for ${provider} sign-in, all or none: ${names.join(", ")}.`,
+  );

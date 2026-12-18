@@ -100,7 +100,7 @@ export interface NativeIdentity {
   issuedAt: string;
   next: string;
   /** How the approving session started; an approval sealed before this field existed has none. */
-  method?: "discord" | "email" | "password" | null;
+  method?: "discord" | "apple" | "google" | "email" | "password" | null;
 }
 
 // Each random code has a separate key. A wrong proof cannot read or
