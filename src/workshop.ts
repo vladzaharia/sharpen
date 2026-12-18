@@ -2313,7 +2313,9 @@ export class Workshop extends DurableObject<Env> {
     expires: number,
     command: ActivityCommand,
   ) {
-    if (this.review || this.suspended()) return false;
+    this.pauseRefusal();
+    if (this.review || (command.action === "follow" && this.teamOff() !== null))
+      return false;
     const accepted = await setActivity(
       this.ctx.storage,
       this.env,
