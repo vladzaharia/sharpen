@@ -71,6 +71,14 @@ export async function agendaRoute(
   const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
   const data = await workshop.mobileAgenda(actor, app);
+  if (!data && app === "gameday")
+    return Response.json(
+      {
+        code: "rally-seat",
+        error: "Rally trips are for Captains and Alternates.",
+      },
+      { status: 403, headers },
+    );
   if (!data || data.guild !== guildId) return denied();
   const agenda = {
     ...data,

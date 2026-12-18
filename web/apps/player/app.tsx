@@ -8,16 +8,17 @@ import {
 import {
   BookOpen,
   CalendarDays,
-  CircleUserRound,
   Disc3,
   Goal,
   House,
+  Settings,
 } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
-import { RULES } from "../../../src/copy";
+import { RULEBOOK } from "../../../src/copy";
 import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appsQuery, embedded, rememberServer } from "../../client";
+import { appWindow } from "../../hosts";
 import { playerPaths } from "../../routes";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -49,7 +50,8 @@ const TABS = [
   { to: playerPaths.schedule, label: "Calendar", icon: CalendarDays },
   { to: playerPaths.games, label: "Games", icon: Goal },
   { to: playerPaths.sharpening, label: "Sharpening", icon: Disc3 },
-  { to: playerPaths.profile, label: "Profile", icon: CircleUserRound },
+  { to: playerPaths.rules, label: RULEBOOK, icon: BookOpen },
+  { to: playerPaths.settings, label: "Settings", icon: Settings },
 ] as const;
 
 type Team = HeaderTeam & { id?: string };
@@ -197,11 +199,11 @@ export function PlayerApp({
       ? current.origin === "schedule"
         ? playerPaths.schedule
         : playerPaths.games
-      : page === playerPaths.person || page === playerPaths.settings
+      : page === playerPaths.person
         ? playerPaths.profile
         : page;
   const tabs = TABS.filter(({ to }) =>
-    to === playerPaths.games
+    to === playerPaths.games || to === playerPaths.rules
       ? teamOn
       : to === playerPaths.sharpening
         ? moduleOn(scope, "sharpening")
@@ -244,10 +246,10 @@ export function PlayerApp({
             />
           }
           identity={
-            <AccountLink profile={playerPaths.profile} number={number} />
+            <AccountLink profile={playerPaths.profile} number={number} local />
           }
         >
-          {teamOn && me?.gameDay && (
+          {teamOn && me?.gameDay && !appWindow() && (
             <Link
               to="/apps/gameday"
               search={search}
@@ -261,18 +263,6 @@ export function PlayerApp({
                 height="23"
                 alt=""
               />
-            </Link>
-          )}
-          {teamOn && (
-            <Link
-              to={playerPaths.rules}
-              search={search}
-              className="button button--quiet icon-button player-header__rules"
-              aria-label={RULES}
-              title={RULES}
-              activeProps={{ "aria-current": "page" }}
-            >
-              <BookOpen aria-hidden size={20} />
             </Link>
           )}
         </AppHeader>

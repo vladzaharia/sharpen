@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  RULEBOOK,
   RULES_CLEAR,
   RULES_NONE,
   RULES_NONE_FOUND,
   RULES_OFFLINE,
-  RULES_TITLE,
 } from "../../../../src/copy";
 import type { rulesView } from "../../../../src/team/rules/api";
 import { searchRules } from "../../../../src/team/rules/search";
@@ -22,7 +22,7 @@ import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure } from "../home";
 
-export const title = RULES_TITLE;
+export const title = RULEBOOK;
 
 type Read = ReturnType<typeof rulesView>;
 

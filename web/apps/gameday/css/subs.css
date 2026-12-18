@@ -1,8 +1,5 @@
 /* Subs and Find sub: they share the Players panel rule; the grip is the ordinal. */
 @layer features {
-  .gd-subs .gd-panel-head {
-    justify-content: flex-end;
-  }
   .gd-subs-pending {
     margin-inline-end: auto;
     padding-inline-end: 0.5rem;

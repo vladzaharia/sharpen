@@ -33,8 +33,14 @@ export default async function ({ browser, origin, output }) {
     await page.locator(".player-rule").first().waitFor();
     assert.equal(await page.locator(".player-rule").count(), 3);
     await page
-      .getByRole("heading", { name: "USA Hockey", exact: true })
+      .getByRole("heading", { name: "Rulebook", exact: true })
       .waitFor();
+    assert.equal(
+      await page
+        .getByRole("heading", { name: "USA Hockey", exact: true })
+        .count(),
+      0,
+    );
     await page
       .getByRole("link", { name: "Kraken Hockey League guidelines" })
       .waitFor();
@@ -97,9 +103,9 @@ export default async function ({ browser, origin, output }) {
       await search.evaluate((el) => el === document.activeElement),
       true,
     );
-    // The header reaches it from Home.
+    // The navigation reaches it from Home.
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
-    await page.getByRole("link", { name: "Rules" }).click();
+    await page.getByRole("link", { name: "Rulebook" }).click();
     await page.waitForURL(/\/apps\/player\/rules/);
     await context.close();
   }

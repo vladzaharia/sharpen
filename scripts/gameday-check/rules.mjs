@@ -84,11 +84,12 @@ export async function run(h, size) {
   const rows = t.page.locator(".gd-rule");
   await rows.first().waitFor();
   assert.equal(await rows.count(), 4);
+  await t.page.getByRole("heading", { level: 1, name: "Rulebook" }).waitFor();
   const library = t.page.locator(".rule-library");
-  assert.deepEqual(
-    await library.locator("section > h2, .rule-book > h3").allTextContents(),
-    ["League guidelines", "USA Hockey"],
-  );
+  assert.deepEqual(await library.locator("h2").allTextContents(), [
+    "League guidelines",
+    "USA Hockey",
+  ]);
   await library.getByRole("link", { name: "League guidelines" }).waitFor();
   assert.equal(
     await library

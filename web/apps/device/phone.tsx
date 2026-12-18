@@ -1,4 +1,4 @@
-import { Smartphone } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { gameKey, type Plan } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
@@ -6,7 +6,19 @@ import { Button, Notice, Pending, Sheet } from "../../ui";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
 
-const PhoneSettings = lazy(() => import("./settings"));
+export const PhoneSettings = lazy(() => import("./settings"));
+
+export const menu = {
+  trips: "Upcoming trips",
+  times: "Travel times",
+  ice: "Find ice",
+  calendar: "Calendar sync",
+  filters: "Calendar choices",
+  alerts: "Notifications",
+  device: "Phone features",
+  kit: "Bag and rink tags",
+};
+export type PreferencePage = keyof typeof menu;
 
 export function useCommand(phone: Phone) {
   const [pending, setPending] = useState<Feature>();
@@ -81,19 +93,17 @@ export function PhoneButton({
   gameId,
   startsAt,
 }: {
-  gameId?: string;
+  gameId: string;
   startsAt?: number;
 }) {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   if (!phone?.native) return null;
-  const plan =
-    gameId && phone.snapshot?.plans.find((p) => p.id === gameKey(gameId));
+  const plan = phone.snapshot?.plans.find((p) => p.id === gameKey(gameId));
   if (
-    gameId &&
-    (!plan ||
-      plan.cancelled ||
-      (startsAt !== undefined && plan.start !== startsAt * 1000))
+    !plan ||
+    plan.cancelled ||
+    (startsAt !== undefined && plan.start !== startsAt * 1000)
   )
     return null;
   return (
@@ -107,19 +117,20 @@ export function PhoneButton({
           setOpen(true);
         }}
       >
-        <Smartphone size={16} aria-hidden /> {gameId ? "Trip" : "Phone"}
+        <MapPin size={16} aria-hidden /> Trip
       </Button>
       {open && (
         <Suspense
           fallback={
-            <Sheet title="Phone" onClose={() => setOpen(false)}>
+            <Sheet title="Trip" onClose={() => setOpen(false)}>
               <Pending />
             </Sheet>
           }
         >
           <PhoneSettings
             phone={phone}
-            chosen={plan ? plan.id : undefined}
+            initial="trips"
+            chosen={plan.id}
             close={() => setOpen(false)}
           />
         </Suspense>

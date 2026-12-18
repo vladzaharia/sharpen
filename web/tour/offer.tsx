@@ -50,6 +50,7 @@ export default function Offer({
       const anchor = shown(step);
       if (!anchor || interrupted()) return latest.current(false);
       const frame = clearOf(bounds.getBoundingClientRect());
+      if (frame.height < 96 || frame.width < 96) return latest.current(false);
       const rect = anchor.getBoundingClientRect();
       const height =
         panel.offsetHeight +
@@ -72,13 +73,16 @@ export default function Offer({
         const box = trigger.getBoundingClientRect();
         pos = {
           ...pos,
-          left: 12,
+          left: frame.left + 12,
           top: frame.top + 12,
           side: "below",
-          maxHeight: Math.max(72, frame.height - 24),
+          maxHeight: frame.height - 24,
           arrow: Math.max(
             20,
-            Math.min(pos.width - 20, box.left + box.width / 2 - 12),
+            Math.min(
+              pos.width - 20,
+              box.left + box.width / 2 - frame.left - 12,
+            ),
           ),
         };
       }

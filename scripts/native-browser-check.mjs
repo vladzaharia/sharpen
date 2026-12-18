@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { publicUrl } from "../src/hosts.ts";
+import { authUrl, publicUrl } from "../src/hosts.ts";
 import { assertToastClear, fixtureMedia } from "./browser-media.mjs";
 import { guildId, mockPlayer, PINNED_NOW } from "./player-checks/fixture.mjs";
 
+import { mockTours, offer } from "./tours/harness.mjs";
+
 // Reproduce the insets provided by a folded screen. The browser test drives
 // the same mounted frame through each pose so navigation state must survive.
-export async function checkRail(page) {
+export async function checkRail(page, invitation) {
   const original = page.viewportSize();
   const screen = page.locator(".app > .app-page");
   const nav = page.locator(".app-nav");
@@ -68,6 +70,32 @@ export async function checkRail(page) {
       });
       assert.equal(content.y + content.height, 678);
     }
+    if (invitation && !enlarged) {
+      await page.waitForFunction(() => {
+        const coach = document
+          .querySelector(".coach--offer")
+          ?.getBoundingClientRect();
+        const viewport = document
+          .querySelector(".app > .app-page")
+          .getBoundingClientRect();
+        return (
+          coach &&
+          coach.left >= viewport.left &&
+          coach.right <= viewport.right &&
+          coach.top >= viewport.top &&
+          coach.bottom <= viewport.bottom
+        );
+      });
+      const start = invitation.getByRole("button", { name: "Start tour" });
+      const rect = await start.boundingBox();
+      assert.ok(rect && rect.y + rect.height <= content.y + content.height);
+      await start.click({ trial: true });
+      if (top === 174 && process.env.SHARPEN_SCREENSHOTS) {
+        await page.screenshot({
+          path: `${process.env.SHARPEN_SCREENSHOTS}/stride-tour-${side}.png`,
+        });
+      }
+    }
     const targets = await nav
       .locator(":scope > a, :scope > button")
       .evaluateAll((elements) =>
@@ -93,7 +121,7 @@ export async function checkRail(page) {
           );
         }),
       );
-    assert.equal(targets.length, 5, "All five destinations are present");
+    assert.equal(targets.length, 6, "All six destinations are present");
     assert.ok(
       targets.every(Boolean),
       `${side} ${width}×${644 - top} at ${enlarged ? 200 : 100}%: every link and label fits`,
@@ -445,14 +473,26 @@ export async function checkNative(browser, origin) {
       await fixtureMedia(page);
       const state = await mockPlayer(page, host);
       await page.goto(start);
+      const nav = page.locator(".app-nav");
+      const logo = page.locator(".app-switcher .app-wordmark");
+      await nav.getByRole("link", { name: "Settings" }).click();
+      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
       await page
-        .getByRole("link", { name: "Stride, Switch apps", exact: true })
-        .click();
-      const picker = page.getByRole("dialog", { name: "Switch apps" });
-      await picker
-        .getByRole("link", { name: "My apps", exact: true })
+        .getByRole("button", { name: "Sign out", exact: true })
         .waitFor();
-      const update = picker.getByRole("link", {
+      assert.equal(
+        await page
+          .getByRole("link", { name: /Switch apps|My apps|Account|Rally/ })
+          .count(),
+        0,
+      );
+      assert.equal(new URL(await logo.getAttribute("href"), host).origin, host);
+      const identity = page.locator(".app-identity a");
+      assert.equal(
+        new URL(await identity.getAttribute("href"), host).origin,
+        host,
+      );
+      const update = page.getByRole("link", {
         name: "Check for updates",
         exact: true,
       });
@@ -463,32 +503,23 @@ export async function checkNative(browser, origin) {
         );
         await update.click({ trial: true });
       } else assert.equal(await update.count(), 0);
-      // The native shell hands a real user tap to the OS. A scripted
-      // location change would lose the user gesture required by WebKit.
-      const apps = picker.getByRole("link", { name: "My apps", exact: true });
-      const outside = await apps.getAttribute("href");
-      assert.notEqual(new URL(outside, host).origin, host);
-      await page.evaluate(() => {
-        window.addEventListener(
-          "click",
-          (event) => {
-            document.body.dataset.userLink = event.defaultPrevented
-              ? "blocked"
-              : "allowed";
-            event.preventDefault();
-          },
-          { once: true },
-        );
-      });
-      await apps.click();
-      assert.equal(
-        await page.locator("body").getAttribute("data-user-link"),
-        "allowed",
-      );
+      await logo.click();
+      await page.locator(".player-ice").waitFor();
+      assert.equal(new URL(page.url()).origin, host);
       if (suffix === "iOS Stride") {
-        await page.keyboard.press("Escape");
-        await picker.waitFor({ state: "hidden" });
-        await checkRail(page);
+        await mockTours(page, host, ["strideIce"]);
+        await page.goto(
+          publicUrl(
+            `/apps/player/schedule?guild=${guildId}&mode=all&day=2026-12-11&view=agenda`,
+            url.origin,
+          ),
+        );
+        await offer(page)
+          .getByRole("heading", { name: "Find public ice" })
+          .waitFor();
+        await checkRail(page, offer(page));
+        await logo.click();
+        await page.locator(".player-ice").waitFor();
         // Keep a real unresolved reply error while editing and rotating.
         state.refuse = "fail";
         await page
@@ -500,6 +531,42 @@ export async function checkNative(browser, origin) {
         await checkDynamicType(page);
         await checkKeyboardDraft(page, receipt);
       } else assert.equal(await page.locator(".ios-body-size").count(), 0);
+      if (suffix === "Android Stride direct") {
+        await page.route(`${host}/api/profile-servers**`, (route) =>
+          route.fulfill({
+            json: {
+              servers: [],
+              installUrl: "https://discord.com/oauth2/authorize",
+            },
+          }),
+        );
+        await page.reload();
+        const exit = page.getByRole("button", {
+          name: "Sign out",
+          exact: true,
+        });
+        await exit.waitFor();
+        assert.equal(
+          await page
+            .getByRole("link", {
+              name: /My profile|Add Sharpen|My apps|Account/,
+            })
+            .count(),
+          0,
+        );
+        await page.route(`${host}/api/session**`, (route) =>
+          route.fulfill({ json: { csrf: "csrf" } }),
+        );
+        await page.route(`${host}/api/logout**`, (route) =>
+          route.fulfill({ json: { ok: true } }),
+        );
+        const signIn = authUrl(host, "/apps/player");
+        await page.route(signIn, (route) =>
+          route.fulfill({ contentType: "text/html", body: "Signed out" }),
+        );
+        await exit.click();
+        await page.waitForURL(signIn);
+      }
     } finally {
       await context.close();
     }

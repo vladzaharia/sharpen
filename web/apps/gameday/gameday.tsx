@@ -163,6 +163,8 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
+  const detail =
+    view === "find-sub" || view === "discipline" || view === "add-player";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting = calendar && !list.isFetchedAfterMount && !list.isPaused;
@@ -184,16 +186,22 @@ function TeamView({ view }: { view: string }) {
   const frame = (children: ReactNode, title: string = APP_NAMES.gameday) => (
     <HomeFrame
       title={title}
-      back={{
-        to: "/apps/gameday",
-        search: scopedSearch(search, guild, { team: team?.id }),
-      }}
+      back={
+        detail || (!team && !list.isLoading && !waiting)
+          ? {
+              to: "/apps/gameday",
+              search: scopedSearch(search, guild, { team: team?.id }),
+            }
+          : undefined
+      }
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
       today={today}
     >
-      <Page title={calendar ? undefined : title}>{children}</Page>
+      <Page title={calendar || view === "subs" ? undefined : title}>
+        {children}
+      </Page>
     </HomeFrame>
   );
   if (!load || loaded.isError)

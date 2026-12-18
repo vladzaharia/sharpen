@@ -61,7 +61,7 @@ const emptyRead = (now) =>
 const states = (now) => ({
   full: { sharpening: sharpeningPayload(now) },
   empty: { sharpening: emptyRead(now) },
-  // One known hollow: the panel keeps both rows.
+  // A single saved hollow needs only one row.
   partial: {
     sharpening: sharpeningPayload(now, { current: null, requests: [] }),
   },
@@ -258,10 +258,16 @@ export default async function ({ browser, origin, output }) {
           "the empty state aligns with My skates",
         );
         assert.ok(panelBox.y > emptyBox.y);
-        assert.equal(await page.getByText("Not set").count(), 2);
-      } else if (name === "partial") {
-        await page.getByText("On skates").waitFor();
         assert.equal(await page.getByText("Not set").count(), 1);
+      } else if (name === "partial") {
+        await page.getByText("Hollow", { exact: true }).waitFor();
+        assert.equal(await page.getByText("On skates").count(), 0);
+        assert.equal(await page.getByText("Not set").count(), 0);
+        assert.equal(await page.locator(".player-sharp__hollow").count(), 1);
+        await page
+          .getByRole("heading", { name: "Skate log", exact: true })
+          .waitFor();
+        await page.getByText("Track outings between sharpenings.").waitFor();
         assert.equal(await page.getByText("5/8").first().isVisible(), true);
       } else if (name === "unregistered") {
         await page.getByText("You’re not registered yet.").waitFor();
@@ -416,7 +422,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(saved[0].changeConfirmed, true);
     assert.equal(state.sharpening.reservations.length, 1);
     await next.getByText("Sat 2:58 AM EST").waitFor();
-    await page.getByRole("link", { name: "Profile", exact: true }).click();
+    await page.locator(".app-identity a").click();
     const booking = page
       .getByRole("list", { name: "Reservations", exact: true })
       .getByRole("listitem")

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { WALK_IN } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -19,6 +20,7 @@ import {
   Form,
   Modal,
   Panel,
+  RingImage,
   SelectField,
   Sheet,
 } from "../../ui";
@@ -54,7 +56,7 @@ import {
   weekday,
   weekdayLong,
 } from "./shared";
-import { SkateLogRows } from "./skate-log-rows";
+import { SkateLogSection } from "./skate-log-rows";
 
 const NOTE_LIMIT = 200;
 
@@ -527,9 +529,13 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
   );
   const saved = data.saved?.id ?? data.current?.id ?? "";
   const skates = [
-    { label: "Hollow", value: data.saved?.label },
-    { label: "On skates", value: data.current?.label },
+    {
+      label: data.saved || !data.current ? "Hollow" : "On skates",
+      value: data.saved ?? data.current,
+    },
   ];
+  if (data.saved && data.current && data.current.id !== data.saved.id)
+    skates.push({ label: "On skates", value: data.current });
 
   function openReservation(row: ReserveTarget) {
     clearToasts(reservationScope(guild, row.sessionId));
@@ -604,40 +610,53 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
           />
         ) : null}
         {data.registered ? (
-          <Panel
-            title="My skates"
-            className="player-sharp__panel player-sharp__skates"
-            actions={
-              requestable.length ? (
-                <Button onClick={() => setRequesting(true)}>
+          <>
+            <Panel
+              title="My skates"
+              className="player-sharp__panel player-sharp__skates"
+            >
+              <ul className="player-rows">
+                {skates.map(({ label, value }) => {
+                  const ring = HOLLOW_CATALOG.find(
+                    (entry) => entry.id === value?.id,
+                  );
+                  return (
+                    <li className="player-sharp__hollow" key={label}>
+                      <span>{label}</span>
+                      {value ? (
+                        <b>
+                          {ring && <RingImage ring={ring} size={30} />}
+                          {value.label}
+                        </b>
+                      ) : (
+                        <span className="player-sharp__unknown">Not set</span>
+                      )}
+                    </li>
+                  );
+                })}
+                {data.requests.map((request) => (
+                  <RequestRow
+                    key={request.hollowId}
+                    request={request}
+                    timeZone={zone}
+                    busy={busy}
+                    onWithdraw={withdraw}
+                  />
+                ))}
+              </ul>
+              {requestable.length > 0 && (
+                <Button
+                  variant="quiet"
+                  aria-haspopup="dialog"
+                  onClick={() => setRequesting(true)}
+                >
+                  <Plus size={17} aria-hidden />
                   Request hollow
                 </Button>
-              ) : null
-            }
-          >
-            <ul className="player-rows">
-              {skates.map((row) => (
-                <li className="player-sharp__hollow" key={row.label}>
-                  <span>{row.label}</span>
-                  {row.value ? (
-                    <b>{row.value}</b>
-                  ) : (
-                    <span className="player-sharp__unknown">Not set</span>
-                  )}
-                </li>
-              ))}
-              {data.requests.map((request) => (
-                <RequestRow
-                  key={request.hollowId}
-                  request={request}
-                  timeZone={zone}
-                  busy={busy}
-                  onWithdraw={withdraw}
-                />
-              ))}
-              <SkateLogRows data={data} />
-            </ul>
-          </Panel>
+              )}
+            </Panel>
+            <SkateLogSection data={data} />
+          </>
         ) : null}
       </div>
       <div className="player-sharp__main">

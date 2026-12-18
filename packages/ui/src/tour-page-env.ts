@@ -75,6 +75,8 @@ export function pageEnv(): FollowEnv {
 
 export function clearOf(layer: Box, inDialog = false): Box {
   const viewport = window.visualViewport;
+  let left = layer.left;
+  let right = layer.left + layer.width;
   let top = Math.max(layer.top, viewport?.offsetTop ?? 0);
   let bottom = Math.min(
     layer.top + layer.height,
@@ -83,17 +85,26 @@ export function clearOf(layer: Box, inDialog = false): Box {
   for (const node of inDialog
     ? []
     : document.querySelectorAll("[data-tour-clear], .app-header, .app-nav")) {
-    if (node.matches(".app-nav") && getComputedStyle(node).position !== "fixed")
-      continue;
     const rect = node.getBoundingClientRect();
-    if (rect.width === 0) continue;
+    if (!rect.width || !rect.height) continue;
+    if (node.matches(".app-nav")) {
+      const style = getComputedStyle(node);
+      if (style.position !== "fixed") continue;
+      // A side rail consumes width only, including on a left-handed display.
+      if (style.flexDirection.startsWith("column")) {
+        if (rect.left > layer.left + layer.width / 2)
+          right = Math.min(right, rect.left);
+        else left = Math.max(left, rect.right);
+        continue;
+      }
+    }
     if (rect.top > layer.top + layer.height / 2)
       bottom = Math.min(bottom, rect.top);
     else top = Math.max(top, rect.bottom);
   }
   return {
-    left: layer.left,
-    width: layer.width,
+    left,
+    width: Math.max(0, right - left),
     top,
     height: Math.max(0, bottom - top),
   };

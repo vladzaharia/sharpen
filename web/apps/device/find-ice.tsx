@@ -7,7 +7,17 @@ import {
   deviceKey,
   type Snapshot,
 } from "../../../src/mobile/model";
-import { Button, Empty, Failure, Field, Form, Notice, Pending } from "../../ui";
+import { useSessionClock } from "../../session-clock";
+import {
+  Button,
+  Empty,
+  Failure,
+  Field,
+  Fieldset,
+  Form,
+  Notice,
+  Pending,
+} from "../../ui";
 import { iceRole } from "../calendar/ice-listings";
 import { IceRow } from "../calendar/ice-pick";
 import { iceQuery } from "../player/api";
@@ -35,6 +45,12 @@ function Results({
       ? query.data
       : undefined;
   const { settings, request } = phone;
+  const now = useSessionClock(
+    ice?.sessions ?? [],
+    zone,
+    ice?.serverClock,
+    true,
+  );
   const fits = useMemo(
     () =>
       ice?.sessions.flatMap((s) => {
@@ -68,7 +84,7 @@ function Results({
     list: typeof fits;
     busy?: Set<string>;
   }>();
-  const check = settings.check;
+  const check = phone.native && settings.check;
   const canCheck =
     phone.checkedAt === snapshot.at && phone.supports("conflicts");
   const unavailable = check && !canCheck && !phone.syncing;
@@ -122,7 +138,11 @@ function Results({
   const busy =
     check && canCheck && checked?.list === fits ? checked.busy : undefined;
   const visible = fits.flatMap((f) => {
-    const result = fittingRoles(f.session, f.options, busy);
+    const result = fittingRoles(
+      f.session,
+      f.options.filter(({ range }) => range.start >= now * 1000),
+      busy,
+    );
     return result ? [{ ...result, plan: f.plan }] : [];
   });
   return (
@@ -143,8 +163,9 @@ function Results({
               ))}
               <ul className="calendar-list">
                 <IceRow
+                  fittingOnly
                   session={session}
-                  now={Math.floor(snapshot.at / 1000)}
+                  now={now}
                   serverClock={ice.serverClock}
                   timeZone={ice.timeZone}
                 />
@@ -171,21 +192,68 @@ export function FindIce(props: Source) {
       .toZonedDateTimeISO(zone)
       .toPlainDateTime()
       .toString({ smallestUnit: "minute" });
-  const today = local(snapshot.at);
-  const end = local(snapshot.to);
+  const today = local(Math.ceil(snapshot.at / 60000) * 60000);
+  const last = local(snapshot.to);
+  const tomorrow = local(Math.min(snapshot.at + 86400000, snapshot.to));
+  const zoneLabel = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    timeZoneName: "longGeneric",
+  })
+    .formatToParts(snapshot.at)
+    .find((part) => part.type === "timeZoneName")?.value;
+  const { drive, returning, parking } = props.phone.settings.trip;
+  const when = (label: string, name: string, value: string) => (
+    <Fieldset label={label}>
+      <div className="trip-window">
+        <Field label={<span className="sr-only">{label} date</span>}>
+          <input
+            type="date"
+            name={`${name}-day`}
+            min={today.slice(0, 10)}
+            max={last.slice(0, 10)}
+            defaultValue={value.slice(0, 10)}
+            required
+          />
+        </Field>
+        <Field label={<span className="sr-only">{label} time</span>}>
+          <input
+            type="time"
+            name={`${name}-time`}
+            defaultValue={value.slice(11)}
+            required
+          />
+        </Field>
+      </div>
+    </Fieldset>
+  );
   return (
     <div className="trip-stack">
+      <p className="trip-explanation">
+        See which sessions fit your day. Each trip includes {drive} min to the
+        rink, {returning} min back, {parking} min to park each way and time to
+        change.
+      </p>
       <Form
         className="trip-stack"
+        onChange={() => {
+          search(undefined);
+          setProblem("");
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
           try {
             const get = (field: string) =>
-              parseLocalTime(String(data.get(field)).replace("T", " "), zone) *
-              1000;
+              parseLocalTime(
+                `${data.get(`${field}-day`)} ${data.get(`${field}-time`)}`,
+                zone,
+              ) * 1000;
             const start = get("start"),
               end = get("end");
+            if (end <= snapshot.at)
+              throw new Error("Choose a future return time.");
+            if (end > snapshot.to)
+              throw new Error("Choose an earlier return time.");
             if (start >= end) throw new Error("Choose a later return time.");
             if (end - start > 7 * 86400000)
               throw new Error("Choose up to seven days.");
@@ -199,28 +267,11 @@ export function FindIce(props: Source) {
           }
         }}
       >
-        <Field label="Free from">
-          <input
-            type="datetime-local"
-            name="start"
-            min={today}
-            max={end}
-            defaultValue={today}
-            required
-          />
-        </Field>
-        <Field label="Home by">
-          <input
-            type="datetime-local"
-            name="end"
-            min={today}
-            max={end}
-            defaultValue={local(Math.min(snapshot.at + 86400000, snapshot.to))}
-            required
-          />
-        </Field>
+        {when("Leave after", "start", today)}
+        {when("Home by", "end", tomorrow)}
+        <small className="trip-explanation">{zoneLabel} · Up to 7 days</small>
         <Button type="submit" variant="primary">
-          {props.phone.settings.check
+          {props.phone.native && props.phone.settings.check
             ? "Check calendar and ice"
             : "Check ice times"}
         </Button>

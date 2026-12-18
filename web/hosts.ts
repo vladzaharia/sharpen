@@ -7,6 +7,7 @@ import {
   productForHost,
 } from "../src/core/app-head";
 import { APP_NAMES } from "../src/core/app-names";
+import { nativeClient } from "../src/core/native-client";
 import {
   authUrl,
   hostMode,
@@ -116,6 +117,10 @@ export const installedWindow = () =>
   matchMedia("(display-mode: fullscreen)").matches ||
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+/** A standalone install owns its navigation. Ordinary tabs retain the app directory. */
+export const appWindow = () =>
+  !!nativeClient(navigator.userAgent) || installedWindow();
 
 /** On a shared host switching apps can reuse the same document. */
 export function syncProductHead(path: string) {
