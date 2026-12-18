@@ -218,3 +218,91 @@
     }
   }
 }
+
+@layer features {
+  .promotion,
+  .promotion-controls,
+  .promotion-output,
+  .promotion-sources {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space);
+  }
+  .promotion-controls,
+  .promotion-output,
+  .promotion-sources {
+    gap: var(--space-sm);
+  }
+  .promotion-output:only-child {
+    grid-column: 1 / -1;
+  }
+  .promotion-actions,
+  .promotion-market {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .promotion-market > .field {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+  }
+  .promotion-actions > .button {
+    flex: 1 1 auto;
+  }
+  .promotion-art {
+    display: block;
+    inline-size: 100%;
+    max-block-size: max(30rem, 74dvh);
+    object-fit: contain;
+    object-position: center top;
+  }
+  .promotion-output textarea {
+    overflow-wrap: anywhere;
+  }
+  .promotion-sources {
+    margin-block-start: var(--space-sm);
+  }
+  .promotion-sources table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    overflow-wrap: normal;
+  }
+  .promotion-sources :is(th, td) {
+    text-align: start;
+    padding-block: var(--space-sm);
+    padding-inline-end: var(--space-xs);
+    vertical-align: middle;
+  }
+  .promotion-sources th {
+    font-weight: var(--weight-strong);
+  }
+  .promotion-sources td {
+    color: var(--dim);
+  }
+  .promotion-sources tr {
+    border-block-end: 1px solid var(--line);
+  }
+  .promotion-sources a {
+    color: var(--accent-ink);
+    padding-block: var(--space-sm);
+  }
+  .promotion-sources button {
+    justify-self: start;
+  }
+  @container platform-page (inline-size >= 40rem) {
+    .promotion {
+      grid-template-columns: minmax(17rem, 0.73fr) minmax(0, 1.27fr);
+      column-gap: calc(2 * var(--space));
+      grid-template-rows: auto 1fr;
+    }
+    .promotion .promotion-output {
+      grid-area: 1 / 2 / 3 / 3;
+    }
+    .promotion-sources {
+      grid-area: 2 / 1;
+      margin-block-start: 0;
+    }
+  }
+}

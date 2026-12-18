@@ -52,6 +52,15 @@ it("uses the requested product, role and channel without inventing any other ava
     });
     expect(svg).toContain(`>${name}</text>`);
     expect(svg).toContain(action);
+    const card = artwork("card", {
+      app,
+      team: "Ice Club",
+      links: [{ label: "TestFlight", url: "https://example.test/test" }],
+    });
+    expect(card).toContain(
+      app === "player" ? "Players" : "Captains &amp; alternates",
+    );
+    expect(card).toContain("Ice Club");
     expect(svg).toContain("Ice Club");
     expect(svg).toContain("Web guide");
     expect(svg.match(/data-link-box=/g)).toHaveLength(1);

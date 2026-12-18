@@ -1,0 +1,501 @@
+import { useQuery } from "@tanstack/react-query";
+import { Copy, Download, RefreshCw } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { APP_NAMES } from "../../src/core/app-names";
+import { CANONICAL_ORIGIN } from "../../src/origin";
+import type { Market, Promotion } from "../../src/promotion";
+import { get } from "../client";
+import { PrivateRead } from "../platform-read";
+import {
+  Button,
+  PageHeading,
+  SelectField,
+  Switch,
+  TextArea,
+  TextField,
+  toast,
+} from "../ui";
+import { ExternalLink } from "../workspace";
+import { type Artwork, artwork } from "./artwork";
+import { printPDF, sharePNG } from "./export";
+import type { PrintLayout } from "./export-pdf";
+import { guide } from "./guide";
+import {
+  apps,
+  artworkLinks,
+  type Channels,
+  channels,
+  type Device,
+  destinations,
+  type Edition,
+  type Selection,
+} from "./links";
+import { messages, promotionTeam } from "./messages";
+
+const materials = {
+  guide: "Game-day guide",
+  poster: "Skate poster",
+  "game-day": "Game-day poster",
+  card: "Handout cards",
+  square: "Square post",
+  story: "Story",
+  discord: "Discord posts",
+} satisfies Record<Artwork | "guide" | "discord", string>;
+type Material = keyof typeof materials;
+const editions: Record<Edition, string> = {
+  generic: "General guides",
+  available: "Available downloads",
+  stores: "Public stores only",
+  internal: "KHL LTP internal test",
+  closed: "KHL LTP closed test",
+};
+const products: Record<Selection, string> = {
+  sharpen: "Both apps",
+  player: APP_NAMES.player,
+  gameday: APP_NAMES.gameday,
+};
+const audiences = { players: "Players", captains: "Captains and alternates" };
+
+function Choice<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Partial<Record<T, string>>;
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <SelectField
+      label={label}
+      options={Object.entries<string | undefined>(options).flatMap(
+        ([value, label]) => (label ? [{ value, label }] : []),
+      )}
+      value={value}
+      onValueChange={(next) => onChange(next as T)}
+    />
+  );
+}
+
+function save(blob: Blob, name: string) {
+  const link = document.createElement("a");
+  link.download = name;
+  link.href = URL.createObjectURL(blob);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+function Availability({
+  data,
+  fetching,
+  refresh,
+}: {
+  data: Promotion;
+  fetching: boolean;
+  refresh: () => void;
+}) {
+  return (
+    <div className="promotion-sources">
+      <table>
+        <caption className="sr-only">Download availability</caption>
+        <thead>
+          <tr>
+            <th scope="col">Channel</th>
+            {apps.map((app) => (
+              <th scope="col" key={app}>
+                {APP_NAMES[app]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {(["appStore", "testFlight", "googlePlay", "android"] as const).map(
+            (channel) => (
+              <tr key={channel}>
+                <th scope="row">{destinations[channel]}</th>
+                {apps.map((app) => {
+                  const url = data[app][channel];
+                  return (
+                    <td key={app}>
+                      {url ? (
+                        <ExternalLink
+                          aria-label={`${APP_NAMES[app]} on ${destinations[channel]}`}
+                          href={url}
+                        >
+                          Open
+                        </ExternalLink>
+                      ) : url === false ? (
+                        channel === "testFlight" ? (
+                          "Closed"
+                        ) : channel === "android" ? (
+                          "Missing"
+                        ) : (
+                          "Not listed"
+                        )
+                      ) : (
+                        "Unknown"
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+      <Button variant="quiet" disabled={fetching} onClick={refresh}>
+        <RefreshCw size={16} aria-hidden />
+        Refresh links
+      </Button>
+    </div>
+  );
+}
+
+type Output = {
+  team: string;
+  links: Channels;
+  filename: string;
+  disabled: boolean;
+};
+
+type PostChoice = {
+  audience: keyof typeof audiences;
+  post: string;
+  hone: boolean;
+};
+function DiscordPosts({
+  team,
+  links,
+  filename,
+  disabled,
+  choice,
+  onChange,
+}: Output & { choice: PostChoice; onChange: (next: PostChoice) => void }) {
+  const { audience, post, hone } = choice;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const posts = messages({
+    origin: CANONICAL_ORIGIN,
+    team,
+    links,
+    hone,
+  }).filter((p) => p.audience === audience);
+  const active = posts.find((p) => p.id === post) ?? posts[0];
+  if (!active) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(active.body);
+      toast("Post copied.");
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      toast("Copy the selected post.", "neutral");
+    }
+  };
+  function download() {
+    const body = posts
+      .map((p) => `${p.title}\n\n${p.body}`)
+      .join("\n\n────────────\n\n");
+    save(
+      new Blob([body], { type: "text/plain;charset=utf-8" }),
+      `${filename}-${audience}.txt`,
+    );
+  }
+  return (
+    <div className="promotion-output">
+      <Choice
+        label="Audience"
+        options={audiences}
+        value={audience}
+        onChange={(next) => {
+          onChange({
+            ...choice,
+            audience: next,
+            post: next === "players" ? "stride-trip" : "rally-trip",
+          });
+        }}
+      />
+      <SelectField
+        label="Post"
+        options={posts.map((p) => ({ value: p.id, label: p.title }))}
+        value={active.id}
+        onValueChange={(post) => onChange({ ...choice, post })}
+      />
+      {audience === "captains" && (
+        <Switch
+          label="Include Hone in the lineup post"
+          checked={hone}
+          onCheckedChange={(hone) => onChange({ ...choice, hone })}
+        />
+      )}
+      <div className="promotion-actions">
+        <Button variant="primary" disabled={disabled} onClick={copy}>
+          <Copy size={16} aria-hidden />
+          Copy post
+        </Button>
+        <Button disabled={disabled} onClick={download}>
+          <Download size={16} aria-hidden />
+          Download {posts.length} posts
+        </Button>
+      </div>
+      <TextArea
+        ref={field}
+        label="Discord message"
+        hideLabel
+        grow
+        readOnly
+        value={active.body}
+        rows={8}
+      />
+    </div>
+  );
+}
+
+function PrintAndShare({
+  material,
+  app,
+  team,
+  links,
+  layout,
+  filename,
+  disabled,
+}: Output & {
+  material: Artwork | "guide";
+  app: Selection;
+  layout: PrintLayout;
+}) {
+  const [busy, setBusy] = useState(false);
+  const { svg, links: targets } = useMemo(() => {
+    if (material === "guide") return guide(team, links);
+    const chosen = artworkLinks(app, links);
+    return {
+      svg: artwork(material, { app, team, links: chosen }),
+      links: chosen,
+    };
+  }, [app, links, material, team]);
+  const print = material !== "story" && material !== "square";
+  const title = [
+    team,
+    app === "sharpen" ? "Sharpen" : APP_NAMES[app],
+    materials[material],
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const download = async (format: "pdf" | "png") => {
+    setBusy(true);
+    try {
+      if (format === "pdf")
+        save(
+          await printPDF(svg, layout, targets, title),
+          `${filename}-${layout}.pdf`,
+        );
+      else
+        save(
+          await sharePNG(
+            svg,
+            !print ? 1080 : material === "card" ? 1050 : 2040,
+          ),
+          `${filename}.png`,
+        );
+    } catch {
+      toast("Couldn’t save the file. Try again.", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="promotion-output" aria-busy={busy}>
+      <div className="promotion-actions">
+        {print && (
+          <Button
+            variant="primary"
+            disabled={disabled || busy}
+            onClick={() => void download("pdf")}
+          >
+            <Download size={16} aria-hidden />
+            Download PDF
+          </Button>
+        )}
+        <Button
+          variant={print ? "secondary" : "primary"}
+          disabled={disabled || busy}
+          onClick={() => void download("png")}
+        >
+          {!print && <Download size={16} aria-hidden />}Download PNG
+        </Button>
+      </div>
+      <img
+        className="promotion-art"
+        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
+        alt={`${title}. ${targets.map((l) => (l.channel ? `${l.label} · ${l.channel}` : l.label)).join(", ")}`}
+      />
+    </div>
+  );
+}
+
+export default function Promotions() {
+  const [material, setMaterial] = useState<Material>("guide");
+  const [app, setApp] = useState<Selection>("sharpen");
+  const [edition, setEdition] = useState<Edition>("generic");
+  const [country, setCountry] = useState<Market>("US");
+  const [device, setDevice] = useState<Device>("both");
+  const [name, setName] = useState("");
+  const [choice, setChoice] = useState<PostChoice>({
+    audience: "players",
+    post: "stride-trip",
+    hone: false,
+  });
+  const [paper, setPaper] = useState<"letter" | "a4">("letter");
+  const [cards, setCards] = useState<"card" | "cards-letter" | "cards-a4">(
+    "cards-letter",
+  );
+  const market = edition === "generic" ? null : country;
+  const query = useQuery({
+    queryKey: ["platform", "promotion", market],
+    queryFn: ({ signal }) =>
+      get<Promotion | null>("/api/platform/promotion", {
+        values: market ? { country: market } : {},
+        signal,
+      }),
+    refetchOnWindowFocus: "always",
+  });
+  const illustrated = material !== "guide" && material !== "discord";
+  const product = illustrated ? app : "sharpen";
+  const paired = illustrated && product === "sharpen";
+  const phone = market && paired && device === "both" ? "iPhone" : device;
+  const fallback =
+    edition === "internal" || edition === "closed" ? "KHL LTP" : "";
+  const team = name.trim() ? promotionTeam(name) : fallback;
+  const invalid = !!name.trim() && !team;
+  const links = useMemo(
+    () => channels(query.data ?? null, edition, phone),
+    [query.data, edition, phone],
+  );
+  const filename = [
+    team,
+    product === "sharpen" ? "Sharpen" : APP_NAMES[product],
+    material,
+    edition,
+    market,
+    market && phone,
+  ]
+    .filter(Boolean)
+    .join("-")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-");
+  const output = {
+    team,
+    links,
+    filename,
+    disabled: invalid || query.isFetching,
+  };
+  return (
+    <>
+      <PageHeading title="Promotions" />
+      <div className="promotion">
+        {!query.isError && (
+          <div className="promotion-controls">
+            <Choice
+              label="Material"
+              options={materials}
+              value={material}
+              onChange={setMaterial}
+            />
+            {illustrated && (
+              <Choice
+                label="App"
+                options={products}
+                value={app}
+                onChange={setApp}
+              />
+            )}
+            <Choice
+              label="Links"
+              options={editions}
+              value={edition}
+              onChange={setEdition}
+            />
+            {market && (
+              <div className="promotion-market">
+                <Choice
+                  label="Country"
+                  options={{ US: "US", CA: "Canada" }}
+                  value={country}
+                  onChange={setCountry}
+                />
+                <Choice
+                  label="Phone"
+                  options={
+                    paired
+                      ? { iPhone: "iPhone", Android: "Android" }
+                      : { both: "Both", iPhone: "iPhone", Android: "Android" }
+                  }
+                  value={phone}
+                  onChange={setDevice}
+                />
+              </div>
+            )}
+            <TextField
+              label="Team on materials (optional)"
+              placeholder={fallback}
+              autoComplete="off"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              error={
+                invalid
+                  ? "Use up to 40 letters, numbers and spaces."
+                  : undefined
+              }
+            />
+            {material === "card" ? (
+              <Choice
+                label="Print size"
+                value={cards}
+                onChange={setCards}
+                options={{
+                  "cards-letter": "Letter · 10 cards",
+                  "cards-a4": "A4 · 10 cards",
+                  card: "Single card · 3.5 × 2 in",
+                }}
+              />
+            ) : (
+              (material === "guide" ||
+                material === "poster" ||
+                material === "game-day") && (
+                <Choice
+                  label="Paper"
+                  options={{ letter: "Letter", a4: "A4" }}
+                  value={paper}
+                  onChange={setPaper}
+                />
+              )
+            )}
+          </div>
+        )}
+        <PrivateRead query={query}>
+          {() =>
+            material === "discord" ? (
+              <DiscordPosts {...output} choice={choice} onChange={setChoice} />
+            ) : (
+              <PrintAndShare
+                {...output}
+                app={product}
+                material={material}
+                layout={material === "card" ? cards : paper}
+              />
+            )
+          }
+        </PrivateRead>
+        {market && query.data && (
+          <Availability
+            data={query.data}
+            fetching={query.isFetching}
+            refresh={() => void query.refetch()}
+          />
+        )}
+      </div>
+    </>
+  );
+}

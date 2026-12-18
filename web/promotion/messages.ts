@@ -50,14 +50,14 @@ function post(
 
 /** Distribution choices come from the operator. Keep the browser alternative
  * once, and keep even two download links within a Discord post. */
-function appLinks(links: readonly AppLink[], guide: string, browser: string) {
+function appLinks(links: readonly AppLink[], guide: string, browser?: string) {
   const choices = new Map<string, string>();
   for (const { label, url } of links.slice(0, 2)) {
     const name = promotionTeam(label);
     if (!name || !url || url.length > 640 || /[\s\p{C}<>@]/u.test(url))
       continue;
-    if (url === browser || url === guide) {
-      choices.set(url, name);
+    if (url === browser || url === guide.split("#")[0]) {
+      choices.set(url === browser ? url : guide, name);
       continue;
     }
     if (!/^https:\/\//i.test(url) || !URL.canParse(url)) continue;
@@ -65,7 +65,7 @@ function appLinks(links: readonly AppLink[], guide: string, browser: string) {
     if (!link.username && !link.password) choices.set(url, name);
   }
   if (!choices.size) choices.set(guide, "Web guide");
-  if (!choices.has(browser)) choices.set(browser, "Web app");
+  if (browser && !choices.has(browser)) choices.set(browser, "Web app");
   return [...choices]
     .map(([url, label]) => `**${label}**\n${url}`)
     .join("\n\n");
@@ -257,9 +257,9 @@ export function messages(options: MessageOptions): Message[] {
       "Puck drop at 8. What time do you actually need to leave?",
       "Say you want to be dressed by 7:50. With 20 minutes to change, 5 to park and 25 to drive, you’re out the door at 7.",
       `In the **Stride** app, open a ${named}game you’re in. Tap **Trip** and set your own **Travel times**, then tap **Follow trip**.`,
-      "Check your Lock Screen on iPhone or your notifications on Android for packing, departure and when to be dressed. At the rink, open **Rink details** for your jersey and room. Afterward, check when you’ll be home.",
+      "Your iPhone Lock Screen or Android notification shows when to pack, leave and be dressed. At the rink, tap **Rink details** for your jersey and room. Afterward, check when you’ll be home.",
       "Following a trip doesn’t track your location or check you in.",
-      url("/docs/player/app#follow-trip"),
+      appLinks(links.player, url("/docs/player/app#follow-trip")),
     ),
     post(
       "rally-trip",
@@ -270,7 +270,7 @@ export function messages(options: MessageOptions): Message[] {
       "Open the game in the **Rally** app and tap **Follow trip**. Check your Lock Screen on iPhone or your notifications on Android to see when to leave.",
       "At the rink, open **Roll call** for the latest head count and goalie coverage. Tap **Mark here** as players arrive, even if they scanned a rink tag.",
       "After the game, jump to **Wrap-up** to check attendance and save the result. You can keep following for the ride home.",
-      url("/docs/captain/game-day#phone"),
+      appLinks(links.gameday, url("/docs/captain/game-day#phone")),
     ),
     post(
       "club-intro",

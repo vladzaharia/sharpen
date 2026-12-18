@@ -236,11 +236,12 @@ describe("Audit", () => {
 });
 
 describe("Platform navigation", () => {
-  it("has three items with one icon each, and marks the current page", () => {
+  it("has four items with one icon each, and marks the current page", () => {
     read = ok({ csrf: "c", accounts: [] });
     for (const [path, current] of [
       ["/platform", "Servers"],
       ["/platform/audit", "Audit"],
+      ["/platform/promotion", "Promotions"],
       ["/platform/accounts", "Accounts"],
       [`/platform/accounts/${ID}`, "Accounts"],
     ] as const) {
@@ -249,7 +250,7 @@ describe("Platform navigation", () => {
         : ok({ csrf: "c", accounts: [], servers: [], audit: [], next: null });
       const nav = /<nav[\s\S]*?<\/nav>/.exec(page(path))?.[0] ?? "";
       const links = nav.match(/<a [\s\S]*?<\/a>/g) ?? [];
-      expect(links).toHaveLength(3);
+      expect(links).toHaveLength(4);
       for (const link of links) expect(link.match(/<svg/g)).toHaveLength(1);
       const marked = links.filter((link) => link.includes("aria-current"));
       expect(marked).toHaveLength(1);

@@ -25,6 +25,7 @@ type Data = {
     label: string;
     url: string;
     platform?: "iPhone" | "Android";
+    channel?: string;
   }[];
 };
 
@@ -32,25 +33,28 @@ const products = {
   sharpen: {
     source: sharpen,
     name: "Sharpen",
+    audience: "",
     title: "Hockey apps",
     tasks: ["Team schedule", "Rink directions", "Game reports"],
   },
   player: {
     source: player,
     name: APP_NAMES.player,
+    audience: "Players",
     title: "Plan your trip",
     tasks: ["Pack your bag", "Find the rink", "Log a skate"],
   },
   gameday: {
     source: gameday,
     name: APP_NAMES.gameday,
+    audience: "Captains & alternates",
     title: "Set the lineup",
     tasks: ["Set the lineup", "Take roll call", "Save the score"],
   },
 };
 
 // Keep the official 16-unit paths. No nested document, styles or repeated IDs.
-function mark(app: Data["app"], dark: boolean) {
+export function mark(app: Data["app"], dark: boolean) {
   const paths = [...products[app].source.matchAll(/\bd="([a-z\d., -]+)"/gi)];
   const colors = APP_MARK_ACCENTS[app === "sharpen" ? "launcher" : app];
   return paths
@@ -86,7 +90,7 @@ function xmlText(value: string) {
     .replaceAll("'", "&apos;");
 }
 
-function text(
+export function text(
   value: string,
   x: number,
   y: number,
@@ -133,15 +137,17 @@ function teamLines(team: string) {
   ];
 }
 
-function header(
+export function header(
   data: Data,
   dark: boolean,
   x: number,
   y: number,
   width: number,
 ) {
-  const { name } = products[data.app];
+  const { name, audience } = products[data.app];
   const lines = teamLines(data.team);
+  if (audience && lines.length < 2 && !lines.includes(audience))
+    lines.push(audience);
   const labels = lines.map((value, i) =>
     text(
       value,
@@ -159,7 +165,7 @@ function header(
 
 // Four white modules of quiet space survive a dark background and a crop.
 // Join adjacent modules to avoid white seams when rasterized between pixels.
-function qr(url: string, x: number, y: number, side: number) {
+export function qr(url: string, x: number, y: number, side: number) {
   const { data, size } = encode(url, { border: 4, ecc: "M" });
   let path = "";
   data.forEach((row, j) => {
@@ -171,10 +177,12 @@ function qr(url: string, x: number, y: number, side: number) {
       path += `M${start} ${j}h${length}v1h-${length}z`;
     }
   });
-  // Whole pixels at both export and half size keep WebKit's small codes
-  // readable. Keep the full footprint for very dense destinations.
-  const even = Math.floor(side / size / 2) * 2;
-  const unit = even * size >= side * 0.9 ? even : side / size;
+  // Prefer whole modules at full and half size. If that would shrink
+  // the code too far, try full size alone before fractional spacing.
+  const pitch = side / size;
+  const whole = Math.floor(pitch);
+  const even = whole - (whole % 2);
+  const unit = [even, whole].find((step) => step >= pitch * 0.9) ?? pitch;
   const inset = (side - unit * size) / 2;
   return `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="#fff"/>
     <path transform="translate(${x + inset} ${y + inset}) scale(${unit})"
@@ -190,14 +198,14 @@ function destinations(
   size: number,
 ) {
   return links
-    .map(({ label, url, platform }, i) => {
+    .map(({ label, url, platform, channel }, i) => {
       const mid = center + (i - (links.length - 1) / 2) * spacing;
       const x = mid - side / 2;
       const role =
         label === APP_NAMES.player
-          ? "Players"
+          ? products.player.audience
           : label === APP_NAMES.gameday
-            ? "Captains & alternates"
+            ? products.gameday.audience
             : "";
       const name = role && platform ? `${label} · ${platform}` : label;
       const font = role ? Math.min(size, Math.round(side * 0.118)) : size;
@@ -208,7 +216,7 @@ function destinations(
       return `<g data-link-index="${i}" data-link-box="${x} ${y} ${side} ${height}">
       ${qr(url, x, y, side)}
       ${text(clean(name), mid, baseline, font, side, "middle")}
-      ${role ? `<g fill-opacity=".8">${text(role, mid, second, sub, side, "middle")}</g>` : ""}
+      ${role ? `<g fill-opacity=".8">${text(clean(channel ?? role), mid, second, sub, side, "middle")}</g>` : ""}
     </g>`;
     })
     .join("");

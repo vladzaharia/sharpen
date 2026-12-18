@@ -125,6 +125,9 @@ describe("Club posts to copy into Discord", () => {
     expect(copy.lineup).toContain("**Hone**");
     expect(copy.lineup).toContain("**Traditional**");
     expect(copy.profile).toContain("**TestFlight**");
+    expect(copy["stride-trip"]).toContain("**TestFlight**");
+    expect(copy["rally-trip"]).toContain("**Play closed**");
+    expect(copy["rally-trip"]).not.toContain("**TestFlight**");
     expect(copy.rally).toContain("**Play closed**");
     expect(linksOf(copy.profile ?? "")).toEqual([
       "https://example.com/stride",

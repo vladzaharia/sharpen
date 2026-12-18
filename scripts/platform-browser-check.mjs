@@ -171,6 +171,8 @@ const detail = (server, patch = {}) => ({
 for (const [platform, unknown] of [
   ["/platform", "/nothing-here"],
   ["/platform/audit", "/nothing-here"],
+  ["/platform/promotion", "/nothing-here"],
+  ["/api/platform/promotion?country=US", "/api/nothing-here"],
   ["/platform/accounts", "/nothing-here"],
   ["/platform/accounts/100000000000000061", "/nothing-here"],
   ["/api/platform/servers", "/api/nothing-here"],
@@ -257,6 +259,27 @@ try {
           status: refusal,
           json: { error: "Access changed." },
         });
+      if (path === "/api/platform/promotion") {
+        assert.equal(request.method(), "GET");
+        const { search } = new URL(request.url());
+        assert.ok(["", "?country=US"].includes(search));
+        const listing = (app) => ({
+          appStore: false,
+          testFlight: `https://example.test/${app}/flight`,
+          android: null,
+          googlePlay: `https://example.test/${app}/play`,
+          internal: `https://example.test/${app}/internal-test`,
+          closed: `https://example.test/${app}/closed-test`,
+        });
+        return route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify(
+            search
+              ? { player: listing("player"), gameday: listing("gameday") }
+              : null,
+          ),
+        });
+      }
       if (path.startsWith("/api/platform/accounts")) {
         const id = path.split("/")[4];
         const account = accountsFixture.find((item) => item.discordId === id);
@@ -443,7 +466,7 @@ try {
       .getByRole("button", { name: "Sign out", exact: true })
       .waitFor();
     const nav = header.getByRole("navigation", { name: "Pages" });
-    assert.equal(await nav.getByRole("link").count(), 3);
+    assert.equal(await nav.getByRole("link").count(), 4);
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
     assert.equal(
       await nav
@@ -1017,7 +1040,7 @@ try {
         .getByRole("listitem");
       await people.first().waitFor();
       assert.equal(await people.count(), accountsFixture.length);
-      assert.equal(await nav.getByRole("link").count(), 3);
+      assert.equal(await nav.getByRole("link").count(), 4);
       for (const link of await nav.getByRole("link").all())
         assert.equal(await link.locator("svg").count(), 1);
       assert.equal(
@@ -1271,6 +1294,79 @@ try {
       await noOverflow("no account");
       await shot("missing");
     }
+    await nav.getByRole("link", { name: "Promotions" }).click();
+    const preview = page.locator("img.promotion-art");
+    const choose = async (label, option) => {
+      await page.getByRole("combobox", { name: label, exact: true }).click();
+      await page.getByRole("option", { name: option, exact: true }).click();
+    };
+    await preview.waitFor();
+    assert.equal(
+      (await nav.locator('[aria-current="page"]').textContent()).trim(),
+      "Promotions",
+    );
+    assert.doesNotMatch(
+      await preview.getAttribute("alt"),
+      /TestFlight|Google Play/,
+    );
+    await page.getByLabel("Team on materials (optional)").fill("North Shore");
+    await choose("Links", "Available downloads");
+    await page.getByRole("table", { name: "Download availability" }).waitFor();
+    await preview.evaluate((image) => image.decode());
+    assert.match(
+      await preview.getAttribute("alt"),
+      /North Shore.*TestFlight.*Google Play/,
+    );
+    await noOverflow("game-day guide");
+    await page.screenshot({
+      path: `${output}/promotions-${name}.png`,
+      fullPage: true,
+    });
+    if (name === "desktop") {
+      const save = async (action, type) => {
+        const [file] = await Promise.all([
+          page.waitForEvent("download"),
+          button(action).click(),
+        ]);
+        assert.equal(await file.failure(), null);
+        const body = await fs.readFile(await file.path());
+        assert.equal(body.toString("hex", 0, 4), type);
+        await file.delete();
+      };
+      await save("Download PDF", "25504446");
+      await choose("Material", "Square post");
+      await save("Download PNG", "89504e47");
+    }
+    await choose("Material", "Handout cards");
+    await choose("App", "Rally");
+    await preview.evaluate((image) => image.decode());
+    await noOverflow("handout");
+    await choose("Material", "Discord posts");
+    await choose("Audience", "Captains and alternates");
+    await choose("Post", "Get Rally and check the roster");
+    const post = page.getByLabel("Discord message");
+    assert.match(await post.inputValue(), /Google Play/);
+    await choose("Links", "KHL LTP internal test");
+    const body = await post.inputValue();
+    assert.match(body, /North Shore/);
+    assert.match(body, /internal-test/);
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text) => {
+            window.savedPost = text;
+          },
+        },
+      }),
+    );
+    await button("Copy post").click();
+    assert.equal(await page.evaluate(() => window.savedPost), body);
+    await noOverflow("Discord post");
+    await choose("Links", "General guides");
+    assert.doesNotMatch(
+      await post.inputValue(),
+      /internal-test|TestFlight|Google Play/,
+    );
     assert.deepEqual(outside, [], "Platform never reads staff or player data");
     await page.route(`${origin}/api/session`, (route) =>
       name === "small"
