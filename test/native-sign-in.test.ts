@@ -45,7 +45,7 @@ const jar = (before: string, ...responses: Response[]) => {
   const held = new Map<string, [string, string]>();
   for (const pair of before.split("; ").filter(Boolean)) {
     const at = pair.indexOf("=");
-    held.set(pair.slice(0, at), [pair.slice(0, at), pair.slice(at + 1)]);
+    held.set(`${pair.slice(0, at)}|`, [pair.slice(0, at), pair.slice(at + 1)]);
   }
   for (const response of responses)
     for (const line of response.headers.getSetCookie()) {
@@ -55,8 +55,6 @@ const jar = (before: string, ...responses: Response[]) => {
       const key = `${name}|${domain.trim().toLowerCase()}`;
       if (/Max-Age=0/i.test(line) || pair.endsWith("=")) {
         held.delete(key);
-        // A cookie sent in the request has no Domain attribute to match.
-        if (!domain) held.delete(name);
       } else held.set(key, [name, pair.slice(name.length + 1)]);
     }
   return [...held.values()]
@@ -111,6 +109,11 @@ async function startSheet(
 }
 type Sheet = Awaited<ReturnType<typeof startSheet>>;
 const sheetJar = (sheet: Sheet) => jar(sheet.held, sheet.result);
+const attemptOf = (sheet: Sheet) =>
+  new URL(sheet.result.headers.get("Location") ?? "", origin).searchParams.get(
+    "sheet",
+  );
+const postTo = (sheet: Sheet) => `${origin}/signin?sheet=${attemptOf(sheet)}`;
 
 /** Discord signs the person in inside the sheet and the library's callback ends at /auth/finish. */
 async function discordInSheet(
@@ -295,7 +298,7 @@ describe("sign-in from the installed apps", () => {
     expect(sheet.result.headers.get("Location")).toMatch(
       /^\/auth\/discord\?next=/,
     );
-    const early = await visit("/auth/finish", {
+    const early = await visit(`/auth/finish?sheet=${attemptOf(sheet)}`, {
       headers: { Cookie: sheetJar(sheet), ...NAVIGATION },
     });
     expect(params(early).get("error")).toBe("failed");
@@ -325,6 +328,110 @@ describe("sign-in from the installed apps", () => {
       accountId: account,
     });
     expect((await exchange(fields)).status).toBe(400);
+  });
+
+  it("a new web sign-in stays in the browser after the player closes a system sheet", async () => {
+    const sheet = await startSheet("stride");
+    const first = await visit(sheet.result.headers.get("Location") ?? "", {
+      headers: { Cookie: sheetJar(sheet), ...NAVIGATION },
+    });
+    // Closing a system browser leaves its cookies in the shared browser.
+    const left = jar("", sheet.result, first);
+    vi.setSystemTime(Date.now() + 60000);
+    const web = await visit(
+      `/auth/discord?next=${encodeURIComponent(sheet.next)}`,
+      { headers: { Cookie: left, ...NAVIGATION } },
+    );
+    fakeDiscord(outbound, { id: userId, username: "Skater" });
+    const callback = await visit(
+      `/auth/callback/discord?code=c&state=${params(web).get("state")}`,
+      {
+        headers: { Cookie: jar("", sheet.result, first, web), ...NAVIGATION },
+      },
+    );
+    const cookies = jar("", sheet.result, first, web, callback);
+    const finish = await visit(callback.headers.get("Location") ?? "", {
+      headers: { Cookie: cookies, ...NAVIGATION },
+    });
+    expect(finish.headers.get("Location")).toBe(HANDOFF_PATH);
+    const after = jar("", sheet.result, first, web, callback, finish);
+    const page = new Request(origin + HANDOFF_PATH, {
+      headers: { Cookie: after },
+    });
+    const session = await loginSession(page, bindings);
+    expect(session?.id).toBe(userId);
+    expect(
+      session && (await handoffDestination(page, bindings, session))?.next,
+    ).toBe(sheet.next);
+    expect(await count("session")).toBe(1);
+  });
+
+  it("keeps the same Rally attempt through the interactive retry without exposing app state", async () => {
+    const sheet = await startSheet("rally");
+    const launch = sheet.result.headers.get("Location") ?? "";
+    const initial = await visit(launch, {
+      headers: { Cookie: sheetJar(sheet) },
+    });
+    const consent = await visit(
+      `/auth/callback/discord?error=consent_required&state=${params(initial).get("state")}`,
+      { headers: { Cookie: jar("", sheet.result, initial) } },
+    );
+    expect(params(consent).get("sheet")).toBe(attemptOf(sheet));
+    expect(params(consent).get("interactive")).toBe("1");
+    const retry = await visit(consent.headers.get("Location") ?? "", {
+      headers: { Cookie: jar("", sheet.result, initial) },
+    });
+    expect(params(retry).get("prompt")).toBe("consent");
+    expect(retry.headers.get("Location")).not.toContain(sheet.state);
+    expect(retry.headers.get("Location")).not.toContain(attemptOf(sheet));
+    fakeDiscord(outbound, { id: userId, username: "Skater" });
+    const callback = await visit(
+      `/auth/callback/discord?code=c&state=${params(retry).get("state")}`,
+      { headers: { Cookie: jar("", sheet.result, initial, retry) } },
+    );
+    const finish = await visit(callback.headers.get("Location") ?? "", {
+      headers: {
+        Cookie: jar("", sheet.result, initial, retry, callback),
+        ...NAVIGATION,
+      },
+    });
+    expect(params(finish).get("state")).toBe(sheet.state);
+    expect(params(finish).get("code")).toBeTruthy();
+    expect(await count("session")).toBe(0);
+  });
+
+  it("does not turn a stale attempt into the other app's sign-in", async () => {
+    const first = await startSheet("stride");
+    const current = await startSheet("rally", {}, sheetJar(first));
+    for (const path of [
+      first.result.headers.get("Location") ?? "",
+      `${current.result.headers.get("Location")}&sheet=${attemptOf(first)}`,
+      `/auth/finish?sheet=${attemptOf(first)}`,
+    ]) {
+      const result = await visit(path, {
+        headers: { Cookie: sheetJar(current), ...NAVIGATION },
+      });
+      expect(result.status).toBe(400);
+      expect(result.headers.has("Location")).toBe(false);
+    }
+    const { finish } = await discordInSheet(current, { id: userId });
+    expect(params(finish).get("state")).toBe(current.state);
+    expect(params(finish).has("code")).toBe(true);
+  });
+
+  it("a later browser login is never used in place of the one that answered Discord", async () => {
+    const { held, callback } = await atCallback();
+    const other = await signedIn({ id: "100000000000000077" });
+    const replaced = held
+      .split("; ")
+      .filter((c) => !c.startsWith("__Secure-sharpen.session_"))
+      .concat(other.cookie)
+      .join("; ");
+    const result = await visit(callback.headers.get("Location") ?? "", {
+      headers: { Cookie: replaced, ...NAVIGATION },
+    });
+    expect(sealedCode(result)).toBe(false);
+    expect(await count("session WHERE userId = ?", other.accountId)).toBe(1);
   });
 
   it("an approval older than a sign out everywhere is refused", async () => {
@@ -385,6 +492,8 @@ describe("sign-in from the installed apps", () => {
       const html = await page.text();
       expect(html).toContain("Discord");
       expect(html).toContain("Demo account");
+      expect(html).toContain(`&amp;sheet=${attemptOf(sheet)}"`);
+      expect(html).toContain(`action="${postTo(sheet)}"`);
     }
   });
 
@@ -435,7 +544,7 @@ describe("sign-in from the installed apps", () => {
     await demoAccount();
     const sheet = await startSheet("stride");
     const live = await signedIn({ id: "100000000000000077", name: "Other" });
-    const response = await SELF.fetch(`${origin}/signin`, {
+    const response = await SELF.fetch(postTo(sheet), {
       method: "POST",
       redirect: "manual",
       headers: {
@@ -461,7 +570,7 @@ describe("sign-in from the installed apps", () => {
   it("a demo sign-in in the sheet finishes the native approval", async () => {
     const id = await demoAccount();
     const sheet = await startSheet("stride");
-    const response = await SELF.fetch(`${origin}/signin`, {
+    const response = await SELF.fetch(postTo(sheet), {
       method: "POST",
       redirect: "manual",
       headers: {
@@ -474,8 +583,10 @@ describe("sign-in from the installed apps", () => {
       body: new URLSearchParams({ username, password, next: sheet.next }),
     });
     expect(response.status).toBe(303);
-    expect(response.headers.get("Location")).toBe("/auth/finish");
-    const finish = await visit("/auth/finish", {
+    expect(response.headers.get("Location")).toBe(
+      `/auth/finish?sheet=${attemptOf(sheet)}`,
+    );
+    const finish = await visit(response.headers.get("Location") ?? "", {
       headers: { Cookie: jar(sheetJar(sheet), response), ...NAVIGATION },
     });
     const code = params(finish).get("code") ?? "";
@@ -502,7 +613,7 @@ describe("sign-in from the installed apps", () => {
   it("a disabled demo account cannot exchange", async () => {
     const id = await demoAccount();
     const sheet = await startSheet("stride");
-    const response = await SELF.fetch(`${origin}/signin`, {
+    const response = await SELF.fetch(postTo(sheet), {
       method: "POST",
       redirect: "manual",
       headers: {
@@ -514,7 +625,7 @@ describe("sign-in from the installed apps", () => {
       },
       body: new URLSearchParams({ username, password, next: sheet.next }),
     });
-    const finish = await visit("/auth/finish", {
+    const finish = await visit(response.headers.get("Location") ?? "", {
       headers: { Cookie: jar(sheetJar(sheet), response), ...NAVIGATION },
     });
     const code = params(finish).get("code") ?? "";
@@ -780,8 +891,8 @@ describe("sign-in from the installed apps", () => {
     );
     return { sheet, held: jar(held, callback), callback };
   }
-  const finishWith = (held: string, headers: Fields = {}) =>
-    visit("/auth/finish", {
+  const finishWith = (callback: Response, held: string, headers: Fields = {}) =>
+    visit(callback.headers.get("Location") ?? "", {
       headers: { Cookie: held, ...NAVIGATION, ...headers },
     });
   const sealedCode = (response: Response) =>
@@ -790,27 +901,27 @@ describe("sign-in from the installed apps", () => {
     );
 
   it("does not finish from a prefetched or embedded load and leaves the sign-in to the real one", async () => {
-    const { held } = await atCallback();
+    const { held, callback } = await atCallback();
     for (const headers of [
       { "Sec-Purpose": "prefetch" },
       { "Sec-Fetch-Dest": "iframe" },
     ] as Fields[]) {
-      const response = await finishWith(held, headers);
+      const response = await finishWith(callback, held, headers);
       expect(response.status).toBe(400);
       expect(response.headers.get("Location")).toBeNull();
     }
     expect(
       await count('"verification" WHERE identifier LIKE ?', "native%"),
     ).toBe(0);
-    const finish = await finishWith(held);
+    const finish = await finishWith(callback, held);
     expect(finish.status).toBe(302);
     expect(sealedCode(finish)).toBe(true);
   });
 
   it("does not finish from a doubled sign-in cookie", async () => {
-    const { held } = await atCallback();
+    const { held, callback } = await atCallback();
     const doubled = `${held}; ${held.split("; ").find((c) => c.startsWith("__Host-sharpen_native")) ?? "__Host-sharpen_native=x"}`;
-    const finish = await finishWith(doubled);
+    const finish = await finishWith(callback, doubled);
     expect(sealedCode(finish)).toBe(false);
   });
 
@@ -821,7 +932,7 @@ describe("sign-in from the installed apps", () => {
       "&error=access_denied",
     ]) {
       const { held, callback } = await atCallback(extra);
-      const finish = await finishWith(jar(held, callback));
+      const finish = await finishWith(callback, held);
       expect(sealedCode(finish), extra).toBe(false);
     }
   });
@@ -831,7 +942,7 @@ describe("sign-in from the installed apps", () => {
       "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Failed to validate authorization code",
     );
     const { held, callback } = await atCallback("", true);
-    const finish = await finishWith(jar(held, callback));
+    const finish = await finishWith(callback, held);
     const url = new URL(finish.headers.get("Location") ?? "");
     expect(url.origin).toBe("https://stride.sharpen.here");
     expect(url.searchParams.get("error")).toBe("failed");

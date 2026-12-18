@@ -18,7 +18,13 @@ import { publicUrl } from "../hosts";
 import { type NativeApp, nativeCallback } from "../native-apps";
 import { nativeKey, nativeProof, nativeStart } from "../native-auth";
 import { SIGN_IN_METHODS } from "./methods";
-import { issueSession, type SignedIn, startedClears } from "./session";
+import { FINISH_PATH } from "./options";
+import {
+  issueSession,
+  type SignedIn,
+  sessionKey,
+  startedClears,
+} from "./session";
 
 const NATIVE_COOKIE = "__Host-sharpen_native";
 const NATIVE_SECONDS = 600;
@@ -35,6 +41,10 @@ export interface Pending {
   challenge: string;
   next: string;
   started: number;
+  /** Correlates this browser navigation without forwarding app state to a provider. */
+  attempt: string;
+  /** Only the session set by the callback for this attempt can become an approval. */
+  approved?: string;
   /** Key of the session the sheet held when it started; that session is never approved. */
   before: string | null;
   expires: number;
@@ -69,10 +79,14 @@ export async function nativeStartRoute(
     ...intent.native,
     next: intent.next,
     started: now,
+    attempt: randomToken(),
     before: held?.key ?? null,
     expires: now + NATIVE_SECONDS * 1000,
   };
-  const query = new URLSearchParams({ next: intent.next });
+  const query = new URLSearchParams({
+    next: intent.next,
+    sheet: pending.attempt,
+  });
   // Apps built before `via` existed send none and want the primary method.
   const via = intent.via ?? SIGN_IN_METHODS[0]?.start;
   const location =
@@ -84,14 +98,64 @@ export async function nativeStartRoute(
     headers: {
       Location: location,
       "Cache-Control": "no-store",
-      "Set-Cookie": `${NATIVE_COOKIE}=${await signCookie(pending, env.SESSION_SECRET)}; Path=/; Max-Age=${NATIVE_SECONDS}; Secure; HttpOnly; SameSite=Lax`,
+      "Set-Cookie": await pendingCookie(pending, env),
     },
   });
 }
 
-/** The app's sign-in this browser sheet has started and not yet ended, or null. */
-export const nativePending = (request: Request, env: Env) =>
-  readCookie<Pending>(uniqueCookie(request, NATIVE_COOKIE), env.SESSION_SECRET);
+async function pendingCookie(pending: Pending, env: Env) {
+  const seconds = Math.max(0, Math.ceil((pending.expires - Date.now()) / 1000));
+  return `${NATIVE_COOKIE}=${await signCookie(pending, env.SESSION_SECRET)}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`;
+}
+
+/** A closed sheet leaves its cookies in the browser. A navigation must name
+ * the same, unexpired attempt, even if it goes to the very same game. */
+export async function nativePending(
+  request: Request,
+  env: Env,
+  url = new URL(request.url),
+) {
+  const attempts = url.searchParams.getAll("sheet");
+  if (attempts.length !== 1 || !attempts[0]) return null;
+  const pending = await readCookie<Pending>(
+    uniqueCookie(request, NATIVE_COOKIE),
+    env.SESSION_SECRET,
+  );
+  return pending?.attempt === attempts[0] ? pending : null;
+}
+
+export const finishPath = (sheet?: string) =>
+  sheet ? `${FINISH_PATH}?sheet=${encodeURIComponent(sheet)}` : FINISH_PATH;
+
+/** Bind a successful callback to the cookie it actually set. A concurrent
+ * login in another tab must never supply the identity to an app. */
+export async function bindNativeSession(
+  request: Request,
+  env: Env,
+  headers: Headers,
+) {
+  const location = headers.get("Location");
+  if (!location?.startsWith(`${FINISH_PATH}?`)) return;
+  const pending = await nativePending(
+    request,
+    env,
+    new URL(location, request.url),
+  );
+  if (!pending || pending.approved || location !== finishPath(pending.attempt))
+    return;
+  const token = headers
+    .getSetCookie()
+    .map((c) => /^__Secure-sharpen\.session_token=([^;]+)/.exec(c)?.[1])
+    .find(Boolean);
+  if (!token) return;
+  const approved = await sessionKey(
+    decodeURIComponent(token).split(".")[0] ?? "",
+  );
+  headers.append(
+    "Set-Cookie",
+    await pendingCookie({ ...pending, approved }, env),
+  );
+}
 
 /** Whether the sheet is signing in an app right now: the pending sign-in is unexpired and the browser still holds only the session it started with. A stale cookie after any other sign-in is not in progress. */
 export async function nativeInProgress(
@@ -100,7 +164,9 @@ export async function nativeInProgress(
   held: { key: string } | null,
 ) {
   const pending = await nativePending(request, env);
-  return pending && (held === null || held.key === pending.before)
+  return pending &&
+    !pending.approved &&
+    (held === null || held.key === pending.before)
     ? pending
     : null;
 }
@@ -135,7 +201,11 @@ export async function nativeFinish(
   if (!browserNavigation(request))
     return new Response("Sign in again", { status: 400 });
   // A session the sheet already had is not this sign-in.
-  if (!session || session.key === pending.before)
+  if (
+    !session ||
+    session.key === pending.before ||
+    session.key !== pending.approved
+  )
     return end({ error: "failed" });
   try {
     const code = randomToken();

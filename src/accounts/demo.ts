@@ -10,8 +10,7 @@ import { originOf, publicUrl } from "../hosts";
 import { reviewDestination } from "../review/access";
 import { signInPage } from "../web-routes";
 import { accounts } from "./index";
-import { nativeInProgress } from "./native";
-import { FINISH_PATH } from "./options";
+import { finishPath, nativeInProgress } from "./native";
 import { sessionKey, startedClears } from "./session";
 
 const SESSION_TOKEN_COOKIE = "__Secure-sharpen.session_token";
@@ -31,6 +30,8 @@ export async function signInDemo(
   // An app's sheet signs in again whatever it already holds; its old session is never approved.
   const held = await loginSession(request, env, true);
   const sheet = await nativeInProgress(request, env, held);
+  if (!sheet && !held && url.searchParams.has("sheet"))
+    return new Response("Sign in again", { status: 400 });
   if (!sheet && held)
     return new Response(null, {
       status: 303,
@@ -61,6 +62,7 @@ export async function signInDemo(
       readTheme(request.headers.get("Cookie")),
       "limited",
       request.headers.get("User-Agent") ?? "",
+      sheet?.attempt,
     );
     return new Response(page.body, { status: 429, headers: page.headers });
   }
@@ -79,7 +81,7 @@ export async function signInDemo(
     ?.slice(SESSION_TOKEN_COOKIE.length + 1);
   if (!session) return new Response(null, { status: 503 });
   const out = new Headers({
-    Location: sheet ? FINISH_PATH : HANDOFF_PATH,
+    Location: sheet ? finishPath(sheet.attempt) : HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
   for (const value of [...cookies, ...startedClears(request.url)])
