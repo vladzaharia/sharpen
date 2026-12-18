@@ -3,6 +3,7 @@ import type { Film, Review } from "../../../src/team/film-types";
 import { get } from "../../client";
 import { plural } from "../../team/format";
 import { Button, Field, Form, Notice, SelectField, toast } from "../../ui";
+import { useTeamText } from "../team-text";
 import type { ScreenProps } from "./frame";
 import type { Game } from "./ops";
 
@@ -98,6 +99,7 @@ export function FilmEditor({
   close: () => void;
 }) {
   const { game, sendInOrder, online } = props;
+  const sharing = useTeamText();
   const [revision] = useState(game.revision);
   const [text, setText] = useState(note);
   const [rows, setRows] = useState<Row[]>(() =>
@@ -179,6 +181,13 @@ export function FilmEditor({
       players.add(personId);
       numbers.add(report.number);
     }
+    if (
+      !(await sharing.allow(
+        text,
+        ...rows.map(({ report }) => report.focus ?? ""),
+      ))
+    )
+      return;
     setBusy(true);
     try {
       const answer = await sendInOrder({
@@ -206,6 +215,7 @@ export function FilmEditor({
         void save();
       }}
     >
+      {sharing.dialog}
       <Field label="Opponent notes for captains and alternates">
         <textarea
           rows={2}

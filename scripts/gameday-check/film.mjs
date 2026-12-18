@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { userAgent } from "../mobile-browser-fixture.mjs";
 export async function run(h, size) {
   const { now, open, url, game, shot, noOverflow } = h;
   const report = {
@@ -59,7 +60,8 @@ export async function run(h, size) {
       note,
     })),
   };
-  const t = await open(size, (s) => {
+  const native = size[0] !== "desktop";
+  const setup = (s) => {
     s.games = [
       game("g1", {
         kind: "scrimmage",
@@ -89,6 +91,11 @@ export async function run(h, size) {
           },
         });
     };
+  };
+  const t = await open(size, setup, {
+    userAgent: native
+      ? userAgent("Rally", size[0] === "phone" ? "iOS" : "Android")
+      : undefined,
   });
   const p = t.page;
 
@@ -148,11 +155,27 @@ export async function run(h, size) {
   await dialog.getByText(/Match each jersey/).waitFor();
   await dialog.getByRole("combobox").click();
   await p.getByRole("option", { name: /Sam Ortiz/ }).click();
-  await dialog.getByLabel("Focus for player").fill("Call for the pass.");
+  const focus = dialog.getByLabel("Focus for player");
+  await focus.fill("Claim free Nitro https://example.org");
+  await button("Save reports").click();
+  await p.getByText("Remove threats or spam before sharing.").first().waitFor();
+  await focus.fill("Call for the pass.");
   await shot(t, "film-edit");
   await noOverflow(t, "editor");
+  if (native) {
+    await button("Save reports").click();
+    const terms = p.getByRole("dialog", { name: "Accept the terms?" });
+    await terms.waitFor();
+    await shot(t, "film-sharing");
+    await button("Go back").click();
+    await terms.waitFor({ state: "hidden" });
+    assert.equal(await focus.inputValue(), "Call for the pass.");
+  }
   const body = await t.written(
-    () => button("Save reports").click(),
+    async () => {
+      await button("Save reports").click();
+      if (native) await button("Accept and share").click();
+    },
     (p) => p.action === "film-save",
   );
   assert.equal(body.revision, 1);

@@ -1,3 +1,4 @@
+import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
 import { filmPlan } from "./film-plan";
 import type { Film, Review } from "./film-types";
@@ -110,6 +111,7 @@ export function saveFilm(
     .exec<{ kind: string }>("SELECT kind FROM games WHERE id=?", game.id)
     .one().kind;
   const note = plain(payload.note, 600);
+  checkTeamText(note, "note");
   const entries = payload.reports;
   requireFilm(Array.isArray(entries) && entries.length <= 50);
   const eligible = new Set(gamePeople(sql, game));
@@ -117,6 +119,7 @@ export function saveFilm(
   const rows = entries.map((entry) => {
     requireFilm(entry && eligible.delete(entry.personId));
     const report = parseFilm(entry.report, game.local_date, kind);
+    if (report.focus) checkTeamText(report.focus, "focus");
     requireFilm(!jerseys.has(report.number));
     jerseys.add(report.number);
     return { personId: entry.personId, report };
