@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NUDGE_QUIET } from "../src/copy";
 import type { Core } from "../src/core/module";
-import { deviceAgenda } from "../src/mobile/agenda";
+import { activityGame, deviceAgenda } from "../src/mobile/agenda";
 import { defaults, planned } from "../src/mobile/planner";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
@@ -192,6 +192,171 @@ const made = async (body: Record<string, unknown> = {}) => {
   if ("error" in outcome) throw new Error(outcome.error);
   return (outcome.result as { gameId: string }).gameId;
 };
+
+describe("Live Activity game reads", () => {
+  const start = Date.parse("2040-01-13T06:30:00Z") / 1000;
+  const end = start + 75 * 60;
+  const trip = {
+    start,
+    end,
+    zone: "America/Los_Angeles",
+    practice: true,
+    place: "Rink 2",
+    final: false,
+    dressMinutes: 0,
+  };
+  const setup = async () => {
+    await seed();
+    const id = await made();
+    await inServer((sql) => {
+      sql.exec(
+        `UPDATE games SET starts_at = ?, ends_at = ?, kind = 'practice',
+           dress_minutes = 0, rink = ?, note = 'Private notes',
+           jersey = 'dark', locker_room = '5' WHERE id = ?`,
+        start,
+        end,
+        " Rink\n2 ",
+        id,
+      );
+      sql.exec(
+        "INSERT INTO availability(game_id,person_id,status,source,set_by,set_at,first_set_at) VALUES(?,'mem','in','card','mem',0,0)",
+        id,
+      );
+    });
+    return id;
+  };
+  const read = (
+    id: string,
+    app: "player" | "gameday",
+    now: number,
+    rank: "captain" | "alternate" | "player" | null = app === "player"
+      ? "player"
+      : "alternate",
+  ) =>
+    inServer((sql, core) =>
+      activityGame(
+        {
+          sql,
+          core,
+          now,
+          actorId: app === "player" ? member.id : alt.id,
+          actorName: "Member",
+          personId: app === "player" ? "mem" : "alt",
+          rank: (teamId) => (teamId === "t1" ? rank : null),
+          zone: trip.zone,
+          teamOn: true,
+        },
+        app,
+        id,
+      ),
+    );
+
+  it("reads only one game in seconds and stops when a player loses access, their seat or attendance", async () => {
+    const id = await setup();
+    expect(await read(id, "player", start)).toEqual(trip);
+    expect(await read(`game-${id}`, "player", start)).toBeNull();
+    expect(await read(crypto.randomUUID(), "player", start)).toBeNull();
+    expect(await read(id, "player", start, null)).toBeNull();
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET starts_at = ? WHERE id = ?", start + 0.5, id);
+    });
+    expect(await read(id, "player", start)).toBeNull();
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET starts_at = ? WHERE id = ?", start, id);
+    });
+    for (const [status, waiting, reconfirm] of [
+      ["out", null, 0],
+      ["maybe", null, 0],
+      ["in", 1, 0],
+      ["in", null, 1],
+      ["in", null, 0],
+    ] as const) {
+      await inServer((sql) => {
+        sql.exec(
+          "UPDATE availability SET status=?, wait_seq=?, reconfirm=? WHERE game_id=? AND person_id='mem'",
+          status,
+          waiting,
+          reconfirm,
+          id,
+        );
+      });
+      expect(await read(id, "player", start)).toEqual(
+        status === "in" && !waiting && !reconfirm ? trip : null,
+      );
+    }
+    for (const mark of ["no_show", "excused", "late", "here"]) {
+      await inServer((sql) => {
+        sql.exec(
+          `INSERT OR REPLACE INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at)
+          VALUES (?,'mem',?,'roll-call','alt',?)`,
+          id,
+          mark,
+          start,
+        );
+      });
+      expect(await read(id, "player", start)).toEqual(
+        mark === "late" || mark === "here" ? trip : null,
+      );
+    }
+  });
+
+  it("limits counts to active roll call and preserves the trip through an early final and midnight", async () => {
+    const id = await setup();
+    expect(await read(id, "gameday", start, "player")).toBeNull();
+    expect(await read(id, "gameday", start, null)).toBeNull();
+    expect(await read(id, "gameday", start - 3 * 3600 - 1)).toEqual(trip);
+    const roll = (await read(id, "gameday", start - 3 * 3600))?.roll;
+    expect(roll).toMatchObject({ active: true, arrived: 0, expected: 1 });
+    expect(await read(id, "gameday", start, "captain")).toEqual({
+      ...trip,
+      roll,
+    });
+    expect(await read(id, "gameday", end)).toEqual(trip);
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET roll_call_confirmed_at = ? WHERE id = ?",
+        start,
+        id,
+      );
+    });
+    expect(await read(id, "gameday", start)).toEqual(trip);
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET status = 'final', roll_call_confirmed_at = NULL WHERE id = ?",
+        id,
+      );
+    });
+    for (const app of ["player", "gameday"] as const) {
+      expect(await read(id, app, start - 1)).toBeNull();
+      expect(await read(id, app, end - 60)).toEqual({ ...trip, final: true });
+      expect(await read(id, app, end + 20 * 60)).toEqual({
+        ...trip,
+        final: true,
+      });
+      expect(await read(id, app, end + 11 * 3600)).toBeNull();
+    }
+    for (const status of ["cancelled", "postponed", "forfeit"]) {
+      await inServer((sql) => {
+        sql.exec("UPDATE games SET status = ? WHERE id = ?", status, id);
+      });
+      expect(await read(id, "player", start)).toBeNull();
+      expect(await read(id, "gameday", start)).toBeNull();
+    }
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', time_issue = 'time' WHERE id = ?",
+        id,
+      );
+    });
+    expect(await read(id, "gameday", start)).toBeNull();
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET time_issue = NULL WHERE id = ?", id);
+      sql.exec("UPDATE teams SET archived_at = ? WHERE id = 't1'", start);
+    });
+    expect(await read(id, "player", start)).toBeNull();
+    expect(await read(id, "gameday", start)).toBeNull();
+  });
+});
 
 describe("Device calendars", () => {
   it("preserves signed-in player and leadership trips through puck drop, midnight and the final", async () => {

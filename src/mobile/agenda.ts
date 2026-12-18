@@ -1,6 +1,7 @@
 import { DUTY_NAMES, matchupName } from "../copy";
 import { scheduleRange } from "../core/calendar-range";
 import { gameDateTime } from "../core/game-clock";
+import { localDate } from "../local-time";
 import {
   gameRow,
   gamesOf,
@@ -11,11 +12,12 @@ import {
 import { iceView } from "../player/ice";
 import { sharpeningView } from "../player/sharpening";
 import { eventsFor } from "../team/game-extras";
-import { gamedayTeams } from "../team/gameday";
-import { publishedLineups } from "../team/gameday-home";
+import { gamedayAccess, gamedayTeams } from "../team/gameday";
+import { publishedLineup, publishedLineups } from "../team/gameday-home";
 import { sessionConfig } from "../team/offer-store";
 import { playerPrefs } from "../team/player-prefs";
 import { boundSets, listRules, rulesReady } from "../team/rules/store";
+import { acceptedSpot } from "../team/sub-seat";
 import { seated, seatIn } from "../team/waitlist";
 import { assignedRole, benchSheets, rollCounts } from "./bench";
 import {
@@ -27,6 +29,7 @@ import {
   deviceKey as key,
   PLAN_LIMIT,
   type PlanKind,
+  type Roll,
   replyKey,
   ruleKey,
   shortText,
@@ -39,6 +42,119 @@ import { limits } from "./planner";
 const maxReturnSeconds =
   (Math.max(limits.skater, limits.goalie) + limits.parking + limits.returning) *
   60;
+
+/** Server-side trip inputs for a single activity. Times are epoch seconds.
+ * The venue is for the local comparison with the enrolled trip. */
+export type ActivityGame = {
+  start: number;
+  end: number;
+  zone: string;
+  practice: boolean;
+  final: boolean;
+  place: string;
+  dressMinutes?: number;
+  roll?: Roll;
+};
+
+/** Recheck the current member and game on each update. Never resolve a
+ * device plan ID, a different game on the team or a whole calendar here. */
+export function activityGame(
+  ctx: PlayerCtx,
+  app: DeviceApp,
+  gameId: string,
+): ActivityGame | null {
+  const { sql, personId, now } = ctx;
+  if (
+    !ctx.teamOn ||
+    !personId ||
+    !gameId ||
+    (app !== "player" && app !== "gameday")
+  )
+    return null;
+  const game = sql
+    .exec<{
+      team_id: string;
+      starts_at: number;
+      ends_at: number;
+      time_zone: string;
+      kind: string;
+      status: "scheduled" | "final";
+      rink: string;
+      dress_minutes: number | null;
+      roll_call_confirmed_at: number | null;
+    }>(
+      `SELECT g.team_id, g.starts_at, g.ends_at, g.time_zone, g.kind, g.status,
+       g.rink, g.dress_minutes, g.roll_call_confirmed_at
+     FROM games g JOIN teams t ON t.id = g.team_id
+     WHERE g.id = ? AND g.archived_at IS NULL AND t.archived_at IS NULL
+       AND g.time_issue IS NULL AND g.ends_at > ?
+       AND (g.status = 'scheduled' OR (g.status = 'final' AND g.starts_at <= ?))
+       AND (? = 'gameday' OR NOT EXISTS (
+         SELECT 1 FROM attendance m WHERE m.game_id = g.id AND m.person_id = ?
+         AND m.status IN ('no_show','excused')))`,
+      gameId,
+      now - maxReturnSeconds,
+      now,
+      app,
+      personId,
+    )
+    .toArray()[0];
+  if (!game) return null;
+  const { team_id: teamId, starts_at: start, ends_at: end } = game;
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    end <= start ||
+    end - start > 7 * 86400
+  )
+    return null;
+  const final = game.status === "final";
+  let roll: Roll | undefined;
+  if (app === "gameday") {
+    const seat = gamedayAccess(sql, { rank: ctx.rank }, teamId);
+    if (seat !== "captain" && seat !== "alternate") return null;
+    // Skip the publication and attendance reads outside rollCounts' window.
+    if (
+      !final &&
+      now < end &&
+      game.roll_call_confirmed_at === null &&
+      start - now <= 3 * 3600
+    ) {
+      const counts = rollCounts(
+        sql,
+        gameId,
+        teamId,
+        now,
+        start,
+        end,
+        publishedLineup(sql, gameId),
+      );
+      if (counts.active) roll = counts;
+    }
+  } else {
+    // A former member's RSVP grants no access. An accepted sub can still
+    // follow the scheduled game, with the same return boundary as Stride.
+    if (
+      !ctx.rank(teamId) &&
+      (final ||
+        (end <= now &&
+          localDate(start, ctx.zone) !== localDate(now, ctx.zone)) ||
+        !acceptedSpot(sql, gameId, personId))
+    )
+      return null;
+    if (!seated(sql, gameId).has(personId)) return null;
+  }
+  return {
+    start,
+    end,
+    zone: game.time_zone,
+    practice: game.kind === "practice",
+    final,
+    place: shortText(game.rink, 500),
+    ...(game.dress_minutes !== null && { dressMinutes: game.dress_minutes }),
+    ...(roll && { roll }),
+  };
+}
 
 function games(
   ctx: PlayerCtx,
