@@ -9,10 +9,13 @@ import {
   Smartphone,
   Timer,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
+import { nativeClient } from "../../../src/core/native-client";
 import type { DeviceApp } from "../../../src/mobile/model";
+import { embedded } from "../../client";
 import { Failure, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppTools } from "../shell";
@@ -22,6 +25,12 @@ import { menu, type PreferencePage, PreferenceSheet } from "./phone";
 import { canEstimate, firstTrip, upcoming } from "./plans";
 import { nextTime } from "./timeline";
 
+const MySignInMethods = lazy(() =>
+  import("../../my-sign-in").then((module) => ({
+    default: module.MySignInMethods,
+  })),
+);
+
 export function AppPreferences({ app }: { app: DeviceApp }) {
   const phone = usePhone();
   return (
@@ -29,6 +38,12 @@ export function AppPreferences({ app }: { app: DeviceApp }) {
       <link rel="stylesheet" href={styles} precedence="trip" />
       {phone && <PlanPreferences phone={phone} player={app === "player"} />}
       <AppTools />
+      {!embedded &&
+        nativeClient(navigator.userAgent)?.product === APP_NAMES[app] && (
+          <Suspense fallback={null}>
+            <MySignInMethods />
+          </Suspense>
+        )}
     </div>
   );
 }

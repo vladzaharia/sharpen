@@ -6,6 +6,7 @@ import {
   installPhone,
   phoneAgenda,
   userAgent,
+  watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
 
 const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
@@ -33,6 +34,7 @@ async function captain(h, size, platform) {
     { userAgent: platform && userAgent("Rally", platform) },
   );
   const { page } = t;
+  watchTripRendering(page, t.errors);
   await t.context.clock.install({ time: now * 1000 });
   const plan = {
     id: "game-g1",
@@ -131,7 +133,7 @@ export async function run(h, size) {
     );
     assert.equal(await button(page, "Find ice").count(), 0);
     await h.shot(t, "mobile-settings");
-    await accountControls(page);
+    await accountControls(page, (name) => h.shot(t, `mobile-${name}`));
     await button(page, "Upcoming trips").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();

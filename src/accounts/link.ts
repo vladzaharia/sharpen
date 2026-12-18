@@ -17,8 +17,6 @@ import { bodyText } from "../request-body";
 import { emailLinkPage, linkConfirmPage, linkNoticePage } from "../web-routes";
 import { fromBrowser, peekLink, peekRequest, takeRequest } from "./email";
 import { nonceOf } from "./email-routes";
-import { nativePending } from "./native";
-import { FINISH_PATH } from "./options";
 import { addEmail } from "./self-routes";
 
 export const LINK_COOKIE = "__Host-sharpen_link";
@@ -93,6 +91,7 @@ export async function attachRoute(
   const browser = nonceOf(request);
   if (
     asked?.purpose !== "not-linked" ||
+    asked.native ||
     !browser ||
     !(await fromBrowser(asked, browser))
   )
@@ -120,30 +119,28 @@ export async function attachRoute(
 
 /** After the attach, however it ends: back on its way, as a Discord sign-in would go. */
 async function onward(
-  request: Request,
   env: Env,
   session: { key: string },
   next: string,
   extra: string[] = [],
 ) {
-  const sheet = Boolean(await nativePending(request, env));
   const headers = new Headers({
-    Location: sheet ? FINISH_PATH : HANDOFF_PATH,
+    Location: HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
   headers.append("Set-Cookie", LINK_CLEAR);
   for (const value of extra) headers.append("Set-Cookie", value);
-  if (!sheet)
-    headers.append(
-      "Set-Cookie",
-      await handoffApproval(env, session, next, false),
-    );
+  headers.append(
+    "Set-Cookie",
+    await handoffApproval(env, session, next, false),
+  );
   return new Response(null, { status: 303, headers });
 }
 
 /** The confirmation after Discord: Link attaches the address, only for the Discord-started session in the browser that asked. */
 export async function linkRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (url.searchParams.has("sheet")) return expired(request);
   if (request.method !== "GET" && request.method !== "POST")
     return new Response(null, { status: 405 });
   const post = request.method === "POST";
@@ -187,8 +184,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
         theme,
       ),
     );
-  if (params?.get("choice") === "cancel")
-    return onward(request, env, session, next);
+  if (params?.get("choice") === "cancel") return onward(env, session, next);
   const taken = await takeRequest(env, {
     id: link.request,
     browser: browser ?? "",
@@ -196,7 +192,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
   });
   if (!taken?.address) return expired(request, true);
   const added = await addEmail(env, session.accountId, taken.address);
-  if (added === "added") return onward(request, env, session, next);
+  if (added === "added") return onward(env, session, next);
   const response = noStore(
     linkNoticePage(
       added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY,

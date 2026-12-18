@@ -8,6 +8,7 @@ import {
   validOrigin,
 } from "../auth";
 import { base64url } from "../bytes";
+import { nativeClient } from "../core/native-client";
 import { readTheme } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
@@ -32,8 +33,12 @@ import {
   takeLink,
 } from "./email";
 import { EMAIL_REQUEST_SECONDS } from "./lifetimes";
-import { nativeInProgress } from "./native";
-import { FINISH_PATH } from "./options";
+import {
+  finishPath,
+  nativeInProgress,
+  nativePending,
+  type Pending,
+} from "./native";
 import { issueSession, startedClears } from "./session";
 import { isDemoUsername } from "./username";
 
@@ -49,6 +54,18 @@ export const nonceOf = (request: Request) => {
   return value && NONCE.test(value) ? value : undefined;
 };
 
+// Multiple sign-in sheets can use the same system browser cookie jar. The
+// verifier belongs to just the sheet that requested it, even for the same game.
+async function browserBinding(nonce: string, sheet?: string) {
+  if (!sheet) return nonce;
+  const input = new TextEncoder().encode(
+    JSON.stringify(["app-email", nonce, sheet]),
+  );
+  return base64url(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", input)),
+  );
+}
+
 function page(
   request: Request,
   next: string,
@@ -62,6 +79,8 @@ function page(
     url.origin,
     readTheme(request.headers.get("Cookie")),
     step,
+    request.headers.get("User-Agent") ?? "",
+    url.searchParams.get("sheet") ?? undefined,
   );
   const response = new Response(result.body, {
     status: result.status,
@@ -92,7 +111,7 @@ async function signedIn(
   request: Request,
   env: Env,
   asked: EmailRequest,
-  sheet: boolean,
+  sheet: Pending | null,
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const issued = await issueSession(
@@ -104,7 +123,7 @@ async function signedIn(
   ).catch(() => null);
   if (!asked.accountId || !issued) return null;
   const headers = new Headers({
-    Location: sheet ? FINISH_PATH : HANDOFF_PATH,
+    Location: sheet ? finishPath(sheet.attempt) : HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
   for (const value of [
@@ -179,13 +198,17 @@ async function askStep(
   const address = normalEmail(typed);
   if (!address) return page(request, next, { kind: "email", error: "invalid" });
   const held = await loginSession(request, env, true);
-  const native = Boolean(await nativeInProgress(request, env, held));
+  const sheet = await nativeInProgress(request, env, held);
+  if (!sheet && url.searchParams.has("sheet")) return backToSignIn(url);
+  const native = Boolean(
+    sheet || nativeClient(request.headers.get("User-Agent") ?? ""),
+  );
   const browser =
     nonceOf(request) ?? base64url(crypto.getRandomValues(new Uint8Array(32)));
   const asked = await askToSignIn(env, ctx, {
     address,
     ip: request.headers.get("CF-Connecting-IP") ?? "unknown",
-    browser,
+    browser: await browserBinding(browser, sheet?.attempt),
     native,
     next,
     origin: url.origin,
@@ -209,7 +232,9 @@ async function codeStep(
   if (!id || !REQUEST_ID.test(id) || !address)
     return new Response(null, { status: 400 });
   const { sheet, held } = await heldSession(request, env);
-  if (held) return backToSignIn(new URL(request.url));
+  const url = new URL(request.url);
+  if (held || (!sheet && url.searchParams.has("sheet")))
+    return backToSignIn(url);
   const again = (error: "wrong") =>
     page(request, next, { kind: "code", address, request: id, error });
   if (!CODE.test(code)) return again("wrong");
@@ -217,7 +242,12 @@ async function codeStep(
     id,
     code,
     // A browser without the cookie cannot spend a code, and is told the same as a wrong one.
-    bound: { browser: nonceOf(request) ?? "A".repeat(43) },
+    bound: {
+      browser: await browserBinding(
+        nonceOf(request) ?? "A".repeat(43),
+        sheet?.attempt,
+      ),
+    },
   });
   if ("error" in taken)
     return taken.error === "wrong"
@@ -226,7 +256,7 @@ async function codeStep(
           EMAIL_COOKIE_CLEAR,
         ]);
   return (
-    (await signedIn(request, env, taken.request, Boolean(sheet))) ??
+    (await signedIn(request, env, taken.request, sheet)) ??
     page(request, next, { kind: "email", error: "expired" })
   );
 }
@@ -242,6 +272,11 @@ export async function emailStep(
   const next = checkedReturn(params.get("next"));
   const invalid = () => new Response(null, { status: 400 });
   if (!next) return invalid();
+  // Do not strip a stale or swapped attempt and turn it into a new web login.
+  if (new URL(request.url).searchParams.has("sheet")) {
+    const pending = await nativePending(request, env);
+    if (!pending || pending.approved || pending.next !== next) return invalid();
+  }
   if (step === "email")
     return params.size === 3
       ? askStep(request, env, ctx, params, next)
@@ -284,7 +319,7 @@ export async function emailLinkRoute(
     const asked = await peekLink(env, token);
     if (!asked) return linkPage(request, { kind: "expired" });
     if (asked.purpose === "not-linked") {
-      if (!(await fromBrowser(asked, nonceOf(request))))
+      if (asked.native || !(await fromBrowser(asked, nonceOf(request))))
         return linkPage(request, { kind: "not-linked" });
       return noStore(
         unknownEmailPage(
@@ -320,7 +355,7 @@ export async function emailLinkRoute(
   const token = params.get("token");
   if (params.size !== 1 || !token) return new Response(null, { status: 400 });
   const { sheet, held } = await heldSession(request, env);
-  if (held) return backToSignIn(url);
+  if (held || sheet || url.searchParams.has("sheet")) return backToSignIn(url);
   const expired = () => linkPage(request, { kind: "expired" });
   const asked = await peekLink(env, token);
   const browser = nonceOf(request);
@@ -328,5 +363,5 @@ export async function emailLinkRoute(
     return expired();
   const taken = await takeLink(env, { token, bound: { browser } });
   if (!taken) return expired();
-  return (await signedIn(request, env, taken, Boolean(sheet))) ?? expired();
+  return (await signedIn(request, env, taken, null)) ?? expired();
 }

@@ -7,6 +7,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { accountsContext } from "../src/accounts";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "../src/accounts/lifetimes";
+import { ACCOUNT_METHODS } from "../src/accounts/methods";
 import { hashPassword } from "../src/accounts/password";
 import { issueSession } from "../src/accounts/session";
 import { isDemoUsername } from "../src/accounts/username";
@@ -170,21 +171,25 @@ describe("how a session started", () => {
     const old = await issueSession(bindings, origin, person.id);
     expect(await methodOf(old.token)).toBeNull();
     expect(old.session.method).toBeNull();
-    await expect(
-      issueSession(
-        bindings,
-        origin,
-        person.id,
-        undefined,
-        "apple" as unknown as "email",
-      ),
-    ).rejects.toThrow();
+    for (const invalid of ["password", "unregistered"]) {
+      await expect(
+        issueSession(
+          bindings,
+          origin,
+          person.id,
+          undefined,
+          invalid as "email",
+        ),
+      ).rejects.toThrow();
+    }
   });
 
-  it("an app approval dies when its method is removed or the person is signed out everywhere, and nothing else ends it", async () => {
+  it.each(ACCOUNT_METHODS)("handoff for $id", async ({ id: provider }) => {
     const person = await signedIn({ id: "100000000000000053" });
     const host = authOrigin;
     let step = 0;
+    // Advance the recorded event times so the last approval follows the earlier removal.
+    const issued = (offset = 0) => new Date(step * 1000 + offset).toISOString();
     const approve = async () => {
       step += 1;
       const state = randomToken();
@@ -192,14 +197,14 @@ describe("how a session started", () => {
       const verifier = randomToken();
       const challenge = await pkce(verifier);
       const proof = await nativeKey({ app: "stride", state, challenge }, code);
-      const issuedAt = new Date().toISOString();
+      const issuedAt = issued();
       await signIns(bindings, proof.row).saveNativeApproval(
         proof.row,
         await proof.seal({
           accountId: person.accountId,
           issuedAt,
           next: "/apps/player",
-          method: "email",
+          method: provider,
         }),
       );
       const fields = {
@@ -231,10 +236,10 @@ describe("how a session started", () => {
       )
         .bind(crypto.randomUUID(), person.accountId, kind, method, at)
         .run();
-    const later = () => new Date(Date.now() + 1000).toISOString();
+    const later = () => issued(1);
 
     let sealed = await approve();
-    await event("method-added", "email", later());
+    await event("method-added", provider, later());
     const added = await exchange(sealed.fields);
     expect(added.status).toBe(303);
     expect(
@@ -243,14 +248,19 @@ describe("how a session started", () => {
           cookieValue(added, "__Secure-sharpen.session_token"),
         ).split(".")[0] ?? "",
       ),
-    ).toBe("email");
+    ).toBe(provider);
+    expect((await exchange(sealed.fields)).status).toBe(400);
 
     sealed = await approve();
-    await event("method-removed", "discord", later());
+    await event(
+      "method-removed",
+      provider === "discord" ? "email" : "discord",
+      later(),
+    );
     expect((await exchange(sealed.fields)).status).toBe(303);
 
     sealed = await approve();
-    await event("method-removed", "email", later());
+    await event("method-removed", provider, later());
     expect((await exchange(sealed.fields)).status).toBe(400);
 
     sealed = await approve();

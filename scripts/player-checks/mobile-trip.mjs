@@ -11,6 +11,7 @@ import {
   installPhone,
   phoneAgenda,
   userAgent,
+  watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
 import {
   actionDone,
@@ -151,11 +152,8 @@ async function open({ browser, origin, output }, width, platform) {
   });
   const page = await context.newPage();
   const errors = [];
+  watchTripRendering(page, errors);
   page.on("pageerror", (err) => errors.push(err.message));
-  page.on("console", (entry) => {
-    if (entry.type() === "error" && entry.text().includes("same key"))
-      errors.push(entry.text());
-  });
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, { openSkaters: true });
   const agenda = sample();
@@ -825,9 +823,10 @@ export default async function run(options) {
         .click();
       await button(t.page, "Travel times").waitFor();
       await snap(t, platform ? "settings" : "web-settings");
-      if (platform) await accountControls(t.page);
+      if (platform) await accountControls(t.page, (name) => snap(t, name));
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
+        assert.equal(await button(t.page, "Add email").count(), 0);
         await openSetting(t.page, "Travel times");
         await button(sheet(t.page), "Save times").waitFor();
         assert.equal(t.state.tripReads ?? 0, 0);
