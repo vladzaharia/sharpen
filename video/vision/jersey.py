@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from functools import lru_cache
 
@@ -15,7 +16,7 @@ Palette = NDArray[np.float32]
 Colour = tuple[int, int, int]
 
 
-def palette(colors: dict | None) -> Palette | None:
+def palette(colors: dict[str, dict[str, str]] | None) -> Palette | None:
     if colors is None:
         return None
     try:
@@ -25,7 +26,7 @@ def palette(colors: dict | None) -> Palette | None:
         if not all(isinstance(c, str) and re.fullmatch("#[a-fA-F0-9]{6}", c) for c in swatches):
             raise VisionError("invalid_colors")
         rgb = np.array([list(bytes.fromhex(c[1:])) for c in swatches], np.uint8)
-        return cv.cvtColor(rgb[None], cv.COLOR_RGB2Lab)[0].astype(np.float32)
+        return np.asarray(cv.cvtColor(rgb[None], cv.COLOR_RGB2Lab)[0], dtype=np.float32)
     except (KeyError, TypeError):
         raise VisionError("invalid_colors") from None
 
@@ -108,7 +109,7 @@ def _templates() -> tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.i
     )
 
 
-def _digit(component: Image) -> str | None:
+def _scores(component: Image) -> NDArray[np.float32]:
     shapes, aspects, classes = _templates()
     glyph = _normalized(component).astype(np.float32) / 255
     h, w = component.shape
@@ -117,6 +118,11 @@ def _digit(component: Image) -> str | None:
     score -= 0.35 * np.abs(aspects - w / h)
     scores = np.zeros(len(_SYMBOLS), np.float32)
     np.maximum.at(scores, classes, score)
+    return scores
+
+
+def _digit(component: Image) -> str | None:
+    scores = _scores(component)
     second, best = np.argsort(scores)[-2:]
     if best >= 10 or scores[best] < 0.67 or scores[best] - scores[second] < 0.075:
         return None
@@ -135,7 +141,10 @@ def read_number(patch: Image) -> str | None:
     _, binary = cv.threshold(gray, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU)
     if cv.countNonZero(binary) > h * w / 2:
         binary = cv.bitwise_not(binary)
-    return _recognize(np.asarray(binary, dtype=np.uint8))
+    value = _recognize(np.asarray(binary, dtype=np.uint8))
+    if value:
+        return value
+    return _back_pair(gray)
 
 
 def _recognize(binary: Image) -> str | None:
@@ -156,6 +165,10 @@ def _recognize(binary: Image) -> str | None:
         candidates.append((x, y, cw, ch, idx))
     if len(candidates) not in (1, 2):
         return None
+    # A fold can split a second numeral into two sub-height fragments.
+    # Neither can be silently discarded to turn a pair into a singleton.
+    if len(candidates) == 1 and sum(int(a >= 8) for a in stats[1:, 4]) != 1:
+        return None
     candidates.sort()
     left, right = candidates[0], candidates[-1]
     if (
@@ -173,3 +186,133 @@ def _recognize(binary: Image) -> str | None:
             return None
         value += digit
     return value
+
+
+# Centers of the seven bars in a 24 x 40 normalized athletic numeral, in
+# _BARS order. Inspect an area around each stroke, never a single pixel.
+_STROKES = ((12, 3), (20, 10), (20, 29), (12, 36), (4, 29), (4, 10), (12, 20))
+
+
+def _holes(mask: Image) -> str:
+    # Pad the inverse so all background connected to an edge shares one
+    # label. Only substantial enclosed regions distinguish 8 from 9 or 6.
+    h, w = mask.shape
+    negative = np.pad((mask < 128).astype(np.uint8), 1, constant_values=1)
+    _, _, stats, centers = cv.connectedComponentsWithStats(negative, connectivity=4)
+    holes = []
+    for (x, y, cw, ch, area), (_, cy) in zip(stats.tolist(), centers.tolist(), strict=True):
+        if x < 2 or y < 2 or cw < 0.15 * w or ch < 0.07 * h or area < 0.014 * h * w:
+            continue
+        holes.append("middle" if ch > h * 0.39 else "bottom" if cy > h / 2 else "top")
+    return "+".join(sorted(holes))
+
+
+def _block_digit(mask: Image) -> str | None:
+    """Check the strokes, negative space and shape independently on a whole glyph."""
+    h, w = mask.shape
+    # This second test is specific to condensed, squared numbers. Wider
+    # forms like a tilted B require the full font classifier above.
+    if not 0.35 < w / h < 0.73:
+        return None
+    normal = cv.resize(mask, (24, 40), interpolation=cv.INTER_AREA)
+
+    def ink(x: int, y: int) -> float:
+        return float(cv.mean(normal[y - 2 : y + 3, x - 3 : x + 3])[0]) / 255
+
+    bars = [ink(x, y) for x, y in _STROKES]
+    if any(0.39 < v < 0.61 for v in bars) or max(ink(12, 10), ink(12, 29)) > 0.36:
+        return None
+    mark = "".join(key for key, v in zip(_BARS, bars, strict=True) if v >= 0.61)
+    if not mark or mark not in _BLOCKS:
+        return None
+    digit = _BLOCKS.index(mark)
+    holes = {0: "middle", 6: "bottom", 8: "bottom+top", 9: "top"}
+    if _holes(mask) != holes.get(digit, ""):
+        return None
+    scores = _scores(mask)
+    second, best = np.argsort(scores)[-2:]
+    # Structure may resolve a close tie between two numerals. A
+    # competing letter always vetoes the reading.
+    if (
+        best >= 10
+        or scores[digit] < 0.57
+        or scores[digit] - np.max(scores[10:]) < 0.04
+        or (digit != best and (digit != second or scores[best] - scores[digit] > 0.04))
+    ):
+        return None
+    return str(digit)
+
+
+def _back_pair(gray: Image) -> str | None:
+    """Look for two complete adjacent digits when gloves or pants touch the edges."""
+    h, w = gray.shape
+    center = gray[int(0.17 * h) : int(0.76 * h), int(0.22 * w) : int(0.78 * w)]
+    cut, _ = cv.threshold(center, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU)
+    level = cv.mean(center)[0]
+    # A colored shirt can fall between the ice and the ink. Use both
+    # polarities and withhold conflicting reads, even on the same frame.
+    answers = set()
+    for threshold, invert in ((cut, True), (cut, False), (level - 30, True), (level + 35, False)):
+        binary = cv.threshold(
+            gray, threshold, 255, cv.THRESH_BINARY_INV if invert else cv.THRESH_BINARY
+        )[1]
+        value = _isolated_pair(np.asarray(binary, dtype=np.uint8))
+        if value:
+            answers.add(value)
+    return answers.pop() if len(answers) == 1 else None
+
+
+def _isolated_pair(binary: Image) -> str | None:
+    h, w = binary.shape
+    count, labels, stats, _ = cv.connectedComponentsWithStats(binary)
+    if count > 35:
+        return None
+    pair = [
+        (x, y, cw, ch, i)
+        for i, (x, y, cw, ch, area) in enumerate(stats[1:].tolist(), 1)
+        if x > 0
+        and y > 0
+        and x + cw < w
+        and y + ch < h
+        and max(12, 0.21 * h) <= ch <= 0.81 * h
+        and area >= 18
+        and 0.16 < cw / ch < 1
+        and 0.14 < area / (cw * ch) < 0.91
+    ]
+    if len(pair) != 2:
+        return None
+    (x1, y1, w1, h1, left), (x2, y2, w2, h2, right) = sorted(pair)
+    dx = x2 + w2 / 2 - x1 - w1 / 2
+    dy = y2 + h2 / 2 - y1 - h1 / 2
+    if (
+        min(h1, h2) < 0.72 * max(h1, h2)
+        or abs(dy) > 0.50 * dx
+        or dx > 1.15 * h1
+        or x2 < x1 + 0.7 * w1
+        or abs((x1 + x2 + w2) / 2 - w / 2) > 0.21 * w
+    ):
+        return None
+    # Ink beside the number can be a clipped numeral, even if too short
+    # to classify. Check the middle 80% of the line plus half a digit
+    # height on each side before ignoring the rest of the background.
+    band = labels[
+        min(y1, y2) + h1 // 10 : max(y1 + h1, y2 + h2) - h2 // 10,
+        max(0, x1 - h1 // 2) : x2 + w2 + h2 // 2,
+    ]
+    if np.count_nonzero((band != 0) & (band != left) & (band != right)) >= 8:
+        return None
+    # Only rectify significant tilt. Use a single baseline for the pair.
+    matrix = cv.getRotationMatrix2D((w / 2, h / 2), math.degrees(math.atan2(dy, dx)), 1.0)
+    values = []
+    for label in (left, right):
+        glyph = (labels == label).astype(np.uint8) * 255
+        mask = glyph if abs(dy) < 0.16 * dx else cv.warpAffine(glyph, matrix, (w, h))
+        gx, gy, gw, gh = cv.boundingRect((mask >= 100).astype(np.uint8))
+        if gx == 0 or gy == 0 or gx + gw == w or gy + gh == h:
+            return None
+        crop = np.asarray(mask[gy : gy + gh, gx : gx + gw], dtype=np.uint8)
+        digit = _digit(crop) or _block_digit(crop)
+        if digit is None:
+            return None
+        values.append(digit)
+    return "".join(values)

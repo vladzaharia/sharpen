@@ -11,6 +11,8 @@ import numpy as np
 
 from .windows import Proposal
 
+Exposure = tuple[str | None, str] | tuple[int, int]
+
 
 @dataclass(slots=True)
 class Pick:
@@ -57,7 +59,7 @@ def select(
     tie = {p.token: hashlib.sha256(p.token.encode()).digest() for p in pool}
     focus = {}
     kit = {}
-    groups = {}
+    groups: dict[str, Exposure] = {}
     for p in pool:
         side = p.labels(p.keys[0], "side")[0]
         number = p.labels(p.keys[0], "number")[0]
@@ -78,8 +80,8 @@ def select(
         )
         focus[p.token] = 1.0 if direct else 0.5
         groups[p.token] = (side, number) if number else (p.source.index, bands[p.token])
-    visits: Counter = Counter()
-    angles: Counter = Counter()
+    visits: Counter[Exposure] = Counter()
+    angles: Counter[str] = Counter()
     seen = set()
     out: list[Pick] = []
     audit = math.ceil(0.15 * min(limit, len(pool))) if min(limit, len(pool)) >= 5 else 0

@@ -95,7 +95,12 @@ class Detector:
             torso = shirt[:, int(shirt.shape[1] * 0.16) : int(shirt.shape[1] * 0.84)]
             colour, side = appearance(torso, colors)
             sharpness = float(cv.Laplacian(cv.cvtColor(shirt, cv.COLOR_BGR2GRAY), cv.CV_32F).var())
-            number = read_number(shirt) if sharpness >= 40 else None
+            # Numbers run up to the shoulders. Keep the narrower kit swatch
+            # separate so the background doesn't change the side estimate.
+            back = image[
+                y + int(bh * 0.12) : y + int(bh * 0.58), x + int(bw * 0.06) : x + int(bw * 0.94)
+            ]
+            number = read_number(back) if sharpness >= 40 else None
             out.append(Player((x, y, bw, bh), colour, side, number, sharpness))
             if len(out) >= 24:
                 break
