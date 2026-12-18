@@ -60,6 +60,7 @@ export async function signInDemo(
       url.origin,
       readTheme(request.headers.get("Cookie")),
       "limited",
+      request.headers.get("User-Agent") ?? "",
     );
     return new Response(page.body, { status: 429, headers: page.headers });
   }

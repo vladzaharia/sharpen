@@ -512,6 +512,7 @@ async function route(
         url.origin,
         readTheme(request.headers.get("Cookie")),
         "error",
+        request.headers.get("User-Agent") ?? "",
       );
       return new Response(page.body, { status: 401, headers: page.headers });
     }
@@ -555,6 +556,7 @@ async function route(
       url.origin,
       readTheme(request.headers.get("Cookie")),
       Boolean(reviewDestination(next)),
+      request.headers.get("User-Agent") ?? "",
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -603,6 +605,7 @@ async function route(
       url.origin,
       readTheme(request.headers.get("Cookie")),
       Boolean(reviewDestination(next)),
+      request.headers.get("User-Agent") ?? "",
     );
   }
   const installResponse = await appInstallRoute(request, env);

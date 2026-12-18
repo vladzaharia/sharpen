@@ -8,15 +8,17 @@ import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
 import { hashPassword } from "../src/accounts/password";
 import {
+  checkedReturn,
   HANDOFF_PATH,
   handoffDestination,
   loginSession,
   randomToken,
   signIns,
 } from "../src/auth";
+import { canOpenSignIn } from "../src/core/native-client";
 import type { Env } from "../src/env";
 import type { NativeApp } from "../src/native-apps";
-import { nativeKey, pkce } from "../src/native-auth";
+import { nativeKey, nativeStart, pkce } from "../src/native-auth";
 import { REVIEW_USER } from "../src/review/club";
 import { fakeDiscord } from "./fakes/discord";
 import { guildId, userId } from "./helpers";
@@ -621,6 +623,45 @@ describe("sign-in from the installed apps", () => {
     expect(response.headers.has("Set-Cookie")).toBe(false);
   });
 
+  it.each([
+    "iOS Stride",
+    "iOS Rally",
+    "Android Stride direct",
+    "Android Rally play",
+    "Android Stride fdroid",
+  ])("offers only the system sign-in actions supported by %s", (suffix) => {
+    const legacy = `Mozilla/5.0 SharpenNative/1 ${suffix}`;
+    const current = `Mozilla/5.0 SharpenAuth/2 SharpenNative/1 ${suffix}`;
+    expect(canOpenSignIn(legacy, "/auth/discord")).toBe(true);
+    for (const via of ["/auth/apple", "/auth/google", "/auth/methods"]) {
+      expect(canOpenSignIn(legacy, via)).toBe(false);
+      expect(canOpenSignIn(`SharpenAuth/2 ${legacy}`, via)).toBe(false);
+      expect(canOpenSignIn(current, via)).toBe(true);
+      expect(canOpenSignIn("Mozilla/5.0", via)).toBe(true);
+    }
+  });
+
+  it.each(["apple", "google"])(
+    "distinguishes a %s link from a sign-in and refuses an unredeemable ticket",
+    async (method) => {
+      const ticket = `${"Az0_-".repeat(8)}42Z`;
+      const via = `/auth/link/${method}/${ticket}`;
+      const { query, result } = await startSheet("stride", {
+        via,
+        next: "/apps/player/profile",
+      });
+      const intent = nativeStart(
+        new URL(`/auth/native/start?${query}`, origin),
+        checkedReturn,
+      );
+      expect(intent?.link).toEqual({ method, ticket });
+      expect(result.status).toBe(400);
+      expect(result.headers.has("Location")).toBe(false);
+      expect(result.headers.has("Set-Cookie")).toBe(false);
+      expect(await result.text()).not.toContain(ticket);
+    },
+  );
+
   it("rejects other hosts, duplicate inputs, competing apps, unsafe return paths, unsafe starts and PKCE downgrades", async () => {
     const { query } = await startSheet();
     const start = (q: URLSearchParams | string) =>
@@ -649,6 +690,14 @@ describe("sign-in from the installed apps", () => {
       "/auth//discord",
       "/auth/discord?x=1",
       "/auth/discord#x",
+      "/auth/link",
+      "/auth/link/google",
+      "/auth/link/apple/pending",
+      `/auth/link/google/${"a".repeat(42)}`,
+      `/auth/link/apple/${"a".repeat(44)}`,
+      `/auth/link/discord/${"a".repeat(43)}`,
+      `/auth/link/email/${"a".repeat(43)}`,
+      `/auth/link/apple/${"a".repeat(43)}/other`,
       "/signin",
       "/auth/",
       "auth/discord",

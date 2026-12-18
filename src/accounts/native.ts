@@ -50,6 +50,9 @@ export async function nativeStartRoute(
   if (
     request.method !== "GET" ||
     !intent ||
+    // A link requires redemption of the ticket for this app and provider.
+    // Until that handler is available, never open the ordinary chooser.
+    intent.link ||
     request.headers.get("Sec-Fetch-Dest") === "iframe" ||
     request.headers.get("Sec-Purpose")?.includes("prefetch") ||
     // The system browser sheet opens this URL itself. A website's link, redirect or form is cross-site or same-site, and may not sign a visitor out. A client with no Fetch-Metadata is allowed, as for the exchange.

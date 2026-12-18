@@ -12,6 +12,7 @@ import {
   APP_THEME,
   interfaceMarkPath,
 } from "./core/app-names.ts";
+import { canOpenSignIn } from "./core/native-client.ts";
 import {
   entryApp,
   SWEATER,
@@ -266,6 +267,7 @@ export function signInPage(
   origin?: string,
   theme?: Theme,
   demo: boolean | "error" | "limited" = false,
+  userAgent = "",
 ) {
   const app = entryApp(next);
   const available = demo && (app === "player" || app === "gameday");
@@ -276,7 +278,9 @@ export function signInPage(
     app,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions:
-      SIGN_IN_METHODS.map((method) => methodAction(method, next)).join("") +
+      SIGN_IN_METHODS.filter((method) => canOpenSignIn(userAgent, method.start))
+        .map((method) => methodAction(method, next))
+        .join("") +
       (available
         ? demoAccount(next, origin, demo === true ? false : demo)
         : ""),

@@ -4,14 +4,27 @@ import { APP_NAMES } from "./app-names";
 /** Shared navigation hint only. Sign-in always verifies a separate one-time proof. */
 export function nativeClient(userAgent: string) {
   const match =
-    / SharpenNative\/1 (iOS|Android) (Stride|Rally)(?: (direct|fdroid|play))?$/.exec(
+    /(?: SharpenAuth\/2)? SharpenNative\/1 (iOS|Android) (Stride|Rally)(?: (direct|fdroid|play))?$/.exec(
       userAgent,
     );
   if (!match) return null;
   const [, platform, product, channel] = match;
   if (!platform || !product || (platform === "Android") !== Boolean(channel))
     return null;
-  return { platform, product, channel };
+  return {
+    platform,
+    product,
+    channel,
+    multipleMethods: match[0].startsWith(" SharpenAuth/2 "),
+  };
+}
+
+/** Older shells only launch the system browser for the original Discord link.
+ * This hint controls presentation only. Provider availability and approval
+ * are checked independently by the sign-in service. */
+export function canOpenSignIn(userAgent: string, start: string) {
+  const client = nativeClient(userAgent);
+  return !client || client.multipleMethods || start === "/auth/discord";
 }
 
 /** Only a direct Android install owns the on-device updater. Keep the URL
