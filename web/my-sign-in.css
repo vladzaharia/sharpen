@@ -11,12 +11,15 @@
   .my-methods dt {
     flex: 0 0 var(--method-label);
   }
-  .my-methods dd:nth-of-type(1) {
+  .my-methods .method-value {
     flex: 1 1 0;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .my-methods dd:nth-of-type(2) {
+  .my-methods .method-action {
     flex: 0 0 auto;
   }
   .my-method-add {

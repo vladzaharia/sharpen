@@ -26,6 +26,7 @@ import {
 import { get, post } from "./client";
 import styles from "./my-sign-in.css?url";
 import { ProfileFormStyles } from "./profile-form";
+import { MethodList } from "./sign-in-methods";
 import staffStyles from "./staff-profile.css?url";
 import {
   Button,
@@ -72,26 +73,24 @@ export function Panel({ data }: { data: OwnMethods }) {
       <p className="staff-audience">
         {locked ? CHANGE_NEEDS_DISCORD : METHODS_WHO_SEES}
       </p>
-      <dl className="staff-records staff-facts my-methods">
-        {data.methods.map((method) => (
-          <div key={method.id}>
-            <dt>{method.label}</dt>
-            <dd>{method.identity}</dd>
-            {method.action && (
-              <dd>
-                <Button
-                  disabled={locked}
-                  onClick={() =>
-                    setDialog(method.action === "add" ? "add" : "remove")
-                  }
-                >
-                  {method.action === "add" ? ADD_EMAIL : REMOVE}
-                </Button>
-              </dd>
-            )}
-          </div>
-        ))}
-      </dl>
+      <MethodList
+        className="my-methods"
+        methods={data.methods}
+        action={(method) =>
+          method.action && (
+            <dd className="method-action">
+              <Button
+                disabled={locked}
+                onClick={() =>
+                  setDialog(method.action === "add" ? "add" : "remove")
+                }
+              >
+                {method.action === "add" ? ADD_EMAIL : REMOVE}
+              </Button>
+            </dd>
+          )
+        }
+      />
       {dialog === "add" && email && (
         <AddEmail csrf={data.csrf} onClose={() => setDialog(null)} />
       )}
