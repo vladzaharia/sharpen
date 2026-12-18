@@ -523,6 +523,10 @@
         {
           "label": "{{e:answer_out}} Can't",
           "style": 2
+        },
+        {
+          "label": "Block sender",
+          "style": 2
         }
       ]
     ]
@@ -539,6 +543,10 @@
         },
         {
           "label": "{{e:answer_out}} Can't",
+          "style": 2
+        },
+        {
+          "label": "Block sender",
           "style": 2
         }
       ]
