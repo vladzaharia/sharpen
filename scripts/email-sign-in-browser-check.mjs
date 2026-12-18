@@ -1,0 +1,312 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import net from "node:net";
+import { chromium } from "playwright";
+import { hashPassword } from "../src/accounts/password.ts";
+import {
+  insertUserStatement,
+  setCredentialStatements,
+} from "./demo-account.ts";
+import { applyLocal } from "./local-accounts.mjs";
+
+// The two-step email sign-in on a local preview: the address step, the code step, the demo password step, the error states, and the link page in the asking browser and in another one. The preview's send_email binding writes each message to a file and prints its path; the check reads the code and link from there.
+// It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_PREVIEW_URL is only a port to avoid. SHARPEN_SCREENSHOTS is where the screenshots go.
+const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-review";
+const taken = process.env.SHARPEN_PREVIEW_URL
+  ? Number(new URL(process.env.SHARPEN_PREVIEW_URL).port)
+  : 0;
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+let port = await freePort();
+while (port === taken) port = await freePort();
+const origin = `http://127.0.0.1:${port}`;
+const mail = [];
+let heard = "";
+const child = spawn(
+  "npx",
+  [
+    "cf",
+    "dev",
+    "--port",
+    String(port),
+    "--host",
+    "127.0.0.1",
+    "--",
+    "--bypass-lock",
+  ],
+  {
+    detached: true,
+    stdio: ["ignore", "pipe", "inherit"],
+    env: {
+      ...process.env,
+      SESSION_SECRET: randomBytes(32).toString("hex"),
+      DISCORD_APPLICATION_ID: "100000000000000999",
+      DISCORD_PUBLIC_KEY: "00",
+      DISCORD_BOT_TOKEN: "unused",
+      DISCORD_CLIENT_SECRET: "unused",
+      PLATFORM_OPERATORS: "1",
+    },
+  },
+);
+child.stdout.on("data", (chunk) => {
+  heard += chunk;
+  for (;;) {
+    const to = /To: (\S+)\n(?:.*\n)*?Text: (\S+\.txt)/.exec(heard);
+    if (!to) break;
+    mail.push({ to: to[1], path: to[2] });
+    heard = heard.slice(to.index + to[0].length);
+  }
+});
+const stopPreview = () => {
+  try {
+    process.kill(-child.pid);
+  } catch {}
+};
+process.once("exit", stopPreview);
+for (let tries = 0; ; tries++) {
+  const up = await fetch(`${origin}/health`)
+    .then((response) => response.ok)
+    .catch(() => false);
+  if (up) break;
+  assert.ok(tries < 120, "the preview did not start");
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+await applyLocal(origin);
+
+async function sql(text, params = []) {
+  const base = `${origin}/cdn-cgi/local/explorer/api/d1/database`;
+  const list = await (await fetch(base)).json();
+  const accounts = list.result.find(({ name }) => name === "ACCOUNTS");
+  const response = await fetch(`${base}/${accounts.uuid}/raw`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sql: text, params }),
+  });
+  const body = await response.json();
+  assert.ok(body.success, JSON.stringify(body.errors));
+  return body.result[0].results.rows;
+}
+const now = new Date().toISOString();
+const demoName = "review@sharpen.here";
+const demoPassword = "correct horse battery staple";
+const demoId = randomUUID();
+// A preview keeps its database between runs.
+await sql(
+  'delete from "account" where "userId" in (select "id" from "user" where "username" = ?)',
+  [demoName],
+);
+await sql('delete from "user" where "username" = ?', [demoName]);
+for (const { sql: text, params } of [
+  insertUserStatement(demoId, demoName, now),
+  ...setCredentialStatements(
+    demoId,
+    randomUUID(),
+    await hashPassword(demoPassword),
+    now,
+  ),
+])
+  await sql(text, params);
+const WIDTHS = [390, 820, 1440];
+// The preview keeps its database between runs, so a run starts with fresh limits.
+await sql('delete from "rateLimit"');
+const run = randomBytes(4).toString("hex");
+const addressAt = (width) => `skater${width}-${run}@example.com`;
+for (const width of WIDTHS)
+  await sql(
+    'insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt", "discordId", "kind") values (?, ?, ?, 1, ?, ?, ?, \'person\')',
+    [
+      randomUUID(),
+      "Skater",
+      addressAt(width),
+      now,
+      now,
+      String(BigInt(`0x${run}`) * 10000n + BigInt(width)).padStart(17, "1"),
+    ],
+  );
+
+const delivered = async (to, count) => {
+  for (let tries = 0; tries < 60; tries++) {
+    const found = mail.filter((m) => m.to === to);
+    if (found.length >= count) return readFile(found[count - 1].path, "utf8");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`No mail for ${to}`);
+};
+const NEXT = "/apps/player";
+const failures = [];
+const browser = await chromium.launch({ headless: true });
+try {
+  await mkdir(output, { recursive: true });
+  for (const width of WIDTHS) {
+    const address = addressAt(width);
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      reducedMotion: "reduce",
+      hasTouch: width < 600,
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => failures.push(error.message));
+    const shot = (name) =>
+      page.screenshot({ path: `${output}/${name}-${width}.png` });
+    const layout = async () => {
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      );
+      assert.ok(
+        overflow <= 0,
+        `Sign-in is wider than the viewport at ${width}`,
+      );
+      const heights = await page
+        .locator(".sign-in-form input:not([type=hidden]), .sign-in-form button")
+        .evaluateAll((nodes) =>
+          nodes.map((n) => Math.round(n.getBoundingClientRect().height)),
+        );
+      assert.equal(
+        new Set(heights).size,
+        1,
+        `Unequal control heights ${heights}`,
+      );
+      return page.locator("h1").boundingBox();
+    };
+
+    await page.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+    assert.equal(
+      await page.getByText(/demo/i).count(),
+      0,
+      "Demo wording on the page",
+    );
+    const headingAtEmail = await layout();
+    await shot("email");
+
+    // The code step.
+    await page.getByLabel("Email").fill(address);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Code").waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.id === "sign-in-code",
+      undefined,
+      { timeout: 3000 },
+    );
+    const headingAtCode = await layout();
+    assert.equal(
+      headingAtCode.y,
+      headingAtEmail.y,
+      "The heading moved between steps",
+    );
+    await shot("code");
+    const text = await delivered(address, 1);
+    const code = /Your code is (\d{6})/.exec(text)?.[1];
+    assert.ok(code, "No code in the mail");
+    const link = /(http\S*\/auth\/email\?token=[\w-]+)/.exec(text)?.[1];
+    assert.ok(link, "No link in the mail");
+
+    // A wrong code keeps the step and says so.
+    await page.getByLabel("Code").fill(code === "000000" ? "000001" : "000000");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.locator("#sign-in-error").waitFor();
+    await layout();
+    await shot("error");
+
+    // The right code signs in.
+    await page.getByLabel("Code").fill(code);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(
+      (url) => !url.pathname.startsWith("/signin") && url.pathname !== "/",
+      { waitUntil: "commit" },
+    );
+    const held = (await context.cookies()).some((c) =>
+      c.name.includes("session_token"),
+    );
+    assert.ok(held, "The code did not sign in");
+    await context.clearCookies();
+
+    // The link, in the asking browser and in another one.
+    await page.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+    await page.getByLabel("Email").fill(address);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Code").waitFor();
+    const second = await delivered(address, 2);
+    const secondLink = /(http\S*\/auth\/email\?token=[\w-]+)/.exec(second)?.[1];
+    const elsewhere = await browser.newContext({
+      viewport: { width, height: 844 },
+    });
+    const away = await elsewhere.newPage();
+    await away.goto(secondLink);
+    assert.equal(
+      await away.getByRole("button", { name: "Continue" }).count(),
+      0,
+      "The link offers to sign in elsewhere",
+    );
+    await away.screenshot({ path: `${output}/link-elsewhere-${width}.png` });
+    assert.equal(
+      (await elsewhere.cookies()).some((c) => c.name.includes("session_token")),
+      false,
+    );
+    await elsewhere.close();
+    await page.goto(secondLink);
+    await page.getByRole("button", { name: "Continue" }).waitFor();
+    assert.equal(
+      (await context.cookies()).some((c) => c.name.includes("session_token")),
+      false,
+      "Opening the link signed in",
+    );
+    await shot("link-asking");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith("/auth/email"), {
+      waitUntil: "commit",
+    });
+    assert.ok(
+      (await context.cookies()).some((c) => c.name.includes("session_token")),
+      "The link did not sign in",
+    );
+    await context.clearCookies();
+
+    // The demo address asks for its password and sends no mail.
+    const before = mail.length;
+    await page.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+    await page.getByLabel("Email").fill(demoName);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Password").waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.id === "sign-in-password",
+      undefined,
+      { timeout: 3000 },
+    );
+    const headingAtPassword = await layout();
+    assert.equal(
+      headingAtPassword.y,
+      headingAtEmail.y,
+      "The heading moved to the password step",
+    );
+    assert.equal(mail.length, before, "The demo address was mailed");
+    await shot("password");
+    // The password limit is shared by every width, so one wrong try is enough.
+    if (width === WIDTHS[0]) {
+      await page.getByLabel("Password").fill("not the password");
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await page.locator("#sign-in-error").waitFor();
+      await shot("password-error");
+    }
+    await page.getByLabel("Password").fill(demoPassword);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(
+      (url) => !url.pathname.startsWith("/signin") && url.pathname !== "/",
+      { waitUntil: "commit" },
+    );
+    await context.close();
+  }
+  assert.deepEqual(failures, []);
+  console.log("Email sign-in checks passed.");
+} finally {
+  await browser.close();
+  stopPreview();
+}

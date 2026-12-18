@@ -1,0 +1,426 @@
+import { env, SELF } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { accountsContext } from "../src/accounts";
+import { hashPassword } from "../src/accounts/password";
+import { HANDOFF_PATH, randomToken } from "../src/auth";
+import { EMAIL_LIMITED } from "../src/copy";
+import type { Env } from "../src/env";
+import { pkce } from "../src/native-auth";
+import { fakeMail } from "./fakes/mail";
+import { guildId } from "./helpers";
+import { expectNoSecrets } from "./logs";
+import { signedIn } from "./session";
+
+const origin = "https://auth.sharpen.here";
+const bindings = env as unknown as Env;
+const NAVIGATION = { "Sec-Fetch-Dest": "document", Accept: "text/html" };
+const NEXT = `/apps/player/games/abc?guild=${guildId}`;
+const demoName = "review@sharpen.here";
+const demoPassword = "correct horse battery staple";
+let visitor = 0;
+let discordIds = 100000000000000500n;
+
+const post = (
+  fields: Record<string, string>,
+  cookie = "",
+  headers: Record<string, string> = {},
+  ip = `198.51.100.${++visitor % 250}`,
+) =>
+  SELF.fetch(`${origin}/signin`, {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      Origin: origin,
+      "Sec-Fetch-Site": "same-origin",
+      "CF-Connecting-IP": ip,
+      Cookie: cookie,
+      ...headers,
+    },
+    body: new URLSearchParams(fields),
+  });
+const postLink = (token: string, cookie = "") =>
+  SELF.fetch(`${origin}/auth/email`, {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      Origin: origin,
+      "Sec-Fetch-Site": "same-origin",
+      "CF-Connecting-IP": `198.51.100.${++visitor % 250}`,
+      Cookie: cookie,
+    },
+    body: new URLSearchParams({ token }),
+  });
+const get = (path: string, cookie = "", headers: Record<string, string> = {}) =>
+  SELF.fetch(`${origin}${path}`, {
+    redirect: "manual",
+    headers: {
+      ...NAVIGATION,
+      "CF-Connecting-IP": `198.51.100.${++visitor % 250}`,
+      Cookie: cookie,
+      ...headers,
+    },
+  });
+const jarOf = (...responses: Response[]) =>
+  responses
+    .flatMap((r) => r.headers.getSetCookie())
+    .filter((line) => !/Max-Age=0/i.test(line))
+    .map((line) => line.split(";")[0])
+    .join("; ");
+const hidden = (html: string, name: string) =>
+  new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? "";
+const codeOf = (text: string) => /Your code is (\d{6})/.exec(text)?.[1] ?? "";
+const linkOf = (text: string) =>
+  /https:\/\/auth\.sharpen\.here\/auth\/email\?token=[\w-]+/.exec(text)?.[0] ??
+  "";
+
+async function person(email: string) {
+  const { internalAdapter } = await accountsContext(bindings, origin);
+  const user = await internalAdapter.createUser(
+    {
+      name: "Skater",
+      email,
+      emailVerified: true,
+      discordId: String(discordIds++),
+      kind: "person",
+    },
+    { method: "oauth", oauth: { providerId: "discord" } },
+  );
+  return user.id;
+}
+async function demo() {
+  const { internalAdapter } = await accountsContext(bindings, origin);
+  const user = await internalAdapter.createUser(
+    {
+      name: "Demo",
+      email: demoName,
+      emailVerified: false,
+      username: demoName,
+      kind: "demo",
+    },
+    { method: "admin" },
+  );
+  await internalAdapter.linkAccount({
+    userId: user.id,
+    providerId: "credential",
+    accountId: user.id,
+    password: await hashPassword(demoPassword),
+  });
+}
+const sessions = async (accountId: string) =>
+  (
+    await env.ACCOUNTS.prepare(
+      'SELECT COUNT(*) AS n FROM "session" WHERE userId = ?',
+    )
+      .bind(accountId)
+      .first<{ n: number }>()
+  )?.n;
+
+/** Asks for a code the way the page does and returns what the browser then holds. */
+async function ask(address: string, mail: ReturnType<typeof fakeMail>) {
+  const before = mail.sent.length;
+  const response = await post({ step: "email", email: address, next: NEXT });
+  const html = await response.text();
+  await vi.waitFor(() => expect(mail.sent.length).toBe(before + 1));
+  const sent = mail.sent[before];
+  return {
+    response,
+    html,
+    cookie: jarOf(response),
+    request: hidden(html, "request"),
+    code: codeOf(sent?.text ?? ""),
+    link: linkOf(sent?.text ?? ""),
+    sent,
+  };
+}
+
+describe("sign-in by email", () => {
+  it("mail sent by code reached through SELF.fetch is seen by the test fake", async () => {
+    const mail = fakeMail();
+    await person("seen@example.com");
+    const asked = await ask("seen@example.com", mail);
+    expect(asked.sent?.to).toBe("seen@example.com");
+    expect(asked.code).toMatch(/^\d{6}$/);
+  });
+
+  it("a known and an unknown address get the same page, the same cookies and one mail each", async () => {
+    const mail = fakeMail();
+    await person("known@example.com");
+    const known = await ask("known@example.com", mail);
+    const unknown = await ask("unknown@example.com", mail);
+    expect(known.response.status).toBe(200);
+    expect(unknown.response.status).toBe(known.response.status);
+    const scrub = (html: string, address: string) =>
+      html
+        .replaceAll(address, "ADDRESS")
+        .replace(/name="request" value="[^"]*"/, 'name="request" value=""');
+    expect(scrub(unknown.html, "unknown@example.com")).toBe(
+      scrub(known.html, "known@example.com"),
+    );
+    const names = (r: Response) =>
+      r.headers
+        .getSetCookie()
+        .map((line) =>
+          line
+            .split(";")
+            .map((part, i) => (i === 0 ? part.split("=")[0] : part)),
+        );
+    expect(names(unknown.response)).toEqual(names(known.response));
+    expect(mail.sent.map((m) => m.to)).toEqual([
+      "known@example.com",
+      "unknown@example.com",
+    ]);
+    expect(known.sent?.subject).not.toBe(unknown.sent?.subject);
+  });
+
+  it("a demo address gets the password step and no mail", async () => {
+    const mail = fakeMail();
+    await demo();
+    const response = await post({
+      step: "email",
+      email: demoName,
+      next: "/apps/player",
+    });
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain('name="password"');
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(mail.sent).toEqual([]);
+    const signedInResponse = await post({
+      step: "password",
+      username: demoName,
+      password: demoPassword,
+      next: "/apps/player",
+    });
+    expect(signedInResponse.status).toBe(303);
+    expect(signedInResponse.headers.get("Location")).toContain(HANDOFF_PATH);
+  });
+
+  it("a code signs in, and an email sign-in issues a new session and never keeps one the browser held", async () => {
+    const mail = fakeMail();
+    const accountId = await person("code@example.com");
+    const held = await signedIn({ id: "100000000000000901" });
+    const asked = await ask("code@example.com", mail);
+    const fields = {
+      step: "code",
+      request: asked.request,
+      email: "code@example.com",
+      code: asked.code,
+      next: NEXT,
+    };
+    const refused = await post(fields, `${held.cookie}; ${asked.cookie}`);
+    expect(refused.status).toBe(303);
+    expect(refused.headers.get("Location")).toBe(`${origin}/`);
+    expect(await sessions(accountId)).toBe(0);
+    const response = await post(fields, asked.cookie);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toContain(HANDOFF_PATH);
+    const session = await env.ACCOUNTS.prepare(
+      'SELECT method FROM "session" WHERE userId = ?',
+    )
+      .bind(accountId)
+      .first<{ method: string }>();
+    expect(session?.method).toBe("email");
+    expect(response.headers.getSetCookie().join("\n")).toMatch(
+      /__Host-sharpen_email=;[^\n]*Max-Age=0/,
+    );
+    const again = await post(fields, asked.cookie);
+    expect(again.status).not.toBe(303);
+    expect(await sessions(accountId)).toBe(1);
+  });
+
+  it("a wrong code keeps the step, and another browser's code is refused", async () => {
+    const mail = fakeMail();
+    await person("wrong@example.com");
+    const asked = await ask("wrong@example.com", mail);
+    const fields = {
+      step: "code",
+      request: asked.request,
+      email: "wrong@example.com",
+      next: NEXT,
+    };
+    const wrong = await post(
+      { ...fields, code: "000000" === asked.code ? "000001" : "000000" },
+      asked.cookie,
+    );
+    expect(wrong.status).toBe(401);
+    const again = await wrong.text();
+    expect(again).toContain('name="code"');
+    expect(hidden(again, "request")).toBe(asked.request);
+    const other = await post({ ...fields, code: asked.code }, "");
+    expect(other.status).not.toBe(303);
+    const right = await post({ ...fields, code: asked.code }, asked.cookie);
+    expect(right.status).toBe(303);
+  });
+
+  it("a link opened without the asking browser's cookie, or prefetched, spends nothing and signs nobody in", async () => {
+    const mail = fakeMail();
+    const accountId = await person("link@example.com");
+    const asked = await ask("link@example.com", mail);
+    const path = new URL(asked.link).pathname + new URL(asked.link).search;
+    const token = new URL(asked.link).searchParams.get("token") ?? "";
+
+    const prefetch = await get(path, asked.cookie, {
+      "Sec-Purpose": "prefetch",
+    });
+    expect(prefetch.status).toBe(400);
+    const elsewhere = await get(path);
+    expect(elsewhere.status).toBe(200);
+    expect(await elsewhere.text()).not.toContain('name="token"');
+    const bare = await postLink(token);
+    expect(bare.status).toBe(400);
+    expect(bare.headers.getSetCookie().join()).not.toContain("session_token");
+
+    const asking = await get(path, asked.cookie);
+    expect(asking.status).toBe(200);
+    const continuePage = await asking.text();
+    expect(hidden(continuePage, "token")).toBe(token);
+    expect(await sessions(accountId)).toBe(0);
+
+    const signedInResponse = await postLink(token, asked.cookie);
+    expect(signedInResponse.status).toBe(303);
+    expect(signedInResponse.headers.get("Location")).toContain(HANDOFF_PATH);
+    expect(await sessions(accountId)).toBe(1);
+    const second = await postLink(token, asked.cookie);
+    expect(second.status).toBe(400);
+    expect(await sessions(accountId)).toBe(1);
+  });
+
+  it("a link asked for in an app's sheet says to enter the code in the app", async () => {
+    const mail = fakeMail();
+    const accountId = await person("sheet@example.com");
+    const verifier = randomToken();
+    const query = new URLSearchParams({
+      app: "stride",
+      next: NEXT,
+      state: randomToken(),
+      code_challenge: await pkce(verifier),
+    });
+    const start = await SELF.fetch(`${origin}/auth/native/start?${query}`, {
+      redirect: "manual",
+      headers: { "CF-Connecting-IP": "203.0.113.77" },
+    });
+    expect(start.status).toBe(302);
+    const sheet = jarOf(start);
+    const response = await post(
+      { step: "email", email: "sheet@example.com", next: NEXT },
+      sheet,
+    );
+    const html = await response.text();
+    await vi.waitFor(() => expect(mail.sent.length).toBe(1));
+    const cookie = `${sheet}; ${jarOf(response)}`;
+    const link = linkOf(mail.sent[0]?.text ?? "");
+    const opened = await get(
+      new URL(link).pathname + new URL(link).search,
+      cookie,
+    );
+    expect(opened.status).toBe(200);
+    expect(await opened.text()).not.toContain('name="token"');
+    const token = new URL(link).searchParams.get("token") ?? "";
+    const spent = await postLink(token, cookie);
+    expect(spent.status).toBe(400);
+    expect(await sessions(accountId)).toBe(0);
+
+    const finished = await post(
+      {
+        step: "code",
+        request: hidden(html, "request"),
+        email: "sheet@example.com",
+        code: codeOf(mail.sent[0]?.text ?? ""),
+        next: NEXT,
+      },
+      cookie,
+    );
+    expect(finished.status).toBe(303);
+    expect(finished.headers.get("Location")).toContain("/auth/finish");
+    expect(await sessions(accountId)).toBe(1);
+  });
+
+  it("every step posts to /signin, and every sign-in step refuses a foreign origin or a non-form body", async () => {
+    const mail = fakeMail();
+    await person("forms@example.com");
+    await demo();
+    const email = await get(`/signin?next=${encodeURIComponent(NEXT)}`);
+    const code = await ask("forms@example.com", mail);
+    const password = await post({
+      step: "email",
+      email: demoName,
+      next: "/apps/player",
+    });
+    for (const html of [await email.text(), code.html, await password.text()]) {
+      const actions = [
+        ...html.matchAll(/<form[^>]*sign-in-form[^>]*action="([^"]+)"/g),
+      ].map((m) => new URL(m[1] ?? "").pathname);
+      expect(actions.length).toBeGreaterThan(0);
+      expect(actions).toEqual(actions.map(() => "/signin"));
+    }
+    for (const step of ["email", "code", "password"]) {
+      const foreign = await post(
+        { step, email: "forms@example.com", next: NEXT },
+        "",
+        { Origin: "https://evil.example" },
+      );
+      expect(foreign.status).toBe(403);
+      const json = await SELF.fetch(`${origin}/signin`, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          Origin: origin,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ step, email: "forms@example.com", next: NEXT }),
+      });
+      expect(json.status).toBe(400);
+    }
+    expect(mail.sent).toHaveLength(1);
+  });
+
+  it("the link page sends no referrer, is never cached, loads nothing external, and no log line carries a token, code or address", async () => {
+    const mail = fakeMail();
+    await person("quiet@example.com");
+    const asked = await ask("quiet@example.com", mail);
+    const token = new URL(asked.link).searchParams.get("token") ?? "";
+    const page = await get(
+      new URL(asked.link).pathname + new URL(asked.link).search,
+      asked.cookie,
+    );
+    const html = await page.text();
+    // The header is the site's no-referrer; the page's own tag lets the browser send an Origin on the one POST and nothing leaves the site.
+    expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(page.headers.get("Cache-Control")).toContain("no-store");
+    expect(html).toContain('name="referrer" content="same-origin"');
+    expect(html).toContain('action="https://auth.sharpen.here/auth/email"');
+    expect(
+      html
+        .match(/(?:src|href|action)="https?:\/\/[^"]*"/g)
+        ?.filter((u) => !/sharpen\.here/.test(u)),
+    ).toEqual([]);
+    await post(
+      {
+        step: "code",
+        request: asked.request,
+        email: "quiet@example.com",
+        code: "999999" === asked.code ? "999998" : "999999",
+        next: NEXT,
+      },
+      asked.cookie,
+    );
+    expectNoSecrets(token, asked.code, "quiet@example.com");
+  });
+
+  it("too many requests answer the limit page and send nothing", async () => {
+    const mail = fakeMail();
+    const address = "limit@example.com";
+    let last: Response | undefined;
+    for (let i = 0; i < 6; i++) {
+      last = await post({ step: "email", email: address, next: NEXT });
+      if (last.status === 429) break;
+    }
+    expect(last?.status).toBe(429);
+    expect(await last?.text()).toContain(EMAIL_LIMITED);
+    await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
+    const count = mail.sent.length;
+    await post({ step: "email", email: address, next: NEXT });
+    expect(mail.sent.length).toBe(count);
+  });
+});
