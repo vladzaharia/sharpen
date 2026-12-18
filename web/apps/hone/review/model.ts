@@ -1,7 +1,6 @@
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import {
   type DateRow,
-  forGame,
   gameDates,
   goalieCounters,
 } from "../../../../src/team/coaching/reads";
@@ -22,6 +21,9 @@ export {
   roleOf,
 } from "../../../../src/team/coaching/reads";
 
+type Dispute = { action: "dispute"; game: string; version: string };
+type PersonalGame = DateRow & { version: string };
+
 export type ReviewProps = {
   data: HoneData;
   staff: boolean;
@@ -31,7 +33,7 @@ export type ReviewProps = {
   onBack: () => void;
   practice: (drill: number) => void;
   clip: (id: string, signal: AbortSignal) => Promise<Blob>;
-  dispute: (game: string) => Promise<boolean>;
+  dispute: (request: Dispute) => Promise<boolean>;
 };
 
 export type Subject =
@@ -52,24 +54,30 @@ export type Page =
 export type Surface = Pick<ReviewProps, "data" | "staff" | "practice"> & {
   open: (page: Page) => void;
   select: (page: Page) => void;
-  report: (game: string) => void;
+  report: (game: string) => (() => void) | undefined;
 };
 
-export function personalGame(data: HoneData, id: string) {
+export function personalGame(
+  data: HoneData,
+  id?: string,
+): PersonalGame | undefined {
   const me = data.practice.self?.id;
-  const recap = data.reviews?.find((r) => r.personId === me && r.gameId === id);
-  const observations = forGame(data.evidence?.personal ?? [], id);
-  const date = gameDates(observations, recap ? [recap] : [])[0];
+  if (!data.hone || !data.plus || !me || !data.reviewVersions) return;
+  const reviews = data.reviews?.filter((r) => r.personId === me);
+  const dates = gameDates(data.evidence?.personal ?? [], reviews);
+  const date = id === undefined ? dates[0] : dates.find((g) => g.id === id);
   if (!date) return;
-  // A corrected jersey or replacement review needs a new confirmation.
-  const version = JSON.stringify([
-    me,
-    recap?.number,
-    recap?.role,
-    recap?.startsAt,
-    observations,
-  ]);
+  const version = data.reviewVersions[date.id];
+  if (typeof version !== "string" || !version) return;
   return { ...date, version };
+}
+
+export function disputeRequest(
+  pending: PersonalGame,
+  current: PersonalGame | undefined,
+): Dispute | undefined {
+  if (pending.id !== current?.id || pending.version !== current.version) return;
+  return { action: "dispute", game: pending.id, version: pending.version };
 }
 
 export function observationTime(seconds: number) {

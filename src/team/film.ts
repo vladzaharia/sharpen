@@ -6,6 +6,7 @@ import type { Film, Review } from "./film-types";
 import { gamePeople } from "./gameday";
 import { refreshHone } from "./hone";
 import { onGameMerged } from "./league/game-merged";
+import { attendanceAgrees } from "./smartmatch/evidence";
 import { lineupSettings } from "./smartmatch/method";
 import { gameLines } from "./stats";
 
@@ -91,6 +92,18 @@ function parseFilm(value: unknown, date: string, kind: string): Film {
   };
 }
 
+/** Unmarked attendance is normal at a scrimmage. An actual conflict rules
+ * the player out until the attendance record is corrected. */
+export function filmPeople(sql: Sql, game: Pick<Game, "id" | "team_id">) {
+  const people = new Set(gamePeople(sql, game));
+  for (const row of sql.exec<{ person_id: string }>(
+    `SELECT a.person_id FROM attendance a WHERE a.game_id=? AND NOT (${attendanceAgrees})`,
+    game.id,
+  ))
+    people.delete(row.person_id);
+  return people;
+}
+
 /** Replace one reviewed session atomically inside the captain operation. */
 export function saveFilm(
   sql: Sql,
@@ -115,7 +128,7 @@ export function saveFilm(
   checkTeamText(note, "note");
   const entries = payload.reports;
   requireFilm(Array.isArray(entries) && entries.length <= 50);
-  const eligible = new Set(gamePeople(sql, game));
+  const eligible = filmPeople(sql, game);
   const jerseys = new Set<number>();
   const rows = entries.map((entry) => {
     requireFilm(entry && eligible.delete(entry.personId));
@@ -181,7 +194,8 @@ function history(
  SELECT g.id gameId,g.starts_at startsAt,f.person_id personId,f.report,
  row_number() OVER (PARTITION BY f.person_id,json_extract(f.report,'$.role') ORDER BY g.starts_at DESC,g.id DESC) n
  FROM game_film f JOIN games g ON g.id=f.game_id
- WHERE g.team_id=?1 AND g.starts_at<=?2 AND g.archived_at IS NULL
+ LEFT JOIN attendance a ON a.game_id=f.game_id AND a.person_id=f.person_id
+ WHERE ${attendanceAgrees} AND g.team_id=?1 AND g.starts_at<=?2 AND g.archived_at IS NULL
  AND g.status IN ('final','scheduled') AND (?3 IS NULL OR f.person_id=?3)
  AND (g.kind!='scrimmage' OR json_extract(f.report,'$.role')='skater'))
  SELECT gameId,personId,report,startsAt FROM ranked WHERE n<=10 ORDER BY startsAt DESC,gameId DESC`,

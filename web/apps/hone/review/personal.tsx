@@ -382,7 +382,8 @@ export function PlayerReview({
   const improve = (f: Finding) =>
     isRisk(f.key) ? f.hits > 0 : f.hits < f.seen;
   const official = review ? review.official : recent?.official;
-  const personal = !staff && (!!review || findings.length > 0);
+  const onReport =
+    !staff && (!!review || findings.length > 0) && report(date.id);
 
   return (
     <div className="hr-grid">
@@ -409,9 +410,7 @@ export function PlayerReview({
           <Control times={data.evidence?.times} game={date.id} player={id} />
         )}
         <Official line={official ?? null} />
-        {personal && (
-          <Button onClick={() => report(date.id)}>Report a wrong jersey</Button>
-        )}
+        {onReport && <Button onClick={onReport}>Report a wrong jersey</Button>}
       </div>
       <div className="hr-stack">
         <Findings

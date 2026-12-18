@@ -11,6 +11,7 @@ import { stopPlayback } from "../lesson";
 import { Film } from "./findings";
 import { Match, Matchups } from "./matchups";
 import {
+  disputeRequest,
   type Page,
   personalGame,
   type ReviewProps,
@@ -120,11 +121,16 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const stack = useRef<Visit[]>([]);
   const [view, show] = useState<Visit>(() => ({ page: first(props), top: 0 }));
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
-  const changed =
-    pending && personalGame(data, pending.id)?.version !== pending.version;
   const [saving, save] = useState(false);
   const locked = useRef(false);
   const { page } = view;
+  // A film row can refer to an earlier game than the one selected in My review.
+  const request =
+    pending &&
+    disputeRequest(
+      pending,
+      personalGame(data, page.name === "review" ? page.game : pending.id),
+    );
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -161,18 +167,23 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   }
 
   function report(game: string) {
-    if (staff || locked.current) return;
-    stopPlayback();
-    root.current?.querySelector("video")?.pause();
-    ask(personalGame(data, game));
+    if (staff) return;
+    const target = personalGame(data, game);
+    if (!target) return;
+    return () => {
+      if (locked.current) return;
+      stopPlayback();
+      root.current?.querySelector("video")?.pause();
+      ask(target);
+    };
   }
 
   async function confirm() {
-    if (!pending || changed || staff || locked.current) return;
+    if (!request || staff || locked.current) return;
     locked.current = true;
     save(true);
     try {
-      if (await dispute(pending.id)) {
+      if (await dispute(request)) {
         ask(undefined);
         if (page.name === "film") back();
         toast("Jersey reported.");
@@ -214,9 +225,9 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
           confirm="Hide observations"
           onConfirm={confirm}
           busy={saving}
-          disabled={!!changed}
+          disabled={!request}
           error={
-            changed && !saving
+            !request && !saving
               ? new Error("Review changed. Open it again.")
               : null
           }

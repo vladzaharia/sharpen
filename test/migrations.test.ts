@@ -69,8 +69,17 @@ describe("migrations", () => {
     await runInDurableObject(old, async (_, state) => {
       const sql = state.storage.sql;
       sql.exec("INSERT INTO members (id, name) VALUES ('keep-me', 'Kept')");
-      // The team module's tables arrived after profiles and reference people.
+      // Undo dependent tables in child-first order before simulating a pre-profile server.
       for (const table of [
+        "hone_skaters",
+        "hone_skates",
+        "hone_practice",
+        "hone_numbers",
+        "hone_reads",
+        "hone_clips",
+        "hone_jobs",
+        "hone_uploads",
+        "hone_options",
         "team_players",
         "player_merges",
         "link_suggestions",

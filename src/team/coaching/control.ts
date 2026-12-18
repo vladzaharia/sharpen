@@ -1,3 +1,4 @@
+import { assignedNumbers } from "./identity";
 import type { Side } from "./topics";
 import type { ControlSample, ReviewedClip } from "./video-api";
 
@@ -191,9 +192,7 @@ export function measuredGames(
     if (first.our_side && (person || staff)) {
       const links = sql
         .exec<{ number: number; person_id: string }>(
-          `SELECT n.number,n.person_id FROM hone_numbers n
-        JOIN hone_jobs j ON j.id=n.job JOIN people p ON p.id=n.person_id
-        WHERE n.job=? AND j.team_id=? AND n.disputed=0 AND n.goalie=0 AND p.merged_into IS NULL
+          `${assignedNumbers()} AND n.job=? AND j.team_id=? AND n.goalie=0
         AND (? OR n.person_id=?)`,
           first.job,
           team,

@@ -30,7 +30,12 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
 import { stopPlayback } from "../lesson";
-import { count, observationTime, type ReviewProps } from "./model";
+import {
+  count,
+  observationTime,
+  type ReviewProps,
+  type Surface,
+} from "./model";
 
 type FetchClip = ReviewProps["clip"];
 
@@ -259,7 +264,7 @@ function Player({
 type HistoryProps = {
   finding: Finding;
   clip: FetchClip;
-  report?: (game: string) => void;
+  report?: Surface["report"];
 };
 export function History({ finding, clip, report }: HistoryProps) {
   const [active, expand] = useState<string>();
@@ -300,6 +305,7 @@ export function History({ finding, clip, report }: HistoryProps) {
         {games.map((row, i) => {
           const uid = `${prefix}-${i}`;
           const open = active === row.id;
+          const onReport = open && row.seen > 0 && report?.(row.id);
           return (
             <div key={row.id}>
               <h3>
@@ -351,8 +357,8 @@ export function History({ finding, clip, report }: HistoryProps) {
                         `${row.seen ? " · " : ""}${row.unclear} unclear, excluded`}
                     </p>
                     <Player game={row} finding={finding} clip={clip} />
-                    {report && row.seen > 0 && (
-                      <Button variant="quiet" onClick={() => report(row.id)}>
+                    {onReport && (
+                      <Button variant="quiet" onClick={onReport}>
                         Report a wrong jersey
                       </Button>
                     )}

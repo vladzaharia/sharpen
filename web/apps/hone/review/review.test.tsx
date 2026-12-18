@@ -7,6 +7,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import type { HoneData, HoneGame } from "../../../../src/team/coaching/view";
+import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { motion } from "../../../../src/training/motion";
 import { summaries } from "../../../../src/training/summary";
 import { Film } from "./findings";
@@ -14,6 +15,7 @@ import { ReviewSurface } from "./index";
 import {
   benchReads,
   count,
+  disputeRequest,
   firstShift,
   forGame,
   meetings,
@@ -97,6 +99,7 @@ function data(): HoneData {
     name: "Our club",
     hone: true,
     plus: true,
+    reviewVersions: { first: "a".repeat(24), second: "b".repeat(24) },
     now,
     practice: {
       revision: 1,
@@ -216,12 +219,86 @@ describe("coaching review", () => {
       firstShift({ ...game, kind: "scrimmage" }, [goalie], []).focus,
     ).toBeUndefined();
   });
+  it("binds the confirmation to the issued version even when only ice time changes", () => {
+    const d = data();
+    const review = {
+      gameId: game.id,
+      startsAt: game.startsAt,
+      title: game.title,
+      personId: self.id,
+      name: self.name,
+      number: 12,
+      role: "skater" as const,
+      seconds: 120,
+      shifts: 4,
+      longest: 30,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      partners: [],
+      url: "",
+      official: game.official,
+    };
+    const plan = filmPlan([review]);
+    const recap = { ...review, plan, drill: filmDrill(plan) };
+    d.reviews = [recap];
+    const pending = personalGame(d, game.id);
+    if (!pending) throw Error("Missing review");
+    expect(render({ data: d })).toContain("2:00");
+    expect(disputeRequest(pending, personalGame(d))).toEqual({
+      action: "dispute",
+      game: game.id,
+      version: "a".repeat(24),
+    });
+    d.reviews = [{ ...recap, seconds: 300 }];
+    d.reviewVersions = { ...d.reviewVersions, first: "c".repeat(24) };
+    expect(render({ data: d })).toContain("5:00");
+    const replacement = personalGame(d, game.id);
+    if (!replacement) throw Error("Missing replacement");
+    expect(disputeRequest(pending, replacement)).toBeUndefined();
+    expect(pending.version).toBe("a".repeat(24));
+    expect(disputeRequest(replacement, personalGame(d))).toEqual({
+      action: "dispute",
+      game: game.id,
+      version: "c".repeat(24),
+    });
+  });
+  it("does not offer a dispute without a server version for this game", () => {
+    const d = data();
+    const versions: HoneData["reviewVersions"][] = [
+      undefined,
+      { second: "b".repeat(24) },
+      { first: "" },
+    ];
+    for (const reviewVersions of versions) {
+      const missing = { ...d, reviewVersions };
+      expect(personalGame(missing, game.id)).toBeUndefined();
+      expect(render({ data: missing })).not.toContain("Report a wrong jersey");
+    }
+  });
+  it("rejects stale controls after the game, player or permission changes", () => {
+    const d = data();
+    const pending = personalGame(d, "second");
+    if (!pending) throw Error("Missing history");
+    expect(disputeRequest(pending, personalGame(d, "second"))).toEqual({
+      action: "dispute",
+      game: "second",
+      version: "b".repeat(24),
+    });
+    d.reviewVersions = { first: pending.version, second: "e".repeat(24) };
+    expect(disputeRequest(pending, personalGame(d))).toBeUndefined();
+    expect(disputeRequest(pending, personalGame(d, "second"))).toBeUndefined();
+    expect(disputeRequest(pending, undefined)).toBeUndefined();
+    expect(personalGame({ ...d, plus: false }, game.id)).toBeUndefined();
+    d.practice.self = null;
+    expect(personalGame(d, game.id)).toBeUndefined();
+  });
   it("requires a new confirmation when a reviewed clip changes", () => {
     const d = data();
     const original = personalGame(d, game.id);
     expect(original?.id).toEqual(game.id);
     expect(personalGame(d, "unknown")).toBeUndefined();
     d.evidence?.personal[0]?.games[0]?.clips.pop();
+    d.reviewVersions = { ...d.reviewVersions, first: "d".repeat(24) };
     expect(personalGame(d, game.id)?.version).not.toBe(original?.version);
     if (d.evidence) d.evidence.personal = [];
     expect(personalGame(d, game.id)).toBeUndefined();

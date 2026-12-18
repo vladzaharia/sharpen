@@ -95,6 +95,15 @@ function session(
       "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES(?1,85,'t-a',0),(?1,71,'t-b',0),(?1,99,'t-c',1)",
       id,
     );
+  return deliver(sql, id, clips, own, skatersOnly);
+}
+function deliver(
+  sql: SqlStorage,
+  id: string,
+  clips: ReviewedClip[],
+  own = true,
+  skatersOnly = false,
+) {
   return saveEvidence(
     sql,
     {
@@ -162,6 +171,72 @@ describe("Hone+ reviewed observations", () => {
       sql.exec("UPDATE team_hone SET plus_enabled=0");
       expect(report(sql, true).scouts).toEqual([]);
       expect(clipLocation(sql, "t", now, "t-a", true, rival, id)).toBeNull();
+    }));
+  it("never turns a disputed player or unit into a team clip while the processor is running", () =>
+    run((sql) => {
+      session(sql, "processing", []);
+      sql.exec(
+        "UPDATE hone_numbers SET disputed=1 WHERE job='processing' AND number=85",
+      );
+      deliver(sql, "processing", [
+        clip(0, [
+          read("touch", { unit: undefined }),
+          read("scout0", {}, "away"),
+        ]),
+        clip(10, [
+          read("touch", { number: 71, unit: [71, 85] }),
+          read("scout0", {}, "away"),
+        ]),
+        clip(20, [read("touch", { number: 71, unit: undefined })]),
+      ]);
+      expect(sql.exec("SELECT source FROM hone_clips").toArray()).toEqual([
+        { source: "clip-20" },
+      ]);
+      expect(report(sql, false, "t-b").scouts).toEqual([]);
+      expect(report(sql, false, "t-b").personal[0]?.seen).toBe(1);
+      expect(report(sql).personal).toEqual([]);
+    }));
+  it("withholds a changed attendance assignment from every read of the clip and restores it only on correction", () =>
+    run((sql) => {
+      session(sql, "game", [
+        {
+          ...clip(0, [read("touch"), read("scout0", {}, "away")]),
+          samples: [
+            {
+              start: 1,
+              end: 2,
+              control: "home",
+              number: 85,
+              visible: [85, 71],
+            },
+          ],
+        },
+      ]);
+      const active = report(sql);
+      const id = active.personal[0]?.games[0]?.clips[0]?.id ?? "";
+      expect(active.times?.[0]?.players[0]?.control).toBe(1000);
+      for (const person of ["t-a", "t-b"]) {
+        sql.exec(
+          "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) VALUES ('game',?,'no_show','confirm','test',0)",
+          person,
+        );
+        for (const staff of [false, true]) {
+          const denied = report(sql, staff);
+          expect(denied.personal).toEqual([]);
+          expect(denied.times).toBeUndefined();
+          expect(denied.scouts).toEqual([]);
+          expect(
+            clipLocation(sql, "t", now, "t-a", staff, rival, id),
+          ).toBeNull();
+        }
+        sql.exec(
+          "UPDATE attendance SET status='here' WHERE person_id=?",
+          person,
+        );
+        expect(clipLocation(sql, "t", now, "t-a", false, rival, id)?.job).toBe(
+          "game",
+        );
+      }
     }));
   it("renews both sides in one scouting run and restricts players to current opponents", () =>
     run((sql) => {

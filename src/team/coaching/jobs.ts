@@ -1,8 +1,10 @@
+import { fixtureSide } from "../../core/jerseys";
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
 import type { GameRow } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
+import { teamMarks } from "../team-marks";
 import {
   type BudgetQuote,
   type BudgetUsage,
@@ -13,7 +15,7 @@ import {
 } from "./budget";
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
-import { linked } from "./identity";
+import { assignedNumbers, linked } from "./identity";
 import {
   allocation,
   allowances,
@@ -125,7 +127,7 @@ export function jobs(sql: Sql, teamId: string): VideoJob[] {
 export function videoOptions(
   sql: Sql,
   a: CoachingActor,
-  env: Env,
+  env: Runtime & { LEAGUE_SOURCES_OFF?: string },
 ): VideoOptions {
   mediaPermission(sql, a);
   const games = sql
@@ -144,13 +146,12 @@ export function videoOptions(
       endsAt: g.ends_at,
       rink: g.rink,
       kind: g.kind,
-      ...((g.kind === "game" || g.kind === "playoff") &&
-        g.home != null && {
-          side: g.home === 1 ? ("home" as const) : ("away" as const),
-        }),
+      ...(fixtureSide(g) && { side: fixtureSide(g) }),
     }));
+  const colors = teamMarks(sql, [a.teamId]).get(a.teamId)?.jerseyColors;
   return {
     ...allowances(sql, a, env),
+    ...(colors && { colors }),
     games,
     teams: scoutTeams(sql, a.teamId, env),
     jobs: jobs(sql, a.teamId),
@@ -161,7 +162,7 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
   const request = JSON.parse(j.request) as RunRequest;
   const numbers = sql
     .exec<{ number: number; goalie: number }>(
-      "SELECT number,goalie FROM hone_numbers WHERE job=? AND disputed=0",
+      `${assignedNumbers()} AND n.job=?`,
       j.id,
     )
     .toArray()

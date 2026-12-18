@@ -1,7 +1,7 @@
 import { InputError } from "../../errors";
 import { lineupSettings } from "../smartmatch/method";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
-import { linkedFixture } from "./identity";
+import { assignedNumbers, linkedFixture } from "./identity";
 import { comparisonGames } from "./reads";
 import {
   type Angle,
@@ -122,7 +122,7 @@ export function saveEvidence(
   const numbers = new Map(
     sql
       .exec<{ number: number; goalie: number }>(
-        "SELECT number,goalie FROM hone_numbers WHERE job=? AND disputed=0",
+        `${assignedNumbers()} AND n.job=?`,
         b.job,
       )
       .toArray()
@@ -135,6 +135,18 @@ export function saveEvidence(
     expectVideo(!clips.has(c.id));
     clips.add(c.id);
     if (c.score < 75) continue;
+    // Never erase an invalidated subject and expose the same video through
+    // the opponent observation on that clip. Test all reads before de-duping.
+    if (
+      c.reads.some(
+        (r) =>
+          r &&
+          r.side === b.side &&
+          ((r.number != null && !numbers.has(r.number)) ||
+            (Array.isArray(r.unit) && r.unit.some((n) => !numbers.has(n)))),
+      )
+    )
+      continue;
     const id = crypto.randomUUID();
     const metrics = new Set<string>();
     const visible = new Set<number>();
@@ -238,14 +250,22 @@ function facts(sql: Sql, team: string, now: number) {
       WHERE j.team_id=? AND j.state='complete' AND j.active=1 AND j.starts_at BETWEEN ? AND ?
         AND ${linkedFixture}
       ORDER BY j.starts_at DESC,j.id DESC LIMIT 60
-    ) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
+    ), valid AS MATERIALIZED (${assignedNumbers("recent")}) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
       ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
         c.id clip,c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.at,r.unit,r.jersey,n.person_id person
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
-      LEFT JOIN hone_numbers n ON j.id=n.job AND n.number=r.jersey AND n.disputed=0 AND j.our_side=r.side
-      WHERE (r.jersey IS NULL OR n.person_id IS NOT NULL)
-      AND NOT EXISTS (SELECT 1 FROM hone_reads x JOIN hone_numbers q ON q.job=j.id AND q.disputed=1
-        WHERE x.clip=c.id AND (q.number=x.jersey OR (x.unit IS NOT NULL AND q.number IN (SELECT value FROM json_each(x.unit)))))
+      LEFT JOIN valid n ON j.id=n.job AND n.number=r.jersey AND j.our_side=r.side
+      WHERE NOT EXISTS (
+        SELECT 1 FROM hone_reads x WHERE x.clip=c.id AND (
+          (x.jersey IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM valid q WHERE q.job=j.id AND q.number=x.jersey
+          )) OR (x.unit IS NOT NULL AND EXISTS (
+            SELECT 1 FROM json_each(x.unit) member
+            LEFT JOIN valid q ON q.job=j.id AND q.number=member.value AND q.goalie=0
+            WHERE q.person_id IS NULL
+          ))
+        )
+      )
       ORDER BY j.starts_at DESC,j.id DESC,r.at DESC LIMIT 16000`,
       team,
       now - 180 * 86400,
@@ -431,8 +451,7 @@ export function evidence(
   const jersey = new Map(
     sql
       .exec<{ job: string; number: number; person_id: string }>(
-        `SELECT n.job,n.number,n.person_id FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job
-    WHERE j.team_id=? AND j.active=1 AND n.disputed=0 AND n.goalie=0 AND j.starts_at>=?`,
+        `${assignedNumbers()} AND j.team_id=? AND j.active=1 AND n.goalie=0 AND j.starts_at>=?`,
         team,
         now - 180 * 86400,
       )

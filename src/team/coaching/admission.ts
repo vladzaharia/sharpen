@@ -1,8 +1,9 @@
 import { gameDateTime } from "../../core/game-clock";
+import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
 import { InputError } from "../../errors";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { gamePeople } from "../gameday";
+import { filmPeople } from "../film";
 import type { GameRow } from "../games";
 import {
   type BudgetQuote,
@@ -45,8 +46,6 @@ type Fixture = {
 };
 const int = (n: number, min: number, max: number) =>
   Number.isSafeInteger(n) && n >= min && n <= max;
-const color = (hex: string) =>
-  typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex);
 
 function label(value: string) {
   expectVideo(
@@ -97,13 +96,7 @@ function event(
     expectVideo(g, "Choose a completed game or practice.");
     const competitive = g.kind === "game" || g.kind === "playoff";
     const expected = request.assignment.expectedSide;
-    const side: Side = competitive
-      ? g.home === 1
-        ? "home"
-        : g.home === 0
-          ? "away"
-          : expected
-      : "home";
+    const side: Side = competitive ? (fixtureSide(g) ?? expected) : "home";
     expectVideo(
       expected === side,
       "Check your team’s home or away assignment.",
@@ -152,19 +145,9 @@ function event(
 
 function colors(values: JerseyColors | undefined) {
   expectVideo(values, "Confirm both jersey colors.");
-  function kit(side: Side) {
-    const c = values?.[side];
-    expectVideo(
-      c && color(c.primary) && color(c.secondary),
-      "Check both jersey colors.",
-    );
-    return {
-      primary: c.primary.toLowerCase(),
-      secondary: c.secondary.toLowerCase(),
-    };
-  }
-  const home = kit("home"),
-    away = kit("away");
+  const kits = jerseyColors(values);
+  expectVideo(kits, "Check both jersey colors.");
+  const { home, away } = kits;
   expectVideo(
     home.primary !== away.primary || home.secondary !== away.secondary,
     "The jerseys need a distinguishing color.",
@@ -185,9 +168,9 @@ function assignment(
       input.numbers.length <= 50 &&
       (game.id || !input.numbers.length),
   );
-  const eligible = new Set(
-    game.id ? gamePeople(sql, { team_id: a.teamId, id: game.id }) : [],
-  );
+  const eligible = game.id
+    ? filmPeople(sql, { team_id: a.teamId, id: game.id })
+    : new Set<string>();
   const prior = game.id
     ? sql
         .exec<{ person_id: string; number: number; goalie: number }>(

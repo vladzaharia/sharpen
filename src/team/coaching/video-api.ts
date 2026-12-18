@@ -1,3 +1,4 @@
+import type { JerseyColors } from "../../core/jerseys";
 import type {
   BudgetLevel,
   BudgetQuote,
@@ -5,7 +6,8 @@ import type {
   BudgetUsage,
 } from "./budget";
 import type { Angle, Metric, Side } from "./topics";
-export type JerseyColors = Record<Side, { primary: string; secondary: string }>;
+
+export type { JerseyColors };
 export type NumberLink = { number: number; personId: string; goalie: boolean };
 export type VideoFeed = {
   id: string;

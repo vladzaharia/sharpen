@@ -1,8 +1,8 @@
-import { attendanceAgrees, finishedGame, seatOf } from "../smartmatch/evidence";
+import { finishedGame, seatOf } from "../smartmatch/evidence";
 import { lineupSettings } from "../smartmatch/method";
 import type { Signals } from "../smartmatch/projection";
 import type { Role } from "../smartmatch/rating";
-import { linkedFixture, resolvedOpponent } from "./identity";
+import { assignedNumbers, linkedFixture, resolvedOpponent } from "./identity";
 
 export { type OpponentKey, opponentKey } from "./identity";
 
@@ -183,10 +183,7 @@ export function matchupAdvisory(
 }
 
 type Window = NonNullable<ReturnType<typeof targetGame>>;
-const validNumbers = `SELECT n.job,n.number,n.person_id FROM hone_numbers n
-    JOIN recent j ON j.id=n.job JOIN people p ON p.id=n.person_id
-    LEFT JOIN attendance a ON a.game_id=j.game_id AND a.person_id=n.person_id
-    WHERE n.disputed=0 AND n.goalie=0 AND p.merged_into IS NULL AND ${attendanceAgrees}
+const validNumbers = `${assignedNumbers("recent")} AND n.goalie=0
     AND n.person_id NOT IN (SELECT person_id FROM lineup_excluded)`;
 
 function reviewed(sql: Sql, target: Window): Advisory | null {

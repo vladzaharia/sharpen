@@ -1,4 +1,13 @@
 import type { GameRow } from "../games";
+import { attendanceAgrees } from "../smartmatch/evidence";
+
+/** The provider, coaching views and draft must agree on attendance even if
+ * a jersey, a person link or the game sheet changes during processing. */
+export const assignedNumbers = (jobs: "hone_jobs" | "recent" = "hone_jobs") =>
+  `SELECT n.job,n.number,n.person_id,n.goalie FROM hone_numbers n
+    JOIN ${jobs} j ON j.id=n.job JOIN people p ON p.id=n.person_id
+    LEFT JOIN attendance a ON a.game_id=j.game_id AND a.person_id=n.person_id
+    WHERE n.disputed=0 AND p.merged_into IS NULL AND ${attendanceAgrees}`;
 
 type Sql = Pick<SqlStorage, "exec">;
 export type OpponentKey = Pick<

@@ -3,7 +3,7 @@ import {
   timingWords,
   WAITLIST_CHANGED,
 } from "../../../src/copy";
-import type { TeamColor } from "../../../src/core/theme";
+import type { JerseyColors } from "../../../src/core/jerseys";
 import type { Film } from "../../../src/team/film-types";
 import type {
   Attendance,
@@ -41,12 +41,15 @@ export type Today = {
   /** Upcoming cancelled or postponed games of the caller's teams, so one can be restored. */
   calledOff: GamedaySnapshot[];
   /** Every team the viewer may open, including active teams they manage. */
-  teams: (TeamColor & {
+  teams: {
+    id: string;
     name: string;
+    color?: string;
+    jerseyColors?: JerseyColors;
     logo: string | null;
     hone?: "training" | "plus";
     coaching?: false;
-  })[];
+  }[];
   /** A personal trip feed requires a Captain or Alternate seat. */
   canPlanTrips: boolean;
   timeZone: string;

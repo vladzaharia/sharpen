@@ -118,8 +118,6 @@ function Workspace({
   };
   const send = (change: PracticeChange) =>
     write({ action: "practice", revision: data.practice.revision, change });
-  const dispute = (game: string) =>
-    write({ action: "dispute", game, version: data.reviewVersions?.[game] });
   const screen = () => {
     if (
       typeof page === "number" ||
@@ -165,7 +163,7 @@ function Workspace({
           clip={clip}
           onBack={back}
           practice={go}
-          dispute={dispute}
+          dispute={write}
         />
       );
     return (

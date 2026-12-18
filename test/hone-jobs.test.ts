@@ -23,6 +23,7 @@ import {
   reservedWake,
   sources,
   type Update,
+  videoOptions,
   withdraw,
 } from "../src/team/coaching/jobs";
 import {
@@ -251,6 +252,31 @@ function complete(q: BudgetQuote, at?: number) {
 }
 
 describe("Hone+ video admission", () => {
+  it("offers only the active team’s saved kits and the known fixture side before confirmation", () =>
+    run(({ sql, estimate }) => {
+      const options = () => videoOptions(sql, captain, runtime);
+      const jerseys = JSON.stringify({
+        jerseyColors: colors,
+        loginJersey: "app",
+      });
+      sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys);
+      expect(options()).not.toHaveProperty("colors");
+      sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys);
+      expect(options()).toMatchObject({
+        colors,
+        games: [{ id: "game", side: "home" }],
+      });
+      sql.exec("UPDATE games SET home=0 WHERE id='game'");
+      expect(options().games[0]?.side).toBe("away");
+      expect(() => estimate(own())).toThrow(/home or away/);
+      sql.exec("UPDATE games SET home=NULL WHERE id='game'");
+      expect(options().games[0]).not.toHaveProperty("side");
+      sql.exec("UPDATE games SET kind='scrimmage',home=1 WHERE id='game'");
+      expect(options().games[0]).not.toHaveProperty("side");
+      expect(() =>
+        videoOptions(sql, { ...captain, staff: false }, runtime),
+      ).toThrow(InputError);
+    }));
   it("checks the server, team, opt-in and caller before promising media", () =>
     run(({ sql, commit, budget }) => {
       const deny = (a = captain) =>
