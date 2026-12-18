@@ -37,25 +37,26 @@ private struct NextGame: TimelineEntry {
 private struct GameProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> NextGame { NextGame(date: Date(), game: nil) }
 
-    private func entry(_ game: GlanceGame?, at date: Date, family: WidgetFamily) -> NextGame {
+    private func entry(_ card: GlanceCard?, team: String?, at date: Date, family: WidgetFamily) -> NextGame {
         let home = family == .systemSmall || family == .systemMedium
+        let game = card?.next(team: team, at: date, accessory: !home)
         return NextGame(date: date, game: home ? game : game?.lockScreen)
     }
 
     func snapshot(for configuration: ChooseTeam, in context: Context) async -> NextGame {
         let now = Date()
-        let game = GlanceStore.read(at: now)?.next(team: configuration.team?.id, at: now)
-        return entry(game, at: now, family: context.family)
+        return entry(GlanceStore.read(at: now), team: configuration.team?.id, at: now, family: context.family)
     }
 
     func timeline(for configuration: ChooseTeam, in context: Context) async -> Timeline<NextGame> {
         let now = Date()
         let team = configuration.team?.id
         guard let card = GlanceStore.read(at: now) else {
-            return Timeline(entries: [NextGame(date: now, game: nil)], policy: .after(now.addingTimeInterval(900)))
+            return Timeline(
+                entries: [NextGame(date: now, game: nil)], policy: .after(now.addingTimeInterval(900)))
         }
         let entries = card.timeline(team: team, now: now).map {
-            entry(card.next(team: team, at: $0), at: $0, family: context.family)
+            entry(card, team: team, at: $0, family: context.family)
         }
         return Timeline(entries: entries, policy: .atEnd)
     }
@@ -70,12 +71,21 @@ private struct GameWidgetView: View {
             if let game = entry.game {
                 let state = game.state
                 switch family {
-                case .accessoryInline:
-                    Text("\(state.title) \(state.time(state.start))")
-                case .accessoryRectangular:
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(state.time(state.start, day: true)).font(.headline)
-                        summary(game)
+                case .accessoryInline, .accessoryRectangular:
+                    if state.roll == nil || state.captain == true, entry.date >= state.countdown,
+                        let day = GameDay(state, at: entry.date)
+                    {
+                        let label = day.next.target.label(practice: state.practice)
+                        if family == .accessoryInline {
+                            Text("\(label) \(state.time(day.next.time))")
+                        } else {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(label, systemImage: day.next.target.symbol).font(.caption.bold())
+                                Text(state.time(day.next.time)).font(.title3.bold()).monospacedDigit()
+                            }
+                        }
+                    } else {
+                        usualSchedule(game)
                     }
                 default:
                     VStack(alignment: .leading, spacing: 3) {
@@ -105,6 +115,19 @@ private struct GameWidgetView: View {
         .privacySensitive()
         .widgetURL(entry.game?.state.game)
         .containerBackground(.background, for: .widget)
+    }
+
+    @ViewBuilder
+    private func usualSchedule(_ game: GlanceGame) -> some View {
+        let state = game.state
+        if family == .accessoryInline {
+            Text("\(state.title) \(state.time(state.start))")
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(state.time(state.start, day: true)).font(.headline)
+                summary(game)
+            }
+        }
     }
 
     @ViewBuilder
@@ -139,7 +162,7 @@ private struct GameWidgetView: View {
             }
         #else
             if let roll = state.roll {
-                if roll.active {
+                if state.currentRoll(at: entry.date) != nil {
                     Text("\(roll.arrived) of \(roll.expected) here").font(.headline)
                 } else if roll.missing > 0 && entry.date < state.start.addingTimeInterval(-3600) {
                     Text("\(roll.missing) to reply").font(.headline)

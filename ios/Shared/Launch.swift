@@ -8,6 +8,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
         BackgroundPlans.register()
+        GameGlances.register()
         let notifications = UNUserNotificationCenter.current()
         notifications.delegate = self
         notifications.setNotificationCategories(PlanNotice.categories())
@@ -49,6 +50,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidEnterBackground(_ scene: UIScene) { DeviceBridge.shared.stopDrive() }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        Task { await GameGlances.advance() }
         privacyScreen?.removeFromSuperview()
         privacyScreen = nil
     }

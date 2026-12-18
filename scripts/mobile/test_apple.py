@@ -30,6 +30,7 @@ class WidgetArchive(unittest.TestCase):
             "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"},
         }
         self.app_values = self.values(self.identity)
+        self.app_values["aps-environment"] = "development"
         self.extension = self.values(self.identity + ".widgets")
 
     def values(self, name):
@@ -44,6 +45,17 @@ class WidgetArchive(unittest.TestCase):
 
     def test_isolated_extension(self):
         self.verify()
+
+    def test_activity_updates_belong_to_the_host(self):
+        self.app_values["aps-environment"] = "production"
+        self.verify()
+        del self.app_values["aps-environment"]
+        with self.assertRaisesRegex(SystemExit, "parent app"):
+            self.verify()
+        self.app_values["aps-environment"] = "production"
+        self.extension["aps-environment"] = "production"
+        with self.assertRaisesRegex(SystemExit, "parent app"):
+            self.verify()
 
     def test_foreign_or_extra_extension(self):
         self.child["CFBundleIdentifier"] = "here.sharpen.rally.widgets"

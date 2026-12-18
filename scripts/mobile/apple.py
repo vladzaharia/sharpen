@@ -78,9 +78,15 @@ def verify_widget(directory, bundle, team, info, host_entitlements, read_entitle
     for field in ("CFBundleVersion", "CFBundleShortVersionString"):
         require(child[field] == info[field], "Mismatched widget version")
     group = f"{team}.{bundle}.glance"
+    widget_entitlements = read_entitlements(widget)
+    require(
+        host_entitlements.get("aps-environment") in ("development", "production")
+        and "aps-environment" not in widget_entitlements,
+        "Only the parent app may register for Live Activity updates",
+    )
     for product, props, values in (
         (bundle, info, host_entitlements),
-        (child_id, child, read_entitlements(widget)),
+        (child_id, child, widget_entitlements),
     ):
         identity = f"{team}.{product}"
         require(
@@ -241,7 +247,13 @@ def distribute(app, version, code, output, mode):
                     and info["CFBundleVersion"] == code,
                     "Invalid IPA",
                 )
-            print(f"Verified {app} distribution export")
+                binary = temp / app
+                binary.write_bytes(ipa.read(f"Payload/{app}.app/{info['CFBundleExecutable']}"))
+                require(
+                    signed_entitlements(binary).get("aps-environment") == "production",
+                    "Missing production Live Activity entitlement",
+                )
+            print(f"Verified {app} distribution export and production push entitlement")
 
 
 if __name__ == "__main__":
