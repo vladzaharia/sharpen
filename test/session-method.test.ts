@@ -49,12 +49,16 @@ const cookies = (...responses: Response[]) =>
     .join("; ");
 
 /** Start Discord sign-in, answer as `id`, and run the library's callback. Returns the callback and the session token it set. */
-async function discordCallbackFor(id: string, username = "Skater") {
+async function discordCallbackFor(
+  id: string,
+  username = "Skater",
+  email?: string,
+) {
   const start = await visit(`${authOrigin}/auth/discord?interactive=0`);
   const state = new URL(start.headers.get("Location") ?? "").searchParams.get(
     "state",
   );
-  fakeDiscord(outbound, { id, username });
+  fakeDiscord(outbound, { id, username, email });
   const callback = await visit(
     `${authOrigin}/auth/callback/discord?code=c&state=${state}`,
     { headers: { Cookie: cookies(start) } },
@@ -70,7 +74,8 @@ describe("how a session started", () => {
     )
       .bind(p.accountId)
       .run();
-    await discordCallbackFor(P, "renamed");
+    // Discord reports another verified address; it must not replace the person's.
+    await discordCallbackFor(P, "renamed", "discord-says@example.com");
     expect(
       await one(
         `SELECT "email","emailVerified","name" FROM "user" WHERE "id" = ?`,
@@ -269,12 +274,27 @@ describe("how a session started", () => {
     await env.ACCOUNTS.prepare(`DELETE FROM "account" WHERE "userId" = ?`)
       .bind(first.accountId)
       .run();
-    await discordCallbackFor("100000000000000055");
+    await discordCallbackFor("100000000000000055", "Skater", "p@example.com");
     const second = await one<{ id: string }>(
       `SELECT "id" FROM "user" WHERE "discordId" = ?`,
       "100000000000000055",
     );
     expect(second.id).not.toBe(first.accountId);
+    // Discord's address is never taken as the new account's, and the first account keeps its own.
+    expect(
+      (
+        await one<{ email: string; emailVerified: number }>(
+          `SELECT "email","emailVerified" FROM "user" WHERE "id" = ?`,
+          second.id,
+        )
+      ).email,
+    ).toBe(`100000000000000055@${PLACEHOLDER_EMAIL_DOMAIN}`);
+    expect(
+      await one(
+        `SELECT "email","emailVerified" FROM "user" WHERE "id" = ?`,
+        first.accountId,
+      ),
+    ).toEqual({ email: "p@example.com", emailVerified: 1 });
     expect(
       await one(
         `SELECT count(*) AS n FROM "account" WHERE "userId" = ?`,

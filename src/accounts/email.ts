@@ -34,6 +34,7 @@ const LIMITS = {
   addressShort: { count: 3, ms: 15 * MINUTE_MS },
   addressDay: { count: 10, ms: EMAIL_REQUEST_KEEP_MS },
   ip: { count: 20, ms: 10 * MINUTE_MS },
+  networkDay: { count: 100, ms: EMAIL_REQUEST_KEEP_MS },
   ipWrongCodes: { count: 30, ms: 10 * MINUTE_MS },
   accountDay: { count: 5, ms: EMAIL_REQUEST_KEEP_MS },
   serviceDay: { count: 1_000, ms: EMAIL_REQUEST_KEEP_MS },
@@ -87,14 +88,47 @@ const sha256 = async (value: string) =>
     ),
   );
 
-/** The rate-limit key: HMAC of the address with any `+tag` removed from the local part. */
+const GMAIL = new Set(["gmail.com", "googlemail.com"]);
+
+/** The rate-limit key: HMAC of the address with any `+tag` removed from the local part. Gmail ignores dots too, and its two domains are one mailbox; only this key does, never the stored address. */
 export function addressKey(env: Env, address: string): Promise<string> {
   const at = address.lastIndexOf("@");
-  const local = address.slice(0, at).split("+", 1)[0] ?? "";
-  return mac(env, `email-address\0${local}${address.slice(at)}`);
+  let local = address.slice(0, at).split("+", 1)[0] ?? "";
+  let domain = address.slice(at + 1);
+  if (GMAIL.has(domain)) {
+    local = local.replaceAll(".", "");
+    domain = "gmail.com";
+  }
+  return mac(env, `email-address\0${local}@${domain}`);
 }
 
-const ipKeyOf = (env: Env, ip: string) => mac(env, `email-ip\0${ip}`);
+/** The network a visitor limits as one: the full address for IPv4, the /64 for IPv6, which one subscriber can rotate through freely. */
+export function networkOf(ip: string): string {
+  const lower = ip.toLowerCase();
+  if (!lower.includes(":")) return lower;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
+  if (mapped) return mapped[1] as string;
+  const halves = lower.split("::");
+  if (halves.length > 2) return lower;
+  const groups = (part: string) => (part === "" ? [] : part.split(":"));
+  const head = groups(halves[0] ?? "");
+  const tail = groups(halves[1] ?? "");
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return lower;
+  const all = [
+    ...head,
+    ...Array<string>(halves.length === 1 ? 0 : missing).fill("0"),
+    ...tail,
+  ];
+  if (!all.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return lower;
+  return `${all
+    .slice(0, 4)
+    .map((group) => group.padStart(4, "0"))
+    .join(":")}::/64`;
+}
+
+const ipKeyOf = (env: Env, ip: string) =>
+  mac(env, `email-ip\0${networkOf(ip)}`);
 const codeHashOf = (env: Env, id: string, code: string) =>
   mac(env, `email-code\0${id}\0${code}`);
 
@@ -151,6 +185,7 @@ const WITHIN_LIMITS = `
   AND (SELECT count(*) FROM "email_requests" WHERE "addressKey" = ?2 AND "createdAt" > ?13) < ${LIMITS.addressDay.count}
   AND (SELECT count(*) FROM "email_requests" WHERE "ipKey" = ?4 AND "createdAt" > ?14) < ${LIMITS.ip.count}
   AND (SELECT coalesce(sum("attempts"), 0) FROM "email_requests" WHERE "ipKey" = ?4 AND "createdAt" > ?15) < ${LIMITS.ipWrongCodes.count}
+  AND (SELECT count(*) FROM "email_requests" WHERE "ipKey" = ?4 AND "createdAt" > ?13) < ${LIMITS.networkDay.count}
   AND (SELECT count(*) FROM "email_requests" WHERE "createdAt" > ?13) < ${LIMITS.serviceDay.count}
   AND (?16 IS NULL OR (SELECT count(*) FROM "email_requests" WHERE "accountId" = ?16 AND "purpose" = 'add' AND "createdAt" > ?13) < ${LIMITS.accountDay.count})`;
 const INSERTED = `INSERT INTO "email_requests" ("id","purpose","addressKey","address","accountId","ipKey","browserKey","codeHash","linkHash","native","next","attempts","createdAt","expiresAt")`;

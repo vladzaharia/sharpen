@@ -70,9 +70,10 @@ export async function removeMethod(
     env.ACCOUNTS.prepare(
       `DELETE FROM "session" WHERE "userId" = ? AND "method" = 'email'`,
     ).bind(target.accountId),
+    // Void, never delete: the rows are what the send limits count.
     env.ACCOUNTS.prepare(
-      `DELETE FROM "email_requests" WHERE "accountId" = ?`,
-    ).bind(target.accountId),
+      `UPDATE "email_requests" SET "usedAt" = coalesce("usedAt", ?2), "address" = NULL WHERE "accountId" = ?1`,
+    ).bind(target.accountId, new Date().toISOString()),
   ]);
   // Only the removal that recorded the event mails, so a race mails once.
   if (recorded?.meta.changes === 1)

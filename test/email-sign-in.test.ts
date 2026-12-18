@@ -25,8 +25,9 @@ const post = (
   cookie = "",
   headers: Record<string, string> = {},
   ip = `198.51.100.${++visitor % 250}`,
+  path = "/signin",
 ) =>
-  SELF.fetch(`${origin}/signin`, {
+  SELF.fetch(`${origin}${path}`, {
     method: "POST",
     redirect: "manual",
     headers: {
@@ -319,9 +320,17 @@ describe("sign-in by email", () => {
     });
     expect(start.status).toBe(302);
     const sheet = jarOf(start);
+    const attempt = new URL(
+      start.headers.get("Location") ?? "",
+      origin,
+    ).searchParams.get("sheet");
+    const path = `/signin?sheet=${attempt}`;
     const response = await post(
       { step: "email", email: "sheet@example.com", next: NEXT },
       sheet,
+      {},
+      undefined,
+      path,
     );
     const html = await response.text();
     await vi.waitFor(() => expect(mail.sent.length).toBe(1));
@@ -347,6 +356,9 @@ describe("sign-in by email", () => {
         next: NEXT,
       },
       cookie,
+      {},
+      undefined,
+      path,
     );
     expect(finished.status).toBe(303);
     expect(finished.headers.get("Location")).toContain("/auth/finish");
@@ -393,7 +405,7 @@ describe("sign-in by email", () => {
     expect(mail.sent).toHaveLength(1);
   });
 
-  it("the link page sends no referrer, is never cached, loads nothing external, and no log line carries a token, code or address", async () => {
+  it("the link page sets the no-referrer header and a same-origin meta, is never cached, points only at our own hosts, and no log line carries a token, code or address", async () => {
     const mail = fakeMail();
     await person("quiet@example.com");
     const asked = await ask("quiet@example.com", mail);
@@ -408,11 +420,18 @@ describe("sign-in by email", () => {
     expect(page.headers.get("Cache-Control")).toContain("no-store");
     expect(html).toContain('name="referrer" content="same-origin"');
     expect(html).toContain('action="https://auth.sharpen.here/auth/email"');
-    expect(
-      html
-        .match(/(?:src|href|action)="https?:\/\/[^"]*"/g)
-        ?.filter((u) => !/sharpen\.here/.test(u)),
-    ).toEqual([]);
+    // Every absolute URL on the page, compared by parsed host: `sharpen.here.evil.com` is not ours.
+    const ours = (u: string) => {
+      const { hostname } = new URL(u);
+      return hostname === "sharpen.here" || hostname.endsWith(".sharpen.here");
+    };
+    expect(ours("https://sharpen.here.evil.com/x")).toBe(false);
+    expect(ours("https://evilsharpen.here/x")).toBe(false);
+    const urls = [
+      ...html.matchAll(/(?:src|href|action)="(https?:\/\/[^"]*)"/g),
+    ].map((match) => match[1] as string);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.filter((u) => !ours(u))).toEqual([]);
     await post(
       {
         step: "code",

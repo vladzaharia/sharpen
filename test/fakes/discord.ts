@@ -4,6 +4,8 @@ export interface DiscordPerson {
   id: string;
   username: string;
   avatar?: string | null;
+  /** An address Discord reports as the person's own. */
+  email?: string;
 }
 
 /** Answers Discord's token and user endpoints on the test's outbound mock. Every other URL rejects. */
@@ -45,6 +47,7 @@ export function fakeDiscord(
           avatar: person.avatar ?? null,
           discriminator: "0",
           global_name: person.username,
+          ...(person.email ? { email: person.email, verified: true } : {}),
         });
       }
       throw new Error("Unexpected network request in test");

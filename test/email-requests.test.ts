@@ -13,12 +13,14 @@ import {
   CODE_ATTEMPTS,
   EMAIL_BROWSER_COOKIE,
   fromBrowser,
+  networkOf,
   normalEmail,
   peekLink,
   takeCode,
   takeLink,
   takeRequest,
 } from "../src/accounts/email";
+import { removeMethod } from "../src/accounts/remove";
 import {
   MAIL_ADD_SUBJECT,
   MAIL_NOT_LINKED_SUBJECT,
@@ -178,6 +180,150 @@ describe("normalEmail", () => {
     expect(await addressKey(testEnv, "p@example.org")).not.toBe(key);
     expect(key).not.toContain("example");
     expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+});
+
+describe("limit keys", () => {
+  it("keys Gmail by one mailbox, ignoring dots, plus tags and the googlemail name, and no other domain", async () => {
+    const key = await addressKey(testEnv, "ab@gmail.com");
+    for (const same of [
+      "a.b@gmail.com",
+      "a.b+rink@gmail.com",
+      "a..b@gmail.com",
+      "ab@googlemail.com",
+      "a.b+x@googlemail.com",
+    ])
+      expect(await addressKey(testEnv, same), same).toBe(key);
+    for (const other of ["a.b@example.com", "ab@gmail.org", "abc@gmail.com"])
+      expect(await addressKey(testEnv, other), other).not.toBe(key);
+    // Another domain keeps its dots.
+    expect(await addressKey(testEnv, "a.b@example.com")).not.toBe(
+      await addressKey(testEnv, "ab@example.com"),
+    );
+    // Only the key forgets the dots; the stored address is the one typed.
+    fakeMail();
+    const id = idOf(await ask("a.b@gmail.com"));
+    expect((await rowOf(id))?.address).toBe("a.b@gmail.com");
+    for (const alias of ["ab@gmail.com", "a.b+1@gmail.com"])
+      expect(await ask(alias), alias).toEqual({ id: expect.any(String) });
+    expect(await ask("a.b+2@googlemail.com")).toEqual({ limited: true });
+  });
+
+  it("takes an IPv6 address as its /64 and an IPv4 address whole", () => {
+    expect(networkOf("203.0.113.1")).toBe("203.0.113.1");
+    expect(networkOf("::ffff:203.0.113.1")).toBe("203.0.113.1");
+    const net = "2001:0db8:0001:0002::/64";
+    for (const same of [
+      "2001:db8:1:2::1",
+      "2001:0DB8:0001:0002:ffff:ffff:ffff:ffff",
+      "2001:db8:1:2:3:4:5:6",
+      "2001:db8:1:2::",
+    ])
+      expect(networkOf(same), same).toBe(net);
+    for (const other of ["2001:db8:1:3::1", "2001:db8:2:2::1", "::1"])
+      expect(networkOf(other), other).not.toBe(net);
+    expect(networkOf("unknown")).toBe("unknown");
+  });
+
+  it("one IPv6 /64 shares the IP limit however many addresses it rotates through", async () => {
+    fakeMail();
+    for (let n = 0; n < 20; n++)
+      expect(
+        await ask(`rot${n}@rink.example`, { ip: `2001:db8:1:2::${n + 1}` }),
+      ).toEqual({ id: expect.any(String) });
+    expect(
+      await ask("rot20@rink.example", { ip: "2001:db8:1:2:dead:beef::1" }),
+    ).toEqual({ limited: true });
+    expect(await ask("rot20@rink.example", { ip: "2001:db8:1:3::1" })).toEqual({
+      id: expect.any(String),
+    });
+  });
+
+  it("one network sends at most 100 a day, well under the service's 1,000", async () => {
+    const mail = fakeMail();
+    const net = (n: number) => `2001:db8:9:9::${n + 1}`;
+    for (let round = 0; round < 5; round++) {
+      for (let n = 0; n < 20; n++)
+        expect(
+          await ask(`day${round}x${n}@rink.example`, {
+            ip: net(round * 20 + n),
+          }),
+        ).toEqual({ id: expect.any(String) });
+      later(11 * MINUTE);
+    }
+    expect(await ask("day-more@rink.example", { ip: net(500) })).toEqual({
+      limited: true,
+    });
+    // Another network is unaffected, and so is the same one a day on.
+    expect(await ask("day-more@rink.example", { ip: "198.51.100.3" })).toEqual({
+      id: expect.any(String),
+    });
+    later(DAY);
+    expect(await ask("day-more@rink.example", { ip: net(500) })).toEqual({
+      id: expect.any(String),
+    });
+    expect(mail.sent).toHaveLength(102);
+  });
+
+  it("removing an email keeps the IP, address and account counts its requests made", async () => {
+    fakeMail();
+    const shared = "198.51.100.40";
+    const actor = { accountId: "actor", guildId: null };
+    for (let who = 0; who < 4; who++) {
+      const p = await personWithEmail(`mine${who}@example.com`);
+      const { internalAdapter } = await accountsContext(testEnv, origin);
+      await internalAdapter.linkAccount({
+        userId: p.accountId,
+        providerId: "discord",
+        accountId: `1000000000000009${who}`,
+      });
+      for (let n = 0; n < 5; n++)
+        expect(
+          await add(`cycle${who}x${n}@add.example`, p.accountId, shared),
+        ).toEqual({ id: expect.any(String) });
+      const ctx = createExecutionContext();
+      expect(await removeMethod(testEnv, ctx, p, "email", actor)).toEqual({
+        removed: true,
+      });
+      await waitOnExecutionContext(ctx);
+      // Voided: nothing left to spend or mail, only the counts.
+      expect(
+        (
+          await testEnv.ACCOUNTS.prepare(
+            `SELECT count(*) AS n FROM "email_requests" WHERE "accountId" = ? AND "usedAt" IS NOT NULL AND "address" IS NULL`,
+          )
+            .bind(p.accountId)
+            .first<{ n: number }>()
+        )?.n,
+      ).toBe(5);
+    }
+    // The shared IP made 20 asks in the last ten minutes; the removals did not forget them.
+    expect(await ask("fresh@rink.example", { ip: shared })).toEqual({
+      limited: true,
+    });
+    // An address asked three times stays full across removals too.
+    expect(await ask("fresh@rink.example", { ip: "198.51.100.41" })).toEqual({
+      id: expect.any(String),
+    });
+  });
+
+  it("deleting an account takes its email requests with it", async () => {
+    fakeMail();
+    const p = await personWithEmail("gone@example.com");
+    expect(await add("new@add.example", p.accountId)).toEqual({
+      id: expect.any(String),
+    });
+    const rows = () =>
+      testEnv.ACCOUNTS.prepare(
+        `SELECT count(*) AS n FROM "email_requests" WHERE "accountId" = ?`,
+      )
+        .bind(p.accountId)
+        .first<{ n: number }>();
+    expect((await rows())?.n).toBe(1);
+    await testEnv.ACCOUNTS.prepare(`DELETE FROM "user" WHERE "id" = ?`)
+      .bind(p.accountId)
+      .run();
+    expect((await rows())?.n).toBe(0);
   });
 });
 

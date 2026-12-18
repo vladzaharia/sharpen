@@ -204,6 +204,7 @@ export async function platformRoute(
         operatorId: session.id,
         action: "remove-method",
         guildId: account.discordId,
+        requestId: body.requestId,
       });
     } catch {
       return accessUnavailable("session");

@@ -25,6 +25,7 @@ import {
   EMAIL_BROWSER_COOKIE,
   type EmailRequest,
   fromBrowser,
+  networkOf,
   normalEmail,
   peekLink,
   takeCode,
@@ -148,7 +149,12 @@ async function lookupAllowed(env: Env, ip: string) {
        "lastRequest" = ?3
      RETURNING "count"`,
   )
-    .bind(crypto.randomUUID(), `demo-lookup\0${ip}`, now, LOOKUP_WINDOW_MS)
+    .bind(
+      crypto.randomUUID(),
+      `demo-lookup\0${networkOf(ip)}`,
+      now,
+      LOOKUP_WINDOW_MS,
+    )
     .first<{ count: number }>();
   return (row?.count ?? 1) <= LOOKUP_MAX;
 }

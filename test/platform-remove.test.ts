@@ -86,6 +86,25 @@ beforeEach(() =>
 );
 
 describe("operator remove", () => {
+  it("two identical requests at once write one audit row and one event", async () => {
+    const mail = fakeMail();
+    const op = await signedIn({ id: OP, name: "boss" });
+    const person = await withEmail();
+    const body = { method: "email", requestId: "same-request" };
+    const [first, second] = await Promise.all([
+      remove(op, P, body),
+      remove(op, P, body),
+    ]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(await removals()).toBe(1);
+    expect(await audit()).toEqual([
+      { operator_id: OP, action: "remove-method", guild_id: P },
+    ]);
+    expect((await emailOf(person.accountId))?.emailVerified).toBe(0);
+    await vi.waitFor(() => expect(mail.sent).toHaveLength(1));
+  });
+
   it("only an operator removes another person's method, and it is recorded once", async () => {
     const mail = fakeMail();
     const op = await signedIn({ id: OP, name: "boss" });

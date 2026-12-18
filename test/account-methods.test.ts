@@ -584,8 +584,15 @@ describe("removing a method", () => {
         s.accountId,
       ),
     ).toBe(0);
+    // The rows stay for the limits to count, but nothing in them can be spent or mailed.
     expect(
       await count(`"email_requests" WHERE "accountId" = ?`, s.accountId),
+    ).toBeGreaterThan(0);
+    expect(
+      await count(
+        `"email_requests" WHERE "accountId" = ? AND ("usedAt" IS NULL OR "address" IS NOT NULL)`,
+        s.accountId,
+      ),
     ).toBe(0);
     const removed = (await events(s.accountId)).results.filter(
       (e) => e.kind === "method-removed",
@@ -618,5 +625,30 @@ describe("removing a method", () => {
     ).toHaveLength(1);
     expect(mail.sent).toHaveLength(sentBefore + 1);
     expectNoSecrets(ADDRESS);
+  });
+
+  it("adding and removing an email does not reset the send limits", async () => {
+    const mail = fakeMail();
+    const s = await person(A, "discord");
+    const sendsTo = (address: string) =>
+      mail.sent.filter(({ to }) => to === address).length;
+    const limited = async (address: string) => {
+      const response = await ask(s, address);
+      expect(response.status).toBe(429);
+    };
+    // Three asks fill the victim's address for 15 minutes.
+    for (let n = 0; n < 3; n++) await asked(mail, s, "victim@x.example");
+    await limited("victim@x.example");
+    // The fourth add is the person's own address: verified, then removed.
+    const own = await asked(mail, s);
+    expect((await verify(s, own.request, own.code)).status).toBe(200);
+    expect((await remove(s, "email")).status).toBe(200);
+    // The victim's address is still full; the removal did not forget those asks.
+    await limited("victim@x.example");
+    expect(sendsTo("victim@x.example")).toBe(3);
+    // The account has one add left of its five a day, and after it none, with or without an email.
+    await asked(mail, s, "fifth@x.example");
+    await limited("sixth@x.example");
+    expect(sendsTo("sixth@x.example")).toBe(0);
   });
 });
