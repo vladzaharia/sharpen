@@ -1,0 +1,471 @@
+"""Synthetic Watch API, signed download and local media probe. No network."""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import io
+import json
+import tempfile
+import traceback
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, replace
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from livebarn import LiveBarn, LiveBarnError, Quote, plan_blocks
+from livebarn.transport import API_BASE, API_HOST
+
+BEARER = "synthetic-session-only"
+FILE = b"\x00\x00\x00\x18ftypisom" + bytes(64)
+START = "2026-06-30T23:20"
+END = "2026-07-01T00:20"
+VENUE = "Test Arena"
+SURFACE = "North"
+CDN = "export.livebarn.com"
+LINK = f"https://{CDN}/test.mp4?Signature=private-link"
+ACCOUNT = "/user/getAccount"
+MEDIA = "/media/surfaceid/12/feedmodeid/5/begindate/2026-06-30T22:00/enddate/2026-07-01T01:30"
+
+
+def response(
+    body: object, status: int = 200, *, mime: str = "application/json", length: int | None = None
+) -> http.client.HTTPResponse:
+    raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+    length = len(raw) if length is None else length
+    wire = (
+        f"HTTP/1.1 {status} private-response\r\nContent-Type: {mime}\r\n"
+        f"Content-Length: {length}\r\n\r\n"
+    ).encode() + raw
+    sock = MagicMock()
+    sock.makefile.return_value = io.BytesIO(wire)
+    reply = http.client.HTTPResponse(sock)
+    reply.begin()
+    return reply
+
+
+def source(key: int, date: str, feed: int = 5) -> dict[str, object]:
+    return {
+        "beginDate": date,
+        "duration": 1_800_000,
+        "feedModeId": feed,
+        "surfaceId": 12,
+        "url": f"https://playback.invalid/path/amlst:asset-{key}?private-playback",
+    }
+
+
+class LiveBarnTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
+        self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
+        self.https = self.enterContext(patch("http.client.HTTPSConnection"))
+        self.https.return_value.getresponse.side_effect = self.reply
+        self.which = self.enterContext(patch("shutil.which", return_value="/test/ffprobe"))
+        self.probe = self.enterContext(patch("subprocess.run"))
+        self.probe.return_value.stdout = (
+            b'{"streams":[{"duration":"1800","nb_read_packets":"54000"}]}'
+        )
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.client = LiveBarn(BEARER)
+        self.usage: dict[str, object] = {"used": 210}
+        self.plan: dict[str, object] = {"name": "Premium Monthly", "minutes": 300}
+        self.sheets = [{"name": SURFACE, "id": 12, "venueId": 1}]
+        self.venues: list[dict[str, object]] = [
+            {
+                "name": VENUE,
+                "id": 1,
+                "zoneIds": {"name": "America/Los_Angeles"},
+                "surfaces": self.sheets,
+            }
+        ]
+        self.media = [
+            source(3, "2026-07-01T00:00:00-07:00[America/Los_Angeles]"),
+            source(1, "2026-06-30T23:00:00-07:00"),
+            source(7, "2026-06-30T23:00:00", 4),
+            source(2, "2026-07-01T06:30:00.000Z"),
+        ]
+        self.log: list[tuple[str, str]] = []
+        self.link = LINK
+        self.overrides: dict[int, str] = {}
+        self.debit = 30
+        self.put_error: Exception | None = None
+        self.file_response: http.client.HTTPResponse | None = None
+        self.broken_file = 1
+        self.file_count = 0
+
+    def reply(self) -> http.client.HTTPResponse:
+        host = self.https.call_args.args[0]
+        request = self.https.return_value.request.call_args
+        method, path = request.args
+        headers = request.kwargs["headers"]
+        self.assertNotIn(BEARER, path)
+        self.assertNotIn("private-playback", path)
+        if host != API_HOST:
+            self.assertIn(host, {CDN, "provider.example.com"})
+            self.assertNotIn("Authorization", headers)
+            self.assertEqual(method, "GET")
+            self.assertRegex(path, r"^/test-\d+.mp4\?Signature=private-link$")
+            self.log.append(("GET", "file"))
+            self.file_count += 1
+            if self.file_count == self.broken_file and self.file_response is not None:
+                return self.file_response
+            return response(FILE[:-1] + bytes([self.file_count]), mime="video/mp4")
+        self.assertTrue(path.startswith(API_BASE))
+        path = path.removeprefix(API_BASE)
+        self.log.append((method, path))
+        if path == "/staticdata/venues":
+            self.assertEqual(method, "GET")
+            self.assertNotIn("Authorization", headers)
+            return response(self.venues)
+        self.assertEqual(headers["Authorization"], "Bearer " + BEARER)
+        if path == ACCOUNT:
+            self.assertEqual(method, "GET")
+            return response({"downloadProfileType": self.plan, "downloadProfile": self.usage})
+        if path.startswith("/media/surfaceid/"):
+            self.assertEqual(method, "GET")
+            return response(self.media)
+        self.assertRegex(path, r"^/media/download/mediaid/asset-\d+/feedmodeid/[45]$")
+        if method == "GET":
+            key = int(path.split("asset-")[1].split("/")[0])
+            link = self.link.replace("test.mp4", f"test-{key}.mp4")
+            return response({"url": self.overrides.get(key, link)})
+        self.assertEqual(method, "PUT")
+        if self.put_error:
+            raise self.put_error
+        used = self.usage["used"]
+        assert type(used) is int
+        self.usage["used"] = used + self.debit
+        return response(b"", status=204)
+
+    def quote(self) -> Quote:
+        return self.client.quote(VENUE, SURFACE, START, END)
+
+    def download_error(
+        self, quote: Quote, code: str, *, limit: int = 90, max_bytes: int = 4096
+    ) -> LiveBarnError:
+        with self.assertRaisesRegex(LiveBarnError, code) as caught:
+            self.client.download(quote, self.folder, max_minutes=limit, max_bytes=max_bytes)
+        self.assertEqual(caught.exception.code, code)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        return caught.exception
+
+    def test_readonly_quote_and_metered_download(self) -> None:
+        quote = self.client.quote("TEST   Arena ", "north", START, END)
+        self.assertEqual(
+            self.log, [("GET", "/staticdata/venues"), ("GET", ACCOUNT), ("GET", MEDIA)]
+        )
+        self.assertEqual(quote.blocks, plan_blocks(START, END))
+        self.assertEqual((quote.venue_id, quote.surface_id, quote.view), (1, 12, "auto"))
+        self.assertTrue(quote.affordable)
+        self.assertEqual((quote.required_minutes, quote.remaining_minutes), (90, 90))
+        for value in (BEARER, "private-playback", "private-link", "asset-"):
+            self.assertNotIn(value, repr(self.client) + json.dumps(asdict(quote)))
+        results = self.client.download(quote, self.folder, max_minutes=90)
+        self.assertEqual(tuple(r.block for r in results), quote.blocks)
+        self.assertEqual(len(results), 3)
+        expected = [("GET", MEDIA), ("GET", ACCOUNT)]
+        expected.extend(
+            ("GET", f"/media/download/mediaid/asset-{i}/feedmodeid/5") for i in range(1, 4)
+        )
+        for index, item in enumerate(results, 1):
+            path = f"/media/download/mediaid/asset-{index}/feedmodeid/5"
+            expected.extend([("GET", ACCOUNT), ("PUT", path), ("GET", ACCOUNT), ("GET", "file")])
+            content = FILE[:-1] + bytes([index])
+            self.assertEqual((item.path.read_bytes(), item.byte_count), (content, len(content)))
+            self.assertEqual(item.sha256, hashlib.sha256(content).hexdigest())
+            self.assertEqual(item.charged_minutes, 30)
+            self.assertEqual(item.path.parent.stat().st_mode & 0o077, 0)
+            self.assertEqual(item.path.stat().st_mode & 0o077, 0)
+        self.assertEqual(self.log[3:], expected)
+        self.assertEqual(self.usage["used"], 300)
+        self.assertEqual(self.probe.call_count, 3)
+        self.assertEqual(self.probe.call_args.kwargs["env"], {})
+        self.assertNotIn("https:", str(self.probe.call_args))
+        self.assertNotIn(BEARER, str(self.probe.call_args))
+
+    def test_pano_view_and_explicit_cdn(self) -> None:
+        self.client = LiveBarn(BEARER, download_hosts=("provider.example.com",))
+        self.link = LINK.replace(CDN, "provider.example.com")
+        quote = self.client.quote(1, 12, START, "2026-06-30T23:30", "pano")
+        self.assertEqual(quote.required_minutes, 30)
+        files = self.client.download(quote, self.folder, max_minutes=30)
+        self.assertEqual(len(files), 1)
+        self.assertIn(("PUT", "/media/download/mediaid/asset-7/feedmodeid/4"), self.log)
+
+    def test_location_requires_unique_exact_match(self) -> None:
+        for venue, surface in (("Test", SURFACE), (VENUE, "Nor"), (2, 12), (1, 13)):
+            with self.assertRaisesRegex(LiveBarnError, "location_not_found"):
+                self.client.quote(venue, surface, START, END)
+        self.sheets.append({"name": "NORTH ", "id": 14, "venueId": 1})
+        with self.assertRaisesRegex(LiveBarnError, "ambiguous_location"):
+            self.quote()
+        self.venues.append(dict(self.venues[0], id=2))
+        with self.assertRaisesRegex(LiveBarnError, "ambiguous_location"):
+            self.quote()
+        self.assertEqual(set(self.log), {("GET", "/staticdata/venues")})
+
+    def test_profile_must_grant_minutes(self) -> None:
+        for minutes in (None, True, -3, "300", 0, 150):
+            self.plan["minutes"] = minutes
+            with self.assertRaisesRegex(LiveBarnError, "allowance_unknown"):
+                self.quote()
+        self.plan.update(minutes=300, name="Standard")
+        with self.assertRaisesRegex(LiveBarnError, "unsupported"):
+            self.quote()
+        self.plan.update(name="Premium")
+        self.usage.clear()
+        with self.assertRaisesRegex(LiveBarnError, "allowance_unknown"):
+            self.quote()
+        self.assertFalse(any("/media/" in path for _, path in self.log))
+
+    def test_all_coverage_must_exist_before_spend(self) -> None:
+        for key, value, code in [
+            ("blackOut", True, "restricted"),
+            ("privateSession", {"id": 55}, "restricted"),
+            ("privateSession", {}, "restricted"),
+            ("downloadable", False, "restricted"),
+            ("feedModeId", 4, "incomplete"),
+            ("duration", 1_799_999, "incomplete"),
+            ("surfaceId", 99, "invalid_location"),
+            ("venueId", 11, "invalid_location"),
+            ("url", "https://invalid/amlst:..%2Fbad?query", "unsupported"),
+            ("url", "https://invalid/playlist.m3u8", "unsupported"),
+            ("beginDate", "2026-06-30T23:30:01", "incomplete"),
+        ]:
+            with (
+                self.subTest(key=key),
+                patch.dict(self.media[-1], {key: value}),
+                self.assertRaisesRegex(LiveBarnError, code),
+            ):
+                self.quote()
+        self.media.append(source(42, "2026-06-30T23:30:00"))
+        with self.assertRaisesRegex(LiveBarnError, "ambiguous_media"):
+            self.quote()
+        self.assertFalse(any("/download/" in path for _, path in self.log))
+
+    def test_source_skew_is_preserved_and_overlap_is_counted_once(self) -> None:
+        self.media[-1]["beginDate"] = "2026-06-30T23:29:57"
+        self.media[0]["beginDate"] = "2026-06-30T23:59:57"
+        blocks = self.quote().blocks
+        self.assertEqual(blocks[1].trim_start_ms, 3000)
+        self.assertEqual(blocks[2].trim_end_ms, 1_203_000)
+        self.assertEqual(sum(b.trim_end_ms - b.trim_start_ms for b in blocks), 3_600_000)
+
+    def test_dst_fold_requires_provider_offsets(self) -> None:
+        self.media = [source(1, "2026-11-01T01:30-07:00"), source(2, "2026-11-01T01:00-08:00")]
+        args = ("2026-11-01T01:30-07:00", "2026-11-01T01:30-08:00")
+        self.assertEqual(self.client.quote(1, 12, *args).blocks, plan_blocks(*args))
+        self.media[-1]["beginDate"] = "2026-11-01T01:00"
+        with self.assertRaisesRegex(LiveBarnError, "invalid_interval"):
+            self.client.quote(1, 12, *args)
+
+    def test_both_budget_and_live_balance_are_required(self) -> None:
+        self.download_error(self.quote(), "insufficient_allowance", limit=89)
+        self.download_error(self.quote(), "insufficient_allowance", limit=True)
+        already_quoted = self.quote()
+        self.usage["used"] = 211
+        self.download_error(already_quoted, "insufficient_allowance")
+        quote = self.quote()
+        self.assertFalse(quote.affordable)
+        self.download_error(quote, "insufficient_allowance")
+        self.assertFalse(any("/download/" in path for _, path in self.log))
+
+    def test_stale_or_changed_quote_rejected_before_download(self) -> None:
+        original = self.quote()
+        self.download_error(replace(original, remaining_minutes=3_000), "stale_quote")
+        second = self.quote()
+        self.download_error(original, "stale_quote")
+        self.media[0]["url"] = "https://playback.invalid/amlst:changed?private-playback"
+        self.download_error(second, "stale_quote")
+        self.assertFalse(any("/download/" in path for _, path in self.log))
+
+    def test_concurrent_duplicate_gets_no_second_charge(self) -> None:
+        quote = self.quote()
+
+        def spend() -> str:
+            try:
+                self.client.download(quote, self.folder, max_minutes=90)
+            except LiveBarnError as error:
+                return error.code
+            return "complete"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            runs = [pool.submit(spend) for _ in range(2)]
+        self.assertCountEqual([run.result() for run in runs], ["complete", "stale_quote"])
+        self.assertEqual(sum(method == "PUT" for method, _ in self.log), 3)
+
+    def test_link_validation_precedes_the_debit(self) -> None:
+        for link in [
+            "http://export.livebarn.com/file",
+            "https://export.livebarn.com.bad.example/file",
+            "https://badlivebarn.com/file",
+            "https://127.0.0.1/file",
+            "https://[::1]/file",
+            "https://export.livebarn.com:444/file",
+            "https://user@export.livebarn.com/file",
+            "https://export.livebarn.com/path\n",
+            "https://example.com\\@export.livebarn.com/file",
+            "https://unknown.cloudfront.net/file",
+            "https://export.livebarn.com//example.com",
+            LINK + "&password=test",
+            LINK + "&access%5ftoken=test",
+            LINK + "&other=" + BEARER,
+            LINK + "&refreshToken=test",
+            LINK + "&email=test",
+        ]:
+            with self.subTest(link=link):
+                self.link = link
+                error = self.download_error(self.quote(), "unsafe_url")
+                self.assertEqual((error.charged_minutes, error.uncertain), (0, False))
+        self.assertFalse(any(method == "PUT" for method, _ in self.log))
+
+    def test_reconcile_unknown_debit_without_replay_or_file(self) -> None:
+        self.put_error = OSError(f"private {BEARER} {LINK}")
+        quote = self.quote()
+        try:
+            self.client.download(quote, self.folder, max_minutes=90)
+        except LiveBarnError as error:
+            self.assertEqual(
+                (error.code, error.charged_minutes, error.uncertain), ("unavailable", 0, True)
+            )
+            report = traceback.format_exc() + repr(error) + repr(vars(error))
+            for secret in [BEARER, LINK, "private-link"]:
+                self.assertNotIn(secret, report)
+        else:
+            self.fail("missing transport failure")
+        self.download_error(quote, "stale_quote")
+        self.assertEqual(sum(method == "PUT" for method, _ in self.log), 1)
+        self.assertEqual(self.file_count, 0)
+
+    def test_unconfirmed_or_excess_debit_blocks_file_retrieval(self) -> None:
+        for change in [0, -1, 1, 29, 31]:
+            self.usage["used"] = 210
+            self.debit = change
+            error = self.download_error(self.quote(), "charge_unconfirmed")
+            self.assertTrue(error.uncertain)
+        self.assertEqual(self.file_count, 0)
+
+    def test_incomplete_batch_retains_only_the_debit_count(self) -> None:
+        self.broken_file = 2
+        self.file_response = response(FILE, mime="video/mp4", length=len(FILE) + 1)
+        error = self.download_error(self.quote(), "incomplete")
+        self.assertEqual((error.charged_minutes, error.uncertain), (60, False))
+        self.assertEqual(self.file_count, 2)
+        self.assertEqual(sum(method == "PUT" for method, _ in self.log), 2)
+
+    def test_media_limits_and_redirects(self) -> None:
+        for delivery, code in [
+            (response(b"partial", status=206), "invalid_response"),
+            (response(b"", status=302), "unsafe_url"),
+            (response(b"html", mime="text/html"), "unsupported"),
+            (response(b"#EXTM3U\n", mime="video/mp4"), "unsupported"),
+            (response(FILE, mime="application/octet-stream", length=5000), "too_large"),
+        ]:
+            self.usage["used"] = 210
+            self.file_count = 0
+            self.file_response = delivery
+            error = self.download_error(self.quote(), code)
+            self.assertEqual((error.charged_minutes, error.uncertain), (30, False))
+            self.assertEqual(self.file_count, 1)
+
+    def test_total_byte_limit_and_short_video(self) -> None:
+        error = self.download_error(self.quote(), "too_large", max_bytes=len(FILE))
+        self.assertEqual(error.charged_minutes, 30)
+        self.usage["used"] = 210
+        self.probe.return_value.stdout = b'{"streams":[{"duration":"65","nb_read_packets":"1500"}]}'
+        self.assertEqual(self.download_error(self.quote(), "incomplete").charged_minutes, 30)
+        self.usage["used"] = 210
+        self.probe.return_value.stdout = (
+            b'{"streams":[{"duration":"1800","nb_read_packets":"3000","nb_frames":"54000"}]}'
+        )
+        self.assertEqual(self.download_error(self.quote(), "incomplete").charged_minutes, 30)
+
+    def test_cannot_run_without_local_probe_or_valid_access_token(self) -> None:
+        for value in ["", "Bearer invalid", "line\r\nheader"]:
+            with self.assertRaisesRegex(LiveBarnError, "unauthorized"):
+                LiveBarn(value)
+        self.assertFalse(self.log)
+        self.which.return_value = None
+        self.download_error(self.quote(), "unsupported")
+        self.assertFalse(any("/download/" in path for _, path in self.log))
+
+    def test_http_errors_and_malformed_account_are_redacted(self) -> None:
+        for reply, code in [
+            (response(BEARER, 401), "unauthorized"),
+            (response(BEARER, 403), "restricted"),
+            (response(BEARER, 429), "unavailable"),
+            (response(BEARER, 502), "unavailable"),
+            (response(BEARER, 302), "unsafe_url"),
+            (response(BEARER.encode()), "invalid_response"),
+            (response(BEARER, length=20_000_000), "too_large"),
+        ]:
+            self.https.return_value.getresponse.side_effect = [response(self.venues), reply]
+            with self.assertRaisesRegex(LiveBarnError, code) as caught:
+                self.quote()
+            self.assertNotIn(BEARER, str(caught.exception))
+            self.assertNotIn("private-response", repr(caught.exception))
+
+    def test_does_not_charge_for_redundant_boundary_file(self) -> None:
+        self.media[1]["beginDate"] = "2026-06-30T23:00:03"
+        quote = self.client.quote(1, 12, "2026-06-30T23:30", END)
+        self.assertEqual(quote.required_minutes, 60)
+        self.assertEqual(quote.blocks, plan_blocks("2026-06-30T23:30", END))
+
+    def test_every_link_must_be_valid_and_unique_before_spending(self) -> None:
+        for link, code in [
+            ("https://export.livebarn.com/file.m3u8", "unsupported"),
+            ("https://other.example/manifest", "unsafe_url"),
+            (LINK.replace("test.mp4", "test-1.mp4"), "ambiguous_media"),
+        ]:
+            self.overrides[3] = link
+            error = self.download_error(self.quote(), code)
+            self.assertEqual(error.charged_minutes, 0)
+        self.assertFalse(any(method == "PUT" for method, _ in self.log))
+        self.assertEqual(self.file_count, 0)
+
+    def test_failed_batch_with_repeated_content_is_not_coverage(self) -> None:
+        self.broken_file = 2
+        self.file_response = response(FILE[:-1] + bytes([1]), mime="video/mp4")
+        error = self.download_error(self.quote(), "ambiguous_media")
+        self.assertEqual((error.charged_minutes, self.file_count), (60, 2))
+
+    def test_link_refresh_does_not_replay_a_debit(self) -> None:
+        with patch("livebarn.client.monotonic", side_effect=[0, 0, 0, 0, 60, 120]):
+            self.client.download(self.quote(), self.folder, max_minutes=90)
+        for key, gets in [(1, 1), (2, 2), (3, 2)]:
+            path = f"/media/download/mediaid/asset-{key}/feedmodeid/5"
+            self.assertEqual(self.log.count(("GET", path)), gets)
+            self.assertEqual(self.log.count(("PUT", path)), 1)
+
+    def test_funded_padding_keeps_game_clock_separate(self) -> None:
+        one = self.client.quote(1, 12, "2026-06-30T23:30", "2026-07-01T00:00")
+        three = self.client.quote(
+            1,
+            12,
+            "2026-06-30T23:30",
+            "2026-07-01T00:00",
+            lead_seconds=2,
+            tail_seconds=30,
+        )
+        self.assertEqual(three.required_minutes, 90)
+        self.assertEqual(
+            (three.game_start_ms, three.game_end_ms), (one.game_start_ms, one.game_end_ms)
+        )
+        self.assertEqual(three.game_end_ms - three.game_start_ms, 1_800_000)
+        self.assertEqual(three.blocks[0].trim_start_ms, 1_798_000)
+        self.assertEqual(three.blocks[-1].trim_end_ms, 30_000)
+
+    def test_one_repeated_hour_never_queries_with_an_ambiguous_boundary(self) -> None:
+        self.media = [
+            source(1, "2026-11-01T01:00-07:00"),
+            source(2, "2026-11-01T01:00-08:00"),
+        ]
+        for offset in ("-07:00", "-08:00"):
+            quote = self.client.quote(
+                1, 12, "2026-11-01T01:00" + offset, "2026-11-01T01:30" + offset
+            )
+            self.assertEqual(quote.required_minutes, 30)
+            self.assertNotIn("2026-11-01T01:", self.log[-1][1])
+            self.assertIn("2026-11-01T00:", self.log[-1][1])
+            self.assertIn("2026-11-01T02:", self.log[-1][1])

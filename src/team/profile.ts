@@ -16,6 +16,7 @@ import { positionEmoji, textEmoji } from "../emojis";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { appealButton } from "./appeal-discord";
 import { rankRoles, teamMemberIds } from "./card";
+import { trainingButton } from "./coaching/discord-controls";
 import { ownDiscipline } from "./discipline-own";
 import { phoneFor, phoneSource } from "./phone";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
@@ -158,7 +159,9 @@ export function teamProfileSection(
             personId === viewerId
               ? myStatsButton()
               : playerStatsButton(personId),
-            ...(personId === viewerId ? [leadersButton()] : []),
+            ...(personId === viewerId
+              ? [leadersButton(), trainingButton()]
+              : []),
           ]
         : []),
       ...(blocked

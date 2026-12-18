@@ -1,0 +1,449 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-lesson,
+  .hone-board,
+  .hone-titles,
+  .hone-cue {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .hone-lesson {
+    container: hone-lesson / inline-size;
+    inline-size: 100%;
+    gap: calc(var(--space-sm) + 2px);
+  }
+
+  .hone-options :where(.segmented) > .button {
+    flex: 1 1 0;
+    padding-inline: var(--space-xs);
+  }
+  .hone-options :where(.segmented) > .button[aria-pressed="true"] {
+    color: var(--accent);
+    border-block-end-color: currentColor;
+  }
+
+  /* Keep controls steady as the title or cue wraps on a different frame. */
+  .hone-titles > *,
+  .hone-cue > * {
+    margin: 0;
+    grid-area: 1 / 1;
+    color: var(--ink);
+  }
+  .hone-titles > [aria-hidden="true"],
+  .hone-cue > [aria-hidden="true"] {
+    visibility: hidden;
+  }
+
+  .hone-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space);
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .hone-legend > span {
+    min-inline-size: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .hone-legend i {
+    flex: none;
+    inline-size: 0.75rem;
+    block-size: 0.75rem;
+    border-radius: 50%;
+    background: #4bc6ff;
+    border: 1px solid #0b3546;
+    outline: 1px solid var(--ink);
+    margin-inline-start: 1px;
+  }
+  .hone-legend [data-kind="teammate"] {
+    background: #287294;
+    border-color: #7fcbe7;
+    outline: none;
+  }
+  .hone-legend [data-kind="opponent"] {
+    background: #cedbe2;
+    border-radius: 24%;
+    outline: none;
+  }
+  .hone-legend [data-kind="puck"] {
+    background: #040607;
+    border-color: white;
+    outline: 1px solid #040607;
+    inline-size: 0.66rem;
+    block-size: 0.66rem;
+  }
+  .hone-legend [data-kind="facing"] {
+    background: var(--ink);
+    border: none;
+    border-radius: 0;
+    outline: none;
+    clip-path: polygon(0 0, 100% 50%, 0 100%, 20% 50%);
+  }
+  .hone-rink {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 5 / 3;
+    border-radius: var(--radius);
+    background: #101e26;
+    font-family: var(--body);
+    letter-spacing: normal;
+    overflow: hidden;
+  }
+
+  .hone-controls,
+  .hone-steps {
+    display: grid;
+    align-items: stretch;
+    min-inline-size: 0;
+    gap: var(--space-xs);
+  }
+  .hone-controls {
+    grid-template-columns: var(--control-height) minmax(0, 1fr) max(
+        var(--control-height),
+        3.6rem
+      ) max(var(--control-height), 3.2rem);
+  }
+  .hone-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0;
+    border: 0;
+    margin: 0;
+  }
+  .hone-controls .button--quiet,
+  .hone-steps .button {
+    min-inline-size: 0;
+    padding-inline: var(--space-xs);
+    font-size: var(--text-sm);
+    color: var(--accent);
+  }
+  .hone-steps .button {
+    background-color: var(--raised);
+    color: var(--muted);
+  }
+  .hone-controls .button[aria-pressed="true"],
+  .hone-steps .button[aria-current] {
+    color: var(--accent);
+    background: var(--selected);
+    border-block-end: 2px solid currentColor;
+  }
+
+  .hone-seek {
+    --thumb: 16px;
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-inline-size: 0;
+  }
+  .hone-seek svg {
+    position: absolute;
+    inset-inline-start: calc(var(--thumb) / 2);
+    inline-size: calc(100% - var(--thumb));
+    block-size: 12px;
+    pointer-events: none;
+  }
+  .hone-seek input {
+    position: relative;
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    inline-size: 100%;
+    min-inline-size: 0;
+    block-size: var(--control-height);
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    accent-color: var(--accent);
+  }
+  .hone-seek input::-webkit-slider-thumb {
+    appearance: none;
+    block-size: var(--thumb);
+    inline-size: var(--thumb);
+    border-radius: 50%;
+    border: 1px solid var(--ground);
+    background: var(--accent);
+  }
+  .hone-seek input::-moz-range-thumb {
+    block-size: var(--thumb);
+    inline-size: var(--thumb);
+    border-radius: 50%;
+    border: 1px solid var(--ground);
+    background: var(--accent);
+  }
+
+  @container hone-lesson (inline-size < 15rem) {
+    .hone-controls {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .hone-controls .icon-button {
+      inline-size: 100%;
+    }
+  }
+  @container hone-lesson (inline-size < 11rem) {
+    .hone-steps {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .hone-references,
+  .hone-reference {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .hone-reference {
+    padding-block: var(--space-sm);
+  }
+  .hone-references > :first-child {
+    padding-block-start: 0;
+  }
+  .hone-references > :last-child {
+    padding-block-end: 0;
+  }
+  .hone-references > * + *,
+  .hone-references details > .hone-reference {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-reference > .ui-qr {
+    display: none;
+  }
+  .hone-reference a,
+  .hone-shortcut,
+  .hone-watch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+    color: var(--accent);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+  }
+  .hone-reference a > span:first-child {
+    display: grid;
+    min-inline-size: 0;
+    gap: var(--space-xs);
+  }
+  .hone-reference small {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .hone-reference svg,
+  .hone-shortcut svg {
+    flex: none;
+  }
+  .hone-reference p {
+    margin-block-start: var(--space-xs);
+  }
+  .hone-references summary {
+    color: var(--accent);
+  }
+  .hone-shortcut,
+  .hone-watch {
+    display: inline-flex;
+    flex: none;
+    white-space: nowrap;
+    gap: var(--space-xs);
+    font-size: var(--text-action);
+  }
+  .hone-watch {
+    background: var(--selected);
+    font-size: var(--text-sm);
+    padding-inline: var(--space-sm);
+    min-block-size: calc(var(--control-height) - var(--space-sm));
+    border-radius: var(--radius-control);
+  }
+  @media (hover: hover) {
+    .hone-steps .button:hover,
+    .hone-controls .button--quiet:hover {
+      background-color: var(--selected-hover);
+      color: var(--accent);
+    }
+    .hone-shortcut:hover,
+    .hone-reference a:hover strong,
+    .hone-references summary:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .hone-stats {
+    display: block;
+    container: hone-stats / inline-size;
+    margin-block-start: var(--space-sm);
+    max-inline-size: 100%;
+    color: var(--ink);
+  }
+  .hone-ratings,
+  .hone-stat,
+  .hone-stat strong,
+  .hone-bars {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .hone-ratings {
+    flex-wrap: wrap;
+    gap: var(--space-sm) clamp(6px, 4cqi, 24px);
+    font-size: var(--text-xs);
+    line-height: 1.25;
+  }
+  .hone-stat {
+    min-inline-size: 0;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .hone-stat strong {
+    color: var(--ink);
+    min-block-size: 1.25em;
+  }
+  .hone-stat strong > [aria-hidden] {
+    display: none;
+  }
+  .hone-bars {
+    flex: none;
+    gap: 2px;
+    block-size: 15px;
+    align-items: end;
+  }
+  .hone-bars i {
+    background: color-mix(in srgb, var(--ink) 23%, transparent);
+    inline-size: 4px;
+    block-size: 6px;
+    border-radius: 1px;
+  }
+  .hone-bars i:nth-child(2) {
+    block-size: 10px;
+  }
+  .hone-bars i:nth-child(3) {
+    block-size: 14px;
+  }
+  .hone-bars i[data-filled] {
+    background: var(--accent);
+  }
+  .hone-stats[data-detail] .hone-ratings {
+    justify-content: space-between;
+    font-size: var(--text-sm);
+  }
+  .hone-stats[data-detail] .hone-stat {
+    flex-direction: column;
+    align-items: start;
+  }
+  .hone-stats[data-detail] strong {
+    font-size: var(--text-action);
+  }
+  .hone-stats[data-detail] .hone-stat strong > [aria-hidden] {
+    display: inline;
+  }
+  @container hone-stats (inline-size >= 28rem) {
+    .hone-ratings {
+      font-size: var(--text-sm);
+    }
+    .hone-stat strong > [aria-hidden] {
+      display: inline;
+    }
+  }
+  @container hone-stats (inline-size < 17rem) {
+    .hone-ratings {
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+    .hone-stat {
+      flex-direction: column;
+      align-items: start;
+    }
+    .hone-stats[data-detail] .hone-ratings {
+      font-size: var(--text-xs);
+    }
+    .hone-stats[data-detail] strong {
+      font-size: var(--text-sm);
+    }
+  }
+
+  @container hone-stats (inline-size < 14rem) {
+    .hone-stats[data-detail] .hone-ratings {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-stats[data-detail] .hone-stat {
+      flex-flow: row wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+  }
+  @container hone-stats (inline-size < 10rem) {
+    .hone-ratings {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-stat {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .hone-stats[data-detail] .hone-stat {
+      flex-direction: column;
+      align-items: start;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .hone-rink,
+    .hone-legend i,
+    .hone-bars i {
+      forced-color-adjust: none;
+    }
+    .hone-bars i {
+      border: 1px solid CanvasText;
+      background: Canvas;
+    }
+    .hone-bars i[data-filled] {
+      background: CanvasText;
+    }
+    .hone-steps .button[aria-current],
+    .hone-controls .button[aria-pressed="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -3px;
+    }
+    .hone-seek input {
+      appearance: auto;
+    }
+    .hone-seek svg {
+      display: none;
+    }
+  }
+}
+
+@layer print {
+  @media print {
+    .hone-shortcut,
+    .hone-references details,
+    .hone-bars,
+    .hone-controls,
+    .hone-steps {
+      display: none;
+    }
+    .hone-stat strong > [aria-hidden],
+    .hone-reference small,
+    .hone-watch {
+      display: inline;
+    }
+    .hone-reference {
+      break-inside: avoid;
+      min-block-size: 22mm;
+      clear: both;
+    }
+    .hone-reference > .ui-qr {
+      display: block;
+      float: right;
+      inline-size: 21mm;
+      block-size: 21mm;
+      margin-inline-start: 3mm;
+    }
+  }
+}

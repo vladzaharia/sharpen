@@ -8,6 +8,8 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import { deliverReserved, reservedWake } from "./coaching/jobs";
+import { scoutResponse } from "./coaching/scout";
 import {
   detectDiscipline,
   disciplineNoticeReady,
@@ -94,6 +96,7 @@ export const teamModule: Module = {
       () => scheduleWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
+      () => reservedWake(core.storage.sql),
       () => rinkWake(core),
       () => modelWake(core, Date.now()),
     ]) {
@@ -139,6 +142,9 @@ export const teamModule: Module = {
       syncRinks(core),
     );
     await resultStep(core);
+    await runModuleStep(core.storage, "team", "tick:coaching", () =>
+      deliverReserved(core),
+    );
     await runModuleStep(core.storage, "team", "tick:lineup-model", async () => {
       refreshModels(core, Date.now());
     });
@@ -182,7 +188,10 @@ export const teamModule: Module = {
   noticeSent: (core, noticeId, userId, sent) =>
     recordGameDayDm(core, noticeId, userId, sent),
   noticeEdit: (core, noticeId) => gameDayEditTarget(core, noticeId),
-  league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
+  league: (core, jobId, response) => {
+    scoutResponse(core, jobId, response);
+    return leagueJobResponse(core, jobId, response);
+  },
   // The profile card is the member's own, shown to them alone.
   profileSection: (core, personId) =>
     teamProfileSection(core, personId, personId),

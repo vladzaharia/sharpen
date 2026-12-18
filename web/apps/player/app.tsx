@@ -23,6 +23,8 @@ import { ProductIcon } from "../../product-icon";
 import { playerPaths } from "../../routes";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { HoneNav } from "../hone/mark";
+import { HoneStyles } from "../hone/styles";
 import { ServerChoice } from "../server-choice";
 import {
   AccountLink,
@@ -50,6 +52,7 @@ const TABS = [
   { to: playerPaths.home, label: "Home", icon: House },
   { to: playerPaths.schedule, label: "Calendar", icon: CalendarDays },
   { to: playerPaths.games, label: "Games", icon: Goal },
+  { to: playerPaths.hone, label: "Hone", icon: HoneNav },
   { to: playerPaths.sharpening, label: "Sharpening", icon: Disc3 },
   { to: playerPaths.rules, label: RULEBOOK, icon: BookOpen },
   { to: playerPaths.settings, label: "Settings", icon: Settings },
@@ -203,11 +206,17 @@ export function PlayerApp({
       : page === playerPaths.person
         ? playerPaths.profile
         : page;
+  const honeTeam =
+    me?.teams.find(
+      (t) => t.id === (themeTeamId ?? selected?.id ?? current.team),
+    ) ?? (me?.teams.length === 1 ? me.teams[0] : undefined);
   const tabs = TABS.filter(({ to }) =>
-    to === playerPaths.games || to === playerPaths.rules
+    to === playerPaths.games ||
+    to === playerPaths.rules ||
+    to === playerPaths.hone
       ? teamOn
       : to === playerPaths.sharpening
-        ? moduleOn(scope, "sharpening")
+        ? !teamOn && moduleOn(scope, "sharpening")
         : true,
   );
   return (
@@ -229,12 +238,23 @@ export function PlayerApp({
                 <Link
                   key={to}
                   to={to}
-                  search={search}
+                  className={to === playerPaths.hone ? "hone-nav" : undefined}
+                  search={
+                    to === playerPaths.hone
+                      ? scopedSearch(current, guild, { team: honeTeam?.id })
+                      : search
+                  }
                   activeOptions={{ exact: true }}
                   aria-current={currentTab === to ? "page" : undefined}
                 >
-                  <Icon aria-hidden />
-                  <span>{label}</span>
+                  {to === playerPaths.hone ? (
+                    <HoneNav tier={honeTeam?.hone} />
+                  ) : (
+                    <>
+                      <Icon aria-hidden />
+                      <span>{label}</span>
+                    </>
+                  )}
                 </Link>
               ))}
             </AppNav>
@@ -265,6 +285,7 @@ export function PlayerApp({
       }
     >
       <link rel="stylesheet" href={styles} precedence="player" />
+      {teamOn && <HoneStyles open={page === playerPaths.hone} />}
       <AppPage
         className={fullBleed ? "player-page" : "player-page app-content"}
       >

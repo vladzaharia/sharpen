@@ -1,0 +1,309 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-review {
+    container: hone-review / inline-size;
+    overflow-wrap: anywhere;
+    grid-auto-rows: max-content;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-review:focus {
+    outline: none;
+  }
+  .hone-review :is(h1, h2, h3, p) {
+    margin: 0;
+  }
+  .hone-review :is(p, .hr-body, .hone-cue p) {
+    font-weight: 400;
+    line-height: var(--leading);
+  }
+  .hone-review
+    :where(
+      .hr-grid,
+      .hr-film,
+      .hr-stack,
+      .hr-tight,
+      .hr-dates > div > section:not([hidden])
+    ) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space);
+    align-items: start;
+    align-content: start;
+  }
+  .hone-review .hr-tight {
+    gap: var(--space-sm);
+  }
+  .hone-review :is(.hr-identity, .hr-spread, .hr-heading) {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+    gap: var(--control-gap);
+  }
+  .hone-review .hr-heading > .icon-button {
+    margin-inline-start: calc(-1 * var(--space-sm));
+  }
+  .hone-review .hr-spread {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    row-gap: var(--space-xs);
+  }
+  .hone-review .hr-identity > *,
+  .hone-review .hr-grid > *,
+  .hone-review .hr-spread > * {
+    min-inline-size: 0;
+  }
+  .hone-review .hr-identity > .jersey-disc {
+    flex: none;
+  }
+  .hone-review .hr-meta {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .hone-review .hr-body {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-md);
+    margin-block: var(--space-xs);
+  }
+  .hone-review .hr-rule,
+  .hone-review .hr-references {
+    padding-block-start: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-review .hr-references summary {
+    display: list-item;
+    min-block-size: var(--control-height);
+    align-content: center;
+    font-weight: var(--weight-strong);
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .hone-review .hr-count,
+  .hone-review .hr-link,
+  .hone-review .hr-movie .button--quiet {
+    color: var(--accent);
+  }
+  .hone-review .hr-count {
+    font-weight: var(--weight-strong);
+  }
+  .hone-review .hr-finding .hr-count {
+    font-size: var(--text-lg);
+  }
+  .hone-review .hr-link {
+    justify-self: start;
+    padding-inline: var(--space-xs);
+  }
+  .hone-review .hr-unit {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+    align-items: start;
+    gap: var(--space-sm);
+  }
+  .hone-review .hr-unit > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    gap: var(--space-xs);
+  }
+  .hone-review .game-figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm) 0;
+    margin: 0;
+    padding: var(--space) 0;
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    text-align: center;
+  }
+  .hone-review .game-figures div {
+    display: flex;
+    flex-direction: column-reverse;
+    align-self: start;
+    flex: 1 1 4.5rem;
+    min-inline-size: 0;
+    padding-inline: var(--space-xs);
+  }
+  .hone-review .game-figures dt {
+    color: var(--muted);
+    font-weight: var(--weight-regular);
+    font-size: var(--text-sm);
+  }
+  .hone-review .game-figures dd {
+    margin: 0;
+  }
+  .hone-review .game-figures abbr {
+    text-decoration: none;
+  }
+  .hone-review .game-figures strong {
+    font:
+      var(--display-weight) var(--text-xl) / var(--leading-tight)
+      var(--font-display);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+  }
+  .hone-review .list-rows:has(.list-row + .list-row),
+  .hone-review .hr-dates:has(> div + div) {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+  }
+  .hone-review .list-row {
+    padding: var(--space) var(--space-xs) var(--space) var(--space);
+  }
+  .hone-review .panel .list-row {
+    padding-inline: 0;
+  }
+  .hone-review .list-row__open {
+    justify-self: stretch;
+  }
+  .hone-review .list-row__text {
+    gap: var(--space-xs);
+  }
+  .hone-review .list-row__name {
+    display: block;
+  }
+  .hone-review .hr-dates > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-review .hr-dates h3 > button {
+    inline-size: 100%;
+    min-block-size: var(--control-height);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space);
+    padding: var(--space);
+    border: 0;
+    background: none;
+    text-align: start;
+    color: var(--ink);
+    font: var(--weight-strong) var(--text-action) / var(--leading) var(--body);
+    letter-spacing: var(--body-tracking);
+    cursor: pointer;
+  }
+  .hone-review .hr-dates > div:first-child h3 > button {
+    border-start-start-radius: var(--radius-panel);
+    border-start-end-radius: var(--radius-panel);
+  }
+  .hone-review .hr-dates > div:last-child h3 > button[aria-expanded="false"] {
+    border-end-start-radius: var(--radius-panel);
+    border-end-end-radius: var(--radius-panel);
+  }
+  .hone-review .hr-dates h3 > button[aria-expanded="true"] {
+    background: var(--selected);
+  }
+  .hone-review .hr-dates [aria-expanded="true"] > svg {
+    transform: rotate(180deg);
+    color: var(--accent);
+  }
+  .hone-review .hr-dates > div > section {
+    padding: var(--space);
+  }
+  .hone-review meter {
+    display: block;
+    inline-size: 100%;
+    block-size: 6px;
+    margin-block-start: var(--space-sm);
+    appearance: none;
+    border: 0;
+    background: var(--steel);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .hone-review meter::-webkit-meter-bar {
+    background: var(--steel);
+    border: none;
+  }
+  .hone-review meter::-webkit-meter-optimum-value {
+    background: var(--accent);
+  }
+  .hone-review meter::-moz-meter-bar {
+    background: var(--accent);
+  }
+  .hone-review .hr-clips {
+    gap: var(--space-sm);
+  }
+  .hone-review .hr-step {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-sm);
+    align-items: center;
+    text-align: center;
+  }
+  .hone-review .hr-end {
+    min-block-size: 1.4em;
+    text-align: center;
+  }
+  .hone-review video,
+  .hone-review .hr-placeholder {
+    inline-size: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius);
+    background: var(--ground);
+    min-inline-size: 0;
+    display: block;
+  }
+  .hone-review video {
+    cursor: pointer;
+  }
+  .hone-review .hr-movie {
+    min-inline-size: 0;
+  }
+  .hone-review .hr-placeholder {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    padding: var(--space-sm);
+    margin-block-end: var(--control-height);
+  }
+  .hone-review .hr-placeholder .failure {
+    margin: 0;
+  }
+  @media (hover: hover) {
+    .hone-review .hr-dates h3 > button:hover {
+      background: var(--selected-hover);
+    }
+    .hone-review .hr-references summary:hover {
+      text-decoration: underline;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-review meter {
+      appearance: auto;
+    }
+  }
+  @container hone-review (inline-size >= 43rem) {
+    .hone-review .hr-grid,
+    .hone-review .hr-film {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: clamp(var(--space), 4cqi, 3.25rem);
+    }
+    .hone-review .hr-film {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr);
+      grid-template-rows: auto 1fr;
+    }
+    .hone-review .hr-teaching {
+      grid-area: 1 / 2 / span 2;
+    }
+    .hone-review .hr-games {
+      grid-area: 2 / 1;
+    }
+    .hone-review > .hone-options {
+      max-inline-size: 32rem;
+    }
+  }
+  @container hone-review (inline-size < 22rem) {
+    .hone-review .list-row,
+    .hone-review .hr-dates h3 > button,
+    .hone-review .hr-dates > div > section {
+      padding-inline: var(--space-sm);
+    }
+    .hone-review .hr-dates h3 > button {
+      gap: var(--space-xs);
+    }
+    .hone-review .game-figures:has(> :nth-child(4)) div {
+      flex-basis: 50%;
+    }
+  }
+}

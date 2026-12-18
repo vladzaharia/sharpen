@@ -1,0 +1,327 @@
+import {
+  env,
+  evictDurableObject,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Env } from "../src/env";
+import { clipPath } from "../src/team/coaching/resources";
+import { teamModule } from "../src/team/module";
+import { guildId, userId, workshop } from "./helpers";
+import { signedIn } from "./session";
+import { outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let reset = () => {};
+beforeAll(() => {
+  reset = useTeamModule(teamModule);
+});
+afterAll(() => reset());
+
+const member = "100000000000000011",
+  alternate = "100000000000000012",
+  admin = "100000000000000013";
+const origin = "https://sharpen.example";
+const player = "/api/player/hone",
+  rally = "/api/gameday/hone",
+  office = "/api/team/hone";
+const db = <T>(read: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), (_, state) => read(state.storage.sql));
+async function setup() {
+  await workshop().bootstrap(guildId);
+  await runInDurableObject(workshop(), (_, state) => {
+    const { kv, sql } = state.storage;
+    kv.put("settings", {
+      ...kv.get<Record<string, unknown>>("settings"),
+      alternateRoleId: alternate,
+    });
+    sql.exec("INSERT INTO teams(id,name) VALUES('t','Blues'),('u','Whites')");
+    sql.exec(
+      "INSERT INTO team_roles (team_id,role_id,confirmed_by,confirmed_at) VALUES ('t',?,'fixture',0)",
+      member,
+    );
+    sql.exec("INSERT INTO people(id,name,number) VALUES('p','Skater','55')");
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id,roles) VALUES(?,'p',?)",
+      userId,
+      JSON.stringify([member]),
+    );
+  });
+  let roles = [member];
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith(`/members/${userId}`))
+      return Response.json({ roles, user: { username: "Skater" } });
+    if (url.endsWith("/roles"))
+      return Response.json([
+        { id: guildId, name: "Everyone", permissions: "0" },
+        { id: admin, name: "Admin", permissions: "8" },
+      ]);
+    if (url.endsWith(`/guilds/${guildId}`))
+      return Response.json({ owner_id: "100000000000000099" });
+    throw new Error("Unexpected provider request");
+  });
+  const session = await signedIn({ id: userId });
+  const call = (
+    path: string,
+    body?: object,
+    token = session.csrf,
+    from = origin,
+  ) => {
+    const url = new URL(path, origin);
+    url.searchParams.set("guild", guildId);
+    if (!url.searchParams.has("team")) url.searchParams.set("team", "t");
+    return SELF.fetch(url.toString(), {
+      method: body ? "POST" : "GET",
+      headers: {
+        Cookie: session.cookie,
+        Origin: from,
+        "Content-Type": "application/json",
+        "X-CSRF-Token": token,
+      },
+      body: body && JSON.stringify({ team: "t", ...body }),
+    });
+  };
+  const as = (...next: string[]) => {
+    roles = next;
+    vi.setSystemTime(Date.now() + 61000);
+  };
+  return { call, as, session };
+}
+const enable = () =>
+  db((sql) => {
+    sql.exec(
+      "INSERT INTO team_hone(team_id,enabled,plus_enabled) VALUES('t',1,1)",
+    );
+  });
+
+describe("Coaching on the authenticated team routes", () => {
+  it("gives ordinary members private practice, without analysis or staff controls", async () => {
+    const { call } = await setup();
+    const response = await call(player);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    const state = await response.json();
+    expect(state).toMatchObject({
+      team: "t",
+      hone: true,
+      plus: false,
+      practice: { revision: 0, priorities: [], favorites: [] },
+    });
+    for (const key of [
+      "notes",
+      "reviews",
+      "evidence",
+      "jobs",
+      "finance",
+      "corrections",
+      "draft",
+    ])
+      expect(state).not.toHaveProperty(key);
+    for (const uri of [
+      rally,
+      office,
+      `${player}?team=u`,
+      `${rally}/video`,
+      `${rally}?team=t`,
+    ])
+      expect((await call(uri)).status, uri).toBe(403);
+    const action = {
+      requestId: crypto.randomUUID(),
+      action: "practice",
+      revision: 0,
+      change: { op: "favorite", save: true, drill: 1 },
+    };
+    expect((await call(player, action, "bad")).status).toBe(403);
+    expect(
+      (await call(player, action, undefined, "https://other.example")).status,
+    ).toBe(403);
+    const saved = await Promise.all([
+      call(player, action),
+      call(player, action),
+    ]);
+    for (const reply of saved)
+      expect(await reply.json()).toMatchObject({
+        practice: { revision: 1, favorites: [1] },
+      });
+    await evictDurableObject(workshop());
+    expect(await (await call(player)).json()).toMatchObject({
+      practice: { revision: 1, favorites: [1] },
+    });
+    expect(
+      (await call(player, { ...action, requestId: crypto.randomUUID() }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await call(player, {
+          ...action,
+          action: "preferences",
+          requestId: crypto.randomUUID(),
+          disabled: [],
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it("splits Front Office controls from Rally and refuses discovery and paid work without the grants", async () => {
+    const { call, as } = await setup();
+    as(member, alternate);
+    expect((await call(rally)).status).toBe(200);
+    expect((await call(office)).status).toBe(403);
+    expect((await call(`${rally}/video?opponent=other&count=2`)).status).toBe(
+      400,
+    );
+    as(admin);
+    const normal = await (await call(office)).json();
+    expect(normal).toMatchObject({
+      hone: true,
+      plus: false,
+      revision: 0,
+      disabled: [],
+    });
+    expect(normal).not.toHaveProperty("finance");
+    expect(
+      (
+        await call(office, {
+          action: "preferences",
+          requestId: crypto.randomUUID(),
+          revision: 0,
+          disabled: ["video"],
+        })
+      ).status,
+    ).toBe(400);
+    await enable();
+    for (const route of [rally, `${rally}/video`])
+      expect((await call(route)).status, route).toBe(403);
+    expect((await call(`${rally}/clip?id=film`)).status).toBe(404);
+    expect(
+      (await call(`${rally}/upload`, { action: "start", bytes: 1024 })).status,
+    ).toBe(403);
+    const settings = {
+      action: "preferences",
+      requestId: crypto.randomUUID(),
+      revision: 0,
+      disabled: ["production", "matchup"],
+    };
+    const edit = await call(office, settings);
+    expect(edit.status).toBe(200);
+    expect(await edit.json()).toMatchObject({
+      plus: true,
+      revision: 1,
+      disabled: ["production", "matchup"],
+      jobs: [],
+      finance: {
+        billed: false,
+        upload: false,
+        livebarn: false,
+        budget: { configured: false, limitMicros: 100000000 },
+      },
+    });
+    expect(
+      (await call(office, { ...settings, requestId: crypto.randomUUID() }))
+        .status,
+    ).toBe(400);
+    as(member, alternate);
+    const info = await (await call(`${rally}/video`)).json();
+    expect(info).toMatchObject({
+      billed: false,
+      livebarn: false,
+      upload: false,
+      jobs: [],
+    });
+    expect(
+      (await call(`${rally}/video`, { action: "run", request: {} })).status,
+    ).toBe(400);
+    expect(
+      (await call(`${rally}/upload`, { action: "start", bytes: 1024 })).status,
+    ).toBe(400);
+    expect(
+      (
+        await call(`${rally}/upload`, {
+          action: "part",
+          id: crypto.randomUUID(),
+          bytes: 8,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await call(`${player}/upload`, { action: "start", bytes: 1024 })).status,
+    ).toBe(404);
+    expect(
+      await db((sql) => sql.exec("SELECT id FROM hone_jobs").toArray()),
+    ).toEqual([]);
+    expect(
+      await db((sql) => sql.exec("SELECT id FROM hone_uploads").toArray()),
+    ).toEqual([]);
+  });
+
+  it("serves private evidence by current entitlement and opaque clip id, then withdraws disputed links", async () => {
+    const { call, as } = await setup();
+    await enable();
+    const now = Math.floor(Date.now() / 1000);
+    const id = crypto.randomUUID();
+    await db((sql) => {
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at) VALUES ('a','t',?1,?1+3600,'America/Los_Angeles','2026-12-13','16:20','Red','manual','final',?1,?1)`,
+        now - 7200,
+      );
+      sql.exec(
+        `INSERT INTO hone_jobs(id,game_id,team_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,
+        home_name,away_name,our_side,request,quote,active)
+        VALUES('a','a','t','f','own','game','a','complete',?1,?1,?1,'t',json_array('name','red'),'Blue','Red','home','{}','{}',1)`,
+        now - 7200,
+      );
+      sql.exec(
+        "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES ('a','p',55,0)",
+      );
+      sql.exec(
+        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES(?,'a','film','rink',3,11,7,92,?)",
+        id,
+        now + 1800,
+      );
+      sql.exec(
+        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) VALUES (?,'home','touch',1,0.98,55,7)",
+        id,
+      );
+    });
+    const object = clipPath(guildId, "t", "a", "film");
+    await (env as Env).HONE_FILM.put(object, new Uint8Array([1, 2, 3]));
+    const path = `${player}/clip?id=${id}`;
+    const report = await (await call(player)).json<{
+      reviewVersions: Record<string, string>;
+    }>();
+    expect(report).toMatchObject({
+      plus: true,
+      evidence: { personal: [{ seen: 1, hits: 1 }], players: [], matchups: [] },
+    });
+    expect(JSON.stringify(report)).not.toContain(object);
+    expect((await call(`${player}/clip?id=film`)).status).toBe(404);
+    const clip = await call(path);
+    expect(clip.status).toBe(200);
+    expect(clip.headers.get("Content-Type")).toBe("video/mp4");
+    expect(clip.headers.get("Cache-Control")).toContain("no-store");
+    expect(new Uint8Array(await clip.arrayBuffer())).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
+    as();
+    expect((await call(path)).status).toBe(404);
+    as(member);
+    const correction = {
+      action: "dispute",
+      game: "a",
+      version: report.reviewVersions.a,
+      requestId: crypto.randomUUID(),
+    };
+    expect(
+      (await call(player, { ...correction, version: "replaced" })).status,
+    ).toBe(400);
+    expect((await call(path)).status).toBe(200);
+    expect((await call(player, correction)).status).toBe(200);
+    expect((await call(path)).status).toBe(404);
+    expect(
+      await db((sql) => sql.exec("SELECT disputed FROM hone_numbers").one()),
+    ).toMatchObject({ disputed: 1 });
+  });
+});

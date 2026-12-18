@@ -12,6 +12,8 @@ coverage/
 !.dev.vars.example
 *.log
 .DS_Store
+__pycache__/
+*.pyc
 .claude/
 .playwright-mcp/
 

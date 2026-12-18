@@ -23,6 +23,7 @@ import {
   people,
   rankRoles,
 } from "./card";
+import { keyOf } from "./coaching/discord-controls";
 import type { TeamContext } from "./discord";
 import { playerFilm } from "./film";
 import { filmPlan } from "./film-plan";
@@ -249,7 +250,19 @@ export function filmHandler(context: TeamContext) {
         statsButton("Older review", `tm:me:${team.id}:film:${index + 1}`),
       );
   } else lines.push(history.length ? "Review unavailable" : "No reviews yet");
-  rows.push({ type: 1, components: buttons });
+  rows.push(
+    { type: 1, components: buttons },
+    {
+      type: 1,
+      components: [
+        statsButton(
+          "My review",
+          `tm:me:${team.id}:train-review${review ? `:${keyOf(review.gameId)}` : ""}`,
+        ),
+        statsButton("Drill library", `tm:me:${team.id}:train-library`),
+      ],
+    },
+  );
   const message = richMessage(
     `${escapeMarkdown(team.name)} training`,
     lines.filter(Boolean),

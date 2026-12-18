@@ -126,6 +126,10 @@ export async function run(h, size) {
   assert.equal(await traditional.page.locator(".method-switch").count(), 0);
   assert.equal(await traditional.page.getByText(/Hone|Traditional/).count(), 0);
   assert.equal(
+    await traditional.page.locator(".app-nav .hone-nav").textContent(),
+    "Training",
+  );
+  assert.equal(
     await traditional.page
       .getByRole("switch", { name: "Team lineups" })
       .isChecked(),

@@ -1,5 +1,8 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
+import { initBudget } from "./coaching/budget";
+import { initPractice } from "./coaching/practice";
+import { initAnalysis } from "./coaching/storage";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -1884,6 +1887,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
         CREATE INDEX IF NOT EXISTS person_blocks_target ON person_blocks (target,owner);
       `);
+    },
+  },
+  {
+    name: "team-0056-coaching",
+    run(sql) {
+      initPractice(sql);
+      initBudget(sql);
+      initAnalysis(sql);
     },
   },
 ];

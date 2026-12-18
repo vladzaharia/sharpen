@@ -1,0 +1,85 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-hub {
+    container: hone-hub / inline-size;
+    display: grid;
+    grid-auto-rows: max-content;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(1.5 * var(--space));
+    overflow-wrap: anywhere;
+  }
+  .hone-heading,
+  .hone-hub h2 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    align-items: center;
+  }
+  .hone-heading {
+    justify-content: space-between;
+    gap: var(--control-gap);
+  }
+  .hone-heading > :is(h1, h2) {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+  .hone-heading > .button {
+    padding-inline-end: 0;
+  }
+  .hone-grid,
+  .hone-column {
+    display: grid;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(1.5 * var(--space));
+    align-items: start;
+  }
+  .hone-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .hone-stack > h2 {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+  }
+  .hone-stack .panel {
+    display: grid;
+    gap: var(--space-md);
+  }
+  .hone-stack :is(h2, h3, p) {
+    margin: 0;
+  }
+  .hone-stack p {
+    line-height: 1.4;
+  }
+  .hone-meta {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-tip {
+    font-weight: 400;
+  }
+  .hone-draft {
+    border-block-start: 1px solid var(--line);
+    display: grid;
+    gap: var(--space-sm);
+    padding-block: var(--space-sm);
+  }
+  .hone-heading .field {
+    min-inline-size: min(100%, 10rem);
+    max-inline-size: 100%;
+  }
+  .gd-home:has(.hone-root),
+  .hone-root {
+    display: contents;
+  }
+  @container hone-hub (min-width: 46rem) {
+    .hone-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: clamp(calc(1.5 * var(--space)), 4cqi, 3.25rem);
+    }
+  }
+}

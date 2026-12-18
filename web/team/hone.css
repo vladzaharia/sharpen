@@ -1,0 +1,27 @@
+@layer features {
+  .hone-sources h3,
+  .hone-usage h3 {
+    margin: 0;
+  }
+  .hone-sources > .ui-binary {
+    padding-block: var(--space-xs);
+  }
+  .hone-sources > .ui-binary + .ui-binary {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-usage {
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-usage > section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    padding-block-start: var(--space);
+    border-block-start: 1px solid var(--line);
+  }
+  @container descriptions (width > 17rem) {
+    .hone-usage .ui-pair dd {
+      text-align: end;
+    }
+  }
+}

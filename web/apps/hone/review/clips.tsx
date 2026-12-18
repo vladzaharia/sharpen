@@ -1,0 +1,374 @@
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+} from "lucide-react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Button,
+  Failure,
+  Field,
+  IconButton,
+  InFlight,
+  Options,
+} from "../../../../packages/ui/src";
+import {
+  type ClipMarker,
+  type EvidenceGame,
+  type Finding,
+  teaching,
+  topics,
+} from "../../../../src/team/coaching/topics";
+import { dayLabel } from "../../../team/format";
+import { stopPlayback } from "../lesson";
+import {
+  count,
+  observationTime,
+  type ReviewProps,
+  type Surface,
+} from "./model";
+
+type FetchClip = ReviewProps["clip"];
+
+class PlaybackError extends Error {
+  constructor(readonly code: "load" | "format") {
+    super(
+      code === "load"
+        ? "Couldn’t load this clip."
+        : "This clip can’t play on this device.",
+    );
+    this.name = "PlaybackError";
+  }
+}
+
+function Movie({
+  id,
+  label,
+  clip,
+  retry,
+}: {
+  id: string;
+  label: string;
+  clip: FetchClip;
+  retry: () => void;
+}) {
+  const media = useRef<HTMLVideoElement>(null);
+  const [source, setSource] = useState<string | PlaybackError>();
+  const [slow, speed] = useState(false);
+  const [ready, loaded] = useState(false);
+  const request = useEffectEvent(clip);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let url: string | undefined;
+    async function load() {
+      try {
+        const blob = await request(id, signal);
+        if (signal.aborted) return;
+        if (!blob.size) throw new PlaybackError("load");
+        url = URL.createObjectURL(blob);
+        setSource(url);
+      } catch {
+        if (!signal.aborted) setSource(new PlaybackError("load"));
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id]);
+
+  useLayoutEffect(() => {
+    const video = media.current;
+    if (!video || typeof source !== "string") return;
+    const pause = () => video.pause();
+    const hide = () => {
+      if (document.hidden) pause();
+    };
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            if (entry && !entry.isIntersecting) pause();
+          });
+    observer?.observe(video);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      pause();
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [source]);
+
+  if (source instanceof PlaybackError)
+    return (
+      <div className="hr-placeholder">
+        <Failure
+          error={source}
+          retry={source.code === "load" ? retry : undefined}
+        />
+      </div>
+    );
+  if (!source)
+    return (
+      <div className="hr-placeholder">
+        <InFlight>Loading clip</InFlight>
+      </div>
+    );
+  return (
+    <div className="hr-movie">
+      <video
+        ref={media}
+        aria-label={label}
+        muted
+        playsInline
+        controls
+        preload="metadata"
+        src={source}
+        onPlay={stopPlayback}
+        onError={() => setSource(new PlaybackError("format"))}
+        onLoadedMetadata={() => loaded(true)}
+        onRateChange={(event) =>
+          speed(event.currentTarget.playbackRate === 0.5)
+        }
+      />
+      <div className="hr-spread">
+        <Button
+          variant="quiet"
+          disabled={!ready}
+          onClick={() => {
+            const video = media.current;
+            if (!video) return;
+            video.currentTime = 0;
+            void video.play().catch(() => {
+              /* Native controls remain available. */
+            });
+          }}
+        >
+          <RotateCcw size={16} aria-hidden />
+          Replay
+        </Button>
+        <Button
+          variant="quiet"
+          aria-label="Half speed for clip"
+          aria-pressed={slow}
+          disabled={!ready}
+          onClick={() => {
+            if (media.current) media.current.playbackRate = slow ? 1 : 0.5;
+          }}
+        >
+          {slow ? "0.5×" : "1×"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const markerLabel = (item: ClipMarker) =>
+  `${item.angle === "goalie" ? "Goalie view" : "Rink view"} · ${observationTime(item.at)}`;
+
+function Player({
+  game,
+  finding,
+  clip,
+}: {
+  game: EvidenceGame;
+  finding: Finding;
+  clip: FetchClip;
+}) {
+  const [chosen, select] = useState(game.clips[0]?.id);
+  const [attempt, retry] = useState(0);
+  const list = game.clips;
+  const current = list.findIndex((c) => c.id === chosen);
+  const item = list[current];
+  if (!item)
+    return (
+      <div className="hr-tight">
+        <p role="status" className="hr-meta">
+          {list.length ? "Clip unavailable" : "No clips available"}
+        </p>
+        {list.length > 0 && (
+          <Button onClick={() => select(list[0]?.id)}>
+            View remaining clips
+          </Button>
+        )}
+      </div>
+    );
+  const title = teaching(finding.key, item.matched);
+  const label = `${topics[finding.key].name} · ${title} · ${dayLabel(game.at)} · ${game.title} · ${markerLabel(item)}`;
+  const pick = (at: number) => select(list[at]?.id);
+  const last = current === list.length - 1;
+
+  return (
+    <div className="hr-stack hr-clips">
+      <div className="hr-step">
+        <IconButton
+          label="Previous clip"
+          disabled={!current}
+          onClick={() => pick(current - 1)}
+        >
+          <ChevronLeft size={18} aria-hidden />
+        </IconButton>
+        <div aria-live="polite" aria-atomic="true">
+          <span className="hr-meta">
+            Clip {current + 1} of {list.length}
+          </span>
+          <strong>{title}</strong>
+        </div>
+        <IconButton
+          label="Next clip"
+          disabled={last}
+          onClick={() => pick(current + 1)}
+        >
+          <ChevronRight size={18} aria-hidden />
+        </IconButton>
+      </div>
+      <Movie
+        key={`${item.id}-${attempt}`}
+        id={item.id}
+        label={label}
+        clip={clip}
+        retry={() => retry((n) => n + 1)}
+      />
+      {list.length > 1 ? (
+        <Field label="Jump to clip">
+          <Options
+            value={item.id}
+            onChange={(event) => select(event.currentTarget.value)}
+            options={list.map((c, i) => ({
+              id: c.id,
+              name: `${i + 1} · ${markerLabel(c)} · ${teaching(finding.key, c.matched)}`,
+            }))}
+          />
+        </Field>
+      ) : (
+        <span className="hr-meta">{markerLabel(item)}</span>
+      )}
+      <p role="status" className="hr-meta hr-end">
+        {last ? "No more clips" : ""}
+      </p>
+    </div>
+  );
+}
+
+type HistoryProps = {
+  finding: Finding;
+  clip: FetchClip;
+  report?: Surface["report"];
+};
+export function History({ finding, clip, report }: HistoryProps) {
+  const [active, expand] = useState<string>();
+  const refs = useRef(new Map<string, HTMLButtonElement>());
+  const prefix = useId();
+  const { games } = finding;
+  useLayoutEffect(() => {
+    if (!active) return;
+    const button = refs.current.get(active);
+    const pane = button?.closest(".app-page");
+    if (!button || !pane) return;
+    const bounds = pane.getBoundingClientRect();
+    const top = button.getBoundingClientRect().top;
+    if (top < bounds.top || bounds.bottom - top < Math.min(490, bounds.height))
+      pane.scrollTop += top - bounds.top - 8;
+  }, [active]);
+
+  function move(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const size = games.length;
+    const keys: Record<string, number> = {
+      Home: 0,
+      End: size - 1,
+      ArrowUp: (index + size - 1) % size,
+      ArrowDown: (index + 1) % size,
+    };
+    const next = keys[e.key];
+    if (next === undefined || e.altKey || e.metaKey || e.ctrlKey) return;
+    const row = games[next];
+    if (row) {
+      e.preventDefault();
+      refs.current.get(row.id)?.focus();
+    }
+  }
+  return (
+    <section className="hr-stack hr-games">
+      <h2>Recent games</h2>
+      <div className="hr-dates">
+        {games.map((row, i) => {
+          const uid = `${prefix}-${i}`;
+          const open = active === row.id;
+          const onReport = open && row.seen > 0 && report?.(row.id);
+          return (
+            <div key={row.id}>
+              <h3>
+                <button
+                  type="button"
+                  id={`${uid}-button`}
+                  aria-controls={uid}
+                  aria-expanded={open}
+                  ref={(element) => {
+                    if (element) refs.current.set(row.id, element);
+                    else refs.current.delete(row.id);
+                  }}
+                  onKeyDown={(event) => move(event, i)}
+                  onClick={() => {
+                    stopPlayback();
+                    expand(open ? undefined : row.id);
+                  }}
+                >
+                  <span>
+                    <span className="hr-spread">
+                      <strong>
+                        {dayLabel(row.at)} · {row.title}
+                      </strong>
+                      <span>{row.seen ? count(row) : "No clear view"}</span>
+                    </span>
+                    {row.seen > 0 && (
+                      <meter
+                        aria-hidden="true"
+                        min={0}
+                        max={row.seen}
+                        value={row.hits}
+                      />
+                    )}
+                  </span>
+                  <ChevronDown size={18} aria-hidden />
+                </button>
+              </h3>
+              <section
+                hidden={!open}
+                id={uid}
+                aria-labelledby={`${uid}-button`}
+              >
+                {open && (
+                  <>
+                    <p className="hr-meta">
+                      {row.seen > 0 &&
+                        `${count(row)} ${topics[finding.key].denom}`}
+                      {row.unclear > 0 &&
+                        `${row.seen ? " · " : ""}${row.unclear} unclear, excluded`}
+                    </p>
+                    <Player game={row} finding={finding} clip={clip} />
+                    {onReport && (
+                      <Button variant="quiet" onClick={onReport}>
+                        Report a wrong jersey
+                      </Button>
+                    )}
+                  </>
+                )}
+              </section>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

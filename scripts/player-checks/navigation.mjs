@@ -361,7 +361,7 @@ export default async function ({ browser, origin, output }) {
       "Home",
       "Calendar",
       "Games",
-      "Sharpening",
+      "Hone",
       "Rulebook",
       "Settings",
     ]);

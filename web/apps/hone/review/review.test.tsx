@@ -1,0 +1,412 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
+import {
+  type Finding,
+  type Metric,
+  type ScoutProfile,
+  topics,
+} from "../../../../src/team/coaching/topics";
+import type { HoneData, HoneGame } from "../../../../src/team/coaching/view";
+import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import { motion } from "../../../../src/training/motion";
+import { summaries } from "../../../../src/training/summary";
+import { Film } from "./findings";
+import { ReviewSurface } from "./index";
+import {
+  benchReads,
+  count,
+  disputeRequest,
+  firstShift,
+  forGame,
+  meetings,
+  observationTime,
+  personalGame,
+  type ReviewProps,
+  resolve,
+} from "./model";
+
+vi.mock("./review.css?url", () => ({ default: "/review.css" }));
+vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+const now = 1800000000;
+const self = { id: "one", name: "Skater A", number: "0" };
+const other = { id: "two", name: "Skater B", number: "00" };
+const game: HoneGame = {
+  id: "first",
+  startsAt: now - 4000,
+  endsAt: now - 400,
+  opponent: "a",
+  kind: "game",
+  title: "Club A",
+  unit: [],
+  spot: null,
+  official: {
+    goalie: false,
+    goals: 0,
+    assists: 1,
+    points: 1,
+    pim: 0,
+    saves: 0,
+    goalsAgainst: 0,
+  },
+};
+function sample(key: Metric): Finding {
+  return {
+    key,
+    hits: 3,
+    seen: 5,
+    unclear: 1,
+    games: [
+      {
+        id: game.id,
+        at: game.startsAt,
+        title: game.title,
+        hits: 1,
+        seen: 3,
+        unclear: 1,
+        clips: [
+          { id: "not-a-url", angle: "rink", score: 82, at: 18, matched: false },
+        ],
+      },
+      {
+        id: "second",
+        at: now - 86400,
+        title: "Club B",
+        hits: 2,
+        seen: 2,
+        unclear: 0,
+        clips: [],
+      },
+    ],
+  };
+}
+const side: ScoutProfile = {
+  id: "a",
+  name: "Club A",
+  played: 2,
+  last: game.startsAt,
+  findings: [sample("scout1"), sample("scout4")],
+};
+const unit = { players: [self.id, other.id], findings: [sample("press1")] };
+const direct = {
+  ...sample("press1"),
+  games: sample("press1").games.slice(0, 1),
+  seen: 3,
+  hits: 1,
+};
+function data(): HoneData {
+  return {
+    team: "club",
+    name: "Our club",
+    hone: true,
+    plus: true,
+    reviewVersions: { first: "a".repeat(24), second: "b".repeat(24) },
+    now,
+    practice: {
+      revision: 1,
+      favorites: [],
+      plan: null,
+      shared: [],
+      log: [],
+      roster: [self, other],
+      self,
+      priorities: [],
+    },
+    last: game,
+    next: {
+      ...game,
+      id: "future",
+      spot: "Goalie",
+      startsAt: now + 3600,
+      endsAt: now + 7200,
+      official: null,
+    },
+    evidence: {
+      personal: [sample("onTime")],
+      players: [{ id: other.id, findings: [sample("hold")] }],
+      scouts: [side],
+      matchups: [
+        { id: side.id, name: side.name, findings: [direct], units: [] },
+      ],
+      team: [sample("touch")],
+    },
+    notes: [
+      { game: "first", title: "Club A", at: game.startsAt, note: "Staff note" },
+    ],
+  };
+}
+const clip = vi.fn<ReviewProps["clip"]>();
+const props = (): ReviewProps => ({
+  data: data(),
+  start: "review",
+  staff: false,
+  dispute: vi.fn(),
+  onBack: vi.fn(),
+  practice: vi.fn(),
+  clip,
+});
+const render = (extras: Partial<ReviewProps>) =>
+  renderToStaticMarkup(<ReviewSurface {...props()} {...extras} />);
+
+describe("coaching review", () => {
+  it("uses the reviewed denominator when clips expire and separates unclear plays", () => {
+    const f = sample("onTime");
+    expect(forGame([f], "second")[0]).toMatchObject({
+      seen: 2,
+      hits: 2,
+      unclear: 0,
+    });
+    expect(forGame([f], "first")[0]).toMatchObject({
+      seen: 3,
+      hits: 1,
+      unclear: 1,
+    });
+    expect(forGame([f], "missing")).toEqual([]);
+    expect(count(f)).toBe("3 of 5");
+    expect(observationTime(-31.4)).toBe("−0:31");
+  });
+  it("keeps a player's private review separate from staff choices and official results", () => {
+    const html = render({ player: other.id });
+    expect(html).toContain("Official stats");
+    expect(html).toContain("Report a wrong jersey");
+    expect(html).toContain("On-time entries");
+    expect(html).not.toMatch(/Staff note|Skater B|Pucks held|Video estimates/);
+    expect(render({ start: "players", player: other.id })).toContain(
+      "Review unavailable",
+    );
+    const staff = render({ start: "players", player: other.id, staff: true });
+    expect(staff).toContain("Skater B");
+    expect(staff).toContain("Pucks held");
+    expect(staff).not.toMatch(
+      /Official stats|Report a wrong jersey|On-time entries/,
+    );
+    expect(render({ data: { ...data(), plus: false } })).not.toContain(
+      "On-time entries",
+    );
+  });
+  it("shows only confirmed game evidence when no personal review exists", () => {
+    const d = data();
+    const html = render({ data: { ...d, evidence: undefined } });
+    expect(html).toContain("Official stats");
+    expect(html).not.toMatch(/Report a wrong jersey|Video estimates/);
+    expect(render({ game: "withdrawn" })).not.toMatch(
+      /On-time entries|Official stats/,
+    );
+  });
+  it("keeps skater coaching out of a goalie first shift and goalie instructions out of scrimmages", () => {
+    const d = data();
+    if (!d.evidence || !d.next) throw Error();
+    d.evidence.personal.push(sample("goalieSet"));
+    const html = render({ data: d, start: "prep" });
+    expect(html).toContain("Set at release");
+    expect(html).not.toMatch(/On-time entries|Wall receptions/);
+    const scrimmage = render({
+      data: { ...d, next: { ...d.next, kind: "scrimmage" } },
+      start: "prep",
+    });
+    expect(scrimmage).toContain("On-time entries");
+    expect(scrimmage).not.toContain("Set at release");
+  });
+  it("uses goalie evidence alone for goalie prep without guessing after mixed roles", () => {
+    const goalie = sample("hold");
+    expect(firstShift(game, [goalie], [])).toMatchObject({
+      goalie: true,
+      focus: goalie,
+    });
+    expect(
+      firstShift(game, [goalie, sample("touch")], []).focus,
+    ).toBeUndefined();
+    expect(
+      firstShift({ ...game, kind: "scrimmage" }, [goalie], []).focus,
+    ).toBeUndefined();
+  });
+  it("uses the cue’s own evidence on player and staff game cards", () => {
+    const d = data();
+    if (!d.evidence || !d.next) throw Error();
+    expect(briefing(d, false)).toMatchObject({
+      focus: { key: "scout1" },
+      cue: goalieCounters.scout1?.action,
+    });
+    d.next.spot = "Line 2 · Left wing";
+    expect(briefing(d, false)).toMatchObject({
+      focus: { key: "onTime" },
+      cue: topics.onTime.action,
+    });
+    expect(briefing(d, true)).toMatchObject({
+      focus: { key: "scout1" },
+      cue: topics.scout1.action,
+    });
+    d.evidence.personal = [];
+    expect(briefing(d, false)?.focus?.key).toBe("touch");
+    d.next.kind = "scrimmage";
+    expect(briefing(d, true)?.focus?.key).toBe("touch");
+    expect(briefing(d, true)?.counter).toBeUndefined();
+  });
+  it("binds the confirmation to the issued version even when only ice time changes", () => {
+    const d = data();
+    const review = {
+      gameId: game.id,
+      startsAt: game.startsAt,
+      title: game.title,
+      personId: self.id,
+      name: self.name,
+      number: 12,
+      role: "skater" as const,
+      seconds: 120,
+      shifts: 4,
+      longest: 30,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      partners: [],
+      url: "",
+      official: game.official,
+    };
+    const plan = filmPlan([review]);
+    const recap = { ...review, plan, drill: filmDrill(plan) };
+    d.reviews = [recap];
+    const pending = personalGame(d, game.id);
+    if (!pending) throw Error("Missing review");
+    expect(render({ data: d })).toContain("2:00");
+    expect(disputeRequest(pending, personalGame(d))).toEqual({
+      action: "dispute",
+      game: game.id,
+      version: "a".repeat(24),
+    });
+    d.reviews = [{ ...recap, seconds: 300 }];
+    d.reviewVersions = { ...d.reviewVersions, first: "c".repeat(24) };
+    expect(render({ data: d })).toContain("5:00");
+    const replacement = personalGame(d, game.id);
+    if (!replacement) throw Error("Missing replacement");
+    expect(disputeRequest(pending, replacement)).toBeUndefined();
+    expect(pending.version).toBe("a".repeat(24));
+    expect(disputeRequest(replacement, personalGame(d))).toEqual({
+      action: "dispute",
+      game: game.id,
+      version: "c".repeat(24),
+    });
+  });
+  it("does not offer a dispute without a server version for this game", () => {
+    const d = data();
+    const versions: HoneData["reviewVersions"][] = [
+      undefined,
+      { second: "b".repeat(24) },
+      { first: "" },
+    ];
+    for (const reviewVersions of versions) {
+      const missing = { ...d, reviewVersions };
+      expect(personalGame(missing, game.id)).toBeUndefined();
+      expect(render({ data: missing })).not.toContain("Report a wrong jersey");
+    }
+  });
+  it("rejects stale controls after the game, player or permission changes", () => {
+    const d = data();
+    const pending = personalGame(d, "second");
+    if (!pending) throw Error("Missing history");
+    expect(disputeRequest(pending, personalGame(d, "second"))).toEqual({
+      action: "dispute",
+      game: "second",
+      version: "b".repeat(24),
+    });
+    d.reviewVersions = { first: pending.version, second: "e".repeat(24) };
+    expect(disputeRequest(pending, personalGame(d))).toBeUndefined();
+    expect(disputeRequest(pending, personalGame(d, "second"))).toBeUndefined();
+    expect(disputeRequest(pending, undefined)).toBeUndefined();
+    expect(personalGame({ ...d, plus: false }, game.id)).toBeUndefined();
+    d.practice.self = null;
+    expect(personalGame(d, game.id)).toBeUndefined();
+  });
+  it("requires a new confirmation when a reviewed clip changes", () => {
+    const d = data();
+    const original = personalGame(d, game.id);
+    expect(original?.id).toEqual(game.id);
+    expect(personalGame(d, "unknown")).toBeUndefined();
+    d.evidence?.personal[0]?.games[0]?.clips.pop();
+    d.reviewVersions = { ...d.reviewVersions, first: "d".repeat(24) };
+    expect(personalGame(d, game.id)?.version).not.toBe(original?.version);
+    if (d.evidence) d.evidence.personal = [];
+    expect(personalGame(d, game.id)).toBeUndefined();
+  });
+  it("uses up to five team and opponent bench cues without adding private ones", () => {
+    const cues = benchReads(
+      [
+        sample("goalieSet"),
+        sample("touch"),
+        sample("change"),
+        sample("press1"),
+        sample("support"),
+      ],
+      side,
+    );
+    expect(cues.map((c) => c.finding.key)).toEqual([
+      "scout1",
+      "touch",
+      "scout4",
+      "change",
+      "press1",
+    ]);
+    expect(benchReads([])).toEqual([]);
+    const html = render({ start: "prep", staff: true });
+    expect(html).not.toMatch(
+      /On-time entries|Pucks held|Report a wrong jersey/,
+    );
+    expect(html).toContain("Wide entries");
+  });
+  it("links both clubs once and excludes unrelated fixtures from a matchup counter", () => {
+    const rows = meetings([side, { ...side, id: "b", name: "Club B" }]);
+    expect(rows.map((g) => g.sides.length)).toEqual([2, 2]);
+    const d = data();
+    const direct = resolve(d, { kind: "scout", id: "a", direct: true });
+    expect(direct.findings?.[0]).toMatchObject({
+      hits: 1,
+      seen: 3,
+      unclear: 1,
+    });
+    expect(direct.findings?.[0]?.games).toHaveLength(1);
+    const subject = { kind: "matchup", id: "a", unit: unit.players } as const;
+    d.evidence?.matchups[0]?.units.push(unit);
+    expect(resolve(d, subject).findings).toEqual(unit.findings);
+    d.evidence?.matchups[0]?.units.pop();
+    expect(resolve(d, subject).findings).toBeUndefined();
+  });
+  it("keeps teaching ahead of history, names the sample and defers every media request", () => {
+    const surface = {
+      ...props(),
+      open: vi.fn(),
+      report: vi.fn(),
+      select: vi.fn(),
+    };
+    for (const key of ["onTime", "scout1"] as const) {
+      const html = renderToStaticMarkup(
+        <Film
+          clip={clip}
+          surface={surface}
+          page={{
+            name: "film",
+            key,
+            subject:
+              key === "onTime"
+                ? { kind: "personal" }
+                : { kind: "scout", id: "a" },
+          }}
+        />,
+      );
+      expect(html).toContain(key === "onTime" ? ">Repeat<" : ">Counter<");
+      expect(html).toContain(">Avoid<");
+      expect(html).toContain(topics[key].denom);
+      expect(html).toContain("1 unclear, excluded");
+      expect(html.indexOf("Teaching example")).toBeLessThan(
+        html.indexOf("Recent games"),
+      );
+      expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
+      expect(html).not.toMatch(/not-a-url|<video|<iframe/);
+    }
+    expect(clip).not.toHaveBeenCalled();
+  });
+  it("has both illustrations and the correct practice destination for every topic", () => {
+    for (const topic of Object.values(topics)) {
+      expect(motion[topic.scheme]?.show).toBeDefined();
+      expect(motion[topic.scheme]?.avoid).toBeDefined();
+      expect(summaries[topic.drill]?.title).toBeTruthy();
+    }
+  });
+});

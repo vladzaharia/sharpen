@@ -14,6 +14,8 @@ import { playerPaths } from "../../routes";
 import { zoneLabel } from "../../team/format";
 import { Failure, RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { HoneLink } from "../hone/entry";
+import { HoneMark } from "../hone/mark";
 import {
   meQuery,
   type PlayerMe,
@@ -234,7 +236,18 @@ function Record({ person }: { person: PlayerMe }) {
 function Skates({ person }: { person: PlayerMe }) {
   const scope = useWorkspace();
   const { preferred, current } = person.skates ?? {};
-  if (!moduleOn(scope, "sharpening") || (!preferred && !current)) return null;
+  if (!moduleOn(scope, "sharpening")) return null;
+  if (!preferred && !current)
+    return (
+      <Link
+        to={playerPaths.sharpening}
+        search={playerSearch(scope.guild)}
+        className="profile-link"
+      >
+        Sharpening
+        <ArrowUpRight aria-hidden size={16} />
+      </Link>
+    );
   const ring = (label: string) => {
     const id = person.registration.hollows.find(
       (entry) => entry.label === label,
@@ -373,6 +386,25 @@ function Body(props: ProfileTarget) {
                     customTeam={extraTeam ? custom : undefined}
                   />
                 )}
+                {self.teams.map((team) => (
+                  <HoneLink
+                    key={team.id}
+                    team={team.id}
+                    section="hub"
+                    className="profile-link"
+                  >
+                    {team.hone === "plus" ? (
+                      <>
+                        <HoneMark plus />
+                        Personal coaching
+                      </>
+                    ) : (
+                      "Training"
+                    )}
+                    {self.teams.length > 1 && ` · ${team.name}`}
+                    <ArrowUpRight aria-hidden size={16} />
+                  </HoneLink>
+                ))}
                 <Skates person={self} />
                 <Record person={self} />
                 <Discipline person={self} />

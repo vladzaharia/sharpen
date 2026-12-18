@@ -251,6 +251,14 @@ try {
         ? route.fulfill({ contentType: "text/html", body: shell })
         : route.continue(),
     );
+    const filmCharge = {
+      jobId: "10000000-0000-4000-8000-000000000001",
+      created: Math.floor((now - day) / 1000),
+      maxMicros: 2976123,
+    };
+    const filmPath = `/api/platform/servers/${servers[0].id}/film`;
+    let filmReads = 0;
+    let counted = false;
     await page.route(`${origin}/api/platform/**`, async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
@@ -259,6 +267,12 @@ try {
           status: refusal,
           json: { error: "Access changed." },
         });
+      if (path === filmPath && request.method() === "GET") {
+        filmReads++;
+        return route.fulfill({
+          json: { csrf: "csrf-token", charges: counted ? [] : [filmCharge] },
+        });
+      }
       if (path === "/api/platform/promotion") {
         assert.equal(request.method(), "GET");
         const { search } = new URL(request.url());
@@ -342,6 +356,11 @@ try {
           reports.set(target, { ...report, noticesRetrying: 0 });
         if (path.endsWith("/suspend")) paused.set(target, true);
         if (path.endsWith("/resume")) paused.set(target, false);
+        if (path === filmPath) {
+          assert.equal(counted, false, "only count one provider charge");
+          counted = true;
+          return route.fulfill({ json: { status: "closed" } });
+        }
         if (path.endsWith("/hone"))
           hone.set(target, request.postDataJSON().enabled);
         return route.fulfill({ json: { ok: true } });
@@ -809,6 +828,47 @@ try {
       .and(page.locator(":checked:not([aria-busy=true])"))
       .waitFor();
     assert.deepEqual(writes.at(-1).body, { enabled: true });
+
+    assert.equal(filmReads, 0, "server detail keeps charge history private");
+    const beforeCounting = writes.length;
+    await openAction("Analysis charges");
+    const charge = page.getByText(filmCharge.jobId, { exact: true });
+    await charge.waitFor();
+    await noOverflow("unresolved charges");
+    await page.screenshot({ path: `${output}/film-charges-${name}.png` });
+    await page.getByRole("button", { name: /2\.976123 USD/ }).click();
+    const countCharge = button("Count full amount");
+    await countCharge.waitFor();
+    assert.ok(await countCharge.isDisabled());
+    const cancelCharge = button("Cancel");
+    // On a short viewport the shared dialog reads from the heading first.
+    const focused = page.locator('[role="dialog"] :focus');
+    await focused.waitFor();
+    assert.ok(
+      !(await countCharge.evaluate((el) => el === document.activeElement)),
+    );
+    const cancelFocused = await cancelCharge.evaluate(
+      (el) => el === document.activeElement,
+    );
+    await page.keyboard.press("Enter");
+    if (!cancelFocused) await cancelCharge.click();
+    await charge.waitFor();
+    assert.equal(writes.length, beforeCounting, "Enter never confirms a debit");
+    await page.getByRole("button", { name: /2\.976123 USD/ }).click();
+    await page
+      .getByRole("checkbox", { name: "I checked the provider records" })
+      .click();
+    await noOverflow("count full amount");
+    await page.screenshot({ path: `${output}/film-count-${name}.png` });
+    await countCharge.click();
+    await page.getByText("Full amount counted.", { exact: true }).waitFor();
+    assert.deepEqual(writes.slice(beforeCounting), [
+      { path: filmPath, body: { ...filmCharge, confirmed: true } },
+    ]);
+    await openAction("Analysis charges");
+    await page.getByText("No unresolved charges.").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
 
     for (const [id, title, shot] of [
       [

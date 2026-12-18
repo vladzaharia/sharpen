@@ -8,6 +8,7 @@ import { decideWarning, warningById } from "./discipline-warning";
 import { applyApprovalAction } from "./eligibility";
 import { saveFilm } from "./film";
 import {
+  coachingSeat,
   GamedayRefusal,
   gamedayTeam,
   type OpResult,
@@ -408,6 +409,7 @@ export function applyCaptainOp(
   switch (payload.action) {
     case "film-save": {
       const game = ownGame(caller, payload.gameId);
+      if (!coachingSeat(caller, game.team_id)) throw unseenGame();
       const sql = caller.core.storage.sql;
       refusing(() => saveFilm(sql, game, payload, caller.discordId, now));
       return {

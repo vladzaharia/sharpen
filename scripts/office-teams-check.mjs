@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { assertLayerFits, assertStyleOrder } from "./browser-media.mjs";
+import { checkOfficeHone } from "./office-hone-check.mjs";
 
-/** Manager-only interactions. No writes reach the preview worker. */
+/** Team management and administrator settings. No writes reach the preview worker. */
 export async function checkTeamEditors({
   page,
   origin,
@@ -10,6 +11,7 @@ export async function checkTeamEditors({
   team2,
   screenshot,
 }) {
+  await checkOfficeHone({ page, origin, guildId, team, screenshot });
   const first = { ...team, logo_emoji_id: null, logo_emoji_name: null };
   const second = { ...team2, role_ids: ["100000000000000501"] };
   const teams = [first, second];

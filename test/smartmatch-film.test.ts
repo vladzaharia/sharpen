@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { filmPeople, playerFilm } from "../src/team/film";
 import type { Film } from "../src/team/film-types";
 import { teamModule } from "../src/team/module";
 import {
@@ -7,6 +8,7 @@ import {
   type DraftInput,
   draftPairs,
 } from "../src/team/smartmatch/build";
+import { filmOverlaps } from "../src/team/smartmatch/film";
 import { buildSkaterLines } from "../src/team/smartmatch/skater-lines";
 import { modelVersion, pairsFor } from "../src/team/smartmatch/store";
 import { workshop } from "./helpers";
@@ -71,6 +73,25 @@ function input(sql: SqlStorage, gameId = "draft"): DraftInput {
 const scores = (sql: SqlStorage) => draftPairs(input(sql), true) ?? {};
 
 describe("Hone+ skater familiarity", () => {
+  it("withholds imported reviews and partner minutes on an attendance conflict", () =>
+    run((sql) => {
+      session(sql, "practice", 1);
+      const reviews = () =>
+        playerFilm(sql, "t", "t-a", Date.UTC(2031, 0, 1) / 1000);
+      expect(reviews()).toHaveLength(1);
+      expect(filmOverlaps(sql, "t")).toHaveLength(1);
+      sql.exec(
+        "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) VALUES ('practice','t-a','no_show','confirm','test',0)",
+      );
+      expect(filmPeople(sql, { id: "practice", team_id: "t" }).has("t-a")).toBe(
+        false,
+      );
+      expect(reviews()).toEqual([]);
+      expect(filmOverlaps(sql, "t")).toEqual([]);
+      sql.exec("UPDATE attendance SET status='late' WHERE game_id='practice'");
+      expect(reviews()).toHaveLength(1);
+      expect(filmOverlaps(sql, "t")).toHaveLength(1);
+    }));
   it("uses repeated skater rotations as a small preference until official outcomes exist", () =>
     run((sql) => {
       session(sql, "first", 4);

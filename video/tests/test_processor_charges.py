@@ -1,0 +1,280 @@
+"""Acquisition boundaries and separate download and provider accounting."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
+
+import reviewer
+import vision
+from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
+from processor.job import execute
+from reviewer.contract import Record
+from test_processor import FEED, START, Local, Offline, request, synthetic
+from vision.media import probe
+
+
+def recording(**overrides: object) -> Record:
+    return request(
+        **{
+            "feeds": [],
+            "recording": {"view": "pano", "venue": "test-rink", "surface": "test-ice"},
+            "startsAt": START + 1,
+            "endsAt": START + 3,
+            "downloads": 1,
+            "livebarnToken": "mock-recording",
+            **overrides,
+        }
+    )
+
+
+def quoted(job: Record, remaining: int = 120, blocks: tuple[Block, ...] = ()) -> Quote:
+    start, end = job["startsAt"] * 1000, job["endsAt"] * 1000
+    return Quote(42, 56, "pano", blocks or plan_blocks(start, end), remaining, start, end)
+
+
+def pending(api: Local) -> Record:
+    with api.server.lock:
+        api.server.lock.wait_for(lambda: api.server.status["state"] != "running")
+    # Validate fields directly. A random key can contain any of Local.status's sentinel words.
+    code, body = api.call("GET", "/status")
+    status: Record = json.loads(body)
+    assert code == 200 and set(status) == {"state", "venue", "surface", "view", "blocks", "key"}
+    assert status["state"] == "recording", status
+    return status
+
+
+def authorize(api: Local, key: str, allow: bool) -> int:
+    body = json.dumps({"key": key, "allow": allow}).encode()
+    return api.call("POST", "/authorize", body)[0]
+
+
+class ChargeTests(Offline):
+    def test_malformed_or_unfunded_requests_never_acquire_or_dispatch(self) -> None:
+        for job in (
+            recording(maxClips=0),
+            recording(footageMinutes=0),
+            recording(footageMinutes=241),
+            recording(downloads=True),
+            recording(downloads=0),
+            recording(startsAt=START - 1),
+            recording(openaiMicros=17999),
+            recording(anthropicMicros=35999),
+            recording(openaiKey="bad key"),
+            recording(upgrade=True),
+            recording(kind="scrimmage", numbers=[{"number": 1, "goalie": True}]),
+            recording(kind="scrimmage", feeds=[{**FEED, "angle": "goalie"}]),
+            recording(level="medium", numbers=[{"number": 1, "goalie": False}]),
+            recording(level="medium", kind="practice"),
+            recording(feeds=[{**FEED, "offset": float("nan")}]),
+            recording(feeds=[{**FEED, "seconds": -10}]),
+            recording(numbers=[{"number": 10, "goalie": False, "personId": "private"}]),
+            recording(userId="private"),
+        ):
+            with self.service() as api:
+                state = execute(api.server.root, job)
+                self.assertEqual(state["state"], "failed", state)
+                self.assertFalse(state["uncertain"])
+                self.assertFalse(state["committed"])
+        self.client.assert_not_called()
+        self.review.assert_not_called()
+
+    def test_validate_all_real_upload_durations_and_indices_before_login(self) -> None:
+        for index, seconds, body in ((0, 1, self.film), (1, 4, self.film), (0, 4, b"invalid")):
+            with self.service() as api:
+                self.assertEqual(api.call("PUT", f"/input/{index}", body)[0], 204)
+                self.assertEqual(
+                    api.run(
+                        recording(
+                            feeds=[{**FEED, "seconds": seconds}],
+                            livebarnToken=None,
+                            livebarnEmail="mock-account",
+                            livebarnPassword="mock-password",
+                        )
+                    ),
+                    202,
+                )
+                state = api.finish()
+                self.assertIn(state["error"], ("input_limit", "invalid_input", "invalid_video"))
+                self.assertFalse(state["committed"])
+        self.login.assert_not_called()
+        self.client.assert_not_called()
+        self.review.assert_not_called()
+
+    def test_utc_intersections_muted_and_aligned_with_uploaded_angle(self) -> None:
+        job = recording(
+            livebarnToken=None,
+            livebarnEmail="mock-account",
+            livebarnPassword="mock-password",
+            startsAt=START - 2,
+            endsAt=START + 2,
+            downloads=2,
+            feeds=[{**FEED, "angle": "goalie", "offset": -0.5}],
+        )
+        quote = quoted(job)
+        adapter = self.client.return_value
+        adapter.quote.return_value = quote
+
+        def download(
+            offer: Quote, raw: Path, max_minutes: int, max_bytes: int
+        ) -> tuple[Recording, ...]:
+            self.assertIs(offer, quote)
+            self.assertEqual(max_minutes, 60)
+            self.assertEqual(max_bytes, 8 * 1024**3 - len(self.film))
+            first, second = raw / "first.mp4", raw / "second.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=red:s=64x64:r=2:d=1800",
+                    "-c:v",
+                    "libx264",
+                    "-threads",
+                    "1",
+                    str(first),
+                ],
+                check=True,
+            )
+            second.write_bytes(self.film)
+            return tuple(
+                Recording(path, block, path.stat().st_size, "digest", 30)
+                for path, block in zip((first, second), offer.blocks, strict=True)
+            )
+
+        adapter.download.side_effect = download
+
+        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+            self.assertEqual(options["coverage"], "full")
+            self.assertEqual(
+                [(f["angle"], f["offset"]) for f in inputs],
+                [("goalie", -0.5), ("rink", 0), ("rink", 2)],
+            )
+            for source in inputs[1:]:
+                self.assertEqual(probe(0, source).duration_ms, 2000)
+                info = subprocess.check_output(
+                    [
+                        "ffprobe",
+                        "-v",
+                        "error",
+                        "-show_entries",
+                        "stream=codec_type",
+                        "-of",
+                        "json",
+                        source["path"],
+                    ]
+                )
+                self.assertEqual(json.loads(info)["streams"], [{"codec_type": "video"}])
+            raise vision.VisionError("vision_failed")
+
+        with self.service() as api, patch("vision.process", side_effect=scan):
+            self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+            self.assertEqual(api.run(job), 202)
+            self.assertEqual(authorize(api, pending(api)["key"], True), 204)
+            state = api.finish()
+            self.assertEqual(state["error"], "vision_failed", state)
+            self.assertEqual(state["downloads"], 2)
+            self.assertTrue(state["committed"])
+            self.assertFalse(state["uncertain"])
+            self.login.assert_called_once_with("mock-account", "mock-password")
+            adapter.quote.assert_called_once_with(
+                "test-rink",
+                "test-ice",
+                (START - 2) * 1000,
+                (START + 2) * 1000,
+                view="pano",
+            )
+            adapter.download.assert_called_once()
+
+    def test_fractional_frame_rate_never_overruns_reserved_window(self) -> None:
+        job = recording()
+        adapter = self.client.return_value
+        adapter.quote.return_value = quoted(job)
+
+        def download(offer: Quote, raw: Path, **kwargs: int) -> tuple[Recording, ...]:
+            path = raw / "block.mp4"
+            film = synthetic(path, "30000/1001")
+            return (Recording(path, offer.blocks[0], len(film), "digest", 30),)
+
+        adapter.download.side_effect = download
+        with self.service() as api:
+            self.assertEqual(api.run(job), 202)
+            self.assertEqual(authorize(api, pending(api)["key"], True), 204)
+            state = api.finish()
+            self.assertEqual(state["state"], "complete", state)
+            self.assertEqual(state["downloads"], 1)
+            self.assertLessEqual(state["coverage"]["seconds"], 2)
+            self.assertGreater(state["coverage"]["seconds"], 1.93)
+            self.login.assert_not_called()
+
+    def test_unaffordable_or_unrepresentable_quotes_do_not_charge(self) -> None:
+        job = recording()
+        base = START * 1000
+        adapter = self.client.return_value
+        for offer in (
+            quoted(job, remaining=29),
+            quoted(job, blocks=(Block(base, base + 120_000, 1000, 3000),)),
+            quoted(job, blocks=(Block(base, base + 1_800_000, 1000, 2000),)),
+            quoted(
+                job,
+                blocks=(
+                    Block(base, base + 1_800_000, 1000, 2000),
+                    Block(base + 2000, base + 1_802_000, 0, 1000),
+                ),
+            ),
+        ):
+            adapter.quote.return_value = offer
+            with self.service() as api:
+                self.assertEqual(api.run(job), 202)
+                state = api.finish()
+                self.assertEqual(state["state"], "failed")
+                self.assertFalse(state["committed"])
+                self.assertEqual(state["downloads"], 0)
+        adapter.download.assert_not_called()
+
+    def test_partial_unknown_and_unrepresentable_download_debits(self) -> None:
+        job = recording(startsAt=START - 1, downloads=2)
+        adapter = self.client.return_value
+        adapter.quote.return_value = quoted(job)
+        for minutes, unknown in ((30, True), (30, False), (0, True), (12, False)):
+            error = LiveBarnError("incomplete")
+            error.charged_minutes, error.uncertain = minutes, unknown
+            adapter.download.side_effect = error
+            with self.service() as api:
+                self.assertEqual(api.run(job), 202)
+                self.assertEqual(authorize(api, pending(api)["key"], True), 204)
+                result = api.finish()
+                self.assertEqual(result["downloads"], minutes // 30)
+                self.assertEqual(result["uncertain"], unknown or minutes == 12)
+                self.assertEqual(result["committed"], minutes > 0)
+                self.assertEqual(api.run(job), 202)
+        self.assertEqual(adapter.download.call_count, 4)
+        self.review.assert_not_called()
+
+    def test_provider_floor_survives_abstention_error_or_unexpected_exception(self) -> None:
+        failed = reviewer.ReviewError("unknown_debit", uncertain=True)
+        failed.openaiMicros = 1900
+        known = reviewer.ReviewError("invalid_response")
+        known.openaiMicros, known.anthropicMicros = 1200, 2000
+        for error, first, second, uncertain in (
+            (failed, 1900, 0, True),
+            (known, 1200, 2000, False),
+            (RuntimeError("private input"), 0, 0, True),
+        ):
+            self.review.side_effect = error
+            with self.service() as api:
+                self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+                self.assertEqual(api.run(request()), 202)
+                result = api.finish()
+                self.assertEqual(result["state"], "failed")
+                self.assertEqual(result["openaiMicros"], first)
+                self.assertEqual(result["anthropicMicros"], second)
+                self.assertEqual(result["uncertain"], uncertain)
+                self.assertTrue(result["committed"])
+                self.assertEqual(list(api.server.root.iterdir()), [])

@@ -3,6 +3,7 @@ import {
   timingWords,
   WAITLIST_CHANGED,
 } from "../../../src/copy";
+import type { JerseyColors } from "../../../src/core/jerseys";
 import type { Film } from "../../../src/team/film-types";
 import type {
   Attendance,
@@ -32,6 +33,17 @@ export type Game = GamedaySnapshot & {
   /** Home seeds the cache before the first full single-game read. */
   fromHome?: boolean;
 };
+/** An older offline game or a lineup receipt can have a newer method grant
+ * than the nested team label. Never promote a disabled or player-only read. */
+export function gameTeam(game?: Game) {
+  if (!game?.team) return;
+  if (!game.method || game.team.coaching === false)
+    return { ...game.team, coaching: false as const, hone: undefined };
+  if (game.honeEnabled === false)
+    return { ...game.team, hone: "training" as const };
+  return game.team;
+}
+
 export type Today = {
   now?: number;
   serverClock?: ServerClock;
@@ -40,7 +52,15 @@ export type Today = {
   /** Upcoming cancelled or postponed games of the caller's teams, so one can be restored. */
   calledOff: GamedaySnapshot[];
   /** Every team the viewer may open, including active teams they manage. */
-  teams: { id: string; name: string; logo: string | null; color?: string }[];
+  teams: {
+    id: string;
+    name: string;
+    color?: string;
+    jerseyColors?: JerseyColors;
+    logo: string | null;
+    hone?: "training" | "plus";
+    coaching?: false;
+  }[];
   /** A personal trip feed requires a Captain or Alternate seat. */
   canPlanTrips: boolean;
   timeZone: string;
@@ -92,6 +112,7 @@ export type AnswerForPayload = Chained & {
 };
 export type MovePayload = Chained & {
   action: "roster-move";
+  evidenceVersion?: number;
   gameId: string;
   from: string;
   to: string;

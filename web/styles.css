@@ -1410,14 +1410,30 @@
     background: var(--well);
     color: var(--snow);
   }
-  /* Keep six destinations in two balanced rows when they no longer fit
-     across the bottom. The side rail has its own sizing. */
+  /* Keep the bottom bar on two rows. A third row covers tour actions
+     on short phones. The side rail has its own sizing. */
   @container app-header (inline-size < 20rem) {
     .app:is([data-app="player"], [data-app="gameday"])
       .app-nav:has(> a:nth-child(6))
       > a {
       min-inline-size: 26%;
       padding-inline: 4px;
+    }
+    /* Rally's last four labels fit together, including Training. */
+    .app[data-app="gameday"] .app-nav:has(> a:nth-child(7)) > a {
+      min-inline-size: 31%;
+      padding-inline: 1px;
+    }
+    .app[data-app="gameday"]
+      .app-nav:has(> a:nth-child(7))
+      > a:nth-child(n + 4) {
+      min-inline-size: 44px;
+    }
+  }
+  @container app-header (inline-size < 24rem) {
+    .app[data-app="gameday"] .app-nav:has(> a:nth-child(7)) > a {
+      font-family: var(--heading);
+      font-stretch: var(--display-width);
     }
   }
   @container app-header (inline-size < 12rem) {

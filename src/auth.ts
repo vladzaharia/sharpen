@@ -582,7 +582,12 @@ export function requestedGuild(request: Request, url?: URL) {
 }
 
 /** An explicit server selection is checked before sign-in. Header-only dashboard calls keep their session-first contract. */
-export async function authenticate(request: Request, env: Env, url?: URL) {
+export async function authenticate(
+  request: Request,
+  env: Env,
+  url?: URL,
+  freshMembership = false,
+) {
   const guildId = requestedGuild(request, url);
   if (url && !isSnowflake(guildId))
     return Response.json(
@@ -597,7 +602,8 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
     // A revoked membership must also disappear from this session's cached server list.
     const actor =
       isSnowflake(guildId) &&
-      (writes(request) ||
+      (freshMembership ||
+      writes(request) ||
       session.audience === "review" ||
       isReviewGuild(guildId)
         ? await guildActor(session, guildId, env, true)

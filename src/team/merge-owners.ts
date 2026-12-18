@@ -3,6 +3,7 @@
 // these reach server-only code.
 import "./alerts";
 import "./availability";
+import "./coaching/storage";
 import "./duties";
 import "./gameday";
 import "./nudges";

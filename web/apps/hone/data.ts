@@ -1,0 +1,87 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { HoneData } from "../../../src/team/coaching/view";
+import { get, workspaceKey } from "../../client";
+import type { Search } from "../../router";
+
+export type Screen =
+  | "hub"
+  | "prep"
+  | "review"
+  | "players"
+  | "scouting"
+  | "team"
+  | "matchups"
+  | "plan"
+  | "basics"
+  | "log"
+  | "library"
+  | "shared"
+  | "video"
+  | number;
+
+type Visit = { page: Screen; game?: string; player?: string; detail?: string };
+
+export function honeEntry({ section, game, player, detail }: Search): Visit {
+  switch (section) {
+    case "review":
+    case "players":
+      return { page: section, game, player };
+    case "team":
+    case "scouting":
+    case "matchups":
+      return { page: section, game };
+    case "library":
+    case "prep":
+    case "plan":
+    case "basics":
+    case "log":
+    case "shared":
+    case "video":
+      return { page: section };
+    default:
+      return section && /^\d{1,3}$/.test(section)
+        ? { page: Number(section), detail }
+        : { page: "hub" };
+  }
+}
+
+// A link's filters belong to that visit. A drill can return to its review,
+// but a fresh choice from the hub starts with no game, player or setup.
+export function honeHistory(stack: Visit[], next: Screen | "back"): Visit[] {
+  if (next === "back") return stack.slice(0, -1);
+  return next === "hub" ? [] : [...stack, { page: next }];
+}
+
+export type HubData = HoneData & { csrf: string; guildId: string };
+export function honeQuery(guild: string, team: string, staff: boolean) {
+  return queryOptions({
+    queryKey: [
+      ...workspaceKey(guild),
+      staff ? "gameday" : "player",
+      "hone",
+      team,
+    ],
+    queryFn: ({ signal }) =>
+      get<HubData>(staff ? "/api/gameday/hone" : "/api/player/hone", {
+        guild,
+        values: { team },
+        signal,
+      }),
+    enabled: !!team,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false as const,
+    refetchOnWindowFocus: "always" as const,
+    refetchOnMount: "always" as const,
+  });
+}
+export const when = (at: number) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "America/Los_Angeles",
+  }).format(at * 1000);
+export function clock(seconds: number) {
+  const duration = Math.max(0, Math.round(seconds));
+  return `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`;
+}

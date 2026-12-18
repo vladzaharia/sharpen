@@ -1,0 +1,66 @@
+import type { RankRoles } from "../ranks";
+
+/** Drill keys index the stable catalog. Never use an index as a player-facing number. */
+export type IceSetup = {
+  people: number;
+  goalie: boolean;
+  minutes: number;
+  basics: boolean;
+  small: boolean;
+};
+export type PracticePerson = { id: string; name: string; number?: string };
+export type IcePlan = IceSetup & {
+  drills: number[];
+  /** The first participant plays goal if goalie is set. */
+  participants: PracticePerson[];
+};
+export type SharedSkate = IcePlan & {
+  id: string;
+  at: number;
+  owner: string;
+  mine: boolean;
+};
+export type PracticeLog = {
+  id: string;
+  at: number;
+  drills: number[];
+  minutes: number;
+  people: number;
+  goalie: boolean;
+};
+export type PracticeState = {
+  revision: number;
+  favorites: number[];
+  plan: IcePlan | null;
+  shared: SharedSkate[];
+  log: PracticeLog[];
+  roster: PracticePerson[];
+  self: PracticePerson | null;
+  priorities: number[];
+};
+export type PracticeChange =
+  | { op: "favorite"; drill: number; save: boolean }
+  | {
+      op: "build";
+      setup: IceSetup;
+      participants: string[];
+      priority?: number[];
+    }
+  | { op: "edit"; setup: IceSetup; participants: string[]; drills: number[] }
+  | { op: "share" }
+  | { op: "unshare"; id: string }
+  | { op: "copy"; id: string }
+  | { op: "complete"; drills: number[]; people: number; goalie: boolean }
+  | { op: "forget"; id: string };
+export type PracticeActor = {
+  /** Server-only. The acting member's live roles take precedence over cached roles. */
+  rankRoles?: RankRoles;
+  roles?: string[];
+  readOnly?: boolean;
+  teamId: string;
+  userId: string;
+  personId?: string;
+  staff: boolean;
+  now: number;
+  priorities: number[];
+};

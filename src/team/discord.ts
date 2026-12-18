@@ -17,6 +17,8 @@ import {
   rankRoles,
   versus,
 } from "./card";
+import { training } from "./coaching/discord";
+import { trainingButton } from "./coaching/discord-controls";
 import {
   disciplineAlert,
   dmAppealSent,
@@ -142,7 +144,19 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   },
   rules: rulesComponent,
   me: (context) => {
-    const handler = ME_HANDLERS[context.target.action ?? ""];
+    const { action = "", subject, arg } = context.target;
+    if (/^(train|group)(-|$)/.test(action)) {
+      if (action !== "train") return training(context, subject);
+      const teams = memberTeams(context.core, context.actor);
+      const picked = subject === "-" ? context.i.data?.values?.[0] : subject;
+      const team = picked ? teams.find((t) => t.id === picked) : teams[0];
+      return training(
+        context,
+        team?.id ?? "-",
+        team ? teamPicker(teams, team, arg, "train") : [],
+      );
+    }
+    const handler = ME_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
@@ -266,6 +280,7 @@ function teamPicker(
   teams: MemberTeam[],
   shown: MemberTeam,
   requested?: string,
+  action: "team" | "train" = "team",
 ): MessageRows {
   if (teams.length < 2) return [];
   const pages = Math.ceil(teams.length / TEAM_PAGE);
@@ -275,7 +290,7 @@ function teamPicker(
       : Math.floor(teams.indexOf(shown) / TEAM_PAGE);
   const offset = page * TEAM_PAGE;
   const select = new StringSelectMenuBuilder()
-    .setCustomId("tm:me:-:team")
+    .setCustomId(`tm:me:-:${action}`)
     .setPlaceholder("Choose a team")
     .addOptions(
       teams.slice(offset, offset + TEAM_PAGE).map((team) => ({
@@ -289,7 +304,7 @@ function teamPicker(
     new ButtonBuilder()
       .setStyle(2)
       .setLabel(label)
-      .setCustomId(`tm:me:${shown.id}:team:${n}`)
+      .setCustomId(`tm:me:${shown.id}:${action}:${n}`)
       .toJSON();
   if (pages > 1)
     rows.push({
@@ -342,6 +357,7 @@ function teamCommand(
   else if (writes)
     rows.push({ type: 1, components: [addGameButton(shown.id)] });
   if (game) rows.push(...gameExtrasRows(core, game.id));
+  if (rank) rows.push({ type: 1, components: [trainingButton(shown.id)] });
   if (!rows.length) rows.push(teamsLinkRow(manager));
   return privateMessage(
     richMessage(

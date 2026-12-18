@@ -1,0 +1,283 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+  Button,
+  ConfirmDialog,
+  Empty,
+  toast,
+} from "../../../../packages/ui/src";
+import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
+import { previewDrill } from "../../../../src/training/practice";
+import { stopPlayback } from "../lesson";
+import { Detail, Heading } from "./drill";
+import { Log, Shared } from "./history";
+import { allDrills, Library } from "./library";
+import { Planner } from "./planner";
+import styles from "./practice.css?url";
+import {
+  canSave,
+  type Draft,
+  type DrillChoice,
+  draftOf,
+  type Editor,
+  type PracticeProps,
+  preview,
+  type Skate,
+  samePlan,
+  toggleDrill,
+} from "./session";
+import { TimedSkate } from "./skate";
+
+type Page =
+  | "library"
+  | "plan"
+  | "log"
+  | "shared"
+  | "missing"
+  | DrillChoice
+  | Skate;
+
+type View = { page: Page; top?: number };
+
+type Props = PracticeProps & { detail?: string };
+
+function firstPage({ start, state, detail }: Props): Page {
+  if (typeof start === "string") return start === "basics" ? "library" : start;
+  const x =
+    detail === undefined
+      ? preview(start, state.plan ?? undefined)
+      : /^[1-3][sg]$/.test(detail) &&
+        previewDrill(start, {
+          count: Number(detail[0]),
+          net: detail[1] === "g",
+        });
+  return x ? { i: start, x } : "missing";
+}
+
+export function Practice(props: Props) {
+  return (
+    <Workspace
+      key={JSON.stringify([
+        props.staff,
+        props.state.self?.id,
+        props.start,
+        props.detail,
+      ])}
+      {...props}
+    />
+  );
+}
+
+function Workspace(props: Props) {
+  const { staff, state, onBack } = props;
+  const [view, setView] = useState<View>(() => ({
+    page: firstPage(props),
+    top: 0,
+  }));
+  const { page } = view;
+  const [filters, changeFilters] = useState(() =>
+    props.start === "basics" ? { ...allDrills, category: "Basics" } : allDrills,
+  );
+  const [draft, stage] = useState<{ base: Draft; next: Draft }>();
+  const [leaving, ask] = useState(false);
+  const [saving, save] = useState(false);
+  const locked = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  const history = useRef<View[]>([]);
+
+  const saved = draftOf(state.plan, staff);
+  const current =
+    draft &&
+    samePlan(draft.base, saved) &&
+    draft.next.participants.every((id) =>
+      state.roster.some((p) => p.id === id),
+    );
+  const plan = current ? draft.next : saved;
+  const dirty = !samePlan(plan, saved);
+  const busy = props.busy || saving;
+
+  useLayoutEffect(() => {
+    if (view.top === undefined) return;
+    const content = root.current;
+    content?.closest(".app-page")?.scrollTo(0, view.top);
+    content?.focus({ preventScroll: true });
+  }, [view]);
+
+  function go(next: Page, replace = false) {
+    if (next === page) return;
+    stopPlayback();
+    const stack = history.current;
+    const prior = stack.findIndex((entry) => entry.page === next);
+    if (prior >= 0) stack.splice(prior);
+    else if (!replace)
+      stack.push({
+        page,
+        top: root.current?.closest(".app-page")?.scrollTop ?? 0,
+      });
+    setView({ page: next, top: 0 });
+  }
+  function back() {
+    stopPlayback();
+    const previous = history.current.pop();
+    if (previous) {
+      setView(previous);
+    } else if (dirty) ask(true);
+    else onBack();
+  }
+  const viewPlan = () => go("plan");
+  function change(next: Draft) {
+    stage(samePlan(saved, next) ? undefined : { base: saved, next });
+  }
+  async function send(action: PracticeChange) {
+    if (locked.current || props.busy) return false;
+    locked.current = true;
+    save(true);
+    try {
+      const ok = await props.send(action);
+      if (
+        ok &&
+        (action.op === "edit" || action.op === "build" || action.op === "copy")
+      )
+        stage(undefined);
+      return ok;
+    } catch {
+      toast("Couldn’t save changes.", "error");
+      return false;
+    } finally {
+      save(false);
+      locked.current = false;
+    }
+  }
+  const editor: Editor = { staff, state, send, busy };
+  function update(next: Draft) {
+    if (busy) return;
+    if (
+      dirty ||
+      !canSave(next) ||
+      (state.plan && !samePlan({ ...plan, drills: next.drills }, next))
+    ) {
+      change(next);
+      viewPlan();
+    } else void send(next);
+  }
+  function toggle(choice: DrillChoice) {
+    update(toggleDrill(plan, choice, !dirty && !state.plan));
+  }
+  const actions = { plan, open: go, toggle, busy };
+  const title = staff ? "Group ice" : "My ice time";
+  const shortcut = (
+    <Button variant="quiet" onClick={viewPlan}>
+      {staff ? "Group plan" : "My plan"}
+      {plan.drills.length > 0 && ` · ${plan.drills.length}`}
+    </Button>
+  );
+  function screen() {
+    if (typeof page !== "string") {
+      if ("i" in page)
+        return (
+          <Detail
+            choice={page}
+            select={(choice) => setView({ page: choice })}
+            actions={actions}
+            editor={editor}
+            back={back}
+            viewPlan={viewPlan}
+            start={go}
+          />
+        );
+      return (
+        <TimedSkate
+          skate={page}
+          editor={editor}
+          back={back}
+          logged={() => go("log", true)}
+        />
+      );
+    }
+    const titles = {
+      library: "Drill library",
+      plan: title,
+      log: "Training log",
+      shared: "Shared practice",
+      missing: "Drill unavailable",
+    };
+    return (
+      <>
+        <Heading title={titles[page]} back={back} busy={busy}>
+          {((page === "log" && state.log.length > 0) ||
+            (page === "shared" && state.shared.length > 0)) &&
+            shortcut}
+        </Heading>
+        {page === "library" && (
+          <Library
+            filters={filters}
+            change={changeFilters}
+            actions={actions}
+            favorites={state.favorites}
+            shortcut={shortcut}
+          />
+        )}
+        {page === "plan" && (
+          <Planner
+            editor={editor}
+            actions={actions}
+            dirty={dirty}
+            change={change}
+            update={update}
+            save={() => send(plan)}
+            reset={() => stage(undefined)}
+            build={() =>
+              send({
+                op: "build",
+                setup: plan.setup,
+                participants: plan.participants,
+              })
+            }
+            start={go}
+            library={() => go("library")}
+            shared={() => go("shared")}
+            log={() => go("log")}
+          />
+        )}
+        {page === "log" && (
+          <Log editor={editor} open={go} viewPlan={viewPlan} />
+        )}
+        {page === "shared" && (
+          <Shared
+            editor={editor}
+            open={go}
+            viewPlan={viewPlan}
+            start={go}
+            replace={dirty || !!state.plan}
+            copy={async (id) => {
+              if (await send({ op: "copy", id })) viewPlan();
+            }}
+          />
+        )}
+        {page === "missing" && (
+          <Empty
+            action={
+              <Button onClick={() => go("library")}>Browse drills</Button>
+            }
+          >
+            Choose another drill.
+          </Empty>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="app-content hone-practice" ref={root} tabIndex={-1}>
+      <link rel="stylesheet" href={styles} precedence="hone-practice" />
+      {screen()}
+      {leaving && (
+        <ConfirmDialog
+          title="Discard unsaved changes?"
+          confirm="Discard"
+          tone="danger"
+          onConfirm={onBack}
+          onClose={() => ask(false)}
+        />
+      )}
+    </div>
+  );
+}

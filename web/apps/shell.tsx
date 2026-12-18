@@ -657,6 +657,16 @@ export function AppHeader({
     app,
     grant ? activeTeam(eligible, themeTeamId) : undefined,
   );
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute(
+      "data-team-accent",
+      theme.choice.startsWith("team") && !!theme.team,
+    );
+    return () => {
+      root.removeAttribute("data-team-accent");
+    };
+  }, [theme.choice, theme.team]);
   const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
   const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
   const Heading = utility ? "span" : "h1";

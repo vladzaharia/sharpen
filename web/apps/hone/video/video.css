@@ -1,0 +1,279 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-video {
+    justify-self: stretch;
+    container: hone-video / inline-size;
+    grid-auto-rows: max-content;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-video :is(h1, h2, h3, p) {
+    margin: 0;
+  }
+  .hone-video :is(.hv-grid, .hv-stack, .hv-pair, .hv-player, .panel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    min-inline-size: 0;
+    gap: var(--space);
+  }
+  .hone-video .hv-grid,
+  .hone-video .hv-history {
+    gap: calc(1.5 * var(--space));
+  }
+  .hone-video .hv-grid > * {
+    min-inline-size: 0;
+  }
+  .hone-video .hv-pair {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.75rem), 1fr));
+    gap: var(--space-sm);
+  }
+  .hone-video .hv-player {
+    grid-template-columns: minmax(0, 1fr) minmax(5em, 25%);
+    gap: var(--space-sm);
+  }
+  .hone-video .hv-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--control-gap);
+  }
+  .hone-video .hv-line > * {
+    min-inline-size: 0;
+  }
+  .hone-video > header.hv-line {
+    flex-wrap: nowrap;
+  }
+  .hone-video .hv-line > .field {
+    flex: 1 1 6em;
+  }
+  .hone-video .hv-line > h1 {
+    flex: 1 1 4em;
+  }
+  .hone-video .hv-line > .icon-button:first-child {
+    margin-inline-start: calc(-1 * var(--space-sm));
+  }
+  .hone-video .hv-budget .ui-pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+    justify-content: space-between;
+  }
+  .hone-video .hv-budget .ui-pair dt {
+    flex: 1 1 55%;
+  }
+  .hone-video .hv-rule {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
+  .hone-video .hv-meta,
+  .hone-video .hv-kit legend {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .hone-video .hv-issue {
+    color: var(--danger);
+  }
+  .hone-video .hv-job .list-row__meta {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .hone-video .hv-running {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .hone-video summary {
+    display: list-item;
+    min-block-size: var(--control-height);
+    align-content: center;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .hone-video input[type="color"] {
+    cursor: pointer;
+    inline-size: var(--control-height);
+  }
+  .hone-video input[data-empty]::-webkit-color-swatch {
+    opacity: 0;
+  }
+  .hone-video input[data-empty]::-moz-color-swatch {
+    opacity: 0;
+  }
+  .hone-video input[data-empty] {
+    border-style: dashed;
+  }
+  @container hone-video (min-width: 48rem) {
+    .hone-video .hv-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas: "fixtures budget" "fixtures history";
+      grid-template-rows: max-content 1fr;
+      align-items: start;
+      column-gap: clamp(calc(1.5 * var(--space)), 4cqi, 3.25rem);
+    }
+    .hone-video .hv-budget {
+      grid-area: budget;
+    }
+    .hone-video .hv-fixtures {
+      grid-area: fixtures;
+    }
+    .hone-video .hv-history {
+      grid-area: history;
+    }
+  }
+  .hv-relay .hv-mark {
+    transform: translateX(58px);
+  }
+  .hv-relay .hv-letters {
+    opacity: 0;
+  }
+  .hv-relay .hv-cross {
+    transform: translate(165px, 40px);
+    fill: var(--accent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hv-relay .hv-mark {
+      animation: hv-mark 4.2s both;
+    }
+    .hv-relay .hv-blade {
+      --hv-x: 15px;
+      --hv-y: 30px;
+      transform-origin: 10px 40px;
+      animation: hv-blade 1.08s both;
+    }
+    .hv-relay .hv-right {
+      --hv-x: -15px;
+      --hv-y: -30px;
+    }
+    .hv-relay .hv-bridge {
+      transform-origin: 32px 40px;
+      animation: hv-bridge 1.44s both;
+    }
+    .hv-relay .hv-letters {
+      opacity: 1;
+    }
+    .hv-relay .hv-letters path {
+      animation: hv-letter 2.5s 1s both;
+    }
+    .hv-relay .hv-letters path:nth-child(2) {
+      animation-delay: 1.15s;
+      animation-duration: 2.3s;
+    }
+    .hv-relay .hv-letters path:last-child {
+      animation-delay: 1.3s;
+      animation-duration: 2.1s;
+    }
+    .hv-relay .hv-cross {
+      animation: hv-cross 4.2s both;
+    }
+    .hv-relay .hv-arm {
+      animation: hv-arm 1.48s 1.04s both;
+    }
+    .hv-relay .hv-stem {
+      animation: hv-stem 0.34s 2.53s both;
+    }
+    @keyframes hv-mark {
+      0%,
+      22% {
+        transform: translateX(124px);
+      }
+      47%,
+      74% {
+        transform: none;
+      }
+      90%,
+      100% {
+        transform: translateX(58px);
+      }
+    }
+    @keyframes hv-blade {
+      0%,
+      36% {
+        transform: translate(var(--hv-x), var(--hv-y)) rotate(90deg);
+      }
+      to {
+        transform: none;
+      }
+    }
+    @keyframes hv-bridge {
+      0%,
+      25% {
+        transform: scaleX(2.2);
+      }
+      65%,
+      76% {
+        fill: var(--accent);
+        transform: none;
+      }
+      to {
+        fill: currentColor;
+      }
+    }
+    @keyframes hv-letter {
+      from {
+        opacity: 0;
+        transform: translateY(60px);
+      }
+      19% {
+        opacity: 1;
+        transform: translateY(-5px);
+      }
+      30%,
+      85% {
+        opacity: 1;
+        transform: none;
+      }
+      to {
+        opacity: 0;
+      }
+    }
+    @keyframes hv-cross {
+      0%,
+      74% {
+        transform: translate(307px, 40px);
+        fill: currentColor;
+      }
+      88% {
+        fill: currentColor;
+      }
+      91%,
+      100% {
+        transform: translate(165px, 40px);
+        fill: var(--accent);
+      }
+    }
+    @keyframes hv-arm {
+      from {
+        opacity: 0;
+        transform: translateX(-142px) scaleX(0.5);
+        fill: var(--accent);
+      }
+      25% {
+        opacity: 1;
+        transform: translate(-150px, 54px) scale(3, 0.375);
+        fill: var(--accent);
+      }
+      50% {
+        transform: translate(-100px, 54px) scale(5, 0.375);
+        fill: var(--accent);
+      }
+      73% {
+        transform: translateY(54px) scaleY(0.375);
+      }
+      to {
+        transform: none;
+      }
+    }
+    @keyframes hv-stem {
+      from {
+        transform: scaleY(0);
+      }
+      to {
+        transform: none;
+      }
+    }
+  }
+}

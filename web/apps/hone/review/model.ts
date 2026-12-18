@@ -1,0 +1,195 @@
+import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
+import {
+  type DateRow,
+  gameDates,
+  goalieCounters,
+} from "../../../../src/team/coaching/reads";
+import type {
+  Matchup,
+  Metric,
+  ScoutProfile,
+} from "../../../../src/team/coaching/topics";
+import type { HoneData } from "../../../../src/team/coaching/view";
+
+export {
+  benchReads,
+  count,
+  type DateRow,
+  firstShift,
+  forGame,
+  gameDates,
+  roleOf,
+} from "../../../../src/team/coaching/reads";
+
+type Dispute = { action: "dispute"; game: string; version: string };
+type PersonalGame = DateRow & { version: string };
+
+export type ReviewProps = {
+  data: HoneData;
+  staff: boolean;
+  start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
+  game?: string;
+  player?: string;
+  onBack: () => void;
+  practice: (drill: number) => void;
+  clip: (id: string, signal: AbortSignal) => Promise<Blob>;
+  dispute: (request: Dispute) => Promise<boolean>;
+};
+
+export type Subject =
+  | { kind: "personal" | "team" }
+  | { kind: "player"; id: string }
+  | { kind: "scout"; id: string; goalie?: boolean; direct?: boolean }
+  | { kind: "matchup"; id: string; unit?: string[] };
+
+export type Page =
+  | { name: "prep"; phase?: number }
+  | { name: "review"; player?: string; game?: string }
+  | { name: "team" | "players" | "scouting" | "matchups"; game?: string }
+  | { name: "opponent"; id: string }
+  | { name: "meeting"; game: string }
+  | { name: "match"; id: string; game?: string; key?: Metric }
+  | { name: "film"; subject: Subject; key: Metric; game?: string };
+
+export type Surface = Pick<ReviewProps, "data" | "staff" | "practice"> & {
+  open: (page: Page) => void;
+  select: (page: Page) => void;
+  report: (game: string) => (() => void) | undefined;
+};
+
+export function personalGame(
+  data: HoneData,
+  id?: string,
+): PersonalGame | undefined {
+  const me = data.practice.self?.id;
+  if (!data.hone || !data.plus || !me || !data.reviewVersions) return;
+  const reviews = data.reviews?.filter((r) => r.personId === me);
+  const dates = gameDates(data.evidence?.personal ?? [], reviews);
+  const date = id === undefined ? dates[0] : dates.find((g) => g.id === id);
+  if (!date) return;
+  const version = data.reviewVersions[date.id];
+  if (typeof version !== "string" || !version) return;
+  return { ...date, version };
+}
+
+export function disputeRequest(
+  pending: PersonalGame,
+  current: PersonalGame | undefined,
+): Dispute | undefined {
+  if (pending.id !== current?.id || pending.version !== current.version) return;
+  return { action: "dispute", game: pending.id, version: pending.version };
+}
+
+export function observationTime(seconds: number) {
+  const s = Math.floor(Math.abs(seconds));
+  return `${seconds < 0 ? "−" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export function person(data: HoneData, id: string): PracticePerson | undefined {
+  const player = data.practice.roster.find((p) => p.id === id);
+  if (player) return player;
+  const review = data.reviews?.find((r) => r.personId === id);
+  if (review?.name) return { id, name: review.name };
+}
+
+export function unitName(data: HoneData, ids: string[]) {
+  const names = ids.map((id) => person(data, id)?.name);
+  return names.every(Boolean) ? names.join(" · ") : undefined;
+}
+
+export function scout(data: HoneData, id: string) {
+  return data.evidence?.scouts.find((s) => s.id === id);
+}
+
+export function matchup(data: HoneData, id: string) {
+  return data.evidence?.matchups.find((m) => m.id === id);
+}
+
+// Navigation holds identifiers only. Resolve all names, observations and clip
+// permissions from the current response when the roster or evidence changes.
+export function resolve(data: HoneData, subject: Subject) {
+  const e = data.evidence;
+  switch (subject.kind) {
+    case "personal":
+      return {
+        title: data.practice.self?.name ?? "My review",
+        findings: e?.personal,
+      };
+    case "team":
+      return { title: data.name, findings: e?.team };
+    case "player":
+      return {
+        title: person(data, subject.id)?.name,
+        findings: e?.players.find((p) => p.id === subject.id)?.findings,
+      };
+    case "scout": {
+      const side = scout(data, subject.id);
+      return {
+        title: side?.name,
+        findings: subject.direct
+          ? counterFindings(data, subject.id)
+          : side?.findings,
+      };
+    }
+    case "matchup": {
+      const match = matchup(data, subject.id);
+      const { unit } = subject;
+      if (!unit)
+        return {
+          title: match && `${data.name} vs ${match.name}`,
+          findings: match?.findings,
+        };
+      const group = match?.units.find(
+        (u) =>
+          u.players.length === unit.length &&
+          u.players.every((id) => unit.includes(id)),
+      );
+      return { title: unitName(data, unit), findings: group?.findings };
+    }
+  }
+}
+
+export function meetings(scouts: ScoutProfile[]) {
+  const list = new Map<string, DateRow & { sides: ScoutProfile[] }>();
+  for (const side of scouts)
+    for (const date of gameDates(side.findings)) {
+      const row = list.get(date.id) ?? { ...date, sides: [] };
+      row.sides.push(side);
+      list.set(date.id, row);
+    }
+  return [...list.values()].sort((a, b) => b.at - a.at);
+}
+
+export function directGames(match: Matchup) {
+  return gameDates([
+    ...match.findings,
+    ...match.units.flatMap((u) => u.findings),
+  ]);
+}
+
+// Restrict both the counter and its film room to head-to-head meetings.
+export function counterFindings(data: HoneData, id: string) {
+  const match = matchup(data, id);
+  const opponent = scout(data, id);
+  if (!match || !opponent) return [];
+  const direct = new Set(directGames(match).map((d) => d.id));
+  return opponent.findings.flatMap((f) => {
+    const games = f.games.filter((g) => direct.has(g.id));
+    if (!games.some((g) => g.hits > 0)) return [];
+    const total = games.reduce(
+      (sum, g) => ({
+        hits: sum.hits + g.hits,
+        seen: sum.seen + g.seen,
+        unclear: sum.unclear + g.unclear,
+      }),
+      { hits: 0, seen: 0, unclear: 0 },
+    );
+    return [{ ...f, ...total, games }];
+  });
+}
+
+export function counter(key: Metric, subject: Subject) {
+  return subject.kind === "scout" && subject.goalie
+    ? goalieCounters[key]
+    : undefined;
+}

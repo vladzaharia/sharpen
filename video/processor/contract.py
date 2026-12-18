@@ -1,0 +1,136 @@
+"""Validate the private job envelope before any recording or model charge."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from reviewer.contract import Record, Scope, integer, settings, topics
+from reviewer.frames import numeric
+from reviewer.providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, credentials
+from vision import MAX_INPUTS
+
+NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
+VISION_FIELDS = {"kind", "level", "expectedSide", "numbers", "jerseyColors", "maxClips"}
+REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "anthropicMicros", "openaiKey", "anthropicKey"}
+JOB_FIELDS = REVIEW_FIELDS | {
+    "startsAt",
+    "endsAt",
+    "feeds",
+    "recording",
+    "footageMinutes",
+    "downloads",
+    "upgrade",
+    "livebarnToken",
+    "livebarnEmail",
+    "livebarnPassword",
+}
+
+
+class JobError(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def require(condition: object, code: str = "invalid_job") -> None:
+    if not condition:
+        raise JobError(code)
+
+
+def decode(body: bytes) -> Record:
+    def unique(items: list[tuple[str, Any]]) -> Record:
+        row = dict(items)
+        require(len(row) == len(items), "invalid_json")
+        return row
+
+    try:
+        result = json.loads(body.decode("utf-8"), object_pairs_hook=unique)
+    except (ValueError, RecursionError):
+        raise JobError("invalid_json") from None
+    if not isinstance(result, dict):
+        raise JobError("invalid_json")
+    return result
+
+
+def validate(job: Record) -> Scope:
+    require(job.keys() <= JOB_FIELDS)
+    scope = settings(job)
+    credentials(job)
+    topics()
+    limit = job["maxClips"]
+    require(
+        limit > 0
+        and job["openaiMicros"] >= OPENAI_LIMIT * limit
+        and job["anthropicMicros"] >= ANTHROPIC_LIMIT * limit,
+        "insufficient_budget",
+    )
+    require(
+        integer(job.get("startsAt"), 2**53 - 1)
+        and integer(job.get("endsAt"), 2**53 - 1)
+        and 0 < job["endsAt"] - job["startsAt"] <= 14400
+        and integer(job.get("footageMinutes"), 240)
+        and integer(job.get("downloads"), MAX_INPUTS)
+        and type(job.get("upgrade")) is bool
+    )
+    numbers = job.get("numbers")
+    require(
+        isinstance(numbers, list)
+        and len(numbers) == len(scope.numbers) <= 50
+        and (not numbers or scope.level == "own")
+        and all(set(link) == {"number", "goalie"} for link in numbers)
+        and (scope.kind != "scrimmage" or not any(scope.numbers.values())),
+        "invalid_numbers",
+    )
+    if scope.colors:
+        colors = job["jerseyColors"]
+        require(
+            set(colors) == {"home", "away"}
+            and all(set(pair) == {"primary", "secondary"} for pair in colors.values()),
+            "invalid_colors",
+        )
+    feeds = job.get("feeds")
+    if not isinstance(feeds, list) or len(feeds) + job["downloads"] > MAX_INPUTS:
+        raise JobError("invalid_input")
+    seconds = job["endsAt"] - job["startsAt"]
+    for feed in feeds:
+        require(
+            isinstance(feed, dict)
+            and set(feed) == {"offset", "angle", "seconds"}
+            and (
+                feed["angle"] == "rink"
+                or (
+                    feed["angle"] == "goalie" and scope.kind != "scrimmage" and scope.level == "own"
+                )
+            )
+            and numeric(feed["offset"], -1800, seconds)
+            and integer(feed["seconds"], 14400)
+            and feed["seconds"] > 0
+            and feed["offset"] + feed["seconds"] <= seconds + 1800,
+            "invalid_input",
+        )
+    if job["upgrade"]:
+        require(scope.level == "deep" and not job["downloads"] and not job["footageMinutes"])
+        return scope
+
+    recording = job.get("recording")
+    if recording is not None:
+        require(
+            isinstance(recording, dict)
+            and set(recording) == {"venue", "surface", "view"}
+            and recording["view"] in ("auto", "pano")
+            and all(
+                isinstance(recording[k], str)
+                and recording[k].isprintable()
+                and 0 < len(recording[k].strip()) <= 256
+                for k in ("venue", "surface")
+            )
+            and job["downloads"] > 0,
+            "invalid_location",
+        )
+    else:
+        require(job["downloads"] == 0 and feeds, "invalid_input")
+    total = sum(f["seconds"] for f in feeds) + (seconds if recording else 0)
+    require(total <= job["footageMinutes"] * 60, "input_limit")
+    return scope

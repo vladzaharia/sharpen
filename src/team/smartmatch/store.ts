@@ -3,13 +3,19 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import type { DraftInput } from "./build";
+import { disabledFactors } from "../coaching/preferences";
+import { signalRevision } from "../coaching/signals";
+import type { DraftInput, DraftLookup } from "./build";
 import { readDivisionPrior, readEvidence } from "./evidence";
-import { filmOverlaps, usesFilm, withFilm } from "./film";
+import { filmOverlaps, withFilm } from "./film";
+import { lineupSettings } from "./method";
+import { readProjection } from "./projection";
 import {
   type Level,
   levelOf,
+  MIN_USABLE_N_EFF,
   pairKey,
+  pairScore,
   pairScores,
   type Role,
   rateTeam,
@@ -17,6 +23,7 @@ import {
   SIGMA_SCALE,
   WORKING_LINES,
 } from "./rating";
+import { overlap, sourceVersion } from "./sources";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -99,7 +106,7 @@ export function pairsFor(
   sql: Sql,
   teamId: string,
   personIds: readonly string[],
-): DraftInput["pairs"];
+): DraftLookup;
 export function pairsFor(
   sql: Sql,
   teamId: string,
@@ -114,38 +121,126 @@ export function pairsFor(
         unit: Role;
         person_id: string;
         partner_id: string;
-        score: number;
+        together: number;
       }>(
-        "SELECT unit, person_id, partner_id, score FROM lineup_pairs WHERE team_id = ?",
+        "SELECT unit, person_id, partner_id, together FROM lineup_pairs WHERE team_id = ?",
         teamId,
       )
       .toArray()) {
       if (wanted && !(wanted.has(row.person_id) && wanted.has(row.partner_id)))
         continue;
-      out[pairKey(row.unit, row.person_id, row.partner_id)] = row.score;
+      // Older rows also credited goals involving both players. Only the
+      // decayed history of sharing a unit establishes familiarity.
+      out[pairKey(row.unit, row.person_id, row.partner_id)] = pairScore(
+        row.together,
+        row.together,
+        0,
+      );
     }
   }
-  if (wanted && usesFilm(sql, teamId))
-    return (gameId, positional, method) => {
-      const scores =
-        method === "smartmatch"
-          ? withFilm(sql, teamId, gameId, out, wanted, positional)
-          : out;
-      return version || Object.keys(scores).length ? scores : null;
+  if (!wanted) return out;
+  return (gameId, positional, method) => {
+    const { options, honePlusEnabled } = lineupSettings(sql, teamId);
+    const active =
+      method === "smartmatch" &&
+      options.lineupEnabled &&
+      options.method === "smartmatch";
+    const projection = active
+      ? readProjection(
+          sql,
+          teamId,
+          gameId,
+          positional,
+          honePlusEnabled,
+          Object.keys(out).length > 0,
+        )
+      : null;
+    const historicalPairs = { ...out };
+    const scores =
+      active && honePlusEnabled
+        ? withFilm(sql, teamId, gameId, historicalPairs, wanted, positional)
+        : historicalPairs;
+    // Both the original builder and the optional second pass must respect
+    // the upcoming availability window, including when rotation is off.
+    const limited =
+      projection?.availability.filter((p) => wanted.has(p.id)) ?? [];
+    for (const [i, a] of limited.entries())
+      for (const b of limited.slice(i + 1))
+        if (!overlap(a.timing, b.timing))
+          for (const role of ["F", "D"] as const) {
+            const key = pairKey(role, a.id, b.id);
+            delete historicalPairs[key];
+            delete scores[key];
+          }
+    // A recompute retains a revision even after the last sheet was
+    // withdrawn. An empty model must use the same tie-break as a fresh team.
+    const rated =
+      Object.keys(scores).length ||
+      (version &&
+        sql
+          .exec(
+            `SELECT 1 FROM lineup_ratings WHERE team_id=? AND n_eff>=?
+       AND person_id IN (SELECT value FROM json_each(?)) LIMIT 1`,
+            teamId,
+            MIN_USABLE_N_EFF,
+            JSON.stringify([...wanted]),
+          )
+          .toArray().length);
+    return {
+      pairs: rated ? scores : null,
+      historicalPairs,
+      projection,
     };
-  return out;
+  };
 }
 
-/** Keep draft cache keys sensitive to reviewed overlaps without storing film in the nightly model. */
-export function modelVersion(sql: Sql, teamId: string): number {
+/** The staff review includes the opponent and advisory revisions. Automatic
+ * generation keys only on eligible inputs, so a sample can't change a draft. */
+export function modelVersion(
+  sql: Sql,
+  teamId: string,
+  gameId?: string,
+  purpose: "review" | "ranking" = "review",
+): number {
   const version = storedVersion(sql, teamId);
-  if (!usesFilm(sql, teamId)) return version;
-  const overlaps = filmOverlaps(sql, teamId);
-  if (!overlaps.length) return version;
+  const { options, honePlusEnabled } = lineupSettings(sql, teamId);
+  if (!options.lineupEnabled || options.method !== "smartmatch") return version;
+  const projection = gameId
+    ? readProjection(
+        sql,
+        teamId,
+        gameId,
+        options.matchPositions,
+        honePlusEnabled,
+      )
+    : null;
+  const overlaps = honePlusEnabled ? filmOverlaps(sql, teamId, gameId) : [];
+  const settings = gameId ? [] : disabledFactors(sql, teamId);
+  const revision =
+    gameId && honePlusEnabled && purpose === "review"
+      ? signalRevision(sql, teamId, gameId)
+      : "";
+  if (
+    !overlaps.length &&
+    !projection &&
+    !settings.length &&
+    !revision &&
+    !(gameId && version)
+  )
+    return version;
   return (
     -1 -
     Number.parseInt(
-      fingerprint(JSON.stringify([version, overlaps])).slice(0, 12),
+      fingerprint(
+        JSON.stringify([
+          sourceVersion,
+          version,
+          overlaps,
+          projection,
+          settings,
+          revision,
+        ]),
+      ).slice(0, 12),
       16,
     )
   );

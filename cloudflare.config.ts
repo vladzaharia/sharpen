@@ -1,6 +1,19 @@
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, defineContainer, exports } from "cf/config";
 
+const video = defineContainer({
+  name: "sharpen-hone-video",
+  image: { dockerfile: "./video/Dockerfile", buildContext: "." },
+  maxInstances: 2,
+  instanceType: "standard-3",
+  ssh: { enabled: false },
+  observability: { enabled: false },
+});
+// Tests and local previews use an isolated R2 and DO without starting a paid container.
+const buildVideo = Boolean(
+  process.env.SHARPEN_COMMIT || process.env.HONE_LOCAL_VIDEO === "1",
+);
 export default defineConfig({
+  containers: buildVideo ? [video] : [],
   worker: {
     name: "sharpen",
     domains: [
@@ -41,6 +54,11 @@ export default defineConfig({
       ],
     },
     exports: {
+      HoneCoordinator: exports.durableObject({ storage: "sqlite" }),
+      HoneRunner: exports.durableObject({
+        storage: "sqlite",
+        ...(buildVideo ? { container: video } : {}),
+      }),
       Workshop: exports.durableObject({ storage: "sqlite" }),
       ReviewWorkshop: exports.durableObject({ storage: "sqlite" }),
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
@@ -49,6 +67,23 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
+      HONE_FILM: bindings.r2({ name: "sharpen-hone-film" }),
+      HONE_COORDINATOR: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "HoneCoordinator",
+      }),
+      HONE_RUNNERS: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "HoneRunner",
+      }),
+      HONE_PROCESSING: bindings.text<string>(buildVideo ? "on" : "off"),
+      HONE_VIDEO_POLICY: bindings.secret(),
+      HONE_OPENAI_API_KEY: bindings.secret(),
+      HONE_ANTHROPIC_API_KEY: bindings.secret(),
+      HONE_LIVEBARN_EMAIL: bindings.secret(),
+      HONE_LIVEBARN_PASSWORD: bindings.secret(),
+      HONE_LIVEBARN_TOKEN: bindings.secret(),
+
       WORKSHOPS: bindings.durableObject({
         worker: "sharpen",
         exportName: "Workshop",

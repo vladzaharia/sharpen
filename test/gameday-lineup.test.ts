@@ -293,6 +293,26 @@ async function lateOut() {
 }
 
 describe("roster-move, roster-rebuild and publishing", () => {
+  it("rejects stale draft advice even if no slot changed", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...tenth);
+    await build(g);
+    const revision = await rosterRevision(g);
+    const payload = {
+      action: "roster-move",
+      gameId: g,
+      from: "L1W1",
+      to: "L1W2",
+      expectedRevision: revision,
+    };
+    expect(
+      await code(op(skater, { ...payload, evidenceVersion: 123456789 })),
+    ).toBe("bad-input");
+    expect(await rosterRevision(g)).toBe(revision);
+    expect(await code(op(skater, payload))).toBe("saved");
+  });
+
   it("builds a draft, stages a move, publishes and updates with the tab's own counts", async () => {
     await seed();
     const g = await game();

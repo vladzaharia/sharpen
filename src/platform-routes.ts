@@ -11,9 +11,11 @@ import { accessUnavailable, loginSession, validJsonWrite } from "./auth";
 import { ACCESS_ERRORS, CANNOT_REMOVE } from "./copy";
 import { readCursor } from "./core/platform";
 import { platformOperators } from "./core/platform-operators";
+import { isReviewGuild } from "./core/review-scope";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { InputError } from "./model";
+import { isFilmConfirmation } from "./platform-film";
 import { promotion } from "./promotion";
 import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
@@ -26,6 +28,7 @@ const SEARCH_LIMIT = 100;
 const SERVER =
   /^\/api\/platform\/servers\/(\d{17,20})(?:\/([a-z]+(?:\/[a-z]+)?))?$/;
 const WRITES = [
+  "film",
   "hone",
   "suspend",
   "resume",
@@ -172,9 +175,18 @@ export async function platformRoute(
         : notFound();
     }
     const read = target(url.pathname);
-    if (!read || read.action) return notFound();
+    if (!read || (read.action && read.action !== "film")) return notFound();
     const server = await directory.platformServer(read.guildId);
     if (!server) return notFound();
+    if (read.action === "film") {
+      if (server.removedAt !== null || isReviewGuild(server.id))
+        return notFound();
+      const workshop = env.WORKSHOPS.getByName(server.id);
+      return Response.json(
+        { csrf: session.csrf, charges: await workshop.platformFilmCharges() },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     const [live, league] = await Promise.all([
       env.WORKSHOPS.getByName(server.id)
         .platformSummary()
@@ -301,6 +313,27 @@ export async function platformRoute(
     );
   }
   const body = await jsonObject(request, 8192).catch(() => null);
+  if (action === "film") {
+    if (found.removedAt !== null || isReviewGuild(guildId)) return notFound();
+    if (!isFilmConfirmation(body))
+      return Response.json(
+        {
+          code: "confirmation",
+          error: "Check the provider records and confirm the full amount.",
+        },
+        { status: 400 },
+      );
+    const result = await workshop.platformReconcileFilm(body, session.id);
+    return result.status === "stale"
+      ? Response.json(
+          {
+            code: "stale",
+            error: "This charge changed. Check the latest amount.",
+          },
+          { status: 409 },
+        )
+      : json(result);
+  }
   if (action === "hone") {
     if (found.removedAt !== null) return notFound();
     if (typeof body?.enabled !== "boolean") return refused("Choose on or off.");

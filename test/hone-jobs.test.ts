@@ -1,0 +1,1069 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
+import { InputError } from "../src/errors";
+import { admit, blocks } from "../src/team/coaching/admission";
+import {
+  type BudgetConfig,
+  type BudgetQuote,
+  getBudget,
+} from "../src/team/coaching/budget";
+import { emptyUsage, totalCost } from "../src/team/coaching/budget-pricing";
+import { clipLocation, evidence } from "../src/team/coaching/evidence";
+import {
+  jobs,
+  lifecycle,
+  reservedWake,
+  sources,
+  type Update,
+  videoOptions,
+  withdraw,
+} from "../src/team/coaching/jobs";
+import {
+  allocation,
+  allowances,
+  cachePath,
+  clipPath,
+  type Runtime,
+  uploadPath,
+} from "../src/team/coaching/resources";
+import { challenge } from "../src/team/coaching/service";
+import { acceptPart, receivedPart } from "../src/team/coaching/uploads";
+import type {
+  AnalysisResult,
+  Read,
+  RunRequest,
+  VideoFeed,
+} from "../src/team/coaching/video-api";
+import type { CoachingActor } from "../src/team/coaching/view";
+import { deleteGame, removeTeamGames, type Who } from "../src/team/games";
+import { runGameMerged } from "../src/team/league/game-merged";
+import { teamModule } from "../src/team/module";
+import { guildId, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { seedGame, seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+const now = Date.parse("2030-01-20T12:00:00-08:00") / 1000;
+const startsAt = Date.parse("2030-01-18T16:20:00-08:00") / 1000;
+const endsAt = startsAt + 3600;
+const captain: CoachingActor = {
+  guildId,
+  userId,
+  teamId: "t",
+  now,
+  staff: true,
+  admin: false,
+  review: false,
+};
+const rates: BudgetConfig & { guildId: string } = {
+  guildId,
+  teamId: "t",
+  month: "2030-01",
+  verified: true,
+  fixedMicros: 0,
+  subscriptionMicros: 0,
+  perGameMicros: 10_000,
+  perDownloadMicros: 2_000,
+  perFeedHourMicros: 400_000,
+  perIngestMicros: 5_000,
+  perAttemptMicros: 75_000,
+  openaiMicros: 100_000_000,
+  anthropicMicros: 100_000_000,
+  footageMinutes: 240,
+  downloads: 3,
+  downloadMinutes: 90,
+};
+const runtime: Runtime = {
+  HONE_VIDEO_POLICY: JSON.stringify([rates, { ...rates, teamId: "u" }]),
+  HONE_PROCESSING: "on",
+  HONE_LIVEBARN_TOKEN: "test-only",
+  HONE_LIVEBARN_EMAIL: "",
+  HONE_LIVEBARN_PASSWORD: "",
+  HONE_OPENAI_API_KEY: "test-only",
+  HONE_ANTHROPIC_API_KEY: "test-only",
+};
+const clubs = [
+  { id: JSON.stringify(["club", "a"]), name: "North" },
+  { id: JSON.stringify(["club", "b"]), name: "South" },
+];
+const fixture = { home: "North", away: "South", startsAt, minutes: 60 };
+const colors = {
+  home: { primary: "#112233", secondary: "#ddeeff" },
+  away: { primary: "#ccddee", secondary: "#332211" },
+};
+const skater = { personId: "t-a", number: 17, goalie: false };
+const recording = { venue: "Arena", surface: "East", view: "auto" } as const;
+function own(): RunRequest {
+  return {
+    id: crypto.randomUUID(),
+    gameId: "game",
+    level: "own",
+    feeds: [],
+    recording,
+    assignment: { expectedSide: "home", colors, numbers: [skater] },
+  };
+}
+function scout(level: "medium" | "deep" = "medium"): RunRequest {
+  return {
+    id: crypto.randomUUID(),
+    level,
+    fixture,
+    feeds: [],
+    recording,
+    assignment: { expectedSide: "home", colors, numbers: [] },
+  };
+}
+
+// Each caller gets a separate transaction. A thrown refusal must roll back even
+// when the test goes on to inspect the ledger or submit a corrected request.
+function harness(storage: DurableObjectStorage) {
+  const { sql } = storage;
+  const tx = <T>(fn: () => T) => storage.transactionSync(fn);
+  const estimate = (r: RunRequest, a = captain, env = runtime) =>
+    tx(() => admit(sql, a, env, r, clubs, false));
+  const commit = (r: RunRequest, ceiling: number, a = captain, env = runtime) =>
+    tx(() => admit(sql, a, env, r, clubs, true, ceiling));
+  const reserve = (r: RunRequest, a = captain) =>
+    commit(r, estimate(r, a).quote.totalMicros, a);
+  const update = (id: string, action: Update, enabled = true, at = now) =>
+    tx(() =>
+      lifecycle(
+        sql,
+        { id, guildId, teamId: "t" },
+        runtime,
+        at,
+        enabled,
+        action,
+      ),
+    );
+  const begin = (id: string) => {
+    const { dispatch } = update(id, { action: "begin" });
+    if (!dispatch) throw new Error("Expected a running job");
+    return dispatch;
+  };
+  const budget = (team = "t") =>
+    getBudget(sql, team, now, allocation(runtime, guildId, team, now));
+  const view = (team = "t") => evidence(sql, team, now, "t-a", true);
+  return { sql, tx, estimate, commit, reserve, update, begin, budget, view };
+}
+const run = <T>(fn: (h: ReturnType<typeof harness>) => T) =>
+  runInDurableObject(workshop(), (_, state) => fn(harness(state.storage)));
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+beforeEach(async () => {
+  await run(({ sql, tx }) =>
+    tx(() => {
+      seedTeam(sql, "t");
+      seedTeam(sql, "u");
+      seedGame(sql, "t", "game", 1, { a: [1, 0] });
+      sql.exec(
+        "UPDATE games SET home=1,starts_at=?,ends_at=? WHERE id='game'",
+        startsAt,
+        endsAt,
+      );
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled) VALUES ('t',1),('u',1)",
+      );
+    }),
+  );
+});
+afterEach(() => {
+  expect(outbound).not.toHaveBeenCalled();
+});
+
+function upload(sql: SqlStorage, completed = true): VideoFeed {
+  const id = crypto.randomUUID();
+  sql.exec(
+    `INSERT INTO hone_uploads(id,team_id,owner,created,bytes,upload,parts,completed)
+    VALUES (?,'t',?,?,4096,?,'[]',?)`,
+    id,
+    userId,
+    now,
+    completed ? null : "multipart",
+    completed ? now : null,
+  );
+  return { id, angle: "rink", offset: 10, seconds: 61 };
+}
+
+function report(q: BudgetQuote, at = 1799.75): AnalysisResult {
+  const ownGame = q.level === "own";
+  const read: Read = {
+    side: "home",
+    metric: ownGame ? "touch" : "scout0",
+    at,
+    observed: true,
+    confidence: 0.98,
+    sideConfidence: 0.99,
+    ...(ownGame && { number: 17, numberConfidence: 0.98 }),
+  };
+  const reads = ownGame
+    ? [read]
+    : [read, { ...read, side: "away" as const, metric: "scout2" as const }];
+  return {
+    coverage: {
+      complete: false,
+      mode: "full",
+      seconds: 3600,
+      sampledFrames: 18000,
+      intervals: [{ start: 0, end: 3600 }],
+    },
+    reviewed: q.level === "medium" ? q.clips : 1,
+    usage: {
+      processingMicros: q.processingMicros,
+      recordingMicros: q.recordingMicros,
+      attemptMicros: q.attemptMicros,
+      downloads: q.downloads,
+      downloadMinutes: q.downloadMinutes,
+      footageMinutes: q.footageMinutes,
+      openaiMicros: 12_000,
+      anthropicMicros: 24_000,
+    },
+    clips: [
+      {
+        id: q.level,
+        angle: "rink",
+        start: at - 6,
+        end: at + 5,
+        at: at + 0.25,
+        score: 92,
+        reads,
+      },
+    ],
+  };
+}
+function complete(q: BudgetQuote, at?: number) {
+  return {
+    action: "complete" as const,
+    result: report(q, at),
+    cache: q.level === "medium",
+  };
+}
+
+describe("Hone+ video admission", () => {
+  it("offers only the active team’s saved kits and the known fixture side before confirmation", () =>
+    run(({ sql, estimate }) => {
+      const options = () => videoOptions(sql, captain, runtime);
+      const jerseys = JSON.stringify({
+        jerseyColors: colors,
+        loginJersey: "app",
+      });
+      sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys);
+      expect(options()).not.toHaveProperty("colors");
+      sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys);
+      expect(options()).toMatchObject({
+        colors,
+        games: [{ id: "game", side: "home" }],
+      });
+      sql.exec("UPDATE games SET home=0 WHERE id='game'");
+      expect(options().games[0]?.side).toBe("away");
+      expect(() => estimate(own())).toThrow(/home or away/);
+      sql.exec("UPDATE games SET home=NULL WHERE id='game'");
+      expect(options().games[0]).not.toHaveProperty("side");
+      sql.exec("UPDATE games SET kind='scrimmage',home=1 WHERE id='game'");
+      expect(options().games[0]).not.toHaveProperty("side");
+      expect(() =>
+        videoOptions(sql, { ...captain, staff: false }, runtime),
+      ).toThrow(InputError);
+    }));
+  it("checks the server, team, opt-in and caller before promising media", () =>
+    run(({ sql, commit, budget }) => {
+      const deny = (a = captain) =>
+        expect(() => commit(own(), rates.openaiMicros, a)).toThrow(InputError);
+      for (const patch of [{ staff: false }, { admin: true }, { review: true }])
+        deny({ ...captain, ...patch });
+      sql.exec("UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'");
+      deny();
+      sql.exec(
+        "UPDATE team_hone SET plus_enabled=1,enabled=0 WHERE team_id='t'",
+      );
+      deny();
+      sql.exec("UPDATE team_hone SET enabled=1 WHERE team_id='t'");
+      sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
+      deny();
+      expect(allowances(sql, captain, runtime)).toMatchObject({
+        billed: false,
+        upload: false,
+        livebarn: false,
+      });
+      expect(budget().heldMicros).toBe(0);
+      expect(jobs(sql, "t")).toEqual([]);
+    }));
+
+  it("requires exactly one verified allocation for this server, team and Pacific month", () =>
+    run(({ sql, estimate, commit }) => {
+      const policy = (...rules: unknown[]) => ({
+        ...runtime,
+        HONE_VIDEO_POLICY: JSON.stringify(rules),
+      });
+      const invalid: Runtime[] = [
+        { ...runtime, HONE_PROCESSING: "off" },
+        { ...runtime, HONE_OPENAI_API_KEY: "" },
+        { ...runtime, HONE_ANTHROPIC_API_KEY: "" },
+        { ...runtime, HONE_VIDEO_POLICY: "" },
+        { ...runtime, HONE_VIDEO_POLICY: "{" },
+        policy(),
+        policy(rates, rates),
+        policy({ ...rates, guildId: "other" }),
+        policy({ ...rates, teamId: "u" }),
+        policy({ ...rates, month: "2029-12" }),
+        policy({ ...rates, verified: false }),
+      ];
+      for (const env of invalid) {
+        expect(allocation(env, guildId, "t", now)).toBeUndefined();
+        expect(allowances(sql, captain, env)).toMatchObject({
+          billed: false,
+          upload: false,
+          livebarn: false,
+        });
+        expect(() => estimate(own(), captain, env)).toThrow(InputError);
+        expect(() => commit(own(), rates.openaiMicros, captain, env)).toThrow(
+          InputError,
+        );
+      }
+      const noRecording = { ...runtime, HONE_LIVEBARN_TOKEN: "" };
+      expect(allowances(sql, captain, noRecording)).toMatchObject({
+        billed: true,
+        upload: true,
+        livebarn: false,
+      });
+      expect(() => estimate(own(), captain, noRecording)).toThrow(InputError);
+      expect(sql.exec("SELECT * FROM hone_budget_months").toArray()).toEqual(
+        [],
+      );
+    }));
+
+  it("quotes 4:20–5:20 Pacific as three blocks and rolls back an exceeded ceiling with its hold", () =>
+    run(({ sql, estimate, commit, budget }) => {
+      const request = own();
+      expect(blocks(startsAt, endsAt + 600)).toBe(3);
+      expect(blocks(startsAt, endsAt + 660)).toBe(4);
+      expect(blocks(startsAt + 600, endsAt + 600)).toBe(2);
+      const { quote, dispatch } = estimate(request);
+      expect(dispatch).toBeUndefined();
+      expect(quote).toMatchObject({
+        state: "quoted",
+        downloads: 3,
+        downloadMinutes: 90,
+        footageMinutes: 60,
+        recordingMicros: 16_000,
+      });
+      expect(budget().heldMicros).toBe(0);
+      expect(() => commit(request, quote.totalMicros - 1)).toThrow(
+        /cost changed/i,
+      );
+      for (const table of [
+        "hone_jobs",
+        "hone_budget_jobs",
+        "hone_budget_months",
+        "hone_numbers",
+      ])
+        expect(sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
+      expect(commit(request, quote.totalMicros).quote).toEqual({
+        ...quote,
+        state: "held",
+      });
+      expect(budget()).toMatchObject({
+        heldMicros: quote.totalMicros,
+        own: { heldMicros: quote.totalMicros },
+        scout: { heldMicros: 0 },
+      });
+      expect(reservedWake(sql)).toEqual([(now + 60) * 1000]);
+    }));
+
+  it("isolates holds and recording allowances for a shared fixture across teams", () =>
+    run(({ sql, reserve, tx, budget }) => {
+      const first = reserve(scout()).quote;
+      expect(budget("u")).toMatchObject({
+        heldMicros: 0,
+        remaining: { downloads: 3 },
+      });
+      expect(() =>
+        reserve({
+          ...scout(),
+          fixture: { ...fixture, startsAt: startsAt - 86400 },
+        }),
+      ).toThrowError(expect.objectContaining({ code: "allowance" }));
+      const second = reserve(scout(), { ...captain, teamId: "u" }).quote;
+      expect(second.duplicate).toBe(false);
+      expect(
+        tx(() =>
+          lifecycle(
+            sql,
+            { guildId, teamId: "u", id: first.jobId },
+            runtime,
+            now,
+            true,
+            { action: "begin" },
+          ),
+        ),
+      ).toEqual({ state: "missing" });
+      for (const q of [first, second]) {
+        expect(jobs(sql, q.teamId).map((j) => j.id)).toEqual([q.jobId]);
+        expect(budget(q.teamId)).toMatchObject({
+          scout: { heldMicros: q.totalMicros },
+          own: { heldMicros: 0 },
+          remaining: { downloads: 0 },
+        });
+      }
+    }));
+
+  it("rejects a foreign roster, repeated player or number, wrong side, ambiguous colors and scout identities", () =>
+    run(({ sql, reserve, budget }) => {
+      const r = own();
+      const invalid = [
+        { ...r.assignment, expectedSide: "away" as const },
+        { ...r.assignment, colors: { ...colors, away: colors.home } },
+        { ...r.assignment, numbers: [{ ...skater, personId: "u-a" }] },
+        { ...r.assignment, numbers: [skater, { ...skater, number: 18 }] },
+        { ...r.assignment, numbers: [skater, { ...skater, personId: "t-b" }] },
+      ];
+      for (const assignment of invalid)
+        expect(() => reserve({ ...r, assignment })).toThrow(InputError);
+      expect(() => reserve({ ...scout(), assignment: r.assignment })).toThrow(
+        InputError,
+      );
+      expect(() => reserve(r, { ...captain, teamId: "u" })).toThrow(InputError);
+      expect(budget().heldMicros).toBe(0);
+      expect(jobs(sql, "t")).toEqual([]);
+    }));
+
+  it("accepts only completed uploads owned by the staff member, once, and counts every feed", () =>
+    run(({ sql, tx, reserve, begin }) => {
+      const feed = upload(sql, false);
+      const r = { ...own(), feeds: [feed] };
+      expect(() => reserve(r)).toThrow(/finish uploading/i);
+      expect(() =>
+        tx(() => acceptPart(sql, captain, feed.id, 1, 4095)),
+      ).toThrow(InputError);
+      const part = tx(() => acceptPart(sql, captain, feed.id, 1, 4096));
+      expect(part.key).toBe(uploadPath(guildId, "t", feed.id));
+      tx(() =>
+        receivedPart(sql, captain, feed.id, { partNumber: 1, etag: "part" }),
+      );
+      expect(() =>
+        tx(() =>
+          receivedPart(sql, captain, feed.id, { partNumber: 1, etag: "part" }),
+        ),
+      ).toThrow(InputError);
+      sql.exec(
+        "UPDATE hone_uploads SET completed=?,upload=NULL WHERE id=?",
+        now,
+        feed.id,
+      );
+      expect(() => reserve(r, { ...captain, userId: "other" })).toThrow(
+        InputError,
+      );
+      expect(() => reserve({ ...r, feeds: [feed, feed] })).toThrow(InputError);
+      expect(reserve(r).quote).toMatchObject({
+        footageMinutes: 62,
+        downloads: 3,
+      });
+      expect(sources(begin(r.id))).toEqual([part.key]);
+      expect(() =>
+        reserve({ ...scout(), recording: undefined, feeds: [feed] }),
+      ).toThrow(/upload unavailable/i);
+    }));
+});
+
+function finishMedium(h: ReturnType<typeof harness>) {
+  const q = h.reserve(scout()).quote;
+  h.begin(q.jobId);
+  expect(h.update(q.jobId, complete(q))).toEqual({ state: "complete" });
+  return q;
+}
+const reverse = { ...fixture, home: fixture.away, away: fixture.home };
+
+describe("Scouting one fixture", () => {
+  it("admits concurrent lookups from both sides once, publishing both profiles to the paying team", async () => {
+    const left = scout(),
+      right = { ...scout(), fixture: reverse };
+    const ceiling = await run(
+      ({ estimate }) => estimate(left).quote.totalMicros,
+    );
+    const replies = await Promise.all(
+      [left, right, left].map((request) =>
+        run(({ commit }) => commit(request, ceiling)),
+      ),
+    );
+    expect(replies.filter((r) => r.dispatch)).toHaveLength(1);
+    const q = replies.find((r) => r.dispatch)?.quote;
+    if (!q) throw new Error("Expected one reservation");
+    for (const r of replies)
+      expect(r.quote).toEqual({ ...q, duplicate: !r.dispatch });
+    await run(({ sql, begin, update, budget, view, reserve, estimate }) => {
+      expect(budget().heldMicros).toBe(q.totalMicros);
+      expect(begin(q.jobId).request.assignment.numbers).toEqual([]);
+      expect(update(q.jobId, complete(q))).toEqual({ state: "complete" });
+      expect(
+        view()
+          .scouts.map((s) => s.name)
+          .sort(),
+      ).toEqual(["North", "South"]);
+      expect(view().players).toEqual([]);
+      expect(view("u").scouts).toEqual([]);
+      const paid = totalCost(report(q).usage);
+      for (const request of [left, right, { ...scout(), fixture: reverse }]) {
+        const receipt = {
+          jobId: q.jobId,
+          duplicate: true,
+          state: "settled",
+          totalMicros: paid,
+        };
+        expect(estimate(request).quote).toMatchObject(receipt);
+        const replay = reserve(request);
+        expect(replay.dispatch).toBeUndefined();
+        expect(replay.quote).toMatchObject(receipt);
+      }
+      expect(jobs(sql, "t")).toHaveLength(1);
+      expect(budget()).toMatchObject({
+        heldMicros: 0,
+        spent: { downloads: 3, footageMinutes: 60 },
+      });
+    });
+  });
+
+  it("refuses to relabel, retime or reuse an expired Medium packet without changing the original", () =>
+    run((h) => {
+      const first = finishMedium(h);
+      const deep = scout("deep");
+      const original = h.budget();
+      const changed = [
+        { ...deep, fixture: reverse },
+        { ...deep, fixture: { ...fixture, minutes: 61 } },
+        {
+          ...deep,
+          assignment: { ...deep.assignment, expectedSide: "away" as const },
+        },
+        {
+          ...deep,
+          assignment: {
+            ...deep.assignment,
+            colors: { ...colors, home: { ...colors.home, primary: "#ffffff" } },
+          },
+        },
+      ];
+      for (const r of changed)
+        expect(() => h.commit(r, rates.openaiMicros)).toThrow(InputError);
+      expect(() =>
+        h.estimate(deep, { ...captain, now: now + 7 * 86400 }),
+      ).toThrow(InputError);
+      expect(h.budget()).toEqual(original);
+      expect(
+        h.sql.exec("SELECT id,active,cache FROM hone_jobs").toArray(),
+      ).toEqual([{ id: first.jobId, active: 1, cache: 1 }]);
+      expect(h.estimate({ ...deep, recording: undefined }).quote.upgrade).toBe(
+        true,
+      );
+    }));
+
+  it("restores the cached timestamps and prices only new Deep clips, even if a client resends sources", async () => {
+    const medium = await run(finishMedium);
+    await evictDurableObject(workshop());
+    const deep = await run(({ sql, tx, reserve }) => {
+      const feed = upload(sql);
+      const { quote, dispatch } = reserve({ ...scout("deep"), feeds: [feed] });
+      expect(quote).toMatchObject({
+        upgrade: true,
+        clips: 60 - medium.clips,
+        downloads: 0,
+        downloadMinutes: 0,
+        footageMinutes: 0,
+        processingMicros: 0,
+        recordingMicros: 0,
+      });
+      expect(dispatch).toMatchObject({
+        previous: medium.jobId,
+        startsAt,
+        endsAt,
+        request: { feeds: [] },
+      });
+      expect(dispatch?.request.recording).toBeUndefined();
+      expect(
+        sql.exec("SELECT job FROM hone_uploads WHERE id=?", feed.id).one().job,
+      ).toBeNull();
+      expect(() => tx(() => withdraw(sql, captain, medium.jobId))).toThrow(
+        InputError,
+      );
+      return quote;
+    });
+    await evictDurableObject(workshop());
+    await run(({ sql, begin, update, budget, view, tx, reserve }) => {
+      const restored = begin(deep.jobId);
+      expect(restored).toMatchObject({
+        previous: medium.jobId,
+        startsAt,
+        endsAt,
+        request: { assignment: { colors, expectedSide: "home" } },
+      });
+      expect(restored.request.recording).toBeUndefined();
+      expect(sources(restored)).toEqual([]);
+      expect(update(deep.jobId, complete(deep, 2112.5))).toEqual({
+        state: "complete",
+      });
+      expect(
+        sql.exec("SELECT source,at FROM hone_clips ORDER BY at").toArray(),
+      ).toEqual([
+        { source: "medium", at: 1800 },
+        { source: "deep", at: 2112.75 },
+      ]);
+      expect(budget()).toMatchObject({
+        heldMicros: 0,
+        spent: { downloads: 3, downloadMinutes: 90, footageMinutes: 60 },
+      });
+      expect(reserve(scout())).toMatchObject({
+        quote: { jobId: deep.jobId, duplicate: true },
+      });
+      const profiles = view().scouts;
+      expect(profiles).toHaveLength(2);
+      for (const s of profiles) {
+        expect(s.played).toBe(1);
+        expect(s.findings[0]).toMatchObject({ seen: 2, hits: 2 });
+        expect(s.findings[0]?.games).toHaveLength(1);
+      }
+      const paths = tx(() => withdraw(sql, captain, medium.jobId));
+      expect(paths.sort()).toEqual(
+        [medium, deep]
+          .flatMap((q) => [
+            cachePath(guildId, "t", q.jobId),
+            clipPath(guildId, "t", q.jobId, q.level),
+          ])
+          .sort(),
+      );
+      expect(view().scouts).toEqual([]);
+      expect(jobs(sql, "t").map((j) => j.state)).toEqual([
+        "withdrawn",
+        "withdrawn",
+      ]);
+    });
+  });
+
+  it("retains the Medium result when no additional reviews qualify", () =>
+    run((h) => {
+      const first = finishMedium(h);
+      const deep = h.reserve({ ...scout("deep"), recording: undefined }).quote;
+      h.begin(deep.jobId);
+      const done = complete(deep);
+      done.result = {
+        ...done.result,
+        clips: [],
+        reviewed: 0,
+        usage: { ...emptyUsage(), attemptMicros: deep.attemptMicros },
+      };
+      expect(h.update(deep.jobId, done)).toEqual({ state: "failed" });
+      expect(
+        h.sql
+          .exec("SELECT active,cache FROM hone_jobs WHERE id=?", first.jobId)
+          .one(),
+      ).toEqual({ active: 1, cache: 1 });
+      expect(h.budget()).toMatchObject({
+        heldMicros: 0,
+        spentMicros: totalCost(report(first).usage) + deep.attemptMicros,
+      });
+      expect(h.view().scouts).toHaveLength(2);
+    }));
+
+  it("never dispatches or reserves a second time for an unconfirmed debit after eviction", async () => {
+    const req = scout();
+    const q = await run(({ reserve, begin, update }) => {
+      const { quote } = reserve(req);
+      begin(req.id);
+      expect(
+        update(req.id, {
+          action: "failed",
+          uncertain: true,
+          usage: emptyUsage(),
+        }),
+      ).toEqual({ state: "uncertain" });
+      return quote;
+    });
+    await evictDurableObject(workshop());
+    await run(({ sql, reserve, update, budget, tx }) => {
+      for (const request of [req, { ...scout(), fixture: reverse }]) {
+        const result = reserve(request);
+        expect(result.dispatch).toBeUndefined();
+        expect(result.quote).toMatchObject({ jobId: q.jobId, duplicate: true });
+      }
+      expect(() => reserve(scout("deep"))).toThrow(InputError);
+      expect(() => tx(() => withdraw(sql, captain, req.id))).toThrow(
+        InputError,
+      );
+      expect(update(req.id, { action: "begin" })).toEqual({
+        state: "uncertain",
+      });
+      expect(update(req.id, complete(q))).toEqual({ state: "uncertain" });
+      expect(jobs(sql, "t")).toMatchObject([
+        { state: "uncertain", paidMicros: null, heldMicros: q.totalMicros },
+      ]);
+      expect(budget()).toMatchObject({
+        spentMicros: 0,
+        heldMicros: q.totalMicros,
+        held: { downloads: 3 },
+      });
+    });
+  });
+
+  it("does not turn a duplicate from the other side into a funded retry after a confirmed failure", () =>
+    run(({ reserve, commit, begin, update, budget }) => {
+      const q = reserve(scout()).quote;
+      const other = { ...scout(), fixture: reverse };
+      expect(commit(other, q.totalMicros).quote).toMatchObject({
+        duplicate: true,
+        jobId: q.jobId,
+      });
+      begin(q.jobId);
+      const usage = { ...emptyUsage(), attemptMicros: q.attemptMicros };
+      expect(
+        update(q.jobId, { action: "failed", uncertain: false, usage }),
+      ).toEqual({ state: "failed" });
+      const replay = commit(other, q.totalMicros);
+      expect(replay.dispatch).toBeUndefined();
+      expect(replay.quote).toMatchObject({ duplicate: true, jobId: q.jobId });
+      expect(budget()).toMatchObject({
+        heldMicros: 0,
+        spentMicros: q.attemptMicros,
+      });
+      const replacement = reserve(scout()).quote;
+      expect(replacement.jobId).not.toBe(q.jobId);
+      begin(replacement.jobId);
+      expect(commit(other, q.totalMicros)).toEqual(replay);
+      expect(replay.quote).toMatchObject({
+        state: "settled",
+        totalMicros: q.attemptMicros,
+      });
+      expect(() =>
+        commit({ ...other, level: "deep" }, q.totalMicros),
+      ).toThrowError(expect.objectContaining({ code: "conflict" }));
+      expect(budget()).toMatchObject({
+        heldMicros: replacement.totalMicros,
+        spentMicros: q.attemptMicros,
+      });
+    }));
+});
+
+describe("Team film lifecycle", () => {
+  it("treats a regular goalie as a skater in a scrimmage and excludes goalie angles and reads", () =>
+    run(({ sql, reserve, begin, update, view }) => {
+      sql.exec(
+        "UPDATE games SET kind='scrimmage',home=NULL,opponent='' WHERE id='game'",
+      );
+      sql.exec(
+        "INSERT INTO player_kinds(person_id,team_id,kind,source,updated_by,updated_at) VALUES('t-a','t','goalie','self',?,?)",
+        userId,
+        now,
+      );
+      const r = {
+        ...own(),
+        assignment: { expectedSide: "home" as const, numbers: [skater] },
+      };
+      expect(() =>
+        reserve({
+          ...r,
+          assignment: {
+            ...r.assignment,
+            numbers: [{ ...skater, goalie: true }],
+          },
+        }),
+      ).toThrow(InputError);
+      const feed = upload(sql);
+      expect(() =>
+        reserve({ ...r, feeds: [{ ...feed, angle: "goalie" }] }),
+      ).toThrow(InputError);
+      const { quote } = reserve(r);
+      const job = begin(r.id);
+      expect(job.kind).toBe("scrimmage");
+      expect(job.request.assignment).toEqual({
+        expectedSide: "home",
+        numbers: [{ number: 17, goalie: false }],
+      });
+      const done = complete(quote);
+      const reads = done.result.clips[0]?.reads;
+      if (!reads?.[0]) throw new Error("Missing skater read");
+      reads.push({ ...reads[0], metric: "goalieSet" });
+      expect(update(r.id, done)).toEqual({ state: "complete" });
+      expect(view().personal.map((f) => f.key)).toEqual(["touch"]);
+      expect(
+        sql.exec("SELECT metric,jersey FROM hone_reads").toArray(),
+      ).toEqual([{ metric: "touch", jersey: 17 }]);
+    }));
+
+  it("releases unstarted reservations on suspension or expiration", () =>
+    run(({ sql, reserve, update, budget }) => {
+      const first = reserve(own()).quote;
+      expect(update(first.jobId, { action: "begin" }, false)).toEqual({
+        state: "cancelled",
+      });
+      const second = reserve(own()).quote;
+      expect(
+        update(second.jobId, { action: "begin" }, true, now + 1801),
+      ).toEqual({ state: "cancelled" });
+      expect(reservedWake(sql)).toEqual([]);
+      expect(budget()).toMatchObject({
+        spentMicros: 0,
+        heldMicros: 0,
+        remaining: { downloads: 3 },
+      });
+    }));
+
+  it.each([
+    [
+      "team access revoked",
+      "UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'",
+    ],
+    ["side corrected", "UPDATE games SET home=0 WHERE id='game'"],
+    ["opponent replaced", "UPDATE games SET opponent='East' WHERE id='game'"],
+  ])("reconciles paid usage but withholds a late result with %s", (_, change) =>
+    run(({ sql, reserve, begin, update, budget }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      expect(update(q.jobId, { action: "check" }).allowed).toBe(true);
+      sql.exec(change);
+      expect(update(q.jobId, { action: "check" }).allowed).toBe(false);
+      const done = complete(q);
+      expect(update(q.jobId, done)).toEqual({ state: "cancelled" });
+      const paidMicros = totalCost(done.result.usage);
+      expect(jobs(sql, "t")).toMatchObject([
+        { state: "cancelled", clips: 0, seen: 0, coverage: null, paidMicros },
+      ]);
+      expect(budget()).toMatchObject({
+        spentMicros: paidMicros,
+        heldMicros: 0,
+      });
+      expect(sql.exec("SELECT * FROM hone_clips").toArray()).toEqual([]);
+    }),
+  );
+
+  it("keeps an uncertain debit attached to the surviving game after a schedule merge", () =>
+    run(({ sql, tx, reserve, begin, update, budget }) => {
+      const q = reserve({
+        ...own(),
+        recording: undefined,
+        feeds: [upload(sql)],
+      }).quote;
+      begin(q.jobId);
+      expect(update(q.jobId, { action: "failed", uncertain: true })).toEqual({
+        state: "uncertain",
+      });
+      tx(() => {
+        sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,home,source,status,created_at,updated_at)
+        SELECT 'survivor',team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,home,source,status,created_at,updated_at FROM games WHERE id='game'`);
+        runGameMerged(sql, "game", "survivor", now);
+      });
+      expect(jobs(sql, "t")).toMatchObject([
+        { gameId: "survivor", state: "uncertain" },
+      ]);
+      const replay = reserve({ ...own(), gameId: "survivor" });
+      expect(replay.quote).toMatchObject({ duplicate: true, jobId: q.jobId });
+      expect(replay.dispatch).toBeUndefined();
+      expect(budget().heldMicros).toBe(q.totalMicros);
+    }));
+
+  it("rolls back evidence if a final meter exceeds the hold", () =>
+    run(({ sql, reserve, begin, update, budget }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      const done = complete(q);
+      done.result.usage.openaiMicros = q.openaiMicros + 1;
+      expect(() => update(q.jobId, done)).toThrowError(
+        expect.objectContaining({ code: "exceeded" }),
+      );
+      expect(jobs(sql, "t")).toMatchObject([
+        { state: "running", clips: 0, seen: 0, coverage: null },
+      ]);
+      expect(budget()).toMatchObject({
+        spentMicros: 0,
+        heldMicros: q.totalMicros,
+      });
+      expect(update(q.jobId, complete(q))).toEqual({ state: "complete" });
+    }));
+
+  it("persists the selected clip and confirmed jersey once across eviction and duplicate completion", async () => {
+    const q = await run(({ sql, reserve }) => {
+      const { quote } = reserve(own());
+      expect(
+        sql
+          .exec(
+            "SELECT person_id,number,goalie FROM hone_numbers WHERE job=?",
+            quote.jobId,
+          )
+          .one(),
+      ).toEqual({ person_id: "t-a", number: 17, goalie: 0 });
+      expect(
+        sql.exec("SELECT request FROM hone_jobs").one().request,
+      ).not.toContain("t-a");
+      return quote;
+    });
+    await evictDurableObject(workshop());
+    const done = complete(q, 599.75);
+    const best = done.result.clips[0];
+    if (!best) throw new Error("Missing review");
+    done.result.clips.unshift({ ...best, id: "alternate", score: 80 });
+    done.result.reviewed = 2;
+    const paidMicros = totalCost(done.result.usage);
+    const selected = await run(({ sql, begin, update }) => {
+      const dispatch = begin(q.jobId);
+      expect(dispatch.request.assignment.numbers).toEqual([
+        { number: 17, goalie: false },
+      ]);
+      expect(JSON.stringify(dispatch)).not.toContain("t-a");
+      expect(reservedWake(sql)).toEqual([]);
+      expect(update(q.jobId, done)).toEqual({ state: "complete" });
+      const clip = sql
+        .exec(`SELECT c.id,c.source,c.angle,c.start,c.end,c.at,r.at decision,r.jersey
+        FROM hone_clips c JOIN hone_reads r ON c.id=r.clip`)
+        .one();
+      expect(clip).toMatchObject({
+        source: "own",
+        angle: "rink",
+        start: 593.75,
+        end: 604.75,
+        at: 600,
+        decision: 599.75,
+        jersey: 17,
+      });
+      return clip.id;
+    });
+    await evictDurableObject(workshop());
+    await run(({ sql, update, budget, view }) => {
+      const revision = () =>
+        sql.exec("SELECT gameday_revision FROM games WHERE id='game'").one()
+          .gameday_revision;
+      const previous = revision();
+      expect(update(q.jobId, done)).toEqual({ state: "complete" });
+      expect(revision()).toBe(previous);
+      expect(jobs(sql, "t")).toMatchObject([
+        {
+          state: "complete",
+          coverage: done.result.coverage,
+          clips: 1,
+          seen: 1,
+          heldMicros: 0,
+          paidMicros,
+        },
+      ]);
+      expect(view().personal[0]?.games[0]?.clips).toMatchObject([
+        { id: selected, at: 599.75 },
+      ]);
+      expect(budget()).toMatchObject({
+        heldMicros: 0,
+        spentMicros: paidMicros,
+      });
+    });
+  });
+
+  it("removes a disputed attribution and withdraws its media without losing official results or allowing old receipts to restore it", () =>
+    run(({ sql, tx, reserve, begin, update, view, budget }) => {
+      const r = own();
+      const q = reserve(r).quote;
+      begin(r.id);
+      const done = complete(q);
+      update(r.id, done);
+      const id = view().personal[0]?.games[0]?.clips[0]?.id;
+      if (!id) throw new Error("Expected a personal clip");
+      const playback = () =>
+        clipLocation(sql, "t", now, "t-a", false, undefined, id);
+      expect(playback()).toEqual({ job: r.id, source: "own" });
+      tx(() =>
+        challenge(sql, { ...captain, personId: "t-a", staff: false }, "game"),
+      );
+      expect(playback()).toBeNull();
+      expect(view().personal).toEqual([]);
+      expect(
+        sql.exec("SELECT disputed FROM hone_numbers WHERE job=?", r.id).one()
+          .disputed,
+      ).toBe(1);
+      expect(() =>
+        tx(() => withdraw(sql, { ...captain, teamId: "u" }, r.id)),
+      ).toThrow(InputError);
+      const withdrawOnce = () => tx(() => withdraw(sql, captain, r.id));
+      expect(withdrawOnce()).toContain(clipPath(guildId, "t", r.id, "own"));
+      expect(withdrawOnce()).toEqual([]);
+      expect(update(r.id, done)).toEqual({ state: "withdrawn" });
+      expect(() => reserve(r)).toThrow(InputError);
+      for (const table of ["hone_clips", "hone_reads", "hone_numbers"])
+        expect(sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
+      expect(
+        sql
+          .exec("SELECT goals FROM game_player_stats WHERE game_ref='game'")
+          .one().goals,
+      ).toBe(1);
+      expect(
+        sql.exec("SELECT state FROM rosters WHERE game_id='game'").one().state,
+      ).toBe("published");
+      expect(
+        sql
+          .exec(
+            "SELECT subject FROM team_audit WHERE team_id='t' AND subject LIKE 'film-%' ORDER BY subject",
+          )
+          .toArray(),
+      ).toEqual([
+        { subject: "film-correction" },
+        { subject: "film-withdrawal" },
+      ]);
+      const replacement = reserve({
+        ...own(),
+        recording: undefined,
+        feeds: [upload(sql)],
+      }).quote;
+      expect(replacement.fixtureId).not.toBe(q.fixtureId);
+      expect(replacement.duplicate).toBe(false);
+      expect(budget()).toMatchObject({
+        spentMicros: totalCost(done.result.usage),
+        heldMicros: replacement.totalMicros,
+      });
+    }));
+});
+
+describe("Film authorizations survive schedule changes", () => {
+  it("prevents game and club deletion from orphaning an unresolved debit", () =>
+    run(({ sql, tx, reserve, update, begin, budget }) => {
+      const who: Who = {
+        access: { manager: false },
+        rank: () => "captain",
+        actorId: userId,
+      };
+      const q = reserve(own()).quote;
+      const guard = () => {
+        expect(() => tx(() => deleteGame(sql, who, "game"))).toThrow(
+          /film review/,
+        );
+        expect(() => tx(() => removeTeamGames(sql, "t"))).toThrow(
+          /film review/,
+        );
+        expect(budget().heldMicros).toBe(q.totalMicros);
+        expect(jobs(sql, "t")).toHaveLength(1);
+      };
+      guard();
+      begin(q.jobId);
+      guard();
+      update(q.jobId, { action: "failed", uncertain: true });
+      guard();
+    }));
+  it("recognizes the same scheduled scout after a time correction or a manual lookup", () =>
+    run(({ reserve, budget, begin, update }) => {
+      const key = JSON.stringify(["provider", "league", "season", "game"]);
+      const q = reserve({ ...scout(), fixture: { ...fixture, key } }).quote;
+      begin(q.jobId);
+      update(q.jobId, { action: "failed", uncertain: true });
+      for (const match of [
+        fixture,
+        { ...fixture, key, startsAt: startsAt + 60 },
+      ]) {
+        const d = reserve({ ...scout(), fixture: match });
+        expect(d.dispatch).toBeUndefined();
+        expect(d.quote).toMatchObject({ jobId: q.jobId, duplicate: true });
+      }
+      expect(budget().heldMicros).toBe(q.totalMicros);
+    }));
+});

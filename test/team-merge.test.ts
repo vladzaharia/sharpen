@@ -4,9 +4,12 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { changeAnnouncement } from "../src/team/announcements";
+import { evidence } from "../src/team/coaching/evidence";
+import { applyPractice, practiceState } from "../src/team/coaching/practice";
 import { gameWho, type Who } from "../src/team/games";
 import {
   applyMergeAction,
+  joinPreview,
   linkAccount,
   MERGED_COLUMNS,
 } from "../src/team/merge";
@@ -574,6 +577,270 @@ describe("Unlink", () => {
       expect(snapshot(sql)).toEqual(before);
     }, name);
   });
+});
+
+describe("Hone+ identities", () => {
+  const join = { action: "player-join", keepId: "pa", dropId: "px" };
+  function film(sql: Sql) {
+    seed(sql);
+    sql.exec("INSERT INTO team_hone(team_id,plus_enabled) VALUES ('blue',1)");
+    sql.exec(
+      "UPDATE games SET kind='practice',starts_at=?,ends_at=?",
+      NOW - 3600,
+      NOW,
+    );
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,
+          home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
+        SELECT 'review-'||id,team_id,id,id,'own',kind,?,'complete',1,1,starts_at,
+          'blue','red','Blue','Red','home','{}','{}',1 FROM games`,
+      CAPTAIN,
+    );
+    sql.exec(`INSERT INTO hone_numbers(job,person_id,number,goalie)
+      VALUES ('review-g1','pa',0,0),('review-g2','px',17,1)`);
+    sql.exec(
+      `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+      VALUES ('example','review-g1','example','rink',0,5,3,90,?)`,
+      NOW + 60,
+    );
+    sql.exec(`INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at)
+      VALUES ('example','home','touch',1,1,0,3)`);
+  }
+
+  it("moves the reviewed jersey and keeps a later dispute when the account unlinks", () =>
+    inServer((sql) => {
+      film(sql);
+      const reads = (id: string) =>
+        evidence(sql, "blue", NOW, id, false).personal;
+      const before = reads("pa");
+      expect(before).toMatchObject([{ key: "touch", seen: 1 }]);
+      expect(reads("px")).toEqual([]);
+      act(sql, manager, merge());
+      expect(reads("pa")).toEqual([]);
+      expect(reads("px")).toEqual(before);
+      sql.exec("UPDATE hone_numbers SET disputed=1 WHERE number=0");
+      expect(reads("px")).toEqual([]);
+      expect(act(sql, manager, unlink)).toEqual({
+        personId: "pa",
+        notRestored: {},
+      });
+      expect(rows(sql, "SELECT * FROM hone_numbers ORDER BY job")).toEqual([
+        {
+          job: "review-g1",
+          person_id: "pa",
+          number: 0,
+          goalie: 0,
+          disputed: 1,
+        },
+        {
+          job: "review-g2",
+          person_id: "px",
+          number: 17,
+          goalie: 1,
+          disputed: 0,
+        },
+      ]);
+      expect(reads("pa")).toEqual([]);
+    }));
+
+  it("does not undo a replacement jersey or revive a withdrawn review", () =>
+    inServer((sql) => {
+      film(sql);
+      sql.exec("UPDATE hone_numbers SET person_id='pa'");
+      act(sql, manager, merge());
+      sql.exec("UPDATE hone_numbers SET number=33 WHERE number=0");
+      sql.exec("DELETE FROM hone_numbers WHERE number=17");
+      expect(act(sql, manager, unlink)).toMatchObject({
+        notRestored: { film: 2 },
+        message: "2 film reviews were not restored.",
+      });
+      expect(rows(sql, "SELECT person_id,number FROM hone_numbers")).toEqual([
+        { person_id: "px", number: 33 },
+      ]);
+    }));
+
+  it("refuses two jerseys in one review before a link, join preview or join can change anything", () =>
+    inServer((sql) => {
+      film(sql);
+      sql.exec("INSERT INTO hone_numbers VALUES ('review-g1','px',17,1,1)");
+      for (const state of ["complete", "reserved", "running", "uncertain"]) {
+        sql.exec(
+          "UPDATE hone_jobs SET state=?,active=? WHERE id='review-g1'",
+          state,
+          Number(state === "complete"),
+        );
+        const before = snapshot(sql);
+        for (const run of [
+          () => act(sql, manager, merge()),
+          () => joinPreview(sql, "pa", "px"),
+          () => act(sql, manager, join),
+        ])
+          expect(run).toThrow(/different jerseys/);
+        expect(snapshot(sql)).toEqual(before);
+        expect(rows(sql, "SELECT id FROM player_merges")).toEqual([]);
+      }
+    }));
+
+  it("restores a collision from a failed attempt without blocking a later link", () =>
+    inServer((sql) => {
+      film(sql);
+      sql.exec("DELETE FROM hone_clips");
+      sql.exec(
+        "UPDATE hone_jobs SET state='failed', active=0 WHERE id='review-g1'",
+      );
+      sql.exec("INSERT INTO hone_numbers VALUES ('review-g1','px',17,1,0)");
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(
+        rows(
+          sql,
+          "SELECT person_id,number FROM hone_numbers WHERE job='review-g1'",
+        ),
+      ).toEqual([{ person_id: "px", number: 17 }]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    }));
+
+  function training(sql: Sql) {
+    sql.exec(`INSERT INTO team_rank_overrides(team_id,person_id,rank,set_by,set_at)
+      VALUES ('blue','pa','captain','test',1)`);
+    sql.exec(`INSERT INTO team_players(team_id,person_id,added_by,added_at)
+      VALUES ('blue','pb','test',1),('blue','pm','test',1)`);
+    const actor = (user: string, staff = false) => ({
+      userId: user,
+      staff,
+      teamId: "blue",
+      now: NOW,
+      priorities: [],
+      personId: sql
+        .exec<{ person_id: string }>(
+          "SELECT person_id FROM profiles WHERE discord_id=?",
+          user,
+        )
+        .one().person_id,
+    });
+    const read = (user: string, staff = false) =>
+      practiceState(sql, actor(user, staff));
+    function share(user: string, participants: string[], staff = false) {
+      const a = actor(user, staff);
+      const saved = applyPractice(sql, a, read(user, staff).revision, {
+        op: "build",
+        participants,
+        setup: {
+          people: 2,
+          goalie: false,
+          minutes: 30,
+          small: false,
+          basics: false,
+        },
+      });
+      return applyPractice(sql, a, saved.revision, { op: "share" });
+    }
+    return { actor, read, share };
+  }
+
+  it("withdraws owned and received snapshots on link and unlink without moving private training", () =>
+    inServer((sql, storage) => {
+      seed(sql);
+      const { actor, read, share } = training(sql);
+      applyPractice(sql, actor(userId), 0, {
+        op: "favorite",
+        drill: 2,
+        save: true,
+      });
+      applyPractice(sql, actor(userId), 1, {
+        op: "complete",
+        people: 1,
+        goalie: false,
+        drills: [8],
+      });
+      const mine = share(userId, ["pa", "pb"]);
+      const staff = share(userId, ["pb", "pm"], true);
+      const teammate = share(OTHER, ["pb", "px"]);
+      share(MANAGER, ["pm", "pb"]);
+      const untouched = read(MANAGER);
+      expect(rows(sql, "SELECT id FROM hone_skates")).toHaveLength(4);
+      const before = snapshot(sql);
+      expect(() =>
+        storage.transactionSync(() => {
+          act(sql, manager, merge());
+          throw new Error("rollback");
+        }),
+      ).toThrow("rollback");
+      expect(snapshot(sql)).toEqual(before);
+      act(sql, manager, merge());
+      expect(read(userId)).toMatchObject({
+        shared: [],
+        favorites: [2],
+        log: mine.log,
+        revision: mine.revision + 1,
+        plan: { ...mine.plan, participants: [] },
+      });
+      expect(read(userId, true).plan).toEqual(staff.plan);
+      expect(read(OTHER).plan?.participants).toEqual([]);
+      expect(read(MANAGER).plan).toEqual(untouched.plan);
+      expect(read(MANAGER).revision).toBe(untouched.revision);
+      expect(rows(sql, "SELECT owner FROM hone_skates")).toEqual([
+        { owner: MANAGER },
+      ]);
+      expect(
+        rows(sql, "SELECT person_id FROM hone_skaters ORDER BY person_id"),
+      ).toEqual([{ person_id: "pb" }, { person_id: "pm" }]);
+      expect(() =>
+        applyPractice(sql, actor(userId, true), staff.revision, {
+          op: "share",
+        }),
+      ).toThrow(/changed/);
+      expect(() =>
+        applyPractice(sql, actor(OTHER), teammate.revision, { op: "share" }),
+      ).toThrow(/changed/);
+      expect(() =>
+        applyPractice(sql, actor(OTHER), read(OTHER).revision, { op: "share" }),
+      ).toThrow(/every player/);
+      share(OTHER, ["pb", "px"]);
+      expect(read(userId).shared).toHaveLength(1);
+      act(sql, manager, unlink);
+      expect(read(userId)).toMatchObject({
+        shared: [],
+        favorites: [2],
+        log: mine.log,
+        plan: { participants: [] },
+      });
+      expect(read(OTHER).plan?.participants).toEqual([]);
+      act(sql, manager, merge());
+      expect(read(userId).shared).toEqual([]);
+      expect(rows(sql, "SELECT owner FROM hone_skates")).toEqual([
+        { owner: MANAGER },
+      ]);
+    }));
+
+  it("joins a duplicate permanently without inheriting its invitation or removing the keeper's", () =>
+    inServer((sql) => {
+      film(sql);
+      const { read, share } = training(sql);
+      share(MANAGER, ["pm", "pa"]);
+      share(OTHER, ["pb", "px"]);
+      const keep = read(userId).shared;
+      expect(keep).toHaveLength(1);
+      act(sql, manager, join);
+      expect(
+        rows(sql, "SELECT person_id,number FROM hone_numbers ORDER BY job"),
+      ).toEqual([
+        { person_id: "pa", number: 0 },
+        { person_id: "pa", number: 17 },
+      ]);
+      expect(read(userId).shared).toMatchObject([
+        {
+          id: keep[0]?.id,
+          participants: [{ id: "pm" }, { id: "pa", number: "17" }],
+        },
+      ]);
+      expect(read(OTHER).plan?.participants).toEqual([]);
+      expect(rows(sql, "SELECT owner FROM hone_skates")).toEqual([
+        { owner: MANAGER },
+      ]);
+      expect(() => act(sql, manager, unlink)).toThrow(/not merged/);
+    }));
 });
 
 const PUBLISHED = JSON.stringify([

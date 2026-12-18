@@ -1,0 +1,367 @@
+import { sha256Hex } from "../../sha256";
+import { seated } from "../availability";
+import { playerFilm } from "../film";
+import { filmDrill, filmPlan } from "../film-plan";
+import type { Plan, Review } from "../film-types";
+import type { GameRow } from "../games";
+import { gameDaySlotOrder, slotKind, slotLine } from "../lineup-slots";
+import { readRoster, slotWords } from "../roster";
+import { type DraftInsights, draftInsights } from "../smartmatch/insights";
+import { lineupSettings } from "../smartmatch/method";
+import { type GameLine, gameLines } from "../stats";
+import { type Evidence, evidence } from "./evidence";
+import { linkedFixture, resolvedOpponent } from "./identity";
+import { practiceState } from "./practice";
+import type { PracticeActor, PracticeState } from "./practice-api";
+import {
+  firstShift,
+  forGame,
+  gameDates,
+  goalieCounters,
+  roleOf,
+} from "./reads";
+import { type Finding, isRisk, topics } from "./topics";
+
+type Sql = Pick<SqlStorage, "exec">;
+export type HoneGame = {
+  id: string;
+  title: string;
+  opponent: string;
+  startsAt: number;
+  endsAt: number;
+  kind: string;
+  spot: string | null;
+  role?: "skater" | "goalie" | null;
+  unit: { name: string; number: string; position: string; self: boolean }[];
+  official: GameLine | null;
+};
+export type Recap = Review & {
+  title: string;
+  name: string;
+  plan: Plan;
+  drill: number;
+  official: GameLine | null;
+};
+export type HoneData = {
+  team: string;
+  name: string;
+  now: number;
+  hone: boolean;
+  plus: boolean;
+  practice: PracticeState;
+  next: HoneGame | null;
+  last: HoneGame | null;
+  draft?: DraftInsights | null;
+  evidence?: Evidence;
+  reviews?: Recap[];
+  reviewVersions?: Record<string, string>;
+  notes?: { game: string; title: string; at: number; note: string }[];
+  corrections?: {
+    id: string;
+    job: string;
+    player: string;
+    number: number;
+    at: number;
+  }[];
+};
+export type CoachingActor = Omit<PracticeActor, "priorities"> & {
+  guildId: string;
+  admin: boolean;
+  review: boolean;
+};
+
+export function nextGame(sql: Sql, team: string, now: number) {
+  return (
+    sql
+      .exec<GameRow>(
+        `SELECT * FROM games WHERE team_id=? AND archived_at IS NULL AND status='scheduled'
+    AND ends_at>? ORDER BY starts_at,id LIMIT 1`,
+        team,
+        now,
+      )
+      .toArray()[0] ?? null
+  );
+}
+
+export function opponentFor(sql: Sql, team: string, now: number) {
+  const next = nextGame(sql, team, now);
+  return next && (next.kind === "game" || next.kind === "playoff")
+    ? resolvedOpponent(sql, next) || undefined
+    : undefined;
+}
+
+export const gameTitle = (g: { kind: string; opponent: string }) =>
+  g.opponent.trim() ||
+  (g.kind === "practice"
+    ? "Practice"
+    : g.kind === "scrimmage"
+      ? "Scrimmage"
+      : "Game");
+
+function seat(slot: string) {
+  if (/^L\d+W[12]$/.test(slot))
+    return slot.endsWith("1") ? "Left wing" : "Right wing";
+  if (/^L\d+C$/.test(slot)) return "Center";
+  if (/^P\d+[LR]$/.test(slot)) return slot.endsWith("L") ? "Left D" : "Right D";
+  return slotWords(slot);
+}
+function gameView(
+  sql: Sql,
+  game: GameRow | null,
+  a: CoachingActor,
+): HoneGame | null {
+  if (!game) return null;
+  const id = game.id;
+  const roster = readRoster(sql, id);
+  const available = game.status === "scheduled" ? seated(sql, id) : null;
+  const published =
+    roster?.state === "published"
+      ? (roster.publishedSlots ?? []).filter(
+          (p) => !available || available.has(p.personId),
+        )
+      : [];
+  const mine = published.find((p) => p.personId === a.personId);
+  const slot =
+    mine && !(game.kind === "scrimmage" && slotKind(mine.slot) === "goal")
+      ? mine.slot
+      : undefined;
+  const role = slot
+    ? slotKind(slot) === "goal"
+      ? "goalie"
+      : slotKind(slot) === "line" || slotKind(slot) === "pair"
+        ? "skater"
+        : null
+    : undefined;
+  const mates =
+    slot && role
+      ? published
+          .filter(
+            (p) =>
+              slotKind(p.slot) === slotKind(slot) &&
+              slotLine(p.slot) === slotLine(slot),
+          )
+          .sort((x, y) => gameDaySlotOrder(x.slot, y.slot))
+      : [];
+  const unit = mates.flatMap((p) => {
+    const info = sql
+      .exec<{ name: string; number: string }>(
+        "SELECT name,coalesce(number,'') number FROM people WHERE id=? AND merged_into IS NULL",
+        p.personId,
+      )
+      .toArray()[0];
+    return info
+      ? [{ ...info, position: seat(p.slot), self: p.personId === a.personId }]
+      : [];
+  });
+  const official = a.personId
+    ? (gameLines(sql, a.personId, [id]).get(id) ?? null)
+    : null;
+  const spot = slot
+    ? /^L\d+(?:C|W[12])$/.test(slot)
+      ? `Line ${slotLine(slot)} · ${seat(slot)}`
+      : /^P\d+[LR]$/.test(slot)
+        ? `Pair ${slotLine(slot)} · ${seat(slot)}`
+        : slotWords(slot)
+    : null;
+  return {
+    id,
+    title: gameTitle(game),
+    kind: game.kind,
+    opponent:
+      game.kind === "game" || game.kind === "playoff"
+        ? resolvedOpponent(sql, game)
+        : "",
+    startsAt: game.starts_at,
+    endsAt: game.ends_at,
+    spot,
+    role,
+    unit,
+    official,
+  };
+}
+
+function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
+  const people = a.staff
+    ? sql
+        .exec<{ person_id: string }>(
+          `SELECT DISTINCT f.person_id FROM game_film f JOIN games g ON f.game_id=g.id
+    JOIN people p ON p.id=f.person_id AND p.merged_into IS NULL WHERE g.team_id=? AND g.archived_at IS NULL AND g.starts_at<=?
+    ORDER BY g.starts_at DESC LIMIT 50`,
+          a.teamId,
+          a.now,
+        )
+        .toArray()
+        .map((r) => r.person_id)
+    : a.personId
+      ? [a.personId]
+      : [];
+  return people
+    .flatMap((id) => {
+      const list = playerFilm(sql, a.teamId, id, a.now);
+      if (!list.length) return [];
+      const games = sql
+        .exec<{ id: string; opponent: string; kind: string }>(
+          "SELECT id,opponent,kind FROM games WHERE id IN (SELECT value FROM json_each(?))",
+          JSON.stringify(list.map((r) => r.gameId)),
+        )
+        .toArray();
+      const name =
+        sql
+          .exec<{ name: string }>("SELECT name FROM people WHERE id=?", id)
+          .toArray()[0]?.name ?? "";
+      const lines = gameLines(
+        sql,
+        id,
+        list.map((r) => r.gameId),
+      );
+      return list.slice(0, a.staff ? 3 : 20).map((r, i) => {
+        const game = games.find((g) => g.id === r.gameId);
+        const known = a.staff
+          ? report.players.find((p) => p.id === id)?.findings
+          : report.personal;
+        const focus = forGame(known ?? [], r.gameId).find(
+          (f) => roleOf(f) === "goalie" && f.hits < f.seen,
+        )?.key;
+        const plan = filmPlan(
+          list.slice(i),
+          focus === "reset" || focus === "hold" || focus === "goalieSet"
+            ? focus
+            : undefined,
+        );
+        const line = lines.get(r.gameId);
+        return {
+          ...r,
+          name,
+          title: game ? gameTitle(game) : "Game",
+          plan,
+          drill: filmDrill(plan),
+          official: line && line.goalie === (r.role === "goalie") ? line : null,
+        };
+      });
+    })
+    .sort((x, y) => y.startsAt - x.startsAt || x.name.localeCompare(y.name));
+}
+
+export function recommendation(findings: Finding[]) {
+  return findings
+    .filter(
+      (f) => f.seen >= 2 && (isRisk(f.key) ? f.hits > 0 : f.hits < f.seen),
+    )
+    .map((f) => topics[f.key].drill);
+}
+
+export function honeView(sql: Sql, a: CoachingActor): HoneData {
+  const { options, honePlusEnabled: plus } = lineupSettings(sql, a.teamId);
+  const { name } = sql
+    .exec<{ name: string }>(
+      "SELECT name FROM teams WHERE id=? AND archived_at IS NULL",
+      a.teamId,
+    )
+    .one();
+  const upcoming = nextGame(sql, a.teamId, a.now);
+  const previous =
+    sql
+      .exec<GameRow>(
+        `SELECT * FROM games WHERE team_id=? AND archived_at IS NULL AND
+    status IN ('scheduled','final') AND ends_at<=? ORDER BY starts_at DESC,id LIMIT 1`,
+        a.teamId,
+        a.now,
+      )
+      .toArray()[0] ?? null;
+  const next = gameView(sql, upcoming, a),
+    last = gameView(sql, previous, a);
+  const report = plus
+    ? evidence(sql, a.teamId, a.now, a.personId, a.staff, next?.opponent)
+    : undefined;
+  const reviews = report ? sessionHistory(sql, a, report) : undefined;
+  const eligible =
+    next && !a.staff && report
+      ? firstShift(next, report.personal, reviews ?? []).role
+      : undefined;
+  const reviewed = reviews?.filter((r) => !eligible || r.role === eligible);
+  const personal =
+    report?.personal.filter((f) => !eligible || roleOf(f) === eligible) ?? [];
+  const priorities = report
+    ? [
+        ...new Set([
+          ...recommendation(a.staff ? report.team : personal),
+          ...(reviewed ?? [])
+            .filter((r) => next?.kind !== "scrimmage" || r.role === "skater")
+            .slice(0, a.staff ? 4 : 1)
+            .map((r) => r.drill),
+          ...(
+            report.scouts.find((s) => s.id === next?.opponent)?.findings ?? []
+          )
+            .flatMap((f) => {
+              const response = goalieCounters[f.key];
+              return eligible === "goalie"
+                ? response
+                  ? [response.drill]
+                  : []
+                : [topics[f.key].drill];
+            })
+            .slice(0, 2),
+        ]),
+      ]
+    : [];
+  const practice = practiceState(sql, { ...a, priorities });
+  const data: HoneData = {
+    team: a.teamId,
+    name,
+    now: a.now,
+    hone: options.honeEnabled,
+    plus,
+    practice,
+    next,
+    last,
+  };
+  if (a.staff && options.honeEnabled && next)
+    data.draft = draftInsights(sql, a.teamId, next.id, a.now);
+  if (plus) {
+    data.evidence = report;
+    data.reviews = reviews;
+    if (report && !a.staff && a.personId)
+      data.reviewVersions = Object.fromEntries(
+        gameDates(report.personal, reviews).map(({ id }) => [
+          id,
+          sha256Hex(
+            new TextEncoder().encode(
+              JSON.stringify([
+                a.teamId,
+                a.personId,
+                id,
+                reviews?.find((r) => r.gameId === id),
+                forGame(report.personal, id),
+              ]),
+            ),
+          ).slice(0, 24),
+        ]),
+      );
+    if (a.staff) {
+      data.notes = sql
+        .exec<{ game: string; title: string; at: number; note: string }>(
+          `SELECT g.id game,g.opponent title,g.starts_at at,f.note
+        FROM film_notes f JOIN games g ON g.id=f.game_id WHERE g.team_id=? AND g.starts_at<=? AND g.archived_at IS NULL
+        AND g.status IN ('scheduled','final') ORDER BY g.starts_at DESC LIMIT 10`,
+          a.teamId,
+          a.now,
+        )
+        .toArray();
+      data.corrections = sql
+        .exec<{
+          id: string;
+          job: string;
+          player: string;
+          number: number;
+          at: number;
+        }>(
+          `SELECT n.person_id id,n.job,p.name player,n.number,j.starts_at at
+        FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job JOIN people p ON p.id=n.person_id
+        LEFT JOIN games g ON g.id=j.game_id WHERE j.team_id=? AND j.active=1 AND ${linkedFixture} AND n.disputed=1 ORDER BY j.starts_at DESC LIMIT 50`,
+          a.teamId,
+        )
+        .toArray();
+    }
+  }
+  return data;
+}

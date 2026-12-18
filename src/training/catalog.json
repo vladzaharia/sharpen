@@ -1,0 +1,902 @@
+[
+  {
+    "id": "staggered-entry",
+    "summary": {
+      "title": "Staggered entry",
+      "skill": "Entry timing",
+      "minutes": 8,
+      "category": "Team play",
+      "min": 1,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck",
+      "steps": [
+        "Make five entries. B alternates a direct carry with a glide short of the blue line. With two skaters, leave out C.",
+        "A, glance inside early. If B glides, bend wide on flexed knees. For extra room, both wings keep their skates outside until the whole puck crosses.",
+        "A, push out of the arc and show your blade. C trails wide. B passes to A inside the zone. End an early entry without a pass. Reset outside.",
+        "Solo, arc to a puck just short of the line and carry it across five times. This tests control only."
+      ],
+      "target": "On 4 of 5 entries, let the puck cross before either wing. Count catches on playable passes separately. Solo, aim for 4 of 5 controlled carries."
+    },
+    "guide": "https://www.hockeyalberta.ca/uploads/source/u11/U11_Prep_Skate_Off-Sides.pdf#page=1",
+    "video": "QumzCc_moOA",
+    "seconds": 201
+  },
+  {
+    "id": "low-outlet",
+    "summary": {
+      "title": "Low outlet",
+      "skill": "Breakout support",
+      "minutes": 8,
+      "category": "Team play",
+      "min": 1,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "Run five retrievals. A, check over your inside shoulder for B before collecting the puck. Turn up the wall with room for your hands.",
+        "B, curl below the dot as A turns. Keep your knees bent and show a flat blade on the puck side. A, lead B through the open lane.",
+        "B, cushion the pass and carry through the gate. If the middle closes, A keeps the puck along the clear wall. Reset after each exit.",
+        "Solo, move the cones below the dot to mark the catch. Send five passes through the gate. This tests accuracy only."
+      ],
+      "target": "Choose the open route on 4 of 5 retrievals. Tally catches per open pass and controlled exits per rep separately. Solo, hit the gate 4 of 5 times."
+    },
+    "guide": "https://www.icehockeysystems.com/coaching-clip/matthews-supports-low-on-breakout-low-center-support",
+    "video": "3fImMez2xPM",
+    "seconds": 31
+  },
+  {
+    "id": "moving-catch",
+    "summary": {
+      "title": "Catch in stride",
+      "skill": "Receiving in stride",
+      "minutes": 6,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 2,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "Take two sets of four playable passes. B, adjust the lead to A’s speed. Aim for the moving blade beyond the gate. Repeat feeds out of reach.",
+        "A, check the wall and look inside for pressure. Show a flat blade, track the pass and cushion it into stride.",
+        "Look up and carry for two more strides. Glide back once the lane is clear.",
+        "Solo, move the gate near the wall. Clear both routes. Bank a soft pass off the boards level with the gate, then skate through to meet it."
+      ],
+      "target": "Keep skating with the puck in reach for two strides on 6 of 8 playable feeds."
+    },
+    "guide": "https://icehockeysystems.com/hockey-drills/passing-puck-while-motion",
+    "video": "uARwNRkTz18",
+    "seconds": 231
+  },
+  {
+    "id": "wall-escape",
+    "summary": {
+      "title": "Wall escape",
+      "skill": "Puck protection",
+      "minutes": 7,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 2,
+      "goalie": false,
+      "gear": "1 puck, 3 cones",
+      "steps": [
+        "Skate slowly down the wall. B follows at least two stick lengths back, without reaching or contact. B calls “middle” before the turn.",
+        "A, check over your shoulder for B. Round the cone with knees bent. Lead with the inside skate on its outside edge and use the other skate’s inside edge.",
+        "Keep your hips between B and the puck. Look through the gate and take two strides out. Mirror the setup after three turns for three the other way.",
+        "Solo, picture pressure from behind and carry around the far side. Score the route and control only."
+      ],
+      "target": "On 5 of 6 turns, keep the puck away from B and skate out through the open lane with control. Solo work cannot test a pressure read."
+    },
+    "guide": "https://www.icehockeysystems.com/coaching-clip/palmieri-puck-protection-vs-hurricanes",
+    "video": "13IwtOv9_8E",
+    "seconds": 42
+  },
+  {
+    "id": "far-side-release",
+    "summary": {
+      "title": "Far-side release",
+      "skill": "Far-side support",
+      "minutes": 7,
+      "category": "Team play",
+      "min": 1,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "Run six breakouts. C, pass inside when B shows an open blade. If covered, hold on the wall and let B circle back. With two, B starts with the puck.",
+        "A, check inside over your shoulder and glide below the gate. When B turns up ice with control, accelerate through it.",
+        "B, lead A with a pass to the side facing the middle. A, receive in your zone and carry over the blue line. Mirror the setup after three reps.",
+        "Solo, collect a stationary puck beyond the gate after checking inside. Score the scan and control only. A pickup cannot test pass timing."
+      ],
+      "target": "Time the push to B’s turn on 5 of 6 reps. Count catches before blue and controlled exits separately. Solo, scan and carry cleanly on 5 of 6."
+    },
+    "guide": "https://icehockeysystems.com/blog/coaching-tips/creating-predictability-your-breakouts",
+    "video": "HNLTRsn1QSc",
+    "seconds": 782
+  },
+  {
+    "id": "slot-reload",
+    "summary": {
+      "title": "Reload through the middle",
+      "skill": "Defensive recovery",
+      "minutes": 6,
+      "category": "Team play",
+      "min": 1,
+      "max": 3,
+      "goalie": false,
+      "gear": "3 cones, 1 extra solo, 1 puck with three",
+      "steps": [
+        "Skate two sets of three. A, drive toward the middle and check over your shoulder for B before the gate. B follows through the gate and stops just above the dots.",
+        "A, get between B and the net before B enters the slot. Keep your blade flat in the passing lane. With two skaters, picture the feed from the right wall. Leave B room to stop.",
+        "Brake on both skates short of the marker, facing play. Stay clear of the goalie’s view of C. No contact, passes or shots.",
+        "Solo, mark B’s start just outside blue with the spare cone. Locate it on your shoulder check. This tests the route only."
+      ],
+      "target": "On 5 of 6 reps, stay between B and the net with your blade in the lane and stop under control. Solo, score the scan, gate and balanced stop on 5 of 6."
+    },
+    "guide": "https://www.icehockeysystems.com/share/practice/1w1c55up",
+    "video": "_MftkjT7xWY",
+    "seconds": 61
+  },
+  {
+    "id": "catch-release",
+    "summary": {
+      "title": "Catch and release",
+      "skill": "Quick release",
+      "minutes": 8,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 2,
+      "goalie": false,
+      "gear": "1 net, 4 pucks, full goalie gear if a goalie joins",
+      "steps": [
+        "Before each rep, clear the shooting lane and the area behind the net. With a goalie, wait for G’s ready signal. Stop if the lane closes.",
+        "A, locate the low far corner and show your blade. B passes across the slot. A, cushion the puck slightly ahead and lean into one low shot. Reset on a missed catch.",
+        "G, track the pass to A, square to the puck and follow any rebound. No second shot. G calls the reset. Collect together only when everyone stops.",
+        "Take two sets of four. Collect after each set. Solo, draw a stationary puck sideways into the release. Score the shot only. This cannot test receiving a pass."
+      ],
+      "target": "Aim for 6 direct releases in 8 playable feeds. Separately, aim for 5 low shots on net in those 8 reps. Saves count. Solo, score placement only."
+    },
+    "guide": "https://www.icehockeysystems.com/skill-development-videos/catch-and-release-shot",
+    "video": "vhR6dZKE4Ro",
+    "seconds": 172
+  },
+  {
+    "id": "crease-track",
+    "summary": {
+      "title": "Post to angle",
+      "skill": "Post coverage and tracking",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 1,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 1 puck for passes, 2 cones without B",
+      "steps": [
+        "G seals the near post. B checks over a shoulder for space. A glides below the line and passes flat to B, clear of the crease.",
+        "G keeps the near skate and pad on the post until release. Track the pass, turn your hips and point the lead skate toward the new angle.",
+        "Push off the trailing skate and brake on the lead skate. Face the puck as B holds it. Reset after each pass. Do three per side.",
+        "Without B, mark both receiving spots with cones. A points to the far cone or G picks it alone. Neither tests live pass timing.",
+        "Without G, pass to B or aim at the cone alone. A third skater counts passes from outside the lane. Rotate roles."
+      ],
+      "target": "G holds until release and stops balanced on the new angle on 5 of 6 moves. With cones, score only the stop. Skaters aim for 5 of 6 passes within a blade length of the target."
+    },
+    "guide": "https://goaliecoaches.com/3-step-lateral-movement-hand-eye-sequence-drill-for-goalies/",
+    "video": "2QpJV8xrLYc",
+    "seconds": 385
+  },
+  {
+    "id": "three-point-handles",
+    "summary": {
+      "title": "Three-point handles",
+      "skill": "Forehand and backhand control",
+      "minutes": 5,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "Bend your knees and plant both skates. Move the puck just inside the left cone and back to centre.",
+        "Turn just inside the right cone and return to centre. That completes one pattern.",
+        "Do 3 sets of 10. Reset a loose puck before the next attempt."
+      ],
+      "target": "Finish 24 of 30 patterns with the puck flat and under control at centre, without touching a cone."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/stickhandling-zones",
+    "video": "7FSPiFF9QIs",
+    "seconds": 101
+  },
+  {
+    "id": "stationary-eight",
+    "summary": {
+      "title": "Stationary figure eight",
+      "skill": "Forehand and backhand turns",
+      "minutes": 6,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "Bend your knees. From the gap take the far side of the left cone, circle outside and sweep back along the near side.",
+        "Cross diagonally through the gap to the far side of the right cone. Sweep around the outside and return along the near side. Both loops make one eight.",
+        "Make 10 eights. Rest, then trace the same path in reverse for 10 more."
+      ],
+      "target": "Complete 8 of 10 eights in each direction with both loops under control and no cone contact."
+    },
+    "guide": "https://cdn.thepond.howtohockey.com/2024/01/CompleteGuideToStickhandling.pdf#page=8",
+    "video": "0OISX7wEtHE",
+    "seconds": 125
+  },
+  {
+    "id": "wide-lane-weave",
+    "summary": {
+      "title": "Wide-lane weave",
+      "skill": "Carrying through turns",
+      "minutes": 7,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 4 cones",
+      "steps": [
+        "Start 3 m before the first cone. Carry left, right, left, then right with the puck ahead of your skates.",
+        "Look into the next gap. Guide the puck into it before your skates finish each turn.",
+        "Slow down past the last cone. Check over your shoulder and return outside. Alternate the first side for 8 runs."
+      ],
+      "target": "On 6 of 8 runs, follow the puck around all 4 cones. Keep it ahead and avoid cone contact."
+    },
+    "guide": "https://cdn.hockeycanada.ca/hockey-canada/Hockey-Programs/Drill-Hub/Downloads/Practice-Plans/hc-novice-practice-plan-24-e.pdf#page=1",
+    "video": "3CmbZjuiYZw",
+    "seconds": 7
+  },
+  {
+    "id": "pull-around-gate",
+    "summary": {
+      "title": "Pull around the gate",
+      "skill": "Changing sides before pressure",
+      "minutes": 6,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 3 cones",
+      "steps": [
+        "Approach at walking speed with the puck on your left. Dip your left shoulder to fake that way.",
+        "Pull the puck to your right before it reaches the red line. Follow it around the cone and through the gate.",
+        "Do 5 runs. Move the gate to the left, start with the puck on the right and repeat 5 times."
+      ],
+      "target": "On 4 of 5 runs each way, switch before the line and clear the gate with both skates and the puck."
+    },
+    "guide": "https://howtohockey.com/deke-of-the-week-4-single-deke/",
+    "video": "13IwtOv9_8E",
+    "seconds": 102
+  },
+  {
+    "id": "flat-pass-gate",
+    "summary": {
+      "title": "Flat pass through a gate",
+      "skill": "Pass accuracy",
+      "minutes": 5,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "Make 10 flat forehand passes at the centre of the gap. Sweep from the heel toward mid-blade.",
+        "After each pass, wait for the puck to slow and the lane to clear before retrieving it.",
+        "Line up the puck again for 10 backhand passes. Pull with the top hand and finish low toward the gap."
+      ],
+      "target": "Send 8 of 10 forehands and 6 of 10 backhands flat through the gate without touching a cone."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/hah-passing-forehand-and-backhand",
+    "video": "0FyjIbo3gdw",
+    "seconds": 98
+  },
+  {
+    "id": "glide-and-gate",
+    "summary": {
+      "title": "Glide and pass",
+      "skill": "Passing in motion",
+      "minutes": 7,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 3 cones",
+      "steps": [
+        "Start 4 m back. Check your stopping lane and the ice beyond the gate. Spot the gap as you glide in.",
+        "Pass diagonally when level with the cone. Glide straight as you follow through toward the gap.",
+        "Stop and look across before retrieving. Make 6 passes, then mirror the setup for 6 to the left."
+      ],
+      "target": "On 5 of 6 passes each way, release beside the cone and pass flat through the gate without breaking your glide."
+    },
+    "guide": "https://icehockeysystems.com/hockey-drills/passing-puck-while-motion",
+    "video": "k2v-bKkKzr8",
+    "seconds": 1371
+  },
+  {
+    "id": "wall-pass-cushion",
+    "summary": {
+      "title": "Wall pass and cushion",
+      "skill": "Cushioning a pass",
+      "minutes": 6,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, clear boards",
+      "steps": [
+        "Keep both skates planted. Send a gentle, flat forehand pass straight at the boards.",
+        "Set your blade flat and square to the return. Meet the puck in front and draw your hands back slightly with it.",
+        "Try 10 forehand passes and catches, then 10 on the backhand. Let a stray bounce go and check the ice before resetting."
+      ],
+      "target": "Settle 8 of 10 returns on each side, ready to pass again without a step or a second catch."
+    },
+    "guide": "https://howtohockey.com/how-to-pass-the-puck-hockey-passing-tips/",
+    "video": "niQPRKtMFNo",
+    "seconds": 191
+  },
+  {
+    "id": "wall-pass-and-slide",
+    "summary": {
+      "title": "Wall pass and slide",
+      "skill": "Timing a bank pass",
+      "minutes": 8,
+      "category": "Puck skills",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 2 cones, clear boards",
+      "steps": [
+        "Start in front of one cone. Check the pass and glide lanes. Aim a soft pass at the boards halfway between the cones.",
+        "Push sideways as you pass. Glide parallel to the boards and cushion the return in front at the second cone.",
+        "Reverse from the other cone. Try 5 each way. Let a wide rebound go and check the lane before retrieving."
+      ],
+      "target": "Control 4 of 5 returns each way on the first touch, in front of your skates at the second marker."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/using-boards-make-pass",
+    "video": "0wn-scH1HAs",
+    "seconds": 100
+  },
+  {
+    "id": "two-sided-stops",
+    "summary": {
+      "title": "Two-sided stops",
+      "skill": "Two-foot stops",
+      "minutes": 6,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "4 cones",
+      "steps": [
+        "Scrape snow in place with each skate. Try a slow glide only if you can stop with space to spare. Otherwise stay with the scrapes.",
+        "Stay low. Turn your shoulders, hips and both skates left across your path. Press into the ice and hold the stop for two seconds.",
+        "Return outside the lanes. Turn both skates right in the second lane. Make five stops each way."
+      ],
+      "target": "Finish in the last metre before the line and hold for two seconds without stepping on 4 of 5 stops per side."
+    },
+    "guide": "https://howtohockey.com/how-to-hockey-stop/",
+    "video": "DlSwLyjTD4g",
+    "seconds": 74
+  },
+  {
+    "id": "wide-cone-weave",
+    "summary": {
+      "title": "Wide cone weave",
+      "skill": "Changing edges",
+      "minutes": 7,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "4 low cones",
+      "steps": [
+        "Keep both skates down. Pass to the left of the first cone and to the right of the second.",
+        "Look through the next gap. Change edges halfway between cones and let the new inside skate lead slightly. Alternate through all four.",
+        "Glide out and return outside the course. Do five runs starting left and five starting right."
+      ],
+      "target": "Clear all four cones on alternating sides without a skid, step or touch on 4 of 5 runs each way."
+    },
+    "guide": "https://icehockeysystems.com/skill-development-videos/control-turns",
+    "video": "IN7YbVpfHrM",
+    "seconds": 241
+  },
+  {
+    "id": "figure-eight-edge-turns",
+    "summary": {
+      "title": "Figure-eight turns",
+      "skill": "Linked tight turns",
+      "minutes": 7,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "2 low cones",
+      "steps": [
+        "Check over your shoulder as you would before picking up a puck. Look through the left turn and lead with the left skate.",
+        "Aim back through the midpoint. Change edges there and lead with the right skate around the second cone. Return to halfway for one eight.",
+        "Link three eights without stopping at the crossing. Rest, then enter below the left cone and turn right first for three more."
+      ],
+      "target": "Complete 2 of 3 eights each way through the midpoint without stopping, skidding or touching a cone."
+    },
+    "guide": "https://icehockeysystems.com/skill-development-videos/jam-turns",
+    "video": "Kb9nQj4u7EI",
+    "seconds": 2255
+  },
+  {
+    "id": "backward-c-cuts",
+    "summary": {
+      "title": "Backward C-cuts",
+      "skill": "Backward stride",
+      "minutes": 6,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "4 cones",
+      "steps": [
+        "Warm up with one foot pushing and the other gliding. Switch feet. Before each run, check over your shoulder and bend your knees.",
+        "Glide straight on one skate, chest up. Push the other out in a C on its inside edge. Draw the heel under your hip. Alternate feet and check behind again.",
+        "Glide through the far gate. Turn your toes out and press both inside edges to stop beyond it. Skate forward outside the lane to reset. Do five runs."
+      ],
+      "target": "On 4 of 5 runs, check behind twice, alternate pushes, pass through both gates and stop in balance beyond the second."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/backward-skating-progression-more-powerful-stride",
+    "video": "q3ypE2oysaU",
+    "seconds": 11
+  },
+  {
+    "id": "forward-to-backward-pivot",
+    "summary": {
+      "title": "Forward-to-backward pivot",
+      "skill": "Forward to backward",
+      "minutes": 7,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "3 cones",
+      "steps": [
+        "Glide forward from the first cone. Check the lane ahead before you turn.",
+        "At the middle cone, turn your head, then shoulders, then hips. Stay low and lighten your heels to turn both skates toward the start. Keep your stick in front.",
+        "Check behind as you skate backward. Stop before the last cone. Reset outside the lane. Do five pivots to each side."
+      ],
+      "target": "On 4 of 5 runs each way, glide through the pivot without a pause, drift less than 1 m and stop short of the last cone."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/how-pivot",
+    "video": "EXp9cb92HZg",
+    "seconds": 85
+  },
+  {
+    "id": "three-stride-launch",
+    "summary": {
+      "title": "Three-stride launch",
+      "skill": "Acceleration",
+      "minutes": 6,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "3 cones",
+      "steps": [
+        "Start still with knees bent, chest forward and toes turned slightly out. Look down the lane.",
+        "Press down and out on one inside edge. Alternate for three quick pushes, bringing each foot back under you. Lengthen your strides as you gain speed.",
+        "Ease off at 10 m. Stop before the last cone. Rest 20 seconds between starts. Do six starts total, alternating the first pushing foot."
+      ],
+      "target": "On 5 of 6 starts, link three pushes without a glide break or slip and stop before the last cone."
+    },
+    "guide": "https://www.icehockeysystems.com/blog/ice-training/how-improve-your-first-three-steps-hockey",
+    "video": "2gjDjiWysok",
+    "seconds": 154
+  },
+  {
+    "id": "circle-crossovers",
+    "summary": {
+      "title": "Circle crossovers",
+      "skill": "Forward crossovers",
+      "minutes": 8,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "Centre circle",
+      "steps": [
+        "Glide around the circle on two skates. Look along the curve. Try one crossover, then glide again.",
+        "Clockwise, push out with the left skate and cross it over the right. Push the right skate underneath on its outside edge. Counterclockwise, cross right over left.",
+        "Skate three laps each way, one at a time. Glide clear, stop and check the circle before resetting."
+      ],
+      "target": "On 2 of 3 laps each way, stay within 1 m of the painted line and complete at least four crossovers with both pushes."
+    },
+    "guide": "https://icehockeysystems.com/skill-development-videos/forward-cross-overs",
+    "video": "D6wn3qNjRlY",
+    "seconds": 356
+  },
+  {
+    "id": "stop-restart-shuttle",
+    "summary": {
+      "title": "Stop and restart shuttle",
+      "skill": "Stops and forward starts",
+      "minutes": 7,
+      "category": "Skating",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "2 cones",
+      "steps": [
+        "Skate forward. Turn both skates right and stop just before the far end. Hold each stop for two seconds.",
+        "Look back up the lane. Aim one skate at the start. Push off the other skate and go forward. Stop with both skates turned left. Alternate sides at each end.",
+        "Do three round trips, ending on the sixth stop. Rest 30 seconds. Repeat once with the first stop to the left."
+      ],
+      "target": "In each set, hold all six stops for two seconds within 1 m of the end marks and make five forward restarts in the same lane."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/adding-cross-over-start-stop",
+    "video": "0S9WY7TDQ6s",
+    "seconds": 10
+  },
+  {
+    "id": "give-go-cut",
+    "summary": {
+      "title": "Pass and cut",
+      "skill": "Give-and-go",
+      "minutes": 7,
+      "category": "Team play",
+      "min": 2,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck",
+      "steps": [
+        "A, check the left lane, pass flat to B and push toward the left dot as the puck leaves your blade.",
+        "A, look back inside and show your blade ahead. B, cushion the pass and lead A through the open lane.",
+        "If C covers the lane, B keeps the puck wide and A looks for a new angle.",
+        "A, skate through the catch. Stop in separate lanes and rotate after each attempt."
+      ],
+      "target": "As a group, complete 8 of 10 open returns in stride. Count safe holds on covered lanes separately."
+    },
+    "guide": "https://www.icehockeysystems.com/blog/skill-breakdowns/give-and-go",
+    "video": "xHGshJ1kHq4",
+    "seconds": 172
+  },
+  {
+    "id": "close-gap",
+    "summary": {
+      "title": "Manage the gap",
+      "skill": "Defensive gap",
+      "minutes": 8,
+      "category": "Team play",
+      "min": 2,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 1 cone",
+      "steps": [
+        "A, carry at half speed toward the cone. Ease off at the line, then pick up speed in the same lane.",
+        "B, watch A’s chest. Skate backward on bent knees. Shorten your C-shaped pushes as A glides and lengthen them as A speeds up.",
+        "Stay between A and the middle, closer to the net. Allow extra stopping room when needed. No contact or stick checks.",
+        "A, stop short of the cone. B, stop in the inside lane well clear of the crease. Rotate after each run."
+      ],
+      "target": "Each defender aims to stay inside and match speed on 4 of 5 runs. Allow about two stick lengths at the line and one to two at the separate stops."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/2-on-2-gap-control-1",
+    "video": "asM9OmKFkUw",
+    "seconds": 275
+  },
+  {
+    "id": "hinge-regroup",
+    "summary": {
+      "title": "Back and across",
+      "skill": "Swing regroup",
+      "minutes": 8,
+      "category": "Team play",
+      "min": 2,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck",
+      "steps": [
+        "A, skate back and pass to B. B, check over your shoulder before receiving and move into clear ice.",
+        "A, swing just beyond the red line toward the right lane. Lead with the inside skate on its outside edge. Keep B in view.",
+        "B, pass ahead as A turns up ice. If the lane closes, carry into space and call A back for a shorter pass.",
+        "A, catch in stride and stop before the blue line. Reset on a late pass. Rotate after each attempt, including C. Mirror the route."
+      ],
+      "target": "On 4 of 5 attempts each way, connect both passes, catch in stride and stop before the blue line."
+    },
+    "guide": "https://weisstechhockey.com/swinghockeyregroup/",
+    "video": "CtpUn1j8lVI",
+    "seconds": 1141
+  },
+  {
+    "id": "three-lane-support",
+    "summary": {
+      "title": "Wide and behind",
+      "skill": "Three-lane support",
+      "minutes": 8,
+      "category": "Team play",
+      "min": 3,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck",
+      "steps": [
+        "B and C, stay outside until the whole puck crosses the blue line. Then B accelerates wide.",
+        "C, trail by two or three strides. Look across for B and show your blade to A. A, wait until C is fully inside to pass back.",
+        "C, cushion the pass and lead B in stride. Stay behind both wings in case the puck comes back.",
+        "Stop in separate lanes and rotate after each entry. Reset outside if the puck comes out."
+      ],
+      "target": "On 4 of 5 entries, send the puck in first, keep the wings wide and C behind. Count two controlled catches through C or one directly to B."
+    },
+    "guide": "https://weisstechhockey.com/using-the-triangle-to-open-up-space-on-the-attack/",
+    "video": "E0KWM4pnu_w",
+    "seconds": 949
+  },
+  {
+    "id": "depth-control",
+    "summary": {
+      "title": "Out and back",
+      "skill": "Crease depth",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 1 cone",
+      "steps": [
+        "Keep both blades down. Trace short C shapes with the inside edges, pressing through the heels to move forward.",
+        "Stop at the top of the crease. Hold for one second with knees bent and weight even over both skates.",
+        "Face the cone and press through the forefeet for backward C-cuts. Return to your marked starting depth.",
+        "Do 10 trips. Rest after five. Stay on your feet throughout."
+      ],
+      "target": "On 8 of 10 trips, stop at the arc and back at the start without drifting sideways or taking an extra step."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=8",
+    "video": "EAfEG6HyjyA",
+    "seconds": 138
+  },
+  {
+    "id": "crease-shuffle",
+    "summary": {
+      "title": "Shuffle and set",
+      "skill": "Short angle changes",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 2 cones",
+      "steps": [
+        "Look to the right cone. Use three short shuffles across, keeping the same distance from the goal line.",
+        "Push sideways off the trailing skate’s inside edge. Let the lead skate glide. Bring the trailing foot back to stance width.",
+        "Stop on the new cone’s line to net centre. Face the cone with knees bent and hands forward. Hold for one second.",
+        "Shuffle back and hold again. Do six round trips, resting as needed."
+      ],
+      "target": "Hold 10 of 12 stops for one second on the correct line at the starting depth, with feet apart."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/shuffle-progression",
+    "video": "ki2MZ1MNRrg",
+    "seconds": 195
+  },
+  {
+    "id": "low-shot-control",
+    "summary": {
+      "title": "Save and recover",
+      "skill": "Rebound control",
+      "minutes": 8,
+      "category": "Goalie",
+      "min": 2,
+      "max": 2,
+      "goalie": true,
+      "gear": "1 net, 6 pucks, full goalie gear",
+      "steps": [
+        "Wait for G to call ready. A sends one gentle wrist shot along the ice toward the agreed pad. No second shot.",
+        "G tracks the shot to the stick and steers toward the near corner. Cover a loose puck in the crease if you can secure it.",
+        "Track the rebound and recover onto its new line. If it goes below the goal line toward the corner, seal the post on that side.",
+        "Stop play. A collects only on G’s separate call. Alternate pads for six low shots on target. Repeat any misses."
+      ],
+      "target": "Control 5 of 6 shots. Count a cover in the crease or a rebound wide of both A and the slot followed by a recovery toward the puck."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/stick-save-progression",
+    "video": "jIeLkfO2ZfE",
+    "seconds": 102
+  },
+  {
+    "id": "lateral-feed-save",
+    "summary": {
+      "title": "Across and set",
+      "skill": "Tracking a lateral pass",
+      "minutes": 8,
+      "category": "Goalie",
+      "min": 3,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 6 pucks, full goalie gear",
+      "steps": [
+        "On G’s first call, A passes flat to B. G tracks the release, turns the hips and points the lead skate across.",
+        "G pushes off the trailing skate and brakes on the lead skate. B catches and holds. Reset a missed feed without a shot.",
+        "B waits for a fresh ready call from G after the catch, even on a late set. Only then send one gentle low wrist shot.",
+        "G tracks the shot and any rebound. No second shot. Stop and clear the puck on G’s signal. Alternate sides for six clean feeds."
+      ],
+      "target": "On 5 of 6 feeds, stop balanced on the new angle within one second of the catch. Score the set separately from the save. Only G’s call starts the shot."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=9",
+    "video": "13QYyg7ld0A",
+    "seconds": 169
+  },
+  {
+    "id": "guard-far-outlet",
+    "summary": {
+      "title": "Guard the far outlet",
+      "skill": "Second forechecker",
+      "minutes": 6,
+      "category": "Team play",
+      "min": 3,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "C, glide toward B and stop 3 m short. B, send a soft pass toward the gate.",
+        "A, check the gate over your shoulder. Hold the middle until B passes, then move across with your blade down.",
+        "Stop the puck before the gate. If it gets past you, let it go. Reset after each pass and rotate after five."
+      ],
+      "target": "On 4 of 5 passes, wait in the middle until release, then step toward the gate. Count interceptions separately."
+    },
+    "guide": "https://www.icehockeysystems.com/print/system/standard/10892511",
+    "video": "zHvqeFA9-WE",
+    "seconds": 90
+  },
+  {
+    "id": "close-to-point",
+    "summary": {
+      "title": "Close on the point pass",
+      "skill": "Wing coverage",
+      "minutes": 6,
+      "category": "Team play",
+      "min": 3,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck",
+      "steps": [
+        "B, pause and pass softly up the wall. C, catch and hold without shooting.",
+        "A, wait for the puck to leave B. Skate toward C from the middle with your stick blade flat on the ice.",
+        "Stop between the puck and the net, at least 3 m from C. Reset and switch roles after five passes."
+      ],
+      "target": "Reach the shooting lane by the catch with your blade down on 4 of 5 passes. Always stop 3 m short."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/wing-quadrant-play",
+    "video": "IVImTLlzFv8",
+    "seconds": 61
+  },
+  {
+    "id": "guard-near-post-lane",
+    "summary": {
+      "title": "Defend above the near post",
+      "skill": "Near-post coverage",
+      "minutes": 6,
+      "category": "Team play",
+      "min": 2,
+      "max": 2,
+      "goalie": false,
+      "gear": "1 puck, 2 cones, 1 empty net",
+      "steps": [
+        "B, glide around one side and stop on the goal line well wide of the post.",
+        "A, shift toward that side above the crease. Keep your blade in the lane from the puck to the gate.",
+        "B, pass gently toward the gate. A, stop the pass with your stick. Alternate sides for six passes, then swap."
+      ],
+      "target": "Stay above the goal line and outside the crease on all six tries. Stop 2 of 3 passes on each side."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/2-v-1-net-play-drills-defensemen",
+    "video": "gREv1mFhTqU",
+    "seconds": 49
+  },
+  {
+    "id": "clear-loose-rebound",
+    "summary": {
+      "title": "Clear a loose rebound",
+      "skill": "Rebound clearing",
+      "minutes": 5,
+      "category": "Team play",
+      "min": 1,
+      "max": 1,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "Check that the corner is clear. Glide to the stationary puck with your blade down.",
+        "Sweep the puck flat through the gate in one touch. Keep your stick low.",
+        "Wait for the puck to slow before collecting it. Reset for five tries on each side."
+      ],
+      "target": "Send 4 of 5 first touches through the gate on each side without entering the crease."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/4-corner-possession-game-offensive-advantage-1",
+    "video": "KjuM4AwWYXI",
+    "seconds": 2
+  },
+  {
+    "id": "supported-chip",
+    "summary": {
+      "title": "Soft chip with onside support",
+      "skill": "Blue-line support",
+      "minutes": 6,
+      "category": "Team play",
+      "min": 2,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 1 cone for a pair",
+      "steps": [
+        "C glides up and stops 1 m inside the line without reaching. With two skaters, put a cone there.",
+        "B accelerates wide or hangs back. If B is late, A turns back with the puck to regroup.",
+        "With B up to speed, A chips softly along the ice between C and the boards, then curves inside.",
+        "B waits outside until the whole puck crosses, then collects in stride. Stop and reset."
+      ],
+      "target": "Mix three fast starts and three delays. On 5 of 6, chip with support or regroup without it. Count onside entries and catches separately."
+    },
+    "guide": "https://icehockeysystems.com/blog/coaching-tips/establish-puck-possession-offensive-zone",
+    "video": "pRrZWGIs1IY",
+    "seconds": 311
+  },
+  {
+    "id": "called-reverse",
+    "summary": {
+      "title": "Reverse behind the net",
+      "skill": "Reading breakout pressure",
+      "minutes": 7,
+      "category": "Team play",
+      "min": 3,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 1 net, 1 cone",
+      "steps": [
+        "A glides behind the net. C closes the exit and stops at least 3 m from A.",
+        "B checks the side A left. Stay silent above the crease or move outside the post and call “reverse” if open.",
+        "A looks back. With a call and a clear lane, bank the puck off the end boards to B. Otherwise protect it.",
+        "B cushions any pass. Stop and reset together."
+      ],
+      "target": "Mix three calls and three silent turns. On 5 of 6, reverse to an open caller or keep the puck otherwise. Count catches separately."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/simple-breakout-reverse-2-1",
+    "video": "CmKdGW6chNU",
+    "seconds": 28
+  },
+  {
+    "id": "covered-change",
+    "summary": {
+      "title": "Time a line change",
+      "skill": "Changing with cover",
+      "minutes": 6,
+      "category": "Team play",
+      "min": 3,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 2 cones",
+      "steps": [
+        "A calls for a change early. B nudges the puck ahead and follows it. C moves behind A to cover the middle or stays wide.",
+        "A holds the middle until B controls the puck deep and C takes over.",
+        "With both cues, check the path and glide through the gate alone. Otherwise stay in play. Stop and reset."
+      ],
+      "target": "Try three turns with cover and three without. On 5 of 6, change when both cues appear or hold the middle."
+    },
+    "guide": "https://cdn1.sportngin.com/attachments/document/d855-2909130/BenchManagement.pdf#page=4",
+    "video": "ZNwSBfTWlK0",
+    "seconds": 52
+  },
+  {
+    "id": "guard-slot-pass",
+    "summary": {
+      "title": "Guard the cross-slot pass",
+      "skill": "Weak-side coverage",
+      "minutes": 6,
+      "category": "Team play",
+      "min": 3,
+      "max": 3,
+      "goalie": false,
+      "gear": "1 puck, 1 net",
+      "steps": [
+        "A checks for clear ice behind the play. B glides wide. C angles toward the slot. Keep separate lanes at half speed.",
+        "A glances back at C and stays between C and the net with a low blade in the passing lane.",
+        "B slides a gentle pass to C. A tries to stop it outside the crease, clear of C’s skates.",
+        "C cushions any pass that gets through. Stop without a shot or stick check. Rotate after five."
+      ],
+      "target": "On 4 of 5 feeds, stay goal side of C with your blade in the lane at release. Count interceptions separately."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/2-on-1-drills-forwards-and-defenders",
+    "video": "KBNv4h7EN4g",
+    "seconds": 90
+  }
+]

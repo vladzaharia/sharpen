@@ -38,6 +38,7 @@ import {
   stagedChanges,
 } from "./roster";
 
+import { draftInsights } from "./smartmatch/insights";
 import { lineupOptions } from "./smartmatch/method";
 
 /**
@@ -156,6 +157,16 @@ function moveOp(
   const to = text(payload.to);
   const at = rosterAt(sql, game.id, payload);
   if ("conflict" in at) return at.conflict;
+  if (payload.evidenceVersion !== undefined) {
+    const advice = draftInsights(sql, game.team_id, game.id, now);
+    if (
+      !advice ||
+      advice.evidenceVersion !== payload.evidenceVersion ||
+      advice.alternative?.from !== from ||
+      advice.alternative.to !== to
+    )
+      throw bad("Draft advice changed. Check the lineup again.");
+  }
   let next: Roster;
   try {
     next = moveSlot(

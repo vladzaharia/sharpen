@@ -14,6 +14,7 @@ import {
   followers,
   type Game,
   gamedayWiring,
+  gameTeam,
   rollGroups,
   stampMark,
 } from "../web/apps/gameday/ops";
@@ -242,6 +243,37 @@ describe("Game Day lineup on the device", () => {
     ).toEqual({ method: "smart", queued: true });
     // A player's read carries no method.
     expect(effectiveMethod(game, [])).toBeNull();
+  });
+
+  it("withdraws stale coaching links when the method grant or captain seat changes", () => {
+    const team = {
+      id: "t1",
+      name: "Blue",
+      color: "#1070cc",
+      logo: null,
+      minDressed: 8,
+      hone: "plus" as const,
+    };
+    const enabled: Game = {
+      ...game,
+      method: "smart",
+      team,
+      teamId: team.id,
+      revision: 12,
+    };
+    expect(gameTeam(enabled)?.hone).toBe("plus");
+    const changed = applySaved(enabled, methodOp(enabled, "traditional"), {
+      saved: true,
+      changed: true,
+      current: { method: "traditional", honeEnabled: false },
+      revision: 13,
+    });
+    expect(gameTeam(changed)?.hone).toBe("training");
+    expect(
+      gameTeam({ ...enabled, team: { ...team, coaching: false } })?.hone,
+    ).toBeUndefined();
+    expect(gameTeam({ ...game, team })?.coaching).toBe(false);
+    expect(gameTeam(enabled)?.hone).toBe("plus");
   });
 
   it("keeps Hone off when a queued choice or an older acknowledgement arrives after access changed", () => {

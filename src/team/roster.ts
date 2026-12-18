@@ -485,14 +485,25 @@ function generate(
   const aside = new Set(
     kept.filter((s) => !onIce(s.slot) && s.personId).map((s) => s.personId),
   );
-  const previous = new Map(
-    current.flatMap((s) => (s.personId ? [[s.personId, s.slot] as const] : [])),
-  );
   const method = methodIn(generator);
+  // An earlier automatic exchange is not a preference. Rebuild SmartMatch
+  // from the attendance and locks, including when its last signal disappears.
+  // Keep goalie continuity and hand placements across every type of rebuild.
+  const previous = new Map(
+    current.flatMap((s) =>
+      s.personId &&
+      (method !== "smartmatch" ||
+        s.source === "ca" ||
+        s.locked ||
+        s.position === "G")
+        ? [[s.personId, s.slot] as const]
+        : [],
+    ),
+  );
   const version = (() => {
     if (!method) return 0;
     try {
-      return modelVersion(sql, game.team_id);
+      return modelVersion(sql, game.team_id, game.id, "ranking");
     } catch {
       // The model could not be read: the plain ranked lineup stands. The log names the game only.
       console.error(

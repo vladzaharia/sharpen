@@ -1,0 +1,195 @@
+"""Local game film to reviewable evidence. All paths returned are output-relative."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+import cv2 as cv
+
+from .index import collect, coverage
+from .jersey import palette
+from .media import VisionError, probe, render
+from .selection import Pick, select
+
+__all__ = ["VisionError", "process"]
+
+MAX_CLIPS = 192
+MAX_INPUTS = 12
+MAX_OUTPUT_BYTES = 2 * 1024**3
+cv.setNumThreads(2)
+
+
+def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) -> dict:
+    p = pick.item
+    src = p.source
+    key = "c-" + hashlib.sha256(p.token.encode()).hexdigest()[:16]
+    folder = root / key
+    folder.mkdir()
+    relative = f"{root.name}/{key}"
+    render(src, folder, p.frames[0].pts, p.end_pts, [s.pts for s in p.frames])
+    return {
+        "id": key,
+        "inputIndex": src.index,
+        "angle": src.angle,
+        "start": p.start_ms / 1000,
+        "end": p.end_ms / 1000,
+        "at": p.anchor.ms / 1000,
+        "path": f"{relative}/clip.mp4",
+        "timeBase": str(src.time_base),
+        "score": round(pick.score),
+        "quality": p.quality,
+        "route": pick.route,
+        "frames": [
+            {"at": s.ms / 1000, "pts": s.pts, "path": f"{relative}/frame-{i}.jpg"}
+            for i, s in enumerate(p.frames, 1)
+        ],
+        "tracks": p.evidence(expected, skaters_only),
+        "puckCandidates": [
+            {"at": s.ms / 1000, "x": round(x / src.width, 5), "y": round(y / src.height, 5)}
+            for s in p.frames
+            for x, y in s.pucks
+        ],
+    }
+
+
+def _export(
+    picks: list[Pick], output: Path, expected: str | None, skaters_only: bool
+) -> list[dict]:
+    if not picks:
+        return []
+    output.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # An isolated directory per invocation prevents stale files from a previous
+    # job becoming evidence. Remove only this invocation's files on failure.
+    root = Path(tempfile.mkdtemp(dir=output, prefix="vision-"))
+    clips = []
+    size = 0
+    try:
+        for pick in picks:
+            clip = _evidence(pick, root, expected, skaters_only)
+            clips.append(clip)
+            size += sum(f.stat().st_size for f in (root / clip["id"]).iterdir())
+            if size > MAX_OUTPUT_BYTES:
+                raise VisionError("output_limit")
+        return clips
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
+
+
+def _focus_numbers(links: object) -> set[str] | None:
+    if links is None:
+        return None
+    if not isinstance(links, list):
+        raise VisionError("invalid_numbers")
+    seen: Counter[int] = Counter()
+    for link in links:
+        if (
+            not isinstance(link, dict)
+            or type(link.get("number")) is not int
+            or not 0 <= link["number"] <= 99
+        ):
+            raise VisionError("invalid_numbers")
+        seen[link["number"]] += 1
+    return {str(n) for n, count in seen.items() if count == 1}
+
+
+def _validate(
+    inputs: list[dict], output_dir: str | os.PathLike[str], options: dict
+) -> tuple[int, str, str | None]:
+    if not isinstance(inputs, list) or not inputs or not all(isinstance(i, dict) for i in inputs):
+        raise VisionError("invalid_input")
+    if len(inputs) > MAX_INPUTS:
+        raise VisionError("input_limit")
+    if (
+        not isinstance(options, dict)
+        or not isinstance(output_dir, (str, os.PathLike))
+        or not os.fspath(output_dir)
+        or "\0" in os.fspath(output_dir)
+    ):
+        raise VisionError("invalid_options")
+    maximum = options.get("maxClips")
+    kind = options.get("kind", "game")
+    expected = options.get("expectedSide")
+    if (
+        type(maximum) is not int
+        or not 0 <= maximum <= MAX_CLIPS
+        or not isinstance(kind, str)
+        or expected not in (None, "home", "away")
+        or options.get("coverage") not in (None, "clips", "full")
+    ):
+        raise VisionError("invalid_options")
+    return maximum, kind, expected
+
+
+def _abstentions(report: dict, clips: list[dict], limits: list[str], has_colors: bool) -> None:
+    if len(report["intervals"]) > 1:
+        limits.append("Recording gaps were excluded.")
+    if not clips:
+        limits.append("No sufficiently clear continuous window.")
+    elif not any(t["number"] for c in clips for t in c["tracks"]):
+        limits.append("No jersey number had two separated, agreeing readings.")
+    if clips and has_colors and not any(t["side"] for c in clips for t in c["tracks"]):
+        limits.append("No uniform match had two separated, agreeing views.")
+
+
+def process(inputs: list[dict], output_dir: str | os.PathLike[str], options: dict) -> dict:
+    """Return private clip and image references plus unconfirmed visual hypotheses.
+
+    Inputs have local path, signed game-relative offset (seconds) and angle
+    ("rink" or "goalie"). options.maxClips is a ceiling, not a quota. Only the
+    caller may declare coverage="full"; even then no live-play census is implied.
+    Seconds in the manifest include the offset. Boxes are normalized x,y,w,h.
+    """
+    maximum, kind, expected = _validate(inputs, output_dir, options)
+    if maximum == 0:
+        return {
+            "coverage": coverage([], False, 0),
+            "clips": [],
+            "limitations": ["No review budget."],
+        }
+    skaters_only = kind == "scrimmage"
+    goalie_review = not skaters_only and options.get("level", "own") == "own"
+    limits = [
+        "Sampled footage only. Live time, possession and event totals are unknown.",
+        "Tracks, jersey readings and puck candidates require review. No identities are assigned.",
+        "Officials and bench traffic can appear in tracks. Dark objects can resemble the puck.",
+    ]
+    try:
+        numbers = _focus_numbers(options.get("numbers"))
+        colors = palette(options.get("jerseyColors"))
+        if skaters_only or kind == "practice":
+            expected, colors = None, None
+            limits.append(
+                "Skater-only scrimmage. No home or away labels or goalie review."
+                if skaters_only
+                else "No home or away labels in practice."
+            )
+        sources = [probe(i, raw) for i, raw in enumerate(inputs)]
+        if not goalie_review:
+            sources = [s for s in sources if s.angle == "rink"]
+        if colors is not None:
+            limits.append(
+                "Uniform colors are suggestions. A scheduled side cannot identify a team on film."
+            )
+        if any(s.angle == "goalie" for s in sources):
+            limits.append(
+                "Behind-net timing uses the supplied offset. Synchronization and ends are unverified."
+            )
+        report, proposals = collect(sources, colors, options.get("coverage") == "full", limits)
+        clips = _export(
+            select(proposals, maximum, expected, numbers),
+            Path(output_dir).absolute(),
+            expected,
+            skaters_only,
+        )
+    except cv.error:
+        raise VisionError("vision_failed") from None
+    except OSError:
+        raise VisionError("media_io") from None
+    _abstentions(report, clips, limits, colors is not None)
+    return {"coverage": report, "clips": clips, "limitations": list(dict.fromkeys(limits))}

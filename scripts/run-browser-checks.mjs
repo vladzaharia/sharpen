@@ -9,6 +9,7 @@ const suites = [
   "profile-browser-check",
   "brand-kit-check",
   "apps-browser-check",
+  "hone-browser-check",
   "hosts-browser-check",
   "email-sign-in-browser-check",
   "sign-in-methods-browser-check",
@@ -35,18 +36,14 @@ const groups = {
     gameDayShard: "1/2",
   },
   "gameday-2": {
-    suites: ["gameday-browser-check"],
+    suites: ["gameday-browser-check", "hone-browser-check"],
     gameDayShard: "2/2",
   },
   players: {
-    suites: [
-      "player-browser-check",
-      "scan-browser-check",
-      "apps-browser-check",
-    ],
+    suites: ["player-browser-check", "scan-browser-check"],
   },
   components: {
-    suites: ["sharpen-ui-browser-check"],
+    suites: ["sharpen-ui-browser-check", "apps-browser-check"],
   },
   guides: {
     suites: [
