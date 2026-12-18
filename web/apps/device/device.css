@@ -52,6 +52,9 @@
   .trip-extras .list-row__lead {
     color: var(--accent);
   }
+  .account-settings .list-row__lead {
+    color: var(--muted);
+  }
   .preference-links .list-row__meta,
   .trip-explanation,
   .trip-options small,
@@ -66,16 +69,6 @@
     margin: 0;
   }
 
-  .trip-heading {
-    display: flex;
-    align-items: center;
-    gap: var(--space-xs);
-    min-inline-size: 0;
-  }
-  .trip-heading .display {
-    min-inline-size: 0;
-    font-size: var(--text-xl);
-  }
   .phone-sheet.trip-finder {
     block-size: min(100%, 44rem);
   }
@@ -373,16 +366,6 @@
   }
   .app-preferences .trip-stack {
     gap: 12px;
-  }
-  .app-preferences .staff-audience {
-    order: 1;
-  }
-  .app-preferences .staff-records.my-methods {
-    padding-inline: var(--preference-inset);
-  }
-  .app-preferences .my-methods > * {
-    padding-block: var(--space-sm);
-    min-block-size: calc(var(--control-height) + 2 * var(--space-sm));
   }
   .trip-tag {
     display: grid;

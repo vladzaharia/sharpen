@@ -154,7 +154,7 @@ async function signInControls(page, shot) {
       return row.scrollWidth <= row.clientWidth + 1 && el.clientWidth > 0;
     }),
   );
-  const unlink = button(page, "Remove");
+  const unlink = button(page, "Remove email");
   await unlink.scrollIntoViewIfNeeded();
   await shot("sign-in-methods");
   await unlink.click();
@@ -276,6 +276,9 @@ export async function installPhone(
         const data = { v: 1, id, ok: true };
         if (action === "sync" && window.syncResult) {
           Object.assign(data, window.syncResult);
+        } else if (action === window.deniedFeature) {
+          data.ok = false;
+          data.error = "denied";
         } else if (action === "conflicts" && window.conflictError) {
           data.ok = false;
           data.error = window.conflictError;

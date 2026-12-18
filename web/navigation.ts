@@ -29,6 +29,7 @@ import {
   FIELD_LABELS,
   MODULE_NAMES,
   SECTION_NAMES,
+  SESSION_POSTS,
   SETTING_GROUP_NAMES,
   SETTINGS_SERVER,
 } from "../src/copy";
@@ -176,7 +177,7 @@ export function officeNavigation(
         section("sharpening", SETTING_GROUP_NAMES.booking, Clock3, "booking"),
       );
     if (access.server || access.sharpening)
-      controls.push(section("sharpening", "Session posts", Send, "posts"));
+      controls.push(section("sharpening", SESSION_POSTS, Send, "posts"));
     if (access.server) {
       controls.push(section("sharpening", "Equipment", Wrench, "equipment"));
       if (OFFERS_LIVE && offersEnabled(who))

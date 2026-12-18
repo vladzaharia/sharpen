@@ -1,12 +1,14 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .my-methods {
+  .staff-records.my-methods {
     --method-label: 4rem;
+    padding-inline: max(16px, var(--space));
   }
-  .my-methods > * {
+  .staff-records.my-methods > * {
     flex-wrap: nowrap;
-    min-block-size: calc(var(--control-height) + 25px);
+    padding-block: var(--space-sm);
+    min-block-size: calc(var(--control-height) + 2 * var(--space-sm));
   }
   .my-methods dt {
     flex: 0 0 var(--method-label);

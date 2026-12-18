@@ -13,7 +13,13 @@ import { Button, Panel, SelectField, Switch } from "../../ui";
 import type { PlayerMe, Read } from "./api";
 import { useProfileWrite } from "./shared";
 
-export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
+export function SubAvailability({
+  data,
+  announce,
+}: {
+  data: Read<PlayerMe>;
+  announce: (message: string) => void;
+}) {
   const { isBusy, write } = useProfileWrite();
   const [picked, pick] = useState<number>();
   const [waiting, wait] = useState<SubWindow | null>(null);
@@ -46,10 +52,10 @@ export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
         subWindows(serverNowMs(data.serverClock) / 1000, zone, end).find(
           (choice) => choice.until === end,
         );
-      if (time) outcome.notify(subUntil(time.label));
-      else if (!end) outcome.notify("Availability hidden.");
+      if (time) announce(subUntil(time.label));
+      else if (!end) announce("Availability hidden.");
     },
-    [write, data.serverClock, zone],
+    [write, data.serverClock, zone, announce],
   );
 
   // Hold only on this account's open form. Never grant a stale audience,

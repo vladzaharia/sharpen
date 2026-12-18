@@ -1178,6 +1178,28 @@
       animation: sharpen-open-shade var(--motion-veil);
     }
   }
+  .sheet-back-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+  }
+  .sheet-back-title .icon-button {
+    background: transparent;
+    color: var(--ink);
+  }
+  .sheet-back-title .display {
+    min-inline-size: 0;
+    font-size: var(--text-xl);
+  }
+  @container layer-screen (max-width: 16rem) {
+    .sheet-back-title {
+      align-items: start;
+    }
+    .sheet-back-title .display {
+      font-size: var(--text-lg);
+    }
+  }
   .settings-heading,
   .settings-tools {
     display: flex;
@@ -1199,27 +1221,27 @@
   .settings-tools :where(.button) > svg {
     color: var(--accent);
   }
-  .settings-theme {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    color: var(--muted);
-  }
-  @container settings-heading (width < 36rem) {
-    .settings-theme {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+  /* Keep names on the controls whenever the heading and shortcuts fit. */
+  @container settings-heading (width < 33rem) {
+    .settings-tools:has(a) {
+      --tool-label: none;
+      --tool-width: var(--control-height);
+      --tool-pad: 0;
     }
   }
   @container settings-heading (width < 21rem) {
-    .settings-tools:has(> :nth-child(2)) {
-      flex-basis: 100%;
+    .settings-tools {
+      --tool-label: none;
+      --tool-width: var(--control-height);
+      --tool-pad: 0;
     }
-    .settings-tools > .button {
-      flex: 1 1 auto;
-    }
+  }
+  .settings-tools .button {
+    inline-size: var(--tool-width, auto);
+    padding-inline: var(--tool-pad, var(--space));
+  }
+  .settings-tools :where(.button) > span:where(:not(.sr-only)) {
+    display: var(--tool-label, inline);
   }
   .app-identity {
     flex: none;

@@ -354,6 +354,19 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
         await find.fill("Sam");
         await trigger.click();
         await menu.waitFor();
+        if (name === "More") {
+          const posts = by("link", "Session posts", menu);
+          assert.equal(
+            new URL(await posts.getAttribute("href"), page.url()).href,
+            new URL(
+              publicUrl(
+                `/settings/sharpening?guild=${guild}&part=posts`,
+                origin,
+              ),
+              origin,
+            ).href,
+          );
+        }
         await page.clock.runFor(300);
         assert.equal(new URL(page.url()).searchParams.has("q"), false);
         assert.ok(await menu.isVisible());

@@ -134,6 +134,7 @@ async function selectRank(page, position, rank) {
 
 export default async function ({ browser, origin, output }) {
   await exactRanks(browser, origin, output);
+  await emptyPreferences(browser, origin);
   for (const width of widths) {
     {
       const { page, context, state } = await open(browser, origin, width, me());
@@ -408,8 +409,12 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await phone.inputValue(), "(206) 555-0142");
   await phone.fill("20655");
   assert.equal(await save.isDisabled(), true);
+  await phone.blur();
+  await page.getByText(/Enter 10 digits/).waitFor();
+  assert.equal(await phone.getAttribute("aria-invalid"), "true");
   assert.equal(await clear.isDisabled(), false);
   await phone.fill("2065550142");
+  assert.equal(await phone.getAttribute("aria-invalid"), null);
   await save.click();
   await page.getByText("Phone saved.").waitFor();
   const phoneWrite = state.actions.find((a) => a.action === "phone-save");
@@ -615,6 +620,7 @@ export default async function ({ browser, origin, output }) {
   await area(page, "Messages");
 
   // Reminders and sub requests say what they bring and write one value.
+  await page.getByRole("heading", { name: "Discord reminders" }).waitFor();
   await page.getByText("Game day", { exact: true }).click();
   await page.getByText("Reminders: game day.").waitFor();
   assert.equal(state.actions.at(-1).reminders, "gameday");
@@ -631,6 +637,9 @@ export default async function ({ browser, origin, output }) {
   await area(page, "Player");
 
   // A failed write restores the control.
+  await button(page, "Purple Team")
+    .and(page.locator('[aria-pressed="true"]'))
+    .waitFor();
   await page.route(`${origin}/api/player/action*`, (route) =>
     route.fulfill({ status: 400, json: { error: "Couldn’t save that." } }),
   );
@@ -647,6 +656,82 @@ export default async function ({ browser, origin, output }) {
   );
   assert.deepEqual(errors, []);
   await context.close();
+}
+
+async function emptyPreferences(browser, origin) {
+  const { page, context, state } = await open(
+    browser,
+    origin,
+    390,
+    me({
+      positions: [],
+      ranking: null,
+      prefs: { subRequests: "teams", subPositions: [], reminders: "all" },
+    }),
+  );
+  try {
+    await page.goto(`${playerUrl(origin, "/settings")}&team=t2`);
+    await area(page, "Player");
+    assert.equal(
+      await button(page, "Purple Team").getAttribute("aria-pressed"),
+      "true",
+    );
+    await button(page, "Edit positions").click();
+    const dialog = page.getByRole("dialog", { name: "Positions" });
+    await dialog.waitFor();
+    assert.equal(await dialog.locator(".field-error").count(), 0);
+    assert.ok(await button(dialog, "Save").isDisabled());
+    await button(dialog, "Cancel").click();
+
+    await area(page, "Messages");
+    const position = (name) => page.getByRole("switch", { name, exact: true });
+    for (const name of ["Center", "Wing", "Defense", "Goalie"])
+      assert.ok(await position(name).isChecked());
+    assert.equal(state.actions.length, 0);
+    for (const [name, expected] of [
+      ["Goalie", ["C", "W", "D"]],
+      ["Defense", ["C", "W"]],
+      ["Wing", ["C"]],
+    ]) {
+      await position(name).click();
+      await position(name)
+        .and(page.locator(':enabled:not([aria-disabled="true"])'))
+        .waitFor();
+      assert.deepEqual(state.actions.at(-1).subPositions, expected);
+    }
+    assert.ok(await position("Center").isDisabled());
+    await page.getByText("Choose Off to stop requests.").waitFor();
+    // At the end of the list a toast can obscure the Goalie switch.
+    const goalie = position("Goalie");
+    await goalie.scrollIntoViewIfNeeded();
+    assert.ok(
+      await goalie.evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        );
+        return node === hit || hit?.closest("label")?.control === node;
+      }),
+    );
+    await page.getByText("Off", { exact: true }).click();
+    await page.getByText("Sub requests: off.").waitFor();
+    assert.equal(await position("Center").count(), 0);
+    assert.equal(state.actions.length, 4);
+    assert.equal(state.actions.at(-1).subRequests, "off");
+    await page.getByRole("link", { name: "Calendar", exact: true }).click();
+    await page
+      .getByRole("heading", { name: "Calendar", exact: true })
+      .waitFor();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await area(page, "Player");
+    assert.equal(
+      await button(page, "Purple Team").getAttribute("aria-pressed"),
+      "true",
+    );
+  } finally {
+    await context.close();
+  }
 }
 
 async function exactRanks(browser, origin, output) {

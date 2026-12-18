@@ -494,6 +494,7 @@ export function AppSignOut({ row = false }: { row?: boolean }) {
     <ListRow
       name="Sign out"
       lead={<LogOut size={21} aria-hidden />}
+      menu={false}
       open={<button type="button" disabled={pending} onClick={signOut} />}
     />
   ) : (
@@ -515,12 +516,14 @@ function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
         <>
           <Button
             ref={trigger}
+            title={TOUR_COPY.button}
+            aria-label={TOUR_COPY.button}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={() => show(true)}
           >
             <Compass size={18} aria-hidden />
-            {TOUR_COPY.button}
+            <span>{TOUR_COPY.button}</span>
           </Button>
           {open && (
             <Suspense fallback={null}>
@@ -539,9 +542,14 @@ function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
         </>
       )}
       {updater && (
-        <a className="button button--secondary" href={updater}>
+        <a
+          className="button button--secondary"
+          href={updater}
+          title="Check for updates"
+          aria-label="Check for updates"
+        >
           <RefreshCw size={18} aria-hidden />
-          Check for updates
+          <span>Check for updates</span>
         </a>
       )}
     </>
@@ -571,7 +579,7 @@ export function AccountSettings() {
       <RowList
         className="preference-links"
         label="Account"
-        cells={{ lead: true }}
+        cells={{ lead: true, last: true }}
       >
         {enabledModules.includes("team") && (
           <BlockedPeopleRow key={guild} guild={guild} />

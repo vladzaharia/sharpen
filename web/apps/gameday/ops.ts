@@ -41,6 +41,8 @@ export type Today = {
   calledOff: GamedaySnapshot[];
   /** Every team the viewer may open, including active teams they manage. */
   teams: { id: string; name: string; logo: string | null; color?: string }[];
+  /** A personal trip feed requires a Captain or Alternate seat. */
+  canPlanTrips: boolean;
   timeZone: string;
   csrf: string;
   guildId: string;

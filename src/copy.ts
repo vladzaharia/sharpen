@@ -87,6 +87,7 @@ export const SCRATCH = "Scratch";
 export const RANKS = "Ranks";
 
 /** Settings sections (settings design 4.1), each a page on the web and a view of the Discord card. */
+export const SESSION_POSTS = "Session posts";
 export const SECTION_NAMES = {
   switches: "Modules",
   roles: "Roles",
@@ -218,7 +219,7 @@ export const SLOT_COPY = {
     label: "Announcements",
     receives: "Posts without their own channel",
   },
-  "sharpening.sessions": { label: "Sessions", receives: "Session posts" },
+  "sharpening.sessions": { label: "Sessions", receives: SESSION_POSTS },
   "sharpening.panel": { label: "Service panel", receives: "The booking panel" },
   "team.channel": { label: "Team channel", receives: "Game cards and results" },
   "team.games": {

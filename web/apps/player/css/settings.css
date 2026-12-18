@@ -6,7 +6,7 @@
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     min-inline-size: 0;
-    gap: clamp(20px, 2.4dvw, 32px);
+    gap: clamp(16px, 2dvw, 24px);
   }
   .player-page > .settings {
     inline-size: 100%;
@@ -46,8 +46,7 @@
   }
   @container settings (width > 42rem) {
     .settings-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-      gap: clamp(26px, 4.3dvw, 66px);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .settings-columns > .settings__col:only-child {
       max-inline-size: 28rem;
@@ -55,7 +54,7 @@
   }
   .settings-list {
     margin: 0;
-    padding: 0 var(--space);
+    padding: 0 max(16px, var(--space));
     border: 0;
     min-inline-size: 0;
     list-style: none;
@@ -97,12 +96,6 @@
   }
   .settings-list .ui-binary--switch > label {
     font-weight: var(--weight-regular);
-  }
-  @container settings (width < 11rem) {
-    ul.settings-list {
-      padding-inline: var(--space-sm);
-      font-size: var(--text-action);
-    }
   }
   .settings-row:has(:disabled) {
     opacity: 0.56;

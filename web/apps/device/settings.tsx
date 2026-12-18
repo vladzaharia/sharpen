@@ -46,6 +46,8 @@ export default function PhoneSettings({
   const [page, setPage] = useState(initial);
   const command = useCommand(phone);
   const { pending, problem, setProblem } = command;
+  const optionPage =
+    page === "calendar" || page === "alerts" || page === "device";
   const formId = useId();
   const body = useRef<HTMLDivElement>(null);
   const previous = useRef(initial);
@@ -87,13 +89,16 @@ export default function PhoneSettings({
     if (page === "times" || page === "filters" || page === "drive") {
       if (page !== initial) move(initial);
       else if (page !== "drive") close();
-      if (page === "drive" && plan)
-        toast(
-          savedDrive(value, plan)
-            ? "Drive time saved for this trip."
-            : "Usual drive time restored.",
-          "neutral",
-        );
+      toast(
+        page === "times"
+          ? "Travel times saved."
+          : page === "filters"
+            ? "Calendar choices saved."
+            : plan && savedDrive(value, plan)
+              ? "Drive time saved for this trip."
+              : "Usual drive time restored.",
+        "neutral",
+      );
     }
     return true;
   };
@@ -108,7 +113,7 @@ export default function PhoneSettings({
       title={menu[page]}
       titleContent={
         page !== initial && (
-          <div className="trip-heading">
+          <div className="sheet-back-title">
             <IconButton
               label={`Back to ${menu[initial]}`}
               variant="quiet"
@@ -260,7 +265,9 @@ export default function PhoneSettings({
             )}
           </>
         )}
-        {problem && <Notice tone="error">{problem}</Notice>}
+        {problem && (!optionPage || !command.failedAction) && (
+          <Notice tone="error">{problem}</Notice>
+        )}
       </div>
     </Sheet>
   );

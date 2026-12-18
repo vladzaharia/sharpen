@@ -11,10 +11,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
-import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
-import { nativeClient } from "../../../src/core/native-client";
-import type { DeviceApp } from "../../../src/mobile/model";
 import { embedded } from "../../client";
 import { Failure, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -31,19 +28,23 @@ const MySignInMethods = lazy(() =>
   })),
 );
 
-export function AppPreferences({ app }: { app: DeviceApp }) {
+export function AppPreferences(
+  props: { app: "player" } | { app: "gameday"; canPlanTrips: boolean },
+) {
   const phone = usePhone();
+  const player = props.app === "player";
   return (
     <div className="app-preferences">
       <link rel="stylesheet" href={styles} precedence="trip" />
-      {phone && <PlanPreferences phone={phone} player={app === "player"} />}
+      {phone && (player || props.canPlanTrips) && (
+        <PlanPreferences phone={phone} player={player} />
+      )}
       <AccountSettings />
-      {!embedded &&
-        nativeClient(navigator.userAgent)?.product === APP_NAMES[app] && (
-          <Suspense fallback={null}>
-            <MySignInMethods />
-          </Suspense>
-        )}
+      {!embedded && (
+        <Suspense fallback={null}>
+          <MySignInMethods />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -61,7 +62,7 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
     snapshot &&
     supports("drive") &&
     firstTrip(options.filter((p) => canEstimate(p, snapshot.at)));
-  const row = (key: PreferencePage, Icon: LucideIcon, summary: string) => (
+  const row = (key: PreferencePage, Icon: LucideIcon, summary?: string) => (
     <ListRow
       name={menu[key]}
       lead={<Icon size={21} aria-hidden />}
@@ -78,10 +79,26 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
       }
     />
   );
-  const calendar = supports("calendar") || (player && supports("conflicts"));
-  const notifications = supports("alerts") || supports("reminders");
-  const device =
-    supports("widget") || supports("search") || supports("background");
+  const summary = (...items: (string | false)[]) =>
+    items.filter(Boolean).join(" · ");
+  const calendar = summary(
+    supports("calendar") && (status?.calendar ? "Sync on" : "Sync off"),
+    player &&
+      supports("conflicts") &&
+      (settings.check ? "Conflict checks on" : "Conflict checks off"),
+  );
+  const notifications = summary(
+    supports("alerts") &&
+      (status?.alerts ? "Trip alerts on" : "Trip alerts off"),
+    supports("reminders") &&
+      (status?.reminders ? "Duty reminders on" : "Duty reminders off"),
+  );
+  const device = summary(
+    supports("widget") && "Widgets",
+    supports("search") && (status?.search ? "Search on" : "Search off"),
+    supports("background") &&
+      (status?.background ? "Background refresh on" : "Background refresh off"),
+  );
   return (
     <>
       {!phone.unavailable && (
@@ -91,20 +108,24 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
             <RowList
               className="preference-links"
               label="Trips"
-              cells={{ lead: true }}
+              cells={{ lead: true, last: true }}
             >
               {row(
                 "trips",
                 CalendarClock,
                 next && snapshot
                   ? nextTime(next, snapshot.at)
-                  : "Departure, arrival and return times",
+                  : snapshot && !phone.failed
+                    ? "No upcoming plans"
+                    : "Departure and return times",
               )}
               {destination && row("drive", Navigation, destination.place)}
               {row(
                 "times",
                 Timer,
-                `${drive} min to the rink · ${returning} min home`,
+                drive === returning
+                  ? `${drive} min each way`
+                  : `${drive} min to the rink · ${returning} min home`,
               )}
               {player &&
                 moduleOn(workspace, "stick-puck") &&
@@ -117,47 +138,11 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
               <RowList
                 className="preference-links"
                 label="On this device"
-                cells={{ lead: true }}
+                cells={{ lead: true, last: true }}
               >
-                {calendar &&
-                  row(
-                    "calendar",
-                    CalendarSync,
-                    [
-                      status?.calendar && "Sync on",
-                      settings.check &&
-                        supports("conflicts") &&
-                        "Checking conflicts",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") ||
-                      (player && supports("conflicts")
-                        ? "Choose events and check for conflicts"
-                        : "Choose which events to add"),
-                  )}
-                {notifications &&
-                  row(
-                    "alerts",
-                    Bell,
-                    [
-                      status?.alerts && "Trip alerts",
-                      status?.reminders && "Duty reminders",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "Schedule changes and reminders",
-                  )}
-                {device &&
-                  row(
-                    "device",
-                    Smartphone,
-                    [
-                      supports("widget") && "Widgets",
-                      supports("search") && "Search",
-                      supports("background") && "Background refresh",
-                    ]
-                      .filter(Boolean)
-                      .join(" · "),
-                  )}
+                {calendar && row("calendar", CalendarSync, calendar)}
+                {notifications && row("alerts", Bell, notifications)}
+                {device && row("device", Smartphone, device)}
                 {kit && row("kit", QrCode, "QR codes and NFC links")}
               </RowList>
             </section>

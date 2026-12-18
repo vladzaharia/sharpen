@@ -92,7 +92,12 @@ export function FindIceButton({ search }: { search: IceSearch }) {
 export function useCommand(phone: Phone) {
   const [pending, setPending] = useState<Feature>();
   const lock = useRef(false);
-  const [problem, setProblem] = useState("");
+  const [failure, setFailure] = useState<{
+    message: string;
+    action?: Feature;
+  }>();
+  const setProblem = (message: string, action?: Feature) =>
+    setFailure(message ? { message, action } : undefined);
   async function run(
     command: Feature,
     options: Parameters<Phone["request"]>[1],
@@ -104,7 +109,7 @@ export function useCommand(phone: Phone) {
     try {
       const response = await phone.request(command, options);
       if (!response.ok) {
-        setProblem(failureText(response.error));
+        setProblem(failureText(response.error, command), command);
         if (response.error === "stale") phone.refresh();
       }
       return response;
@@ -113,7 +118,13 @@ export function useCommand(phone: Phone) {
       lock.current = false;
     }
   }
-  return { pending, problem, setProblem, run };
+  return {
+    pending,
+    problem: failure?.message,
+    failedAction: failure?.action,
+    setProblem,
+    run,
+  };
 }
 
 function PrivateClash({ phone, plan }: { phone: Phone; plan: Plan }) {

@@ -79,9 +79,6 @@ export function Panel({ data }: { data: OwnMethods }) {
       <link rel="stylesheet" href={styles} precedence="my-sign-in" />
       <ProfileFormStyles />
       <h2>{SIGN_IN_METHODS_HEADING}</h2>
-      <p className="staff-audience">
-        {locked ? CHANGE_NEEDS_DISCORD : METHODS_WHO_SEES}
-      </p>
       <MethodList
         className="my-methods"
         methods={data.methods}
@@ -97,6 +94,11 @@ export function Panel({ data }: { data: OwnMethods }) {
               ) : (
                 <Button
                   disabled={locked}
+                  aria-label={
+                    method.action === "remove"
+                      ? `${REMOVE} ${method.id === "email" ? "email" : method.label}`
+                      : undefined
+                  }
                   onClick={() =>
                     isProvider(method)
                       ? setRemoving(method)
@@ -110,6 +112,9 @@ export function Panel({ data }: { data: OwnMethods }) {
           )
         }
       />
+      <p className="staff-audience">
+        {locked ? CHANGE_NEEDS_DISCORD : METHODS_WHO_SEES}
+      </p>
       {removing && (
         <RemoveProvider
           method={removing}
@@ -148,6 +153,7 @@ function LinkProvider({
   const next = internalPath(here) + here.search;
   const auth = originOf(location.origin, "auth");
   const inApp = nativeClient(navigator.userAgent) !== null;
+  const label = `${LINK_CHOICE} ${method.label}`;
   const start = useMutation({
     mutationFn: async () => {
       const { ticket } = await post<{ ticket: string }>(
@@ -162,10 +168,12 @@ function LinkProvider({
       link.click();
       link.remove();
     },
+    onError: () => toast(`Couldn’t link ${method.label}. Try again.`, "error"),
   });
   if (inApp)
     return (
       <Button
+        aria-label={label}
         disabled={disabled || start.isPending}
         onClick={() => start.mutate()}
       >
@@ -176,7 +184,7 @@ function LinkProvider({
     <form method="post" action={`${auth}/auth/link/${method.id}`}>
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="next" value={next} />
-      <Button type="submit" disabled={disabled}>
+      <Button type="submit" aria-label={label} disabled={disabled}>
         {LINK_CHOICE}
       </Button>
     </form>

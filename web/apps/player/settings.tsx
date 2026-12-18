@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import {
   DUTY_NAMES,
   DUTY_ON_WORDS,
@@ -30,6 +30,7 @@ import { Segmented } from "../../team/segmented";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
+import { rememberRun, runKey, storedRun } from "../run";
 import { SettingsHeading } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
@@ -212,23 +213,36 @@ function Choice<T extends string>({
 
 const SUB_AT = ["C", "W", "D", "G"] as const;
 
-function SubPositionsSection({ held }: { held: string[] }) {
+type Announce = (message: string) => void;
+
+function SubPositionsSection({
+  held,
+  announce,
+}: {
+  held: string[];
+  announce: Announce;
+}) {
   const { busy, write } = useProfileWrite();
+  const note = useId();
   const [pending, setPending] = useState<{
     position: string;
     positions: string[];
   } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh read is the trigger
-  useEffect(() => setPending(null), [held.join()]);
-  const on = pending?.positions ?? held;
+  // The server treats an empty list as every position, including goalie.
+  // Show that scope explicitly and never widen it by turning a switch off.
+  const selected = pending?.positions ?? held;
+  const on: readonly string[] = selected.length ? selected : SUB_AT;
+  const last = on.length === 1;
   const saving = busy === "sub-positions";
   return (
     <Panel
       title="Sub positions"
       className="settings-panel"
       actions={
-        on.length === 0 ? (
-          <span className="settings-any">{SUB_AT_ANY}</span>
+        on.length === SUB_AT.length || last ? (
+          <span className="settings-any" id={note}>
+            {last ? "Choose Off to stop requests." : SUB_AT_ANY}
+          </span>
         ) : undefined
       }
     >
@@ -238,18 +252,32 @@ function SubPositionsSection({ held }: { held: string[] }) {
             <Switch
               label={POSITION_NAMES[position]}
               checked={on.includes(position)}
-              disabled={saving && pending?.position !== position}
+              aria-describedby={
+                last && on.includes(position) ? note : undefined
+              }
+              disabled={
+                (saving && pending?.position !== position) ||
+                (last && on.includes(position))
+              }
               pending={saving && pending?.position === position}
               onCheckedChange={async (enabled) => {
-                const next = SUB_AT.filter((p) =>
+                const picks = SUB_AT.filter((p) =>
                   p === position ? enabled : on.includes(p),
                 );
+                if (!picks.length) return;
+                const next = picks.length === SUB_AT.length ? [] : picks;
                 setPending({ position, positions: next });
-                const outcome = await write("sub-positions", "settings-save", {
-                  subPositions: [...next],
-                });
-                if (!outcome.ok) setPending(null);
-                else outcome.notify(subAt(next.map((p) => POSITION_NAMES[p])));
+                const outcome = await write(
+                  "sub-positions",
+                  "settings-save",
+                  {
+                    subPositions: [...next],
+                  },
+                  { waitForRead: true },
+                );
+                setPending(null);
+                if (outcome.ok)
+                  announce(subAt(next.map((p) => POSITION_NAMES[p])));
               }}
             />
           </li>
@@ -259,7 +287,13 @@ function SubPositionsSection({ held }: { held: string[] }) {
   );
 }
 
-function Reminders({ data }: { data: Read<PlayerMe> }) {
+function Reminders({
+  data,
+  announce,
+}: {
+  data: Read<PlayerMe>;
+  announce: Announce;
+}) {
   const { isBusy, write } = useProfileWrite();
   const available = data.testDmAvailableAt ?? 0;
   const now = useSessionClock(
@@ -274,7 +308,7 @@ function Reminders({ data }: { data: Read<PlayerMe> }) {
     <Choice
       name="reminders"
       value={data.prefs.reminders}
-      title="Reminders"
+      title="Discord reminders"
       actions={
         <Button
           disabled={isBusy("test-dm") || wait > 0}
@@ -305,7 +339,7 @@ function Reminders({ data }: { data: Read<PlayerMe> }) {
           { waitForRead: true },
         );
         if (outcome.ok)
-          outcome.notify(
+          announce(
             `Reminders: ${REMINDER_LEVELS.find((level) => level.value === reminders)?.label.toLowerCase()}.`,
           );
         return outcome.ok;
@@ -322,13 +356,18 @@ function Messages({
   subsFirst: boolean;
 }) {
   const { write } = useProfileWrite();
+  // The controls already show the saved value. A floating confirmation
+  // would cover the next switch at the bottom of a phone screen.
+  const [saved, announce] = useState("");
   const prefs = data.prefs;
   if (!prefs) return null;
   return (
     <div className="settings-columns">
-      {!subsFirst && <Reminders data={data} />}
+      {!subsFirst && <Reminders data={data} announce={announce} />}
       <div className="settings__col">
-        <SubAvailability data={data} />
+        <span className="sr-only" role="status">
+          {saved}
+        </span>
         <Choice
           name="sub-requests"
           value={prefs.subRequests}
@@ -348,17 +387,18 @@ function Messages({
               { waitForRead: true },
             );
             if (outcome.ok)
-              outcome.notify(
+              announce(
                 `Sub requests: ${SUB_REQUESTS[subRequests].toLowerCase()}.`,
               );
             return outcome.ok;
           }}
         />
+        <SubAvailability data={data} announce={announce} />
         {prefs.subRequests !== "off" && (
-          <SubPositionsSection held={prefs.subPositions} />
+          <SubPositionsSection held={prefs.subPositions} announce={announce} />
         )}
       </div>
-      {subsFirst && <Reminders data={data} />}
+      {subsFirst && <Reminders data={data} announce={announce} />}
     </div>
   );
 }
@@ -367,12 +407,20 @@ function Messages({
 
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
-function DutiesSection({ data }: { data: PlayerMe }) {
+function DutiesSection({
+  data,
+  selected,
+  select,
+}: {
+  data: PlayerMe;
+  selected?: string;
+  select: (id: string) => void;
+}) {
   const { isBusy, write } = useProfileWrite();
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [saved, announce] = useState("");
   const held = (teamId: string) =>
     data.dutyOptIns.find((row) => row.teamId === teamId)?.duties ?? [];
-  const [selected, select] = useState<string>();
   const team = data.teams.find((row) => row.id === selected) ?? data.teams[0];
   if (!team) return null;
   const on = (duty: string) =>
@@ -388,13 +436,16 @@ function DutiesSection({ data }: { data: PlayerMe }) {
     );
     if (outcome.ok) {
       const label = DUTY_NAMES[duty];
-      outcome.notify(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
+      announce(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
     }
     setPending(({ [key]: _gone, ...rest }) => rest);
   };
   const multiple = data.teams.length > 1;
   return (
     <section className="member-preference settings-duties">
+      <span className="sr-only" role="status">
+        {saved}
+      </span>
       <div className="preference-heading">
         <h2>Duties</h2>
         {!multiple && <span className="settings-any">{DUTY_ON_WORDS}</span>}
@@ -464,6 +515,24 @@ function Body({
   const [area, setArea] = useState(
     subsFirst && data.prefs ? "Messages" : "App",
   );
+  const team = useSearch({ strict: false }).team;
+  const key = runKey("player", `duties-${data.personId}`, data.guildId);
+  const [dutyTeam, setDutyTeam] = useState(() => {
+    const validTeam = (id: unknown) =>
+      data.teams.find((club) => club.id === id)?.id;
+    return (
+      validTeam(team) ??
+      storedRun(key, validTeam, data.timeZone, data.serverClock)
+    );
+  });
+  useEffect(() => {
+    if (
+      area === "Player" &&
+      dutyTeam &&
+      data.teams.some((club) => club.id === dutyTeam)
+    )
+      rememberRun(key, dutyTeam, data.timeZone, data.serverClock);
+  }, [area, dutyTeam, key, data.teams, data.timeZone, data.serverClock]);
   return (
     <>
       <div className="settings-areas">
@@ -492,7 +561,7 @@ function Body({
             <PositionsSection data={data} />
             <PhoneSection data={data} />
           </div>
-          <DutiesSection data={data} />
+          <DutiesSection data={data} selected={dutyTeam} select={setDutyTeam} />
         </div>
       )}
     </>
