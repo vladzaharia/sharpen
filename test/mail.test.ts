@@ -14,7 +14,7 @@ const count = (haystack: string, needle: string) =>
   haystack.split(needle).length - 1;
 
 describe("renderMail", () => {
-  it("renders the four messages with the exact copy", () => {
+  it("renders the web messages with the exact copy", () => {
     const signIn = renderMail({ kind: "sign-in", code: "123456", link });
     expect(signIn.subject).toBe("Sign in to Sharpen");
     expect(signIn.text).toBe(
@@ -37,9 +37,27 @@ describe("renderMail", () => {
     );
   });
 
+  it("gives a phone code without naming an unknown destination or promising link sign-in", () => {
+    const { subject, text, html } = renderMail({
+      kind: "app-sign-in",
+      app: null,
+      code: "012345",
+      link,
+    });
+    expect(subject).toBe("Your Sharpen sign-in code");
+    expect(text).toBe(
+      `Your code is 012345.\n\nEnter it in the app within 10 minutes. It works once.\n\nIf you didn’t ask for a code, ignore this email.\n\nSign-in help\n${link}`,
+    );
+    expect(count(html, "Sign-in help")).toBe(1);
+    expect(html).toContain(`href="${link}">Sign-in help</a>`);
+    expect(html).not.toContain("Or sign in with this link");
+  });
+
   it("puts the code and the link once each in the HTML, with no images or other URLs", () => {
     for (const mail of [
       { kind: "sign-in", code: "123456", link },
+      { kind: "app-sign-in", app: "player", code: "012345", link },
+      { kind: "app-sign-in", app: "gameday", code: "012345", link },
       { kind: "not-linked", link },
       { kind: "add", code: "123456", link },
       { kind: "removed" },
@@ -48,7 +66,11 @@ describe("renderMail", () => {
       expect(html).not.toContain("<img");
       expect(html).not.toContain("<table");
       expect(html).not.toContain("<script");
-      if (mail.kind === "sign-in" || mail.kind === "add") {
+      if (
+        mail.kind === "sign-in" ||
+        mail.kind === "app-sign-in" ||
+        mail.kind === "add"
+      ) {
         expect(count(html, mail.code)).toBe(1);
         expect(html).toContain(
           '<p style="font: 600 28px/1.2 ui-monospace, monospace; letter-spacing: 4px">',
