@@ -2,12 +2,14 @@ import {
   MAIL_ADD_LINK,
   MAIL_ADD_SUBJECT,
   MAIL_APP_NOT_LINKED_TEXT,
+  MAIL_APP_SIGN_IN_HELP,
   MAIL_NOT_LINKED_SUBJECT,
   MAIL_REMOVED_SUBJECT,
   MAIL_REMOVED_TEXT,
   MAIL_SIGN_IN_LINK,
   MAIL_SIGN_IN_SUBJECT,
   mailAddText,
+  mailAppSignIn,
   mailNotLinkedText,
   mailSignInText,
 } from "../copy";
@@ -17,6 +19,12 @@ export const MAIL_REPLY_TO = "support@sharpen.here";
 
 export type Mail =
   | { kind: "sign-in"; code: string; link: string }
+  | {
+      kind: "app-sign-in";
+      app: "player" | "gameday" | null;
+      code: string;
+      link: string;
+    }
   | { kind: "not-linked"; link: string }
   | { kind: "not-linked-in-app" }
   | { kind: "add"; code: string; link: string }
@@ -40,8 +48,13 @@ function htmlOf(text: string, linkText: string, link?: string): string {
       const code = /^(Your code is) (.+)\.$/.exec(paragraph);
       if (code?.[1] && code[2])
         return `<p>${escapeHtml(code[1])}</p><p style="${CODE_STYLE}">${escapeHtml(code[2])}</p>`;
-      if (link && paragraph.endsWith(`\n${link}`))
-        return `<p>${escapeHtml(paragraph.slice(0, -link.length - 1))}</p><p><a href="${escapeHtml(link)}">${escapeHtml(linkText)}</a></p>`;
+      if (link && paragraph.endsWith(`\n${link}`)) {
+        const label = paragraph.slice(0, -link.length - 1);
+        const anchor = `<p><a href="${escapeHtml(link)}">${escapeHtml(linkText)}</a></p>`;
+        return label === linkText
+          ? anchor
+          : `<p>${escapeHtml(label)}</p>${anchor}`;
+      }
       return `<p>${escapeHtml(paragraph)}</p>`;
     })
     .join("");
@@ -60,6 +73,14 @@ export function renderMail(mail: Mail): {
         subject: MAIL_SIGN_IN_SUBJECT,
         text,
         html: htmlOf(text, MAIL_SIGN_IN_LINK, mail.link),
+      };
+    }
+    case "app-sign-in": {
+      const { subject, text } = mailAppSignIn(mail.app, mail.code, mail.link);
+      return {
+        subject,
+        text,
+        html: htmlOf(text, MAIL_APP_SIGN_IN_HELP, mail.link),
       };
     }
     case "not-linked-in-app":

@@ -1675,6 +1675,18 @@ export const MAIL_SIGN_IN_SUBJECT = "Sign in to Sharpen";
 export const MAIL_SIGN_IN_LINK = "Sign in";
 export const mailSignInText = (code: string, link: string) =>
   `Your code is ${code}.\n\nOr sign in with this link:\n${link}\n\nThe code and link work once, for 10 minutes, where you asked for them.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_APP_SIGN_IN_HELP = "Sign-in help";
+export function mailAppSignIn(
+  app: "player" | "gameday" | null,
+  code: string,
+  link: string,
+) {
+  const name = app && APP_NAMES[app];
+  return {
+    subject: `Your ${name ?? "Sharpen"} sign-in code`,
+    text: `Your code is ${code}.\n\nEnter it in ${name ?? "the app"} within 10 minutes. It works once.\n\nIf you didn’t ask for a code, ignore this email.\n\n${MAIL_APP_SIGN_IN_HELP}\n${link}`,
+  };
+}
 export const MAIL_NOT_LINKED_SUBJECT = "This email isn’t on a Sharpen account";
 export const MAIL_APP_NOT_LINKED_TEXT =
   "This email isn’t on a Sharpen account.\n\nTo add it, go back to the app and sign in with Discord. In Stride, open Settings → App. In Rally, open Settings. Choose Add email and enter the new code there.\n\nIf you didn’t ask, ignore this email.";

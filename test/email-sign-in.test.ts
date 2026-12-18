@@ -381,7 +381,16 @@ describe("sign-in by email", () => {
       );
       expect(html).toContain(`&amp;sheet=${first.attempt}`);
       await vi.waitFor(() => expect(mail.sent.length).toBe(1));
-      const link = new URL(linkOf(mail.sent[0]?.text ?? ""));
+      const message = mail.sent[0];
+      const product = app === "stride" ? "Stride" : "Rally";
+      expect(message?.subject).toBe(`Your ${product} sign-in code`);
+      for (const copy of [message?.text, message?.html]) {
+        expect(copy).toContain(`Enter it in ${product} within 10 minutes.`);
+        expect(copy).not.toContain("Or sign in with this link");
+        expect(copy).not.toContain(guildId);
+      }
+      const link = new URL(linkOf(message?.text ?? ""));
+      expect(message?.html).toContain(`href="${link.href}">Sign-in help</a>`);
       const cookie = `${first.cookie}; ${jarOf(response)}`;
       const opened = await get(link.pathname + link.search, cookie);
       expect(opened.status).toBe(200);
@@ -456,6 +465,8 @@ describe("sign-in by email", () => {
       const response = await post({ step: "email", email, next }, "", ua);
       const html = await response.text();
       await vi.waitFor(() => expect(mail.sent.length).toBe(1));
+      const product = suffix.startsWith("iOS") ? "Stride" : "Rally";
+      expect(mail.sent[0]?.subject).toBe(`Your ${product} sign-in code`);
       const link = new URL(linkOf(mail.sent[0]?.text ?? ""));
       const outside = await get(link.pathname + link.search);
       expect(await outside.text()).toContain("Enter the code in the app");
