@@ -11,30 +11,30 @@ import {
 } from "../src/core/theme";
 
 describe("product colors", () => {
-  it("keeps exact product marks, lime and logo teal", () => {
+  it("uses vivid product accents while preserving the Rally pennant and original logo teal", () => {
     for (const [app, color] of [
       ["launcher", "#c9fa3d"],
-      ["auth", "#ff873d"],
-      ["player", "#55c8ff"],
-      ["gameday", "#ed6771"],
-      ["sharpening", "#36e496"],
+      ["auth", "#ff941a"],
+      ["player", "#14d6ff"],
+      ["gameday", "#ff5064"],
+      ["sharpening", "#24fa94"],
       ["dashboard", "#c9fa3d"],
     ] as const) {
       expect(themeColor(app, "app")).toBe(color);
       expect(themeColor(app, "team")).toBe(color);
       expect(themeColor(app, "lime")).toBe("#c9fa3d");
-      expect(themeColor(app, "teal")).toBe("#169b88");
+      expect(themeColor(app, "pride")).toBe("#ff87ad");
       expect(themeColor(app, "team", "#FFBC64")).toBe("#ffbc64");
     }
     expect(APP_MARK_ACCENTS.gameday).toEqual({
       ink: "#e5233f",
       snow: "#ff3b51",
     });
-    expect(palette(themeColor("gameday", "app"))["--accent"]).toBe("#ff929a");
+    expect(palette(themeColor("gameday", "app"))["--accent"]).toBe("#ff929e");
     expect(palette("#169b88")["--accent"]).toBe("#7fd3c2");
   });
   it("accepts only named preferences and complete opaque hex colors", () => {
-    for (const value of ["app", "team", "lime", "teal"])
+    for (const value of ["app", "team", "lime", "pride"])
       expect(isTheme(value)).toBe(true);
     for (const value of [
       "constructor",
@@ -57,7 +57,7 @@ describe("product colors", () => {
     ]) {
       expect(() => palette(color)).toThrow(TypeError);
       expect(activeTeamColor([{ id: "a", color }])).toBeUndefined();
-      expect(themeColor("player", "team", color)).toBe("#55c8ff");
+      expect(themeColor("player", "team", color)).toBe("#14d6ff");
     }
   });
   it("forgets a prior team on a club switch, ambiguous view, or access change", () => {
@@ -86,12 +86,12 @@ describe("product colors", () => {
       "#0000ff",
       "#ff0000",
       "#ff3b51",
-      "#ed6771",
-      "#169b88",
-      "#36e496",
+      "#ff5064",
+      "#ff87ad",
+      "#24fa94",
       "#ffd335",
       "#c9fa3d",
-      "#55c8ff",
+      "#14d6ff",
       "#ffbc64",
       "#facade",
     ]) {
@@ -133,11 +133,11 @@ describe("device theme preference", () => {
     );
     expect(readTheme("viewer=other; sharpen_theme=team; user=21")).toBe("team");
     expect(
-      readTheme(themeCookie("teal", new URL("http://127.0.0.1:8886"))),
-    ).toBe("teal");
-    expect(themeCookie("teal", new URL("http://127.0.0.1:8886"))).not.toContain(
-      "Domain=",
-    );
+      readTheme(themeCookie("pride", new URL("http://127.0.0.1:8886"))),
+    ).toBe("pride");
+    expect(
+      themeCookie("pride", new URL("http://127.0.0.1:8886")),
+    ).not.toContain("Domain=");
     expect(
       themeCookie("lime", new URL("http://rally.sharpen.localhost:8886")),
     ).toContain("Domain=sharpen.localhost;");
@@ -151,7 +151,7 @@ describe("device theme preference", () => {
       "xsharpen_theme=team",
       "sharpen_theme=TEAL",
       "sharpen_theme=%23abcd00",
-      "sharpen_theme=team; sharpen_theme=teal",
+      "sharpen_theme=team; sharpen_theme=pride",
       "sharpen_theme=constructor",
     ]) {
       expect(readTheme(value)).toBe("app");

@@ -369,6 +369,10 @@ export const CORE_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "core-0012-team-jerseys",
+    run: (sql) => addColumns(sql, "teams", [["jerseys", "TEXT"]]),
+  },
 ];
 
 /**

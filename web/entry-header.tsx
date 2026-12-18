@@ -1,26 +1,25 @@
 import type { ReactNode } from "react";
-import { type AppId, interfaceMarkPath } from "../src/core/app-names";
+import type { AppId } from "../src/core/app-names";
+import type { TeamPalette } from "../src/core/theme";
 import { ThemeButton } from "./apps/theme-picker";
+import { ProductIcon } from "./product-icon";
 import { useProductTheme } from "./theme";
 
 /** The same lockup, server slot and theme control as the script-free Auth header. */
 export function EntryHeader({
   app = "launcher",
+  team,
   children,
 }: {
   app?: AppId | "launcher";
+  team?: TeamPalette;
   children?: ReactNode;
 }) {
-  const theme = useProductTheme(app);
+  const theme = useProductTheme(app, team);
   return (
     <header className="site-top">
       <span className="site-lockup">
-        <img
-          src={interfaceMarkPath("launcher", "snow")}
-          width={30}
-          height={30}
-          alt=""
-        />
+        <ProductIcon app={"launcher"} width={30} height={30} alt="" />
         <span>Sharpen</span>
       </span>
       {children && <div className="app-context entry-server">{children}</div>}

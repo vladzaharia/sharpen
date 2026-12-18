@@ -1,4 +1,20 @@
 @layer features {
+  .film-jerseys figure,
+  .film-jerseys h3 {
+    margin: 0;
+  }
+  .film-jerseys figure {
+    text-align: center;
+  }
+  .film-jerseys .sweater-rack {
+    padding: 0 0 var(--space-sm);
+  }
+  .film-jerseys .sweater {
+    block-size: clamp(72px, 14dvh, 120px);
+  }
+  .film-jerseys figcaption {
+    font-size: var(--text-sm);
+  }
   .gd-film {
     grid-column: 1 / -1;
     display: grid;

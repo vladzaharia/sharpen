@@ -220,10 +220,10 @@ try {
     await tokens(access),
     {
       ...app,
-      "--primary": "#ff873d",
-      "--primary-hover": "#ff9d60",
-      "--accent": "#ff9858",
-      "--focus": "#ff9858",
+      "--primary": "#ff941a",
+      "--primary-hover": "#ffa743",
+      "--accent": "#ff9924",
+      "--focus": "#ff9924",
     },
     "default Auth palette",
   );

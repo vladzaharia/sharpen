@@ -1,4 +1,9 @@
 import { WALK_IN } from "./copy";
+import {
+  type JerseySettings,
+  jerseySettings,
+  storedJerseys,
+} from "./core/jerseys";
 import { logoEmoji, TeamLogos } from "./core/team-logos";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
@@ -14,7 +19,7 @@ import {
   teamSnapshot,
 } from "./team-edit";
 
-export type Team = {
+export type Team = Partial<JerseySettings> & {
   id: string;
   name: string;
   role_ids: string[];
@@ -194,7 +199,8 @@ export class Profiles {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS teams (
         id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
-        role_id TEXT UNIQUE, logo_emoji_id TEXT, logo_emoji_name TEXT, label_color TEXT NOT NULL DEFAULT '#C3E8DE'
+        role_id TEXT UNIQUE, logo_emoji_id TEXT, logo_emoji_name TEXT, label_color TEXT NOT NULL DEFAULT '#C3E8DE',
+        jerseys TEXT
       );
       CREATE TABLE IF NOT EXISTS people (
         id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', number TEXT NOT NULL DEFAULT '',
@@ -330,11 +336,19 @@ export class Profiles {
       .toArray())
       roles.set(row.team_id, [...(roles.get(row.team_id) ?? []), row.role_id]);
     return this.sql
-      .exec<Omit<Team, "role_ids">>(
-        "SELECT id, name, logo_emoji_id, logo_emoji_name, label_color FROM teams ORDER BY name COLLATE NOCASE",
+      .exec<
+        Omit<Team, "role_ids" | keyof JerseySettings> & {
+          jerseys: string | null;
+        }
+      >(
+        "SELECT id, name, logo_emoji_id, logo_emoji_name, label_color, jerseys FROM teams ORDER BY name COLLATE NOCASE",
       )
       .toArray()
-      .map((team) => ({ ...team, role_ids: roles.get(team.id) ?? [] }));
+      .map(({ jerseys, ...team }) => ({
+        ...team,
+        ...storedJerseys(jerseys),
+        role_ids: roles.get(team.id) ?? [],
+      }));
   }
   saveTeam(input: Record<string, unknown>) {
     const name = text(input.name, 80);
@@ -365,13 +379,29 @@ export class Profiles {
     const color = input.labelColor ?? before?.label_color ?? "#C3E8DE";
     if (typeof color !== "string" || !/^#[a-f\d]{6}$/i.test(color))
       throw new InputError("Choose a label color.");
+    // Older editors and imports omit both fields. Only an explicit null clears them.
+    let jerseys = jerseySettings(before);
+    if (input.jerseyColors === null && input.loginJersey === undefined)
+      jerseys = undefined;
+    else if (
+      input.jerseyColors !== undefined ||
+      input.loginJersey !== undefined
+    ) {
+      jerseys = jerseySettings(input);
+      if (!jerseys)
+        throw new InputError("Choose four jersey colors and a sign-in option.");
+    }
     this.sql.exec(
-      "INSERT INTO teams (id, name, logo_emoji_id, logo_emoji_name, label_color) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
+      `INSERT INTO teams (id, name, logo_emoji_id, logo_emoji_name, label_color, jerseys)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
+       name=excluded.name, logo_emoji_id=excluded.logo_emoji_id,
+       logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color, jerseys=excluded.jerseys`,
       id,
       name,
       logo,
       logoName,
       color,
+      jerseys ? JSON.stringify(jerseys) : null,
     );
     // A picked emoji or a new upload is the upload source; the league image and
     // the source chosen before a save are otherwise left alone.

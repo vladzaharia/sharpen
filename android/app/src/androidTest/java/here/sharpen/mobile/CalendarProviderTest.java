@@ -52,7 +52,7 @@ public class CalendarProviderTest {
     private HockeyCalendars.Destination destination;
     private HockeyCalendars.Choice choice;
 
-    @Before public void create() {
+    @Before public void create() throws java.io.IOException {
         // Never touch, or request access to, calendars on physical devices.
         assumeTrue(Build.PRODUCT.startsWith("sdk_") || Build.MODEL.contains("Emulator"));
         context = new ContextWrapper(ApplicationProvider.getApplicationContext()) {
@@ -63,6 +63,10 @@ public class CalendarProviderTest {
         UiAutomation ui = InstrumentationRegistry.getInstrumentation().getUiAutomation();
         ui.grantRuntimePermission(context.getPackageName(), Manifest.permission.READ_CALENDAR);
         ui.grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_CALENDAR);
+        // Runtime grants can return while the UID's calendar operations are still
+        // blocked. Set both before the first provider query on the test emulator.
+        calendarMode("READ_CALENDAR", "allow");
+        calendarMode("WRITE_CALENDAR", "allow");
         resolver = context.getContentResolver();
         calendars = new HockeyCalendars(context);
         assertTrue(calendars.preferences.edit().clear().commit());

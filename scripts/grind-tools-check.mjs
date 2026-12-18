@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../src/hosts.ts";
+import { seenEditions } from "./browser-media.mjs";
 import { checkGrindLabels } from "./grind-labels-check.mjs";
 import { checkGrindReports } from "./grind-reports-check.mjs";
 import { checkGrindStock } from "./grind-stock-check.mjs";
@@ -20,6 +21,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     { id: other, name: "Blue Ice", ...grants },
   ];
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await seenEditions(page);
   const failures = [];
   page.on("pageerror", (error) => failures.push(error.message));
   const url = (path, parameters = {}) =>

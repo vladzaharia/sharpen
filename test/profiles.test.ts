@@ -239,6 +239,51 @@ describe("profiles and team registration", () => {
       false,
     );
   });
+  it("saves one team's jersey colors atomically, rejects stale edits and clears only on request", async () => {
+    const id = crypto.randomUUID();
+    const base = {
+      action: "team-save",
+      id,
+      name: "Ice Owls",
+      labelColor: "#123456",
+    };
+    const home = { primary: "#123664", secondary: "#ff941a" };
+    const away = { primary: "#ffffff", secondary: "#14d6ff" };
+    const edit = { ...base, jerseyColors: { home, away }, loginJersey: "next" };
+    const read = async () =>
+      (await workshop().teams(admin)).find((t) => t.id === id);
+    await mutation(base);
+    const before = await read();
+    const state = await workshop().logoState(admin, id);
+    if (!before || !state) throw new Error("Missing team");
+    const expectedTeam = teamSnapshot(before, state);
+    const save = { ...edit, expectedTeam, requestId: crypto.randomUUID() };
+    const accepted = await mutation(save);
+    await evictDurableObject(workshop());
+    expect(await mutation(save)).toEqual(accepted);
+    await expect(
+      mutation({ ...edit, expectedTeam, loginJersey: "random" }),
+    ).rejects.toThrow(TEAM_EDIT_CHANGED);
+    for (const invalid of [
+      { jerseyColors: { home } },
+      { jerseyColors: { home, away: { ...away, primary: "#fff" } } },
+      { jerseyColors: { home: { ...home, secondary: "#112233; " }, away } },
+      { jerseyColors: null },
+      { loginJersey: "constructor" },
+      { loginJersey: ["next"] },
+    ])
+      await expect(mutation({ ...edit, ...invalid })).rejects.toThrow(
+        "four jersey colors",
+      );
+    await mutation({ ...base, name: "Renamed" });
+    expect(await read()).toMatchObject({
+      jerseyColors: { home, away },
+      loginJersey: "next",
+      label_color: base.labelColor,
+    });
+    await mutation({ ...base, jerseyColors: null });
+    expect(await read()).toEqual(before);
+  });
   it("checks every field an editor can replace and keeps omitted legacy baselines valid", async () => {
     const id = crypto.randomUUID();
     const legacy = {

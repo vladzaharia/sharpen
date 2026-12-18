@@ -109,7 +109,11 @@ export function accountIdentity(
   const number = profiles.every((profile) => profile.number === first.number)
     ? first.number
     : "";
-  return { name: first.name, number };
+  return {
+    name: first.name,
+    number,
+    ...(servers.length === 1 && first.jersey && { jersey: first.jersey }),
+  };
 }
 
 export async function signedInAccount(

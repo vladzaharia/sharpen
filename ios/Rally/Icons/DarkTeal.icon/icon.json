@@ -1,0 +1,46 @@
+{
+  "fill": {
+    "solid": "srgb:0.03529,0.14510,0.16078,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Mark",
+      "layers": [
+        {
+          "name": "Mark",
+          "image-name": "Mark.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.11
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.12
+      }
+    },
+    {
+      "name": "Scene",
+      "layers": [
+        {
+          "name": "Scene",
+          "image-name": "Scene.svg",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.12
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": ["iOS"]
+  }
+}

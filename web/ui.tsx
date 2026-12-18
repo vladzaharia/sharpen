@@ -19,13 +19,10 @@ import {
   Failure as UiFailure,
 } from "../packages/ui/src";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL } from "../src/copy";
-import {
-  APP_NAMES,
-  type AppId,
-  interfaceMarkPath,
-} from "../src/core/app-names";
+import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
+import { ProductIcon } from "./product-icon";
 
 export {
   Badge,
@@ -66,7 +63,7 @@ export function Brand({
 }: LinkComponentProps<"a"> & { app?: AppId }) {
   return (
     <Link className={className ? `brand ${className}` : "brand"} {...link}>
-      <img src={interfaceMarkPath(app, "snow")} width="30" height="30" alt="" />
+      <ProductIcon app={app} width="30" height="30" alt="" />
       <strong>{app ? APP_NAMES[app] : "Sharpen"}</strong>
     </Link>
   );

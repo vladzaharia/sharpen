@@ -10,7 +10,9 @@ import {
   appMarkPath,
   interfaceMarkPath,
 } from "../src/core/app-names.ts";
+import { editionNames } from "../src/core/editions.ts";
 import { TEAL } from "../src/core/theme.ts";
+import { editionDrawing } from "./edition-icons.ts";
 
 const asset = (path) =>
   fileURLToPath(new URL(`../public${path}`, import.meta.url));
@@ -30,6 +32,7 @@ function ico(png) {
   return Buffer.concat([header, png]);
 }
 
+const paths = {};
 for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
   const dir = asset(`/app-icons/${app}`);
   await mkdir(dir, { recursive: true });
@@ -43,6 +46,23 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
   const ink = snow
     .replaceAll(accent.snow, accent.ink)
     .replaceAll(APP_SNOW, APP_THEME);
+  // The live preview, browser tile and phone launchers use these exact paths.
+  const shapes = [
+    ...snow.matchAll(/<path [^>]*?fill="(#[\da-f]+)"[^>]*? d="([^"]+)"/gi),
+  ];
+  if (!shapes.length || shapes.length !== snow.match(/<path /g)?.length)
+    throw new Error(`Unexpected artwork for ${app}`);
+  paths[app] = shapes.map(([, fill, d]) => ({
+    accent: fill === accent.snow,
+    d,
+  }));
+  await mkdir(`${dir}/editions`, { recursive: true });
+  for (const edition of editionNames) {
+    await writeFile(
+      `${dir}/editions/${edition}.svg`,
+      editionDrawing(app, edition, paths[app]),
+    );
+  }
   await writeFile(asset(interfaceMarkPath(app, "snow")), snow);
   await writeFile(asset(interfaceMarkPath(app, "ink")), ink);
   // The originals span 14 of 16 units. Center 12 of those units on a
@@ -85,6 +105,11 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
       .toFile(`${dir}/${name}.png`);
   }
 }
+
+await writeFile(
+  new URL("../src/core/mark-paths.json", import.meta.url),
+  `${JSON.stringify(paths, null, 2)}\n`,
+);
 
 for (const [file, alias] of [
   ["180.png", "/apple-touch-icon.png"],

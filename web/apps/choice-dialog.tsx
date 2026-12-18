@@ -100,6 +100,9 @@ export function ChoiceDialog({
       () =>
         panel.querySelector<HTMLElement>("[data-return-focus]") ??
         panel.querySelector<HTMLElement>(
+          '.theme-form input[type="radio"]:checked',
+        ) ??
+        panel.querySelector<HTMLElement>(
           '[aria-current], [aria-pressed="true"], input[type="radio"]:checked',
         ) ??
         panel.querySelector<HTMLElement>(

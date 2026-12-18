@@ -50,6 +50,7 @@ export type Reply = {
   busy?: string[];
 };
 type DeviceCommand =
+  | { action: "icon"; icon?: string }
   | { action: "sync"; snapshot: Snapshot }
   | ({ action: "clear" } & ClearOptions)
   | {
@@ -200,17 +201,27 @@ export function send(command: DeviceCommand): Promise<Reply> {
       resolve(reply);
     };
     const fail = () => done({ ok: false, error: "failed" });
-    const timer = window.setTimeout(
-      fail,
-      command.action === "clear" ? 1500 : 120000,
-    );
+    // iOS can keep the reply pending while its icon confirmation is on
+    // screen. The WebKit promise owns that interaction until dismissal.
+    const confirmation =
+      target.ios && command.action === "icon" && command.icon;
+    const timer = confirmation
+      ? undefined
+      : window.setTimeout(
+          fail,
+          command.action === "clear"
+            ? 1500
+            : command.action === "icon"
+              ? 8000
+              : 120000,
+        );
     waiting.set(id, done);
     try {
       if (target.ios)
-        void Promise.resolve(target.port.postMessage(message)).then(
-          receive,
-          fail,
-        );
+        void Promise.resolve(target.port.postMessage(message)).then((input) => {
+          receive(input);
+          if (waiting.has(id)) fail();
+        }, fail);
       else {
         target.port.onmessage = (event) => receive(event.data);
         target.port.postMessage(message);

@@ -1,6 +1,12 @@
+import type { JerseyHint } from "../core/jerseys";
+import { signInJersey } from "../sign-in-jersey";
 import { currentRoster } from "../team/league/matching";
 
-export type PlayerIdentity = { name: string; number: string };
+export type PlayerIdentity = {
+  name: string;
+  number: string;
+  jersey?: JerseyHint;
+};
 
 /** The registered player's own details, in this Workshop only. */
 export function savedRegistration(sql: SqlStorage, discordId: string) {
@@ -25,8 +31,9 @@ export function savedRegistration(sql: SqlStorage, discordId: string) {
 /** The number on a server-wide surface must agree across the player's current linked teams. */
 export function ownPlayerIdentity(
   sql: SqlStorage,
-  actor: { id: string; name: string },
+  actor: { id: string; name: string; roles?: readonly string[] },
   teamOn: boolean,
+  now = Math.floor(Date.now() / 1000),
 ): PlayerIdentity | undefined {
   const row = savedRegistration(sql, actor.id);
   if (!row) return undefined;
@@ -43,7 +50,15 @@ export function ownPlayerIdentity(
   );
   const number = numbers.size === 1 ? ([...numbers][0] ?? "") : "";
   if (!row.name?.trim() && !number) return undefined;
-  return { name: row.name?.trim() || actor.name, number };
+  const teams = teamOn
+    ? registrationTeams(sql, row.person_id, actor.roles ?? []).map((t) => t.id)
+    : [];
+  const jersey = signInJersey(sql, now, teams);
+  return {
+    name: row.name?.trim() || actor.name,
+    number,
+    ...(jersey && { jersey }),
+  };
 }
 
 export type Membership = { id: string; name: string; numeral: string };

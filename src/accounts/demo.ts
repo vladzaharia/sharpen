@@ -8,6 +8,7 @@ import { readTheme } from "../core/theme";
 import type { Env } from "../env";
 import { originOf, publicUrl } from "../hosts";
 import { reviewDestination } from "../review/access";
+import { signedServer } from "../server-brand";
 import { signInPage } from "../web-routes";
 import { accounts } from "./index";
 import { finishPath, nativeInProgress } from "./native";
@@ -63,15 +64,16 @@ export async function signInDemo(
   if (result.status === 429) {
     const page = signInPage(
       next,
-      undefined,
+      await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
       { kind: "password", address: username, error: "limited" },
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
       env,
+      readTheme(request.headers.get("Cookie"), "icon"),
     );
-    return new Response(page.body, { status: 429, headers: page.headers });
+    return page;
   }
   // A person's account, a disabled one and a wrong password all end here: the library refuses the session or the password.
   if (result.status >= 500) {

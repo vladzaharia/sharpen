@@ -1,4 +1,4 @@
-import { InputError } from "./errors";
+import { InputError } from "./errors.ts";
 export const DEFAULT_TIMEZONE = "America/Los_Angeles";
 export function timeZoneName(value: unknown) {
   if (

@@ -173,7 +173,37 @@ export async function checkTeamEditors({
     assert.equal(writes.length, 0);
     await url.fill("https://league.example/team/32");
     await screenshot("team-manual");
+    await button(add, "Add jersey colors").click();
+    assert.ok(
+      await add
+        .getByRole("radio", { name: "App colors", exact: true })
+        .isChecked(),
+    );
+    const field = (name) => add.getByRole("textbox", { name, exact: true });
+    await field("Home primary").fill("#xyz");
+    await button(add, "Save team").click();
+    assert.equal(writes.length, 0);
+    const jerseys = {
+      home: { primary: "#102c58", secondary: "#ff941a" },
+      away: { primary: "#fff8e9", secondary: "#1281de" },
+    };
+    const previews = add.locator(".jersey-icons img");
+    const before = await previews.first().getAttribute("src");
+    for (const [side, pair] of Object.entries(jerseys)) {
+      for (const [role, hex] of Object.entries(pair)) {
+        await field(`${side === "home" ? "Home" : "Away"} ${role}`).fill(
+          hex.slice(1).toUpperCase(),
+        );
+      }
+    }
+    assert.equal(await previews.count(), 8);
+    assert.notEqual(await previews.first().getAttribute("src"), before);
+    await add.getByRole("radio", { name: "Random", exact: true }).check();
+    await add.getByRole("radio", { name: "Next game", exact: true }).check();
+    await screenshot("team-jerseys");
     const created = await clickSave(add, "Save team");
+    assert.deepEqual(created.jerseyColors, jerseys);
+    assert.equal(created.loginJersey, "next");
     assert.equal(created.name, "SønderjyskE");
     assert.equal(created.teamUrl, "https://league.example/team/32");
     assert.equal(created.expectedTeam, undefined);
@@ -217,6 +247,7 @@ export async function checkTeamEditors({
       id: first.id,
       name: "Harbor Owls",
       labelColor: "#123456",
+      jerseys: null,
       logoEmojiId: null,
       logoEmojiName: null,
       source: "league",
