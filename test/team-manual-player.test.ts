@@ -212,6 +212,9 @@ describe("add a player by hand", () => {
     await inServer((sql) => {
       const by = who("alternate");
       expect(refusal(() => add(sql, by, { name: "   " }))?.field).toBe("name");
+      expect(
+        refusal(() => add(sql, by, { name: "I will kill you" }))?.field,
+      ).toBe("name");
       expect(refusal(() => add(sql, by, { name: "x".repeat(61) }))?.field).toBe(
         "name",
       );

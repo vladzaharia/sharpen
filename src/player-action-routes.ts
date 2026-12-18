@@ -16,16 +16,27 @@ export async function playerActionRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const dismiss = url.pathname === "/api/announcements/dismiss";
-  if (!dismiss && url.pathname !== "/api/player/action") return null;
-  if (request.method !== "POST") return jsonError("Method not allowed.", 405);
+  const blocks = url.pathname === "/api/people/blocks";
+  if (!blocks && !dismiss && url.pathname !== "/api/player/action") return null;
+  if (request.method !== "POST" && !(blocks && request.method === "GET"))
+    return jsonError("Method not allowed.", 405);
   const auth = await authenticate(request, env, url);
   if (auth instanceof Response) return auth;
   const { guildId } = auth;
+  if (blocks && request.method === "GET") {
+    const workshop = sessionWorkshop(env, auth.session, guildId);
+    await workshop.bootstrap(guildId);
+    const outcome = await workshop.peopleBlocks(auth.actor);
+    if ("error" in outcome) return jsonError(outcome.error);
+    return Response.json(outcome.result, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   if (!(await validJsonWrite(request, env, auth.csrf)))
     return jsonError("This page is out of date.", 403);
   let body: Record<string, unknown>;
   try {
-    body = await jsonObject(request, dismiss ? 2048 : BODY_LIMIT);
+    body = await jsonObject(request, dismiss || blocks ? 2048 : BODY_LIMIT);
   } catch (error) {
     return jsonError(
       error instanceof InputError
@@ -35,6 +46,14 @@ export async function playerActionRoute(
   }
   const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
+  if (blocks) {
+    const outcome = await workshop.peopleBlocks(auth.actor, body);
+    return "error" in outcome
+      ? jsonError(outcome.error)
+      : Response.json(outcome.result, {
+          headers: { "Cache-Control": "no-store" },
+        });
+  }
   const outcome = dismiss
     ? await workshop.dismissAnnouncement(auth.actor, body)
     : await workshop.playerAction(auth.actor, body);

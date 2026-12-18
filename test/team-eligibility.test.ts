@@ -1371,8 +1371,18 @@ describe("approvals", () => {
     expect(await approvals()).toEqual([]);
   });
 
-  it("refuses a long note and an unknown player", async () => {
+  it("refuses a long or threatening note and an unknown player", async () => {
     const { g, p } = await approvalWorld();
+    expect(
+      await approve(asCaptain(), "approval-set", {
+        gameId: g,
+        personId: p,
+        note: "I will kill you",
+      }),
+    ).toMatchObject({
+      field: "note",
+      message: expect.stringMatching(/threats/),
+    });
     expect(
       (
         (await approve(asCaptain(), "approval-set", {

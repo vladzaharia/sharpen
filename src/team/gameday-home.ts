@@ -1,6 +1,7 @@
 import { scheduleRange } from "../core/calendar-range";
 import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
+import { contactLimits } from "./contact";
 import { gameDuties } from "./duties";
 import { suspendedAmong } from "./eligibility";
 import {
@@ -489,7 +490,7 @@ export function gamedayCalendar(
         standing: live
           ? {
               ...standingFacts(sql, row.id, context),
-              nudgeCount: nudgeReach(sql, row.id, now).filter(
+              nudgeCount: nudgeReach(sql, row.id, now, caller.discordId).filter(
                 (person) => person !== self,
               ).length,
             }
@@ -569,7 +570,10 @@ export function gamedayHome(
     ...upcoming.map((row) => row.id),
   ];
   const reach = new Map(
-    standingIds.map((gameId) => [gameId, nudgeReach(sql, gameId, now)]),
+    standingIds.map((gameId) => [
+      gameId,
+      nudgeReach(sql, gameId, now, caller.discordId),
+    ]),
   );
   const kinds = teamPlayerKinds(sql, id);
   const context: StandingContext = {
@@ -675,12 +679,13 @@ function inBatches<T extends Record<string, SqlStorageValue>>(
 /** `GET /api/gameday/players`: one team's players by position. No phone numbers, no reasons. */
 export function gamedayPlayers(
   sql: Sql,
-  caller: Pick<GamedayCaller, "rank" | "manager">,
+  caller: Pick<GamedayCaller, "rank" | "manager"> & { discordId?: string },
   teamId: unknown,
   roles: RankRoles,
 ): GamedayPlayers {
   const id = gamedayTeam(sql, caller, teamId);
   const ids = teamMemberIds(sql, id);
+  const limited = contactLimits(sql, caller.discordId).people;
   const teamRoles = new Set(
     sql
       .exec<{ role_id: string }>(
@@ -783,8 +788,9 @@ export function gamedayPlayers(
       rank: rankOf(personId),
       positions: positions.map((p) => p.position),
       hasContact:
-        (discordId !== undefined && !blocked.has(discordId)) ||
-        phones.has(personId),
+        !limited.has(personId) &&
+        ((discordId !== undefined && !blocked.has(discordId)) ||
+          phones.has(personId)),
       suspended: suspended.has(personId),
       removable: removable(sql, id, personId),
     };

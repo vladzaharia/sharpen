@@ -1161,11 +1161,17 @@ async function profileScopes(browser, origin) {
     await page.getByRole("heading", { name: "Sam Ortiz" }).waitFor();
     await page.getByRole("heading", { name: "Next game together" }).waitFor();
     assert.equal(
-      await page
-        .locator(".profile-actions,.profile-details,.profile-pair")
-        .count(),
+      await page.locator(".profile-details,.profile-pair").count(),
       0,
     );
+    const actions = page.locator(".profile-actions");
+    assert.deepEqual(await actions.locator("button, a").allTextContents(), [
+      "Block player",
+    ]);
+    await actions.getByRole("button", { name: "Block player" }).click();
+    await page.getByRole("dialog", { name: "Block Sam Ortiz?" }).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
     assert.equal(
       (await page.locator(".profile-head figcaption").textContent()).trim(),
       "Jersey 17",

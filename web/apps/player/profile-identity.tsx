@@ -8,6 +8,7 @@ import { HockeySweater } from "../../entry-sweater";
 import { playerPaths } from "../../routes";
 import { Button, Modal, Sheet } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { BlockButton } from "../people-blocks";
 import type {
   MyTeam,
   PlayerMe,
@@ -336,6 +337,19 @@ export function ProfileIdentity({
                     Settings
                   </Link>
                 )}
+              </div>
+            )}
+            {!mine && person.canMessage && clubs[0] && (
+              <div className="profile-actions">
+                <BlockButton
+                  guild={guild}
+                  name={person.name}
+                  target={{
+                    source: "player",
+                    person: person.personId,
+                    team: clubs[0].id,
+                  }}
+                />
               </div>
             )}
           </div>

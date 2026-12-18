@@ -27,6 +27,7 @@ import {
 import { useWorkspace } from "../../workspace";
 import { calendarDay, calendarTime } from "../calendar/dates";
 import { CalendarTime } from "../calendar/row";
+import { useTeamText } from "../team-text";
 import {
   type PlayerSharpening,
   type Read,
@@ -395,6 +396,7 @@ function RequestLayer({
   const { busy, write } = useWrite();
   const [hollow, setHollow] = useState("");
   const [note, setNote] = useState("");
+  const sharing = useTeamText();
   const form = "player-request";
   const working = busy !== null;
   const footer = (
@@ -413,6 +415,7 @@ function RequestLayer({
       className="player-form"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (!(await sharing.allow(note))) return;
         const outcome = await write("request", "request-hollow", {
           hollow,
           note: note.trim(),
@@ -445,6 +448,7 @@ function RequestLayer({
         />
       </Field>
       <p className="player-sharp__session">Sharpeners see your note.</p>
+      {sharing.dialog}
     </Form>
   );
   return wide ? (
