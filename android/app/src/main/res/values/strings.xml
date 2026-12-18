@@ -89,6 +89,44 @@
     </plurals>
     <string name="roll_short">Short %1$d</string>
     <string name="roll_review">Review</string>
+    <string name="check_replies">Check replies</string>
+    <plurals name="to_reply">
+        <item quantity="one">%1$d to reply</item>
+        <item quantity="other">%1$d to reply</item>
+    </plurals>
+    <plurals name="team_expected">
+        <item quantity="one">%1$d expected</item>
+        <item quantity="other">%1$d expected</item>
+    </plurals>
+    <string name="no_goalie_in">No goalie in</string>
+    <plurals name="goalies_expected">
+        <item quantity="one">%1$d goalie expected</item>
+        <item quantity="other">%1$d goalies expected</item>
+    </plurals>
+    <plurals name="goalies_here">
+        <item quantity="one">%1$d goalie here</item>
+        <item quantity="other">%1$d goalies here</item>
+    </plurals>
+    <plurals name="goalies_unmarked">
+        <item quantity="one">Goalie unmarked</item>
+        <item quantity="other">Goalies unmarked</item>
+    </plurals>
+    <string name="check_arrivals">Check arrivals</string>
+    <plurals name="team_here">
+        <item quantity="one">%1$d of %2$d here</item>
+        <item quantity="other">%1$d of %2$d here</item>
+    </plurals>
+    <plurals name="short_to_start">
+        <item quantity="one">%1$d short to start</item>
+        <item quantity="other">%1$d short to start</item>
+    </plurals>
+    <string name="check_team">Check team</string>
+    <string name="review_lineup">Review lineup</string>
+    <string name="roll_confirmed">Roll call confirmed</string>
+    <string name="confirm_attendance">Confirm attendance</string>
+    <string name="choose_mvp">Choose MVP</string>
+    <string name="review_wrap_up">Review wrap-up</string>
+    <string name="game_at">Game at %1$s</string>
     <string name="bench_sheet">Bench sheet</string>
     <string name="bench_unavailable">Can’t print this lineup</string>
     <string name="next_game">Next game</string>
