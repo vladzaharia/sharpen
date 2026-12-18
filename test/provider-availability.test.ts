@@ -130,7 +130,7 @@ describe("a provider with credentials", () => {
     ).text();
     expect(
       [...page.matchAll(/href="(\/auth\/[a-z]+)\?next=/g)].map((m) => m[1]),
-    ).toEqual(["/auth/discord", "/auth/apple", "/auth/google"]);
+    ).toEqual(["/auth/discord", "/auth/google", "/auth/apple"]);
     expect(page).toContain("Continue with Apple");
     expect(page).toContain("Continue with Google");
     expectLogs(

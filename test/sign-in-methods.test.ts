@@ -102,7 +102,7 @@ it("a Discord sign-in never joins an account by email", async () => {
   expect(await count("session")).toBe(0);
 });
 
-it("the sign-in page lists Discord, Apple, Google, then the email field, and only the ones that are on", async () => {
+it("the sign-in page puts Discord, then Google and Apple in one row, then or and the email field", async () => {
   const page = async (copy: Env) => {
     const ctx = createExecutionContext();
     const response = await worker.fetch(
@@ -115,28 +115,86 @@ it("the sign-in page lists Discord, Apple, Google, then the email field, and onl
     await waitOnExecutionContext(ctx);
     return response.text();
   };
-  const on = await page(await withCredentials(env as Env));
-  const marks = [
-    ["Continue with Discord", "button button--discord"],
-    ["Continue with Apple", "button button--secondary button--provider"],
-    ["Continue with Google", "button button--secondary button--provider"],
-  ] as const;
-  const at = marks.map(([text, classes]) => {
-    const found = on.search(
-      new RegExp(
-        `<a class="${classes}" href="[^"]+"><svg[^>]*>.*?</svg>${text}</a>`,
-      ),
+  const markup = (text: string, name: string, classes: string) =>
+    new RegExp(
+      `<a class="${classes}" href="[^"]+"( aria-label="${text}")?>(<svg[^>]*>.*?</svg>)<span class="provider-full">${text}</span><span class="provider-short" aria-hidden="true">${name}</span></a>`,
     );
-    expect(found, text).toBeGreaterThan(-1);
-    return found;
-  });
-  expect(at).toEqual([...at].sort((a, b) => a - b));
-  expect(on.indexOf('<form class="stack sign-in-form"')).toBeGreaterThan(
-    at[2] ?? 0,
+  const on = await page(await withCredentials(env as Env));
+  const discord = on.search(
+    /<a class="button button--discord" href="[^"]+"><svg[^>]*>.*?<\/svg>Continue with Discord<\/a>/,
   );
+  const google = on.search(
+    markup(
+      "Continue with Google",
+      "Google",
+      "button button--secondary button--provider",
+    ),
+  );
+  const apple = on.search(
+    markup(
+      "Continue with Apple",
+      "Apple",
+      "button button--secondary button--provider",
+    ),
+  );
+  const row = on.indexOf('<div class="provider-row provider-row--pair">');
+  const divider = on.indexOf('<p class="sign-in-or"><span>or</span></p>');
+  const form = on.indexOf('<form class="stack sign-in-form"');
+  // Visual order is source order: Discord, Google, Apple, the divider, the email form.
+  for (const at of [discord, row, google, apple, divider, form])
+    expect(at).toBeGreaterThan(-1);
+  expect([discord, row, google, apple, divider, form]).toEqual(
+    [discord, row, google, apple, divider, form].toSorted((a, b) => a - b),
+  );
+  // The full phrase is the accessible name; the divider's word is there once, with no stop of its own.
+  expect(on).toContain('aria-label="Continue with Google"');
+  expect(on).toContain('aria-label="Continue with Apple"');
+  expect(on.match(/class="sign-in-or"/g)).toHaveLength(1);
   expect(on).toContain("#4285F4");
+  // One provider fills the row alone.
+  const one = await page(
+    await withCredentials(env as Env, { google: true, apple: false }),
+  );
+  expect(one).toContain('<div class="provider-row provider-row--single">');
+  expect(one).not.toContain("Continue with Apple");
+  expect(one.match(/class="sign-in-or"/g)).toHaveLength(1);
   const off = await page(env as Env);
   expect(off).not.toContain("Continue with Apple");
   expect(off).not.toContain("Continue with Google");
   expect(off).not.toContain("button--provider");
+  expect(off).not.toContain("provider-row");
+  expect(off.match(/class="sign-in-or"/g)).toHaveLength(1);
+});
+
+it("the code and password steps show the address once, as a status notice with the full address in its title", async () => {
+  const { signInPage } = await import("../src/web-routes");
+  const address = "someone-with-a-rather-long-address@example.com";
+  const code = await signInPage(
+    undefined,
+    undefined,
+    origin,
+    undefined,
+    { kind: "code", address, request: "r" },
+    "",
+    undefined,
+    env as Env,
+  ).text();
+  expect(code).toContain(
+    `<p class="notice notice--neutral" role="status"><span class="address-line"><span>Check </span><bdi title="${address}">${address}</bdi><span> for a code.</span></span></p>`,
+  );
+  expect(code.match(/class="notice/g)).toHaveLength(1);
+  expect(code.match(/class="sign-in-or"/g)).toHaveLength(1);
+  const password = await signInPage(
+    undefined,
+    undefined,
+    origin,
+    undefined,
+    { kind: "password", address },
+    "",
+    undefined,
+    env as Env,
+  ).text();
+  expect(password).toContain(`<bdi title="${address}">${address}</bdi>`);
+  expect(password.match(/class="notice/g)).toHaveLength(1);
+  expect(password.match(/class="sign-in-or"/g)).toHaveLength(1);
 });

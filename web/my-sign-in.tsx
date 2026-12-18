@@ -11,7 +11,8 @@ import {
   ADD_EMAIL,
   CHANGE_NEEDS_DISCORD,
   CODE_LABEL,
-  codeSentTo,
+  CODE_SENT_AFTER,
+  CODE_SENT_BEFORE,
   EMAIL_ADDED,
   EMAIL_LABEL,
   EMAIL_REMOVED,
@@ -40,6 +41,7 @@ import {
   Field,
   Form,
   Modal,
+  Notice,
   toast,
 } from "./ui";
 
@@ -292,7 +294,13 @@ export function AddEmail({
       >
         {codeStep ? (
           <>
-            <p>{codeSentTo(address.trim())}</p>
+            <Notice>
+              <span className="address-line">
+                <span>{CODE_SENT_BEFORE}</span>
+                <bdi title={address.trim()}>{address.trim()}</bdi>
+                <span>{CODE_SENT_AFTER}</span>
+              </span>
+            </Notice>
             <Field
               label={CODE_LABEL}
               className="code-field"

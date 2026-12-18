@@ -183,6 +183,59 @@ try {
       return page.locator("h1").boundingBox();
     };
 
+    /** The address notice: one, one line, informational, and the field below it stays put. */
+    const noticeAt = async (address) => {
+      await page.waitForFunction(() => {
+        const notice = document.querySelector(".sign-in-form .notice");
+        return (
+          notice &&
+          getComputedStyle(notice).borderInlineStartWidth === "3px" &&
+          document.activeElement?.matches("#sign-in-code, #sign-in-password")
+        );
+      });
+      return page.evaluate((expected) => {
+        const notices = [...document.querySelectorAll(".sign-in-form .notice")];
+        const notice = notices[0];
+        const bdi = notice?.querySelector("bdi");
+        const rect = (el) => {
+          const b = el.getBoundingClientRect();
+          return { x: b.x, y: b.y, width: b.width, height: b.height };
+        };
+        const style = getComputedStyle(notice);
+        const tops = [...notice.querySelectorAll(".address-line > *")].map(
+          (el) => Math.round(el.getBoundingClientRect().top),
+        );
+        const code = document.querySelector("#sign-in-code, #sign-in-password");
+        return {
+          count: notices.length,
+          role: notice.getAttribute("role"),
+          neutral: notice.classList.contains("notice--neutral"),
+          filled: !/rgba\(.*,\s*0\)$|transparent/.test(style.backgroundColor),
+          rule: style.borderInlineStartWidth,
+          oneLine: new Set(tops).size === 1,
+          title: bdi.getAttribute("title"),
+          shown: bdi.textContent,
+          cut: bdi.scrollWidth > bdi.clientWidth,
+          expected,
+          notice: rect(notice),
+          field: rect(code),
+          focused: document.activeElement === code,
+        };
+      }, address);
+    };
+    const assertNotice = (n, address, where) => {
+      assert.equal(n.count, 1, `One notice, ${where}`);
+      assert.equal(n.role, "status", `Notice is a status, ${where}`);
+      assert.ok(
+        n.neutral && n.filled && n.rule === "3px",
+        `Informational styling, ${where} ${JSON.stringify(n)}`,
+      );
+      assert.ok(n.oneLine, `Notice on one line, ${where}`);
+      assert.equal(n.title, address, `Full address in the title, ${where}`);
+      assert.equal(n.shown, address, `Address text, ${where}`);
+      assert.ok(n.focused, `Focus stays on the field, ${where}`);
+    };
+
     await page.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
     assert.equal(
       await page.getByText(/demo/i).count(),
@@ -208,6 +261,12 @@ try {
       "The heading moved between steps",
     );
     await shot("code");
+    const codeNotice = await noticeAt(address);
+    assertNotice(codeNotice, address, `code step at ${width}`);
+    assert.equal(
+      await page.locator(".sign-in-form .notice").textContent(),
+      `Check ${address} for a code.`,
+    );
     const text = await delivered(address, 1);
     const code = /Your code is (\d{6})/.exec(text)?.[1];
     assert.ok(code, "No code in the mail");
@@ -377,6 +436,29 @@ try {
     await page.unroute(`${origin}/auth/link`);
     await context.clearCookies();
 
+    // A long address shortens inside one line; the notice and the field keep their size and place.
+    const long = `${"long".repeat(8)}-${run}@example.com`;
+    await page.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+    await page.getByLabel("Email").fill(long);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Code").waitFor();
+    const longNotice = await noticeAt(long);
+    assertNotice(longNotice, long, `long address at ${width}`);
+    assert.ok(long.length >= 40, "The long address is 40 characters or more");
+    assert.deepEqual(
+      longNotice.notice,
+      codeNotice.notice,
+      `The notice changed size with a long address at ${width}`,
+    );
+    assert.deepEqual(
+      longNotice.field,
+      codeNotice.field,
+      `The Code field moved with a long address at ${width}`,
+    );
+    if (width === WIDTHS[0])
+      assert.ok(longNotice.cut, "The long address is cut with an ellipsis");
+    await context.clearCookies();
+
     // The demo address asks for its password and sends no mail.
     const before = mail.length;
     await page.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
@@ -395,6 +477,8 @@ try {
       "The heading moved to the password step",
     );
     assert.equal(mail.length, before, "The demo address was mailed");
+    const passwordNotice = await noticeAt(demoName);
+    assertNotice(passwordNotice, demoName, `password step at ${width}`);
     await shot("password");
     // The password limit is shared by every width, so one wrong try is enough.
     if (width === WIDTHS[0]) {
