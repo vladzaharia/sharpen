@@ -2,6 +2,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import sharp from "sharp";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
+  installPhone,
+  phoneAgenda,
+  userAgent,
+} from "../mobile-browser-fixture.mjs";
+import {
   game,
   mockPlayer,
   playerUrl,
@@ -574,6 +579,7 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
       : pinned;
   const context = await browser.newContext({
     ...contextOptions(kind),
+    ...(scenario.trips && { userAgent: userAgent("Stride", "iOS") }),
     ...(travel ? { timezoneId: "America/New_York" } : {}),
   });
   try {
@@ -625,6 +631,28 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
       meFields: identity,
       sharpening: data,
     });
+    if (scenario.trips) {
+      const agenda = phoneAgenda("player", guildId, now, members, [
+        {
+          role: "skater",
+          teamId: team.id,
+          gameId: practice.id,
+          plan: {
+            id: `game-${practice.id}`,
+            kind: "practice",
+            title: "Sunday practice",
+            team: team.name,
+            place: practice.place,
+            start: practice.startsAt * 1000,
+            end: practice.endsAt * 1000,
+            zone,
+            confirmed: true,
+            cancelled: false,
+          },
+        },
+      ]);
+      await installPhone(page, origin, "iOS", agenda);
+    }
     const base = { csrf: "csrf", guildId, now, timeZone: zone };
     const currentGame = unread
       ? { ...hero, announcements: [{ ...notice, dismissed: false }] }

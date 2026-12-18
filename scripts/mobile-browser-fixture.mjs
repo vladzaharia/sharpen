@@ -72,10 +72,16 @@ export async function installPhone(page, origin, platform, agenda) {
         const data = { v: 1, id, ok: true };
         if (action === "sync" && window.syncResult) {
           Object.assign(data, window.syncResult);
+        } else if (action === "conflicts" && window.conflictError) {
+          data.ok = false;
+          data.error = window.conflictError;
         } else if (action === "conflicts") {
           // For the public ice search, only the longer goalie trip conflicts.
           const overlap = ranges.length > 1 ? ranges[1] : ranges[0];
           data.busy = overlap ? [overlap.id] : [];
+        } else if (action === "drive" && window.driveError) {
+          data.ok = false;
+          data.error = window.driveError;
         } else if (action === "drive") {
           data.driveMinutes = 35;
           data.estimatedAt = at;

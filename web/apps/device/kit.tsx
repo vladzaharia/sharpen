@@ -1,7 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { encode } from "uqr";
-import { CopyButton, QRCode } from "../../../packages/ui/src";
+import {
+  CopyButton,
+  Progress,
+  QRCode,
+  Segmented,
+} from "../../../packages/ui/src";
 import {
   DUTY_NAMES,
   dutyHeading,
@@ -27,19 +32,19 @@ import {
   Fieldset,
   Notice,
   Pending,
-  SelectField,
   toast,
 } from "../../ui";
 import { usePhone } from "./context";
 import styles from "./device.css?url";
-import { clock, planLabel } from "./timeline";
+import { clock, PlanPicker } from "./timeline";
 
 export function Tags() {
   const [kind, setKind] = useState<Tag>("bag");
   const link = kitLink(kind, location.origin);
   return (
     <div className="trip-stack">
-      <SelectField
+      <Segmented
+        className="trip-periods"
         label="Tag"
         hideLabel
         value={kind}
@@ -55,7 +60,7 @@ export function Tags() {
           size={216}
           matrix={encode(link, { border: 0, ecc: "M" }).data}
         />
-        <div className="actions">
+        <div className="trip-actions">
           <CopyButton text={link}>Copy NFC link</CopyButton>
           <a
             className="button button--secondary"
@@ -70,7 +75,7 @@ export function Tags() {
         to={playerPaths.schedule}
         search={{ kit: kind }}
       >
-        {labels[kind]}
+        {kind === "bag" ? "Open checklist" : "View rink details"}
       </Link>
     </div>
   );
@@ -124,48 +129,56 @@ function Checklist({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
   const items = kitItems(plan, agenda);
   const gameId = agenda.entries.find((e) => e.plan.id === plan.id)?.gameId;
   const [packed, update] = useState(() => readPacked(key, agenda.at));
+  const checklist = items.map((label) => {
+    // A handoff back to the same player is a new job. Keep the original
+    // packing check for an uninterrupted assignment across upgrades.
+    const task = plan.duties?.indexOf(label) ?? -1;
+    const assignment = plan.dutyIds?.[task];
+    const duty =
+      assignment &&
+      (Object.entries(DUTY_NAMES).find(([, name]) => name === label)?.[0] ??
+        label);
+    // Changing the jersey wording must not clear an existing check.
+    const savedLabel =
+      plan.jersey && label === jerseyName(plan.jersey)
+        ? `Jersey · ${plan.jersey}`
+        : label;
+    const id =
+      assignment &&
+      duty &&
+      gameId &&
+      assignment !== deviceKey(agenda.scope, gameId, duty)
+        ? deviceKey(plan.id, plan.start, label, assignment)
+        : deviceKey(plan.id, plan.start, savedLabel);
+    return { label, id };
+  });
+  const count = checklist.filter(({ id }) => packed[id]).length;
   return (
-    <Fieldset label="Equipment">
-      {items.map((label) => {
-        // A handoff back to the same player is a new job. Keep the original
-        // packing check for an uninterrupted assignment across upgrades.
-        const task = plan.duties?.indexOf(label) ?? -1;
-        const assignment = plan.dutyIds?.[task];
-        const duty =
-          assignment &&
-          (Object.entries(DUTY_NAMES).find(([, name]) => name === label)?.[0] ??
-            label);
-        // Changing the jersey wording must not clear an existing check.
-        const savedLabel =
-          plan.jersey && label === jerseyName(plan.jersey)
-            ? `Jersey · ${plan.jersey}`
-            : label;
-        const id =
-          assignment &&
-          duty &&
-          gameId &&
-          assignment !== deviceKey(agenda.scope, gameId, duty)
-            ? deviceKey(plan.id, plan.start, label, assignment)
-            : deviceKey(plan.id, plan.start, savedLabel);
-        return (
-          <Checkbox
-            key={id}
-            label={label}
-            checked={!!packed[id]}
-            onCheckedChange={(checked) => {
-              const current = readPacked(key, agenda.at);
-              if (checked) current[id] = plan.end;
-              else delete current[id];
-              try {
-                localStorage.setItem(key, JSON.stringify(current));
-                update(current);
-              } catch {
-                toast("Couldn’t save your checklist.", "error");
-              }
-            }}
-          />
-        );
-      })}
+    <Fieldset label="Equipment" hideLabel className="trip-checklist">
+      <Progress
+        label="Packed"
+        value={count}
+        max={checklist.length}
+        valueText={`${count} of ${checklist.length}`}
+      />
+      {checklist.map(({ label, id }) => (
+        <Checkbox
+          key={id}
+          label={label}
+          checked={!!packed[id]}
+          onCheckedChange={(checked) => {
+            const current = readPacked(key, agenda.at);
+            if (checked) current[id] = plan.end;
+            else delete current[id];
+            try {
+              localStorage.setItem(key, JSON.stringify(current));
+              update(current);
+            } catch {
+              toast("Couldn’t save your checklist.", "error");
+            }
+          }}
+        />
+      ))}
     </Fieldset>
   );
 }
@@ -212,16 +225,14 @@ export function Kit({ kind }: { kind: Tag }) {
   return (
     <div className="trip-stack trip-kit">
       <link rel="stylesheet" href={styles} precedence="trip" />
-      <SelectField
+      <PlanPicker
         label="Game or practice"
-        hideLabel
-        value={game?.id ?? ""}
-        options={games.map((p) => ({ value: p.id, label: planLabel(p) }))}
-        onValueChange={select}
+        plan={game}
+        options={games}
+        select={select}
       />
       {game && id ? (
         <>
-          {game.place && <b>{game.place}</b>}
           {!game.confirmed && <Notice>Place unconfirmed.</Notice>}
           {kind === "bag" ? (
             <Checklist key={game.id} plan={game} agenda={agenda} />
@@ -264,7 +275,7 @@ export function Kit({ kind }: { kind: Tag }) {
               )}
             </dl>
           )}
-          <div className="actions">
+          <div className="trip-actions">
             <Link
               className="button button--primary"
               to={playerPaths.game}
