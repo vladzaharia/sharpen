@@ -317,6 +317,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const acts = data.stream.filter(
     (item) =>
       item !== featured &&
+      (item.kind !== "ice" || item.session.endsAt > now) &&
       !(
         item.kind === "event" &&
         (related.has(item.event.id) ||

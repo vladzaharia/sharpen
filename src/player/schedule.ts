@@ -2,6 +2,7 @@ import { KIND_NAMES } from "../copy";
 import { scheduleRange } from "../core/calendar-range";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { availableRoles } from "../stick-puck/arena-week";
 import {
   type IceTimes,
   type IceTimesSession,
@@ -50,6 +51,11 @@ export function iceSession(
     spots: s.spots ?? undefined,
     goalies: s.goalies ?? undefined,
   };
+  const roles =
+    s.state === "started" ? [] : availableRoles({ kind: s.kind, ...left });
+  // Stick and Puck has one attendance choice. A goalie still needs goalie
+  // changing time when the phone works out departure and return.
+  const goingAs = s.kind === "drop-in" ? roles : [];
   return {
     key: s.key,
     kind: s.kind,
@@ -73,10 +79,11 @@ export function iceSession(
     mine: s.mine,
     as: s.as,
     state: s.state,
-    canGo: s.state !== "started",
-    goingAs:
-      s.kind === "drop-in" && s.state !== "started" ? ["skater", "goalie"] : [],
-    defaultAs,
+    canGo: roles.length > 0,
+    goingAs,
+    defaultAs: goingAs.includes(defaultAs)
+      ? defaultAs
+      : (goingAs[0] ?? defaultAs),
   };
 }
 

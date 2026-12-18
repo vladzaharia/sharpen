@@ -228,6 +228,7 @@ try {
     const writes = [];
     let refusal;
     const paused = new Map();
+    const hone = new Map();
     const removed = new Set();
     const reports = new Map();
     let directory = structuredClone(servers);
@@ -318,6 +319,8 @@ try {
           reports.set(target, { ...report, noticesRetrying: 0 });
         if (path.endsWith("/suspend")) paused.set(target, true);
         if (path.endsWith("/resume")) paused.set(target, false);
+        if (path.endsWith("/hone"))
+          hone.set(target, request.postDataJSON().enabled);
         return route.fulfill({ json: { ok: true } });
       }
       if (path === "/api/platform/servers") {
@@ -350,6 +353,7 @@ try {
                   : {
                       ...(reports.get(id) ?? server.summary ?? summary()),
                       suspended: off,
+                      honeEnabled: hone.get(id) ?? true,
                     },
               },
             ),
@@ -764,6 +768,25 @@ try {
       );
     }
 
+    const allowHone = page.getByRole("switch", { name: "Allow Hone" });
+    assert.equal(await allowHone.isChecked(), true);
+    await allowHone.focus();
+    await allowHone.press("Space");
+    await allowHone
+      .and(page.locator(":not(:checked):not([aria-busy=true])"))
+      .waitFor();
+    assert.deepEqual(writes.at(-1), {
+      path: `/api/platform/servers/${servers[0].id}/hone`,
+      body: { enabled: false },
+    });
+    await noOverflow("Hone off");
+    await page.screenshot({ path: `${output}/server-hone-off-${name}.png` });
+    await allowHone.click();
+    await allowHone
+      .and(page.locator(":checked:not([aria-busy=true])"))
+      .waitFor();
+    assert.deepEqual(writes.at(-1).body, { enabled: true });
+
     for (const [id, title, shot] of [
       [
         "100000000000000002",
@@ -870,6 +893,7 @@ try {
     }
     await page.getByRole("link", { name: /Old Rink/ }).click();
     await page.getByRole("heading", { name: "Old Rink" }).waitFor();
+    assert.equal(await allowHone.count(), 0);
     assert.equal(
       await menu.count(),
       0,
@@ -888,6 +912,7 @@ try {
       unavailable = true;
       await page.goto(firstUrl);
       await page.getByRole("heading", { name: "Last report" }).waitFor();
+      assert.equal(await allowHone.count(), 0);
       await noOverflow("last report");
       await page.screenshot({ path: `${output}/last-report-${name}.png` });
       unavailable = false;

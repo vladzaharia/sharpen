@@ -43,6 +43,9 @@ export function Drive({
   };
   return (
     <div className="trip-stack">
+      <small className="trip-explanation">
+        Use your current location for this trip only.
+      </small>
       {visible && (
         <span>
           Drive · {visible.minutes} min

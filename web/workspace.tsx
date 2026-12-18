@@ -59,7 +59,7 @@ import {
   subscribeStage,
   workspaceKey,
 } from "./client";
-import { signedOutHref, signInHref } from "./hosts";
+import { appWindow, signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
   dashboardOpens,
@@ -224,7 +224,10 @@ export function useSignOut() {
       clearQueues().catch(() => undefined),
       clearDevice({ signedOut: true }),
     ]);
-    location.assign(signedOutHref(location));
+    const installed = appWindow();
+    const href = signedOutHref(location, installed);
+    if (installed) location.replace(href);
+    else location.assign(href);
   }
   return { pending, signOut: () => void signOut() };
 }
@@ -655,6 +658,7 @@ function WorkspaceScope() {
     }) ?? false;
   // Game Day and the Player app run bare, outside the dashboard.
   const gameday = /^\/apps\/(gameday|player)(\/|$)/.test(pathname);
+  const localApp = gameday && appWindow();
   const scanner = isGrindPath(pathname) || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
   const host = useActivityGuild();
@@ -775,7 +779,7 @@ function WorkspaceScope() {
       <Problem
         error={error instanceof Error ? error : new Error("Request failed.")}
         retry={retry}
-        home={!self}
+        home={!self && !localApp}
       />
     );
   if (
@@ -812,9 +816,13 @@ function WorkspaceScope() {
   if (!guild)
     return (
       <NoServers
-        installUrl={operators.data?.installUrl ?? members.data?.installUrl}
+        installUrl={
+          localApp
+            ? undefined
+            : (operators.data?.installUrl ?? members.data?.installUrl)
+        }
         retry={refreshMembership}
-        profile={!self}
+        profile={!self && !localApp}
         wanted={wanted}
         available={available}
       />
@@ -953,6 +961,11 @@ function WorkspaceScope() {
             }
             guild={guild}
             link={search.kit === "bag" || search.kit === "rink"}
+            preferences={
+              !embedded &&
+              (pathname === playerPaths.settings ||
+                pathname === "/apps/gameday/team/settings")
+            }
           >
             <Outlet />
           </DeviceScope>

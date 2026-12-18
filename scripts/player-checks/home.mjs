@@ -373,11 +373,11 @@ export default async function ({ browser, origin, output }) {
         assert.equal(target.searchParams.get("guild"), guildId);
         assert.equal(target.searchParams.get("from"), "app");
         const account = page.locator(".app-identity").getByRole("link", {
-          name: `Account Jersey ${multipleApps ? "19" : "00"}`,
+          name: `My profile Jersey ${multipleApps ? "19" : "00"}`,
           exact: true,
         });
         const url = new URL(await account.getAttribute("href"), origin);
-        assert.equal(url.pathname, "/account");
+        assert.equal(url.pathname, "/apps/player/profile");
         assert.equal(url.searchParams.get("guild"), guildId);
         if (!multipleApps) {
           await page

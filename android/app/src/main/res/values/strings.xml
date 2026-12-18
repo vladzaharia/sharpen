@@ -3,6 +3,9 @@
     <string name="loading">Opening %1$s</string>
     <string name="cant_open">Can’t open %1$s</string>
     <string name="sign_in_failed">Sign-in failed</string>
+    <string name="link_failed">Couldn’t link account</string>
+    <string name="manage_in_browser">Manage sign-in methods in your browser?</string>
+    <string name="open_account">Open account</string>
     <string name="browser_needed">No browser available</string>
     <string name="no_handler">Can’t open link</string>
     <string name="retry">Try again</string>

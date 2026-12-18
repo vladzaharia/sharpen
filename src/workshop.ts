@@ -414,6 +414,12 @@ import {
   type Who,
 } from "./team/games";
 import {
+  finishHoneRefresh,
+  serverHoneEnabled,
+  setServerHone,
+  setTeamHone,
+} from "./team/hone";
+import {
   ACTIVE_FROM,
   activeWhere,
   fetchChoiceOpen,
@@ -819,6 +825,8 @@ export class Workshop extends DurableObject<Env> {
       runMigrations(ctx.storage, CORE_MIGRATIONS);
       for (const module of this.modules)
         runMigrations(ctx.storage, module.migrations, module.id);
+      if (!teamBroken({ storage: ctx.storage }))
+        finishHoneRefresh(ctx.storage, Math.floor(Date.now() / 1000));
       seedOnStart(ctx.storage.sql);
       // Before the first request or alarm after the deploy: channels in use wait for the scrub.
       snapshotPending(ctx.storage);
@@ -1168,12 +1176,46 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.kv.get<number>("last-interaction") ?? null,
     };
   }
-  /** For the platform pages: the summary read live, and whether the server is paused. */
+  /** Current platform controls come from the server itself, never the last heartbeat. */
   platformSummary() {
     return {
       ...this.platformCounts(),
       suspended: this.suspended(),
+      honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
     };
+  }
+  async platformHone(enabled: boolean, operatorId: string) {
+    if (typeof enabled !== "boolean") throw new InputError("Choose on or off.");
+    const guildId = this.serverId();
+    const storage = this.ctx.storage;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (serverHoneEnabled(storage.sql) === enabled) return;
+      const action = enabled ? "hone-on" : "hone-off";
+      await this.env.WORKSHOPS.getByName(
+        "member-directory",
+      ).recordPlatformAction({
+        operatorId,
+        action,
+        guildId,
+      });
+      storage.transactionSync(() =>
+        setServerHone(
+          storage,
+          enabled,
+          Math.floor(Date.now() / 1000),
+          teamBroken({ storage }),
+        ),
+      );
+      console.log(
+        JSON.stringify({
+          event: "platform_action",
+          operator: operatorId,
+          action,
+          guild: guildId,
+        }),
+      );
+    });
+    return { honeEnabled: enabled };
   }
   /** Pauses or resumes this server. The audit row is written first, so a pause is never unrecorded. A server already in that state records and changes nothing, and two calls never interleave. */
   async platformSuspend(on: boolean, operatorId: string) {
@@ -3448,6 +3490,12 @@ export class Workshop extends DurableObject<Env> {
         // A raised or cleared maximum moves waiters in with the save.
         if (payload.useDefaults === true || changesSeats(patch))
           rebalanceTeam(sql, teamId, now);
+      } else if (action === "hone" || action === "hone-plus") {
+        deny(
+          access.administrator,
+          "Only an administrator can change Hone access.",
+        );
+        setTeamHone(sql, teamId, action, payload.enabled, actor.id, now);
       } else if (action === "lineup-method") {
         // The same function Game Day calls, for a manager acting for the team; its refusal reads as a dashboard one.
         try {

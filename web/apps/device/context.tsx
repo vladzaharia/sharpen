@@ -48,6 +48,7 @@ export type Phone = {
   refresh: () => void;
   loading: boolean;
   failed: boolean;
+  unavailable?: string;
   refreshing: boolean;
   supports: (feature: Feature) => boolean;
   request: (feature: Feature, options: Options) => Promise<Reply>;
@@ -64,6 +65,7 @@ type Viewer = {
   guild: string;
   actor: string;
   native: boolean;
+  onDemand: boolean;
   children: ReactNode;
 };
 function read(key: string, app: DeviceApp) {
@@ -74,7 +76,11 @@ function read(key: string, app: DeviceApp) {
   }
 }
 
-function Schedule({ app, guild, actor, native, children }: Viewer) {
+function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
+  // A browser can plan trips without granting phone access. Read the
+  // personal schedule only when a trip tool is opened.
+  const [requested, setRequested] = useState(false);
+  const enabled = !onDemand || requested;
   const scope = useMemo(() => deviceScope(guild, actor), [guild, actor]);
   const key = preferenceKey(app, scope);
   const client = useQueryClient();
@@ -87,6 +93,7 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
   );
   const query = useQuery({
     queryKey,
+    enabled,
     queryFn: async ({ signal }) => {
       const data = await get<Agenda>(`/api/${app}/device`, { guild, signal });
       if (data.scope !== scope || data.guild !== guild || data.app !== app)
@@ -165,10 +172,10 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
     };
   }, [native, client, queryKey]);
 
-  const refresh = useCallback(
-    () => void client.invalidateQueries({ queryKey }),
-    [client, queryKey],
-  );
+  const refresh = useCallback(() => {
+    if (enabled) void client.invalidateQueries({ queryKey });
+    else setRequested(true);
+  }, [client, queryKey, enabled]);
   const request = useCallback(
     async (action: Feature, options: Options): Promise<Reply> => {
       if (!native || !snapshot || denied)
@@ -235,9 +242,14 @@ function Schedule({ app, guild, actor, native, children }: Viewer) {
       sync?.snapshot !== snapshot &&
       !query.isError &&
       !query.isPaused,
-    loading: query.isLoading || (!!snapshot && native && !status),
+    loading: !enabled || query.isLoading || (!!snapshot && native && !status),
     refreshing: query.isFetching,
     failed: query.isPaused || query.isError,
+    unavailable: denied
+      ? query.error instanceof ApiError && query.error.code === "rally-seat"
+        ? query.error.message
+        : "Personal plans are unavailable for this account."
+      : undefined,
   };
   return (
     <DeviceContext.Provider value={phone}>{children}</DeviceContext.Provider>
@@ -249,12 +261,14 @@ export function DeviceScope({
   actor,
   guild,
   link,
+  preferences,
   children,
 }: {
   app?: DeviceApp;
   actor: string;
   guild: string;
   link: boolean;
+  preferences: boolean;
   children: ReactNode;
 }) {
   const native = !!app && installed(app);
@@ -265,7 +279,7 @@ export function DeviceScope({
       void clearDevice();
     prior.current = current;
   }, [guild, actor, native, app]);
-  if (!app || (!native && !link)) return <>{children}</>;
+  if (!app || (!native && !link && !preferences)) return <>{children}</>;
   return (
     <Schedule
       key={`${actor}:${guild}:${app}`}
@@ -273,6 +287,7 @@ export function DeviceScope({
       guild={guild}
       actor={actor}
       native={native}
+      onDemand={!native && !link}
     >
       {children}
     </Schedule>

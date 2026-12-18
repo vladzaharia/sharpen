@@ -98,7 +98,7 @@ async function openCalendar(h, size) {
     });
   });
   const picks = {
-    "drop-in-2026-12-11": "goalie",
+    "drop-in-2026-12-11": "skater",
     "stick-puck-2026-12-12": "going",
   };
   const personal = [];
@@ -188,12 +188,13 @@ export async function run(h, size) {
   assert.equal(params(page).origin, "schedule");
   await page.goBack();
   await gathering.locator("a:focus").waitFor();
-  await pick.getByRole("button", { name: /^Goalie/ }).click();
-  await button(sheet, "Skater").click();
-  await pick.getByRole("button", { name: /^Skater/ }).waitFor();
+  await pick.getByRole("button", { name: /^Skater/ }).click();
+  assert.equal(await button(sheet, "Skater").isDisabled(), true);
+  await button(sheet, "Goalie").click();
+  await pick.getByRole("button", { name: /^Goalie/ }).waitFor();
   assert.deepEqual(
     personal.map(({ action, as, team, teamId }) => [action, as, team, teamId]),
-    [["ice-pick", "skater", undefined, undefined]],
+    [["ice-pick", "goalie", undefined, undefined]],
   );
   assert.equal(t.writes.length, 0);
 

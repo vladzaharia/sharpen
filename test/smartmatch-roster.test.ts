@@ -1,5 +1,13 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Core } from "../src/core/module";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer } from "../src/team/availability";
@@ -54,6 +62,7 @@ const alt = actor("100000000000000008", "Alt", [teamRole, alternateRole]);
 const rival = actor("100000000000000009", "Rival", [otherRole, captainRole]);
 const member = actor("100000000000000010", "Member", [teamRole]);
 const manager = actor("100000000000000012", "Manager", [managerRole]);
+const admin = actor("100000000000000013", "Admin", [], "8");
 type Who = ReturnType<typeof actor>;
 
 const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
@@ -116,6 +125,11 @@ const D: Ranks = { D: 1 };
 const G: Ranks = { G: 1 };
 let people = 0;
 let games = 0;
+// Both methods use game and person ids to break ties. Keep them stable in isolation and in the suite.
+beforeEach(() => {
+  people = 0;
+  games = 0;
+});
 
 /** A game on the team's calendar with its card post, so the lineup can touch it. */
 const game = (teamId = "t1", startsAt = nowSeconds() + DAY) =>
@@ -373,12 +387,17 @@ describe("when the lineup is drafted", () => {
   it("a draft that is still a draft takes no more than one rebuild per change in its input", async () => {
     await seed();
     const g = await game();
-    await team(g);
+    const [center, goalie] = (await roster3(C, G)) as [string, string];
+    await model({ [center]: { F: 0.24 } });
+    await reply(g, center, "in");
+    await reply(g, goalie, "in");
     const before = await roster(g);
-    // Swapped by hand and not locked: an unchanged input leaves it alone (the cache answers).
-    await swap(g, "L1C", "L2C");
+    // Only one center and one goalie. A rebuild must undo this unlocked swap.
+    const seat = before?.slots.find((slot) => slot.personId === center)
+      ?.slot as string;
+    await swap(g, seat, "G1");
     const swapped = grid(await roster(g));
-    expect(swapped.L1C).not.toBe(grid(before).L1C);
+    expect(swapped.G1).toBe(center);
     await inServer((sql) => ensureRoster(sql, g, "auto", nowSeconds()));
     expect(grid(await roster(g))).toEqual(swapped);
     // A new rating moves the model's version, so the lineup is built again.
@@ -388,12 +407,15 @@ describe("when the lineup is drafted", () => {
       ),
     );
     await inServer((sql) => ensureRoster(sql, g, "auto", nowSeconds()));
-    expect(grid(await roster(g))).toEqual(grid(before));
+    const rebuilt = await roster(g);
+    expect(rebuilt?.inputHash).not.toBe(before?.inputHash);
+    expect(grid(rebuilt)).toEqual(grid(before));
     // And so does an answer.
-    await swap(g, "L1C", "L2C");
+    await swap(g, seat, "G1");
     const [late] = (await roster3(C)) as [string];
     await reply(g, late, "in");
-    expect(grid(await roster(g)).L1C).not.toBe(swapped.L1C);
+    expect(grid(await roster(g)).G1).toBe(grid(before).G1);
+    expect((await roster(g))?.inputHash).not.toBe(rebuilt?.inputHash);
   });
 });
 
@@ -636,6 +658,324 @@ describe("choosing a method", () => {
   });
 });
 
+describe("Hone access", () => {
+  const set = (
+    action: "hone" | "hone-plus",
+    enabled: unknown,
+    teamId = "t1",
+    who = admin,
+  ) => dashboard(who, { action, teamId, enabled });
+  const page = (id = "t1") => workshop().teamPage(admin, id);
+  const platform = (enabled: boolean) =>
+    workshop().platformHone(enabled, "100000000000000900");
+
+  it("confirms one skater per jersey, replays safely and keeps reports scoped through restart", async () => {
+    await seed();
+    const id = await game("t1", nowSeconds() - DAY);
+    const next = await game();
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET kind='scrimmage' WHERE id=?", id);
+    });
+    const snapshot = async (gameId = id) =>
+      (await workshop().gamedayGame(skater, gameId, null)).game;
+    const report = {
+      role: "skater",
+      url: "https://skyblue-hockey.pages.dev/2030-01-01/85/",
+      number: 85,
+      seconds: 330,
+      shifts: 4,
+      longest: 120,
+      goalsFor: 1,
+      goalsAgainst: 1,
+      partners: [],
+    };
+    const one = { personId: "cap", report };
+    const payload = {
+      action: "film-save",
+      gameId: id,
+      reports: [one],
+      note: "Pressure up the wall",
+      revision: (await snapshot())?.revision,
+    };
+    expect(await snapshot()).not.toHaveProperty("film");
+    expect(await refusal(op(skater, payload))).toMatchObject({
+      code: "bad-input",
+    });
+    await set("hone-plus", true);
+    payload.revision = (await snapshot())?.revision;
+    for (const reports of [
+      [one, { ...one, personId: "mem" }],
+      [{ ...one, personId: "riv" }],
+      [{ ...one, report: { ...report, role: "goalie", url: "" } }],
+      [{ ...one, report: { ...report, url: "https://example.org/" } }],
+      [{ ...one, report: { ...report, seconds: -1 } }],
+    ]) {
+      expect(await refusal(op(skater, { ...payload, reports }))).toMatchObject({
+        code: "bad-input",
+      });
+    }
+    expect(await op(member, payload)).toHaveProperty("error");
+    expect(await op(rival, payload)).toHaveProperty("error");
+    const key = crypto.randomUUID();
+    const pair = await Promise.all([
+      ok(op(alt, payload, key)),
+      ok(op(alt, payload, key)),
+    ]);
+    expect(pair[0]).toEqual(pair[1]);
+    expect(
+      await refusal(op(skater, { ...payload, reports: [] })),
+    ).toMatchObject({ code: "bad-input" });
+    await evictDurableObject(workshop());
+    expect(await snapshot()).toMatchObject({
+      film: {
+        reviews: [
+          {
+            ...one.report,
+            personId: "cap",
+            plan: { drill: expect.any(String) },
+          },
+        ],
+      },
+    });
+    expect(await snapshot(next)).toMatchObject({
+      film: { scout: [{ gameId: id, note: payload.note }] },
+    });
+    await platform(false);
+    expect(await snapshot()).not.toHaveProperty("film");
+    await platform(true);
+    await ok(
+      op(skater, {
+        ...payload,
+        reports: [],
+        note: "",
+        revision: (await snapshot())?.revision,
+      }),
+    );
+    expect(await snapshot(next)).toMatchObject({
+      film: { reviews: [], scout: [] },
+    });
+  });
+
+  it("reserves access switches for server administrators on the dashboard and validates their target", async () => {
+    await seed();
+    expect(await page()).toMatchObject({
+      serverHoneEnabled: true,
+      honeEnabled: true,
+      honePlusEnabled: false,
+      method: "smart",
+    });
+    expect(await workshop().teamPage(manager, "t1")).not.toHaveProperty(
+      "honePlusEnabled",
+    );
+    for (const action of ["hone", "hone-plus"] as const) {
+      for (const who of [manager, skater, alt, member]) {
+        expect(
+          await set(action, action === "hone-plus", "t1", who),
+        ).toHaveProperty("error");
+      }
+      expect(
+        await op(admin, { action, teamId: "t1", enabled: true }),
+      ).toHaveProperty("error");
+      for (const value of ["true", 1, null, undefined])
+        expect(await set(action, value)).toHaveProperty("error");
+      expect(await set(action, true, "missing")).toHaveProperty("error");
+    }
+    expect(await page()).toMatchObject({
+      honeEnabled: true,
+      honePlusEnabled: false,
+      history: [],
+    });
+  });
+
+  it("saves Hone+ independently without changing a draft or how lineups are built", async () => {
+    await seed();
+    const id = await game();
+    await team(id);
+    const before = await roster(id);
+    const change = {
+      action: "hone-plus",
+      enabled: true,
+      teamId: "t1",
+      requestId: crypto.randomUUID(),
+    };
+    const results = await Promise.all([
+      dashboard(admin, change),
+      dashboard(admin, change),
+      set("hone-plus", true),
+    ]);
+    for (const result of results) expect(result).toHaveProperty("result");
+    await evictDurableObject(workshop());
+    expect(await page()).toMatchObject({
+      honeEnabled: true,
+      honePlusEnabled: true,
+      method: "smart",
+      history: [{ what: "Hone+ turned on" }],
+    });
+    expect(await page("t2")).toMatchObject({ honePlusEnabled: false });
+    expect(await roster(id)).toEqual(before);
+    expect(await methodRows()).toEqual([]);
+    expect(await set("hone-plus", false)).toHaveProperty("result");
+    expect(await page()).toMatchObject({ honePlusEnabled: false });
+  });
+
+  it("applies the server ceiling to every team, preserves separate choices and refuses stale method writes", async () => {
+    await seed();
+    const g = await game();
+    const other = await game("t2");
+    await ok(setMethod(alt, "traditional", g));
+    await set("hone-plus", true);
+    await set("hone", false, "t2");
+    expect(await page("t2")).toMatchObject({
+      honeEnabled: false,
+      method: "traditional",
+    });
+    expect(await page()).toMatchObject({
+      honeEnabled: true,
+      honePlusEnabled: true,
+    });
+    expect(await set("hone-plus", true, "t2")).toHaveProperty("error");
+    await platform(false);
+    await evictDurableObject(workshop());
+    for (const id of ["t1", "t2"]) {
+      expect(await page(id)).toMatchObject({
+        serverHoneEnabled: false,
+        honeEnabled: false,
+        honePlusEnabled: false,
+        method: "traditional",
+      });
+      expect(await set("hone", true, id)).toHaveProperty("error");
+      expect(await set("hone-plus", true, id)).toHaveProperty("error");
+    }
+    for (const [who, id] of [
+      [skater, g],
+      [alt, g],
+      [rival, other],
+    ] as const)
+      expect((await workshop().gamedayGame(who, id, null)).game).toMatchObject({
+        honeEnabled: false,
+        method: "traditional",
+        lineupEnabled: true,
+      });
+    expect((await refusal(setMethod(skater, "smart", g))).code).toBe(
+      "bad-input",
+    );
+    expect(
+      await dashboard(manager, {
+        action: "lineup-method",
+        teamId: "t1",
+        method: "smart",
+      }),
+    ).toHaveProperty("error");
+    await platform(true);
+    expect(await page()).toMatchObject({
+      honeEnabled: true,
+      honePlusEnabled: true,
+      method: "traditional",
+    });
+    expect(await page("t2")).toMatchObject({
+      honeEnabled: false,
+      honePlusEnabled: false,
+      method: "traditional",
+    });
+    await set("hone", true, "t2");
+    expect(await page("t2")).toMatchObject({
+      honeEnabled: true,
+      method: "smart",
+    });
+  });
+
+  it("applies a server change made during a Teams outage when the module recovers", async () => {
+    await seed();
+    const g = await game();
+    await team(g);
+    await inServer((_, core) =>
+      core.storage.kv.put("module-broken:team", "test"),
+    );
+    await platform(false);
+    expect((await workshop().platformSummary()).honeEnabled).toBe(false);
+    expect(await generatorOf(g)).toBe("smartmatch-1");
+    await evictDurableObject(workshop());
+    expect(await generatorOf(g)).toBe("traditional-1");
+    const { game: snapshot } = await workshop().gamedayGame(alt, g, null);
+    expect(snapshot).toMatchObject({ honeEnabled: false });
+    await evictDurableObject(workshop());
+    expect(
+      (await workshop().gamedayGame(alt, g, snapshot?.revision ?? null)).game,
+    ).toMatchObject({ unchanged: true });
+  });
+
+  it("updates drafts and Rally revisions, retaining locks, publications and the preference through format edits", async () => {
+    await seed();
+    const g = await game();
+    const upcoming = await game();
+    const empty = await game();
+    const { everyone } = await team(g);
+    for (const id of everyone) await reply(upcoming, id, "in");
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE roster_slots SET locked = 1 WHERE game_id = ? AND slot = 'L1C'",
+        g,
+      );
+      publishRoster(
+        sql,
+        upcoming,
+        "cap",
+        (readRoster(sql, upcoming) as Roster).revision,
+        nowSeconds(),
+      );
+    });
+    const published = await roster(upcoming);
+    const before = await roster(g);
+    const revision = await inServer(
+      (sql) =>
+        sql
+          .exec<{ gameday_revision: number }>(
+            "SELECT gameday_revision FROM games WHERE id = ?",
+            empty,
+          )
+          .one().gameday_revision,
+    );
+    await set("hone-plus", true);
+    await set("hone", false);
+    expect(await generatorOf(g)).toBe("traditional-1");
+    expect(grid(await roster(g)).L1C).toBe(grid(before).L1C);
+    expect(await roster(upcoming)).toEqual(published);
+    expect(
+      (await workshop().gamedayGame(alt, empty, revision)).game,
+    ).toMatchObject({
+      honeEnabled: false,
+      method: "traditional",
+      roster: null,
+    });
+    expect(await page()).toMatchObject({
+      honeEnabled: false,
+      honePlusEnabled: false,
+    });
+    expect((await refusal(setMethod(alt, "smart", g))).code).toBe("bad-input");
+    await reply(empty, everyone[0] as string, "in");
+    expect(await generatorOf(empty)).toBe("traditional-1");
+    await ok(
+      op(skater, { action: "lineup-method", gameId: g, matchPositions: false }),
+    );
+    expect(await generatorOf(g)).toBe("traditional-1");
+    expect(await methodRows()).toEqual([
+      { team_id: "t1", method: "smartmatch" },
+    ]);
+    await set("hone", true);
+    expect(await page()).toMatchObject({
+      honeEnabled: true,
+      honePlusEnabled: true,
+      method: "smart",
+      matchPositions: false,
+    });
+    expect(await generatorOf(g)).toBe("smartmatch-1");
+    await platform(false);
+    expect(await generatorOf(g)).toBe("traditional-1");
+    await platform(true);
+    expect(await generatorOf(g)).toBe("smartmatch-1");
+  });
+});
+
 describe("team lineup choices", () => {
   const change = (
     patch: Record<string, unknown>,
@@ -666,6 +1006,7 @@ describe("team lineup choices", () => {
     await ok(setMethod(alt, "traditional", g));
     expect(await settings()).toEqual({
       method: "traditional",
+      honeEnabled: true,
       lineupEnabled: true,
       matchPositions: true,
     });
@@ -699,11 +1040,13 @@ describe("team lineup choices", () => {
     );
     expect(await settings()).toEqual({
       method: "traditional",
+      honeEnabled: true,
       lineupEnabled: false,
       matchPositions: false,
     });
     expect(await settings("t2")).toEqual({
       method: "smartmatch",
+      honeEnabled: true,
       lineupEnabled: true,
       matchPositions: true,
     });

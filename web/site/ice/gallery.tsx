@@ -186,7 +186,7 @@ export function Gallery({ app }: { app: keyof typeof photos }) {
         src={image(phone)}
         alt={alt}
         width={390}
-        height={app === "ice" ? 363 : confirming ? 391 : 844}
+        height={app === "ice" ? 355 : confirming ? 391 : 844}
         onLoad={
           choice === undefined
             ? undefined

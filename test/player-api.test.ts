@@ -2073,7 +2073,9 @@ describe("Player API routes", () => {
     expect(agenda).not.toHaveProperty("csrf");
     // The plan never outlives the signed-in session that fetched it.
     expect(agenda.expires).toBeLessThanOrEqual(agenda.at + 36 * 3600 * 1000);
-    expect((await get("/api/gameday/device", cookie)).status).toBe(403);
+    const rally = await get("/api/gameday/device", cookie);
+    expect(rally.status).toBe(403);
+    expect(await rally.json()).toMatchObject({ code: "rally-seat" });
     expect((await get("/api/player/device", "")).status).toBe(401);
     const refresh = refreshOptions(defaults("player"));
     const forecast = (scope: string, options = refresh, header = "1") =>

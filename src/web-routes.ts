@@ -22,11 +22,12 @@ import {
   linkEmailTitle,
   PASSWORD_LABEL,
   PASSWORD_WRONG,
+  REPORT_LABEL,
   SIGN_IN,
   UNKNOWN_EMAIL_HEADING,
   USE_ANOTHER_EMAIL,
 } from "./copy.ts";
-import { productHead } from "./core/app-head.ts";
+import { DELETE_ACCOUNT, productHead, REPORT_ABUSE } from "./core/app-head.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
@@ -34,6 +35,7 @@ import {
   APP_THEME,
   interfaceMarkPath,
 } from "./core/app-names.ts";
+import { canOpenSignIn } from "./core/native-client.ts";
 import {
   entryApp,
   SWEATER,
@@ -103,7 +105,7 @@ export function serverOf(next: string) {
   return { guild, sig: guild ? (params.get("sig") ?? undefined) : undefined };
 }
 export type ServerBrand = { name: string; icon: string | null };
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // The icon is only ever a same-origin path built from a checked hash.
 const SERVER_ICON = /^\/guild-icons\/\d{15,25}\/(?:a_)?[a-f\d]{32}\.png$/;
@@ -152,6 +154,7 @@ export function shell({
   app = brand,
   onward,
   themeAction,
+  customize = true,
   ...art
 }: SweaterProps & {
   title: string;
@@ -163,10 +166,11 @@ export function shell({
   theme?: Theme;
   onward?: string;
   themeAction?: string;
+  customize?: boolean;
   brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const settings = !onward && status === 200;
+  const settings = customize && !onward && status === 200;
   const name =
     brand === "auth"
       ? 'Sharpen <span class="entry-auth">Auth</span>'
@@ -250,8 +254,13 @@ const signOut = (token?: string) =>
     ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button class="button button--quiet" type="submit">${icon("logout")}Sign out</button></form>`
     : "";
 // Each available sign-in method supplies its own action. The surrounding page only arranges them.
-const methodAction = (method: SignInMethod, next: string, label?: string) =>
-  `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}">${method.button.mark}${label ?? method.button.text}</a>`;
+const methodAction = (
+  method: SignInMethod,
+  next: string,
+  label?: string,
+  sheet?: string,
+) =>
+  `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}">${method.button.mark}${label ?? method.button.text}</a>`;
 const discordAction = (next: string, label?: string) =>
   methodAction(DISCORD_METHOD, next, label);
 /** The step after the email field. An error belongs to the step it was answered on. */
@@ -271,12 +280,19 @@ const STEP_ERRORS = {
 } as const;
 
 /** Every step posts to the auth host's /signin, the one path an installed app's web view allows. */
-function emailForm(next: string, origin: string | undefined, step: SignInStep) {
+function emailForm(
+  next: string,
+  origin: string | undefined,
+  step: SignInStep,
+  sheet?: string,
+) {
   const auth = origin ? publicUrl("/signin", origin) : "/signin";
-  const action = auth === "/signin" ? auth : new URL("/signin", auth).href;
+  const path = sheet ? `/signin?sheet=${encodeURIComponent(sheet)}` : "/signin";
+  const action = auth === "/signin" ? path : new URL(path, auth).href;
   const hidden = (name: string, value: string) =>
     `<input type="hidden" name="${name}" value="${escapeHtml(value)}">`;
-  const another = `<a class="button button--quiet" href="${escapeHtml(origin ? publicUrl(`/signin?next=${encodeURIComponent(next)}`, origin) : `/signin?next=${encodeURIComponent(next)}`)}">${USE_ANOTHER_EMAIL}</a>`;
+  const restart = `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`;
+  const another = `<a class="button button--quiet" href="${escapeHtml(origin ? publicUrl(restart, origin) : restart)}">${USE_ANOTHER_EMAIL}</a>`;
   const failed = step.error !== undefined;
   const message =
     step.error === undefined
@@ -333,6 +349,8 @@ export function signInPage(
   origin?: string,
   theme?: Theme,
   step: SignInStep = { kind: "email" },
+  userAgent = "",
+  sheet?: string,
 ) {
   const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
@@ -350,13 +368,17 @@ export function signInPage(
             : 200,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions:
-      SIGN_IN_METHODS.map((method) => methodAction(method, next)).join("") +
-      emailForm(next, origin, step),
+      SIGN_IN_METHODS.filter((method) => canOpenSignIn(userAgent, method.start))
+        .map((method) => methodAction(method, next, undefined, sheet))
+        .join("") + emailForm(next, origin, step, sheet),
     // After an unsuccessful POST the destination came from the form body.
     themeAction:
       step.kind !== "email" || step.error
         ? origin
-          ? publicUrl(`/signin?next=${encodeURIComponent(next)}`, origin)
+          ? publicUrl(
+              `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`,
+              origin,
+            )
           : undefined
         : undefined,
     origin,
@@ -515,7 +537,9 @@ export function signedInPage(
     title: `Signed in as ${name}`,
     theme,
     heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
-    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}${signOut(session.csrf)}`,
+    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}
+      <a class="button button--secondary" href="${escapeHtml(publicUrl(REPORT_ABUSE, origin))}">${REPORT_LABEL}</a>
+      ${signOut(session.csrf)}<a class="button button--quiet" href="${escapeHtml(publicUrl(DELETE_ACCOUNT, origin))}">Delete account</a>`,
     origin,
     server,
     guild,

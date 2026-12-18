@@ -19,6 +19,8 @@ final class Routes {
             "/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTACT = Pattern.compile("(tel|sms):\\+?[0-9]{3,18}");
     private static final Pattern MAIL = Pattern.compile("mailto:[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+");
+    private static final Pattern METHOD = Pattern.compile("/auth/[a-z][a-z0-9-]*");
+    private static final Pattern LINK = Pattern.compile("/auth/link/(apple|google)/[A-Za-z0-9_-]{43}");
     private final Pattern pages;
     final String product;
     final String host;
@@ -47,7 +49,7 @@ final class Routes {
     }
 
     String agent(String channel) {
-        return "SharpenNative/1 Android "
+        return "SharpenAuth/2 SharpenNative/1 Android "
                 + product.substring(0, 1).toUpperCase(Locale.ROOT) + product.substring(1) + " " + channel;
     }
 
@@ -68,14 +70,21 @@ final class Routes {
         return url != null && host.equals(url.getHost()) && path.equals(url.getRawPath());
     }
 
-    /** The path of a sign-in start: any auth page but the ones that finish or leave a session. */
+    static boolean linking(String path) {
+        return path != null && LINK.matcher(path).matches();
+    }
+
+    /** The server chooses the available methods. Keep nested routes, malformed tickets and
+     * account actions out of the sign-in sheet. */
     static String signInStart(URI url) {
-        if (url == null || !AUTH.equals(url.getHost()) || url.getRawFragment() != null) return null;
+        if (url == null || !"https".equals(url.getScheme()) || !AUTH.equals(url.getRawAuthority())
+                || url.getRawFragment() != null || url.getRawQuery() == null
+                || !url.getRawQuery().startsWith("next=")) return null;
         String path = url.getRawPath();
-        if (!path.startsWith("/auth/") || path.startsWith("/auth/native/")
-                || path.startsWith("/auth/callback/") || path.startsWith("/auth/finish/")) return null;
+        if (!METHOD.matcher(path).matches() && !linking(path)) return null;
         switch (path) {
-            case "/auth/continue", "/auth/logout", "/auth/finish", "/auth/callback" -> { return null; }
+            case "/auth/continue", "/auth/logout", "/auth/finish", "/auth/callback", "/auth/native",
+                    "/auth/email", "/auth/link", "/auth/linked", "/auth/link-ticket" -> { return null; }
             default -> { }
         }
         Map<String, String> fields = Routes.query(url);
@@ -111,12 +120,68 @@ final class Routes {
     boolean app(URI url) {
         if (url == null || !host.equals(url.getHost())) return false;
         String path = url.getRawPath();
-        boolean profile = product.equals("stride") && path.equals("/profile");
+        boolean profile = product.equals("stride") && (path.equals("/profile") || path.equals(root + "/profile"));
         if (!(path.isEmpty() || path.equals("/") || pages.matcher(path).matches() || profile
                 || product.equals("rally") && GAME.matcher(path).matches())) return false;
         Map<String, String> fields = query(url);
-        return fields != null && !fields.containsKey("frame_id")
+        return fields != null && !fields.containsKey("frame_id") && !fields.containsKey("legacyInstall")
                 && !(profile && fields.containsKey("id"));
+    }
+
+    private static boolean scoped(Map<String, String> fields) {
+        if (fields == null || fields.containsKey("frame_id") || fields.containsKey("legacyInstall")) return false;
+        String guild = fields.get("guild"), sig = fields.get("sig");
+        return (guild == null || guild.matches("[0-9]{17,20}"))
+                && (sig == null || guild != null && sig.matches("[A-Za-z0-9_-]{22}"));
+    }
+
+    /** Keep the selected club on launcher and self-profile returns. No other product
+     * or untrusted user profile is an authentication destination. */
+    String destination(String next) {
+        if (next == null || next.length() > 300 || !next.matches("/[!-~]*") || next.startsWith("//")
+                || next.contains("#") || next.contains("\\")) return null;
+        URI target = https(publicUrl(host, next));
+        if (target == null) return null;
+        Map<String, String> fields = query(target);
+        if (!scoped(fields)) return null;
+        String path = target.getRawPath();
+        if (path.equals("/go") || path.equals("/apps")) {
+            return root + (fields.containsKey("guild") ? "?guild=" + fields.get("guild") : "")
+                    + (fields.containsKey("sig") ? "&sig=" + fields.get("sig") : "");
+        }
+        if (path.equals("/profile") && product.equals("stride")) next = root + next;
+        return validNext(next) ? next : null;
+    }
+
+    /** A link can only return to the issuing product's club or the same Stride self-profile. */
+    String linkDestination(URI source) {
+        if (source == null || source.getRawFragment() != null || !"https".equals(source.getScheme())
+                || source.getHost() == null || !source.getHost().equals(source.getRawAuthority())) return null;
+        Map<String, String> fields = query(source);
+        if (!scoped(fields)) return null;
+        if ((is(source, AUTH, "/") || is(source, host, "/") || is(source, host, root))
+                && fields.keySet().stream().allMatch("guild"::equals)) {
+            return root + (fields.isEmpty() ? "" : "?guild=" + fields.get("guild"));
+        }
+        if (product.equals("stride") && (is(source, host, "/profile") || is(source, host, root + "/profile"))
+                && fields.keySet().stream().allMatch(k -> k.equals("guild") || k.equals("sig"))) {
+            return root + "/profile" + (source.getRawQuery() == null ? "" : "?" + source.getRawQuery());
+        }
+        return null;
+    }
+
+    String browserDestination(URI target, URI source) {
+        String via = signInStart(target);
+        if (via == null) return null;
+        String raw = query(target).get("next");
+        String next = destination(raw);
+        if (next == null) return null;
+        if (linking(via)) {
+            return next.equals(linkDestination(source)) && (next.equals(raw) || product.equals("stride") && next.equals(root + raw))
+                    ? next : null;
+        }
+        return source != null && "https".equals(source.getScheme()) && AUTH.equals(source.getRawAuthority())
+                && (is(source, AUTH, "/") || is(source, AUTH, "/signin")) ? next : null;
     }
 
     boolean validNext(String next) {
@@ -130,9 +195,28 @@ final class Routes {
         if (app(url)) return true;
         if (url == null || !AUTH.equals(url.getHost())) return false;
         return switch (url.getRawPath()) {
-            case "/", "/signin", "/auth/continue", "/auth/logout", EXCHANGE -> true;
+            case "/", "/signin", "/auth/continue" -> true;
+            case "/auth/logout", EXCHANGE -> url.getRawQuery() == null && url.getRawFragment() == null;
             default -> false;
         };
+    }
+
+    static boolean accountHome(URI uri) {
+        return is(uri, AUTH, "/") && uri.getRawQuery() == null && uri.getRawFragment() == null;
+    }
+
+    static boolean logout(URI uri) {
+        return is(uri, AUTH, "/auth/logout") && uri.getRawQuery() == null && uri.getRawFragment() == null;
+    }
+
+    boolean embedded(URI uri, boolean main, String method) {
+        if (uri == null || uri.getPath().startsWith("/auth/link/") || uri.getPath().startsWith("/auth/email")) {
+            return false;
+        }
+        if (is(uri, AUTH, EXCHANGE) || is(uri, AUTH, "/auth/logout")) {
+            return main && "POST".equals(method) && page(uri);
+        }
+        return main ? page(uri) : resource(uri);
     }
 
     boolean resource(URI url) {
@@ -146,6 +230,7 @@ final class Routes {
         if (input == null || input.length() > 8192) return false;
         URI url = https(input);
         if (url == null) return CONTACT.matcher(input).matches() || MAIL.matcher(input).matches();
-        return !host.equalsIgnoreCase(url.getHost()) && !AUTH.equalsIgnoreCase(url.getHost());
+        return !url.getPath().startsWith("/auth/link/") && !url.getPath().startsWith("/auth/email")
+                && !host.equalsIgnoreCase(url.getHost()) && !AUTH.equalsIgnoreCase(url.getHost());
     }
 }

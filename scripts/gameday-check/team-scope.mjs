@@ -74,7 +74,11 @@ export async function run(h, size) {
     await shot(t, "scope-manager");
     await page.getByRole("link", { name: /^Players/ }).click();
     await page.getByText("Red player").waitFor();
-    await back(page).click();
+    assert.equal(await back(page).count(), 0);
+    await page
+      .locator(".app-nav")
+      .getByRole("link", { name: "Game day" })
+      .click();
     await page.waitForURL(home("t2"));
     await page.getByText("Hawks", { exact: true }).waitFor();
     await switchTo(page, "Blue Team");
@@ -182,7 +186,11 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "Add event" }).waitFor();
     await page.keyboard.press("Escape");
-    await back(page).click();
+    assert.equal(await back(page).count(), 0);
+    await page
+      .locator(".app-nav")
+      .getByRole("link", { name: "Game day" })
+      .click();
     await page.waitForURL(home("t1"));
     await t.context.close();
   }

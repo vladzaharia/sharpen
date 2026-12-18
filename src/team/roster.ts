@@ -431,7 +431,9 @@ function generate(
   generator: string,
   cached: string | null = null,
 ) {
-  const { matchPositions } = lineupOptions(sql, game.team_id);
+  const { matchPositions, honeEnabled } = lineupOptions(sql, game.team_id);
+  // An older draft may still carry its original generator after a restore or a failed rebuild.
+  if (!honeEnabled) generator = TRADITIONAL_GENERATOR;
   const players = pool(sql, game.id, game.team_id, matchPositions);
   const shape = template(sql, game.team_id, matchPositions);
   const lineLocks = new Map<string, number>();
@@ -1079,13 +1081,19 @@ export function moveSlot(
  * keeping their locks. On a published lineup what players were told stays as published, and the rebuild waits as edits
  * for Update lineup. A game with no roster yet is left alone.
  */
-export function adoptMethod(sql: Sql, gameId: string, now: number) {
+export function adoptMethod(
+  sql: Sql,
+  gameId: string,
+  now: number,
+  filmChanged = false,
+) {
   const roster = readRoster(sql, gameId);
   if (!roster) return;
   // A draft already built with the team's method has nothing to take: the same choice again rebuilds nothing.
   if (
+    !filmChanged &&
     rosterGenerator(sql, gameId) ===
-    generatorOf(lineupOptions(sql, findGame(sql, gameId).team_id).method)
+      generatorOf(lineupOptions(sql, findGame(sql, gameId).team_id).method)
   )
     return;
   rebuild(sql, gameId, () => {

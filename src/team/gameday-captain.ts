@@ -6,6 +6,7 @@ import {
 } from "./discipline";
 import { decideWarning, warningById } from "./discipline-warning";
 import { applyApprovalAction } from "./eligibility";
+import { saveFilm } from "./film";
 import {
   GamedayRefusal,
   gamedayTeam,
@@ -31,6 +32,7 @@ import { answerSchedule } from "./schedule-alerts";
 import { questionById } from "./schedule-question";
 import {
   lineupOptions,
+  lineupSettings,
   parseOptions,
   storeOptions,
   wireOptions,
@@ -44,6 +46,7 @@ import { servedCount } from "./standing";
  * a manager or administrator acting for the team gets what a Captain gets there and no more (`captainWho`).
  */
 export const CAPTAIN_ACTIONS = [
+  "film-save",
   "post-retry",
   "league-decide",
   "susp-game-mark",
@@ -327,7 +330,10 @@ export function chooseMethod(
 ) {
   const sql = caller.core.storage.sql;
   const id = gamedayTeam(sql, caller, teamId);
-  const before = lineupOptions(sql, id);
+  const { saved: before, options } = lineupSettings(sql, id);
+  // A stale or offline picker cannot enable Hone or overwrite the saved preference.
+  if (!options.honeEnabled && patch.method !== undefined)
+    throw new GamedayRefusal("Hone is off for this team.", "bad-input");
   const next = parseOptions(before, patch);
   if (!next)
     throw new GamedayRefusal("This request is out of date.", "bad-input");
@@ -354,7 +360,12 @@ export function chooseMethod(
         now,
       );
   }
-  return { teamId: id, ...wireOptions(next), changed, gameId: game?.id };
+  return {
+    teamId: id,
+    ...wireOptions(lineupOptions(sql, id)),
+    changed,
+    gameId: game?.id,
+  };
 }
 
 function lineupMethod(
@@ -378,6 +389,7 @@ function lineupMethod(
     changed: done.changed,
     current: {
       method: done.method,
+      honeEnabled: done.honeEnabled,
       lineupEnabled: done.lineupEnabled,
       matchPositions: done.matchPositions,
       teamId: done.teamId,
@@ -394,6 +406,17 @@ export function applyCaptainOp(
   payload: Record<string, unknown>,
 ): OpResult {
   switch (payload.action) {
+    case "film-save": {
+      const game = ownGame(caller, payload.gameId);
+      const sql = caller.core.storage.sql;
+      refusing(() => saveFilm(sql, game, payload, caller.discordId, now));
+      return {
+        saved: true,
+        changed: true,
+        current: { gameId: game.id },
+        revision: revisionOf(sql, game.id),
+      };
+    }
     case "post-retry":
       return retry(caller, now, payload);
     case "league-decide":

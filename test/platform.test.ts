@@ -176,7 +176,7 @@ describe("the summary has no member field", () => {
     await workshop().bootstrap(guildId);
     const summary = await workshop().platformSummary();
     expect(Object.keys(summary).sort()).toEqual(
-      [...SUMMARY_KEYS, "suspended"].sort(),
+      [...SUMMARY_KEYS, "suspended", "honeEnabled"].sort(),
     );
     expect(
       summary.modulesOn.every((id) =>
@@ -640,6 +640,7 @@ describe("a paused server", () => {
     platformAudit: "platform: the directory's read",
     platformRemoved: "platform: the directory's write",
     platformSuspend: "platform: an operator must be able to resume",
+    platformHone: "platform: an operator can set server access while paused",
     platformRetry: "platform: an operator's action",
     platformForget: "platform: an operator's deletion on request",
     platformLeave: "platform: Remove pauses the server itself",

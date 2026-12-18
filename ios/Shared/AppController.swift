@@ -144,52 +144,66 @@ final class AppController: UIViewController {
 
     private func failure(_ message: String? = nil) {
         exchanging = false
+        signingOut = false
         var home = product.home
         var requested = retryURL
         #if DEBUG && targetEnvironment(simulator)
             home = SimulatorPreview.local(product, target: home) ?? home
             if SimulatorPreview.accepts(requested),
-                var route = URLComponents(url: requested, resolvingAgainstBaseURL: false) {
+                var route = URLComponents(url: requested, resolvingAgainstBaseURL: false)
+            {
                 route.scheme = "https"
                 route.host = product.host
                 route.port = nil
                 requested = route.url ?? requested
             }
         #endif
-        let offline = reauthentication || !UIApplication.shared.isProtectedDataAvailable ? nil
+        let offline =
+            reauthentication || !UIApplication.shared.isProtectedDataAvailable
+            ? nil
             : OfflinePlan(card: PhoneStore.current.card(), for: requested, now: Date().milliseconds)
-        cover.fail(message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home, offline: offline)
+        cover.fail(
+            message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home,
+            offline: offline)
     }
 
-    private func authenticate(next: String, via: String) {
+    private func authenticate(next: String, via: String, from source: URL) {
+        if Authentication.Purpose(via: via) == .link {
+            startBrowser(next: next, via: via, from: source, privateSession: true)
+            return
+        }
         let isolated = SessionPrivacy.current.preferPrivateSession
         guard isolated && privateRetry else {
-            startBrowser(next: next, via: via, privateSession: isolated)
+            startBrowser(next: next, via: via, from: source, privateSession: isolated)
             return
         }
         // Someone who cancelled private sign-in can explicitly choose their regular
-        // browser session, including a passkey provider or an existing Discord login.
-        let choice = UIAlertController(title: "Sign in with Discord", message: nil, preferredStyle: .alert)
-        choice.addAction(UIAlertAction(title: "Private sign-in", style: .default) { [weak self] _ in
-            self?.startBrowser(next: next, via: via, privateSession: true)
-        })
-        choice.addAction(UIAlertAction(title: "Use browser account", style: .default) { [weak self] _ in
-            self?.startBrowser(next: next, via: via, privateSession: false)
-        })
+        // browser session, including a passkey provider or an existing login.
+        let choice = UIAlertController(title: "Sign in", message: nil, preferredStyle: .alert)
+        choice.addAction(
+            UIAlertAction(title: "Private sign-in", style: .default) { [weak self] _ in
+                self?.startBrowser(next: next, via: via, from: source, privateSession: true)
+            })
+        choice.addAction(
+            UIAlertAction(title: "Use browser account", style: .default) { [weak self] _ in
+                self?.startBrowser(next: next, via: via, from: source, privateSession: false)
+            })
         choice.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         present(choice, animated: true)
     }
 
-    private func startBrowser(next: String, via: String, privateSession: Bool) {
-        guard web.url?.secureHost == product.auth else { return }
+    private func startBrowser(next: String, via: String, from source: URL, privateSession: Bool) {
+        guard web.url == source, !signingOut else { return }
+        let linking = Authentication.Purpose(via: via) == .link
         signIn.begin(next: next, via: via, in: view.window, privateSession: privateSession) { [weak self] result in
-            guard let self, web.url?.secureHost == product.auth else { return }
-            if privateSession { privateRetry = true }
+            guard let self, web.url == source, !signingOut else { return }
+            if privateSession && !linking { privateRetry = true }
             switch result {
             case .cancelled:
                 break
             case .failed:
-                failure("Couldn’t sign in")
+                retryURL = source
+                failure(linking ? "Couldn’t link account" : "Couldn’t sign in")
             case .exchange(let request):
                 exchanging = true
                 web.load(request)
@@ -271,8 +285,12 @@ extension AppController: WKNavigationDelegate {
         #endif
         let tapped = action.navigationType == .linkActivated
         let method = action.request.httpMethod ?? "GET"
-        let pendingExchange = exchanging && action.navigationType == .other && action.targetFrame?.isMainFrame == true
-        switch product.navigation(to: url, method: method, tapped: tapped, exchanging: pendingExchange) {
+        let pendingExchange =
+            exchanging && action.navigationType == .other && action.targetFrame?.isMainFrame == true
+        let source = webView.url
+        switch product.navigation(
+            to: url, method: method, tapped: tapped, exchanging: pendingExchange, source: source)
+        {
         case .page:
             if method == "POST" && url.path == "/auth/logout" {
                 guard action.navigationType == .formSubmitted, action.targetFrame?.isMainFrame == true,
@@ -290,6 +308,7 @@ extension AppController: WKNavigationDelegate {
                 decisionHandler(.cancel)
                 resumeEditor()
             } else {
+                signIn.cancel()
                 if method == "GET" && (product.accepts(url) || url.secureHost == product.auth && url.path == "/") {
                     retryURL = url
                 }
@@ -298,8 +317,10 @@ extension AppController: WKNavigationDelegate {
             }
         case .signIn(let next, let via):
             decisionHandler(.cancel)
-            if web.url?.secureHost == product.auth && action.targetFrame?.isMainFrame == true {
-                authenticate(next: next, via: via)
+            if let source, action.sourceFrame.request.url?.secureHost == source.secureHost,
+                action.targetFrame?.isMainFrame == true
+            {
+                authenticate(next: next, via: via, from: source)
             }
         case .external:
             decisionHandler(.cancel)
@@ -323,6 +344,7 @@ extension AppController: WKNavigationDelegate {
             if SimulatorPreview.enabled { trusted = SimulatorPreview.accepts(url) }
         #endif
         let status = (response.response as? HTTPURLResponse)?.statusCode ?? 0
+        if url.path == "/auth/logout", status >= 400 { signingOut = false }
         guard trusted, response.canShowMIMEType, response.response.mimeType == "text/html",
             status < 500 && !(url.path == Authentication.exchangePath && status >= 400)
         else {
@@ -392,7 +414,7 @@ extension AppController: WKHTTPCookieStoreObserver {
         readingSession = Task { @MainActor [weak self, cookies, product] in
             let list = await SessionCookie.read(cookies, for: product.home)
             guard let self, !Task.isCancelled, UIApplication.shared.isProtectedDataAvailable else { return }
-            let present = SessionCookie.current(list, for: product.home, at: Date(), allowReview: true) != nil
+            let present = SessionCookie.current(list, for: product.home, at: Date()) != nil
             if present {
                 hadCookie = true
             } else if hadCookie || web.url?.secureHost == product.auth {

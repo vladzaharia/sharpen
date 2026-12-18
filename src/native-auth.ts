@@ -20,6 +20,8 @@ export interface NativeRequest {
 // A sign-in start the shell forwarded: an /auth/ path of lowercase words, never
 // a host, a scheme, an encoded character or a traversal.
 const startPath = /^\/auth(?:\/[a-z][a-z0-9-]*)+$/;
+// A link ticket is a different action. Never degrade it to a normal login.
+const linkPath = /^\/auth\/link\/(apple|google)\/([A-Za-z0-9_-]{43})$/;
 
 // The native proof is independent of the Discord state and PKCE verifier.
 // Neither the app nor the returning browser gets the other's credentials.
@@ -32,17 +34,26 @@ export function nativeStart(
   const state = params.get("state");
   const challenge = params.get("code_challenge");
   const via = params.get("via");
+  const link = via?.match(linkPath);
   if (
     !nativeApp(app) ||
     !token(state) ||
     !token(challenge) ||
     params.size !== (params.has("via") ? 5 : 4) ||
     !params.has("next") ||
-    (via !== null && !startPath.test(via))
+    (via !== null &&
+      !link &&
+      (!startPath.test(via) || /^\/auth\/link(?:\/|$)/.test(via)))
   )
     return null;
   const next = checked(nativeDestination(app, checked(params.get("next"))));
-  return next ? { native: { app, state, challenge }, next, via } : null;
+  if (!next) return null;
+  return {
+    native: { app, state, challenge },
+    next,
+    via,
+    link: link ? { method: link[1], ticket: link[2] } : null,
+  };
 }
 
 // WebView.postUrl and WKWebView.load create top-level navigations without

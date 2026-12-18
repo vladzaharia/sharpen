@@ -64,7 +64,19 @@ export const compareSessions = (a: SessionTime, b: SessionTime) =>
   a.endsAt - b.endsAt ||
   (a.surface ?? "").localeCompare(b.surface ?? "");
 
-/** A full session can still be picked since I'm going is an intention. */
+/** A missing count says nothing about availability. Only a published zero
+ * closes a position. Stick and Puck has a single, unpositioned count. */
+export function availableRoles(
+  session: Pick<Session, "kind" | "spots" | "goalies">,
+) {
+  const roles: ("skater" | "goalie")[] = [];
+  if (session.spots?.left !== 0) roles.push("skater");
+  if (session.kind === "drop-in" && session.goalies?.left !== 0)
+    roles.push("goalie");
+  return roles;
+}
+
+/** The original rink feed state refers to the main (skater) count. */
 export type IceTimeState = "open" | "started" | "full";
 
 export function pickState(session: Session, now: number): IceTimeState {

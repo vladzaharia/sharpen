@@ -22,26 +22,50 @@ export type LineupOptions = {
   matchPositions: boolean;
 };
 
-/** Existing teams and teams without a saved choice keep their position-matched lineups. */
-export function lineupOptions(sql: Sql, teamId: string): LineupOptions {
+/** Keep the team's chosen method separate from the method it may use today. */
+export function lineupSettings(sql: Sql, teamId: string) {
   const row = sql
     .exec<{
-      method: LineupMethod;
-      lineup_enabled: number;
-      match_positions: number;
+      method: LineupMethod | null;
+      lineup_enabled: number | null;
+      match_positions: number | null;
+      server_hone: number | null;
+      team_hone: number | null;
+      plus_enabled: number | null;
     }>(
-      "SELECT method, lineup_enabled, match_positions FROM team_lineup_method WHERE team_id = ?",
+      `SELECT m.method, m.lineup_enabled, m.match_positions, s.enabled AS server_hone,
+        h.enabled AS team_hone, h.plus_enabled
+       FROM (SELECT ? AS team_id) t
+       LEFT JOIN server_hone s ON s.id = 1
+       LEFT JOIN team_hone h ON h.team_id = t.team_id
+       LEFT JOIN team_lineup_method m ON m.team_id = t.team_id`,
       teamId,
     )
-    .toArray()[0];
+    .one();
+  const serverHoneEnabled = row.server_hone !== 0;
+  const honeEnabled = serverHoneEnabled && row.team_hone !== 0;
+  const saved: LineupOptions = {
+    method: row.method ?? "smartmatch",
+    lineupEnabled: row.lineup_enabled !== 0,
+    matchPositions: row.match_positions !== 0,
+  };
   return {
-    method: row?.method ?? "smartmatch",
-    lineupEnabled: row?.lineup_enabled !== 0,
-    matchPositions: row?.match_positions !== 0,
+    saved,
+    serverHoneEnabled,
+    honePlusEnabled: honeEnabled && row.plus_enabled === 1,
+    options: {
+      ...saved,
+      honeEnabled,
+      method: honeEnabled ? saved.method : ("traditional" as const),
+    },
   };
 }
 
-export const wireOptions = (options: LineupOptions) => ({
+/** The effective options are the only ones used for building or displaying a lineup. */
+export const lineupOptions = (sql: Sql, teamId: string) =>
+  lineupSettings(sql, teamId).options;
+
+export const wireOptions = (options: ReturnType<typeof lineupOptions>) => ({
   ...options,
   method: wireOf(options.method),
 });

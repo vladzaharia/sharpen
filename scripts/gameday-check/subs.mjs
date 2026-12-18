@@ -232,6 +232,42 @@ export async function run(h, size) {
     fake.state.posts.filter((post) => post.action === "move");
 
   {
+    const fake = server(h);
+    fake.state.list = [];
+    const t = await open(size);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    const empty = t.page.getByText("No subs.", { exact: true });
+    await empty.waitFor();
+    assert.equal(await t.page.locator(".gd-subs").count(), 0);
+    assert.equal(
+      await t.page.getByRole("link", { name: "Back", exact: true }).count(),
+      0,
+    );
+    const heading = t.page
+      .locator(".gd-title")
+      .filter({ has: t.page.locator("h1") });
+    const add = heading.getByRole("button", { name: "Add sub" });
+    await add.waitFor();
+    const center = ({ y, height }) => y + height / 2;
+    assert.ok(
+      Math.abs(
+        center(await add.boundingBox()) -
+          center(await heading.locator("h1").boundingBox()),
+      ) <= 1,
+    );
+    assert.equal(
+      (await empty.boundingBox()).x,
+      (await heading.boundingBox()).x,
+    );
+    await noOverflow(t, "empty subs");
+    await shot(t, "subs-empty");
+    await add.click();
+    await t.page.getByRole("dialog").waitFor();
+    await t.context.close();
+  }
+
+  {
     // No game is needed: the list is the team's.
     const fake = server(h);
     const t = await open(size, (s) => {

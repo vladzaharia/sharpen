@@ -1,0 +1,38 @@
+@layer features {
+  .gd-film {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .gd-film p,
+  .gd-film h3 {
+    margin: 0;
+  }
+  .gd-film details {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-film summary {
+    cursor: pointer;
+    padding-block: var(--space-sm);
+    min-height: var(--control-height);
+  }
+  .gd-film-plan {
+    display: grid;
+    gap: var(--space-xs);
+    padding-block-end: var(--space-sm);
+  }
+  .gd-film-phase,
+  .gd-film-fields {
+    display: grid;
+    gap: var(--space-xs);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gd-film-phase {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 28rem;
+  }
+  .gd-film-fields input {
+    min-width: 0;
+    width: 100%;
+  }
+}

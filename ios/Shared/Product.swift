@@ -24,7 +24,7 @@ struct Product: Sendable {
     }()
 
     var id: String { name.lowercased() }
-    var userAgent: String { "SharpenNative/1 iOS \(name)" }
+    var userAgent: String { "SharpenAuth/2 SharpenNative/1 iOS \(name)" }
     var home: URL { publicURL("/") }
 
     func publicURL(_ path: String) -> URL {

@@ -25,7 +25,9 @@ class WebClient extends WebViewClient {
         URI target = Routes.https(url);
         if (!request.isForMainFrame()) return !routes.page(target);
         if (Routes.signInStart(target) != null) {
-            if (request.hasGesture() && Routes.AUTH.equals(origin(view))) activity.signIn(target);
+            if (request.hasGesture() && !request.isRedirect() && "GET".equals(request.getMethod())) {
+                activity.signIn(target, Routes.https(view.getUrl()));
+            }
             return true;
         }
         if (request.hasGesture() && routes.host.equals(origin(view)) && activity.requestUpdate(target)) return true;
@@ -41,9 +43,7 @@ class WebClient extends WebViewClient {
 
     @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         URI uri = Routes.https(request.getUrl().toString());
-        boolean allowed = request.isForMainFrame() ? routes.page(uri) : routes.resource(uri);
-        if (allowed && (!Routes.is(uri, Routes.AUTH, Routes.EXCHANGE) || request.isForMainFrame()
-                && "POST".equals(request.getMethod()))) return null;
+        if (routes.embedded(uri, request.isForMainFrame(), request.getMethod())) return null;
         return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", Collections.emptyMap(), null);
     }
 
@@ -69,8 +69,11 @@ class WebClient extends WebViewClient {
     }
 
     @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
-        if (request.isForMainFrame() && error.getStatusCode() >= 500) {
-            activity.problem(R.string.cant_open, request.getUrl().toString());
+        if (request.isForMainFrame()) {
+            String url = request.getUrl().toString();
+            if (Routes.is(Routes.https(url), Routes.AUTH, Routes.EXCHANGE)) {
+                activity.problem(R.string.sign_in_failed, url);
+            } else if (error.getStatusCode() >= 500) activity.problem(R.string.cant_open, url);
         }
     }
 

@@ -4,7 +4,7 @@ import { InputError } from "../errors";
 import { hostMode, hostRole } from "../hosts";
 import { isJsonRequest, jsonObject } from "../request-body";
 import { sessionWorkshop } from "../review/access";
-import { deviceScope } from "./model";
+import { deviceAppAt, deviceScope } from "./model";
 import {
   type Preferences,
   planned,
@@ -19,12 +19,7 @@ export async function agendaRoute(
   env: Env,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  const app =
-    url.pathname === "/api/player/device"
-      ? "player"
-      : url.pathname === "/api/gameday/device"
-        ? "gameday"
-        : null;
+  const app = deviceAppAt(url.pathname);
   if (!app) return null;
   if (request.method !== "GET" && request.method !== "POST")
     return Response.json(
@@ -71,6 +66,14 @@ export async function agendaRoute(
   const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
   const data = await workshop.mobileAgenda(actor, app);
+  if (!data && app === "gameday")
+    return Response.json(
+      {
+        code: "rally-seat",
+        error: "Rally trips are for Captains and Alternates.",
+      },
+      { status: 403, headers },
+    );
   if (!data || data.guild !== guildId) return denied();
   const agenda = {
     ...data,

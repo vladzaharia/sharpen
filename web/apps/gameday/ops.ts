@@ -3,6 +3,7 @@ import {
   timingWords,
   WAITLIST_CHANGED,
 } from "../../../src/copy";
+import type { Film } from "../../../src/team/film-types";
 import type {
   Attendance,
   CheckedSuspension,
@@ -134,6 +135,13 @@ export type MethodPayload = {
 };
 /** What a Captain or Alternate changes on a game; the fields are the ones the edit form sends. */
 export type GamePayload =
+  | {
+      action: "film-save";
+      gameId: string;
+      revision: number;
+      reports: { personId: string; report: Film }[];
+      note: string;
+    }
   | {
       action: "game-edit";
       gameId: string;
@@ -943,10 +951,16 @@ export function applySaved(before: Game, payload: Payload, result: OpResult) {
     };
   }
   if (payload.action === "attendance-confirm" && current === null) return game;
-  if (payload.action === "lineup-method" && current)
+  if (payload.action === "lineup-method" && current) {
+    // A replay may acknowledge an old choice after a newer poll withdrew Hone.
+    if (result.revision < game.revision || result.revision < game.savedRevision)
+      return game;
     return {
       ...game,
       method: (current.method as MethodPayload["method"]) ?? game.method,
+      ...(typeof current.honeEnabled === "boolean" && {
+        honeEnabled: current.honeEnabled,
+      }),
       ...(typeof current.matchPositions === "boolean" && {
         matchPositions: current.matchPositions,
       }),
@@ -958,6 +972,7 @@ export function applySaved(before: Game, payload: Payload, result: OpResult) {
         fallbackLineup: game.information?.seated ?? game.fallbackLineup,
       }),
     };
+  }
   return withStored(game, payload, current, true);
 }
 
@@ -1458,6 +1473,7 @@ export function gamedayWiring(deps: {
         );
         const conflict = conflictOf(op, body, seen);
         if (!conflict) {
+          if (payload.action === "film-save") return;
           if (payload.action === "result-enter") {
             deps.notice?.(
               resultChanged(

@@ -4,6 +4,7 @@ import {
   CHOOSE_DAY,
   CHOOSE_SESSIONS,
   counted,
+  FULL,
   GOALIE,
   GOING_EXPIRED,
   GOING_GONE,
@@ -23,7 +24,13 @@ import { componentEmoji, textEmoji } from "../emojis";
 import type { Interaction, Message, MessageRows } from "../protocol";
 import { refusalRows } from "../team/dm";
 import { type ArenaWeek, pickState } from "./arena-week";
-import { arenaOptions, goingGate, type SessionOption, setPicks } from "./going";
+import {
+  arenaOptions,
+  goingGate,
+  pickRefusal,
+  type SessionOption,
+  setPicks,
+} from "./going";
 import { PACKS } from "./packs/index";
 import { arenaWeekOf } from "./posts";
 import { dayLabel } from "./render";
@@ -73,7 +80,10 @@ export function goingMessage(
   const area = spSettings(core.storage.sql).area;
   const week = area ? arenaWeekOf(core, area, monday, rinkId, now, kind) : null;
   if (!week) return refusal(SCHEDULE_NOT_AVAILABLE, rinkId, kind, area);
-  const options = arenaOptions(week, now);
+  const options = arenaOptions(week, now).filter(
+    (o) => o.roles.length || week.going.get(o.key)?.includes(userId),
+  );
+  if (!options.length) return refusal(notice ?? FULL, rinkId, kind, area);
   const mine = new Set(
     options
       .filter((o) => week.going.get(o.key)?.includes(userId))
@@ -114,28 +124,38 @@ export function goingMessage(
       action: string,
       placeholder: string,
       picked: (key: string) => boolean,
-    ) =>
-      rowOf(
-        select(`sp:${prefix}-${action}:${suffix}`)
-          .setPlaceholder(placeholder)
-          .setMinValues(0)
-          .setMaxValues(shown.length)
-          .addOptions(
-            shown.map((o) => ({
-              label: o.label,
-              value: o.key,
-              ...(o.description && { description: o.description }),
-              default: picked(o.key),
-            })),
+    ) => {
+      const offered = shown.filter(
+        (o) =>
+          !pickRefusal(
+            week,
+            o,
+            userId,
+            action === "goalie" ? "goalie" : "skater",
           ),
       );
-    if (kind === "drop-in") {
+      if (!offered.length) return;
       rows.push(
-        sessionSelect("pick", SKATER, (k) => mine.has(k) && !goalies.has(k)),
-        sessionSelect("goalie", GOALIE, (k) => goalies.has(k)),
+        rowOf(
+          select(`sp:${prefix}-${action}:${suffix}`)
+            .setPlaceholder(placeholder)
+            .setMinValues(0)
+            .setMaxValues(offered.length)
+            .addOptions(
+              offered.map((o) => ({
+                label: o.label,
+                value: o.key,
+                ...(o.description && { description: o.description }),
+                default: picked(o.key),
+              })),
+            ),
+        ),
       );
-    } else
-      rows.push(sessionSelect("pick", CHOOSE_SESSIONS, (k) => mine.has(k)));
+    };
+    if (kind === "drop-in") {
+      sessionSelect("pick", SKATER, (k) => mine.has(k) && !goalies.has(k));
+      sessionSelect("goalie", GOALIE, (k) => goalies.has(k));
+    } else sessionSelect("pick", CHOOSE_SESSIONS, (k) => mine.has(k));
   }
   const arena = escapeMarkdown(week.rink.name);
   const name = kind === "drop-in" ? `${KIND_NAMES[kind]} · ${arena}` : arena;
@@ -248,6 +268,16 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
         type: 7,
         data: open(date, started ? GOING_STARTED : GOING_GONE),
       };
+    }
+    for (const option of options) {
+      if (!values.includes(option.key)) continue;
+      const refusal = pickRefusal(
+        week,
+        option,
+        userId,
+        action === "dropin-goalie" ? "goalie" : "skater",
+      );
+      if (refusal) return { type: 7, data: open(date, refusal) };
     }
     if (kind === "drop-in") {
       // Each select sets its own role; the other role's picks stay as stored. A session chosen here moves out of the other role.

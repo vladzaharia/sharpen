@@ -25,6 +25,7 @@ const SEARCH_LIMIT = 100;
 const SERVER =
   /^\/api\/platform\/servers\/(\d{17,20})(?:\/([a-z]+(?:\/[a-z]+)?))?$/;
 const WRITES = [
+  "hone",
   "suspend",
   "resume",
   "remove",
@@ -290,6 +291,11 @@ export async function platformRoute(
     );
   }
   const body = await jsonObject(request, 8192).catch(() => null);
+  if (action === "hone") {
+    if (found.removedAt !== null) return notFound();
+    if (typeof body?.enabled !== "boolean") return refused("Choose on or off.");
+    return json(await workshop.platformHone(body.enabled, session.id));
+  }
   if (action === "forget")
     return json(
       await workshop.platformForget(

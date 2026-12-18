@@ -25,6 +25,13 @@ final class SignIn {
     enum Result { IGNORED, CANCELLED, FAILED, ACCEPTED }
     record Return(Result result, String form) {}
 
+    enum Browser { REGULAR, PRIVATE, WEB_ACCOUNT }
+
+    static Browser browser(boolean linking, boolean switchingAccount, boolean supportsPrivate) {
+        if (linking && !supportsPrivate) return Browser.WEB_ACCOUNT;
+        return supportsPrivate && (linking || switchingAccount) ? Browser.PRIVATE : Browser.REGULAR;
+    }
+
     private final Routes routes;
     private final Store store;
 
@@ -49,13 +56,10 @@ final class SignIn {
         }
     }
 
-    String start(URI link, long now) {
+    String start(URI link, URI source, long now) {
+        String next = routes.browserDestination(link, source);
+        if (next == null) return null;
         String via = Routes.signInStart(link);
-        if (via == null) return null;
-        Map<String, String> fields = Routes.query(link);
-        if (fields == null) return null;
-        String next = fields.getOrDefault("next", routes.root);
-        if (!routes.validNext(next)) return null;
         Pending pending = new Pending(token(), token(), now);
         if (!store.save(pending)) {
             cancel();
@@ -69,6 +73,14 @@ final class SignIn {
 
     void cancel() {
         store.clear();
+    }
+
+    static String attempt(String start) {
+        return challenge(Routes.query(Routes.https(start)).get("state"));
+    }
+
+    void abandon(String attempt, long now) {
+        if (matches(attempt, now)) cancel();
     }
 
     private Pending current(long now) {
@@ -101,7 +113,10 @@ final class SignIn {
 
     Return finish(URI link, long now) {
         Return ignored = new Return(Result.IGNORED, null);
-        if (!Routes.is(link, routes.host, Routes.CALLBACK) || link.getRawFragment() != null) return ignored;
+        if (!Routes.is(link, routes.host, Routes.CALLBACK) || link.getRawFragment() != null
+                || !"https".equals(link.getScheme()) || !routes.host.equals(link.getRawAuthority())
+                || link.toString().length() > 512 || link.getRawQuery() == null
+                || link.getRawQuery().contains("%")) return ignored;
         Pending pending = current(now);
         Map<String, String> fields = Routes.query(link);
         if (pending == null || fields == null || fields.size() != 2

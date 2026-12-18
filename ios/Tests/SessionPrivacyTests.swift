@@ -156,29 +156,31 @@ final class SessionPrivacyTests: XCTestCase {
         }
     }
 
-    func testOptedInSampleRefreshPreservesItsIsolatedSessionAndChecksScope() throws {
+    func testRetiredCookiesNeverReviveAnOrdinaryOrReviewSession() throws {
         let endpoint = PlanRefresh.url
-        let cookies = HTTPCookie.cookies(
-            withResponseHeaderFields: [
-                "Set-Cookie": "__Secure-sharpen_session=review.sample.session; Secure; HttpOnly; Path=/"
-            ],
-            for: endpoint)
-        let now = PhoneFixture.now.date
-        XCTAssertNotNil(SessionCookie.current(cookies, for: endpoint, at: now, allowReview: true))
-        XCTAssertNil(SessionCookie.current(cookies, for: endpoint, at: now))
-        XCTAssertNil(
-            SessionCookie.current(cookies, for: URL(string: "https://other.invalid/")!, at: now, allowReview: true)
-        )
         var schedule = PhoneFixture.schedule()
-        schedule.guild = PhoneFixture.guild
+        schedule.guild = "90000000000000000001"
         schedule.refresh = #"{"drive":30}"#
         let refresh = try XCTUnwrap(PlanRefresh(schedule))
-        let request = try refresh.request(cookies: cookies, now: now)
-        XCTAssertEqual(
-            request.value(forHTTPHeaderField: "Cookie"), "__Secure-sharpen_session=review.sample.session")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Sharpen-Guild"), PhoneFixture.guild)
-        let duplicate = cookies + cookies
-        XCTAssertThrowsError(try refresh.request(cookies: duplicate, now: now))
-        XCTAssertNil(SessionCookie.current(duplicate, for: endpoint, at: now, allowReview: true))
+        let now = PhoneFixture.now.date
+        let signed = "__Secure-sharpen.session_token=sample." + String(repeating: "A", count: 43) + "="
+        func cookie(_ field: String) throws -> HTTPCookie {
+            try XCTUnwrap(
+                HTTPCookie.cookies(
+                    withResponseHeaderFields: ["Set-Cookie": field + "; Secure; HttpOnly; Path=/"], for: endpoint
+                ).first)
+        }
+        let current = try cookie(signed)
+        let request = try refresh.request(cookies: [current], now: now)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), signed)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Sharpen-Guild"), schedule.guild)
+        for name in ["__Secure-sharpen_session", "sharpen_session"] {
+            for value in ["sample.session", "review.sample.session"] {
+                let old = try cookie(name + "=" + value)
+                XCTAssertNil(SessionCookie.current([old], for: endpoint, at: now))
+                XCTAssertThrowsError(try refresh.request(cookies: [old], now: now))
+                XCTAssertThrowsError(try refresh.request(cookies: [current, old], now: now))
+            }
+        }
     }
 }

@@ -1844,4 +1844,30 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
     },
   },
+  {
+    name: "team-0053-hone",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS team_hone (
+        team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+        plus_enabled INTEGER NOT NULL DEFAULT 0 CHECK (plus_enabled IN (0,1))
+      )`);
+    },
+  },
+  {
+    name: "team-0054-film",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS game_film (
+        game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+        person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+        report TEXT NOT NULL,
+        PRIMARY KEY(game_id,person_id)
+      );
+      CREATE INDEX IF NOT EXISTS film_person ON game_film(person_id,game_id);
+      CREATE TABLE IF NOT EXISTS film_notes (
+        game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+        note TEXT NOT NULL
+      )`);
+    },
+  },
 ];

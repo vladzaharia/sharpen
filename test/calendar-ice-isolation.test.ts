@@ -15,6 +15,7 @@ import {
   STICK_PUCK_UNAVAILABLE,
 } from "../src/copy";
 import { setModule } from "../src/core/module-registry";
+import { iceSession } from "../src/player/schedule";
 import type { PlayerIce, PlayerSchedule } from "../src/player/views";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -63,7 +64,7 @@ const read = (actor = member, params: Record<string, string> = range) =>
   workshop().player(actor, "ice", params) as Promise<PlayerIce>;
 const store = <T>(fn: (storage: DurableObjectStorage) => T) =>
   runInDurableObject(workshop(), (_, state) => fn(state.storage));
-const configure = async (stale = false) => {
+const configure = async (stale = false, session = drop) => {
   await store((storage) => {
     storage.kv.put("settings", { timeZone: "America/New_York" });
     const { sql } = storage;
@@ -83,7 +84,7 @@ const configure = async (stale = false) => {
       from: monday,
       version,
       sessions: [
-        drop,
+        session,
         stick,
         { ...stick, surface: "Other", rinkId: "kraken" },
         { ...drop, ref: "hidden", group: "female", name: "Women only" },
@@ -132,6 +133,34 @@ beforeEach(async () => {
 });
 
 describe("personal ice in Calendar", () => {
+  it("keeps a goalie's changing time when Stick and Puck has no position picker", () => {
+    const session = iceSession(
+      { rinkId, name: "Kirkland" },
+      {
+        ...stick,
+        key: sessionKey(stick),
+        monday,
+        surface: null,
+        name: null,
+        group: null,
+        spots: { left: 4 },
+        goalies: null,
+        going: [],
+        goingGoalies: [],
+        mine: false,
+        as: null,
+        state: "open",
+      },
+      "goalie",
+      null,
+    );
+    expect(session).toMatchObject({
+      canGo: true,
+      goingAs: [],
+      defaultAs: "goalie",
+    });
+  });
+
   it("uses working modules for profile grants while Settings keeps the saved switches", async () => {
     const all = ["team", "sharpening", "stick-puck"];
     const personal = ["sharpening", "stick-puck"];
@@ -215,7 +244,8 @@ describe("personal ice in Calendar", () => {
         startsAt,
         state: "full",
         canGo: true,
-        goingAs: ["skater", "goalie"],
+        goingAs: ["goalie"],
+        defaultAs: "goalie",
         spots: "Skaters full · 1 goalie spot left",
       }),
     );
@@ -255,8 +285,39 @@ describe("personal ice in Calendar", () => {
     );
   });
 
-  it("keeps intentions personal across concurrent picks, replay, restart and a role change", async () => {
+  it("refuses a stale role change without dropping the saved role and still permits removal", async () => {
     await configure();
+    expect(
+      await workshop().playerAction(member, intent("skater")),
+    ).toHaveProperty("error", "Skaters full");
+    const pick = intent();
+    const saved = await workshop().playerAction(member, pick);
+    expect(saved).toMatchObject({ result: { as: "goalie" } });
+    await configure(false, { ...drop, goalies: { left: 0 } });
+    await evictDurableObject(workshop());
+    expect(
+      (await read()).sessions.find((s) => s.kind === "drop-in"),
+    ).toMatchObject({
+      canGo: false,
+      goingAs: [],
+      mine: true,
+      as: "goalie",
+    });
+    expect(await workshop().playerAction(other, intent())).toHaveProperty(
+      "error",
+      "Goalies full",
+    );
+    expect(
+      await workshop().playerAction(member, intent("skater")),
+    ).toHaveProperty("error", "Skaters full");
+    expect(await workshop().playerAction(member, pick)).toEqual(saved);
+    expect(
+      await workshop().playerAction(member, { ...intent(), going: false }),
+    ).toMatchObject({ result: { mine: false } });
+  });
+
+  it("keeps intentions personal across concurrent picks, replay, restart and a role change", async () => {
+    await configure(false, { ...drop, spots: { left: 1 } });
     await store((storage) =>
       setModule(storage, "team", false, admin.id, morning),
     );

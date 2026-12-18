@@ -20,8 +20,9 @@ import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
-import { nativeInProgress } from "./accounts/native";
+import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
+import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
 import { selfAccountRoute } from "./accounts/self-routes";
 import {
@@ -471,6 +472,8 @@ async function route(
     const preview = motionPreviews.get(url.pathname);
     if (preview) return marketingPage(env, url.origin, { preview });
   }
+  const form = await accountRequestRoute(request, env, url);
+  if (form) return form;
   const accountPage =
     hostMode(url.hostname) === "single" && url.pathname === PINNED_ACCOUNT;
   // The script-free form posts only to the page that served it. Keep its
@@ -526,7 +529,7 @@ async function route(
     const next = accountReturn(signInDestination(url.searchParams), request);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
     // An app's sheet shows every method even when it already holds a session.
-    const sheet = session && (await nativeInProgress(request, env, session));
+    const sheet = await nativeInProgress(request, env, session);
     if (session && !sheet && url.searchParams.has("next"))
       return Response.redirect(
         new URL(loginReturnUrl(next, url.origin), url).href,
@@ -544,6 +547,9 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
+      undefined,
+      request.headers.get("User-Agent") ?? "",
+      sheet?.attempt,
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -591,6 +597,8 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
+      undefined,
+      request.headers.get("User-Agent") ?? "",
     );
   }
   const installResponse = await appInstallRoute(request, env);
@@ -1254,8 +1262,10 @@ export default {
       secured.headers
         .getSetCookie()
         .some((c) => /^__Secure-sharpen\.session_token=[^;]/.test(c))
-    )
+    ) {
+      await bindNativeSession(request, env, secured.headers);
       clearEndedSoon(env, ctx);
+    }
     // A refused request sets no cookie at all.
     renewedCookies(
       request,

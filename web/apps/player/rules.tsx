@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { RULEBOOK } from "../../../src/copy";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { RuleLibrary, RuleLookup } from "../../team/rule-library";
 import { Button, Failure } from "../../ui";
@@ -42,7 +43,7 @@ export function RulesPage() {
       ? linked?.filter((entry) => entry.topic === selected)
       : linked;
   return (
-    <PlayerApp title="Rules">
+    <PlayerApp title={RULEBOOK}>
       <RuleLookup
         inputRef={search}
         search={target ? "" : typed}

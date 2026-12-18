@@ -40,8 +40,9 @@ final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProv
                 }
             }
         }
-        // Keep Discord in the system browser so its own passkeys are available.
-        session.prefersEphemeralWebBrowserSession = privateSession
+        // Keep providers and passkeys in the system browser. Never send an
+        // account-link ticket through the user's regular browser session.
+        session.prefersEphemeralWebBrowserSession = auth.purpose == .link || privateSession
         session.presentationContextProvider = self
         self.session = session
         if !session.canStart || !session.start() {

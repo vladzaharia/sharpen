@@ -658,11 +658,16 @@ async function open(browser, origin, width, scenario, extra = {}) {
         status: 500,
         json: { error: "Couldn’t load that." },
       });
+    const next = payload(state.game, state.now);
+    const note = state.actions.findLast(
+      (a) => a.action === "note" && a.gameId === next.game.id,
+    );
+    if (note && next.game.mine) next.game.mine.note = note.note;
     return route.fulfill({
       json: lateShown(state, {
         csrf: "csrf",
         guildId,
-        ...payload(state.game, state.now),
+        ...next,
       }),
     });
   });
@@ -1093,6 +1098,25 @@ export default async function ({ browser, origin, output }) {
   await page.locator("header").getByRole("link", { name: "Rally" }).waitFor();
   await page.getByText("No goalie").waitFor();
 
+  const answerColor = async (status) => {
+    const current = page.locator(
+      `.pgame-mine .is-chosen:has(input[value="${status}"])`,
+    );
+    await current.waitFor();
+    assert.ok(
+      await current.evaluate((el, status) => {
+        const sample = document.createElement("span");
+        sample.style.color = `var(--answer-${status})`;
+        el.append(sample);
+        const matches =
+          getComputedStyle(el).backgroundColor ===
+          getComputedStyle(sample).color;
+        sample.remove();
+        return matches;
+      }, status),
+    );
+  };
+  await answerColor("in");
   // Answer: version rides along.
   await page.locator(".pgame-mine").getByText("Maybe", { exact: true }).click();
   await page
@@ -1100,6 +1124,7 @@ export default async function ({ browser, origin, output }) {
     .getByText(/^Maybe for \w+\.$/)
     .waitFor();
   assert.equal(await page.getByText(/^Maybe for \w+\.$/).count(), 1);
+  await answerColor("maybe");
   const answered = state.actions.at(-1);
   assert.equal(answered.action, "answer");
   assert.equal(answered.status, "maybe");
@@ -1116,6 +1141,8 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("dialog").getByRole("button", { name: "Out" }).click();
   await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
   assert.equal(state.actions.at(-1).confirmed, true);
+  await answerColor("out");
+  await page.screenshot({ path: `${output}/game-out-390.png` });
 
   state.refuse = "fail";
   await page.locator(".pgame-mine").getByText("In", { exact: true }).click();
@@ -1141,6 +1168,12 @@ export default async function ({ browser, origin, output }) {
   const plain = state.actions.findLast((a) => a.action === "note");
   assert.equal(plain.note, "Bringing the good tape");
   assert.equal("timing" in plain, false);
+  const preview = page
+    .locator(".pgame-note-row")
+    .getByText(plain.note, { exact: true });
+  await preview.waitFor();
+  assert.equal(await page.getByText(plain.note, { exact: true }).count(), 1);
+  await page.screenshot({ path: `${output}/game-note-saved-390.png` });
   await clearToasts(page);
   await page
     .getByRole("button", { name: /Add note|Edit note/ })
@@ -1166,6 +1199,14 @@ export default async function ({ browser, origin, output }) {
   assert.equal(note.note, "Bringing the good tape");
   assert.equal(note.timing, "early");
   assert.equal(note.gameId, "g1");
+  await page.getByRole("button", { name: "Edit note" }).click();
+  await page.getByRole("dialog").getByRole("textbox").clear();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove note" })
+    .click();
+  await preview.waitFor({ state: "hidden" });
+  assert.equal(state.actions.at(-1).note, "");
   await clearToasts(page);
 
   // Running late, can't do it.

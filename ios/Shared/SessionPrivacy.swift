@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 
 enum SessionCookie {
-    private static let original = "__Secure-sharpen_session"
+    private static let retired = ["__Secure-sharpen_session", "sharpen_session"]
     private static let signed = "__Secure-sharpen.session_token"
 
     /// Check the wire format and preserve the original bytes for forwarding.
@@ -30,29 +30,25 @@ enum SessionCookie {
         return await store.allCookies()
     }
 
-    /// Reject ambiguous cookies as the server does. Validate a review token's
-    /// signed portion without removing its isolation prefix from the request.
+    /// Ordinary and reviewer sessions now share a signed format. An old
+    /// session, alone or beside a new one, cannot authorize a device refresh.
     static func current(
-        _ cookies: [HTTPCookie], for endpoint: URL, at now: Date, allowReview: Bool = false
+        _ cookies: [HTTPCookie], for endpoint: URL, at now: Date
     ) -> HTTPCookie? {
         let host = Product.current.host
         guard endpoint.secureHost == host else { return nil }
         let root = host.split(separator: ".", maxSplits: 1).last.map(String.init)
         let candidates = cookies.filter { cookie in
             let domain = cookie.domain.lowercased()
-            return (cookie.name == original || cookie.name == signed)
+            return (retired.contains(cookie.name) || cookie.name == signed)
                 && (domain == host || domain == "." + host || domain == root || domain == root.map { "." + $0 })
                 && endpoint.path.hasPrefix(cookie.path)
         }
-        guard candidates.count == 1, let cookie = candidates.first, cookie.path == "/",
+        guard candidates.count == 1, let cookie = candidates.first, cookie.name == signed, cookie.path == "/",
             cookie.isSecure, cookie.isHTTPOnly, cookie.expiresDate.map({ $0 > now }) != false,
             (1...4096).contains(cookie.value.utf8.count)
         else { return nil }
-        if cookie.name == signed { return signedFormat(cookie.value) ? cookie : nil }
-        let value =
-            allowReview && cookie.value.hasPrefix("review.") ? String(cookie.value.dropFirst(7)) : cookie.value
-        return value.range(of: #"\A[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\z"#, options: .regularExpression) == nil
-            ? nil : cookie
+        return signedFormat(cookie.value) ? cookie : nil
     }
 }
 

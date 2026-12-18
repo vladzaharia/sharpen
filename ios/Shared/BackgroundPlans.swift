@@ -33,7 +33,7 @@ struct PlanRefresh: Encodable, Sendable {
 
     func request(cookies: [HTTPCookie], now: Date) throws -> URLRequest {
         let endpoint = Self.url
-        guard let cookie = SessionCookie.current(cookies, for: endpoint, at: now, allowReview: true) else {
+        guard let cookie = SessionCookie.current(cookies, for: endpoint, at: now) else {
             throw DeviceFailure.unavailable
         }
         var request = URLRequest(url: endpoint)
