@@ -1,4 +1,5 @@
 import CryptoKit
+import WebKit
 import XCTest
 
 #if STRIDE
@@ -182,6 +183,92 @@ final class AuthenticationTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testPageScriptCannotAuthorizeASettingsLink() async throws {
+        #if STRIDE
+            let settings = product.root + "/settings"
+        #else
+            let settings = product.root + "/team/settings"
+        #endif
+        let next = settings + "?guild=100000000000000002"
+        let target = try entry(next, path: "/auth/link/google/" + String(repeating: "x", count: 43))
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.limitsNavigationsToAppBoundDomains = true
+        SignInTap.install(in: config)
+        let web = WKWebView(frame: .zero, configuration: config)
+        let probe = OfflineLink()
+        web.navigationDelegate = probe
+        defer { withExtendedLifetime(probe) { web.stopLoading() } }
+        let html = """
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+            <a id="link" href="\(target.absoluteString)">Link</a>
+            <script>
+                history.pushState({}, "", "\(next)");
+                globalThis.takeSignInTap = () => true;
+                document.getElementById("link").click();
+            </script>
+            """
+        let source = try XCTUnwrap(URL(string: next, relativeTo: product.home)?.absoluteURL)
+        let accepted = await withCheckedContinuation { done in
+            probe.clicked = { url in
+                XCTAssertEqual(url, target)
+                XCTAssertEqual(web.url, source)
+                SignInTap.consume(in: web, from: source, to: target) { done.resume(returning: $0) }
+            }
+            web.loadHTMLString(html, baseURL: product.publicURL(product.root))
+        }
+        XCTAssertFalse(accepted)
+    }
+
+    func testSettingsLinkKeepsTheSameProductClubAndTeam() throws {
+        let guild = "?guild=100000000000000002"
+        let signed = guild + "&sig=" + String(repeating: "s", count: 22)
+        #if STRIDE
+            let settings = product.root + "/settings"
+            let scopes = ["", guild, signed]
+            let invalidTeam = guild + "&team=owls"
+        #else
+            let settings = product.root + "/team/settings"
+            let scopes = ["", guild, signed, signed + "&team=owls_1-2", "?team=owls&guild=100000000000000002"]
+            let invalidTeam = "?team=owls"
+        #endif
+        let base = "https://" + product.host
+        let action = "/auth/link/apple/" + String(repeating: "p", count: 43)
+        for query in scopes {
+            let next = settings + query
+            let source = try XCTUnwrap(URL(string: base + next))
+            let target = try entry(next, path: action)
+            XCTAssertTrue(product.accepts(source))
+            XCTAssertEqual(product.destination(next), next)
+            XCTAssertEqual(
+                product.navigation(to: target, method: "GET", tapped: true, source: source),
+                .signIn(next: next, via: action))
+            XCTAssertEqual(product.navigation(to: target, method: "GET", tapped: false, source: source), .reject)
+            XCTAssertEqual(
+                product.navigation(to: try entry(product.root, path: action), method: "GET", tapped: true, source: source),
+                .reject)
+            for wrong in [
+                base + settings + "?guild=100000000000000003", base + settings + guild + "&team=other",
+                base + next + "#frag", base + next + (query.isEmpty ? "?" : "&") + "from=apps",
+                "https://" + product.auth + next, product.home.absoluteString,
+            ] {
+                let other = try XCTUnwrap(URL(string: wrong))
+                XCTAssertEqual(product.navigation(to: target, method: "GET", tapped: true, source: other), .reject)
+            }
+        }
+        for invalid in [
+            invalidTeam, "?sig=" + String(repeating: "a", count: 22), guild + "&guild=100000000000000002",
+            guild + "&next=/", guild + "&id=abc", guild + "&team=", guild + "&team=one&team=two",
+            guild + "&team=../other", guild + "&team=" + String(repeating: "T", count: 101),
+        ] {
+            let next = settings + invalid
+            let source = try XCTUnwrap(URL(string: base + next))
+            let target = try entry(next, path: action)
+            XCTAssertEqual(product.navigation(to: target, method: "GET", tapped: true, source: source), .reject)
+        }
+    }
+
     func testLinkTicketsNeverBecomeGeneralNavigationOrLoseTheirClub() throws {
         let scope = "?guild=100000000000000002"
         let account = try XCTUnwrap(URL(string: "https://\(product.auth)/"))
@@ -310,5 +397,26 @@ final class AuthenticationTests: XCTestCase {
         }
         let cancelled = try XCTUnwrap(URL(string: "\(good)?state=\(state)&error=cancelled"))
         XCTAssertEqual(flow.finish(cancelled), .cancelled)
+    }
+}
+
+/// Only the inline document can load. Cancel every link before it can reach the network.
+@MainActor
+private final class OfflineLink: NSObject, WKNavigationDelegate {
+    var clicked: ((URL?) -> Void)?
+    private var initial = true
+
+    func webView(
+        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+        if initial {
+            initial = false
+            decisionHandler(.allow)
+            return
+        }
+        decisionHandler(.cancel)
+        clicked?(action.request.url)
+        clicked = nil
     }
 }

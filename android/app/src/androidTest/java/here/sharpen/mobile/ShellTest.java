@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -180,6 +182,49 @@ public class ShellTest {
             assertEquals(routes.home, web.getUrl());
             assertFalse(web.canGoBack());
         });
+    }
+
+    @Test public void onlyATapCanLinkFromSettingsAfterInPageNavigation() throws Exception {
+        String next = routes.root + (routes.product.equals("stride") ? "/settings?guild=100000000000000002"
+                : "/team/settings?guild=100000000000000002&team=Team_1-a");
+        String via = "/auth/link/google/abcdefghi1234567890_-abcdefghi1234567890_-a";
+        String link = Routes.publicUrl(Routes.AUTH, via) + "?next=" + Routes.encode(next);
+        CountDownLatch painted = new CountDownLatch(1);
+        scenario.onActivity(activity -> {
+            shell.authTab = true;
+            WebView web = activity.findViewById(R.id.web);
+            web.evaluateJavascript("history.pushState(null, '', '" + next + "');"
+                    + "const a = document.createElement('a'); a.href = '" + link + "';"
+                    + "a.style.cssText = 'position:fixed;inset:0'; a.textContent = 'Link';"
+                    + "document.body.append(a); a.click()", ignored ->
+                    web.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                        @Override public void onComplete(long requestId) { painted.countDown(); }
+                    }));
+        });
+        assertEquals(Boolean.FALSE, shell.linkGestures.poll(15, TimeUnit.SECONDS));
+        drainLogin();
+        assertTrue(painted.await(15, TimeUnit.SECONDS));
+        scenario.onActivity(activity -> {
+            WebView web = activity.findViewById(R.id.web);
+            assertEquals(Routes.publicUrl(routes.host, next), web.getUrl());
+            assertTrue(shell.browsers.isEmpty());
+            long down = SystemClock.uptimeMillis();
+            for (int action : new int[] { MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP }) {
+                MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                        web.getWidth() / 2f, web.getHeight() / 2f, 0);
+                web.dispatchTouchEvent(event);
+                event.recycle();
+            }
+        });
+        assertEquals(Boolean.TRUE, shell.linkGestures.poll(15, TimeUnit.SECONDS));
+        Intent tab = shell.tabs.poll(15, TimeUnit.SECONDS);
+        assertNotNull(tab);
+        assertTrue(tab.getBooleanExtra(CustomTabsIntent.EXTRA_ENABLE_EPHEMERAL_BROWSING, false));
+        assertEquals(next, tab.getData().getQueryParameter("next"));
+        assertEquals(via, tab.getData().getQueryParameter("via"));
+        scenario.onActivity(activity -> activity.authResult(AuthTabIntent.RESULT_CANCELED, null));
+        drainLogin();
+        assertNull(new SignInStore(shell).read());
     }
 
     private Intent launchTab() throws Exception {
