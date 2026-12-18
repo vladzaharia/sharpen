@@ -1,4 +1,5 @@
 import { publicUrl } from "../../src/hosts.ts";
+import { destinations } from "./links";
 
 type AppLink = { label: string; url: string };
 export type MessageOptions = {
@@ -48,6 +49,21 @@ function post(
   };
 }
 
+/** Public TestFlight links and invitation-only Play links are independent. */
+export function installAdvice(labels: Iterable<string>): string {
+  const selected = new Set(labels);
+  return [
+    selected.has(destinations.testFlight)
+      ? "On iPhone, install TestFlight first."
+      : "",
+    selected.has(destinations.internal) || selected.has(destinations.closed)
+      ? "On Android, use the invited Google account."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** Distribution choices come from the operator. Keep the browser alternative
  * once, and keep even two download links within a Discord post. */
 function appLinks(links: readonly AppLink[], guide: string, browser?: string) {
@@ -66,8 +82,11 @@ function appLinks(links: readonly AppLink[], guide: string, browser?: string) {
   }
   if (!choices.size) choices.set(guide, "Web guide");
   if (browser && !choices.has(browser)) choices.set(browser, "Web app");
-  return [...choices]
-    .map(([url, label]) => `**${label}**\n${url}`)
+  return [
+    installAdvice(choices.values()),
+    ...[...choices].map(([url, label]) => `**${label}**\n${url}`),
+  ]
+    .filter(Boolean)
     .join("\n\n");
 }
 
@@ -88,6 +107,24 @@ export function messages(options: MessageOptions): Message[] {
   );
 
   return [
+    post(
+      "player-intro",
+      "Share Stride",
+      "players",
+      "player",
+      `Dark or light for the next ${named}game?`,
+      "Sign in to **Stride** with the Discord account you use for hockey. Check your jersey and locker room, then tap **In**, **Maybe** or **Out**.",
+      getStride,
+    ),
+    post(
+      "captain-intro",
+      "Share Rally",
+      "captains",
+      "gameday",
+      `Captains and alternates, who’s in for the next ${named}game?`,
+      "Sign in to **Rally** with the Discord account you use for hockey. Check replies and ask a sub if we’re short. At the rink, open **Roll call** to mark arrivals.",
+      getRally,
+    ),
     post(
       "weekly-ice",
       "Extra ice this week",
@@ -254,10 +291,10 @@ export function messages(options: MessageOptions): Message[] {
       "Follow the trip in Stride",
       "players",
       "player",
-      "Puck drop at 8. What time do you actually need to leave?",
-      "Say you want to be dressed by 7:50. With 20 minutes to change, 5 to park and 25 to drive, you’re out the door at 7.",
-      `In the **Stride** app, open a ${named}game you’re in. Tap **Trip** and set your own **Travel times**, then tap **Follow trip**.`,
-      "Your iPhone Lock Screen or Android notification shows when to pack, leave and be dressed. At the rink, tap **Rink details** for your jersey and room. Afterward, check when you’ll be home.",
+      "Puck drop at 8. When do you leave?",
+      "To be dressed by 7:50 with 20 minutes to change, 5 to park and 25 to drive, leave at 7.",
+      `In the **Stride** app, open a ${named}game you’re in. Set **Travel times** in **Trip**, then tap **Follow trip**.`,
+      "Your iPhone Lock Screen or Android notification shows when to pack and leave. At the rink, tap **Rink details** for your jersey and room.",
       "Following a trip doesn’t track your location or check you in.",
       appLinks(links.player, url("/docs/player/app#follow-trip")),
     ),
@@ -281,24 +318,6 @@ export function messages(options: MessageOptions): Message[] {
       "Type `/team` here and tell us if you’re **In**, **Maybe** or **Out**. A quick answer helps the captains sort out lines and gives us time to find a goalie if we need one.",
       "You can keep answering right here in Discord. Want your schedule on your phone? Players use **Stride**. Captains and Alternates can run the bench in **Rally**.",
       url("/docs/start/apps#what-each-app-is-for"),
-    ),
-    post(
-      "player-intro",
-      "Share Stride",
-      "players",
-      "player",
-      `What time’s the next ${named}game? Which rink? Dark or light?`,
-      "Grab **Stride** and sign in with the Discord account you use for hockey. Open **Game details** to check all three and let the team know if you’re in.",
-      getStride,
-    ),
-    post(
-      "captain-intro",
-      "Share Rally",
-      "captains",
-      "gameday",
-      `Hey Cs and As, who’s running the bench${forTeam} this week?`,
-      "Open **Rally** with your hockey Discord account. Check who’s in, find a sub if we’re short and take **Roll call** at the rink. After the game, pick the MVP in **Wrap-up**.",
-      getRally,
     ),
     post(
       "invite",

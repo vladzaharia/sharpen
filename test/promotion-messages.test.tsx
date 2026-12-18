@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { internalPath, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import docs from "../web/generated/docs.json";
+import { destinations } from "../web/promotion/links";
 import {
   type MessageOptions,
   messages,
@@ -21,11 +22,13 @@ const posts = (options: Partial<MessageOptions> = {}) =>
 const linksOf = (body: string) => body.match(/^https?:\/\/\S+$/gm) ?? [];
 
 describe("Club posts to copy into Discord", () => {
-  it("keeps the original rollout order, practical steps and two distinct trips", () => {
+  it("introduces each app before the original rollout and keeps two distinct trips", () => {
     const all = messages(generic);
     const ids = all.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.slice(0, 14)).toEqual([
+    expect(ids).toEqual([
+      "player-intro",
+      "captain-intro",
       "weekly-ice",
       "rally",
       "profile",
@@ -40,8 +43,20 @@ describe("Club posts to copy into Discord", () => {
       "find-ice",
       "available-to-sub",
       "short-bench",
+      "stride-trip",
+      "rally-trip",
+      "club-intro",
+      "invite",
     ]);
+    for (const [audience, title] of [
+      ["players", "Share Stride"],
+      ["captains", "Share Rally"],
+    ]) {
+      expect(all.find((post) => post.audience === audience)?.title).toBe(title);
+    }
     const copy = posts();
+    expect(copy["player-intro"]).toContain("**In**, **Maybe** or **Out**");
+    expect(copy["captain-intro"]).toContain("**Roll call**");
     expect(copy["weekly-ice"]).toContain("book your spot with the rink");
     expect(copy["first-game"]).toContain("waitlist");
     expect(copy["short-bench"]).toContain("30 minutes before puck drop");
@@ -61,6 +76,31 @@ describe("Club posts to copy into Discord", () => {
       /KHL|LTP|both teams|@|#general|Hone|TestFlight|Google Play|App Store/,
     );
   });
+
+  it.each([destinations.internal, destinations.closed])(
+    "gives %s instructions only to readers receiving that app’s invitation",
+    (label) => {
+      const player = [
+        { label: destinations.testFlight, url: "https://example.org/join" },
+      ];
+      const gameday = [{ label, url: "https://example.org/test" }];
+      const copy = posts({ links: { player, gameday } });
+      for (const id of ["player-intro", "profile", "stride-trip"]) {
+        expect(copy[id]).toContain("On iPhone, install TestFlight first.");
+        expect(copy[id]).not.toContain("invited Google account");
+      }
+      for (const id of ["captain-intro", "rally", "rally-trip"]) {
+        expect(copy[id]).toContain(
+          "On Android, use the invited Google account.",
+        );
+        expect(copy[id]).not.toContain("TestFlight");
+      }
+      const invalid = [{ label, url: "https://example.org/\n@here" }];
+      expect(
+        posts({ links: { player: invalid, gameday } })["player-intro"],
+      ).toBe(posts()["player-intro"]);
+    },
+  );
 
   it("resolves all default links to the correct branded or preview host and existing guide headings", () => {
     const pages: Record<string, string> = docs.pages;
@@ -149,10 +189,12 @@ describe("Club posts to copy into Discord", () => {
   it("fits a standard post even with two long downloads and a 40-character name", () => {
     const team = "𐐀".repeat(40);
     expect(promotionTeam(team)).toBe(team);
-    const links = [1, 2].map((n) => ({
-      label: "Android",
-      url: `https://example.com/${n}`.padEnd(640, "a"),
-    }));
+    const links = [destinations.testFlight, destinations.internal].map(
+      (label, n) => ({
+        label,
+        url: `https://example.com/${n}`.padEnd(640, "a"),
+      }),
+    );
     const all = messages({
       ...generic,
       team,
