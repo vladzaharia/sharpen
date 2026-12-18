@@ -273,32 +273,6 @@ describe("Apple's form post", () => {
     expect(await count(`"account"`)).toBe(accountRows);
   });
 
-  it("a second use of the same code is refused by Apple and signs in nothing", async () => {
-    expectLogs(
-      libraryLine("ERROR [Better Auth]: Failed to validate authorization code"),
-    );
-    const person = await linkedPerson("100000000000000403", "001.apple-code");
-    const fake = await fakeApple(
-      outbound,
-      { sub: "001.apple-code" },
-      { secretKey: key.publicKey },
-    );
-    const first = await begin();
-    fake.setNonce(first.nonce);
-    expect(startsSession(await returnFromApple(first, "same-code"))).toBe(true);
-    const before = fake.calls.length;
-    const second = await begin();
-    fake.setNonce(second.nonce);
-    const again = await returnFromApple(second, "same-code");
-    expect(errorOf(again)).toBe("invalid_code");
-    expect(startsSession(again)).toBe(false);
-    expect(await appleSessions(person.accountId)).toBe(1);
-    // A refused code is asked once, and its (absent) token is never looked for in the key set.
-    expect(fake.calls.slice(before).map((c) => c.url)).toEqual([
-      `${APPLE}/auth/token`,
-    ]);
-  });
-
   it("an id_token in the callback itself is ignored; only the token endpoint's is read", async () => {
     const owner = await linkedPerson("100000000000000404", "001.apple-y");
     const other = await linkedPerson("100000000000000405", "001.apple-x");

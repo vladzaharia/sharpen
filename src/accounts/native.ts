@@ -37,6 +37,7 @@ import {
   sessionKey,
   startedClears,
 } from "./session";
+import { confirmSheetLink } from "./unconfirmed.ts";
 
 const NATIVE_COOKIE = "__Host-sharpen_native";
 const NATIVE_SECONDS = 600;
@@ -253,8 +254,9 @@ export async function nativeFinish(
   };
   if (pending.link) {
     const cleared = await linkEnd();
-    // Only the link's own end, after the provider is held, approves; a session never does.
-    if (!pending.linked) return end({ error: "failed" }, cleared);
+    // Only the link's own end, after the provider is held, approves; a session never does. Nor does a link without the asking session's key.
+    if (!pending.linked || typeof pending.link.key !== "string")
+      return end({ error: "failed" }, cleared);
     try {
       return end(
         {
@@ -263,7 +265,9 @@ export async function nativeFinish(
             issuedAt: new Date().toISOString(),
             next: pending.next,
             method: "discord",
+            kind: "link",
             link: pending.link.key,
+            provider: pending.link.method,
           }),
         },
         cleared,
@@ -329,7 +333,8 @@ export async function nativeExchange(
   // The destination alias is restored only after the app's one-time proof.
   const next =
     identity.next === deletionReturn(request) ? DELETE_ACCOUNT : identity.next;
-  if (identity.link !== undefined) {
+  // An approval of a link is never traded for a session, whatever it lacks.
+  if (identity.kind === "link" || identity.link !== undefined) {
     const held = await loginSession(request, env, true).catch(() => null);
     if (
       !held ||
@@ -337,6 +342,12 @@ export async function nativeExchange(
       held.method !== "discord" ||
       held.key !== identity.link ||
       held.accountId !== identity.accountId
+    )
+      return again();
+    // The identity the sheet linked becomes usable only now, when the asking session is confirmed.
+    if (
+      (identity.provider !== "apple" && identity.provider !== "google") ||
+      !(await confirmSheetLink(env, identity.accountId, identity.provider))
     )
       return again();
     return new Response(null, {

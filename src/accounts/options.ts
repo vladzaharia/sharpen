@@ -30,6 +30,7 @@ import {
 import { appleReady, socialProvidersFor } from "./methods";
 import { hashPassword, verifyPassword } from "./password";
 import { ISSUE_SESSION_PATH, sharpenSessions } from "./plugin";
+import { isUnconfirmed, markUnconfirmed } from "./unconfirmed.ts";
 import { isDemoUsername } from "./username";
 
 /** Library paths nothing here serves. `disabledPaths` is enforced by `auth.handler` only, not by server-side `auth.api` calls; the library matches each entry exactly, and `sharpenSessions` refuses the `:param` entries. */
@@ -83,6 +84,7 @@ type HookContext = GenericEndpointContext | null;
 
 /** Decides a new session's audience and end, or refuses it. A demo account's session is always a review session. */
 async function startingSession(
+  env: Env,
   session: Session & Record<string, unknown>,
   ctx: HookContext,
 ) {
@@ -121,6 +123,12 @@ async function startingSession(
   else if (ctx.path === ISSUE_SESSION_PATH)
     method = (session.method as SignInMethodUsed | null | undefined) ?? null;
   else return false;
+  // An identity linked from an app's sheet signs in nothing until that app's web view confirms it.
+  if (
+    (method === "apple" || method === "google") &&
+    (await isUnconfirmed(env, session.userId, method))
+  )
+    return false;
   return {
     data: {
       ...session,
@@ -291,6 +299,10 @@ export function accountsOptions(env: Env, origin: string) {
               account.providerId !== "google"
             )
               return;
+            // From an app's sheet the row waits for the app's web view, which records the added method when it confirms.
+            const sheet = (await getOAuthState().catch(() => null))?.sheet;
+            if (typeof sheet === "string")
+              return markUnconfirmed(env, account, sheet);
             await recordEvent(env, {
               accountId: account.userId,
               actorAccountId: account.userId,
@@ -307,7 +319,9 @@ export function accountsOptions(env: Env, origin: string) {
         update: { before: updatingUser },
       },
       session: {
-        create: { before: startingSession },
+        create: {
+          before: (session, ctx) => startingSession(env, session, ctx),
+        },
         update: { before: renewingSession },
       },
     },

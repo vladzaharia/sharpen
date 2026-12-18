@@ -36,6 +36,7 @@ import { finishPath, nativePending, pendingCookie } from "./native";
 import { accountOrigins } from "./options";
 import { addEmail } from "./self-routes";
 import { issueSession, SESSION_TOKEN_COOKIE, startedClears } from "./session";
+import { madeBySheet, purgeUnconfirmed } from "./unconfirmed.ts";
 
 export const LINK_COOKIE = "__Host-sharpen_link";
 /** An email attach names its request; an Apple or Google attach holds no identity at all, only that this browser asked. */
@@ -198,6 +199,8 @@ export async function startProviderLink(
         callbackURL: end,
         errorCallbackURL: end,
         disableRedirect: true,
+        // Read by the account hooks: the row this link makes waits for the app's confirmation.
+        ...(sheet ? { additionalData: { sheet } } : {}),
       },
       headers: request.headers,
       asResponse: true,
@@ -222,12 +225,15 @@ export async function startProviderLink(
   return response;
 }
 
-const heldProvider = (env: Env, accountId: string, method: string) =>
-  env.ACCOUNTS.prepare(
+/** Whether the account has a row for this provider, one still waiting for an app's confirmation included, so a second link cannot start beside it. A waiting row past its time is deleted first. */
+const heldProvider = async (env: Env, accountId: string, method: string) => {
+  await purgeUnconfirmed(env, accountId);
+  return env.ACCOUNTS.prepare(
     `SELECT 1 AS held FROM "account" WHERE "userId" = ? AND "providerId" = ?`,
   )
     .bind(accountId, method)
     .first();
+};
 
 /** The sheet an app opened with a spent link ticket reaches here once. It starts a link-only session for the ticket's account and sends it to the provider; nothing else in the sheet can name another account. */
 async function sheetLink(
@@ -476,8 +482,15 @@ export async function linkedRoute(
           },
         }),
       );
-    // Only a provider the account now holds ends the link as done.
-    if (!(await heldProvider(env, sheet.link.accountId, sheet.link.method)))
+    // Only a provider this sheet's own link just made ends the link as done.
+    if (
+      !(await madeBySheet(
+        env,
+        sheet.link.accountId,
+        sheet.link.method,
+        sheet.attempt,
+      ))
+    )
       return ended(
         new Response(null, {
           status: 303,

@@ -8,6 +8,8 @@ export const COOKIE_CACHE_SECONDS = 30;
 export const PLACEHOLDER_EMAIL_DOMAIN = "discord.placeholder.invalid";
 export const EMAIL_REQUEST_SECONDS = 600;
 export const LINK_SESSION_SECONDS = 600;
+/** How long an identity linked from an app's sheet waits for that app's web view to confirm it. */
+export const UNCONFIRMED_LINK_SECONDS = 600;
 /** How long a link ticket can be spent after the web view asked for it. */
 export const LINK_TICKET_SECONDS = 60;
 /** Every placeholder domain ends so; such an address is never mailed. */

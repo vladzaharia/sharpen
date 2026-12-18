@@ -3,6 +3,7 @@ import { isSnowflake } from "../protocol";
 import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
 import { ACCOUNT_METHODS, type MethodId } from "./methods";
 import { avatarHashOf } from "./session";
+import { CONFIRMED_ACCOUNT, purgeUnconfirmed } from "./unconfirmed.ts";
 
 export const ACCOUNT_SEARCH_LIMIT = 25;
 const QUERY_LIMIT = 100;
@@ -91,9 +92,10 @@ export async function personAccount(
     .bind(discordId)
     .first<UserRow & { email: string; emailVerified: number }>();
   if (!user) return null;
+  await purgeUnconfirmed(env, user.id);
   const [accounts, live] = await env.ACCOUNTS.batch([
     env.ACCOUNTS.prepare(
-      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ?`,
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ? AND ${CONFIRMED_ACCOUNT}`,
     ).bind(user.id),
     env.ACCOUNTS.prepare(
       `SELECT 1 AS live FROM "session" WHERE "userId" = ? AND "expiresAt" > ? LIMIT 1`,

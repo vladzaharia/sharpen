@@ -7,6 +7,7 @@ import {
 } from "./lifetimes";
 import { sendMail } from "./mail";
 import type { MethodId } from "./methods";
+import { CONFIRMED_ACCOUNT, purgeUnconfirmed } from "./unconfirmed.ts";
 
 interface Held {
   name: string;
@@ -22,6 +23,7 @@ async function removeProvider(
   method: "apple" | "google",
   actor: { accountId: string; guildId: string | null },
 ): Promise<{ removed: true } | { error: "last" | "absent" }> {
+  await purgeUnconfirmed(env, target.accountId);
   const [held, accounts] = await env.ACCOUNTS.batch<
     Held | { providerId: string; accountId: string }
   >([
@@ -29,7 +31,7 @@ async function removeProvider(
       `SELECT "name","email","emailVerified","discordId" FROM "user" WHERE "id" = ?`,
     ).bind(target.accountId),
     env.ACCOUNTS.prepare(
-      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ?`,
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ? AND ${CONFIRMED_ACCOUNT}`,
     ).bind(target.accountId),
   ]);
   const user = held?.results[0] as Held | undefined;
@@ -56,7 +58,7 @@ async function removeProvider(
         method,
       },
       {
-        sql: `EXISTS (SELECT 1 FROM "account" WHERE "userId" = ?8 AND "providerId" = ?9)`,
+        sql: `EXISTS (SELECT 1 FROM "account" WHERE "userId" = ?8 AND "providerId" = ?9 AND ${CONFIRMED_ACCOUNT})`,
         binds: [target.accountId, method],
       },
     ),
@@ -81,6 +83,7 @@ export async function removeMethod(
   if (method === "discord") return { error: "discord" };
   if (method === "apple" || method === "google")
     return removeProvider(env, target, method, actor);
+  await purgeUnconfirmed(env, target.accountId);
   const [held, accounts] = await env.ACCOUNTS.batch<
     Held | { providerId: string; accountId: string }
   >([
@@ -88,7 +91,7 @@ export async function removeMethod(
       `SELECT "name","email","emailVerified","discordId" FROM "user" WHERE "id" = ?`,
     ).bind(target.accountId),
     env.ACCOUNTS.prepare(
-      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ?`,
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ? AND ${CONFIRMED_ACCOUNT}`,
     ).bind(target.accountId),
   ]);
   const user = held?.results[0] as Held | undefined;

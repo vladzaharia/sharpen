@@ -36,6 +36,7 @@ import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
 import { issueLinkTicket } from "./link-ticket.ts";
 import { ACCOUNT_METHODS, EMAIL_METHOD, readyOAuthMethods } from "./methods";
 import { removeMethod } from "./remove";
+import { CONFIRMED_ACCOUNT, purgeUnconfirmed } from "./unconfirmed.ts";
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -78,12 +79,13 @@ interface Held {
 }
 
 async function accountOf(env: Env, accountId: string) {
+  await purgeUnconfirmed(env, accountId);
   const [user, accounts] = await env.ACCOUNTS.batch([
     env.ACCOUNTS.prepare(
       `SELECT "name","email","emailVerified" FROM "user" WHERE "id" = ?`,
     ).bind(accountId),
     env.ACCOUNTS.prepare(
-      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ?`,
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ? AND ${CONFIRMED_ACCOUNT}`,
     ).bind(accountId),
   ]);
   const held = user?.results[0] as Held | undefined;

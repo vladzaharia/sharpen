@@ -4,12 +4,16 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { personAccount } from "../src/accounts/directory";
+import { pendingCookie } from "../src/accounts/native";
+import { removeMethod } from "../src/accounts/remove";
 import {
   endSession,
   issueSession,
   SESSION_TOKEN_COOKIE,
 } from "../src/accounts/session";
-import { loginSession, randomToken } from "../src/auth";
+import { confirmSheetLink } from "../src/accounts/unconfirmed";
+import { loginSession, randomToken, signIns } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
 import { nativeKey, pkce } from "../src/native-auth";
@@ -571,5 +575,283 @@ describe("a link ticket", () => {
       const asked = await ticketFor(browser, "google", PLAYER, agent);
       expect(asked.response.status, `${agent}`).toBe(404);
     }
+  });
+});
+
+/** Signs in with Google as the identity `sub`, as anyone at the sign-in page could. */
+async function googleSignIn(sub: string) {
+  const jar = new Jar();
+  const start = await sheetGet("/auth/google?next=/apps", jar);
+  const state = new URL(locationOf(start)).searchParams.get("state") ?? "";
+  fakeGoogle(outbound, { sub });
+  return sheetGet(`/auth/callback/google?code=google-code&state=${state}`, jar);
+}
+const googleSessions = async (accountId: string) =>
+  (
+    await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "session" WHERE "userId" = ? AND "method" = 'google'`,
+    )
+      .bind(accountId)
+      .first<{ n: number }>()
+  )?.n;
+const googleRows = async (accountId: string) =>
+  (
+    await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "account" WHERE "userId" = ? AND "providerId" = 'google'`,
+    )
+      .bind(accountId)
+      .first<{ n: number }>()
+  )?.n;
+const methodAdded = async (accountId: string) =>
+  (
+    await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "account_events" WHERE "accountId" = ? AND "kind" = 'method-added' AND "method" = 'google'`,
+    )
+      .bind(accountId)
+      .first<{ n: number }>()
+  )?.n;
+const discordOf = async (who: TestSession) =>
+  (
+    await env.ACCOUNTS.prepare(`SELECT "discordId" FROM "user" WHERE "id" = ?`)
+      .bind(who.accountId)
+      .first<{ discordId: string }>()
+  )?.discordId ?? "";
+const shownMethods = async (who: TestSession) =>
+  (
+    (await (
+      await call(`${PLAYER}/api/account/methods`, {
+        headers: { Cookie: who.cookie },
+      })
+    ).json()) as { methods: { id: string; action: string | null }[] }
+  ).methods
+    // A provider not linked yet is listed to add; only the held ones are linked methods.
+    .filter((m) => m.action !== "add")
+    .map((m) => m.id);
+
+describe("a provider linked from an app's sheet", () => {
+  it("is not usable until the web view that asked confirms it, and is gone after ten minutes", async () => {
+    expectLogs(
+      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: unable_to_create_session",
+      "2030-01-01T12:10:01.000Z ERROR [Better Auth]: signup_disabled",
+    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const who = await person();
+    // The reviewer's probe: a ticket holder who is not the asking web view completes Google with their own identity.
+    const thief = await linked(who);
+    expect(thief.code).not.toBe("");
+    expect(await googleRows(who.accountId)).toBe(1);
+
+    // They cannot trade the code without the victim's session.
+    expect((await exchange(thief.sheet, thief.code)).status).toBe(400);
+
+    // Their identity does not sign in to the account.
+    const attempt = await googleSignIn(thief.sub);
+    expect(locationOf(attempt)).toMatch(/error=/);
+    expect(await googleSessions(who.accountId)).toBe(0);
+
+    // It is not a linked method anywhere a method is shown.
+    expect(await shownMethods(who)).not.toContain("google");
+    const view = await personAccount(base, await discordOf(who), "self");
+    expect(view?.methods.map((m) => m.id)).not.toContain("google");
+    expect(await methodAdded(who.accountId)).toBe(0);
+    // It is not a method to remove, and removing nothing leaves it to expire.
+    expect(
+      await removeMethod(
+        base,
+        createExecutionContext(),
+        { accountId: who.accountId },
+        "google",
+        { accountId: who.accountId, guildId: null },
+      ),
+    ).toEqual({ error: "absent" });
+    expect(await googleRows(who.accountId)).toBe(1);
+
+    // It still blocks a second link of Google while it waits.
+    const second = await ticketFor(who);
+    const parallel = await startSheet("stride", "google", second.ticket);
+    const refused = await sheetGet(locationOf(parallel.result), parallel.held);
+    expect(refused.status).toBe(400);
+    expect(await googleRows(who.accountId)).toBe(1);
+
+    // Ten minutes on, the next read of the account deletes it.
+    vi.setSystemTime(Date.now() + 601_000);
+    expect(await shownMethods(who)).not.toContain("google");
+    expect(await googleRows(who.accountId)).toBe(0);
+    expect(await methodAdded(who.accountId)).toBe(0);
+    expect(locationOf(await googleSignIn(thief.sub))).toMatch(/error=/);
+    expect(await googleSessions(who.accountId)).toBe(0);
+  });
+
+  it("is deleted at the next link attempt once the ten minutes pass", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const who = await person();
+    await linked(who);
+    expect(await googleRows(who.accountId)).toBe(1);
+    vi.setSystemTime(Date.now() + 601_000);
+    const again = await linked(who);
+    expect(again.code).not.toBe("");
+    expect(await googleRows(who.accountId)).toBe(1);
+  });
+
+  it("becomes usable, and is recorded once, when the web view that asked confirms it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const who = await person();
+    const mine = await linked(who);
+    expect(await methodAdded(who.accountId)).toBe(0);
+    expect(await shownMethods(who)).not.toContain("google");
+
+    const done = await exchange(mine.sheet, mine.code, who.cookie);
+    expect(done.status).toBe(303);
+    expect(await methodAdded(who.accountId)).toBe(1);
+    expect(await shownMethods(who)).toContain("google");
+    expect(
+      (await personAccount(base, await discordOf(who), "self"))?.methods.map(
+        (m) => m.id,
+      ),
+    ).toContain("google");
+
+    // The same identity now signs in to the account.
+    const signIn = await googleSignIn(mine.sub);
+    expect(locationOf(signIn)).not.toMatch(/error=/);
+    expect(await googleSessions(who.accountId)).toBe(1);
+
+    // A replay confirms and records nothing more, and the row outlives the ten minutes.
+    expect((await exchange(mine.sheet, mine.code, who.cookie)).status).toBe(
+      400,
+    );
+    vi.setSystemTime(Date.now() + 601_000);
+    expect(await shownMethods(who)).toContain("google");
+    expect(await googleRows(who.accountId)).toBe(1);
+    expect(await methodAdded(who.accountId)).toBe(1);
+  });
+
+  it("is not confirmed by an exchange that comes after the ten minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const who = await person();
+    const mine = await linked(who);
+    vi.setSystemTime(Date.now() + 601_000);
+    // Whatever the approval's own life, the waiting row confirms only inside its ten minutes.
+    expect(await confirmSheetLink(base, who.accountId, "google")).toBe(false);
+    expect(await methodAdded(who.accountId)).toBe(0);
+    expect((await exchange(mine.sheet, mine.code, who.cookie)).status).toBe(
+      400,
+    );
+    expect(await methodAdded(who.accountId)).toBe(0);
+    expect(await shownMethods(who)).not.toContain("google");
+    expect(await googleRows(who.accountId)).toBe(0);
+  });
+
+  it("is refused at the link's end unless this sheet's own link made it", async () => {
+    const who = await person();
+    const sheet = await linking(who);
+    const attempt = new URL(sheet.finishPath, AUTH).searchParams.get("sheet");
+    const linkedPath = `/auth/linked?sheet=${attempt}`;
+    // The reviewer's probe: the link's end reached directly, with no provider answer.
+    const direct = await sheetGet(linkedPath, sheet.held);
+    expect(locationOf(direct)).toContain("error=failed");
+    const finish = await sheetGet(sheet.finishPath, sheet.held);
+    expect(locationOf(finish)).not.toContain("code=");
+
+    // A row another path adds to the account mid-sheet is not this sheet's.
+    const other = await person();
+    const mid = await linking(other);
+    await env.ACCOUNTS.prepare(
+      `INSERT INTO "account" ("id","accountId","providerId","userId","createdAt","updatedAt") VALUES (?,?,?,?,?,?)`,
+    )
+      .bind(
+        `google-${other.accountId}`,
+        "elsewhere",
+        "google",
+        other.accountId,
+        Date.now(),
+        Date.now(),
+      )
+      .run();
+    // Nor is a waiting row that another sheet made.
+    await env.ACCOUNTS.prepare(
+      `INSERT INTO "account_link_pending" ("accountRowId","userId","providerId","sheet","expiresAt") VALUES (?,?,?,?,?)`,
+    )
+      .bind(
+        `google-${other.accountId}`,
+        other.accountId,
+        "google",
+        "another-sheet",
+        Date.now() + 600_000,
+      )
+      .run();
+    const midAttempt = new URL(mid.finishPath, AUTH).searchParams.get("sheet");
+    const midDirect = await sheetGet(
+      `/auth/linked?sheet=${midAttempt}`,
+      mid.held,
+    );
+    expect(locationOf(midDirect)).toContain("error=failed");
+    const midFinish = await sheetGet(mid.finishPath, mid.held);
+    expect(locationOf(midFinish)).not.toContain("code=");
+  });
+
+  it("an approval that lacks the asking session's key is refused where it is made and where it is traded", async () => {
+    const who = await person();
+    const sheet = await linking(who);
+    const attempt =
+      new URL(sheet.finishPath, AUTH).searchParams.get("sheet") ?? "";
+    // A link sheet that reached its end without the key of the session that asked.
+    const forged = await pendingCookie(
+      {
+        app: "stride",
+        state: sheet.state,
+        challenge: sheet.challenge,
+        next: NEXT,
+        started: Date.now(),
+        attempt,
+        before: null,
+        link: { accountId: who.accountId, method: "google" } as never,
+        linked: true,
+        expires: Date.now() + 600_000,
+      },
+      base,
+    );
+    const jar = new Jar();
+    const pair = forged.split(";")[0] ?? "";
+    jar.cookies.set("__Host-sharpen_native|", [pair.split("=")[0] ?? "", pair]);
+    const finish = await sheetGet(sheet.finishPath, jar);
+    expect(locationOf(finish)).toContain("error=failed");
+    expect(locationOf(finish)).not.toContain("code=");
+
+    // An approval sealed as a link but without the key is not a session to mint.
+    const code = randomToken();
+    const proof = await nativeKey(
+      { app: "stride", state: sheet.state, challenge: sheet.challenge },
+      code,
+    );
+    await signIns(base, proof.row).saveNativeApproval(
+      proof.row,
+      await proof.seal({
+        accountId: who.accountId,
+        issuedAt: new Date().toISOString(),
+        next: NEXT,
+        method: "discord",
+        kind: "link",
+      }),
+    );
+    const before = await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "session" WHERE "userId" = ?`,
+    )
+      .bind(who.accountId)
+      .first<{ n: number }>();
+    const traded = await exchange(sheet, code, who.cookie);
+    expect(traded.status).toBe(400);
+    expect(
+      traded.headers
+        .getSetCookie()
+        .filter(
+          (c) => c.startsWith(`${SECURE_COOKIE}=`) && !/Max-Age=0/.test(c),
+        ),
+    ).toEqual([]);
+    const after = await env.ACCOUNTS.prepare(
+      `SELECT count(*) AS n FROM "session" WHERE "userId" = ?`,
+    )
+      .bind(who.accountId)
+      .first<{ n: number }>();
+    expect(after?.n).toBe(before?.n);
   });
 });
