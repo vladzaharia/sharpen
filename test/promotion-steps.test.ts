@@ -1,0 +1,120 @@
+import { expect, it } from "vitest";
+import { channels } from "../web/promotion/links";
+import { phoneScreens, steps } from "../web/promotion/steps";
+
+it("pairs eight real game-day screens with one role and phone, including a public guide fallback", async () => {
+  const images = new Set<string>();
+  const generic = channels(null, "generic", "both");
+  for (const app of ["player", "gameday"] as const) {
+    const player = app === "player";
+    for (const phone of ["iPhone", "Android"] as const) {
+      const image = await phoneScreens(app, phone);
+      expect(image.startsWith("data:image/webp;base64,")).toBe(true);
+      images.add(image);
+      const { svg, links } = steps(app, "North & South", generic, {
+        phone,
+        image,
+      });
+      expect(links).toEqual(generic[app]);
+      expect(svg).toContain("North &amp; South");
+      expect(svg).toContain(`Game day on ${phone}`);
+      expect(svg).toContain(
+        player ? "Check your gear" : "Check goalie coverage",
+      );
+      expect(svg).toContain(player ? "Log a skate" : "Enter the score");
+      expect(svg).not.toContain(player ? "Rally" : "Stride");
+      expect(svg).toContain(`Open the ${player ? "Stride" : "Rally"} guide`);
+      expect(svg).not.toMatch(/<script|https:\/\/|TestFlight|Google Play/);
+      expect(svg.match(/data-link-index=/g)).toHaveLength(1);
+      expect(svg.match(/<image /g)).toHaveLength(2);
+      expect(svg).toContain(`href="${image}"`);
+    }
+  }
+  expect(images.size).toBe(4);
+});
+
+it("rejects the other platform or two links and matches testing advice to the selected invitation", () => {
+  const data = channels(null, "generic", "both");
+  const apple = {
+    label: "TestFlight",
+    platform: "iPhone",
+    url: "https://example.test/flight",
+  } as const;
+  const android = {
+    label: "Play closed test",
+    platform: "Android",
+    url: "https://example.test/closed",
+  } as const;
+  const print = () =>
+    steps("gameday", "", data, {
+      phone: "Android",
+      image: "data:image/webp;base64,AA==",
+    });
+  data.gameday = [apple, android];
+  expect(print).toThrow("Choose one phone");
+  data.gameday = [apple];
+  expect(print).toThrow("Choose one phone");
+  data.gameday = [android];
+  const result = print();
+  expect(result.links).toEqual([android]);
+  expect(result.svg).toContain("Join the Play closed test");
+  expect(result.svg).toContain("invited Google account");
+  expect(result.svg).not.toContain("TestFlight");
+});
+
+it("keeps the invitation, advice and call to action together when either store opens", () => {
+  const listing = {
+    appStore: "https://store.example/ios",
+    testFlight: "https://beta.example/ios",
+    googlePlay: "https://store.example/android",
+    android: "https://download.example/android",
+    internal: "https://test.example/internal",
+    closed: "https://test.example/closed",
+  };
+  const beta = { ...listing, appStore: null, googlePlay: false } as const;
+  for (const [distribution, phone, channel, action, hint] of [
+    [
+      listing,
+      "iPhone",
+      "appStore",
+      "Get Stride on the App Store",
+      "Live Activities",
+    ],
+    [
+      listing,
+      "Android",
+      "googlePlay",
+      "Get Stride on Google Play",
+      "Expand the notification",
+    ],
+    [
+      beta,
+      "iPhone",
+      "testFlight",
+      "Try Stride in TestFlight",
+      "Install TestFlight",
+    ],
+    [
+      beta,
+      "Android",
+      "android",
+      "Download Stride for Android",
+      "Expand the notification",
+    ],
+  ] as const) {
+    const selected = channels(
+      { player: distribution, gameday: listing },
+      "available",
+      phone,
+    );
+    const { svg, links } = steps("player", "", selected, {
+      phone,
+      image: "data:image/webp;base64,AA==",
+    });
+    expect(links.map((l) => l.url)).toEqual([listing[channel]]);
+    expect(svg).toContain(action);
+    expect(svg).toContain(hint);
+    expect(svg).not.toMatch(/invited|internal test|closed test/);
+    if (channel !== "testFlight") expect(svg).not.toContain("TestFlight");
+  }
+});
