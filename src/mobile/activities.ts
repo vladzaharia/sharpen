@@ -4,7 +4,7 @@ import type { Actor } from "../settings";
 import { sha256Hex } from "../sha256";
 import type { ActivityGame } from "./agenda";
 import { activityConfigured, sendActivity } from "./apns";
-import { type DeviceApp, deviceKey } from "./model";
+import { type DeviceApp, deviceKey, TEAM_WRAP_MS } from "./model";
 
 const prefix = "game-activity:";
 const encoder = new TextEncoder();
@@ -22,6 +22,7 @@ export type ActivityCommand = { activity: string } & (
       until: number;
       venue: string;
       token: string;
+      teamView?: true;
     }
 );
 
@@ -31,7 +32,7 @@ export function activityCommand(
   action: string,
   body: Record<string, unknown>,
 ): ActivityCommand | null {
-  const { activity, plan, start, end, until, venue, token } = body;
+  const { activity, plan, start, end, until, venue, token, teamView } = body;
   if (typeof activity !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(activity))
     return null;
   if (action === "stop") return { action, activity };
@@ -45,7 +46,8 @@ export function activityCommand(
     ![start, end, until].every(Number.isSafeInteger) ||
     start >= end ||
     until <= start ||
-    until > end + maximumReturn ||
+    (teamView !== undefined && teamView !== true) ||
+    until > end + (teamView ? TEAM_WRAP_MS / 1000 : maximumReturn) ||
     end - start > 7 * 86400 ||
     typeof venue !== "string" ||
     !/^[a-f0-9]{64}$/.test(venue) ||
@@ -53,7 +55,17 @@ export function activityCommand(
     !/^(?:[0-9a-f]{2}){16,256}$/.test(token)
   )
     return null;
-  return { action, activity, plan, start, end, until, venue, token };
+  return {
+    action,
+    activity,
+    plan,
+    start,
+    end,
+    until,
+    venue,
+    token,
+    ...(teamView === true && { teamView }),
+  };
 }
 
 type Registration = {
@@ -74,6 +86,7 @@ type Registration = {
   sent: string;
   revision: string;
   rollAt?: number;
+  teamView?: true;
 };
 type Reader = (
   actor: Actor,
@@ -177,7 +190,8 @@ async function openAddress(secret: string, key: string, sealed: string) {
 
 // No app route, names, address, membership or team ID in the push.
 export function activityChange(game: ActivityGame, venue: string) {
-  const { start, end, zone, practice, final, dressMinutes, roll } = game;
+  const { start, end, zone, practice, final, dressMinutes, roll, teamTask } =
+    game;
   return {
     start,
     end,
@@ -186,14 +200,21 @@ export function activityChange(game: ActivityGame, venue: string) {
     final,
     rinkChanged: sha256Hex(encoder.encode(game.place)) !== venue,
     ...(dressMinutes !== undefined && { dressMinutes }),
-    ...(roll?.active && !final && { roll }),
+    ...(roll?.active && !final && !teamTask && { roll }),
+    ...(teamTask && { teamTask }),
+    ...(!final && game.hasLineup && { hasLineup: true }),
   };
 }
 function deadline(
-  item: Pick<Registration, "expires" | "until" | "originalEnd">,
+  item: Pick<Registration, "expires" | "until" | "originalEnd" | "teamView">,
   game: ActivityGame,
   changed: boolean,
 ) {
+  // A captain can finish the team's work after a rink move or with no drive.
+  if (item.teamView) {
+    if (game.teamTask === "complete") return 0;
+    return Math.min(item.expires, game.end + item.until - item.originalEnd);
+  }
   // An early final without a usable return estimate has no remaining stage.
   if (game.final && (changed || item.until <= item.originalEnd)) return 0;
   return Math.min(
@@ -207,9 +228,13 @@ function revision(storage: DurableObjectStorage, game: string, app: DeviceApp) {
   const data = storage.sql
     .exec(
       "SELECT starts_at,ends_at,kind,status,time_zone,time_issue,archived_at,rink,dress_minutes,roll_call_confirmed_at," +
-        " CASE WHEN ? THEN (SELECT COUNT(*) FROM attendance WHERE game_id=games.id AND status IN ('here','late')) END AS arrivals" +
-        " FROM games WHERE id=?",
+        // Replies, publications and the MVP can change without a new arrival.
+        // Crossing a stage also prompts a read even if nobody edits the game.
+        " CASE WHEN ?1 THEN gameday_revision END AS team_revision," +
+        " CASE WHEN ?1 THEN (?2 >= starts_at - 10800) + (?2 >= starts_at) + (?2 >= ends_at) END AS phase" +
+        " FROM games WHERE id=?3",
       app === "gameday" ? 1 : 0,
+      clock(),
       game,
     )
     .toArray()[0];
@@ -232,6 +257,7 @@ export async function setActivity(
     if (storage.kv.get(key)) save(storage, key, null);
     return true;
   }
+  if (command.teamView && app !== "gameday") return false;
   if (!activityConfigured(env, app)) return false;
   const game = command.plan.slice("game-".length);
   const now = clock();
@@ -262,7 +288,11 @@ export async function setActivity(
     if (active.get(key) === job) active.delete(key);
   }
   const input = read(actor, app, game);
-  if (!input || input.start > now + bound || (app === "player" && input.roll))
+  if (
+    !input ||
+    input.start > now + bound ||
+    (app === "player" && (input.roll || input.teamTask || input.hasLineup))
+  )
     return false;
   const others = Array.from(watches(storage))
     .filter(([k]) => k !== key)
@@ -275,7 +305,12 @@ export async function setActivity(
     return false;
   const expires = Math.min(now + bound, Math.floor(expiresAt / 1000));
   const change = activityChange(input, command.venue);
-  const basis = { expires, until: command.until, originalEnd: command.end };
+  const basis = {
+    expires,
+    until: command.until,
+    originalEnd: command.end,
+    teamView: command.teamView,
+  };
   const end = deadline(basis, input, change.rinkChanged);
   if (expires <= now || (end <= now && !input.final)) return false;
   const item: Registration = {
@@ -337,15 +372,27 @@ export async function deliverActivities(
         if (
           game &&
           game.start < item.expires &&
-          !(item.app === "player" && game.roll)
+          !(
+            item.app === "player" &&
+            (game.roll || game.teamTask || game.hasLineup)
+          )
         ) {
-          change = activityChange(game, item.venue);
+          // A team card stops publishing attendance totals at puck drop.
+          change = activityChange(
+            item.teamView && now >= game.start
+              ? { ...game, roll: undefined }
+              : game,
+            item.venue,
+          );
           end = deadline(item, game, change.rinkChanged);
         }
       }
       const finish = !change || end <= now;
       const sent = deviceKey(change ?? null);
-      const rollRefresh = change?.roll && (item.rollAt ?? 0) + 240 <= now;
+      const rollRefresh =
+        (change?.roll ||
+          (item.teamView && (change?.teamTask || change?.hasLineup))) &&
+        (item.rollAt ?? 0) + 240 <= now;
       let next: Registration | null = finish
         ? null
         : {
@@ -376,7 +423,13 @@ export async function deliverActivities(
               "content-state": { change: { ...change, checked: now } },
             };
         const outcome = await sendActivity(env, item.app, token, aps);
-        if (outcome === "sent" && next && change?.roll) next.rollAt = now;
+        if (
+          outcome === "sent" &&
+          next &&
+          (change?.roll ||
+            (item.teamView && (change?.teamTask || change?.hasLineup)))
+        )
+          next.rollAt = now;
         if (outcome === "retire") next = null;
         if (outcome === "retry" && !finish)
           next = { ...item, next: Math.min(now + 900, end), verify: now };

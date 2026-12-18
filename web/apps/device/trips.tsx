@@ -13,7 +13,7 @@ import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { Button, InFlight } from "../../ui";
 import type { Phone } from "./context";
 import { menu, type useCommand } from "./phone";
-import { canEstimate, canFollow } from "./plans";
+import { canEstimate, canFollow, followLabel } from "./plans";
 import { clock, Timeline, wakeAt } from "./timeline";
 
 function dropOff(plan: Plan, agenda: Agenda) {
@@ -183,7 +183,7 @@ export function Trips({
                 }
               >
                 <Radio size={17} aria-hidden />
-                {follows ? "Stop following" : "Follow trip"}
+                {follows ? "Stop following" : followLabel(phone, plan)}
               </Button>
             )}
             {canEstimate(plan, snapshot.at) && (
