@@ -14,14 +14,37 @@ struct Authentication: Sendable {
         case failed
     }
 
+    enum Purpose {
+        case signIn, link
+
+        init?(via: String) {
+            if via.range(
+                of: #"\A/auth/link/(?:apple|google)/[A-Za-z0-9_-]{43}\z"#, options: .regularExpression
+            ) != nil {
+                self = .link
+                return
+            }
+            // The server chooses which methods are offered. Never forward a callback,
+            // account action or malformed link ticket as another sign-in method.
+            guard via.range(of: #"\A/auth/[a-z][a-z0-9-]*\z"#, options: .regularExpression) != nil,
+                ![
+                    "/auth/continue", "/auth/logout", "/auth/finish", "/auth/callback", "/auth/native",
+                    "/auth/email", "/auth/link", "/auth/linked", "/auth/link-ticket",
+                ].contains(via)
+            else { return nil }
+            self = .signIn
+        }
+    }
+
     let start: URL
     let product: Product
+    let purpose: Purpose
     private let state: String
     private let verifier: String
     private let started: ContinuousClock.Instant
 
     init?(product: Product, next: String, via: String, now: ContinuousClock.Instant = .now) {
-        guard product.destination(next) == next,
+        guard product.destination(next) == next, let purpose = Purpose(via: via),
             let state = Self.randomToken(), let verifier = Self.randomToken()
         else { return nil }
         let challenge = Self.encode(Data(SHA256.hash(data: Data(verifier.utf8))))
@@ -32,13 +55,14 @@ struct Authentication: Sendable {
         guard let start = url.url else { return nil }
         self.start = start
         self.product = product
+        self.purpose = purpose
         self.state = state
         self.verifier = verifier
         self.started = now
     }
 
     func finish(_ callback: URL, now: ContinuousClock.Instant = .now) -> Result {
-        // Match the lifetime of the server's Discord challenge. The server emits
+        // Match the lifetime of the server's browser challenge. The server emits
         // URL-safe tokens with literal field names, never escaped aliases.
         guard now >= started, now < started.advanced(by: .seconds(600)),
             callback.absoluteString.utf8.count <= 512, callback.secureHost == product.host,

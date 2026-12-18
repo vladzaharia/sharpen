@@ -1855,7 +1855,23 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
-    name: "team-0054-person-blocks",
+    name: "team-0054-film",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS game_film (
+        game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+        person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+        report TEXT NOT NULL,
+        PRIMARY KEY(game_id,person_id)
+      );
+      CREATE INDEX IF NOT EXISTS film_person ON game_film(person_id,game_id);
+      CREATE TABLE IF NOT EXISTS film_notes (
+        game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+        note TEXT NOT NULL
+      )`);
+    },
+  },
+  {
+    name: "team-0055-person-blocks",
     run(sql) {
       sql.exec(`
         CREATE TABLE IF NOT EXISTS person_blocks (

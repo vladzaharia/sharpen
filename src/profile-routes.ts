@@ -44,6 +44,7 @@ import { isSnowflake } from "./protocol";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import type { Actor } from "./settings";
+import { downloadFilm } from "./team/film-import";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import type { ChannelState } from "./team-links";
@@ -469,6 +470,28 @@ export async function profileRoute(
         url.searchParams.get("audience") ?? undefined,
       );
       if (read.code) return gamedayRefusal(read.error, read.code);
+      if (url.searchParams.get("film") === "skyblue") {
+        const game = read.game;
+        if (
+          !game ||
+          !("film" in game) ||
+          !game.film ||
+          game.kind !== "scrimmage" ||
+          game.startsAt > game.now
+        )
+          return gamedayRefusal("Choose a past Hone+ scrimmage.", "bad-input");
+        try {
+          return Response.json(
+            { reports: await downloadFilm(game.date) },
+            { headers: { "Cache-Control": "private, no-store" } },
+          );
+        } catch {
+          return gamedayRefusal(
+            "Couldn’t read the report for this date.",
+            "bad-input",
+          );
+        }
+      }
       return Response.json({
         ...read.game,
         timeZone: await workshop.timeZone(),

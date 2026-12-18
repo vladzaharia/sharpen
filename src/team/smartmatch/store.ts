@@ -3,7 +3,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import type { DraftInput } from "./build";
 import { readDivisionPrior, readEvidence } from "./evidence";
+import { filmOverlaps, usesFilm, withFilm } from "./film";
 import {
   type Level,
   levelOf,
@@ -61,7 +63,7 @@ export function levelsFor(
 ): Record<string, Partial<Record<Role, Level>>> {
   const wanted = personIds ? new Set(personIds) : null;
   const out: Record<string, Partial<Record<Role, Level>>> = {};
-  if (!modelVersion(sql, teamId)) return out;
+  if (!storedVersion(sql, teamId)) return out;
   for (const row of sql
     .exec<{
       person_id: string;
@@ -92,34 +94,65 @@ export function levelsFor(
 }
 
 /** Pair scores keyed by `pairKey`; with `personIds`, only pairs whose two people are both named. */
+export function pairsFor(sql: Sql, teamId: string): Record<string, number>;
+export function pairsFor(
+  sql: Sql,
+  teamId: string,
+  personIds: readonly string[],
+): DraftInput["pairs"];
 export function pairsFor(
   sql: Sql,
   teamId: string,
   personIds?: readonly string[],
-): Record<string, number> {
+): DraftInput["pairs"] {
   const wanted = personIds ? new Set(personIds) : null;
   const out: Record<string, number> = {};
-  if (!modelVersion(sql, teamId)) return out;
-  for (const row of sql
-    .exec<{
-      unit: Role;
-      person_id: string;
-      partner_id: string;
-      score: number;
-    }>(
-      "SELECT unit, person_id, partner_id, score FROM lineup_pairs WHERE team_id = ?",
-      teamId,
-    )
-    .toArray()) {
-    if (wanted && !(wanted.has(row.person_id) && wanted.has(row.partner_id)))
-      continue;
-    out[pairKey(row.unit, row.person_id, row.partner_id)] = row.score;
+  const version = storedVersion(sql, teamId);
+  if (version) {
+    for (const row of sql
+      .exec<{
+        unit: Role;
+        person_id: string;
+        partner_id: string;
+        score: number;
+      }>(
+        "SELECT unit, person_id, partner_id, score FROM lineup_pairs WHERE team_id = ?",
+        teamId,
+      )
+      .toArray()) {
+      if (wanted && !(wanted.has(row.person_id) && wanted.has(row.partner_id)))
+        continue;
+      out[pairKey(row.unit, row.person_id, row.partner_id)] = row.score;
+    }
   }
+  if (wanted && usesFilm(sql, teamId))
+    return (gameId, positional, method) => {
+      const scores =
+        method === "smartmatch"
+          ? withFilm(sql, teamId, gameId, out, wanted, positional)
+          : out;
+      return version || Object.keys(scores).length ? scores : null;
+    };
   return out;
 }
 
-/** A counter that moves only when what a lineup would read changes; 0 for a team with no model. */
+/** Keep draft cache keys sensitive to reviewed overlaps without storing film in the nightly model. */
 export function modelVersion(sql: Sql, teamId: string): number {
+  const version = storedVersion(sql, teamId);
+  if (!usesFilm(sql, teamId)) return version;
+  const overlaps = filmOverlaps(sql, teamId);
+  if (!overlaps.length) return version;
+  return (
+    -1 -
+    Number.parseInt(
+      fingerprint(JSON.stringify([version, overlaps])).slice(0, 12),
+      16,
+    )
+  );
+}
+
+/** A counter that moves only when what a lineup would read changes; 0 for a team with no model. */
+function storedVersion(sql: Sql, teamId: string): number {
   const row = sql
     .exec<{ version: number; content_hash: string }>(
       "SELECT version, content_hash FROM lineup_model WHERE team_id = ?",

@@ -190,11 +190,13 @@ export function teamPage(
                 ? "Channel changed"
                 : row.subject.startsWith("team-rulebook:")
                   ? "Rulebook changed"
-                  : row.subject === "lineup-method"
-                    ? "Lineup method changed"
-                    : setting
-                      ? `${setting} turned ${row.after === "true" ? "on" : "off"}`
-                      : "Changed",
+                  : row.subject === "film"
+                    ? "Game film updated"
+                    : row.subject === "lineup-method"
+                      ? "Lineup method changed"
+                      : setting
+                        ? `${setting} turned ${row.after === "true" ? "on" : "off"}`
+                        : "Changed",
       };
     });
   const { options, serverHoneEnabled, honePlusEnabled } = lineupSettings(

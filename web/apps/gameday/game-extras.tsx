@@ -4,6 +4,7 @@ import { Button, Notice } from "../../ui";
 import { RallyEventRow } from "./calendar-event";
 import { reviewReason } from "./event-model";
 import { useTeamEvents } from "./events";
+import { GameFilm } from "./film";
 import type { ScreenProps } from "./frame";
 import { RallyAnnouncements } from "./game-announcements";
 import type { Game } from "./ops";
@@ -79,6 +80,9 @@ export function GameExtras({ props }: { props: ScreenProps }) {
     <div className="gd-game-extras" key={game.id}>
       <RallyAnnouncements game={game} now={now} home={home} />
       <GameEvents game={game} now={now} />
+      {game.film && game.honeEnabled !== false && (
+        <GameFilm props={props} film={game.film} />
+      )}
     </div>
   );
 }

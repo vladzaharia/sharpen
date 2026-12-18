@@ -85,8 +85,23 @@ final class DeviceBridge {
     void started(String url) {
         retire();
         URI uri = Routes.https(url);
-        if (Routes.is(uri, Routes.AUTH, "/auth/logout") || Routes.is(uri, Routes.AUTH, "/signin")
-                || Routes.is(uri, Routes.AUTH, "/")) PlanStore.SERIAL.execute(device::clear);
+        if (Routes.logout(uri) || Routes.is(uri, Routes.AUTH, "/signin") || Routes.is(uri, Routes.AUTH, "/")) {
+            boolean account = routes.linkDestination(uri) != null;
+            PlanStore.SERIAL.execute(() -> {
+                if (account) {
+                    try {
+                        if (PlanRefreshService.browserCookie(PlanRefreshService.endpoint(routes)) != null) return;
+                    } catch (RuntimeException unavailable) {
+                        // An unavailable WebView cookie store cannot establish a current session.
+                    }
+                }
+                device.clear();
+            });
+        }
+    }
+
+    void signedOut() {
+        PlanStore.SERIAL.execute(() -> device.clear(true, false, ""));
     }
 
     private void receive(int document, JavaScriptReplyProxy reply, String text) {
@@ -187,6 +202,7 @@ final class DeviceBridge {
             if (request.action().equals("sync")) {
                 HockeyDevice.Status result = device.sync(request.snapshot());
                 if (!"stale".equals(result.error())) activity.runOnUiThread(() -> {
+                    if (document == page) activity.verifiedSession();
                     if (dialog != null && dialog.isShowing() && !request.scope().equals(dialogScope)) dialog.cancel();
                 });
                 status(result);

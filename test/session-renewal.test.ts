@@ -1,5 +1,7 @@
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { expect, it, vi } from "vitest";
+import { readSession, renewedCookies } from "../src/accounts/session";
+import type { Env } from "../src/env";
 import { signedIn } from "./session";
 
 const origin = "https://sharpen.example";
@@ -25,6 +27,28 @@ it("a person's request after the update age renews the session cookie for 30 day
   const [renewed] = setTokens(due);
   expect(renewed).toMatch(/Max-Age=2592000\b/);
 });
+
+it.each(["player", "gameday"])(
+  "keeps the renewal for the foreground after a %s calendar refresh",
+  async (app) => {
+    const s = await signedIn({ id: "100000000000000041" });
+    const headers = { Cookie: s.cookie, "X-Sharpen-Refresh": "1" };
+    const refresh = () =>
+      new Request(`${origin}/api/${app}/device`, { method: "POST", headers });
+    vi.setSystemTime(new Date("2030-01-02T12:00:01Z"));
+    const request = refresh();
+    const session = await readSession(request, env as Env, false);
+    expect(session?.key).toBe(s.key);
+    const background = new Headers();
+    renewedCookies(request, background);
+    expect(background.getSetCookie()).toEqual([]);
+    const foreground = await SELF.fetch(`${origin}/api/session`, { headers });
+    expect(foreground.status).toBe(200);
+    expect(setTokens(foreground)[0]).toMatch(/Max-Age=2592000\b/);
+    vi.setSystemTime(new Date("2030-02-02T12:00:02Z"));
+    expect(await readSession(refresh(), env as Env, false)).toBeNull();
+  },
+);
 
 it("an Activity session never renews or sets a cookie", async () => {
   const s = await signedIn(

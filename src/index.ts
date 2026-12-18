@@ -20,7 +20,11 @@ import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { signInDemo } from "./accounts/demo";
-import { nativeInProgress } from "./accounts/native";
+import {
+  bindNativeSession,
+  nativeInProgress,
+  nativePending,
+} from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
@@ -515,6 +519,8 @@ async function route(
         url.origin,
         readTheme(request.headers.get("Cookie")),
         "error",
+        request.headers.get("User-Agent") ?? "",
+        (await nativePending(request, env))?.attempt,
       );
       return new Response(page.body, { status: 401, headers: page.headers });
     }
@@ -539,7 +545,7 @@ async function route(
     const next = accountReturn(signInDestination(url.searchParams), request);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
     // An app's sheet shows every method even when it already holds a session.
-    const sheet = session && (await nativeInProgress(request, env, session));
+    const sheet = await nativeInProgress(request, env, session);
     if (session && !sheet && url.searchParams.has("next"))
       return Response.redirect(
         new URL(loginReturnUrl(next, url.origin), url).href,
@@ -558,6 +564,8 @@ async function route(
       url.origin,
       readTheme(request.headers.get("Cookie")),
       Boolean(reviewDestination(next)),
+      request.headers.get("User-Agent") ?? "",
+      sheet?.attempt,
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -606,6 +614,7 @@ async function route(
       url.origin,
       readTheme(request.headers.get("Cookie")),
       Boolean(reviewDestination(next)),
+      request.headers.get("User-Agent") ?? "",
     );
   }
   const installResponse = await appInstallRoute(request, env);
@@ -1267,8 +1276,10 @@ export default {
       secured.headers
         .getSetCookie()
         .some((c) => /^__Secure-sharpen\.session_token=[^;]/.test(c))
-    )
+    ) {
+      await bindNativeSession(request, env, secured.headers);
       clearEndedSoon(env, ctx);
+    }
     // A refused request sets no cookie at all.
     renewedCookies(
       request,

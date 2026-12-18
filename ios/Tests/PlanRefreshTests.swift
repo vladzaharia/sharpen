@@ -8,10 +8,12 @@ import XCTest
 #endif
 
 final class PlanRefreshTests: XCTestCase {
-    private func cookie(_ path: String = "/", name: String = "__Secure-sharpen_session") throws -> HTTPCookie {
+    private let token = "synthetic." + String(repeating: "A", count: 43) + "="
+
+    private func cookie(_ path: String = "/", name: String = "__Secure-sharpen.session_token") throws -> HTTPCookie {
         let url = PlanRefresh.url
         let root = Product.current.host.split(separator: ".").dropFirst().joined(separator: ".")
-        let header = "\(name)=synthetic.session; Path=\(path); Domain=\(root); HttpOnly; Secure"
+        let header = "\(name)=\(token); Path=\(path); Domain=\(root); HttpOnly; Secure"
         return try XCTUnwrap(HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: url).first)
     }
 
@@ -35,7 +37,7 @@ final class PlanRefreshTests: XCTestCase {
             XCTAssertEqual(endpoint.path, "/api/gameday/device")
         #endif
         XCTAssertEqual(request.httpMethod, "POST")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "__Secure-sharpen_session=synthetic.session")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "__Secure-sharpen.session_token=" + token)
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Sharpen-Refresh"), "1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Sharpen-Guild"), PhoneFixture.guild)
         XCTAssertFalse(request.httpShouldHandleCookies)

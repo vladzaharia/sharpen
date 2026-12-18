@@ -30,7 +30,11 @@ export async function finishSignIn(
   const session = await loginSession(request, env, true);
   const native = await nativeFinish(request, env, session);
   if (native) return native;
+  // A stale sheet never becomes a normal web sign-in, even after a second sheet opens.
+  if (url.searchParams.has("sheet"))
+    return accessPage(request, env, "expired", 400);
   const login = await readLogin(request, env);
+  if (login?.sheet) return accessPage(request, env, "expired", 400);
   const error = url.searchParams.get("error");
   if (error) {
     const [kind, status] =

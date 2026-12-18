@@ -929,3 +929,86 @@ describe("max skaters conversion", () => {
     });
   });
 });
+
+describe("private training from My stats", () => {
+  it("shows only the viewer's reviews, newest first, and keeps public clicks private", async () => {
+    await seed();
+    const other = await person();
+    const older = await game();
+    const newer = await game();
+    expect(text(await workshop().handle(click("tm:me:-:stats")))).not.toContain(
+      "My training",
+    );
+    await inServer((sql) => {
+      sql.exec("INSERT INTO team_hone(team_id, plus_enabled) VALUES ('t1',1)");
+      sql.exec(
+        "UPDATE games SET starts_at = CASE WHEN id=? THEN 200 ELSE 100 END, status='final'",
+        newer,
+      );
+      for (const [gameId, id, focus] of [
+        [older, "cap", "Old cue"],
+        [newer, "cap", "Latest cue"],
+        [newer, other, "Private cue"],
+      ] as const) {
+        sql.exec(
+          "INSERT INTO game_film(game_id,person_id,report) VALUES (?,?,?)",
+          gameId,
+          id,
+          JSON.stringify({
+            number: 12,
+            role: "skater",
+            seconds: 130,
+            shifts: 3,
+            longest: 50,
+            goalsFor: 1,
+            goalsAgainst: 0,
+            partners: [],
+            url: "",
+            focus,
+          }),
+        );
+      }
+    });
+    expect(text(await workshop().handle(click("tm:me:-:stats")))).toContain(
+      "My training",
+    );
+    expect(
+      text(await workshop().handle(click(`tm:me:${other}:stats`))),
+    ).not.toContain("My training");
+    const latest = await workshop().handle({
+      ...click("tm:me:-:film"),
+      message: { id: "100000000000000050", flags: 0 },
+    });
+    expect(latest).toMatchObject({ type: 4, data: { flags: 32832 } });
+    expect(text(latest)).toContain("Latest cue");
+    expect(text(latest)).not.toContain("Private cue");
+    expect(text(latest)).toContain("tm:me:t1:film:1");
+    const previous = await workshop().handle(click("tm:me:t1:film:1"));
+    expect(previous).toMatchObject({ type: 7 });
+    expect(text(previous)).toContain("Old cue");
+    expect(text(previous)).not.toContain("Latest cue");
+  });
+
+  it("checks the selected team and both Hone switches again on stale controls", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id,name) VALUES ('t2','Other team')");
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled) VALUES ('t1',1),('t2',1)",
+      );
+    });
+    const open = async (id: string) =>
+      text(await workshop().handle(click(`tm:me:${id}:film`)));
+    expect(await open("t1")).toContain("No reviews yet");
+    expect(await open("t2")).toContain("Training unavailable");
+    await inServer((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=0 WHERE team_id='t1'");
+    });
+    expect(await open("t1")).toContain("Training unavailable");
+    await inServer((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=1");
+      sql.exec("INSERT OR REPLACE INTO server_hone(id,enabled) VALUES (1,0)");
+    });
+    expect(await open("t1")).toContain("Training unavailable");
+  });
+});
