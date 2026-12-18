@@ -13,7 +13,7 @@ import { unknownProviderPage } from "../web-routes";
 import { readLogin } from "./discord";
 import { providerLinkCookie, readLink } from "./link.ts";
 import { APPLE_METHOD, GOOGLE_METHOD } from "./methods.ts";
-import { nativeFinish } from "./native";
+import { nativeFinish, nativeInProgress } from "./native";
 
 /** The library's own codes for a state that is gone, replayed or past its time: the attempt cannot be finished, only started again. */
 const UNKNOWN = ["signup_disabled", "account_not_linked"];
@@ -33,24 +33,7 @@ export async function finishSignIn(
   const url = new URL(request.url);
   // An app's sheet finishes with its own approval, whatever method signed in.
   const session = await loginSession(request, env, true);
-  const native = await nativeFinish(request, env, session);
-  if (native) return native;
-  // A stale sheet never becomes a normal web sign-in, even after a second sheet opens.
-  if (url.searchParams.has("sheet"))
-    return accessPage(request, env, "expired", 400);
   const login = await readLogin(request, env);
-  if (login?.sheet) return accessPage(request, env, "expired", 400);
-  // Only an ordinary web login can confirm an email attachment. A previous browser tab must not intercept an app's return.
-  if (
-    session?.method === "discord" &&
-    !session.audience &&
-    !url.searchParams.get("error") &&
-    browserNavigation(request) &&
-    (await readLink(request, env))
-  )
-    return cleared(
-      new Response(null, { status: 302, headers: { Location: "/auth/link" } }),
-    );
   const error = url.searchParams.get("error");
   // An Apple or Google identity no account holds creates nothing; Discord is the one way on.
   if (
@@ -59,20 +42,50 @@ export async function finishSignIn(
     (login?.method === "apple" || login?.method === "google") &&
     browserNavigation(request)
   ) {
-    const page = unknownProviderPage(
-      (login.method === "apple" ? APPLE_METHOD : GOOGLE_METHOD).label,
-      login.next,
-      url.origin,
-      readAppearance(request),
+    // Keep the person in the same sheet. Only a web sign-in may
+    // carry a pending link through Discord.
+    if (login.sheet || url.searchParams.has("sheet")) {
+      const pending = await nativeInProgress(request, env, session);
+      if (
+        !pending ||
+        pending.attempt !== login.sheet ||
+        pending.next !== login.next
+      )
+        return accessPage(request, env, "expired", 400);
+    }
+    const page = cleared(
+      unknownProviderPage(
+        (login.method === "apple" ? APPLE_METHOD : GOOGLE_METHOD).label,
+        login.next,
+        url.origin,
+        readAppearance(request),
+        login.sheet,
+      ),
     );
-    page.headers.set("Cache-Control", "no-store");
-    page.headers.append("Set-Cookie", LOGIN_CLEAR);
-    page.headers.append(
-      "Set-Cookie",
-      await providerLinkCookie(env, login.method, login.next),
-    );
+    if (!login.sheet)
+      page.headers.append(
+        "Set-Cookie",
+        await providerLinkCookie(env, login.method, login.next),
+      );
     return page;
   }
+  const native = await nativeFinish(request, env, session);
+  if (native) return native;
+  // A stale sheet never becomes a normal web sign-in, even after a second sheet opens.
+  if (url.searchParams.has("sheet"))
+    return accessPage(request, env, "expired", 400);
+  if (login?.sheet) return accessPage(request, env, "expired", 400);
+  // Only an ordinary web login can confirm an email attachment. A previous browser tab must not intercept an app's return.
+  if (
+    session?.method === "discord" &&
+    !session.audience &&
+    !error &&
+    browserNavigation(request) &&
+    (await readLink(request, env))
+  )
+    return cleared(
+      new Response(null, { status: 302, headers: { Location: "/auth/link" } }),
+    );
   if (error) {
     const [kind, status] =
       error === "access_denied"

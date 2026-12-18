@@ -13,13 +13,15 @@ import {
   Ellipsis,
   History,
   Inbox,
+  Send,
   Tags,
   UserRoundPlus,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { WALK_IN } from "../../../src/copy";
+import { SESSION_POSTS, WALK_IN } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { rememberServer } from "../../client";
+import { officeAccess } from "../../../src/core/office";
+import { appHref, embedded, rememberServer } from "../../client";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
 import { Sheet } from "../../ui";
@@ -58,7 +60,8 @@ export function GrindHeader({
   /** An open session can receive a walk-in. Other destinations start unattached. */
   event?: string;
 }) {
-  const { guild, servers = [] } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild, servers = [] } = scope;
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const router = useRouter();
@@ -185,6 +188,17 @@ export function GrindHeader({
                 {label}
               </Link>
             ))}
+            {!embedded && officeAccess(scope).sharpening && (
+              <a
+                className="button button--quiet"
+                href={appHref(
+                  `/settings/sharpening?${new URLSearchParams({ guild, part: "posts" })}`,
+                )}
+              >
+                <Send size={18} aria-hidden />
+                {SESSION_POSTS}
+              </a>
+            )}
           </nav>
         </Sheet>
       )}

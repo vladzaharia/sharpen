@@ -136,6 +136,7 @@ final class DeviceBridge {
         final JavaScriptReplyProxy reply;
         final DeviceMessage request;
         final Map<String, Object> data = new HashMap<>();
+        boolean requestedAccess;
 
         Call(int document, JavaScriptReplyProxy reply, DeviceMessage request) {
             this.document = document;
@@ -176,6 +177,13 @@ final class DeviceBridge {
         }
 
         void requestAccess(String... names) {
+            // Android may report a runtime grant while still denying the operation.
+            // Rechecking the action after the prompt must not start another prompt.
+            if (requestedAccess) {
+                finish("denied");
+                return;
+            }
+            requestedAccess = true;
             show(() -> {
                 if (awaiting != null) {
                     finish("cancelled");

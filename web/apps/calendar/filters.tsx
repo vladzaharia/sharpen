@@ -274,7 +274,7 @@ function FilterSheet(props: Props & { close: () => void }) {
       group === "rinks"
         ? body
             .closest(".sheet")
-            ?.querySelector<HTMLElement>(".calendar-sheet-title button")
+            ?.querySelector<HTMLElement>(".sheet-back-title button")
         : group
           ? body.querySelector<HTMLElement>("input, select")
           : body.querySelector<HTMLElement>(
@@ -310,7 +310,7 @@ function FilterSheet(props: Props & { close: () => void }) {
       className="calendar-sheet"
       titleContent={
         group && (
-          <div className="calendar-sheet-title">
+          <div className="sheet-back-title">
             <IconButton
               label="Back to Filter"
               variant="quiet"

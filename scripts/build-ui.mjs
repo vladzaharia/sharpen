@@ -126,7 +126,15 @@ async function appStyles() {
     write: false,
     treeShaking: true,
     metafile: true,
-    loader: { ".css": "text", ".svg": "text", ".woff2": "file" },
+    // Style discovery also runs on clean checkouts without generated assets.
+    external: ["*/generated/promotion-assets.json"],
+    loader: {
+      ".css": "text",
+      ".svg": "text",
+      ".woff2": "file",
+      ".jpg": "file",
+      ".webp": "file",
+    },
   });
   const used = new Set();
   for (const output of Object.values(metafile.outputs)) {

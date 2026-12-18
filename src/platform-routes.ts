@@ -14,11 +14,12 @@ import { platformOperators } from "./core/platform-operators";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { InputError } from "./model";
+import { promotion } from "./promotion";
 import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
-  /^\/platform(?:\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20})?$/;
+  /^\/platform(?:\/promotion|\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20})?$/;
 const ACCOUNT =
   /^\/api\/platform\/accounts\/(\d{17,20})(\/sign-out|\/remove)?$/;
 const SEARCH_LIMIT = 100;
@@ -105,6 +106,14 @@ export async function platformRoute(
       : null;
   const directory = env.WORKSHOPS.getByName("member-directory");
   if (request.method === "GET") {
+    if (url.pathname === "/api/platform/promotion") {
+      const country = url.searchParams.get("country");
+      if (country !== null && country !== "US" && country !== "CA")
+        return refused("Choose a country.");
+      return Response.json(country ? await promotion(country) : null, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     if (url.pathname === "/api/platform/servers") {
       const after = url.searchParams.get("after");
       if (after !== null)

@@ -1721,6 +1721,7 @@ export function gamedayToday(
     date: dayOf(now, zone),
     games,
     calledOff,
+    canPlanTrips: teams.length > 0,
     teams: openable.map((id) => teamRef(sql, id)),
   };
 }

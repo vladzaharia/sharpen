@@ -2,18 +2,22 @@
 // information or publish a change on a live team.
 const tests = {
   Stride: {
-    settings: "Settings → App",
     plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Open a confirmed game and tap Follow trip. Check the next time, from packing to the drive home. Try Directions and Rink details. Verify the game and jersey after unlock. Change your drive in Settings → App → Travel times. Check that puck drop stays put, then restore it. Unpin and reopen Stride.",
+    play: "Tap Follow trip for a game. Try Directions and Rink details. Change the drive in Settings → Travel times. Check that only departure moves. Restore it and Unpin.",
   },
   Rally: {
-    settings: "Settings",
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "As a captain or alternate, tap Follow trip. Check arrival time, then open Roll call. Compare the counts and their time. After the game, try Wrap-up. Unpin and check the alert stays gone. In Settings → Calendar sync, refresh twice and check for duplicates.",
+    play: "As a captain or alternate, tap Follow trip. Check Roll call at the rink and Wrap-up afterward. Unpin. Refresh twice in Settings → Calendar sync and check for duplicates.",
   },
 };
+
+const appearance = `Colors and app icon
+
+Open Settings → Theme. Choose Team light, then open App icon and choose Team dark. Tap Done. Check that the page stays light and the Home Screen icon has a dark background. Try Team color for a solid team tile.
+
+Under App icon, choose App color. Compare Enamel, Clean and Cut Steel, then try Pride. If an icon unlocks, try Use icon and check that your theme stays the same.`;
 
 function checks(app) {
   if (!Object.hasOwn(tests, app)) throw new Error("Unknown mobile product");
@@ -21,9 +25,11 @@ function checks(app) {
 }
 
 export function whatToTest(app, version, code) {
-  const { settings, plan, end } = checks(app);
+  const { plan, end } = checks(app);
   if (app === "Stride")
     return `${app} ${version} (${code})
+
+${appearance}
 
 Follow a game from packing to the drive home
 
@@ -35,12 +41,14 @@ Follow a game from packing to the drive home
 
 Also try a schedule change
 
-Open ${settings}. ${plan}
+Open Settings. ${plan}
 
 Sign in from a game link with Discord. If offered, try your linked email with its six-digit code or use Apple or Google. ${end}
 
 Send TestFlight feedback with the step, device, iOS version, expected and displayed time, and whether the phone was locked. Leave out codes, links, names and team details.`;
   return `${app} ${version} (${code})
+
+${appearance}
 
 Follow a game as a captain or alternate
 
@@ -52,23 +60,31 @@ Follow a game as a captain or alternate
 Also try sign-in and Calendar
 
 Start with Discord. Cancel once, then sign in from a team link. Try a linked email with its six-digit code, Apple or Google when offered. Check that the same team opens.
-Open ${settings}. ${plan} ${end}
+Open Settings. ${plan} ${end}
 
 Send TestFlight feedback with the step, sign-in method, device, iOS or iPadOS version and approximate time. Leave out codes, email addresses, links and player details.`;
 }
 
 export function playNotes(app) {
-  return `${checks(app).play}
+  return `In Settings → Theme, try Team light with a Team dark app icon. Check your home screen. Try Enamel, Clean or Cut Steel with App color.
 
-Start with Discord. Try linked email, Apple or Google when offered. Enter codes where you asked for them. Report the step, phone model and Android version. Leave out names and codes.`;
+${checks(app).play}
+
+Start with Discord. Try linked email, Apple or Google if offered. Report the step, phone and Android version. Leave out names and codes.`;
 }
 
 export function androidNotes(code) {
-  return `## Stride
+  return `## Colors and app icon
+
+In Settings → Theme, set your colors and app icon separately. Choose Team color for a solid tile or Team light and Team dark for jersey colors. Enamel is the default. Try Clean or Cut Steel with App color or Sharpen.
+
+Pride is always available. Each new edition unlocks two weeks before its event and stays in the collection.
+
+## Stride
 
 • Tap Follow trip on a confirmed game. Check the next deadline in your notifications, from packing to heading home.
 • Open the bag checklist, directions or rink details for that game. Unpin to stop following.
-• Set driving and changing time in Settings → App → Travel times. Check your departure and puck drop in Upcoming trips.
+• Set driving and changing time in Settings → Travel times. Check your departure and puck drop in Upcoming trips.
 
 ## Rally
 

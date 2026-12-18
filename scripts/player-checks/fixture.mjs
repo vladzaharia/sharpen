@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { Temporal } from "@js-temporal/polyfill";
 import { serverIcon } from "../browser-media.mjs";
+import { mockAccount } from "../my-sign-in-check.mjs";
 
 // The seeded member for every Player check: a fixture-mocked API, since the preview signs nobody in.
 // Two teams, an upcoming game, a final game, a duty, a sub ask and one ice pick.
@@ -1690,6 +1691,7 @@ export async function mockPlayer(page, origin, initial = {}) {
     }
     return route.fulfill({ status: 404, json: { error: "Not found." } });
   });
+  await mockAccount(page, origin);
   return state;
 }
 

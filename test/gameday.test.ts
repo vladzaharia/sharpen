@@ -829,6 +829,8 @@ describe("today", () => {
       (await workshop().gamedayToday(who)).view;
     const mine = await today(captain);
     expect(mine?.date).toBe("2030-01-01");
+    expect(mine?.canPlanTrips).toBe(true);
+    expect((await today(alternate))?.canPlanTrips).toBe(true);
     expect(mine?.games.map((g) => [g.id, g.date])).toEqual([
       [tonight, "2030-01-01"],
     ]);
@@ -837,6 +839,7 @@ describe("today", () => {
     expect(await today(player)).toBeNull();
     // A manager may open any team to read it, but is Captain of none: no games of their own.
     const managed = await today(manager);
+    expect(managed?.canPlanTrips).toBe(false);
     expect(managed?.games).toEqual([]);
     expect(managed?.teams.map((t) => t.id)).toEqual(["t1", "t2"]);
     // A game that started within 18 hours with roll call open stays current.

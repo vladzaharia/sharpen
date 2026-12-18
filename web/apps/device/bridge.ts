@@ -96,12 +96,18 @@ const errors = new Set<FailureCode>([
   "unavailable",
   "managed",
 ]);
-export function failureText(reason?: FailureCode) {
+export function failureText(reason?: FailureCode, action?: Feature) {
   switch (reason) {
     case "managed":
       return "Another app or device updates this calendar.";
     case "denied":
-      return "Access is off. Check this app’s permissions.";
+      if (action === "calendar" || action === "conflicts" || action === "save")
+        return "Allow calendar access in your device’s settings.";
+      if (action === "alerts")
+        return "Allow notifications in your device’s settings.";
+      if (action === "reminders")
+        return "Allow access to Reminders in your device’s settings.";
+      return "Check this app’s permissions in your device’s settings.";
     case "unsupported":
       return "Update the app to use this feature.";
     case "unavailable":

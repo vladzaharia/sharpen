@@ -150,7 +150,9 @@ for (const app of ["Stride", "Rally"]) {
     assert.ok(text.startsWith(`${app} 1.0.0 (1002)`));
     assert.ok(
       text.includes(
-        app === "Stride" ? "Settings → App" : "Settings. In Calendar sync",
+        app === "Stride"
+          ? "Settings. In Travel times"
+          : "Settings. In Calendar sync",
       ),
     );
     assert.doesNotMatch(text, /Calendar → Phone/);
@@ -270,7 +272,7 @@ test("Play instructions fit each listing and use the controls in the installed a
     assert.ok(
       text.includes(
         app === "Stride"
-          ? "Settings → App → Travel times"
+          ? "Settings → Travel times"
           : "Settings → Calendar sync",
       ),
     );
@@ -283,6 +285,25 @@ test("Play instructions fit each listing and use the controls in the installed a
       assert.ok(text.includes(part));
   }
   assert.throws(() => playNotes("Other"), /Unknown/);
+});
+
+test("both apps explain how to change the icon independently of the theme", () => {
+  for (const app of ["Stride", "Rally"]) {
+    const flight = whatToTest(app, "1.3.0", "1006");
+    for (const message of [playNotes(app), flight, androidNotes("1006")]) {
+      for (const text of [
+        "Settings → Theme",
+        "Team light",
+        "Team dark",
+        "Enamel",
+        "Clean",
+        "Cut Steel",
+      ])
+        assert.ok(message.includes(text), `${app} missing ${text}`);
+    }
+    assert.match(flight, /Use icon/);
+    assert.ok(flight.length <= 4000);
+  }
 });
 
 test("Stride testers can find the trip, verify privacy and stop it", () => {
@@ -325,7 +346,7 @@ test("Android notes feature both products and the installation link", () => {
     "Rally",
     "F-Droid",
     "1003",
-    "Settings → App → Travel times",
+    "Settings → Travel times",
     "Settings → Calendar sync",
   ])
     assert.ok(notes.includes(part));

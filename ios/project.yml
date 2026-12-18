@@ -50,6 +50,7 @@ targetTemplates:
     platform: iOS
     sources:
       - path: Glance
+      - path: ${application}/Assets.xcassets
       - path: Widgets
         excludes:
           - Info.plist

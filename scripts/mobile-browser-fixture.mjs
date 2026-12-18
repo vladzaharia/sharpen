@@ -28,6 +28,23 @@ export const userAgent = (product, platform) =>
 export const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
 
+// These fixtures use phone, tablet and desktop viewports at the default text size.
+export async function settingsIndex(page) {
+  const wide = page.viewportSize().width >= 768;
+  const name = "Settings sections";
+  const nav = page.getByRole("navigation", { name });
+  assert.equal(await button(page, name).isVisible(), !wide);
+  assert.equal(await nav.isVisible(), wide);
+  if (!wide) return null;
+  const links = nav.getByRole("button");
+  await links.first().waitFor();
+  assert.deepEqual(
+    await links.allTextContents(),
+    await page.locator(".app-preferences h2").allTextContents(),
+  );
+  return nav;
+}
+
 // The installed apps have no app chooser. Account actions must remain
 // reachable in Settings, including when a phone has no calendar access.
 export async function accountControls(page, shot) {
@@ -70,6 +87,26 @@ export async function accountControls(page, shot) {
   await picker.waitFor({ state: "hidden" });
   await general.getByText("App color", { exact: true }).waitFor();
   await iconControls(page, button(general, "Theme picker"), shot);
+  const nav = await settingsIndex(page);
+  if (nav) {
+    await button(nav, "Jump to Account").click();
+    await button(nav, "Jump to Account")
+      .and(nav.locator('[aria-current="location"]'))
+      .waitFor();
+  } else {
+    await button(page, "Settings sections").click();
+    const menu = page.getByRole("menu", { name: "Settings sections" });
+    await menu.waitFor();
+    assert.deepEqual(
+      await menu.getByRole("menuitem").allTextContents(),
+      await page.locator(".app-preferences h2").allTextContents(),
+    );
+    await menu.getByRole("menuitem", { name: "Account", exact: true }).click();
+  }
+  await page
+    .getByRole("heading", { name: "Account", exact: true })
+    .and(page.locator(":focus"))
+    .waitFor();
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [
     ["Report a user or content", "/signin?report=abuse"],
@@ -82,6 +119,7 @@ export async function accountControls(page, shot) {
     );
   }
   await signInControls(page, shot);
+  await linkControls(page, shot);
   const blocks = `${origin}/api/people/blocks**`;
   const api = (route) =>
     route.fulfill({
@@ -179,6 +217,76 @@ async function iconControls(page, trigger, shot) {
 }
 
 const address = "player.with.a.long.address@example.com";
+const linkTicket = "B".repeat(43);
+
+async function linkControls(page, shot) {
+  // Only the visible, trusted tap may leave Settings. An automatic click
+  // has no user activation in either native shell.
+  const here = new URL(page.url());
+  await page.evaluate(() => {
+    window.phoneLinkTaps = [];
+    document.addEventListener(
+      "click",
+      (event) => {
+        const a = event.target.closest("a");
+        if (a?.pathname.startsWith("/auth/link/")) {
+          window.phoneLinkTaps.push({ href: a.href, trusted: event.isTrusted });
+        }
+      },
+      true,
+    );
+  });
+  // Rejecting the click in the DOM would also reject the native handoff.
+  // Allow the navigation, then stop it locally before any provider request.
+  const links = "**/auth/link/**";
+  const intercept = (route) => route.fulfill({ status: 204 });
+  await page.route(links, intercept);
+  const taps = () => page.evaluate(() => window.phoneLinkTaps);
+  const methods = page.locator(".my-methods");
+  let count = 0;
+  for (const name of ["Apple", "Google"]) {
+    const action = button(methods, `Link ${name}`);
+    await action.click();
+    const modal = page.getByRole("dialog", { name: `Link ${name}?` });
+    if (name === "Apple") await button(modal, "Retry").click();
+    const proceed = modal.getByRole("link", { name: "Continue", exact: true });
+    await proceed.waitFor();
+    assert.equal((await taps()).length, count);
+    const expected = new URL(
+      `/auth/link/${name.toLowerCase()}/${linkTicket}`,
+      here,
+    );
+    expected.searchParams.set("next", here.pathname + here.search);
+    assert.equal(await proceed.evaluate((a) => a.href), expected.href);
+    if (name === "Apple") {
+      await shot("link-apple");
+      await button(modal, "Cancel").click();
+      await modal.waitFor({ state: "hidden" });
+      assert.equal((await taps()).length, count);
+      await action.click();
+    } else {
+      // A user may leave Settings open while the one-use ticket expires.
+      await page.clock.fastForward(61_000);
+      await proceed.waitFor({ state: "hidden" });
+      assert.equal((await taps()).length, count);
+      await button(modal, "Retry").click();
+    }
+    const [navigation] = await Promise.all([
+      page.waitForRequest(expected.href),
+      proceed.click(),
+    ]);
+    assert.ok(navigation.isNavigationRequest());
+    assert.equal(navigation.frame(), page.mainFrame());
+    assert.equal(navigation.method(), "GET");
+    assert.equal(navigation.headers().referer, undefined);
+    await modal.waitFor({ state: "hidden" });
+    const results = await taps();
+    assert.equal(results.length, ++count);
+    assert.deepEqual(results.at(-1), { href: expected.href, trusted: true });
+    assert.equal(page.url(), here.href);
+  }
+  await page.unroute(links, intercept);
+}
 
 async function signInControls(page, shot) {
   await page.getByRole("heading", { name: "Sign-in methods" }).waitFor();
@@ -231,7 +339,7 @@ async function signInControls(page, shot) {
       return row.scrollWidth <= row.clientWidth + 1 && el.clientWidth > 0;
     }),
   );
-  const unlink = button(page, "Remove");
+  const unlink = button(page, "Remove email");
   await unlink.scrollIntoViewIfNeeded();
   await shot("sign-in-methods");
   await unlink.click();
@@ -245,6 +353,7 @@ async function signInControls(page, shot) {
 // Exercise both steps without using a real mailbox or account.
 async function ownMethods(page, origin) {
   let linked = false;
+  let refused = false;
   const csrf = "fixture-only";
   await page.route(`${origin}/api/account/**`, (route) => {
     const request = route.request();
@@ -265,6 +374,8 @@ async function ownMethods(page, origin) {
               identity: linked ? address : undefined,
               action: linked ? "remove" : "add",
             },
+            { id: "apple", label: "Apple", action: "add" },
+            { id: "google", label: "Google", action: "add" },
           ],
         },
       });
@@ -272,6 +383,15 @@ async function ownMethods(page, origin) {
     assert.equal(request.method(), "POST");
     assert.equal(request.headers()["x-csrf-token"], csrf);
     const data = request.postDataJSON();
+    if (url.pathname === "/api/account/link-ticket") {
+      assert.deepEqual(Object.keys(data), ["method"]);
+      assert.ok(data.method === "apple" || data.method === "google");
+      if (!refused) {
+        refused = true;
+        return route.fulfill({ status: 409, json: { error: "Try again." } });
+      }
+      return route.fulfill({ json: { ticket: linkTicket } });
+    }
     if (url.pathname === "/api/account/email") {
       assert.deepEqual(data, { address });
       return route.fulfill({ json: { request: "enroll" } });
@@ -368,6 +488,9 @@ export async function installPhone(
         const data = { v: 1, id, ok: true };
         if (action === "sync" && window.syncResult) {
           Object.assign(data, window.syncResult);
+        } else if (action === window.deniedFeature) {
+          data.ok = false;
+          data.error = "denied";
         } else if (action === "conflicts" && window.conflictError) {
           data.ok = false;
           data.error = window.conflictError;

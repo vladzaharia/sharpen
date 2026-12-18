@@ -1,14 +1,28 @@
 import {
   keepPreviousData,
-  type UseQueryResult,
   useInfiniteQuery,
   useIsFetching,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronLeft, History, LogOut, Server, Users } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  History,
+  LogOut,
+  Megaphone,
+  Server,
+  Users,
+} from "lucide-react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { AccountSummary, PublicAccount } from "../src/accounts/directory";
 import {
   ACCOUNTS_HEADING,
@@ -29,9 +43,9 @@ import type {
 import { AppMark, AppNav } from "./apps/shell";
 import { Crest, useChangeMotion } from "./brand";
 import { ApiError, appHref, get, post } from "./client";
-import { QueryFailure } from "./dashboard";
 import { FilterBar, ListRow, RowList } from "./list";
 import styles from "./platform.css?url";
+import { PrivateRead } from "./platform-read";
 import { accessLost } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { SignInMethodsSection } from "./sign-in-methods";
@@ -52,7 +66,9 @@ import {
   toast,
   when,
 } from "./ui";
-import { ExternalLink, useSignOut } from "./workspace";
+import { useSignOut } from "./workspace";
+
+const Promotions = lazy(() => import("./promotion/page"));
 
 const moduleName = (id: string) =>
   (MODULE_NAMES as Record<string, string>)[id] ?? "Unknown module";
@@ -130,47 +146,6 @@ const avatarSrc = (id: string, hash?: string) =>
 
 const nameOf = (server: Pick<PlatformServer, "id" | "name">) =>
   server.name ?? server.id;
-
-/** Platform pages are private even to the sign-in router. Keep the tab and
- * recheck it when the operator returns from signing in. */
-function accessAction(error: Error | null) {
-  if (!(error instanceof ApiError)) return;
-  if (error.status === 401)
-    return (
-      <ExternalLink
-        className="button button--primary"
-        href={appHref("/signin")}
-      >
-        Sign in
-      </ExternalLink>
-    );
-  if (error.status === 404)
-    return (
-      <a className="button button--primary" href={appHref("/platform")}>
-        Servers
-      </a>
-    );
-}
-
-/** Directory data and typed searches are retired on any failed read. */
-function PrivateRead<T>({
-  query,
-  children,
-}: {
-  query: UseQueryResult<T, Error>;
-  children: (data: T) => ReactNode;
-}) {
-  if (query.isPending) return <Pending page />;
-  if (query.isError)
-    return (
-      <QueryFailure
-        error={query.error}
-        retry={() => void query.refetch()}
-        accessAction={accessAction(query.error)}
-      />
-    );
-  return children(query.data);
-}
 
 function EmptyReport({ children }: { children: string }) {
   const client = useQueryClient();
@@ -1043,6 +1018,7 @@ function AccountDetail({ id }: { id: string }) {
 export function PlatformApp() {
   const path = location.pathname.replace(/\/$/, "");
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
+  const promotion = path === "/platform/promotion";
   const audit = path === "/platform/audit";
   const account = /^\/platform\/accounts\/(\d{17,20})$/.exec(path)?.[1];
   const accounts = path === "/platform/accounts" || account !== undefined;
@@ -1072,7 +1048,9 @@ export function PlatformApp() {
         <AppNav label="Pages">
           <a
             href={appHref("/platform")}
-            aria-current={!audit && !accounts ? "page" : undefined}
+            aria-current={
+              !audit && !accounts && !promotion ? "page" : undefined
+            }
           >
             <Server size={18} aria-hidden /> Servers
           </a>
@@ -1087,6 +1065,12 @@ export function PlatformApp() {
             aria-current={audit ? "page" : undefined}
           >
             <History size={18} aria-hidden /> Audit
+          </a>
+          <a
+            href={appHref("/platform/promotion")}
+            aria-current={promotion ? "page" : undefined}
+          >
+            <Megaphone size={18} aria-hidden /> Promotions
           </a>
         </AppNav>
         <div className="app-identity">
@@ -1109,6 +1093,10 @@ export function PlatformApp() {
           <AccountList />
         ) : audit ? (
           <AuditList />
+        ) : promotion ? (
+          <Suspense fallback={<Pending page />}>
+            <Promotions />
+          </Suspense>
         ) : (
           <ServerList />
         )}

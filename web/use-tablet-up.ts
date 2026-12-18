@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 
+export const tabletMedia = () => window.matchMedia("(min-width: 48rem)");
+
 /** Phone: a sheet. Tablet and up: a modal. */
 export function useTabletUp() {
-  const query = "(min-width: 48rem)";
-  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  const [wide, setWide] = useState(() => tabletMedia().matches);
   useEffect(() => {
-    const list = window.matchMedia(query);
+    const list = tabletMedia();
     const update = () => setWide(list.matches);
     list.addEventListener("change", update);
     return () => list.removeEventListener("change", update);

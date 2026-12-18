@@ -7,6 +7,8 @@ import type { BookId } from "./team/rules/books/books";
 
 /** The captain app's label on Discord links and in the tour. */
 export const GAME_DAY = APP_NAMES.gameday;
+/** The named tester group in TestFlight and Google Play. */
+export const MOBILE_TEST_GROUP = "KHL LTP";
 export const REPORT_LABEL = "Report a user or content";
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) =>
@@ -87,6 +89,7 @@ export const SCRATCH = "Scratch";
 export const RANKS = "Ranks";
 
 /** Settings sections (settings design 4.1), each a page on the web and a view of the Discord card. */
+export const SESSION_POSTS = "Session posts";
 export const SECTION_NAMES = {
   switches: "Modules",
   roles: "Roles",
@@ -218,7 +221,7 @@ export const SLOT_COPY = {
     label: "Announcements",
     receives: "Posts without their own channel",
   },
-  "sharpening.sessions": { label: "Sessions", receives: "Session posts" },
+  "sharpening.sessions": { label: "Sessions", receives: SESSION_POSTS },
   "sharpening.panel": { label: "Service panel", receives: "The booking panel" },
   "team.channel": { label: "Team channel", receives: "Game cards and results" },
   "team.games": {
@@ -984,17 +987,22 @@ export const SUB_REQUESTS = {
 export const DUTY_ON_WORDS = "Captains can pick you.";
 /** What each sub-request choice means for the player, where they choose it. */
 export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
-  off: "No sub asks",
-  teams: "Asks from your teams",
-  any: "Asks from any team",
+  off: "No invitations to sub",
+  teams: "Only teams that list you as a sub",
+  any: "Any team on this server",
 };
 export const SUB_AT_ANY = "Sub at any position.";
 export const SUB_AVAILABLE = "Available to sub";
 export const SUB_BEFORE = "Puck drop before";
-export const subAudience = (scope: "teams" | "any") =>
-  scope === "teams"
-    ? "Captains and alternates whose sub lists you’re on can see this."
-    : "Captains and alternates on this server can see this.";
+export function subAudience(scope: "teams" | "any", active: boolean) {
+  const audience =
+    scope === "teams"
+      ? "Captains and alternates who list you as a sub"
+      : "Captains and alternates on this server";
+  return active
+    ? `${audience} can see your availability.`
+    : `${audience} will see your availability if you share it.`;
+}
 export const subUntil = (time: string) => `Available until ${time}`;
 export const askAvailable = (count: number) =>
   `Ask ${counted(count, "available sub")}`;
@@ -1689,7 +1697,7 @@ export function mailAppSignIn(
 }
 export const MAIL_NOT_LINKED_SUBJECT = "This email isn’t on a Sharpen account";
 export const MAIL_APP_NOT_LINKED_TEXT =
-  "This email isn’t on a Sharpen account.\n\nTo add it, go back to the app and sign in with Discord. In Stride, open Settings → App. In Rally, open Settings. Choose Add email and enter the new code there.\n\nIf you didn’t ask, ignore this email.";
+  "This email isn’t on a Sharpen account.\n\nTo add it, go back to the app and sign in with Discord. In Stride or Rally, open Settings. Under Sign-in methods, choose Add email and enter the new code there.\n\nIf you didn’t ask, ignore this email.";
 export const MAIL_ADD_LINK = "Add this email";
 export const mailNotLinkedText = (link: string) =>
   `Someone asked to sign in to Sharpen with this email. It isn’t on a Sharpen account.\n\nTo add it to yours, open this link and sign in with Discord:\n${link}\n\nThe link works once, for 10 minutes, where you asked for it.\n\nIf you didn’t ask, ignore this email.`;
@@ -1726,6 +1734,7 @@ export const linkProviderTitle = (label: string, name: string) =>
 export const PROVIDER_TAKEN = "This sign-in is on another account";
 export const PROVIDER_ALREADY = "Your account already has this sign-in";
 export const LINK_CHOICE = "Link";
+export const linkPhoneTitle = (label: string) => `Link ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";

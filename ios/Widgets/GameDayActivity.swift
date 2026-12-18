@@ -25,12 +25,18 @@ private struct Deadline: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: compact ? 5 : 8) {
-                Image(systemName: day.next.target.symbol)
-                    .font(compact ? .headline : .title3).foregroundStyle(accent).accessibilityHidden(true)
+            HStack(spacing: compact ? 4 : 8) {
+                Image(.mark)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: compact ? 19 : 30, height: compact ? 19 : 30)
+                    .accessibilityHidden(true)
                 target
-            }.fixedSize(horizontal: true, vertical: false)
-            target
+            }
+            // Let the Island scale its time next to the logo. On the Lock
+            // Screen give very large text priority when space runs out.
+            if !compact { target }
         }
         .accessibilityElement(children: .combine)
     }
@@ -53,10 +59,24 @@ private struct TimeLeft: View {
     var body: some View {
         // A scheduled finish is not a live game clock.
         if day.next.target != .end {
-            Text(timerInterval: day.counter, countsDown: true)
-                .font(compact ? .subheadline.bold() : .title.bold())
-                .monospacedDigit().multilineTextAlignment(.trailing)
-                .foregroundStyle(accent)
+            if #available(iOS 18.0, *) {
+                Text(.currentDate, format: GameDay.minuteTimer(day.counter))
+                    .font(compact ? .caption.bold() : .title2.bold())
+                    .monospacedDigit().multilineTextAlignment(.trailing)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(accent)
+            } else {
+                // iOS 17 adds seconds to relative times. Pair the scheduled
+                // minute with progress, omitting the system timer label.
+                ProgressView(timerInterval: day.counter, countsDown: true) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.linear)
+                .tint(accent)
+                .frame(width: 94)
+            }
         }
     }
 }
@@ -322,10 +342,10 @@ struct GameDayActivity: Widget {
             } compactTrailing: {
                 if !context.isStale {
                     TripClock(state: state) { day in
-                        if day.next.target == .end {
-                            Text(state.time(day.next.time)).font(.caption.bold())
-                        } else {
+                        if #available(iOS 18.0, *), day.next.target != .end {
                             TimeLeft(day: day, compact: true)
+                        } else {
+                            Text(state.time(day.next.time)).font(.caption.bold())
                         }
                     }
                     .frame(width: 52)

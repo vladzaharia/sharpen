@@ -122,6 +122,7 @@
 		877720E178464139B4EA1905 /* LightTeal.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7C6C43F098BE8EA647748E90 /* LightTeal.icon */; };
 		890F0C7009DDFDC772B80CBE /* Pride.icon in Resources */ = {isa = PBXBuildFile; fileRef = 70D6C206DEE0A85EB3EE9F50 /* Pride.icon */; };
 		8A32010106A4B02110946987 /* TeamSilver.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7F2279A1795C70FED178EE5F /* TeamSilver.icon */; };
+		8B7AE09F039F8CC26DBD2109 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5381197AA030D6C73699248E /* Assets.xcassets */; };
 		8E2D2AD0D7C7D39F4DC431E8 /* DriveEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74151F82D92AD7EE72EE72DA /* DriveEstimate.swift */; };
 		9108153C10043B5921A97DA2 /* Product.swift in Sources */ = {isa = PBXBuildFile; fileRef = F504DA4FB13DAB8120877B30 /* Product.swift */; };
 		92B6A1266F605DE4A4217223 /* TeamForest.icon in Resources */ = {isa = PBXBuildFile; fileRef = 6605100431AD020FC25E4644 /* TeamForest.icon */; };
@@ -168,6 +169,7 @@
 		C78A3DC2B8E12CDE801AE740 /* WakeAlarmTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F0E03A4DC5A6230DD23AA4C /* WakeAlarmTests.swift */; };
 		C852A6D2229312A75514A412 /* Launch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111FC3A9A200BF7726A4359A /* Launch.swift */; };
 		C8815E756E347BA3CFB1751A /* ActivityChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B83A5E47E585A168B86238 /* ActivityChanges.swift */; };
+		C9C58E216ABEDF6AE3C79162 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D047890D45C990DF01D6FA68 /* Assets.xcassets */; };
 		CAD17FD068DC3B2529EA6D98 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 2EB3C4262C4B4C7667BEECF0 /* AppIcon.icon */; };
 		CAF3E59751B69C687FF0336B /* NextGameWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0FCD8ACCB17043BA023366 /* NextGameWidget.swift */; };
 		CB3CF57A7C2E7C41BF85ED3A /* Halloween.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8526442670C915A99624ADB6 /* Halloween.icon */; };
@@ -727,6 +729,7 @@
 			buildConfigurationList = 2236AABA4ACA4E3C7436F52F /* Build configuration list for PBXNativeTarget "RallyWidgets" */;
 			buildPhases = (
 				F8E86F761648EF1BF34C6B21 /* Sources */,
+				4B0B8E77CEC5158A783BCEAF /* Resources */,
 			);
 			buildRules = (
 			);
@@ -802,6 +805,7 @@
 			buildConfigurationList = 98BFA0582B08728A5AF5342C /* Build configuration list for PBXNativeTarget "StrideWidgets" */;
 			buildPhases = (
 				48A8CA59B1B9E0A5C5C98E8E /* Sources */,
+				CC696DD0E9261B94F9A09222 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -862,6 +866,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		4B0B8E77CEC5158A783BCEAF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8B7AE09F039F8CC26DBD2109 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		66B488691AB6984EAC9AA043 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -981,6 +993,14 @@
 				B3DFF7A25942D2340EECE866 /* Thanksgiving.icon in Resources */,
 				9E258B5E310856B21D0BAD3D /* Valentine.icon in Resources */,
 				CE2C14FB463E09B637903EBB /* WinterClassic.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC696DD0E9261B94F9A09222 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C9C58E216ABEDF6AE3C79162 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
