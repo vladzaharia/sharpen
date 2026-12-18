@@ -5,6 +5,7 @@ import {
   command,
   installPhone,
   phoneAgenda,
+  settingsIndex,
   userAgent,
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
@@ -356,6 +357,14 @@ export async function run(h, size) {
       await button(web.page, "Upcoming trips").waitFor();
       await button(web.page, "Link Apple").waitFor();
       assert.equal(await button(web.page, "Calendar sync").count(), 0);
+      // Resize across the 42rem content threshold one pixel at a time. The
+      // heading menu and section list must switch together in both directions.
+      const desktop = web.page.viewportSize();
+      for (const width of [741, 740, 741]) {
+        await web.page.setViewportSize({ width, height: 820 });
+        await settingsIndex(web.page);
+      }
+      await web.page.setViewportSize(desktop);
       web.server.canPlanTrips = false;
       await web.page.reload();
       await button(web.page, "Add email").waitFor();

@@ -30,15 +30,14 @@ export const button = (where, name) =>
 
 // These fixtures use phone, tablet and desktop viewports at the default text size.
 export async function settingsIndex(page) {
-  const { width } = page.viewportSize();
-  const wide = width >= 768;
+  const body = await page.locator(".settings-body").boundingBox();
+  const wide = body.width >= 42 * 16;
   const name = "Settings sections";
   const nav = page.getByRole("navigation", { name });
   assert.equal(await button(page, name).isVisible(), !wide);
   assert.equal(await nav.isVisible(), wide);
   if (!wide) return null;
-  if (width >= 1100) {
-    const body = await page.locator(".settings-body").boundingBox();
+  if (page.viewportSize().width >= 1100) {
     assert.equal(
       body.width,
       1000,
