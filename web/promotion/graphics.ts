@@ -1,13 +1,11 @@
 import { encode } from "uqr";
-import sharpen from "../../assets/interface/slot-cut.svg?raw";
-import gameday from "../../public/app-icons/gameday/snow.svg?raw";
-import player from "../../public/app-icons/player/snow.svg?raw";
 import {
   APP_MARK_ACCENTS,
   APP_NAMES,
   APP_SNOW,
   APP_THEME,
 } from "../../src/core/app-names";
+import marks from "../generated/promotion-marks.json";
 export const VIVID = {
   sharpen: APP_MARK_ACCENTS.launcher.snow,
   player: "#14d6ff",
@@ -30,21 +28,18 @@ export type Data = {
 
 export const products = {
   sharpen: {
-    source: sharpen,
     name: "Sharpen",
     audience: "",
     title: "Hockey apps",
     tasks: ["Team schedule", "Rink directions", "Game reports"],
   },
   player: {
-    source: player,
     name: APP_NAMES.player,
     audience: "Players",
     title: "Plan your trip",
     tasks: ["Pack your bag", "Find the rink", "Log a skate"],
   },
   gameday: {
-    source: gameday,
     name: APP_NAMES.gameday,
     audience: "Captains & alternates",
     title: "Set the lineup",
@@ -54,10 +49,11 @@ export const products = {
 
 // Keep the official 16-unit paths. No nested document, styles or repeated IDs.
 export function mark(app: Data["app"], dark: boolean) {
-  const paths = [...products[app].source.matchAll(/\bd="([a-z\d., -]+)"/gi)];
-  const colors = APP_MARK_ACCENTS[app === "sharpen" ? "launcher" : app];
+  const id = app === "sharpen" ? "launcher" : app;
+  const paths = marks[id];
+  const colors = APP_MARK_ACCENTS[id];
   return paths
-    .map(([, path], i) => {
+    .map((path, i) => {
       const fill =
         i === paths.length - 1
           ? dark

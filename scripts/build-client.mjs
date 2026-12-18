@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { interfaceMarkPath } from "../src/core/app-names.ts";
 import { buildUi } from "./build-ui.mjs";
 
 const result = await build({
@@ -15,6 +16,21 @@ const destination = "web/generated/activity.js";
 const contents = result.outputFiles[0].contents;
 const previous = await readFile(destination).catch(() => null);
 if (!previous?.equals(contents)) await writeFile(destination, contents);
+
+// The platform's self-contained print files use the same paths as the
+// installed app marks. Public assets cannot be imported by the Vite client.
+const marks = {};
+for (const id of ["launcher", "player", "gameday"]) {
+  const svg = await readFile(`public${interfaceMarkPath(id, "snow")}`, "utf8");
+  const paths = Array.from(svg.matchAll(/\bd="([a-z\d., -]+)"/gi), (m) => m[1]);
+  if (!svg.includes('viewBox="0 0 16 16"') || paths.length < 2)
+    throw new Error(`Unexpected icon drawing for ${id}`);
+  marks[id] = paths;
+}
+const file = "web/generated/promotion-marks.json";
+const data = JSON.stringify(marks);
+if ((await readFile(file, "utf8").catch(() => null)) !== data)
+  await writeFile(file, data);
 
 await import("./build-startup.mjs");
 
