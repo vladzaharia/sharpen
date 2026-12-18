@@ -5,6 +5,7 @@ import {
   type Commitment,
   type DeviceApp,
   deviceKey,
+  gameKey,
   PLAN_LIMIT,
   type Plan,
   type PlanKind,
@@ -167,8 +168,18 @@ export function tripTimes(entry: Commitment, prefs: Trip, dropOff?: number) {
   const dress = start - before * minutes;
   const arrive = Math.min(dress - change * minutes, dropOff ?? Infinity);
   const leave = arrive - (prefs.parking + prefs.drive) * minutes;
-  const back = end + (change + prefs.parking + prefs.returning) * minutes;
-  return { dress, arrive, leave, pack: leave - prefs.pack * minutes, back };
+  const headHome = end + (change + prefs.parking) * minutes;
+  return {
+    dress,
+    arrive,
+    leave,
+    pack: leave - prefs.pack * minutes,
+    ...((kind === "game" || kind === "practice") &&
+      prefs.returning > 0 && {
+        headHome,
+      }),
+    back: headHome + prefs.returning * minutes,
+  };
 }
 
 type Interval = { start: number; end: number };
@@ -302,6 +313,19 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
   for (const entry of entries) {
     const { plan, teamId, gameId } = entry;
     if (plan.kind === "busy" || (entry.declined && !plan.cancelled)) continue;
+    const isGame = plan.kind === "game" || plan.kind === "practice";
+    // A Rally snapshot can outlive a game screen. Only publish a game and
+    // its bench/roll data under the current member's authorized team.
+    if (
+      isGame &&
+      data.app === "gameday" &&
+      (!gameId ||
+        plan.id !== gameKey(gameId) ||
+        !teamId ||
+        !data.teams.some((team) => team.id === teamId))
+    )
+      continue;
+    if (plan.captain && (!isGame || data.app !== "gameday")) continue;
     if (
       plan.start < from - 86400000 ||
       plan.end > to + 3 * 86400000 ||
@@ -313,6 +337,7 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
       continue;
     }
     const include =
+      !entry.returnOnly &&
       !plan.cancelled &&
       settings.kinds.includes(plan.kind) &&
       (!settings.confirmedOnly || plan.confirmed) &&
@@ -320,7 +345,6 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
         settings.teamIds === null ||
         settings.teamIds.includes(teamId));
     const path = destination(data, entry);
-    const isGame = plan.kind === "game" || plan.kind === "practice";
     const earlier = isGame && gameId ? dropOff.get(gameId) : undefined;
     const linked =
       earlier !== undefined &&
@@ -329,6 +353,7 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
         ? earlier
         : undefined;
     let times = tripTimes(entry, settings.trip, linked);
+    if (entry.returnOnly && times.back <= at) continue;
     if (settings.drives?.length) {
       const id = driveKey({ ...plan, arrive: times.arrive });
       const estimate = settings.drives.find((item) => item.id === id);
@@ -377,6 +402,7 @@ export function nextPlan(snapshot: Snapshot, now: number) {
     (p) =>
       (p.kind === "game" || p.kind === "practice") &&
       p.end > now &&
+      !p.final &&
       !p.cancelled,
   );
   return games.find((p) => p.confirmed) ?? games[0];

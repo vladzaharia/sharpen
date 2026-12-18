@@ -6,6 +6,7 @@ import {
 } from "cloudflare:test";
 import { betterAuth } from "better-auth";
 import { beforeAll, describe, expect, it } from "vitest";
+import config from "../cloudflare.config.ts";
 import { deploymentSecrets } from "../scripts/deploy-secrets.ts";
 import {
   APPLE_SECRETS,
@@ -331,15 +332,9 @@ describe("the deploy", () => {
 
   it("forwards the six secrets when set and leaves the Worker's value when unset", () => {
     expect(names).toHaveLength(6);
-    const deployed = [
-      ...names,
-      "SESSION_SECRET",
-      "PLATFORM_OPERATORS",
-      "LEAGUE_LINK_KEY",
-      "LEAGUE_LINK_KEYS",
-      "LEAGUE_URL_SERVERS",
-      "LEAGUE_URL_DENY",
-    ].map((name) => ({ name }));
+    const deployed = Object.entries(config.worker.env)
+      .filter(([, binding]) => binding.type === "secret")
+      .map(([name]) => ({ name }));
     expect(deploymentSecrets({ ...discord, ...all }, deployed)).toEqual({
       ...discord,
       ...all,

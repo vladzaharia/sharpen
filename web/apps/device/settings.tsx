@@ -66,7 +66,7 @@ export default function PhoneSettings({
   };
   const loaded = !!snapshot && !!agenda;
   const options = snapshot
-    ? upcoming(snapshot).filter(
+    ? upcoming(snapshot, phone.supports("gameDay")).filter(
         (p) => page !== "drive" || canEstimate(p, snapshot.at),
       )
     : [];

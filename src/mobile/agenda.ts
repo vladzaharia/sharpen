@@ -1,6 +1,7 @@
 import { DUTY_NAMES, matchupName } from "../copy";
 import { scheduleRange } from "../core/calendar-range";
 import { gameDateTime } from "../core/game-clock";
+import { localDate } from "../local-time";
 import {
   gameRow,
   gamesOf,
@@ -11,11 +12,12 @@ import {
 import { iceView } from "../player/ice";
 import { sharpeningView } from "../player/sharpening";
 import { eventsFor } from "../team/game-extras";
-import { gamedayTeams } from "../team/gameday";
-import { publishedLineups } from "../team/gameday-home";
+import { gamedayAccess, gamedayTeams } from "../team/gameday";
+import { publishedLineup, publishedLineups } from "../team/gameday-home";
 import { sessionConfig } from "../team/offer-store";
 import { playerPrefs } from "../team/player-prefs";
 import { boundSets, listRules, rulesReady } from "../team/rules/store";
+import { acceptedSpot } from "../team/sub-seat";
 import { seated, seatIn } from "../team/waitlist";
 import { assignedRole, benchSheets, rollCounts } from "./bench";
 import {
@@ -27,11 +29,132 @@ import {
   deviceKey as key,
   PLAN_LIMIT,
   type PlanKind,
+  type Roll,
   replyKey,
   ruleKey,
   shortText,
   startsIn,
 } from "./model";
+import { limits } from "./planner";
+
+// The foreground read has no access to this player's travel preferences.
+// Bound the lookback here and let the planner apply the exact return time.
+const maxReturnSeconds =
+  (Math.max(limits.skater, limits.goalie) + limits.parking + limits.returning) *
+  60;
+
+/** Server-side trip inputs for a single activity. Times are epoch seconds.
+ * The venue is for the local comparison with the enrolled trip. */
+export type ActivityGame = {
+  start: number;
+  end: number;
+  zone: string;
+  practice: boolean;
+  final: boolean;
+  place: string;
+  dressMinutes?: number;
+  roll?: Roll;
+};
+
+/** Recheck the current member and game on each update. Never resolve a
+ * device plan ID, a different game on the team or a whole calendar here. */
+export function activityGame(
+  ctx: PlayerCtx,
+  app: DeviceApp,
+  gameId: string,
+): ActivityGame | null {
+  const { sql, personId, now } = ctx;
+  if (
+    !ctx.teamOn ||
+    !personId ||
+    !gameId ||
+    (app !== "player" && app !== "gameday")
+  )
+    return null;
+  const game = sql
+    .exec<{
+      team_id: string;
+      starts_at: number;
+      ends_at: number;
+      time_zone: string;
+      kind: string;
+      status: "scheduled" | "final";
+      rink: string;
+      dress_minutes: number | null;
+      roll_call_confirmed_at: number | null;
+    }>(
+      `SELECT g.team_id, g.starts_at, g.ends_at, g.time_zone, g.kind, g.status,
+       g.rink, g.dress_minutes, g.roll_call_confirmed_at
+     FROM games g JOIN teams t ON t.id = g.team_id
+     WHERE g.id = ? AND g.archived_at IS NULL AND t.archived_at IS NULL
+       AND g.time_issue IS NULL AND g.ends_at > ?
+       AND (g.status = 'scheduled' OR (g.status = 'final' AND g.starts_at <= ?))
+       AND (? = 'gameday' OR NOT EXISTS (
+         SELECT 1 FROM attendance m WHERE m.game_id = g.id AND m.person_id = ?
+         AND m.status IN ('no_show','excused')))`,
+      gameId,
+      now - maxReturnSeconds,
+      now,
+      app,
+      personId,
+    )
+    .toArray()[0];
+  if (!game) return null;
+  const { team_id: teamId, starts_at: start, ends_at: end } = game;
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    end <= start ||
+    end - start > 7 * 86400
+  )
+    return null;
+  const final = game.status === "final";
+  let roll: Roll | undefined;
+  if (app === "gameday") {
+    const seat = gamedayAccess(sql, { rank: ctx.rank }, teamId);
+    if (seat !== "captain" && seat !== "alternate") return null;
+    // Skip the publication and attendance reads outside rollCounts' window.
+    if (
+      !final &&
+      now < end &&
+      game.roll_call_confirmed_at === null &&
+      start - now <= 3 * 3600
+    ) {
+      const counts = rollCounts(
+        sql,
+        gameId,
+        teamId,
+        now,
+        start,
+        end,
+        publishedLineup(sql, gameId),
+      );
+      if (counts.active) roll = counts;
+    }
+  } else {
+    // A former member's RSVP grants no access. An accepted sub can still
+    // follow the scheduled game, with the same return boundary as Stride.
+    if (
+      !ctx.rank(teamId) &&
+      (final ||
+        (end <= now &&
+          localDate(start, ctx.zone) !== localDate(now, ctx.zone)) ||
+        !acceptedSpot(sql, gameId, personId))
+    )
+      return null;
+    if (!seated(sql, gameId).has(personId)) return null;
+  }
+  return {
+    start,
+    end,
+    zone: game.time_zone,
+    practice: game.kind === "practice",
+    final,
+    place: shortText(game.rink, 500),
+    ...(game.dress_minutes !== null && { dressMinutes: game.dress_minutes }),
+    ...(roll && { roll }),
+  };
+}
 
 function games(
   ctx: PlayerCtx,
@@ -42,15 +165,27 @@ function games(
   end: number,
 ) {
   const { sql, personId, now } = ctx;
+  // Rally gets only teams where this member holds an active leadership seat.
+  // A player returning in Stride also needs their own confirmed place below.
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: rally ? false : "accepted" },
-    `games.starts_at < ? AND (games.starts_at >= ? OR (games.status = 'scheduled' AND games.ends_at > ?))
-     AND games.status IN ('scheduled','postponed','cancelled') AND games.time_issue IS NULL
+    `games.starts_at < ? AND games.time_issue IS NULL AND (
+       (games.starts_at >= ? AND games.status IN ('scheduled','postponed','cancelled'))
+       OR (games.status = 'scheduled' AND games.ends_at > ?)
+       OR (games.status IN ('scheduled','final') AND games.starts_at BETWEEN ? AND ?
+         AND games.ends_at > ? AND (? = 1 OR EXISTS (SELECT 1 FROM availability a
+           WHERE a.game_id = games.id AND a.person_id = ? AND a.status = 'in')))
+     )
      ORDER BY games.starts_at, games.id LIMIT ?`,
     end,
     start,
     now,
+    start - 86400,
+    now,
+    now - maxReturnSeconds,
+    Number(rally),
+    personId ?? "",
     PLAN_LIMIT + 1,
   );
   // Some existing row projections use one bind per game. Stay within SQLite's parameter budget.
@@ -84,7 +219,7 @@ function games(
     if (game.guest && game.guest.state !== "accepted") continue;
     const { id, teamId, teamName, startsAt, endsAt } = game;
     const cancelled = game.state === "cancelled" || game.state === "postponed";
-    const upcoming = !cancelled && endsAt > now;
+    const upcoming = !cancelled && game.state !== "final" && endsAt > now;
     // Accepting a sub ask grants game access. Only a current seat confirms
     // the trip, including after a date change or suspension.
     const mine =
@@ -95,6 +230,9 @@ function games(
       !game.waitlist &&
       !game.reconfirm &&
       seated(sql, id).has(personId);
+    const returnOnly =
+      game.state === "final" || (startsAt < start && endsAt <= now);
+    if (returnOnly && !rally && (!mine || game.guest || game.mark)) continue;
     const reply =
       !rally &&
       personId &&
@@ -110,6 +248,7 @@ function games(
     entries.push({
       teamId,
       gameId: id,
+      ...(returnOnly && { returnOnly }),
       dressMinutes: row.dress_minutes ?? undefined,
       role:
         assignedRole(slot) ??
@@ -126,19 +265,23 @@ function games(
         zone: game.timeZone,
         confirmed: !cancelled && (rally || mine),
         cancelled,
-        ...(row.jersey && { jersey: shortText(row.jersey) }),
-        ...(row.locker_room && { room: shortText(row.locker_room) }),
-        ...(game.spot && { spot: shortText(game.spot) }),
-        ...(duties?.length && {
-          // Keep existing completions for the first assignment. A handoff
-          // creates a new task even if the same player gets it back.
-          dutyIds: duties.map(({ duty, version, setAt }) =>
-            version <= 1
-              ? key(scope, id, duty)
-              : key(scope, id, duty, version, setAt),
-          ),
-          duties: duties.map(({ duty }) => DUTY_NAMES[duty]),
-        }),
+        ...(rally && !cancelled && { captain: true }),
+        ...(game.state === "final" && { final: true }),
+        ...(!returnOnly && row.jersey && { jersey: shortText(row.jersey) }),
+        ...(!returnOnly &&
+          row.locker_room && { room: shortText(row.locker_room) }),
+        ...(!returnOnly && game.spot && { spot: shortText(game.spot) }),
+        ...(!returnOnly &&
+          duties?.length && {
+            // Keep existing completions for the first assignment. A handoff
+            // creates a new task even if the same player gets it back.
+            dutyIds: duties.map(({ duty, version, setAt }) =>
+              version <= 1
+                ? key(scope, id, duty)
+                : key(scope, id, duty, version, setAt),
+            ),
+            duties: duties.map(({ duty }) => DUTY_NAMES[duty]),
+          }),
         ...(reply && { reply }),
         ...(upcoming && published?.get(id)),
         ...(counts && {

@@ -1,0 +1,87 @@
+import Foundation
+
+extension GameActivity {
+    // Updates from the club contain no account, location, route or player.
+    // Use integer Unix seconds to avoid platform-specific Date encodings.
+    struct Change: Codable, Hashable, Sendable {
+        let checked: Int64
+        let start: Int64
+        let end: Int64
+        let zone: String
+        let practice: Bool
+        let final: Bool
+        let rinkChanged: Bool
+        var dressMinutes: Int?
+        var roll: Roll?
+    }
+
+    struct ContentState: Codable, Hashable, Sendable {
+        var local: Trip?
+        var change: Change?
+    }
+
+    /// Keep every route and personal buffer on the device. A moved puck
+    /// drop moves prep by the same amount, unless the team changed its
+    /// dressed-by time. The trip home follows the *end*, independently.
+    func resolve(_ state: ContentState) -> Trip {
+        if let local = state.local { return local }
+        guard let change = state.change, change.start < change.end,
+            change.checked >= Int64(original.checked.timeIntervalSince1970),
+            TimeZone(identifier: change.zone) != nil
+        else {
+            var closed = original
+            closed.validUntil = original.checked
+            closed.roll = nil
+            return closed
+        }
+        let checked = Date(timeIntervalSince1970: TimeInterval(change.checked))
+        let start = Date(timeIntervalSince1970: TimeInterval(change.start))
+        let end = Date(timeIntervalSince1970: TimeInterval(change.end))
+        var trip = Trip(
+            game: original.game, directions: !change.rinkChanged && original.directions,
+            checked: checked, start: start, end: end, zone: change.zone, practice: change.practice)
+        trip.validUntil = original.validUntil
+        trip.presented = checked
+        trip.hasSkates = original.hasSkates
+        trip.captain = original.captain
+        trip.final = change.final
+        if original.captain == true, !change.final, checked < end {
+            trip.roll = change.roll
+        }
+        // A drive to a different rink requires a new estimate from the player.
+        guard !change.rinkChanged else {
+            trip.rinkChanged = true
+            return trip
+        }
+        let puckShift = start.timeIntervalSince(original.start)
+        let dress =
+            change.dressMinutes.map { start.addingTimeInterval(-TimeInterval($0) * 60) }
+            ?? original.dress?.addingTimeInterval(puckShift)
+        let prepShift = (dress ?? start).timeIntervalSince(original.dress ?? original.start)
+        let returnShift = end.timeIntervalSince(original.end)
+        trip.pack = original.pack?.addingTimeInterval(prepShift)
+        trip.leave = original.leave?.addingTimeInterval(prepShift)
+        trip.arrive = original.arrive?.addingTimeInterval(prepShift)
+        trip.dress = dress
+        trip.headHome = original.headHome?.addingTimeInterval(returnShift)
+        trip.back = original.back?.addingTimeInterval(returnShift)
+        return trip
+    }
+}
+
+extension GameActivity.Trip {
+    /// Attributes are immutable. Replace the activity if a new personal plan
+    /// can no longer be reconstructed from its original dates on a remote update.
+    func needsNewBaseline(since original: Self) -> Bool {
+        let move = start.timeIntervalSince(original.start)
+        let home = end.timeIntervalSince(original.end)
+        return original.game != game || original.directions != directions
+            || original.captain != captain || original.hasSkates != hasSkates
+            || original.pack?.addingTimeInterval(move) != pack
+            || original.leave?.addingTimeInterval(move) != leave
+            || original.arrive?.addingTimeInterval(move) != arrive
+            || original.dress?.addingTimeInterval(move) != dress
+            || original.headHome?.addingTimeInterval(home) != headHome
+            || original.back?.addingTimeInterval(home) != back
+    }
+}

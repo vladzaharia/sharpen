@@ -11,22 +11,51 @@ if [[ "${1:-}" == instrumented ]]; then
   adb -s "$ANDROID_SERIAL" shell cmd connectivity airplane-mode enable
   adb -s "$ANDROID_SERIAL" shell svc wifi disable
   [[ "$(adb -s "$ANDROID_SERIAL" shell cmd connectivity airplane-mode)" == enabled ]]
-  "${gradle[@]}" :app:connectedStrideDirectDebugAndroidTest :app:connectedRallyPlayDebugAndroidTest
+  result=0
+  "${gradle[@]}" --continue :app:connectedStrideDirectDebugAndroidTest :app:connectedRallyPlayDebugAndroidTest || result=$?
 
-  # AGP can report success after an adb failure with zero tests in its XML.
-  python3 - <<'PY'
+  python3 - "$result" <<'PY'
+import re
+import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
+# The HTML report stays on the runner. Print only known test symbols and line
+# numbers. Assertion messages, intent data and logcat can contain private values.
+def failure(flavor, case, error):
+    cls = case.get("classname", "").removeprefix("here.sharpen.mobile.")
+    method = case.get("name", "")
+    if not re.fullmatch(r"\w+Test", cls) or not re.fullmatch(r"\w+", method):
+        return
+    source = Path("app/src/androidTest/java/here/sharpen/mobile") / f"{cls}.java"
+    if not source.is_file() or f"void {method}(" not in source.read_text():
+        return
+    trace = error.text or ""
+    kind = "assertion failed" if trace.startswith(("java.lang.AssertionError", "org.junit.ComparisonFailure")) else error.tag
+    lines = re.findall(rf"^\s*at here\.sharpen\.mobile\.{cls}\.[\w$]+\({cls}\.java:(\d+)\)", trace, re.M)
+    where = " ".join(f"{cls}.java:{line}" for line in lines[:2])
+    print(f"{flavor} {cls}.{method} {kind} {where}".rstrip())
+
+status = int(sys.argv[1])
 reports = Path("app/build/outputs/androidTest-results/connected/debug/flavors")
 for flavor, suites in (
-    ("strideDirect", ["ShellTest", "InstallerTest"]),
-    ("rallyPlay", ["ShellTest"]),
+    ("strideDirect", ["ShellTest", "InstallerTest", "GameAlertsTest"]),
+    ("rallyPlay", ["ShellTest", "GameAlertsTest"]),
 ):
     files = list((reports / flavor).glob("TEST-*.xml"))
     if len(files) != 1:
-        raise SystemExit(f"{flavor}: expected one emulator report")
+        print(f"{flavor}: expected one emulator report")
+        status = 1
+        continue
     results = ElementTree.parse(files[0])
+    for case in results.iter("testcase"):
+        for error in case:
+            if error.tag in ("failure", "error"):
+                failure(flavor, case, error)
+                status = 1
+    # AGP can report success after an adb failure with zero tests in its XML.
+    if status:
+        continue
     for name in suites:
         suite = results.find(f".//testsuite[@name='here.sharpen.mobile.{name}']")
         if suite is None or not suite.findall("testcase") or any(
@@ -34,6 +63,7 @@ for flavor, suites in (
         ):
             raise SystemExit(f"{flavor}: missing or incomplete {name}")
         print(f"{flavor} {name}: {suite.attrib['tests']} passed")
+sys.exit(status)
 PY
   exit 0
 fi

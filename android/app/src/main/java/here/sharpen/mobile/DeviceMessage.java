@@ -46,8 +46,9 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
     record Skates(String id, String name, int count, int interval, String due) {}
 
     record Plan(String id, String kind, String title, String place, long start, long end, ZoneId zone,
-                String path, boolean confirmed, boolean include, boolean cancelled, String team, String teamId,
-                long leave, long arrive, long dress, long back, long pack,
+                String path, boolean confirmed, boolean include, boolean cancelled, boolean captain, boolean finished,
+                String team, String teamId,
+                long leave, long arrive, long dress, long headHome, long back, long pack,
                 String jersey, String spot, String room, List<String> duties, List<String> dutyIds, String reply,
                 List<String> bench, long published, Roll roll) {
         boolean busy() { return kind.equals("busy"); }
@@ -256,6 +257,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             throw new JSONException("Invalid schedule");
         }
         boolean stride = routes.product.equals("stride");
+        boolean captain = object.has("captain") && flag(object, "captain");
+        require(!captain || !stride && (kind.equals("game") || kind.equals("practice"))
+                && params.containsKey("team") && key.startsWith("game-")
+                && path.startsWith(routes.root + "/" + key.substring(5) + "?"));
         String reply = object.has("reply") ? identifier(object, "reply", DIGEST) : "";
         require(reply.isEmpty() || stride && (kind.equals("game") || kind.equals("practice")));
         Roll roll = null;
@@ -275,14 +280,15 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             require(stride && dutyIds.size() == duties.size());
             for (String id : dutyIds) require(DIGEST.matcher(id).matches());
         }
-        keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed",
-                "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "back", "pack", "jersey",
+        keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed", "captain", "final",
+                "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "headHome", "back", "pack", "jersey",
                 "spot", "room", "duties", "dutyIds", "reply", "bench", "published", "roll");
         return new Plan(key, kind, text(object.get("title"), 300), text(object.get("place"), 500),
                 start, end, zone, path, flag(object, "confirmed"), flag(object, "include"),
-                flag(object, "cancelled"), optionalText(object, "team"),
+                flag(object, "cancelled"), captain, object.has("final") && flag(object, "final"), optionalText(object, "team"),
                 object.has("teamId") ? identifier(object, "teamId", DIGEST) : "", optionalTime(object, "leave"),
-                optionalTime(object, "arrive"), optionalTime(object, "dress"), optionalTime(object, "back"),
+                optionalTime(object, "arrive"), optionalTime(object, "dress"),
+                optionalTime(object, "headHome"), optionalTime(object, "back"),
                 optionalTime(object, "pack"), optionalText(object, "jersey"), optionalText(object, "spot"),
                 optionalText(object, "room"), duties, dutyIds, reply, bench, published, roll);
     }

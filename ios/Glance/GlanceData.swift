@@ -14,7 +14,7 @@ struct GameActivity: ActivityAttributes, Sendable {
         let short: Int?
     }
 
-    struct ContentState: Codable, Hashable, Sendable {
+    struct Trip: Codable, Hashable, Sendable {
         let game: URL
         let directions: Bool
         let checked: Date
@@ -26,9 +26,20 @@ struct GameActivity: ActivityAttributes, Sendable {
         var leave: Date?
         var arrive: Date?
         var dress: Date?
+        var headHome: Date?
+        var back: Date?
+        var presented: Date?
+        var validUntil: Date?
+        var hasSkates: Bool?
+        var captain: Bool?
+        var final: Bool?
+        var rinkChanged: Bool?
         var roll: Roll?
 
         var destination: URL {
+            if captain == true {
+                return game.appending(queryItems: [.init(name: "tab", value: "game")])
+            }
             if roll?.active == true {
                 return game.appending(queryItems: [.init(name: "tab", value: "roll")])
             }
@@ -36,15 +47,7 @@ struct GameActivity: ActivityAttributes, Sendable {
         }
 
         var stale: Date {
-            if roll != nil { return min(end, checked.addingTimeInterval(5 * 60)) }
-            return start
-        }
-
-        /// An iOS 26 scheduled start displays a system alert. Start ahead of
-        /// packing, never at the same time as a duty or departure prompt.
-        var countdown: Date {
-            let earliest = min(pack ?? start, leave ?? start, start.addingTimeInterval(-30 * 60))
-            return max(earliest.addingTimeInterval(-10 * 60), start.addingTimeInterval(-7 * 3600))
+            roll != nil && captain != true ? rollExpiry : visibleUntil
         }
 
         var timeZone: TimeZone { TimeZone(identifier: zone) ?? .gmt }
@@ -57,6 +60,7 @@ struct GameActivity: ActivityAttributes, Sendable {
     }
 
     let key: String
+    let original: Trip
 }
 
 /// Shortcuts return the original value to automations. Spoken feedback, the
@@ -80,7 +84,7 @@ struct HockeyJersey: Sendable {
 
 struct GlanceGame: Codable, Hashable, Sendable {
     let key: String
-    let state: GameActivity.ContentState
+    let state: GameActivity.Trip
     let teamID: String?
     let team: String?
     var jersey: String?
@@ -97,21 +101,32 @@ struct GlanceCard: Codable, Sendable {
     let expires: Date
     let games: [GlanceGame]
     var subAvailableUntil: Date?
+    var followed: GlanceGame?
 
-    func next(team: String?, at date: Date) -> GlanceGame? {
+    func next(team: String?, at date: Date, accessory: Bool = false) -> GlanceGame? {
         guard date < expires else { return nil }
+        if accessory, let followed, team == nil || followed.teamID == team,
+            date >= followed.state.countdown, date < followed.state.tripEnd
+        {
+            return followed.lockScreen
+        }
         return games.first { $0.state.end > date && (team == nil || $0.teamID == team) }
     }
 
     func timeline(team: String?, now: Date) -> [Date] {
         guard now < expires else { return [now] }
         var transitions = Set([now, expires])
-        for game in games where game.state.end > now && (team == nil || game.teamID == team) {
+        var candidates = games
+        if let followed, followed.state.tripEnd > now { candidates.append(followed) }
+        for game in candidates where team == nil || game.teamID == team {
             let state = game.state
             let review: Date? = state.roll == nil ? nil : state.start.addingTimeInterval(-3600)
-            let moments: [Date?] = [
-                review, state.pack, state.leave, state.arrive, state.dress, state.start, state.end,
+            var moments: [Date?] = [
+                review, state.roll.map { _ in state.rollExpiry }, state.pack, state.leave, state.arrive,
+                state.dress, state.start, state.end,
             ]
+            moments.append(state.countdown)
+            if followed?.key == game.key { moments += [state.headHome, state.back] }
             for instant in moments.compactMap({ $0 }) where instant > now && instant < expires {
                 transitions.insert(instant)
             }

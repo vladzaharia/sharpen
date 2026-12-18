@@ -13,7 +13,7 @@ const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
 const startsAt = now + 2 * 3600;
 const endsAt = startsAt + 75 * 60;
 
-async function captain(h, size, platform) {
+async function captain(h, size, platform, gameDay = true) {
   const game = h.lineupGame({
     now,
     startsAt,
@@ -46,6 +46,7 @@ async function captain(h, size, platform) {
     end: endsAt * 1000,
     zone: "America/Los_Angeles",
     confirmed: true,
+    captain: true,
     cancelled: false,
     jersey: game.jersey,
     room: game.lockerRoom,
@@ -61,6 +62,7 @@ async function captain(h, size, platform) {
       phoneAgenda("gameday", h.guildId, now, t.server.teams, [
         { gameId: game.id, teamId: game.teamId, role: "skater", plan },
       ]),
+      gameDay,
     );
   return { t, plan };
 }
@@ -71,16 +73,52 @@ export async function run(h, size) {
   const { page } = t;
   const lineup = `${h.url("/g1")}&tab=lineup`;
   const bench = button(page, "Bench sheet");
+  const follow = button(page, "Follow trip");
   try {
+    plan.roll.active = false;
+    await page.goto(h.url(""));
+    await follow.waitFor();
+    assert.equal(
+      await follow.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        return button.contains(
+          document.elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+          ),
+        );
+      }),
+      true,
+      "The trip control should be reachable above the rink",
+    );
+    await h.shot(t, "mobile-home");
     await page.goto(lineup);
     await bench.waitFor();
+    await follow.waitFor();
+    assert.deepEqual(
+      await page
+        .locator(".phone-trip > button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => [
+            button.offsetHeight === buttons[0].offsetHeight,
+            getComputedStyle(button).cursor,
+          ]),
+        ),
+      [
+        [true, "pointer"],
+        [true, "pointer"],
+      ],
+    );
     await h.shot(t, "mobile-bench");
     await bench.click();
     assert.equal((await command(page, "print")).plan, plan.id);
-
+    await follow.click();
+    await button(page, "Stop following").waitFor();
+    plan.roll.active = true;
     await h.step(t, "roll").click();
-    const follow = button(page, "Follow roll call");
+    await button(page, "Stop following").click();
     await follow.waitFor();
+    assert.equal(await button(page, "Follow roll call").count(), 0);
     await h.shot(t, "mobile-roll");
     // Outside the viewport check, a crowded toolbar can still push the last
     // filter out of its own group and under the adjacent search control.
@@ -91,9 +129,6 @@ export async function run(h, size) {
       ),
       `Attendance filters crowded at ${size[1]}px`,
     );
-    await follow.click();
-    await button(page, "Stop following").click();
-    await follow.waitFor();
     const sent = await page.evaluate(() =>
       window.phoneCalls
         .filter((c) => c.action === "follow")
@@ -138,6 +173,7 @@ export async function run(h, size) {
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
     await button(sheet, "Add to calendar").waitFor();
+    await button(sheet, "Follow trip").waitFor();
     assert.equal(await button(sheet, "Find ice").count(), 0);
     assert.equal(
       await sheet
@@ -164,6 +200,20 @@ export async function run(h, size) {
     await sheet.locator(".trip-summary").getByText("6:05 PM").waitFor();
 
     if (size[0] === "phone") {
+      // The cached game can still be from a previous viewer. Neither a
+      // print nor a follow command may cross that member boundary.
+      const viewer = t.server.viewer;
+      t.server.viewer = { ...viewer, discordId: "200000000000000002" };
+      await page.goto(lineup);
+      await h
+        .step(t, "lineup")
+        .and(page.locator("[aria-current=step]"))
+        .waitFor();
+      await command(page, "sync");
+      assert.equal(await follow.count(), 0);
+      assert.equal(await bench.count(), 0);
+      t.server.viewer = viewer;
+
       // A newer publication cannot print a stale cached bench sheet.
       plan.published -= 1000;
       await page.goto(`${h.url("/g1")}&tab=roll`);
@@ -193,6 +243,7 @@ export async function run(h, size) {
       await button(page, "Add email").waitFor();
       await button(page, "Upcoming trips").waitFor({ state: "hidden" });
       assert.equal(await page.getByText(denied, { exact: true }).count(), 0);
+      assert.equal((await command(page, "clear")).revoked, true);
       assert.equal(await button(page, "Retry").count(), 0);
       assert.equal(await button(page, "Upcoming trips").count(), 0);
       await h.shot(t, "mobile-manager");
@@ -227,10 +278,58 @@ export async function run(h, size) {
         0,
       );
     }
+    // A result saved after the last shift does not end the trip home.
+    const game = t.server.games[0];
+    game.startsAt = now - 95 * 60;
+    game.endsAt = now - 20 * 60;
+    game.status = "final";
+    plan.start = game.startsAt * 1000;
+    plan.end = game.endsAt * 1000;
+    plan.final = true;
+    for (const name of ["roll", "bench", "published", "room", "jersey"])
+      delete plan[name];
+    await page.goto(`${h.url("/g1")}&tab=after`);
+    await follow.click();
+    await button(page, "Stop following").waitFor();
+    await h.shot(t, "mobile-wrap-up");
+    await page.getByRole("link", { name: "Game details" }).click();
+    await button(page, "Trip").click();
+    await sheet.locator(".trip-summary").getByText("Head home").waitFor();
+    assert.equal(await button(sheet, "Directions").count(), 0);
+    assert.equal(await button(sheet, "Add to calendar").count(), 0);
+    await h.shot(t, "mobile-return");
+    await button(sheet, "Stop following").click();
+    await button(sheet, "Follow trip").waitFor();
+    assert.equal((await command(page, "follow")).enabled, false);
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.benchWrites, []);
   } finally {
     await t.context.close();
+  }
+  if (size[0] === "phone") {
+    const { t: legacy, plan: oldPlan } = await captain(
+      h,
+      size,
+      platform,
+      false,
+    );
+    try {
+      await legacy.page.goto(lineup);
+      await button(legacy.page, "Bench sheet").waitFor();
+      assert.equal(await button(legacy.page, "Follow trip").count(), 0);
+      await h.step(legacy, "roll").click();
+      await button(legacy.page, "Follow roll call").click();
+      await button(legacy.page, "Stop following").click();
+      const game = legacy.server.games[0];
+      game.startsAt = now + 15 * 60;
+      oldPlan.start = game.startsAt * 1000;
+      await legacy.page.goto(h.url(""));
+      await legacy.page.locator(".gd-roll-tools").waitFor();
+      await button(legacy.page, "Follow roll call").waitFor();
+      assert.equal(await button(legacy.page, "Follow trip").count(), 0);
+    } finally {
+      await legacy.context.close();
+    }
   }
   if (size[0] === "desktop") {
     const { t: web } = await captain(h, size);
@@ -244,6 +343,7 @@ export async function run(h, size) {
       await h.step(web, "roll").click();
       await web.page.locator(".gd-roll-tools").waitFor();
       assert.equal(await button(web.page, "Follow roll call").count(), 0);
+      assert.equal(await button(web.page, "Follow trip").count(), 0);
     } finally {
       await web.context.close();
     }

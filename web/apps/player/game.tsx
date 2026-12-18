@@ -683,6 +683,14 @@ function GameBody({
   const main =
     active || extras || report?.highlights || (lineupFirst && published);
   const side = active || (!lineupFirst && published) || report?.skaters;
+  const trip = !data.ask &&
+    (active || state === "ended" || state === "final") && (
+      <PhoneButton
+        gameId={row.id}
+        startsAt={row.startsAt}
+        returning={!active}
+      />
+    );
   return (
     <div className="pgame">
       <Matchup
@@ -705,9 +713,7 @@ function GameBody({
         <MatchContent className="player-columns" personal={team}>
           {main && (
             <div className="pgame-stack">
-              {active && !data.ask && (
-                <PhoneButton gameId={row.id} startsAt={row.startsAt} />
-              )}
+              {trip}
               {active &&
                 (data.ask ? (
                   <SubReply row={row} ask={data.ask} />
@@ -738,6 +744,7 @@ function GameBody({
       )}
       {!active && (
         <div className="app-content pgame-return">
+          {!main && trip}
           <Link
             className="button button--quiet"
             to={back.to}

@@ -11,10 +11,14 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.text.format.DateFormat;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationCompat.ProgressStyle;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.graphics.drawable.IconCompat;
 import here.sharpen.mobile.DeviceMessage.Plan;
 import here.sharpen.mobile.DeviceMessage.Roll;
+import here.sharpen.mobile.DeviceMessage.Snapshot;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -214,39 +218,145 @@ class GameNotifications {
         post(key, DUTY, builder);
     }
 
-    void follow(String key, Plan plan, long now, long updated, long timeout, long next, int label) {
-        NotificationCompat.Builder builder = base(LIVE, key, plan, timeout).setOngoing(true)
-                .setOnlyAlertOnce(true).setAutoCancel(false);
-        boolean active = plan.roll() != null || plan.leave() > 0 && plan.leave() <= now;
-        if (active && NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
+    private PendingIntent trip(String key, GameDay.Task task) {
+        Intent intent = GameLookupActivity.trip(context, key, task);
+        return PendingIntent.getActivity(context, key.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private String time(Plan plan, GameDay.Step step, boolean use24, boolean primary) {
+        int label = switch (step.stage()) {
+            case PACK -> R.string.pack_at;
+            case LEAVE -> primary ? R.string.leave_by : R.string.game_leave;
+            case ARRIVE -> primary ? R.string.arrive_by : R.string.game_arrive;
+            case DRESS -> R.string.game_dress;
+            case START -> plan.kind().equals("practice") ? R.string.practice_at : R.string.puck_drop;
+            case END -> primary ? R.string.scheduled_end : R.string.game_end;
+            case HEAD_HOME -> R.string.head_home;
+            case HOME -> R.string.home_around;
+        };
+        return context.getString(label, GameTime.timeline(plan, step.time(), use24));
+    }
+
+    private ProgressStyle milestones(GameDay day) {
+        int color = context.getColor(R.color.accent);
+        int count = day.milestones();
+        // Discrete steps, never simulated location or elapsed drive distance.
+        ProgressStyle style = new ProgressStyle().setProgress(day.completed())
+                .addProgressSegment(new ProgressStyle.Segment(count).setColor(color))
+                .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.app_mark));
+        for (int i = 1; i < count; i++) style.addProgressPoint(new ProgressStyle.Point(i).setId(i).setColor(color));
+        return style;
+    }
+
+    private String supporting(Plan plan, GameDay day, boolean use24) {
+        long drive = plan.headHome() >= plan.end() && plan.headHome() < plan.back()
+                ? (plan.back() - plan.headHome()) / DeviceMessage.MINUTE : 0;
+        if (day.target().stage() == GameDay.Stage.HOME && drive > 0) {
+            return context.getString(R.string.planned_drive, drive);
+        }
+        StringBuilder body = new StringBuilder();
+        for (GameDay.Step step : day.supporting()) {
+            if (body.length() > 0) body.append(" · ");
+            body.append(time(plan, step, use24, false));
+        }
+        if (day.target().stage() == GameDay.Stage.HEAD_HOME && drive > 0) {
+            body.append(" · ").append(context.getString(R.string.drive_duration, drive));
+        }
+        if (day.target().stage() == GameDay.Stage.DRESS && plan.kind().equals("game")) {
+            long warmup = (plan.start() - plan.dress()) / DeviceMessage.MINUTE;
+            if (warmup > 0) body.append(" · ").append(context.getString(R.string.warmup_duration, warmup));
+        }
+        return body.toString();
+    }
+
+    private boolean compact() {
+        var config = context.getResources().getConfiguration();
+        return Math.min(400, config.screenWidthDp) < 360 * config.fontScale;
+    }
+
+    private String rollCounts(Roll counts) {
+        String arrivals = context.getString(R.string.roll_arrivals, counts.arrived(), counts.expected());
+        if (counts.shortfall() > 0) {
+            arrivals += " · " + context.getString(R.string.roll_short, counts.shortfall());
+            if (compact()) return arrivals;
+        }
+        String goalies = context.getResources().getQuantityString(R.plurals.roll_goalies,
+                counts.goalies(), counts.goalies());
+        return arrivals + " · " + goalies;
+    }
+
+    private void tripCard(NotificationCompat.Builder builder, String key, Plan plan, GameDay day,
+                          Snapshot snapshot, boolean fresh) {
+        boolean use24 = DateFormat.is24HourFormat(context);
+        String title = time(plan, day.target(), use24, true);
+        String body = fresh ? context.getString(R.string.roll_as_of, GameTime.timeline(plan, snapshot.at(), use24))
+                + " · " + rollCounts(plan.roll()) : supporting(plan, day, use24);
+        if (fresh && day.target().stage() == GameDay.Stage.DRESS) {
+            builder.setSubText(time(plan, day.supporting().get(0), use24, false));
+        }
+        // Inexact alarms can be late in Doze. Keep absolute targets instead of a negative timer.
+        builder.setContentTitle(title).setContentText(body).setShowWhen(false)
+                .setContentIntent(trip(key, GameDay.Task.GAME))
+                .setShortCriticalText(GameTime.chip(plan, day.target().time(), use24))
+                .setColor(context.getColor(R.color.accent))
+                .setPublicVersion(new NotificationCompat.Builder(context, LIVE).setSmallIcon(R.drawable.app_mark)
+                        .setContentTitle(title).setContentText(body).setShowWhen(false)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
+        // The legacy progress bar replaces the next deadlines on a collapsed Lock Screen.
+        if (Build.VERSION.SDK_INT >= 36) {
+            if (day.showProgress()) builder.setStyle(milestones(day));
+        } else {
+            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(body));
+        }
+        GameDay.Task task = day.task(!snapshot.skates().isEmpty());
+        boolean map = day.directions() && !plan.place().trim().isEmpty();
+        // The standard Android template shares one row between all three actions.
+        boolean compact = task != null && map && compact();
+        if (task != null) {
+            int label = switch (task) {
+                case BAG -> compact ? R.string.my_bag : R.string.pack_bag;
+                case RINK -> compact ? R.string.rink : R.string.rink_details;
+                case SKATES -> R.string.skate_log;
+                case TEAM -> R.string.team;
+                case ROLL -> R.string.roll_call;
+                case AFTER -> R.string.wrap_up;
+                default -> throw new IllegalArgumentException("Unknown game task");
+            };
+            builder.addAction(action(label, trip(key, task)));
+        }
+        if (map) builder.addAction(action(compact ? R.string.map : R.string.directions, trip(key, GameDay.Task.MAP)));
+    }
+
+    void follow(String key, Plan plan, long now, Snapshot snapshot, long timeout, GameDay day, long countsUntil) {
+        PendingIntent unpin = ReminderReceiver.tap(context, ReminderReceiver.UNPIN, key, "");
+        boolean fresh = countsUntil > 0;
+        PendingIntent dismiss = fresh ? ReminderReceiver.tap(context, ReminderReceiver.UNPIN, key,
+                Long.toString(countsUntil)) : unpin;
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, LIVE)
+                .setSmallIcon(R.drawable.app_mark).setTimeoutAfter(Math.max(1, timeout))
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setOngoing(true).setOnlyAlertOnce(true).setDeleteIntent(dismiss);
+        if ((day == null || day.promote(now)) && NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
             builder.setRequestPromotedOngoing(true);
         }
-        if (plan.roll() != null) {
+        if (day == null) {
+            // A Roll call started by an older client stays focused on that task until confirmation.
             Roll counts = plan.roll();
-            String arrivals = context.getString(R.string.roll_arrivals, counts.arrived(), counts.expected());
-            String goalies = context.getResources().getQuantityString(R.plurals.roll_goalies,
-                    counts.goalies(), counts.goalies());
-            String shortfall = counts.shortfall() > 0
-                    ? " · " + context.getString(R.string.roll_short, counts.shortfall()) : "";
+            boolean use24 = DateFormat.is24HourFormat(context);
             PendingIntent review = open(plan.path() + "&tab=roll", key);
-            builder.setContentTitle(context.getString(R.string.roll_title, GameTime.at(plan, updated)))
+            builder.setContentTitle(fresh ? context.getString(R.string.roll_title,
+                            GameTime.timeline(plan, snapshot.at(), use24)) : context.getString(R.string.roll_call))
                     .setContentIntent(review)
-                    .setContentText(arrivals + " · " + goalies + shortfall)
-                    .setShortCriticalText(counts.arrived() + "/" + counts.expected())
+                    .setContentText(fresh ? rollCounts(counts) : context.getString(R.string.scheduled_end,
+                            GameTime.timeline(plan, plan.end(), use24)))
+                    .setShortCriticalText(fresh ? counts.arrived() + "/" + counts.expected()
+                            : GameTime.chip(plan, plan.end(), use24))
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .addAction(action(R.string.roll_review, review));
         } else {
-            String title = context.getString(label, GameTime.at(plan, next));
-            builder.setContentTitle(title).setContentText(plan.title())
-                    .setShortCriticalText(GameTime.at(plan, next))
-                    .setWhen(System.currentTimeMillis() + next - now).setShowWhen(true)
-                    .setUsesChronometer(true).setChronometerCountDown(true)
-                    .setPublicVersion(new NotificationCompat.Builder(context, LIVE).setSmallIcon(R.drawable.app_mark)
-                            .setContentTitle(title).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
-            directions(builder, plan, key);
+            tripCard(builder, key, plan, day, snapshot, fresh);
         }
-        builder.addAction(action(R.string.end_following, ReminderReceiver.tap(context,
-                ReminderReceiver.UNPIN, key, "")));
+        builder.addAction(action(R.string.end_following, unpin));
         post(key, FOLLOW, builder);
     }
 }

@@ -447,9 +447,8 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if GameGlances.available {
             result.features?.append("follow")
-            #if STRIDE
-                if #available(iOS 26.0, *) { result.features?.append("scheduleFollow") }
-            #endif
+            result.features?.append("gameDay")
+            if #available(iOS 26.0, *) { result.features?.append("scheduleFollow") }
         }
         if HockeySearch.available { result.features?.append("search") }
         #if STRIDE

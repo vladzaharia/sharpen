@@ -1,7 +1,47 @@
-#if STRIDE
-    import AppIntents
-    import Foundation
+import AppIntents
+import Foundation
 
+struct OpenTripShortcut: LiveActivityIntent {
+    static var title: LocalizedStringResource { "Game day" }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+    static var isDiscoverable: Bool { false }
+    static var openAppWhenRun: Bool { true }
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+    @Parameter(title: "Game") var key: String
+    init() {}
+    init(key: String) { self.key = key }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if !WIDGETS
+            let now = Date().milliseconds
+            guard let card = PhoneStore.current.card(at: now),
+                let live = GameGlances.liveTrip(key: key),
+                let plan = card.schedule.plans.first(where: { card.schedule.key($0.id) == key }),
+                let day = card.schedule.currentTrip(key: key, now: card.time(at: now), live: live)?.gameDay
+            else { throw GameLookupError.empty }
+            if day.shortcut == .directions,
+                await RinkSelections.shared.open(plan, scope: card.schedule.scope)
+            {
+                return .result()
+            }
+
+            // The account, venue or time may have changed while Maps was opening.
+            let device = Date().milliseconds
+            guard let latest = PhoneStore.current.card(at: device),
+                let active = GameGlances.liveTrip(key: key),
+                let url = latest.schedule.tripRoute(
+                    key: key, shortcut: day.shortcut,
+                    now: latest.time(at: device), live: active)
+            else { throw GameLookupError.empty }
+            SceneDelegate.open(url)
+        #endif
+        return .result()
+    }
+}
+
+#if STRIDE
     #if !WIDGETS
         import UIKit
     #endif

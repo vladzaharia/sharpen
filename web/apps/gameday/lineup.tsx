@@ -29,7 +29,7 @@ import {
   toast,
 } from "../../ui";
 import { scopedSearch } from "../../workspace";
-import { MatchAction } from "../device/phone";
+import { RallyActions } from "../device/phone";
 import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import { ApprovedControl } from "./approval";
 import { DisciplineLine } from "./discipline-line";
@@ -586,11 +586,14 @@ export function Lineup(props: ScreenProps) {
       }
     >
       <h2 className="sr-only">{enabled ? "Lineup" : "Replies"}</h2>
-      {enabled && props.online && !!game.roster?.published?.at && (
-        <MatchAction
-          action="print"
-          gameId={game.id}
-          published={game.roster.published.at * 1000}
+      {online && (
+        <RallyActions
+          game={game}
+          published={
+            enabled && game.roster?.published?.at
+              ? game.roster.published.at * 1000
+              : undefined
+          }
         />
       )}
       {method && (

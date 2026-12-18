@@ -54,7 +54,8 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
   const kit = player && moduleOn(workspace, "team");
   const { supports, native, settings, status, snapshot } = phone;
   const { drive, returning } = settings.trip;
-  const options = snapshot && !phone.failed ? upcoming(snapshot) : [];
+  const options =
+    snapshot && !phone.failed ? upcoming(snapshot, supports("gameDay")) : [];
   const next = firstTrip(options);
   const destination =
     snapshot &&
