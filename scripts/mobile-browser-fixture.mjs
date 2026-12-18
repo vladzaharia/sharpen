@@ -168,7 +168,13 @@ export function watchTripRendering(page, errors) {
 
 // iOS replies to postMessage. Android posts the serialized reply back to the
 // requesting document. Both paths run the production bridge and planner.
-export async function installPhone(page, origin, platform, agenda) {
+export async function installPhone(
+  page,
+  origin,
+  platform,
+  agenda,
+  gameDay = true,
+) {
   const { app, guild, scope, at } = agenda;
   await ownMethods(page, origin);
   await page.route(`${origin}/api/${app}/device**`, (route) => {
@@ -180,7 +186,7 @@ export async function installPhone(page, origin, platform, agenda) {
     return route.fulfill({ json: agenda });
   });
   await page.addInitScript(
-    ({ platform, app, scope, at }) => {
+    ({ platform, app, scope, at, gameDay }) => {
       const features = [
         "calendar",
         "alerts",
@@ -191,8 +197,9 @@ export async function installPhone(page, origin, platform, agenda) {
         "search",
       ];
       if (platform === "iOS") features.push("drive");
+      if (gameDay) features.push("gameDay");
       if (app === "player") {
-        features.push("conflicts", "wake", "gameDay");
+        features.push("conflicts", "wake");
         if (platform === "Android") features.push("clock");
         if (platform === "iOS") features.push("reminders");
       } else features.push("print");
@@ -251,7 +258,7 @@ export async function installPhone(page, origin, platform, agenda) {
         };
       }
     },
-    { platform, app, scope, at },
+    { platform, app, scope, at, gameDay },
   );
 }
 

@@ -53,6 +53,10 @@ export type Plan = {
   include: boolean;
   team?: string;
   teamId?: string;
+  /** Rally only. This member is a Captain or Alternate for this game’s team. */
+  captain?: boolean;
+  /** An actual final may precede the scheduled end. Keep trip times intact. */
+  final?: boolean;
   leave?: number;
   arrive?: number;
   dress?: number;
@@ -100,7 +104,7 @@ export type Commitment = {
   role?: "skater" | "goalie";
   dressMinutes?: number;
   declined?: boolean;
-  /** A recent final or yesterday's game is here only for the player's return. */
+  /** A recent final or yesterday's game is here only for the return trip. */
   returnOnly?: boolean;
 };
 export type Agenda = Omit<Snapshot, "plans" | "skates"> & {

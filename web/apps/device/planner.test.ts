@@ -185,6 +185,43 @@ describe("Personal trip times", () => {
       }).map((p) => p.id),
     ).toEqual([book.plan.id, game.plan.id]);
   });
+  it("allows leadership trips only for the authorized team, member and capable client", () => {
+    const entry = {
+      ...game,
+      plan: { ...game.plan, captain: true, bench: ["Published line"] },
+    };
+    const agenda: Agenda = { ...data(entry), app: "gameday" };
+    const snapshot = planned(agenda, defaults("gameday"));
+    const plan = snapshot.plans[0] as Plan;
+    const phone = {
+      agenda,
+      supports: (name: string) => name === "follow" || name === "gameDay",
+    };
+    expect(canFollow(plan, snapshot, phone, "iOS")).toBe(true);
+    const late = { ...snapshot, at: end + 10 * minutes };
+    expect(canFollow({ ...plan, final: true }, late, phone, "Android")).toBe(
+      true,
+    );
+    expect(
+      canFollow({ ...plan, captain: undefined }, snapshot, phone, "iOS"),
+    ).toBe(false);
+    expect(
+      canFollow(
+        plan,
+        snapshot,
+        { ...phone, supports: (name) => name === "follow" },
+        "Android",
+      ),
+    ).toBe(false);
+    expect(
+      planned({ ...agenda, teams: [{ id: "t2", name: "Bears" }] }, prefs).plans,
+    ).toEqual([]);
+    expect(
+      planned({ ...agenda, entries: [{ ...entry, gameId: "other" }] }, prefs)
+        .plans,
+    ).toEqual([]);
+    expect(planned(data(entry), prefs).plans).toEqual([]);
+  });
 
   it("previews, replaces and clears one drive without changing a return trip or another rink", () => {
     const agenda = data(game, book);

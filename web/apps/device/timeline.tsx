@@ -31,7 +31,7 @@ export function planLabel(plan: Plan) {
 }
 
 export function nextTime(plan: Plan, now: number) {
-  if (plan.end <= now && plan.back && plan.back > now) {
+  if ((plan.final || plan.end <= now) && plan.back && plan.back > now) {
     if (plan.headHome && plan.headHome > now)
       return `Head home at ${clock(plan, plan.headHome)}`;
     return `Home around ${clock(plan, plan.back)}`;
@@ -184,7 +184,7 @@ export function Timeline({
     ["Drop off skates", dropOff],
     ["Dressed by", plan.kind === "ice" ? undefined : plan.dress],
     [start, plan.start],
-    ["Finish", plan.end],
+    ["Finish", plan.final ? undefined : plan.end],
     [
       "Head home",
       plan.headHome &&

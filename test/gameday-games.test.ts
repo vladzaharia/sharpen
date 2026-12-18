@@ -194,7 +194,7 @@ const made = async (body: Record<string, unknown> = {}) => {
 };
 
 describe("Device calendars", () => {
-  it("preserves the player's return through puck drop, midnight and the final", async () => {
+  it("preserves signed-in player and leadership trips through puck drop, midnight and the final", async () => {
     await seed();
     const gameId = await made();
     const starts = Date.parse("2040-01-13T06:30:00Z") / 1000;
@@ -264,12 +264,40 @@ describe("Device calendars", () => {
     expect(returning).not.toHaveProperty("jersey");
     expect(returning).not.toHaveProperty("room");
     expect(await read(afterMidnight, "player", "alt")).toBeUndefined();
-    expect(await read(afterMidnight, "gameday", "alt")).toBeUndefined();
+    expect(await read(afterMidnight, "gameday")).toBeNull();
+    const rally = await read(afterMidnight, "gameday", "alt");
+    expect(rally).toMatchObject({
+      captain: true,
+      confirmed: true,
+      include: false,
+      path: `/apps/gameday/${gameId}?guild=${guildId}&team=t1`,
+      headHome: returning?.headHome,
+      back: returning?.back,
+    });
+    for (const name of [
+      "roll",
+      "bench",
+      "published",
+      "room",
+      "jersey",
+      "spot",
+      "final",
+    ])
+      expect(rally).not.toHaveProperty(name);
     await inServer((sql) => {
       sql.exec("UPDATE games SET status = 'final' WHERE id = ?", gameId);
     });
-    expect(await read(afterMidnight)).toEqual(returning);
+    expect(await read(afterMidnight)).toEqual({ ...returning, final: true });
+    expect(await read(afterMidnight, "gameday", "alt")).toEqual({
+      ...rally,
+      final: true,
+    });
+    expect(await read(ends - 60, "gameday", "alt")).toEqual({
+      ...rally,
+      final: true,
+    });
     expect(await read(ends + 50 * 60)).toBeUndefined();
+    expect(await read(ends + 50 * 60, "gameday", "alt")).toBeUndefined();
     await inServer((sql) => {
       sql.exec(
         "UPDATE availability SET reconfirm = 1 WHERE game_id = ?",
@@ -277,6 +305,14 @@ describe("Device calendars", () => {
       );
     });
     expect(await read(afterMidnight)).toBeUndefined();
+    expect(await read(afterMidnight, "gameday", "alt")).toEqual({
+      ...rally,
+      final: true,
+    });
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'forfeit' WHERE id = ?", gameId);
+    });
+    expect(await read(afterMidnight, "gameday", "alt")).toBeUndefined();
   });
   it("keeps bench sheets on the right game and excludes paused publications", async () => {
     await seed();
@@ -355,6 +391,7 @@ describe("Device calendars", () => {
     expect(rally?.entries[0]).toMatchObject({
       dressMinutes: 15,
       plan: {
+        captain: true,
         confirmed: true,
         bench: ["Line 1 · #18 Member"],
         published: (now - 10) * 1000,
@@ -374,7 +411,17 @@ describe("Device calendars", () => {
     });
     expect(plan?.reply).toMatch(/^[a-f0-9]{32}$/);
     expect(plan).not.toHaveProperty("bench");
+    expect(stride?.entries[0]?.plan).not.toHaveProperty("captain");
     expect(stride?.entries[0]?.plan).not.toHaveProperty("roll");
+    expect((await read(skater, "gameday"))?.entries[0]?.plan.captain).toBe(
+      true,
+    );
+    // The same member keeps access to another team, then loses leadership.
+    expect(
+      (await read({ ...alt, roles: [otherRole, alternateRole] }, "gameday"))
+        ?.entries,
+    ).toEqual([]);
+    expect(await read({ ...alt, roles: [teamRole] }, "gameday")).toBeNull();
     expect(JSON.stringify(player)).not.toContain("Private notes");
     await saved(op(skater, { action: "game-edit", gameId, rink: "West" }));
     const moved = (await read(member, "player"))?.entries[0]?.plan;
@@ -384,9 +431,10 @@ describe("Device calendars", () => {
     const off = (await read(member, "player"))?.entries[0]?.plan;
     expect(off).toMatchObject({ id: plan?.id, cancelled: true });
     expect(off).not.toHaveProperty("reply");
-    expect((await read(alt, "gameday"))?.entries[0]?.plan).not.toHaveProperty(
-      "bench",
-    );
+    const cancelled = (await read(alt, "gameday"))?.entries[0]?.plan;
+    expect(cancelled).toMatchObject({ cancelled: true, confirmed: false });
+    expect(cancelled).not.toHaveProperty("bench");
+    expect(cancelled).not.toHaveProperty("captain");
   });
 });
 

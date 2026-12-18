@@ -4,6 +4,7 @@ import { SUSPENDED } from "../../../src/copy";
 import { plural } from "../../team/format";
 import { Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { RallyActions } from "../device/phone";
 import { AppPage } from "../shell";
 import { hasNeeds, NeedRows } from "./alerts";
 import { type Home, useGameRead } from "./data";
@@ -265,6 +266,7 @@ function Day({
         <GameExtras props={screen} />
         <div className="gd-frame" data-aside="" data-board="">
           <div className="gd-main">
+            {online && <RallyActions game={game} rollCall={roll} />}
             <RinkPanel props={screen} />
           </div>
           <aside className="gd-aside">

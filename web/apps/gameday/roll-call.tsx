@@ -12,7 +12,7 @@ import {
   IconButton,
   Sheet,
 } from "../../ui";
-import { MatchAction } from "../device/phone";
+import { RallyActions } from "../device/phone";
 import { useAttendance } from "./attendance";
 import { type DockLine, DockStatus } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
@@ -309,7 +309,7 @@ export function RollCall(props: ScreenProps) {
           />
         )}
       </header>
-      {online && <MatchAction action="follow" gameId={game.id} />}
+      {online && !props.home && <RallyActions game={game} rollCall />}
       <div className="gd-roll-tools">
         <fieldset
           className="filter-chips gd-roll-filters"

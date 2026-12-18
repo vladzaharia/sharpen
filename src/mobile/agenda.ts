@@ -49,28 +49,27 @@ function games(
   end: number,
 ) {
   const { sql, personId, now } = ctx;
-  const returningPlayer = !rally && personId;
+  // Rally gets only teams where this member holds an active leadership seat.
+  // A player returning in Stride also needs their own confirmed place below.
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: rally ? false : "accepted" },
     `games.starts_at < ? AND games.time_issue IS NULL AND (
        (games.starts_at >= ? AND games.status IN ('scheduled','postponed','cancelled'))
        OR (games.status = 'scheduled' AND games.ends_at > ?)
-       ${
-         returningPlayer
-           ? `OR (games.status IN ('scheduled','final') AND games.starts_at BETWEEN ? AND ?
-         AND games.ends_at > ? AND EXISTS (SELECT 1 FROM availability a
-           WHERE a.game_id = games.id AND a.person_id = ? AND a.status = 'in'))`
-           : ""
-       }
+       OR (games.status IN ('scheduled','final') AND games.starts_at BETWEEN ? AND ?
+         AND games.ends_at > ? AND (? = 1 OR EXISTS (SELECT 1 FROM availability a
+           WHERE a.game_id = games.id AND a.person_id = ? AND a.status = 'in')))
      )
      ORDER BY games.starts_at, games.id LIMIT ?`,
     end,
     start,
     now,
-    ...(returningPlayer
-      ? [start - 86400, now, now - maxReturnSeconds, returningPlayer]
-      : []),
+    start - 86400,
+    now,
+    now - maxReturnSeconds,
+    Number(rally),
+    personId ?? "",
     PLAN_LIMIT + 1,
   );
   // Some existing row projections use one bind per game. Stay within SQLite's parameter budget.
@@ -104,7 +103,7 @@ function games(
     if (game.guest && game.guest.state !== "accepted") continue;
     const { id, teamId, teamName, startsAt, endsAt } = game;
     const cancelled = game.state === "cancelled" || game.state === "postponed";
-    const upcoming = !cancelled && endsAt > now;
+    const upcoming = !cancelled && game.state !== "final" && endsAt > now;
     // Accepting a sub ask grants game access. Only a current seat confirms
     // the trip, including after a date change or suspension.
     const mine =
@@ -117,7 +116,7 @@ function games(
       seated(sql, id).has(personId);
     const returnOnly =
       game.state === "final" || (startsAt < start && endsAt <= now);
-    if (returnOnly && (!mine || game.guest || game.mark)) continue;
+    if (returnOnly && !rally && (!mine || game.guest || game.mark)) continue;
     const reply =
       !rally &&
       personId &&
@@ -150,6 +149,8 @@ function games(
         zone: game.timeZone,
         confirmed: !cancelled && (rally || mine),
         cancelled,
+        ...(rally && !cancelled && { captain: true }),
+        ...(game.state === "final" && { final: true }),
         ...(!returnOnly && row.jersey && { jersey: shortText(row.jersey) }),
         ...(!returnOnly &&
           row.locker_room && { room: shortText(row.locker_room) }),

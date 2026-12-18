@@ -156,6 +156,7 @@ export function Trips({
   const { pending, run, setProblem } = command;
   const player = agenda.app === "player";
   const follows = !!plan && status?.following === plan.id;
+  const active = plan && !plan.final && plan.end > snapshot.at;
   const schedule = status?.alarms?.find((a) => a.plan === plan?.id);
   const others = status?.alarms?.filter(
     (a) => a !== schedule || !plan?.confirmed,
@@ -168,13 +169,13 @@ export function Trips({
           <Timeline
             plan={plan}
             now={snapshot.at}
-            gameDay={player && supports("gameDay")}
+            gameDay={supports("gameDay")}
             dropOff={dropOff(plan, agenda)}
             alarm={alarm}
             reminder={schedule?.reminder}
           />
           <div className="trip-actions">
-            {player && canFollow(plan, snapshot, phone) && (
+            {canFollow(plan, snapshot, phone) && (
               <Button
                 disabled={blocked}
                 onClick={() =>
@@ -191,7 +192,7 @@ export function Trips({
                 {menu.drive}
               </Button>
             )}
-            {plan.place && plan.end > snapshot.at && supports("directions") && (
+            {active && plan.place && supports("directions") && (
               <Button
                 disabled={blocked}
                 onClick={() => void run("directions", { plan: plan.id })}
@@ -200,7 +201,7 @@ export function Trips({
               </Button>
             )}
           </div>
-          {plan.end > snapshot.at && (
+          {active && (
             <TripTools
               plan={plan}
               phone={phone}
@@ -252,13 +253,11 @@ export function Trips({
           </ul>
         </div>
       ) : null}
-      {player &&
-        supports("clock") &&
-        (!plan || plan.end > snapshot.at || !!others?.length) && (
-          <Button disabled={blocked} onClick={() => void run("clock", {})}>
-            Review alarms in Clock <ArrowUpRight size={16} aria-hidden />
-          </Button>
-        )}
+      {player && supports("clock") && (!plan || active || !!others?.length) && (
+        <Button disabled={blocked} onClick={() => void run("clock", {})}>
+          Review alarms in Clock <ArrowUpRight size={16} aria-hidden />
+        </Button>
+      )}
       <div className="trip-actions trip-manage">
         <Button variant="quiet" disabled={!!pending} onClick={travel}>
           <Timer size={17} aria-hidden />

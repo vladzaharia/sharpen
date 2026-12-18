@@ -18,20 +18,26 @@ export function upcoming({ plans, at, expires }: Snapshot, gameDay = false) {
     (p) =>
       p.kind !== "busy" &&
       !p.cancelled &&
-      (p.end > at ||
+      ((!p.final && p.end > at) ||
         (gameDay && at < expires && personalTrip(p) && tripEnd(p) > at)),
   );
 }
 
 /** A countdown-only client stops at puck drop. A game-day client follows
- * the player's actual trip, including the return from the rink. */
+ * the actual trip, including the return from the rink. Rally also requires
+ * a current leadership seat for this game. */
 export function canFollow(
   plan: Plan,
   { at, expires }: Snapshot,
-  phone: Pick<Phone, "supports" | "status">,
+  phone: Pick<Phone, "supports" | "status" | "agenda">,
   platform = nativeClient(navigator.userAgent)?.platform,
 ) {
   if (!phone.supports("follow") || !personalTrip(plan) || plan.cancelled)
+    return false;
+  if (
+    phone.agenda?.app === "gameday" &&
+    (!phone.supports("gameDay") || !plan.captain)
+  )
     return false;
   if (phone.status?.following === plan.id) return true;
   return (
