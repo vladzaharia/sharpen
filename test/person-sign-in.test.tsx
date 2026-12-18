@@ -43,7 +43,14 @@ const account = (signedIn: boolean) => ({
     account: {
       discordId: P,
       name: "skater",
-      methods: [{ id: "discord", label: "Discord", identity: "skater" }],
+      methods: [
+        {
+          id: "discord",
+          label: "Discord",
+          identity: "skater",
+          removable: false,
+        },
+      ],
       signedIn,
     },
   },

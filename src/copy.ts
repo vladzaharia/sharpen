@@ -1720,3 +1720,13 @@ export const REMOVE_METHOD_BODY = "They can no longer sign in with it.";
 export const methodRemoved = (label: string, name: string) =>
   `${label} removed from ${name}.`;
 export const AUDIT_REMOVED_METHOD = "Removed a sign-in method";
+export const METHODS_WHO_SEES =
+  "Your server’s administrators see which methods you use, not your email address.";
+export const ADD_EMAIL = "Add email";
+export const SEND_CODE = "Send code";
+export const SEND_AGAIN = "Send again";
+export const EMAIL_ADDED = "Email added.";
+export const REMOVE_EMAIL_TITLE = "Remove email?";
+export const removeEmailBody = (address: string) =>
+  `${address} can no longer sign in.`;
+export const EMAIL_REMOVED = "Email removed.";

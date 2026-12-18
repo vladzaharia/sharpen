@@ -224,7 +224,7 @@ function theirs(now, kind) {
   };
 }
 
-async function open(browser, origin, width, kind, timezoneId) {
+export async function open(browser, origin, width, kind, timezoneId) {
   const context = await browser.newContext({
     viewport: { width, height: heights[width] },
     timezoneId,

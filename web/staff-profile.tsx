@@ -19,6 +19,7 @@ import { type ProfileContext, profileAccessKey, profileQuery } from "./client";
 import { QueryFailure } from "./dashboard";
 import { DisciplinePanel } from "./discipline";
 import { HockeySweater } from "./entry-sweater";
+import { MySignInMethods } from "./my-sign-in";
 import { PersonSignIn } from "./person-sign-in";
 import { SharpenForm } from "./player";
 import { PositionsPanel } from "./positions";
@@ -321,6 +322,7 @@ function ProfileView(props: View) {
               <Reservations data={data} memberApp={memberApp} />
             </>
           )}
+          {self && <MySignInMethods />}
           {!self && administrator && (
             <PersonSignIn
               discordId={profile.discord_id}
