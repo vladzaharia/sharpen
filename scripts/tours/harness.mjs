@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
+import { seenEditions } from "../browser-media.mjs";
 
 /** Install after the product fixture. Capture every progress write without
  * replacing the product's own routes or accepting any other mutations. */
 export async function mockTours(page, origin, available, progress = {}) {
-  // These returning users have already seen the current edition. The tour
-  // content check covers first visits on a release day.
-  await page.addInitScript(() => {
-    for (const app of ["player", "gameday", "sharpening", "dashboard"])
-      localStorage.setItem(`sharpen.icon-release.${app}`, String(Date.now()));
-  });
+  await seenEditions(page);
   const state = {
     available,
     progress,

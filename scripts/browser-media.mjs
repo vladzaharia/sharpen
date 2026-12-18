@@ -13,6 +13,18 @@ export const teamImage = fileURLToPath(
   new URL("../test/fixtures/media/team.png", import.meta.url),
 );
 
+/** A returning player has already closed the current icon offer. Release-day
+ * visits are exercised by the app and tour content checks. */
+export function seenEditions(page) {
+  return page.addInitScript(() => {
+    for (const app of ["player", "gameday", "sharpening", "dashboard"]) {
+      const key = `sharpen.icon-release.${app}`;
+      if (localStorage.getItem(key) === null)
+        localStorage.setItem(key, String(Date.now()));
+    }
+  });
+}
+
 export async function fixtureMedia(page) {
   for (const [pattern, file] of [
     ["**/avatars/**", "player.webp"],
