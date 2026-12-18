@@ -6,6 +6,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
+import { LINK_COOKIE } from "../src/accounts/link";
 import { hashPassword } from "../src/accounts/password";
 import {
   checkedReturn,
@@ -13,6 +14,7 @@ import {
   handoffDestination,
   loginSession,
   randomToken,
+  signCookie,
   signIns,
 } from "../src/auth";
 import { canOpenSignIn } from "../src/core/native-client";
@@ -223,6 +225,32 @@ async function demoAccount(disabled = false) {
 }
 
 describe("sign-in from the installed apps", () => {
+  it.each(["stride", "rally"] as const)(
+    "a pending email attachment in the browser cannot capture %s sign-in",
+    async (app) => {
+      const pending = await signCookie(
+        {
+          method: "email",
+          request: randomToken(),
+          next: "/go",
+          expires: Date.now() + 600_000,
+        },
+        bindings.SESSION_SECRET,
+      );
+      const sheet = await startSheet(
+        app,
+        { via: "/auth/discord" },
+        `${LINK_COOKIE}=${pending}`,
+      );
+      const { finish } = await discordInSheet(sheet, { id: userId });
+      const target = new URL(finish.headers.get("Location") ?? "", origin);
+      expect(target.origin + target.pathname).toBe(
+        `https://${app}.sharpen.here/native/callback`,
+      );
+      expect(target.searchParams.get("state")).toBe(sheet.state);
+      expect(target.searchParams.has("code")).toBe(true);
+    },
+  );
   it.each(["stride", "rally"] as const)(
     "keeps the deletion form on Auth after a %s browser approval without a server",
     async (app) => {
@@ -831,6 +859,38 @@ describe("sign-in from the installed apps", () => {
       expect(canOpenSignIn("Mozilla/5.0", via)).toBe(true);
     }
   });
+
+  it.each([
+    ["stride", "/apps/player/settings"],
+    ["rally", "/apps/gameday/team/settings"],
+  ] as const)(
+    "retains the exact %s Settings destination when the session expires",
+    async (app, path) => {
+      const next = `${path}?guild=${guildId}${app === "rally" ? "&team=owls" : ""}`;
+      const start = await startSheet(app, { via: "/auth/discord", next });
+      expect(start.result.status).toBe(302);
+      const page = new URL(start.result.headers.get("Location") ?? "", origin);
+      expect(page.searchParams.get("next")).toBe(next);
+      const { finish } = await discordInSheet(start, { id: userId });
+      const code = params(finish).get("code") ?? "";
+      const result = await exchange({
+        app,
+        state: start.state,
+        code,
+        code_verifier: start.code_verifier,
+      });
+      expect(result.status).toBe(303);
+      expect(result.headers.get("Location")).toBe(HANDOFF_PATH);
+      const request = new Request(origin + HANDOFF_PATH, {
+        headers: { Cookie: jar("", result) },
+      });
+      const session = await loginSession(request, bindings);
+      expect(session?.id).toBe(userId);
+      expect(
+        session && (await handoffDestination(request, bindings, session))?.next,
+      ).toBe(next);
+    },
+  );
 
   it.each(["apple", "google"])(
     "distinguishes a %s link from a sign-in and refuses an unredeemable ticket",

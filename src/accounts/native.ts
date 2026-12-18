@@ -19,7 +19,12 @@ import { publicUrl } from "../hosts";
 import { deletionReturn, type NativeApp, nativeCallback } from "../native-apps";
 import { nativeKey, nativeProof, nativeStart } from "../native-auth";
 import { redeemLinkTicket } from "./link-ticket.ts";
-import { readyMethods, SIGN_IN_METHODS, signInStarts } from "./methods";
+import {
+  accountMethodId,
+  readyMethods,
+  SIGN_IN_METHODS,
+  signInStarts,
+} from "./methods";
 import { FINISH_PATH } from "./options";
 import {
   issueSession,
@@ -261,10 +266,10 @@ export async function nativeExchange(
   )
     return again();
   // A sign out everywhere, or the removal of the method that approved it, ends the approval too.
-  const method =
-    identity.method === "discord" || identity.method === "email"
-      ? identity.method
-      : null;
+  const method = accountMethodId(identity.method);
+  // Legacy approvals have no method. Review accounts use a separate audience.
+  if (identity.method != null && identity.method !== "password" && !method)
+    return again();
   const ended = await env.ACCOUNTS.prepare(
     `SELECT 1 FROM "account_events" WHERE "accountId" = ?1 AND "createdAt" > ?2 AND ("kind" = 'signed-out-everywhere' OR ("kind" = 'method-removed' AND "method" = ?3)) LIMIT 1`,
   )
@@ -277,7 +282,7 @@ export async function nativeExchange(
     url.origin,
     identity.accountId,
     undefined,
-    method ?? undefined,
+    method,
   ).catch(() => null);
   if (!issued) return again();
   const headers = new Headers({

@@ -752,6 +752,7 @@ describe("who the manager phone reads and writes refuse", () => {
       }),
     );
     await registerPlayer(person);
+    session = await signedIn({ id: userId, name: "Skater" });
   };
   const call = async (
     roles: string[],
@@ -771,7 +772,6 @@ describe("who the manager phone reads and writes refuse", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error(`Unexpected network request ${url}`);
     });
-    session = await signedIn({ id: userId, name: "Skater" });
     const cookie = session.cookie;
     return SELF.fetch(
       `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
@@ -791,6 +791,12 @@ describe("who the manager phone reads and writes refuse", () => {
   };
 
   const phonePath = (id: string) => `/api/person-phone?person=${id}`;
+  const refusePhone = (personId: string) =>
+    runInDurableObject(workshop(), (_, state) =>
+      setPhone(state.storage.sql, personId, personId, "", 1, {
+        roles: { captainRoleId: captain, alternateRoleId: alternate },
+      }),
+    );
   const postPhone = (personId: string, fields: Record<string, unknown>) =>
     call([manager], "/api/profile-action", {
       action: "phone-save",
@@ -812,23 +818,10 @@ describe("who the manager phone reads and writes refuse", () => {
     expect(await (await call([manager], phonePath("missing"))).json()).toEqual(
       unavailable,
     );
-    await runInDurableObject(workshop(), (_, state) =>
-      setPhone(state.storage.sql, personId, personId, "", 1, {
-        roles: { captainRoleId: captain, alternateRoleId: alternate },
-      }),
-    );
+    await refusePhone(personId);
     expect(await (await call([manager], path)).json()).toEqual(refused);
     for (const roles of [[], [operator], [captain], [alternate]])
       expect(await (await call(roles, path)).json()).toEqual(unavailable);
-    for (const roles of [[manager], [operator], [manager, operator]]) {
-      for (const other of [`/api/profile?id=${person}`, "/api/profiles"]) {
-        const response = await call(roles, other);
-        expect(response.status).toBe(200);
-        expect(await response.text()).not.toMatch(
-          /"refused"|"phoneSource"|"phone"/,
-        );
-      }
-    }
     expectLogs("request_failed:input");
     const denied = await postPhone(personId, { phone: "4155550132" });
     expect(denied.status).toBe(400);
@@ -839,6 +832,21 @@ describe("who the manager phone reads and writes refuse", () => {
       }),
     );
     expect(await (await call([manager], path)).json()).toEqual(unavailable);
+  });
+
+  it("omits phone details and refusals from profiles and the people list", async () => {
+    await setup(true);
+    const personId = (await workshop().profile(admin, person)).person.id;
+    await refusePhone(personId);
+    for (const roles of [[manager], [operator], [manager, operator]]) {
+      for (const path of [`/api/profile?id=${person}`, "/api/profiles"]) {
+        const response = await call(roles, path);
+        expect(response.status).toBe(200);
+        expect(await response.text()).not.toMatch(
+          /"refused"|"phoneSource"|"phone"/,
+        );
+      }
+    }
   });
 
   it("keeps a saved number unless the manager explicitly clears it", async () => {

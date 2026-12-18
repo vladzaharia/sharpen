@@ -1,15 +1,17 @@
-import { MapPin } from "lucide-react";
+import { MapPin, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { gameKey, type Plan } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
 import { Button, Notice, Pending, Sheet } from "../../ui";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
+import type { IceSearch } from "./ice-trips";
 
 export const PhoneSettings = lazy(() => import("./settings"));
 
 export const menu = {
   trips: "Upcoming trips",
+  drive: "Drive estimate",
   times: "Travel times",
   ice: "Find ice",
   calendar: "Calendar sync",
@@ -19,6 +21,66 @@ export const menu = {
   kit: "Bag and rink tags",
 };
 export type PreferencePage = keyof typeof menu;
+
+export function PreferenceSheet({
+  phone,
+  page,
+  chosen,
+  search,
+  close,
+}: {
+  phone: Phone;
+  page: PreferencePage;
+  chosen?: string;
+  search?: IceSearch;
+  close: () => void;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <Sheet title={menu[page]} onClose={close}>
+          <Pending />
+        </Sheet>
+      }
+    >
+      <PhoneSettings
+        phone={phone}
+        initial={page}
+        chosen={chosen}
+        search={search}
+        close={close}
+      />
+    </Suspense>
+  );
+}
+
+export function FindIceButton({ search }: { search: IceSearch }) {
+  const phone = usePhone();
+  const [open, setOpen] = useState(false);
+  if (!phone || phone.unavailable) return null;
+  return (
+    <>
+      <Button
+        aria-haspopup="dialog"
+        onClick={() => {
+          phone.refresh();
+          setOpen(true);
+        }}
+      >
+        <Search size={17} aria-hidden />
+        {menu.ice}
+      </Button>
+      {open && (
+        <PreferenceSheet
+          phone={phone}
+          page="ice"
+          search={search}
+          close={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
 
 export function useCommand(phone: Phone) {
   const [pending, setPending] = useState<Feature>();
@@ -120,20 +182,12 @@ export function PhoneButton({
         <MapPin size={16} aria-hidden /> Trip
       </Button>
       {open && (
-        <Suspense
-          fallback={
-            <Sheet title="Trip" onClose={() => setOpen(false)}>
-              <Pending />
-            </Sheet>
-          }
-        >
-          <PhoneSettings
-            phone={phone}
-            initial="trips"
-            chosen={plan.id}
-            close={() => setOpen(false)}
-          />
-        </Suspense>
+        <PreferenceSheet
+          phone={phone}
+          page="trips"
+          chosen={plan.id}
+          close={() => setOpen(false)}
+        />
       )}
     </>
   );

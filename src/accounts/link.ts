@@ -114,6 +114,7 @@ export async function attachRoute(
   const browser = nonceOf(request);
   if (
     asked?.purpose !== "not-linked" ||
+    asked.native ||
     !browser ||
     !(await fromBrowser(asked, browser))
   )
@@ -141,19 +142,19 @@ export async function attachRoute(
 
 /** After the attach, however it ends: back on its way, as a Discord sign-in would go. */
 async function onward(
-  request: Request,
   env: Env,
   session: { key: string },
   next: string,
   extra: string[] = [],
+  sheet?: string,
 ) {
-  const sheet = await nativePending(request, env);
   const headers = new Headers({
-    Location: sheet ? finishPath(sheet.attempt) : HANDOFF_PATH,
+    Location: sheet ? finishPath(sheet) : HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
   headers.append("Set-Cookie", LINK_CLEAR);
   for (const value of extra) headers.append("Set-Cookie", value);
+  // An app's sheet ends at its own finish, with no hand-off approval.
   if (!sheet)
     headers.append(
       "Set-Cookie",
@@ -342,6 +343,7 @@ export async function linkStartRoute(
 /** The confirmation after Discord: Link attaches the address or sends the person to Apple or Google, only for the Discord-started session in the browser that asked. */
 export async function linkRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (url.searchParams.has("sheet")) return expired(request);
   if (request.method !== "GET" && request.method !== "POST")
     return new Response(null, { status: 405 });
   const post = request.method === "POST";
@@ -375,8 +377,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
           theme,
         ),
       );
-    if (params?.get("choice") === "cancel")
-      return onward(request, env, session, next);
+    if (params?.get("choice") === "cancel") return onward(env, session, next);
     return startProviderLink(request, env, link.method, next);
   }
   const browser = nonceOf(request);
@@ -396,8 +397,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
         theme,
       ),
     );
-  if (params?.get("choice") === "cancel")
-    return onward(request, env, session, next);
+  if (params?.get("choice") === "cancel") return onward(env, session, next);
   const taken = await takeRequest(env, {
     id: asked.id,
     browser: browser ?? "",
@@ -405,7 +405,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
   });
   if (!taken?.address) return expired(request, true);
   const added = await addEmail(env, session.accountId, taken.address);
-  if (added === "added") return onward(request, env, session, next);
+  if (added === "added") return onward(env, session, next);
   const response = noStore(
     linkNoticePage(
       added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY,
@@ -469,7 +469,7 @@ export async function linkedRoute(
           },
         }),
       );
-    return onward(request, env, session, next);
+    return onward(env, session, next, [], sheet.attempt);
   }
   if (error === "account_already_linked_to_different_user")
     return refuse(
@@ -485,5 +485,5 @@ export async function linkedRoute(
     return refuse(await accessPage(request, env, "cancelled", 400, next));
   if (error || !session || session.audience || session.method !== "discord")
     return refuse(await accessPage(request, env, "expired", 400, next));
-  return onward(request, env, session, next);
+  return onward(env, session, next);
 }

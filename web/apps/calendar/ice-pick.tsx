@@ -2,6 +2,7 @@ import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, ChevronDown, UserRoundPlus } from "lucide-react";
 import {
   Fragment,
+  type ReactNode,
   useContext,
   useRef,
   useState,
@@ -21,7 +22,8 @@ type Props = {
   timeZone: string;
   now: number;
   serverClock?: ServerClock;
-  fittingOnly?: boolean;
+  /** Find ice supplies the door-to-door times for just the roles that fit. */
+  tripTimes?: ReactNode;
 };
 type Choice = "goalie" | "skater" | "going" | "remove";
 const subscribe = (update: () => void) => onlineManager.subscribe(update);
@@ -68,8 +70,8 @@ function PickSheet({
   offline,
   onClose,
   serverClock,
-  fittingOnly,
-}: Pick<Props, "session" | "timeZone" | "serverClock" | "fittingOnly"> & {
+  tripTimes,
+}: Pick<Props, "session" | "timeZone" | "serverClock" | "tripTimes"> & {
   expired: string | null;
   offline: boolean;
   onClose: () => void;
@@ -89,7 +91,7 @@ function PickSheet({
   const current = mine ? (session.as ?? "going") : null;
   const choices: Exclude<Choice, "remove">[] =
     kind === "drop-in"
-      ? fittingOnly
+      ? tripTimes
         ? session.goingAs
         : ["skater", "goalie"]
       : ["going"];
@@ -199,6 +201,7 @@ function PickSheet({
           </>
         )}
       </dl>
+      {tripTimes}
       {!expired && !offline && (
         <fieldset className="ice-pick" disabled={pending} aria-busy={pending}>
           <legend>Visible to {server?.name ?? "your club"}</legend>
@@ -255,7 +258,7 @@ export function IceRow({
   timeZone,
   now,
   serverClock,
-  fittingOnly,
+  tripTimes,
 }: Props) {
   const [open, setOpen] = useState(false);
   const connected = useIceOnline();
@@ -286,6 +289,7 @@ export function IceRow({
       endsAt={endsAt}
       now={now}
       place={place(session)}
+      footer={tripTimes}
       link={(contents) => (
         <button type="button" aria-haspopup="dialog" onClick={show}>
           {contents}
@@ -311,7 +315,7 @@ export function IceRow({
               session={session}
               timeZone={timeZone}
               serverClock={serverClock}
-              fittingOnly={fittingOnly}
+              tripTimes={tripTimes}
               expired={expired}
               offline={!connected}
               onClose={() => setOpen(false)}

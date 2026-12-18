@@ -119,6 +119,67 @@ public class RoutesTest {
         assertFalse(stride.external("https://example.test" + via + "?next=/"));
     }
 
+    private static URI linkTo(String next) {
+        String via = "/auth/link/apple/abcdefghi1234567890_-abcdefghi1234567890_-a";
+        return Routes.https(Routes.publicUrl(Routes.AUTH, via) + "?next=" + Routes.encode(next));
+    }
+
+    @Test public void settingsLinksRequireTheExactProductPageAndQuery() {
+        String club = "?guild=100000000000000002";
+        String signature = "&sig=abcdefghi1234567890_-a";
+        for (Routes product : new Routes[] { stride, rally }) {
+            String path = product.root + (product == stride ? "/settings" : "/team/settings");
+            String other = product == stride ? rally.host : stride.host;
+            for (String query : new String[] { "", club, club + signature }) {
+                String next = path + query;
+                URI source = Routes.https(Routes.publicUrl(product.host, next));
+                URI target = linkTo(next);
+                assertEquals(next, product.browserDestination(target, source));
+                assertNull(product.browserDestination(Routes.https(target + "&next=" + Routes.encode(next)), source));
+                assertNull(product.browserDestination(Routes.https(target.toString().replace("/apple/", "/apple/x")), source));
+                assertNull(product.browserDestination(target, Routes.https(Routes.publicUrl(other, next))));
+                assertNull(product.browserDestination(target, Routes.https(Routes.publicUrl(Routes.AUTH, next))));
+                assertNull(product.browserDestination(target, Routes.https(source + "#tab")));
+                assertNull(product.browserDestination(target, Routes.https(product.home + query)));
+                for (String changed : new String[] { product.root + query, product.root + "/profile" + query,
+                        product.root + "/calendar" + query, "/settings" + query,
+                        "/profile" + query, path + "?guild=100000000000000003", next + "#tab" }) {
+                    assertNull(changed, product.browserDestination(linkTo(changed), source));
+                }
+            }
+            for (String invalid : new String[] { path + "/", path + "/settings", product.root + path,
+                    product.root + (product == stride ? "/team/settings" : "/settings"),
+                    path + "?guild=1", path + "?sig=abcdefghi1234567890_-a", path + club + "&sig=bad",
+                    path + club + "&%67uild=100000000000000002", path + club + "&id=another",
+                    path + club + "&next=/", path + "?team=a", path + club + signature + signature }) {
+                assertNull(invalid, product.browserDestination(linkTo(invalid),
+                        Routes.https(Routes.publicUrl(product.host, invalid))));
+            }
+        }
+    }
+
+    @Test public void onlyRallySettingsCanKeepOneSelectedTeamInTheSameClub() {
+        String settings = rally.root + "/team/settings";
+        String club = "guild=100000000000000002";
+        String selected = settings + "?" + club + "&team=Team_1-a";
+        URI source = Routes.https(Routes.publicUrl(rally.host, selected));
+        assertEquals(selected, rally.browserDestination(linkTo(selected), source));
+        String signed = selected + "&sig=abcdefghi1234567890_-a";
+        assertEquals(signed, rally.browserDestination(linkTo(signed), Routes.https(Routes.publicUrl(rally.host, signed))));
+        String longest = settings + "?" + club + "&team=" + "a".repeat(100);
+        assertEquals(longest, rally.browserDestination(linkTo(longest), Routes.https(Routes.publicUrl(rally.host, longest))));
+        for (String changed : new String[] { settings + "?" + club, settings + "?team=Team_1-a&" + club,
+                selected + "b", signed, selected.replace("002", "003"), selected.replace("_", "%5F") }) {
+            assertNull(changed, rally.browserDestination(linkTo(changed), source));
+        }
+        for (String team : new String[] { "", "a.b", "a%2Fb", "a&team=a", "a&%74eam=a", "a".repeat(101) }) {
+            String next = settings + "?" + club + "&team=" + team;
+            assertNull(next, rally.browserDestination(linkTo(next), Routes.https(Routes.publicUrl(rally.host, next))));
+        }
+        String wrongApp = stride.root + "/settings?" + club + "&team=1";
+        assertNull(stride.browserDestination(linkTo(wrongApp), Routes.https(Routes.publicUrl(stride.host, wrongApp))));
+    }
+
     @Test public void emailAndReviewerFormsStayInTheWebViewButMagicLinksNeverDo() {
         String auth = Routes.publicUrl(Routes.AUTH, "");
         for (Routes product : new Routes[] { stride, rally }) {

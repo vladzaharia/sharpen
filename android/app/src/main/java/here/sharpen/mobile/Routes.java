@@ -153,7 +153,7 @@ final class Routes {
         return validNext(next) ? next : null;
     }
 
-    /** A link can only return to the issuing product's club or the same Stride self-profile. */
+    /** A link stays on the issuing club, self-profile or Settings page, including the selected team. */
     String linkDestination(URI source) {
         if (source == null || source.getRawFragment() != null || !"https".equals(source.getScheme())
                 || source.getHost() == null || !source.getHost().equals(source.getRawAuthority())) return null;
@@ -163,11 +163,19 @@ final class Routes {
                 && fields.keySet().stream().allMatch("guild"::equals)) {
             return root + (fields.isEmpty() ? "" : "?guild=" + fields.get("guild"));
         }
-        if (product.equals("stride") && (is(source, host, "/profile") || is(source, host, root + "/profile"))
-                && fields.keySet().stream().allMatch(k -> k.equals("guild") || k.equals("sig"))) {
-            return root + "/profile" + (source.getRawQuery() == null ? "" : "?" + source.getRawQuery());
+        boolean stride = product.equals("stride");
+        boolean profile = stride && (is(source, host, "/profile") || is(source, host, root + "/profile"));
+        String settings = root + (stride ? "/settings" : "/team/settings");
+        if (!profile && !is(source, host, settings)) return null;
+        String team = fields.get("team");
+        if (team != null && (stride || !fields.containsKey("guild") || !team.matches("[A-Za-z0-9_-]{1,100}"))) {
+            return null;
         }
-        return null;
+        if (!fields.keySet().stream().allMatch(k -> k.equals("guild") || k.equals("sig") || k.equals("team"))) {
+            return null;
+        }
+        String path = profile ? root + "/profile" : settings;
+        return path + (source.getRawQuery() == null ? "" : "?" + source.getRawQuery());
     }
 
     String browserDestination(URI target, URI source) {
@@ -177,8 +185,10 @@ final class Routes {
         String next = destination(raw);
         if (next == null) return null;
         if (linking(via)) {
-            return next.equals(linkDestination(source)) && (next.equals(raw) || product.equals("stride") && next.equals(root + raw))
-                    ? next : null;
+            if (!next.equals(linkDestination(source))) return null;
+            if (next.equals(raw)) return next;
+            boolean alias = product.equals("stride") && (raw.equals("/profile") || raw.startsWith("/profile?"));
+            return alias && next.equals(root + raw) ? next : null;
         }
         return source != null && "https".equals(source.getScheme()) && AUTH.equals(source.getRawAuthority())
                 && (is(source, AUTH, "/") || is(source, AUTH, "/signin")) ? next : null;

@@ -23,7 +23,7 @@ import {
   verifyPosted,
   workshop,
 } from "./helpers";
-import { expectLogs, outbound } from "./setup";
+import { checkInteraction, expectLogs, outbound } from "./setup";
 
 describe("reservations and ring usage", () => {
   it("publishes a completed session at game time, preserving its roster after eviction and repeated alarms", async () => {
@@ -177,11 +177,12 @@ describe("reservations and ring usage", () => {
     await registeredHandle(create);
     const book = action(create.id, "book");
     await registeredHandle(book);
-    await registeredHandle(book);
+    const replay = () => workshop().handle(book).then(checkInteraction);
+    await replay();
     const other = nextId();
     await registeredHandle(action(create.id, "book", other));
     await registeredHandle(action(create.id, "cancel"));
-    await registeredHandle(book); // A delayed retry must not reclaim the cancelled reservation.
+    await replay(); // A delayed retry must not reclaim the cancelled reservation.
     expect(
       (await reservations(create.id)).map((r) => [r.slot, r.user_id]),
     ).toEqual([[1, other]]);

@@ -49,6 +49,7 @@ type RowProps = CalendarTimeProps & {
   place?: ReactNode;
   link?: (contents: ReactNode) => ReactNode;
   action?: ReactNode;
+  footer?: ReactNode;
   children?: ReactNode;
   now?: number;
 };
@@ -62,6 +63,7 @@ export function CalendarRow({
   place,
   link,
   action,
+  footer,
   children,
   now,
   ...clock
@@ -113,6 +115,7 @@ export function CalendarRow({
         {children}
       </div>
       {action && <div className="calendar-action">{action}</div>}
+      {footer}
     </li>
   );
 }

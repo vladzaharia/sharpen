@@ -25,6 +25,7 @@ final class AppController: UIViewController {
         self.reauthentication = reauthentication
         let config = WKWebViewConfiguration()
         config.applicationNameForUserAgent = product.userAgent
+        SignInTap.install(in: config)
         config.limitsNavigationsToAppBoundDomains = true
         #if DEBUG && targetEnvironment(simulator)
             retryURL = SimulatorPreview.local(product, target: start, initial: true) ?? start
@@ -266,6 +267,49 @@ final class AppController: UIViewController {
     }
 }
 
+/// WebKit also calls an anchor's scripted click a link activation. Keep the
+/// actual user event in a world page scripts cannot access. Consume it once,
+/// against both URLs, after WebKit has delivered the navigation decision.
+@MainActor
+enum SignInTap {
+    static func install(in configuration: WKWebViewConfiguration) {
+        let script = """
+            (() => {
+              let tap;
+              window.addEventListener("pagehide", () => { tap = null; });
+              window.addEventListener("click", event => {
+                tap = null;
+                if (!event.isTrusted) return;
+                const link = event.composedPath().find(node => node instanceof HTMLAnchorElement);
+                if (link?.origin === "https://\(Product.current.auth)" && link.pathname.startsWith("/auth/")) {
+                  tap = { event, from: location.href, to: link.href };
+                }
+              }, true);
+              globalThis.takeSignInTap = (from, to) => {
+                const match = tap;
+                tap = null;
+                return !!match && !match.event.defaultPrevented && match.from === from
+                  && location.href === from && match.to === to;
+              };
+            })();
+            """
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+    }
+
+    static func consume(
+        in web: WKWebView, from source: URL, to target: URL, completion: @escaping @MainActor (Bool) -> Void
+    ) {
+        web.callAsyncJavaScript(
+            "return globalThis.takeSignInTap(from, to)",
+            arguments: ["from": source.absoluteString, "to": target.absoluteString],
+            in: nil, in: .defaultClient
+        ) { result in
+            completion((try? result.get() as? Bool) == true)
+        }
+    }
+}
+
 extension AppController: WKNavigationDelegate {
     func webView(
         _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -320,7 +364,10 @@ extension AppController: WKNavigationDelegate {
             if let source, action.sourceFrame.request.url?.secureHost == source.secureHost,
                 action.targetFrame?.isMainFrame == true
             {
-                authenticate(next: next, via: via, from: source)
+                SignInTap.consume(in: webView, from: source, to: url) { [weak self] tapped in
+                    guard tapped, let self, web.url == source, !signingOut else { return }
+                    authenticate(next: next, via: via, from: source)
+                }
             }
         case .external:
             decisionHandler(.cancel)

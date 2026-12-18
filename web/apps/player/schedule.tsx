@@ -26,7 +26,9 @@ import type {
 import { CalendarEntry, CalendarRow } from "../calendar/row";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
 import { CalendarStyles } from "../calendar/styles";
+import { calendarIce } from "../device/ice-trips";
 import { Kit } from "../device/kit";
+import { FindIceButton } from "../device/phone";
 import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerApp } from "./app";
 import { CalendarGame, gameMarker } from "./calendar-game";
@@ -203,6 +205,11 @@ function StrideCalendar({ home }: { home: boolean }) {
       <GameClock value={clock}>
         <Calendar
           publicIceGuide
+          actions={
+            ice.types.length > 0 && (
+              <FindIceButton search={calendarIce(range.day, filters, ice)} />
+            )
+          }
           guild={guild}
           range={range}
           search={search}

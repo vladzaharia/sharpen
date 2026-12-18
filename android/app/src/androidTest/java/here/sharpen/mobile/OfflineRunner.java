@@ -29,6 +29,7 @@ public final class OfflineRunner extends AndroidJUnitRunner {
         final LinkedBlockingQueue<String> answers = new LinkedBlockingQueue<>();
         volatile String exchangeMethod;
         final LinkedBlockingQueue<String> browsers = new LinkedBlockingQueue<>();
+        final LinkedBlockingQueue<Boolean> linkGestures = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<Intent> tabs = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<Intent> clocks = new LinkedBlockingQueue<>();
         boolean authTab;
@@ -61,6 +62,12 @@ public final class OfflineRunner extends AndroidJUnitRunner {
 
         @Override WebClient client() {
             return new WebClient(this) {
+                @Override public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
+                    boolean handled = super.shouldOverrideUrlLoading(web, request);
+                    if (Routes.linking(request.getUrl().getPath())) linkGestures.add(request.hasGesture());
+                    return handled;
+                }
+
                 @Override public WebResourceResponse shouldInterceptRequest(
                         WebView web, WebResourceRequest request) {
                     WebResourceResponse blocked = super.shouldInterceptRequest(web, request);

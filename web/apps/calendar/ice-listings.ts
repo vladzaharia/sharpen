@@ -6,6 +6,26 @@ import type { CalendarIceFilter, IceKind } from "./model";
 
 export const iceName = (kind: IceKind) => CALENDAR_ICE_NAMES[kind];
 
+export const canPickIce = (session: IceSession) =>
+  session.canGo && (session.kind !== "drop-in" || session.goingAs.length > 0);
+
+/** Calendar and Find ice must link to the same listing for the session. */
+export function rinkListings(data: PlayerIce) {
+  const sources = new Map(
+    data.arenas.map((arena) => [arena.rinkId, arena.listings]),
+  );
+  return (session: IceSession) => {
+    const url = sources
+      .get(session.rinkId)
+      ?.find((listing) => listing.kind === session.kind)?.url;
+    const source =
+      data.areaName && data.iceTimeZone && url
+        ? { areaName: data.areaName, timeZone: data.iceTimeZone, url }
+        : undefined;
+    return { ...session, source };
+  };
+}
+
 export const iceRole = (role: IceSession["as"]) =>
   role === "goalie" ? GOALIE : role === "skater" ? SKATER : GOING;
 
