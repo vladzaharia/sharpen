@@ -28,7 +28,7 @@ export function AppPreferences({ app }: { app: DeviceApp }) {
     <div className="app-preferences">
       <link rel="stylesheet" href={styles} precedence="trip" />
       {phone && <PlanPreferences phone={phone} player={app === "player"} />}
-      <AppTools app={app} />
+      <AppTools />
     </div>
   );
 }

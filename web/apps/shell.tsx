@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   CircleUserRound,
   Compass,
+  LogOut,
   RefreshCw,
 } from "lucide-react";
 import {
@@ -25,7 +26,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { Frame, FrameHeader, Portal } from "../../packages/ui/src";
+import {
+  Frame,
+  FrameHeader,
+  ListRow,
+  Portal,
+  RowList,
+} from "../../packages/ui/src";
 import { MY_PROFILE, TOUR_COPY } from "../../src/copy";
 import {
   APP_NAMES,
@@ -59,7 +66,7 @@ import {
   plainClick,
   useAppDirectory,
 } from "./directory";
-import { BlockedPeopleButton } from "./people-blocks";
+import { BlockedPeopleRow } from "./people-blocks";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
@@ -479,72 +486,103 @@ const ThemeTarget = createContext<{
   attach: (node: HTMLDivElement | null) => void;
 } | null>(null);
 
-export function AppSignOut() {
+export function AppSignOut({ row = false }: { row?: boolean }) {
   const { pending, signOut } = useSignOut();
-  return embedded ? null : (
+  if (embedded) return null;
+  return row ? (
+    <ListRow
+      name="Sign out"
+      lead={<LogOut size={21} aria-hidden />}
+      open={<button type="button" disabled={pending} onClick={signOut} />}
+    />
+  ) : (
     <Button variant="quiet" disabled={pending} onClick={signOut}>
       Sign out
     </Button>
   );
 }
 
-export function AppTools({ app }: { app: "player" | "gameday" }) {
-  const { guild, enabledModules } = useWorkspace();
-  const target = useContext(ThemeTarget);
+function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
   const tours = useTours();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, show] = useState(false);
   const updater = nativeUpdateHref(app, window.location, navigator.userAgent);
   return (
+    <RowList
+      className="preference-links"
+      label="General"
+      cells={{ lead: true }}
+    >
+      <ThemeButton theme={theme} row />
+      {!!tours?.items.length && (
+        <>
+          <ListRow
+            name={TOUR_COPY.button}
+            lead={<Compass size={21} aria-hidden />}
+            open={
+              <button
+                type="button"
+                ref={trigger}
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                onClick={() => show(true)}
+              />
+            }
+          />
+          {open && (
+            <Suspense fallback={null}>
+              <TourPicker
+                app={app}
+                items={tours.items}
+                anchor={trigger}
+                close={() => show(false)}
+                start={(tour) => {
+                  show(false);
+                  tours.start(tour);
+                }}
+              />
+            </Suspense>
+          )}
+        </>
+      )}
+      {updater && (
+        <ListRow
+          name="Check for updates"
+          lead={<RefreshCw size={21} aria-hidden />}
+          open={<a href={updater} />}
+        />
+      )}
+    </RowList>
+  );
+}
+
+export function AppTools() {
+  const { guild, enabledModules } = useWorkspace();
+  const target = useContext(ThemeTarget);
+  return (
     <>
-      <div className="actions app-tools">
+      <section className="trip-stack">
+        <h2>General</h2>
         <div ref={target?.attach} />
-        {!!tours?.items.length && (
-          <>
-            <Button
-              ref={trigger}
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              onClick={() => show(true)}
-            >
-              <Compass size={17} aria-hidden /> {TOUR_COPY.button}
-            </Button>
-            {open && (
-              <Suspense fallback={null}>
-                <TourPicker
-                  app={app}
-                  items={tours.items}
-                  anchor={trigger}
-                  close={() => show(false)}
-                  start={(tour) => {
-                    show(false);
-                    tours.start(tour);
-                  }}
-                />
-              </Suspense>
-            )}
-          </>
-        )}
-        {updater && (
-          <a className="button button--secondary native-update" href={updater}>
-            <RefreshCw size={16} aria-hidden /> Check for updates
-          </a>
-        )}
-      </div>
+      </section>
       {(!embedded || enabledModules.includes("team")) && (
-        <div className="trip-stack app-tools">
+        <section className="trip-stack">
           <h2>Account</h2>
-          <div className="actions">
+          <RowList
+            className="preference-links"
+            label="Account"
+            cells={{ lead: true }}
+          >
             {enabledModules.includes("team") && (
-              <BlockedPeopleButton key={guild} guild={guild} />
+              <BlockedPeopleRow key={guild} guild={guild} />
             )}
             {!embedded && (
-              <AccountActions>
-                <AppSignOut />
+              <AccountActions rows>
+                <AppSignOut row />
               </AccountActions>
             )}
-          </div>
-        </div>
+          </RowList>
+        </section>
       )}
     </>
   );
@@ -622,7 +660,7 @@ export function AppHeader({
       <AppSwitcher app={app} theme={theme} />
       {target?.slot && !chooser && (
         <Portal container={target.slot}>
-          <ThemeButton theme={theme} />
+          <GeneralTools app={app} theme={theme} />
         </Portal>
       )}
       {nav}

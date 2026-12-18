@@ -3,26 +3,16 @@
 @layer features {
   .app-preferences {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20.5rem), 1fr));
     gap: clamp(16px, 2dvw, 24px);
     inline-size: 100%;
     max-inline-size: 58rem;
     align-items: start;
-    container: preferences / inline-size;
   }
-  @container preferences (inline-size >= 42rem) {
-    .app-preferences > section + section {
-      grid-column: 2;
-    }
-    .app-preferences:has(section + section) > section {
-      grid-row: 1;
-      inline-size: calc((100cqi - clamp(16px, 2dvw, 24px)) / 2);
-    }
-    .app-preferences:has(section + section) > .app-tools {
-      grid-column: 1 / span 2;
-    }
+  .app-preferences > :not(section) {
+    grid-column: 1 / -1;
   }
-  .preference-links {
+  .preference-links:has(> li + li) {
     background: var(--surface);
     border-radius: var(--radius-panel);
   }
