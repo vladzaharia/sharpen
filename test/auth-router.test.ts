@@ -224,6 +224,7 @@ describe("the auth page", () => {
       "#main",
       "https://sharpen.here/",
       "https://home.sharpen.here/?from=app",
+      "https://auth.sharpen.here/?delete=account",
       "https://docs.sharpen.here/",
       "https://sharpen.here/terms",
       "https://sharpen.here/privacy",

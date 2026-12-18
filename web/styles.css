@@ -1496,6 +1496,17 @@
     margin-block-start: 24px;
     gap: 10px;
   }
+  .deletion-requests {
+    list-style: none;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .deletion-requests > .stack {
+    padding-block: var(--space);
+  }
+  .deletion-requests > .stack + .stack {
+    border-block-start: 1px solid var(--rule);
+  }
   .entry-body .button--discord {
     min-block-size: max(54px, var(--control-height));
     font-size: var(--text-md);

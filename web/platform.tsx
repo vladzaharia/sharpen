@@ -317,7 +317,14 @@ function ServerList() {
   const query = useInfiniteQuery(serversQuery());
   return (
     <>
-      <PageHeading title="Servers" />
+      <PageHeading title="Servers">
+        <a
+          className="button button--secondary"
+          href={appHref("/platform/deletions")}
+        >
+          Deletion requests
+        </a>
+      </PageHeading>
       <PrivateRead query={query}>
         {({ pages }) => (
           <>

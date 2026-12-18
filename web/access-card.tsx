@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { DELETE_ACCOUNT } from "../src/core/app-head";
 import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
 import { appHref } from "./client";
@@ -35,9 +36,21 @@ export function AccessCard({
           <div className="access-actions" ref={actions}>
             {children}
             {onSignOut && (
-              <Button onClick={onSignOut} disabled={signingOut} variant="quiet">
-                Sign out
-              </Button>
+              <>
+                <Button
+                  onClick={onSignOut}
+                  disabled={signingOut}
+                  variant="quiet"
+                >
+                  Sign out
+                </Button>
+                <a
+                  className="button button--quiet"
+                  href={appHref(DELETE_ACCOUNT)}
+                >
+                  Delete account
+                </a>
+              </>
             )}
           </div>
         </main>

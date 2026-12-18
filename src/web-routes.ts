@@ -1,5 +1,5 @@
 import { ACCESS_ERRORS } from "./copy.ts";
-import { productHead } from "./core/app-head.ts";
+import { DELETE_ACCOUNT, productHead } from "./core/app-head.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
@@ -76,7 +76,7 @@ export function serverOf(next: string) {
   return { guild, sig: guild ? (params.get("sig") ?? undefined) : undefined };
 }
 export type ServerBrand = { name: string; icon: string | null };
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // The icon is only ever a same-origin path built from a checked hash.
 const SERVER_ICON = /^\/guild-icons\/\d{15,25}\/(?:a_)?[a-f\d]{32}\.png$/;
@@ -113,7 +113,7 @@ function sweater(props: SweaterProps, turning: boolean) {
   </svg>${turning ? `<svg class="sweater sweater-edge" viewBox="0 0 448 480" aria-hidden="true"><use href="${SWEATER}#edge"/></svg>` : ""}</div>`;
 }
 
-function shell({
+export function shell({
   title,
   actions,
   status = 200,
@@ -125,6 +125,7 @@ function shell({
   app = brand,
   onward,
   themeAction,
+  customize = true,
   ...art
 }: SweaterProps & {
   title: string;
@@ -136,10 +137,11 @@ function shell({
   theme?: Theme;
   onward?: string;
   themeAction?: string;
+  customize?: boolean;
   brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const settings = !onward && status === 200;
+  const settings = customize && !onward && status === 200;
   const name =
     brand === "auth"
       ? 'Sharpen <span class="entry-auth">Auth</span>'
@@ -334,7 +336,7 @@ export function signedInPage(
     title: `Signed in as ${name}`,
     theme,
     heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
-    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}${signOut(session.csrf)}`,
+    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}${signOut(session.csrf)}<a class="button button--quiet" href="${escapeHtml(publicUrl(DELETE_ACCOUNT, origin))}">Delete account</a>`,
     origin,
     server,
     guild,

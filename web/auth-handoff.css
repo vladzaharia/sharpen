@@ -1,24 +1,26 @@
 /* Keep the heading, Discord and disclosure still as the form opens.
    In portrait the wardrobe shares the available height with the form. */
-.entry-body:has(.demo-account) {
+.entry-body:has(.demo-account, .request-check) {
   margin-block: max(0px, 50svh - 30rem) auto;
 }
 @media (width < 56rem) and (height > 32rem) {
-  .access-surface:has(.demo-account) .sweater {
+  .access-surface:has(.demo-account, .request-check, .deletion-requests)
+    .sweater {
     block-size: clamp(144px, 29svh, 380px);
   }
 }
 @media (width >= 56rem) {
-  .access-surface:has(.demo-account) .wardrobe {
+  .access-surface:has(.demo-account, .request-check, .deletion-requests)
+    .wardrobe {
     position: sticky;
     inset-block-start: 0;
     max-block-size: 100dvh;
   }
-  .entry-body:has(.demo-account) {
+  .entry-body:has(.demo-account, .request-check) {
     margin-block-start: max(0px, 50svh - 19rem);
   }
 }
-.demo-account > summary {
+:is(.demo-account, .request-check) > summary {
   text-align: center;
   color: var(--muted);
   font-size: var(--text-action);
@@ -27,11 +29,11 @@
 .demo-account > summary[aria-describedby] {
   scroll-margin-block-end: 4em;
 }
-.demo-account[open] > summary,
-.demo-account > summary:is(:hover, :focus-visible) {
+:is(.demo-account, .request-check)[open] > summary,
+:is(.demo-account, .request-check) > summary:is(:hover, :focus-visible) {
   color: var(--ink);
 }
-.demo-account > form {
+:is(.demo-account, .request-check) > form {
   margin-block-start: var(--space-sm);
 }
 
