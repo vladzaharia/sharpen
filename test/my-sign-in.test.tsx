@@ -28,6 +28,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
   useMutation: () => ({
     mutate: () => undefined,
     reset: () => undefined,
+    isIdle: true,
     isPending: false,
     error: null,
   }),
@@ -192,6 +193,37 @@ describe("MySignInMethods", () => {
       expect(buttonOf(html(), LINK_CHOICE)).toContain("disabled");
     }
   });
+
+  it.each(["iOS Stride", "Android Rally play"])(
+    "%s only offers provider links the installed app can complete",
+    (client) => {
+      vi.stubGlobal("location", {
+        origin: "https://sharpen.example",
+        href: "https://sharpen.example/apps/player/settings",
+      });
+      const agent = `SharpenNative/1 ${client}`;
+      vi.stubGlobal("navigator", { userAgent: `Browser ${agent}` });
+      read = data([
+        discord,
+        { id: "apple", label: "Apple", removable: true, action: "add" },
+        { id: "google", label: "Google", removable: true, action: "remove" },
+        without,
+      ]);
+      const older = html();
+      expect(older).not.toContain("<dt>Apple</dt>");
+      expect(older).toContain("<dt>Google</dt>");
+      expect(older).toContain(REMOVE);
+      expect(older).toContain(ADD_EMAIL);
+      vi.stubGlobal("navigator", {
+        userAgent: `Browser SharpenAuth/2 ${agent}`,
+      });
+      const current = html();
+      expect(current).toContain("<dt>Apple</dt>");
+      expect(current).toContain(LINK_CHOICE);
+      expect(current).not.toContain("<form");
+      expect(current).not.toContain("/auth/link/");
+    },
+  );
 
   it("renders nothing while pending and for a demo session", () => {
     read = { ...data([]), isPending: true, data: undefined };

@@ -289,7 +289,14 @@ public class MainActivity extends ComponentActivity {
         SignInStore.SERIAL.execute(() -> auth.abandon(attempt, System.currentTimeMillis()));
     }
 
+    // WebView can buffer a new or deleted cookie beyond the life of the app.
+    // Flush only on confirmed account changes, on the sign-in I/O executor.
+    void flushWebSession() {
+        CookieManager.getInstance().flush();
+    }
+
     void signedOut() {
+        SignInStore.SERIAL.execute(this::flushWebSession);
         browserMode.edit().putBoolean("switch", true).apply();
         SignInStore.SERIAL.execute(auth::cancel);
         runOnUiThread(() -> {
@@ -434,6 +441,7 @@ public class MainActivity extends ComponentActivity {
         if (!inApp) web.clearHistory();
         if (signingIn && inApp) {
             signingIn = false;
+            SignInStore.SERIAL.execute(this::flushWebSession);
             web.clearHistory();
         }
         visited(url);

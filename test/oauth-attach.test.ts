@@ -5,14 +5,23 @@ import {
 } from "cloudflare:test";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LINK_COOKIE } from "../src/accounts/link";
-import { HANDOFF_PATH } from "../src/auth";
+import { finishPath } from "../src/accounts/native";
+import { issueSession, SESSION_TOKEN_COOKIE } from "../src/accounts/session";
+import {
+  HANDOFF_PATH,
+  handoffDestination,
+  loginSession,
+  randomToken,
+} from "../src/auth";
 import {
   LINK_EXPIRED,
   linkProviderTitle,
   providerNotLinked,
 } from "../src/copy";
 import type { Env } from "../src/env";
+import { originOf } from "../src/hosts";
 import worker from "../src/index";
+import { pkce } from "../src/native-auth";
 import { fakeApple } from "./fakes/apple";
 import { fakeDiscord } from "./fakes/discord";
 import { fakeGoogle } from "./fakes/google";
@@ -171,7 +180,7 @@ async function unknownSignIn(provider: Provider, jar: Jar, sub: string) {
 }
 
 /** Discord's side of the sign-in the unknown page's action starts; ends on /auth/finish. */
-async function discord(jar: Jar, location: string, id: string) {
+async function discord(jar: Jar, location: string, id: string, sheet?: string) {
   fakeDiscord(outbound, { id, username: "skater" });
   const start = await get(location, jar);
   const state = new URL(locationOf(start)).searchParams.get("state");
@@ -179,8 +188,8 @@ async function discord(jar: Jar, location: string, id: string) {
     `/auth/callback/discord?code=mock-code&state=${state}`,
     jar,
   );
-  expect(locationOf(done)).toBe("/auth/finish");
-  return get("/auth/finish", jar);
+  expect(locationOf(done)).toBe(finishPath(sheet));
+  return get(locationOf(done), jar);
 }
 
 const discordHref = (html: string) =>
@@ -212,6 +221,244 @@ async function chooseLink(jar: Jar, confirmHtml: string) {
     choice: "link",
   });
 }
+
+describe.each(["iOS", "Android"])("%s system browser", (platform) => {
+  for (const product of ["Stride", "Rally"]) {
+    const app = product.toLowerCase(),
+      stride = app === "stride";
+    const next =
+      (stride ? "/apps/player/settings" : "/apps/gameday/team/settings") +
+      "?guild=100000000000000002" +
+      (stride ? "" : "&team=owls_1-2");
+    const host = originOf(auth, stride ? "player" : "gameday");
+    const agent =
+      "Mozilla/5.0 SharpenAuth/2 SharpenNative/1 " +
+      platform +
+      " " +
+      product +
+      (platform === "Android" ? " play" : "");
+    const id = "100000000000000510";
+
+    // The browser returns an approval. Only the app can exchange it.
+    async function redeem(
+      finish: Response,
+      sheet: Jar,
+      state: string,
+      code_verifier: string,
+      web = new Jar(),
+    ) {
+      const result = new URL(locationOf(finish));
+      expect(result.origin + result.pathname).toBe(`${host}/native/callback`);
+      expect(result.searchParams.get("state")).toBe(state);
+      expect(result.searchParams.size).toBe(2);
+      const code = result.searchParams.get("code") ?? "";
+      expect(code).toHaveLength(43);
+      expect(sheet.has(SESSION_TOKEN_COOKIE)).toBe(false);
+
+      const exchange = () =>
+        call(`${auth}/auth/native/exchange`, {
+          method: "POST",
+          headers: {
+            ...NAVIGATION,
+            ...(web.header ? { Cookie: web.header } : {}),
+            "User-Agent": agent,
+            Origin: "null",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "none",
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({ app, state, code, code_verifier }),
+        });
+      const granted = await exchange();
+      expect(granted.status).toBe(303);
+      expect(locationOf(granted)).toBe(HANDOFF_PATH);
+      web.take(granted);
+      const request = new Request(auth + HANDOFF_PATH, {
+        headers: { Cookie: web.header },
+      });
+      const session = await loginSession(request, configured);
+      expect(session?.id).toBe(id);
+      expect(
+        session &&
+          (await handoffDestination(request, configured, session))?.next,
+      ).toBe(next);
+      expect((await exchange()).status).toBeGreaterThanOrEqual(400);
+
+      return session;
+    }
+
+    it.each(PROVIDERS)(
+      `${product} links %s, signs in again and returns to the same team once`,
+      async (provider) => {
+        const sub = `${provider}-${randomToken()}`;
+        const { accountId } = await signedIn({ id });
+        const signed = await issueSession(
+          configured,
+          auth,
+          accountId,
+          undefined,
+          "discord",
+        );
+        const settingsAction = async () => {
+          const settings = await call(`${host}/api/account/methods`, {
+            headers: {
+              "User-Agent": agent,
+              Cookie: `${SESSION_TOKEN_COOKIE}=${signed.signed}`,
+            },
+          });
+          expect(settings.status).toBe(200);
+          const { methods } = await settings.json<{
+            methods: { id: string; action: string | null }[];
+          }>();
+          return methods.find((method) => method.id === provider)?.action;
+        };
+        const response = await call(`${host}/api/account/link-ticket`, {
+          method: "POST",
+          headers: {
+            "User-Agent": agent,
+            "Content-Type": "application/json",
+            Origin: host,
+            "Sec-Fetch-Site": "same-origin",
+            Cookie: `${SESSION_TOKEN_COOKIE}=${signed.signed}`,
+            "X-CSRF-Token": signed.session.csrf,
+          },
+          body: JSON.stringify({ method: provider }),
+        });
+        expect(response.status).toBe(200);
+        const { ticket } = await response.json<{ ticket: string }>();
+        expect(ticket).toHaveLength(43);
+        for (const link of [true, false]) {
+          const via = link
+            ? `/auth/link/${provider}/${ticket}`
+            : `/auth/${provider}`;
+          const state = randomToken(),
+            code_verifier = randomToken();
+          const query = new URLSearchParams({
+            app,
+            state,
+            via,
+            next,
+            code_challenge: await pkce(code_verifier),
+          });
+          // The system browser and the embedded browser do not share cookies.
+          const sheet = new Jar();
+          const attempt = await get(`/auth/native/start?${query}`, sheet);
+          expect(attempt.status).toBe(302);
+          const started = await get(locationOf(attempt), sheet);
+          const external = new URL(locationOf(started));
+          expect(external.origin).toBe(
+            provider === "apple" ? APPLE : "https://accounts.google.com",
+          );
+          const back = await answer(provider, sheet, external, sub);
+          const done = link ? await get(locationOf(back), sheet) : back;
+          expect(locationOf(done)).toMatch(/^\/auth\/finish\?sheet=/);
+          const finish = await get(locationOf(done), sheet);
+          // Only the app keeps the Discord session that asked for the link.
+          const web = new Jar();
+          if (link) {
+            const previous = new Response(null);
+            for (const cookie of signed.setCookie)
+              previous.headers.append("Set-Cookie", cookie);
+            web.take(previous);
+            expect(await settingsAction()).toBe("add");
+          }
+
+          const session = await redeem(
+            finish,
+            sheet,
+            state,
+            code_verifier,
+            web,
+          );
+          expect(session?.accountId).toBe(accountId);
+          if (link) {
+            expect(session?.key).toBe(signed.session.key);
+            expect(await settingsAction()).toBe("remove");
+          } else expect(session?.method).toBe(provider);
+        }
+        expect(await holder(provider, sub)).toEqual({ userId: accountId });
+        expect(await added(accountId, provider)).toBe(1);
+      },
+    );
+
+    it.each(PROVIDERS)(
+      `${product} keeps an unlinked %s sign-in in the same sheet through Discord and links nothing`,
+      async (provider) => {
+        expectLogs(UNKNOWN_LOG);
+        const jar = new Jar();
+        const state = randomToken();
+
+        const code_verifier = randomToken();
+        const sub = `unlinked-${provider}`;
+        const { accountId } = await signedIn({ id });
+        const before = await totals();
+        const args = new URLSearchParams({
+          app,
+          next,
+          via: `/auth/${provider}`,
+          code_challenge: await pkce(code_verifier),
+          state,
+        });
+        const attempt = await get(`/auth/native/start?${args}`, jar);
+        const url = new URL(locationOf(attempt), auth);
+        const sheet = url.searchParams.get("sheet");
+        expect(sheet).toHaveLength(43);
+        const start = await get(url.href, jar);
+        const done = await answer(
+          provider,
+          jar,
+          new URL(locationOf(start)),
+          sub,
+        );
+        const landing = new URL(locationOf(done), auth);
+        expect(landing.searchParams.get("sheet")).toBe(sheet);
+        expect(landing.searchParams.get("error")).toBe("signup_disabled");
+
+        // A later attempt to open the same page must not inherit this callback.
+        const reopened = new Jar();
+        reopened.cookies = new Map(jar.cookies);
+        const replacement = new URLSearchParams(args);
+        replacement.set("state", randomToken());
+        replacement.set("code_challenge", await pkce(randomToken()));
+        const restarted = await get(
+          `/auth/native/start?${replacement}`,
+          reopened,
+        );
+        expect(restarted.status).toBe(302);
+        expect(
+          new URL(locationOf(restarted), auth).searchParams.get("sheet"),
+        ).not.toBe(sheet);
+        const stale = await get(landing.href, reopened);
+        expect(stale.status).toBe(400);
+        expect(reopened.has(LINK_COOKIE)).toBe(false);
+        expect(reopened.header).not.toContain("session_token");
+        expect(await stale.text()).not.toContain(
+          providerNotLinked(LABEL[provider]),
+        );
+
+        const unknown = await get(landing.href, jar);
+        expect(unknown.status).toBe(200);
+        const html = await unknown.text();
+        expect(html).toContain(providerNotLinked(LABEL[provider]));
+        expect(html).toContain("Continue with Discord");
+        expect(html).not.toContain("Link with Discord");
+        expect(jar.has(LINK_COOKIE)).toBe(false);
+        expect(jar.header).not.toContain("session_token");
+        expect(await totals()).toEqual(before);
+
+        const action = new URL(discordHref(html), auth);
+        expect(action.searchParams.get("sheet")).toBe(sheet);
+        expect(action.searchParams.get("next")).toBe(next);
+        const returned = await discord(jar, action.href, id, sheet ?? "");
+
+        const session = await redeem(returned, jar, state, code_verifier);
+        expect(session?.accountId).toBe(accountId);
+        expect(session?.method).toBe("discord");
+        expect(await holder(provider, sub)).toBeNull();
+      },
+    );
+  }
+});
 
 describe("attaching an unknown Apple or Google sign-in after Discord", () => {
   it("an unknown Apple or Google sign-in creates nothing, and attaches only after a Discord sign-in, Link, and a second provider round trip in the same browser", async () => {

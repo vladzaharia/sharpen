@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 import XCTest
 
 #if STRIDE
@@ -108,6 +109,37 @@ final class SessionPrivacyTests: XCTestCase {
                 XCTAssertEqual(stopped.reminders?.active, false)
             #endif
         }
+    }
+
+    @MainActor
+    func testColdSessionReadBeforeNavigationKeepsOnlyMatchingCandidates() async throws {
+        let data = WKWebsiteDataStore.nonPersistent()
+        let store = data.httpCookieStore
+        let endpoint = PlanRefresh.url
+        let initial = await SessionCookie.read(store, for: endpoint)
+        XCTAssertTrue(initial.isEmpty)
+
+        func add(_ field: String) async throws {
+            let cookie = try XCTUnwrap(
+                HTTPCookie.cookies(
+                    withResponseHeaderFields: ["Set-Cookie": field + "; Secure; HttpOnly; Path=/"], for: endpoint
+                ).first)
+            await store.setCookie(cookie)
+        }
+        let name = "__Secure-sharpen.session_token"
+        try await add("unrelated=value")
+        try await add(name + "=sample." + String(repeating: "A", count: 43) + "=")
+        let found = await SessionCookie.read(store, for: endpoint)
+        XCTAssertEqual(found.map(\.name), [name])
+        XCTAssertNotNil(SessionCookie.current(found, for: endpoint, at: PhoneFixture.now.date))
+        let other = try XCTUnwrap(URL(string: "https://other.invalid/"))
+        let foreign = await SessionCookie.read(store, for: other)
+        XCTAssertTrue(foreign.isEmpty)
+
+        try await add("sharpen_session=retired")
+        let mixed = await SessionCookie.read(store, for: endpoint)
+        XCTAssertEqual(Set(mixed.map(\.name)), [name, "sharpen_session"])
+        XCTAssertNil(SessionCookie.current(mixed, for: endpoint, at: PhoneFixture.now.date))
     }
 
     func testSignedMigrationCookieUsesOnlyExactProductTransportAndRejectsAmbiguity() throws {
