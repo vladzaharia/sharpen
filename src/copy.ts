@@ -1274,6 +1274,8 @@ export const SUSPENSIONS_TITLE = "Suspensions";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const TEAM_LINEUPS = "Team lineups";
+export const ALLOW_HONE = "Allow Hone";
+export const HONE_PLUS = "Hone+";
 export const MATCH_POSITIONS = "Match positions";
 export const SKATER_LINES = "Skater lines";
 export const LINEUP_METHOD_LABEL = "Lineup method";

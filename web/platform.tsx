@@ -12,6 +12,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { AccountSummary, PublicAccount } from "../src/accounts/directory";
 import {
   ACCOUNTS_HEADING,
+  ALLOW_HONE,
   counted,
   MODULE_NAMES,
   NO_MATCHING_ACCOUNTS,
@@ -45,6 +46,7 @@ import {
   PageHeading,
   Pending,
   STATUS,
+  Switch,
   toast,
   when,
 } from "./ui";
@@ -63,7 +65,7 @@ type Audit = { csrf: string; audit: PlatformAudit[] };
 type Detail = {
   csrf: string;
   server: PlatformServer;
-  live: (PlatformSummary & { suspended: boolean }) | null;
+  live: (PlatformSummary & { suspended: boolean; honeEnabled: boolean }) | null;
   league: { id: string; name: string; sent: number; budget: number }[];
 };
 
@@ -429,7 +431,9 @@ function ServerDetail({ id }: { id: string }) {
 }
 
 type Retry = "retry/posts" | "retry/notices";
-type Action = Step | Retry;
+type ServerWrite =
+  | { action: Step | Retry; value?: string }
+  | { action: "hone"; enabled: boolean };
 
 function ServerConfirmation({
   server,
@@ -628,10 +632,12 @@ function Summary({
   summary,
   league,
   lastReport,
+  children,
 }: {
   summary: PlatformSummary;
   league: Detail["league"];
   lastReport: boolean;
+  children: ReactNode;
 }) {
   return (
     <section data-tour="platform-summary">
@@ -653,6 +659,7 @@ function Summary({
           {summary.modulesOn.map(moduleName).join(", ") || "None"}
         </Row>
       </div>
+      {children}
     </section>
   );
 }
@@ -667,12 +674,16 @@ function DetailView({ detail }: { detail: Detail }) {
   const queryKey = detailQuery(server.id).queryKey;
   const receiptScope = `platform:${server.id}`;
   const write = useMutation({
-    mutationFn: ({ action, value }: { action: Action; value?: string }) =>
+    mutationFn: (change: ServerWrite) =>
       post<unknown>(
-        `/api/platform/servers/${server.id}/${action}`,
+        `/api/platform/servers/${server.id}/${change.action}`,
         "",
         csrf,
-        action === "suspend" || action === "remove" ? { name: value } : {},
+        change.action === "hone"
+          ? { enabled: change.enabled }
+          : change.action === "suspend" || change.action === "remove"
+            ? { name: change.value }
+            : {},
       ),
     onSuccess: async () => {
       setStep(null);
@@ -685,6 +696,9 @@ function DetailView({ detail }: { detail: Detail }) {
         // A stale form can be refused even when the fresh read succeeds.
         if (client.getQueryData(queryKey))
           toast(error.message, "error", receiptScope);
+      } else if (action === "hone") {
+        toast(error.message, "error", receiptScope);
+        await client.invalidateQueries({ queryKey });
       } else if (action === "remove" || action === "suspend") {
         // The server may have been renamed. A failed departure can also
         // pause it. Keep the typed value for the same server and grant.
@@ -715,11 +729,11 @@ function DetailView({ detail }: { detail: Detail }) {
     write.reset();
     setStep(next);
   }
-  function submit(action: Action, value?: string) {
+  function submit(change: ServerWrite) {
     if (writing.current) return;
     writing.current = true;
     clearToasts(receiptScope);
-    write.mutate({ action, value });
+    write.mutate(change);
   }
   return (
     <>
@@ -736,13 +750,25 @@ function DetailView({ detail }: { detail: Detail }) {
             <Problems
               summary={summary}
               busy={write.isPending}
-              retry={submit}
+              retry={(action) => submit({ action })}
               receipt={receipt}
             />
           ) : (
             receipt
           )}
-          <Summary summary={summary} league={league} lastReport={!live} />
+          <Summary summary={summary} league={league} lastReport={!live}>
+            {live && server.removedAt === null && (
+              <Switch
+                label={ALLOW_HONE}
+                checked={live.honeEnabled}
+                pending={write.isPending && write.variables.action === "hone"}
+                disabled={write.isPending && write.variables.action !== "hone"}
+                onCheckedChange={(enabled) =>
+                  submit({ action: "hone", enabled })
+                }
+              />
+            )}
+          </Summary>
         </div>
       ) : (
         <EmptyReport>Nothing reported yet.</EmptyReport>
@@ -753,7 +779,7 @@ function DetailView({ detail }: { detail: Detail }) {
           action={step}
           busy={write.isPending}
           error={write.error}
-          submit={(value) => submit(step, value)}
+          submit={(value) => submit({ action: step, value })}
           close={() => choose(null)}
         />
       )}
@@ -762,6 +788,8 @@ function DetailView({ detail }: { detail: Detail }) {
 }
 
 const ACTIONS: Record<string, string> = {
+  "hone-on": "Turned on Hone",
+  "hone-off": "Turned off Hone",
   suspend: "Paused",
   forget: "Cleared lineup data",
   resume: "Resumed",

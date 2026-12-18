@@ -1133,6 +1133,7 @@ try {
     });
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = [];
+    const hone = { server: true, team: true, plus: false };
     const uploads = [];
     const writeWaiters = [];
     // Resolves with the write the trigger causes (the first one `match` accepts), once the route handler has recorded it.
@@ -1959,7 +1960,10 @@ try {
             },
             administrator: teamAccess ? teamAccess.administrator : operator,
             manager: teamAccess ? teamAccess.manager : operator,
-            method: "smart",
+            method: hone.server && hone.team ? "smart" : "traditional",
+            serverHoneEnabled: hone.server,
+            honeEnabled: hone.server && hone.team,
+            honePlusEnabled: hone.server && hone.team && hone.plus,
             ...lineupChoices,
             timeZone: "America/Los_Angeles",
             members: teamState === "empty" ? [] : teamMembers,
@@ -2130,6 +2134,8 @@ try {
             json: { error: "Unable to confirm sharpening." },
           });
         }
+        if (payload.action === "hone") hone.team = payload.enabled;
+        if (payload.action === "hone-plus") hone.plus = payload.enabled;
         if (payload.action === "lineup-method") {
           for (const key of Object.keys(lineupChoices))
             if (key in payload) lineupChoices[key] = payload[key];
@@ -2825,6 +2831,44 @@ try {
         );
         // The lineup method is the manager's choice here: two options, saved on change, no helper line.
         const method = page.getByRole("combobox", { name: "Lineup method" });
+        const allowHone = page.getByRole("switch", {
+          name: "Allow Hone",
+          exact: true,
+        });
+        const plus = page.getByRole("switch", { name: "Hone+", exact: true });
+        assert.equal(await allowHone.isChecked(), true);
+        assert.equal(await plus.isChecked(), false);
+        const plusSet = await written(() => plus.click());
+        assert.equal(plusSet.action, "hone-plus");
+        assert.equal(plusSet.enabled, true);
+        assert.equal(plusSet.teamId, team.id);
+        await plus.and(page.locator(":checked")).waitFor();
+        await screenshot("team-hone-plus");
+        const honeSet = await written(() => allowHone.click());
+        assert.equal(honeSet.action, "hone");
+        assert.equal(honeSet.enabled, false);
+        assert.equal(honeSet.teamId, team.id);
+        await method.waitFor({ state: "detached" });
+        assert.equal(await plus.isDisabled(), true);
+        assert.equal(await plus.isChecked(), false);
+        await screenshot("team-hone-off");
+        await written(() => allowHone.click());
+        await method.waitFor();
+        assert.equal(await plus.isChecked(), true);
+        await written(() => plus.click());
+        await plus.and(page.locator(":not(:checked)")).waitFor();
+        hone.server = false;
+        await page.reload();
+        await allowHone.waitFor();
+        assert.equal(await allowHone.isDisabled(), true);
+        assert.equal(await allowHone.isChecked(), false);
+        assert.equal(await plus.isDisabled(), true);
+        assert.equal(await method.count(), 0);
+        await allowHone.scrollIntoViewIfNeeded();
+        await screenshot("team-server-hone-off");
+        hone.server = true;
+        await page.reload();
+        await method.waitFor();
         assert.match(await method.textContent(), /Hone/);
         await method.click();
         await page.getByRole("option").first().waitFor();
@@ -2907,6 +2951,8 @@ try {
         await page.reload();
         await page.getByRole("list", { name: "Members" }).waitFor();
         await method.waitFor();
+        assert.equal(await allowHone.count(), 0);
+        assert.equal(await plus.count(), 0);
         assert.equal(await page.getByRole("combobox").count(), 1);
         assert.equal(
           await page.getByRole("button", { name: /Change rank/ }).count(),

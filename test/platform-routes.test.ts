@@ -1,5 +1,6 @@
 import {
   env,
+  evictDurableObject,
   runDurableObjectAlarm,
   runInDurableObject,
   SELF,
@@ -190,7 +191,13 @@ describe("platform routes answer only operators", () => {
           await get(path, headers),
           await get("/api/nothing-here", headers),
         );
-      for (const action of ["suspend", "resume", "remove", "retry/posts"]) {
+      for (const action of [
+        "suspend",
+        "resume",
+        "remove",
+        "retry/posts",
+        "hone",
+      ]) {
         // A valid origin and token do not change the answer; nor does a missing one.
         await same(
           await post(`/api/platform/servers/${A}/${action}`, headers, named(A)),
@@ -443,6 +450,52 @@ describe("an operator's pages and API", () => {
 });
 
 describe("an operator's writes", () => {
+  it("sets Hone on one server only, validates writes and audits concurrent deliveries once", async () => {
+    await seed();
+    const headers = await asOperator();
+    const base = `/api/platform/servers/${A}`;
+    const path = `${base}/hone`;
+    const write = (enabled: unknown) =>
+      post(path, headers, { enabled, operatorId: admin });
+    expect((await namespace().getByName(A).platformSummary()).honeEnabled).toBe(
+      true,
+    );
+    for (const invalid of [undefined, null, "false", 0])
+      expect((await write(invalid)).status).toBe(400);
+    expect(
+      (
+        await post(
+          path,
+          headers,
+          { enabled: false },
+          { "X-CSRF-Token": "wrong" },
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await post("/api/platform/servers/100000000000000077/hone", headers, {
+          enabled: false,
+        })
+      ).status,
+    ).toBe(404);
+    expect(await auditRows()).toEqual([]);
+    for (const res of await Promise.all([write(false), write(false)]))
+      expect(await res.json()).toEqual({ honeEnabled: false });
+    await evictDurableObject(namespace().getByName(A));
+    expect(await (await get(base, headers)).json()).toMatchObject({
+      live: { honeEnabled: false, suspended: false },
+    });
+    expect((await namespace().getByName(B).platformSummary()).honeEnabled).toBe(
+      true,
+    );
+    expect(await (await write(true)).json()).toEqual({ honeEnabled: true });
+    expect(await auditRows()).toEqual([
+      { operator_id: operator, action: "hone-off", guild_id: A },
+      { operator_id: operator, action: "hone-on", guild_id: A },
+    ]);
+  });
+
   it("checks the origin, the token and the content type before it writes", async () => {
     await seed();
     const headers = await asOperator();
@@ -583,6 +636,13 @@ describe("an operator's writes", () => {
     ).json()) as { servers: { id: string; removedAt: number | null }[] };
     expect(listed.servers.at(-1)).toMatchObject({ id: A });
     expect(listed.servers.at(-1)?.removedAt).toBeGreaterThan(0);
+    const stale = await post(
+      `/api/platform/servers/${A}/hone`,
+      await asOperator(),
+      { enabled: false },
+    );
+    expect(stale.status).toBe(404);
+    expect((await auditRows()).map((row) => row.action)).toEqual(["remove"]);
   });
 
   it("records a failed leave and does not mark the server removed", async () => {
