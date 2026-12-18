@@ -43,10 +43,6 @@
 .request-check > form {
   margin-block-start: var(--space-sm);
 }
-.sign-in-address {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
 
 /* Two views of one garment occupy the same space even at high text zoom. */
 .sweater-turn .sweater {

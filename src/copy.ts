@@ -1688,7 +1688,13 @@ export const MAIL_REMOVED_TEXT =
 
 export const EMAIL_LABEL = "Email";
 export const CODE_LABEL = "Code";
-export const codeSentTo = (address: string) => `Check ${address} for a code.`;
+/** The sentence around the address, so a long address can shorten without breaking the sentence. */
+export const CODE_SENT_BEFORE = "Check ";
+export const CODE_SENT_AFTER = " for a code.";
+export const codeSentTo = (address: string) =>
+  `${CODE_SENT_BEFORE}${address}${CODE_SENT_AFTER}`;
+/** The word between the sign-in buttons and the email field. */
+export const SIGN_IN_OR = "or";
 export const USE_ANOTHER_EMAIL = "Use another email";
 export const PASSWORD_LABEL = "Password";
 export const PASSWORD_WRONG = "Incorrect email or password.";

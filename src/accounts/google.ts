@@ -1,6 +1,6 @@
 import { verifyGoogleIdToken } from "better-auth/social-providers";
 import type { Env } from "../env";
-import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
+import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes.ts";
 import type { Providers } from "./methods";
 
 /** An address no person can hold, one per Google identity. The library needs one; nothing reads it, mails it or matches it to a person. */
