@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { internalPath, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import docs from "../web/generated/docs.json";
-import { destinations } from "../web/promotion/links";
+import { channels, destinations } from "../web/promotion/links";
 import {
   type MessageOptions,
   messages,
@@ -22,7 +22,7 @@ const posts = (options: Partial<MessageOptions> = {}) =>
 const linksOf = (body: string) => body.match(/^https?:\/\/\S+$/gm) ?? [];
 
 describe("Club posts to copy into Discord", () => {
-  it("introduces each app before the original rollout and keeps two distinct trips", () => {
+  it("introduces each app before the original rollout and keeps the two roles distinct", () => {
     const all = messages(generic);
     const ids = all.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -57,24 +57,58 @@ describe("Club posts to copy into Discord", () => {
     const copy = posts();
     expect(copy["player-intro"]).toContain("**In**, **Maybe** or **Out**");
     expect(copy["captain-intro"]).toContain("**Roll call**");
+    expect(copy["captain-intro"]).toContain("30 minutes before puck drop");
     expect(copy["weekly-ice"]).toContain("book your spot with the rink");
     expect(copy["first-game"]).toContain("waitlist");
+    expect(copy["club-intro"]).toContain("waitlist");
+    expect(copy.lineup).toContain("If your team uses lineups");
+    expect(copy["roll-call"]).toContain("goalie is under **Expected**");
+    expect(copy["roll-call"]).toContain("**Mark here**");
+    expect(copy["roll-call"]).toContain(
+      "delay report leaves the player unmarked",
+    );
+    expect(copy["wrap-up"]).toContain("**Confirm attendance**");
     expect(copy["short-bench"]).toContain("30 minutes before puck drop");
+    expect(copy["short-bench"]).toContain("**Start asking**");
+    expect(copy["short-bench"]).toContain("**Find skater**");
     expect(copy["captain-tips"]).toContain("guest subs");
-    expect(copy["stride-trip"]).toContain("**Rink details**");
-    expect(copy["rally-trip"]).toContain("**Roll call**");
     expect(copy.invite).toContain("**Add to Discord**");
-    expect(
-      all
-        .filter((p) => p.body.includes("**Follow trip**"))
-        .map((p) => [p.audience, p.app]),
-    ).toEqual([
-      ["players", "player"],
-      ["captains", "gameday"],
-    ]);
     expect(all.map((p) => p.body).join("\n")).not.toMatch(
       /KHL|LTP|both teams|@|#general|Hone|TestFlight|Google Play|App Store/,
     );
+  });
+
+  it("keeps the personal trip in Stride and team attendance in Rally", () => {
+    const all = messages(generic);
+    const containing = (text: string) =>
+      all.filter((p) => p.body.includes(text)).map((p) => p.id);
+    expect(containing("**Follow trip**")).toEqual(["stride-trip"]);
+    expect(containing("**Follow team**")).toEqual(["rally-trip"]);
+    expect(containing("older versions")).toEqual(["rally-trip"]);
+    const copy = posts();
+    expect(copy["stride-trip"]).toContain("**Rink details**");
+    expect(copy["stride-trip"]).toContain(
+      "doesn’t track your location or check you in",
+    );
+    expect(copy["rally-trip"]).toMatch(
+      /goalie coverage.*Roll call[\s\S]*Mark here.*Wrap-up/,
+    );
+    expect(copy["rally-trip"]).toContain("Follow your own trip in Stride");
+    expect(copy["rally-trip"]).not.toMatch(/when to leave|ride home/);
+  });
+
+  it("addresses the selected team once or works as a standalone post", () => {
+    const team = "Ice Owls";
+    const links = channels(null, "generic", "both");
+    const named = posts({ team, links });
+    for (const { id, body } of messages({ ...generic, links })) {
+      expect(body.split("\n")[0], id).toMatch(/\?$/);
+      const copy = body.replace(/^https?:\/\/\S+$/gm, "");
+      expect(copy, id).not.toMatch(/ {2}|undefined|install|download|invited/i);
+      expect(named[id]?.split(team), id).toHaveLength(2);
+      expect(named[id], id).not.toContain(" a Ice Owls");
+      expect(linksOf(named[id] ?? ""), id).toEqual(linksOf(body));
+    }
   });
 
   it.each([destinations.internal, destinations.closed])(
@@ -189,28 +223,29 @@ describe("Club posts to copy into Discord", () => {
     );
   });
 
-  it("fits a standard post even with two long downloads and a 40-character name", () => {
-    const team = "𐐀".repeat(40);
-    expect(promotionTeam(team)).toBe(team);
-    const links = [destinations.testFlight, destinations.internal].map(
-      (label, n) => ({
+  it.each([destinations.internal, destinations.closed])(
+    "fits a standard post with %s, two long links and a 40-character name",
+    (channel) => {
+      const team = "𐐀".repeat(40);
+      expect(promotionTeam(team)).toBe(team);
+      const links = [destinations.testFlight, channel].map((label, n) => ({
         label,
         url: `https://example.com/${n}`.padEnd(640, "a"),
-      }),
-    );
-    const all = messages({
-      ...generic,
-      team,
-      hone: true,
-      links: { player: links, gameday: links },
-    });
-    for (const { body, id } of all) {
-      expect(body.length, id).toBeLessThanOrEqual(2000);
-      expect(body).toBe(body.trim());
-      expect(body).not.toMatch(/\n{3,}/);
-    }
-    expect(
-      linksOf(all.find((p) => p.id === "profile")?.body ?? ""),
-    ).toHaveLength(3);
-  });
+      }));
+      const all = messages({
+        ...generic,
+        team,
+        hone: true,
+        links: { player: links, gameday: links },
+      });
+      for (const { body, id } of all) {
+        expect(body.length, id).toBeLessThanOrEqual(2000);
+        expect(body).toBe(body.trim());
+        expect(body).not.toMatch(/\n{3,}/);
+      }
+      expect(
+        linksOf(all.find((p) => p.id === "profile")?.body ?? ""),
+      ).toHaveLength(3);
+    },
+  );
 });
