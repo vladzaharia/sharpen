@@ -53,6 +53,9 @@ export function iceSession(
   };
   const roles =
     s.state === "started" ? [] : availableRoles({ kind: s.kind, ...left });
+  // Stick and Puck has one attendance choice. A goalie still needs goalie
+  // changing time when the phone works out departure and return.
+  const goingAs = s.kind === "drop-in" ? roles : [];
   return {
     key: s.key,
     kind: s.kind,
@@ -77,8 +80,10 @@ export function iceSession(
     as: s.as,
     state: s.state,
     canGo: roles.length > 0,
-    goingAs: s.kind === "drop-in" ? roles : [],
-    defaultAs: roles.includes(defaultAs) ? defaultAs : (roles[0] ?? defaultAs),
+    goingAs,
+    defaultAs: goingAs.includes(defaultAs)
+      ? defaultAs
+      : (goingAs[0] ?? defaultAs),
   };
 }
 

@@ -15,6 +15,7 @@ import {
   STICK_PUCK_UNAVAILABLE,
 } from "../src/copy";
 import { setModule } from "../src/core/module-registry";
+import { iceSession } from "../src/player/schedule";
 import type { PlayerIce, PlayerSchedule } from "../src/player/views";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -132,6 +133,34 @@ beforeEach(async () => {
 });
 
 describe("personal ice in Calendar", () => {
+  it("keeps a goalie's changing time when Stick and Puck has no position picker", () => {
+    const session = iceSession(
+      { rinkId, name: "Kirkland" },
+      {
+        ...stick,
+        key: sessionKey(stick),
+        monday,
+        surface: null,
+        name: null,
+        group: null,
+        spots: { left: 4 },
+        goalies: null,
+        going: [],
+        goingGoalies: [],
+        mine: false,
+        as: null,
+        state: "open",
+      },
+      "goalie",
+      null,
+    );
+    expect(session).toMatchObject({
+      canGo: true,
+      goingAs: [],
+      defaultAs: "goalie",
+    });
+  });
+
   it("uses working modules for profile grants while Settings keeps the saved switches", async () => {
     const all = ["team", "sharpening", "stick-puck"];
     const personal = ["sharpening", "stick-puck"];
