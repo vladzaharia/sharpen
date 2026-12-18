@@ -202,6 +202,10 @@ async function checkActivityAt(
             ],
           },
         });
+      if (url.pathname === "/api/account/methods")
+        return route.fulfill({
+          json: { csrf: "activity-csrf", methods: [], canChange: false },
+        });
       assert.equal(request.headers()["x-sharpen-guild"], "100000000000000009");
       if (url.pathname === "/api/event-roster") {
         assert.equal(url.searchParams.get("event"), game.id);
