@@ -45,6 +45,8 @@ export default defineConfig(({ mode }) => ({
           ACCOUNTS_MIGRATIONS: accountsMigrations,
           PLATFORM_OPERATORS: "100000000000000900",
           LEAGUE_LINK_KEY: "test-only-league-link-key-32-characters-long",
+          STRIDE_ACTIVITY_KEY: "",
+          RALLY_ACTIVITY_KEY: "",
           LEAGUE_LINK_KEYS: "",
           LEAGUE_URL_SERVERS: "100000000000000001 100000000000000002",
           LEAGUE_URL_DENY: "",

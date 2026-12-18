@@ -205,6 +205,26 @@ export async function doubledSessions(
   return found;
 }
 
+// An activity can outlive the foreground request. Bind it to the exact
+// database row, without forwarding the sign-in cookie to the Workshop.
+const activityRows = new WeakMap<Request, string>();
+export const activitySession = (request: Request) => activityRows.get(request);
+
+export async function activityMember(
+  env: Env,
+  member: string,
+  session: string,
+) {
+  const row = await env.ACCOUNTS.prepare(
+    'SELECT 1 AS live FROM "session" s JOIN "user" u ON u.id = s."userId" ' +
+      'WHERE s.id = ? AND u."discordId" = ? AND s."expiresAt" > ? AND s.audience IS NULL ' +
+      "AND u.\"disabledAt\" IS NULL AND u.kind = 'person' LIMIT 1",
+  )
+    .bind(session, member, new Date().toISOString())
+    .first<{ live: number }>();
+  return row?.live === 1;
+}
+
 /** Reads a session. A write (any method but GET or HEAD) always reads the database; a GET does when the caller asks for `fresh`. */
 export async function readSession(
   request: Request,
@@ -252,6 +272,13 @@ export async function readSession(
   if (bearer ? audience !== "activity" : audience === "activity") return null;
   if (audience === "review" && !reviewRequest(request)) return null;
   const shaped = await shape(found.session, found.user, env);
+  if (
+    shaped &&
+    !shaped.audience &&
+    background &&
+    request.headers.has("X-Sharpen-Activity")
+  )
+    activityRows.set(request, found.session.id);
   // A read that is refused renews nothing.
   if (shaped && set.length) record(request, set);
   return shaped;

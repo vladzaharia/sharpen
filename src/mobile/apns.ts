@@ -7,7 +7,11 @@ type ActivityKeys = {
   RALLY_ACTIVITY_KEY?: string;
 };
 type Delivery = "sent" | "retire" | "retry";
-type Credential = { kid: string; der: Uint8Array; fingerprint: string };
+type Credential = {
+  kid: string;
+  der: Uint8Array<ArrayBuffer>;
+  fingerprint: string;
+};
 const encoder = new TextEncoder();
 
 function credential(env: ActivityKeys, app: DeviceApp): Credential | null {
@@ -40,7 +44,7 @@ export function activityConfigured(env: ActivityKeys, app: DeviceApp): boolean {
   return credential(env, app) !== null;
 }
 
-async function sign(kid: string, der: Uint8Array, iat: number) {
+async function sign(kid: string, der: Uint8Array<ArrayBuffer>, iat: number) {
   const key = await crypto.subtle.importKey(
     "pkcs8",
     der,

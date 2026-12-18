@@ -81,6 +81,9 @@ export default defineConfig({
       // Accounts, sessions and sign-in rate limits.
       ACCOUNTS: bindings.d1({ name: "sharpen-accounts" }),
       SESSION_SECRET: bindings.secret(),
+      // Production, topic-specific ActivityKit signing keys. Keep both out of builds.
+      STRIDE_ACTIVITY_KEY: bindings.secret(),
+      RALLY_ACTIVITY_KEY: bindings.secret(),
       // Discord user ids who may open /platform, comma separated. Empty or unset means nobody.
       PLATFORM_OPERATORS: bindings.secret(),
       // Seals a team's calendar link at rest (32 or more random characters). Empty or short: no calendar link can be saved.

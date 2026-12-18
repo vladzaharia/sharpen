@@ -21,6 +21,8 @@ describe("deployment secrets", () => {
     );
     expect(secrets).toEqual({
       ...firstInstall,
+      STRIDE_ACTIVITY_KEY: "",
+      RALLY_ACTIVITY_KEY: "",
       PLATFORM_OPERATORS: "",
       LEAGUE_LINK_KEY: "",
       LEAGUE_LINK_KEYS: "",

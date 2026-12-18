@@ -1,9 +1,11 @@
+import { activitySession } from "../accounts/session";
 import { authenticate } from "../auth";
 import type { Env } from "../env";
 import { InputError } from "../errors";
 import { hostMode, hostRole } from "../hosts";
 import { isJsonRequest, jsonObject } from "../request-body";
 import { sessionWorkshop } from "../review/access";
+import { activityCommand } from "./activities";
 import { deviceAppAt, deviceScope } from "./model";
 import {
   type Preferences,
@@ -50,6 +52,37 @@ export async function agendaRoute(
     try {
       const body = await jsonObject(request, 16384);
       if (body.scope !== deviceScope(guildId, actor.id)) return denied();
+      const action = request.headers.get("X-Sharpen-Activity");
+      if (action !== null) {
+        // A browser or an embedded Discord activity cannot enrol a device.
+        if (
+          request.headers.has("Origin") ||
+          request.headers.has("Sec-Fetch-Site")
+        )
+          return denied();
+        const command = activityCommand(action, body);
+        if (!command)
+          return Response.json(
+            { error: "Invalid activity." },
+            { status: 400, headers },
+          );
+        if (auth.session.audience === "review")
+          return new Response(null, { status: 204, headers });
+        const session = activitySession(request);
+        if (!session) return denied();
+        const workshop = sessionWorkshop(env, auth.session, guildId);
+        await workshop.bootstrap(guildId);
+        const accepted = await workshop.followActivity(
+          actor,
+          app,
+          session,
+          auth.session.expires,
+          command,
+        );
+        return accepted
+          ? new Response(null, { status: 204, headers })
+          : denied();
+      }
       if (typeof body.refresh !== "string" || body.refresh.length > 8192)
         throw new InputError("Invalid calendar choices.");
       settings = readPreferences(body.refresh, app);
