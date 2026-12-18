@@ -215,6 +215,9 @@
     }
   }
   .trip-finder search input:is([type="date"], [type="time"]) {
+    /* iOS forces content-box sizing on the native appearance, adding the
+       padding and borders outside the column. Keep the native pickers. */
+    appearance: none;
     min-inline-size: 0;
     inline-size: 100%;
     max-inline-size: 100%;
