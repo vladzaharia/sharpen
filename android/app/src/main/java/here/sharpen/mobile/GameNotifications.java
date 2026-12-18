@@ -18,6 +18,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.graphics.drawable.IconCompat;
 import here.sharpen.mobile.DeviceMessage.Plan;
 import here.sharpen.mobile.DeviceMessage.Roll;
+import here.sharpen.mobile.DeviceMessage.Snapshot;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -268,10 +269,31 @@ class GameNotifications {
         return body.toString();
     }
 
-    private void player(NotificationCompat.Builder builder, String key, Plan plan, GameDay day, boolean skates) {
+    private boolean compact() {
+        var config = context.getResources().getConfiguration();
+        return Math.min(400, config.screenWidthDp) < 360 * config.fontScale;
+    }
+
+    private String rollCounts(Roll counts) {
+        String arrivals = context.getString(R.string.roll_arrivals, counts.arrived(), counts.expected());
+        if (counts.shortfall() > 0) {
+            arrivals += " · " + context.getString(R.string.roll_short, counts.shortfall());
+            if (compact()) return arrivals;
+        }
+        String goalies = context.getResources().getQuantityString(R.plurals.roll_goalies,
+                counts.goalies(), counts.goalies());
+        return arrivals + " · " + goalies;
+    }
+
+    private void tripCard(NotificationCompat.Builder builder, String key, Plan plan, GameDay day,
+                          Snapshot snapshot, boolean fresh) {
         boolean use24 = DateFormat.is24HourFormat(context);
         String title = time(plan, day.target(), use24, true);
-        String body = supporting(plan, day, use24);
+        String body = fresh ? context.getString(R.string.roll_as_of, GameTime.timeline(plan, snapshot.at(), use24))
+                + " · " + rollCounts(plan.roll()) : supporting(plan, day, use24);
+        if (fresh && day.target().stage() == GameDay.Stage.DRESS) {
+            builder.setSubText(time(plan, day.supporting().get(0), use24, false));
+        }
         // Inexact alarms can be late in Doze. Keep absolute targets instead of a negative timer.
         builder.setContentTitle(title).setContentText(body).setShowWhen(false)
                 .setContentIntent(trip(key, GameDay.Task.GAME))
@@ -286,16 +308,18 @@ class GameNotifications {
         } else {
             builder.setStyle(new NotificationCompat.BigTextStyle().bigText(body));
         }
-        GameDay.Task task = day.task(skates);
+        GameDay.Task task = day.task(!snapshot.skates().isEmpty());
         boolean map = day.directions() && !plan.place().trim().isEmpty();
         // The standard Android template shares one row between all three actions.
-        var config = context.getResources().getConfiguration();
-        boolean compact = task != null && map && Math.min(400, config.screenWidthDp) < 360 * config.fontScale;
+        boolean compact = task != null && map && compact();
         if (task != null) {
             int label = switch (task) {
                 case BAG -> compact ? R.string.my_bag : R.string.pack_bag;
                 case RINK -> compact ? R.string.rink : R.string.rink_details;
                 case SKATES -> R.string.skate_log;
+                case TEAM -> R.string.team;
+                case ROLL -> R.string.roll_call;
+                case AFTER -> R.string.wrap_up;
                 default -> throw new IllegalArgumentException("Unknown game task");
             };
             builder.addAction(action(label, trip(key, task)));
@@ -303,31 +327,34 @@ class GameNotifications {
         if (map) builder.addAction(action(compact ? R.string.map : R.string.directions, trip(key, GameDay.Task.MAP)));
     }
 
-    void follow(String key, Plan plan, long now, long updated, long timeout, GameDay day, boolean skates) {
+    void follow(String key, Plan plan, long now, Snapshot snapshot, long timeout, GameDay day, long countsUntil) {
         PendingIntent unpin = ReminderReceiver.tap(context, ReminderReceiver.UNPIN, key, "");
+        boolean fresh = countsUntil > 0;
+        PendingIntent dismiss = fresh ? ReminderReceiver.tap(context, ReminderReceiver.UNPIN, key,
+                Long.toString(countsUntil)) : unpin;
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, LIVE)
                 .setSmallIcon(R.drawable.app_mark).setTimeoutAfter(Math.max(1, timeout))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setOngoing(true).setOnlyAlertOnce(true).setDeleteIntent(unpin);
+                .setOngoing(true).setOnlyAlertOnce(true).setDeleteIntent(dismiss);
         if ((day == null || day.promote(now)) && NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
             builder.setRequestPromotedOngoing(true);
         }
-        if (plan.roll() != null) {
+        if (day == null) {
+            // A Roll call started by an older client stays focused on that task until confirmation.
             Roll counts = plan.roll();
-            String arrivals = context.getString(R.string.roll_arrivals, counts.arrived(), counts.expected());
-            String goalies = context.getResources().getQuantityString(R.plurals.roll_goalies,
-                    counts.goalies(), counts.goalies());
-            String shortfall = counts.shortfall() > 0
-                    ? " · " + context.getString(R.string.roll_short, counts.shortfall()) : "";
+            boolean use24 = DateFormat.is24HourFormat(context);
             PendingIntent review = open(plan.path() + "&tab=roll", key);
-            builder.setContentTitle(context.getString(R.string.roll_title, GameTime.at(plan, updated)))
+            builder.setContentTitle(fresh ? context.getString(R.string.roll_title,
+                            GameTime.timeline(plan, snapshot.at(), use24)) : context.getString(R.string.roll_call))
                     .setContentIntent(review)
-                    .setContentText(arrivals + " · " + goalies + shortfall)
-                    .setShortCriticalText(counts.arrived() + "/" + counts.expected())
+                    .setContentText(fresh ? rollCounts(counts) : context.getString(R.string.scheduled_end,
+                            GameTime.timeline(plan, plan.end(), use24)))
+                    .setShortCriticalText(fresh ? counts.arrived() + "/" + counts.expected()
+                            : GameTime.chip(plan, plan.end(), use24))
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .addAction(action(R.string.roll_review, review));
         } else {
-            player(builder, key, plan, day, skates);
+            tripCard(builder, key, plan, day, snapshot, fresh);
         }
         builder.addAction(action(R.string.end_following, unpin));
         post(key, FOLLOW, builder);

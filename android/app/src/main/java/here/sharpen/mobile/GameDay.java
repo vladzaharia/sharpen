@@ -7,10 +7,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** A player's planned milestones. Passing a deadline never implies attendance or a location. */
-record GameDay(List<Step> steps, int completed, int start, boolean directions) {
+/** Planned milestones. Passing a deadline never implies attendance or a location. */
+record GameDay(List<Step> steps, int completed, int start, boolean directions, boolean captain, boolean rollActive) {
     enum Stage { PACK, LEAVE, ARRIVE, DRESS, START, END, HEAD_HOME, HOME }
-    enum Task { GAME, BAG, RINK, SKATES, MAP }
+    enum Task { GAME, BAG, RINK, SKATES, MAP, TEAM, ROLL, AFTER }
 
     record Step(Stage stage, long time) {}
 
@@ -23,15 +23,20 @@ record GameDay(List<Step> steps, int completed, int start, boolean directions) {
     }
 
     static long ends(Plan plan) {
+        if (plan.finished() && plan.back() <= plan.end()) return 0;
         return Math.max(plan.end(), plan.back());
     }
 
-    static boolean eligible(Plan plan, long now) {
-        return plan != null && !plan.cancelled() && plan.confirmed() && ends(plan) > now
+    static boolean eligible(Plan plan, boolean captain, long now) {
+        return plan != null && plan.captain() == captain && !plan.cancelled() && plan.confirmed() && ends(plan) > now
                 && (plan.kind().equals("game") || plan.kind().equals("practice"));
     }
 
     static GameDay at(Plan plan, long now) {
+        return at(plan, now, now);
+    }
+
+    static GameDay at(Plan plan, long now, long checked) {
         if (now < opens(plan) || now >= ends(plan)) return null;
         List<Step> steps = new ArrayList<>();
         steps.add(new Step(Stage.START, plan.start()));
@@ -46,11 +51,15 @@ record GameDay(List<Step> steps, int completed, int start, boolean directions) {
             steps.add(new Step(Stage.HEAD_HOME, plan.headHome()));
         }
         if (plan.back() > plan.end()) steps.add(new Step(Stage.HOME, plan.back()));
-        int completed = 0;
+        // An actual final preempts the scheduled finish. Keep the planned return times.
+        int completed = plan.finished() ? start + 2 : 0;
         while (steps.get(completed).time() <= now) completed++;
         long arrival = plan.arrive() > 0 ? plan.arrive() : plan.dress();
-        boolean directions = now < plan.start() && (arrival <= 0 || now < arrival);
-        return new GameDay(steps, completed, start, directions);
+        boolean directions = !plan.finished() && now < plan.start() && (arrival <= 0 || now < arrival);
+        // A copy saved before roll call opened can still offer the route, never old counts.
+        long rollOpens = plan.start() - 3 * 60 * MINUTE;
+        boolean roll = checked < rollOpens && now >= rollOpens || plan.roll() != null && plan.roll().active();
+        return new GameDay(steps, completed, start, directions, plan.captain(), roll);
     }
 
     private static void before(List<Step> steps, Stage stage, long time) {
@@ -91,11 +100,20 @@ record GameDay(List<Step> steps, int completed, int start, boolean directions) {
 
     Task task(boolean skates) {
         return switch (target().stage()) {
-            case PACK, LEAVE -> Task.BAG;
+            case PACK, LEAVE -> captain ? Task.TEAM : Task.BAG;
             case ARRIVE -> null;
-            case DRESS, START, END -> Task.RINK;
-            case HEAD_HOME, HOME -> skates ? Task.SKATES : null;
+            case DRESS, START -> !captain ? Task.RINK : rollActive ? Task.ROLL : Task.TEAM;
+            case END -> captain ? Task.TEAM : Task.RINK;
+            case HEAD_HOME, HOME -> captain ? Task.AFTER : skates ? Task.SKATES : null;
         };
+    }
+
+    /** Legacy Roll call follows counts only. A full trip shows them while getting ready at the rink. */
+    static long countsUntil(Plan plan, GameDay day, long checked, long now) {
+        if (plan.roll() == null || !plan.roll().active() || checked > now) return 0;
+        if (day != null && day.task(false) != Task.ROLL) return 0;
+        long until = Math.min(day == null ? plan.end() : plan.start(), checked + 5 * MINUTE);
+        return until > now ? until : 0;
     }
 
     long refreshAt(long now) {

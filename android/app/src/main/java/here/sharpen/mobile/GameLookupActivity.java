@@ -68,7 +68,7 @@ public final class GameLookupActivity extends ComponentActivity {
         PlanStore.SERIAL.execute(() -> {
             Sample copy = store.read();
             var destination = copy == null || data == null ? null : trip
-                    ? GameTarget.trip(routes, copy.snapshot(), new GameAlerts(this).following(),
+                    ? GameTarget.trip(routes, copy.snapshot(), new GameAlerts(this).followedTrip(),
                             key, data.getFragment(), copy.now())
                     : GameTarget.directions(copy.snapshot(), key, copy.now());
             runOnUiThread(() -> {

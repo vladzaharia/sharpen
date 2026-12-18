@@ -77,14 +77,17 @@
     <string name="warmup_duration">%1$d min warmup</string>
     <string name="drive_duration">%1$d min drive</string>
     <string name="planned_drive">Planned drive · %1$d min</string>
-    <string name="roll_title">Roll call · %1$s</string>
+    <string name="team">Team</string>
+    <string name="wrap_up">Wrap-up</string>
+    <string name="roll_title">Roll call · As of %1$s</string>
+    <string name="roll_as_of">As of %1$s</string>
     <string name="roll_call">Roll call</string>
-    <string name="roll_arrivals">Here · %1$d/%2$d</string>
+    <string name="roll_arrivals">Here %1$d/%2$d</string>
     <plurals name="roll_goalies">
         <item quantity="one">%1$d goalie</item>
         <item quantity="other">%1$d goalies</item>
     </plurals>
-    <string name="roll_short">Short · %1$d</string>
+    <string name="roll_short">Short %1$d</string>
     <string name="roll_review">Review</string>
     <string name="bench_sheet">Bench sheet</string>
     <string name="bench_unavailable">Can’t print this lineup</string>

@@ -358,10 +358,9 @@ final class DeviceBridge {
             data.put("search", GameFinder.enabled(activity, status.snapshot().scope()));
             if (!alerts.following().isEmpty()) data.put("following", alerts.following());
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
-                    "follow", "background", "search"));
+                    "follow", "gameDay", "background", "search"));
             if (GameWidget.supported(activity)) features.add("widget");
             if (stride) {
-                features.add("gameDay");
                 features.add("conflicts");
                 if (new Intent(AlarmClock.ACTION_SET_ALARM).resolveActivity(activity.getPackageManager()) != null) {
                     features.add("wake");
