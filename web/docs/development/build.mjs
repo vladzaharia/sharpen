@@ -283,7 +283,7 @@ function movedBookmarks() {
   })()`;
 }
 
-export async function buildDevelopment(ui) {
+export async function buildDevelopment(ui, buildArticle) {
   const directory = mkdtempSync(join(dirname(ui.archive), ".examples-"));
   try {
     assert.deepEqual(
@@ -337,7 +337,7 @@ export async function buildDevelopment(ui) {
       footer: { js: "}" },
     };
     const server = join(directory, "server.mjs");
-    const [, react, scripts] = await Promise.all([
+    const [, react, scripts, article] = await Promise.all([
       // The public import resolves from beside the unpacked archive.
       build({
         ...options,
@@ -349,6 +349,7 @@ export async function buildDevelopment(ui) {
       }),
       build({ ...browser, stdin, globalName: peerName }),
       Promise.all(articles.map(({ key }) => client(articleOptions, ui, key))),
+      buildArticle(articleOptions, ui),
     ]);
     prepareAssets();
     const runtime = publish(directory, react.outputFiles[0].contents);
@@ -362,6 +363,11 @@ export async function buildDevelopment(ui) {
     const links = await directoryLinks(ui);
     const css = read(join(here, "guide.css"));
     return {
+      article: {
+        styles: article.styles,
+        css: article.css,
+        scripts: [runtime, publish(directory, article.code)],
+      },
       archive: download(directory, resources.archive, {
         name: basename(ui.archive),
         bytes: readFileSync(ui.archive),

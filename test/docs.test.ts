@@ -21,6 +21,8 @@ import { outbound } from "./setup";
 const origin = "https://sharpen.example";
 const pages = docs.pages as Record<string, string>;
 const paths = Object.keys(pages);
+const interactiveGuide = (path: string) =>
+  path.startsWith("/docs/development/") || path === "/docs/training";
 
 // Served from public/, so a file listed here is a served file.
 const images = new Set(
@@ -135,6 +137,7 @@ describe("the guides under /docs", () => {
   it("serves every page with its own hash policy and no leftover token", async () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");
+    expect(paths).toContain("/docs/training");
     expect(paths).toContain("/docs/development/sharpen-ui");
     const hashes = docs.csp as Record<
       string,
@@ -187,7 +190,7 @@ describe("the guides under /docs", () => {
         ),
       ];
       const admitted = policy.match(/'sha384-[^']+'/g) ?? [];
-      if (path.startsWith("/docs/development/")) {
+      if (interactiveGuide(path)) {
         expect(external).toHaveLength(2);
         for (const [index, [tag, src, integrity]] of external.entries()) {
           expect(tag).toMatch(/^<script defer /);
@@ -217,9 +220,7 @@ describe("the guides under /docs", () => {
       expect(response.headers.get("Referrer-Policy"), path).toBe("no-referrer");
     }
     expect(runtimes.size).toBe(1);
-    expect(articles.size).toBe(
-      paths.filter((path) => path.startsWith("/docs/development/")).length,
-    );
+    expect(articles.size).toBe(paths.filter(interactiveGuide).length);
     expect(
       new Set(paths.map((path) => hashes[path]?.style)).size,
     ).toBeGreaterThan(1);
