@@ -1,4 +1,9 @@
-import { env, SELF } from "cloudflare:test";
+import {
+  createExecutionContext,
+  env,
+  SELF,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { expect, it } from "vitest";
 import { accountsContext } from "../src/accounts";
 import {
@@ -8,7 +13,9 @@ import {
   socialProvidersFor,
 } from "../src/accounts/methods";
 import type { Env } from "../src/env";
+import worker from "../src/index";
 import { fakeDiscord } from "./fakes/discord";
+import { withCredentials } from "./fakes/oauth-keys";
 import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -93,4 +100,43 @@ it("a Discord sign-in never joins an account by email", async () => {
   );
   expect(await count(`account WHERE "providerId" = 'discord'`)).toBe(0);
   expect(await count("session")).toBe(0);
+});
+
+it("the sign-in page lists Discord, Apple, Google, then the email field, and only the ones that are on", async () => {
+  const page = async (copy: Env) => {
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new Request(`${origin}/signin?next=/apps/player`, {
+        headers: { "CF-Connecting-IP": "203.0.113.7" },
+      }),
+      copy,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return response.text();
+  };
+  const on = await page(await withCredentials(env as Env));
+  const marks = [
+    ["Continue with Discord", "button button--discord"],
+    ["Continue with Apple", "button button--secondary button--provider"],
+    ["Continue with Google", "button button--secondary button--provider"],
+  ] as const;
+  const at = marks.map(([text, classes]) => {
+    const found = on.search(
+      new RegExp(
+        `<a class="${classes}" href="[^"]+"><svg[^>]*>.*?</svg>${text}</a>`,
+      ),
+    );
+    expect(found, text).toBeGreaterThan(-1);
+    return found;
+  });
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(on.indexOf('<form class="stack sign-in-form"')).toBeGreaterThan(
+    at[2] ?? 0,
+  );
+  expect(on).toContain("#4285F4");
+  const off = await page(env as Env);
+  expect(off).not.toContain("Continue with Apple");
+  expect(off).not.toContain("Continue with Google");
+  expect(off).not.toContain("button--provider");
 });

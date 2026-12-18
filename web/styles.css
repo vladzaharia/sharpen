@@ -1588,7 +1588,7 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .entry-body .button--discord {
+  .entry-body :is(.button--discord, .button--provider) {
     min-block-size: max(54px, var(--control-height));
     font-size: var(--text-md);
     gap: 12px;
