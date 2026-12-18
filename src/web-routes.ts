@@ -32,7 +32,12 @@ import {
   USE_ANOTHER_EMAIL,
 } from "./copy.ts";
 import { DELETE_ACCOUNT, productHead, REPORT_ABUSE } from "./core/app-head.ts";
-import { iconColors, iconImage } from "./core/app-icons.ts";
+import {
+  iconColors,
+  iconImage,
+  interfaceMark,
+  tabIcon,
+} from "./core/app-icons.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
@@ -146,16 +151,16 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
-function sweaterFace(art: ReturnType<typeof sweaterFor>, mark?: string) {
+function sweaterFace(art: ReturnType<typeof sweaterFor>) {
   const detail =
     art.side === "front"
-      ? `<image href="${mark ?? art.mark}" x="160" y="219" width="128" height="128"/>`
+      ? `<image href="${art.mark}" x="160" y="219" width="128" height="128"/>`
       : `<text x="224" y="193" clip-path="url(#cut)"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
   return `<g class="sweater-${art.side}"><use href="${SWEATER}#${art.side}"/>
     <g class="sweater-stitches">${detail}</g></g>`;
 }
 /** Keep the hanger, sleeves and destination trim in place while the collar and stitching change sides. */
-function sweater(props: SweaterProps, turning: boolean, mark?: string) {
+function sweater(props: SweaterProps, turning: boolean) {
   const art = sweaterFor(props);
   return `<div class="sweater-rack${turning ? " sweater-turn" : ""}"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
     <defs>
@@ -164,8 +169,8 @@ function sweater(props: SweaterProps, turning: boolean, mark?: string) {
     <use href="${SWEATER}#body"/>
     <use class="sweater-body" href="${SWEATER}#fabric"/>
     <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/></g>
-    ${turning ? sweaterFace(sweaterFor({ app: props.app, jersey: props.jersey }), mark) : ""}
-    ${sweaterFace(art, mark)}
+    ${turning ? sweaterFace(sweaterFor({ app: props.app, jersey: props.jersey })) : ""}
+    ${sweaterFace(art)}
   </svg>${turning ? `<svg class="sweater sweater-edge" viewBox="0 0 448 480" aria-hidden="true"><use href="${SWEATER}#edge"/></svg>` : ""}</div>`;
 }
 
@@ -221,11 +226,7 @@ export function shell({
       ? "light"
       : "dark"
     : undefined;
-  const customMark = (id: Product) =>
-    iconChoice === "app" && scheme !== "light"
-      ? undefined
-      : iconImage(id, iconColors(id, iconChoice, team));
-  const logo = customMark(brand) ?? iconImage(brand);
+  const logo = interfaceMark(brand, theme, team);
   const nonce = jersey ? crypto.randomUUID() : undefined;
   const kit = Object.entries(sweaterStyle(jersey) ?? {})
     .map(([key, value]) => `${key}:${value}`)
@@ -247,7 +248,7 @@ export function shell({
     settings
       ? !!origin && hostMode(new URL(origin).hostname) !== "single"
       : undefined,
-  );
+  ).replace(tabIcon(brand, "app"), tabIcon(brand, iconChoice, team));
   const name =
     brand === "auth"
       ? 'Sharpen <span class="entry-auth">Auth</span>'
@@ -260,13 +261,13 @@ export function shell({
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="${scheme ?? "dark"}">
     <meta name="theme-color" content="${tokens["--ground"] ?? APP_THEME}"><title>${title} · Sharpen</title>
-    ${iconChoice === "app" ? tabs : tabs.replace(`/app-icons/${brand}/favicon.svg`, logo)}
+    ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/access.css">${style}</head>
     <body class="access-page"><a class="skip-link" href="#main">Skip to content</a>
     <div class="access-surface">
-      <div class="wardrobe">${header}${sweater({ app, ...art, jersey }, Boolean(onward), customMark(app))}</div>
+      <div class="wardrobe">${header}${sweater({ app, ...art, jersey }, Boolean(onward))}</div>
       <div class="entry-content">
         <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
         ${footer}

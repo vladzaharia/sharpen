@@ -200,6 +200,13 @@ export async function checkTeamEditors({
     }
     assert.equal(await previews.count(), 8);
     assert.notEqual(await previews.first().getAttribute("src"), before);
+    for (const src of await previews.evaluateAll((imgs) =>
+      imgs.map((img) => img.src),
+    )) {
+      const drawing = decodeURIComponent(src);
+      assert.ok(drawing.includes('viewBox="0 0 16 16"'));
+      assert.doesNotMatch(drawing, /<rect|<clipPath|editions\//);
+    }
     await add.getByRole("radio", { name: "Random", exact: true }).check();
     await add.getByRole("radio", { name: "Next game", exact: true }).check();
     await screenshot("team-jerseys");

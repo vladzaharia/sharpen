@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium, webkit } from "playwright";
-import { iconColors, iconImage } from "../src/core/app-icons.ts";
+import { iconColors, iconImage, interfaceMark } from "../src/core/app-icons.ts";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
 import {
   availableEditions,
@@ -1265,19 +1265,26 @@ async function checkThemeAccess() {
   const dark = iconImage("player", iconColors("player", "team-dark", team));
   const light = productPalette("player", "team-light", team);
   const original = await mark();
+  const originalTab = await tab();
+  const lightMark = interfaceMark("player", "team-light", team);
+  const teamMark = interfaceMark("player", "team", team);
+  assert.equal(original, interfaceMarkPath("player", "snow"));
   await trigger.click();
   await button.click();
   await choice("Team light").check();
   await themeFill(page, light["--primary"]);
   assert.equal(await page.locator("html").getAttribute("data-scheme"), "light");
+  assert.equal(await mark(), lightMark);
+  assert.equal(await tab(), originalTab);
   await choice("App icon").check();
   await choice("Team dark").check();
-  assert.equal(await mark(), dark);
+  assert.equal(await mark(), lightMark);
   assert.equal(await tab(), dark);
   await themeFill(page, light["--primary"]);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await button.and(page.locator(":focus")).waitFor();
   assert.equal(await mark(), original);
+  assert.equal(await tab(), originalTab);
   assert.equal(await page.locator("html").getAttribute("data-scheme"), null);
   await button.click();
   await choice("Team light").check();
@@ -1285,10 +1292,8 @@ async function checkThemeAccess() {
   for (const value of editionNames) {
     const name = EDITIONS[value].label;
     await choice(name).check();
-    assert.equal(
-      await mark(),
-      iconImage("player", iconColors("player", value)),
-    );
+    assert.equal(await mark(), lightMark);
+    assert.equal(await tab(), iconImage("player", iconColors("player", value)));
     await trigger.locator(".app-header-mark").evaluate((img) => img.decode());
     await themeFill(page, light["--primary"]);
   }
@@ -1297,15 +1302,17 @@ async function checkThemeAccess() {
   await chooser.waitFor({ state: "detached" });
   await page.reload();
   await themeFill(page, light["--primary"]);
-  assert.equal(await mark(), dark);
+  assert.equal(await mark(), lightMark);
   assert.equal(await tab(), dark);
   await trigger.click();
   await button.click();
   await choice("Team color").check();
-  assert.equal(await mark(), dark);
+  assert.equal(await mark(), teamMark);
+  assert.equal(await tab(), dark);
   await choice("App icon").check();
   await choice("App color").check();
-  assert.equal(await mark(), original);
+  assert.equal(await mark(), teamMark);
+  assert.equal(await tab(), originalTab);
   await choice("Theme").check();
   await themeFill(page, "#123664");
   assert.deepEqual(
@@ -1478,11 +1485,23 @@ async function checkUnlock() {
   await notice.getByRole("button", { name: "Use icon" }).click();
   await notice.waitFor({ state: "hidden" });
   await released("all-star");
-  assert.equal(await mark.getAttribute("src"), selected);
+  const checkSelection = async () => {
+    assert.equal(
+      await mark.getAttribute("src"),
+      interfaceMarkPath("player", "snow"),
+    );
+    assert.equal(
+      await page
+        .locator('link[rel=icon][type="image/svg+xml"]')
+        .getAttribute("href"),
+      selected,
+    );
+  };
+  await checkSelection();
   await themeFill(page, "#14d6ff");
   await page.reload();
   await mark.waitFor();
-  assert.equal(await mark.getAttribute("src"), selected);
+  await checkSelection();
   assert.equal(await notice.count(), 0);
   await visit(unlockAt("valentine"));
   const second = unlock("valentine");
@@ -1492,7 +1511,7 @@ async function checkUnlock() {
   await page.reload();
   await mark.waitFor();
   assert.equal(await second.count(), 0);
-  assert.equal(await mark.getAttribute("src"), selected);
+  await checkSelection();
   await themeFill(page, "#14d6ff");
   await page.close();
 }
@@ -1568,6 +1587,14 @@ async function checkAuthTheme() {
     "team-dark",
   );
   assert.equal(cookies.find((c) => c.name === "sharpen_theme")?.value, "pride");
+  assert.equal(
+    await page.locator(".site-lockup img").getAttribute("src"),
+    interfaceMark("auth", "pride"),
+  );
+  assert.equal(
+    await page.locator(".sweater image").getAttribute("href"),
+    interfaceMarkPath("gameday", "snow"),
+  );
   assert.equal(await login.getAttribute("href"), destination);
   await page.close();
 }
