@@ -8,6 +8,7 @@ import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
 
+import { HoneFooter } from "../hone/entry";
 import { AppPage } from "../shell";
 import type { Home } from "./data";
 import { EventItem, useTeamEvents } from "./events";
@@ -382,6 +383,9 @@ export function HomeManage({
             { icon: UserRoundPlus, text: plural(home.subs, "sub") },
           ]}
         />
+      )}
+      {next && home.team.hone === "plus" && (
+        <HoneFooter staff team={home.team.id} game={next.id} />
       )}
       <div className="app-content gd-work">
         <div

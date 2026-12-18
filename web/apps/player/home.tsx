@@ -10,6 +10,7 @@ import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Badge, Failure, focusAfterDialog } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { PlayerCoach } from "../hone/entry";
 import {
   type Hero,
   homeQuery,
@@ -445,6 +446,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
               </section>
             )
           )}
+          {hero && <PlayerCoach row={row} />}
           {hero && featured && (
             <ul className="player-rows player-home__invitation">
               {rows([featured])}

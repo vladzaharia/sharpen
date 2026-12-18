@@ -1,0 +1,344 @@
+// @ts-check
+// The two real apps share coaching screens but never share player and staff API grants.
+import assert from "node:assert/strict";
+import { assertTouchLink } from "./browser-media.mjs";
+import {
+  browser,
+  open,
+  origin,
+  output,
+  sizes,
+  url,
+} from "./gameday-harness.mjs";
+import { mockHone, teamColor } from "./hone-browser-fixture.mjs";
+import { playerUrl, zone } from "./player-checks/fixture.mjs";
+
+/** @typedef {import("playwright").Page} Page */
+/** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
+/** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
+/** @typedef {import("./hone-browser-fixture.mjs").Scenario} Scenario */
+/** @param {Page} page @param {string} name */
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+/** @param {Page} page @param {string} name */
+const heading = (page, name) =>
+  page.getByRole("heading", { name, exact: true }).waitFor();
+/** @param {Page} page @param {string} name */
+const nav = (page, name) =>
+  page.locator(".app-nav").getByRole("link", { name, exact: true });
+const mint = "#12e8ca";
+/** @param {string} hex */
+const rgb = (hex) => `rgb(${Buffer.from(hex.slice(1), "hex").join(", ")})`;
+
+/** @param {Harness} t @param {string} name */
+async function capture(t, name) {
+  const { page, size } = t;
+  await page.evaluate(() => document.fonts.ready);
+  const wide = await page.evaluate(() =>
+    Array.from(
+      document.querySelectorAll(
+        "html, .app-page, .app-nav, .hone-root > .app-content",
+      ),
+    )
+      .filter((node) => node.scrollWidth > node.clientWidth + 1)
+      .map((node) => node.className || node.tagName),
+  );
+  assert.deepEqual(wide, [], `${name} overflow at ${size[1]}`);
+  await page.screenshot({
+    path: `${output}/hone-${name}-${size[0]}.png`,
+    animations: "disabled",
+  });
+}
+
+/** @param {Harness} t @param {Scenario} options */
+async function enter(t, options) {
+  const { page } = t;
+  const { staff, tier, theme } = options;
+  const plus = tier === "plus";
+  const name = plus ? "Hone+" : tier === "training" ? "Training" : "Hone";
+  await page.goto(staff ? url() : playerUrl(origin));
+  const link = nav(page, name);
+  await link.waitFor();
+  await assertTouchLink(link);
+  const accent = theme === "team" ? teamColor : mint;
+  assert.equal(await link.locator(".hone-plus").count(), Number(plus));
+  if (plus) {
+    await page.waitForFunction((expected) => {
+      const cross = document.querySelector(".app-nav .hone-plus");
+      return cross && getComputedStyle(cross).fill === expected;
+    }, rgb(accent));
+    assert.equal(
+      await link.evaluate((node) => getComputedStyle(node).color),
+      await nav(page, "Calendar").evaluate(
+        (node) => getComputedStyle(node).color,
+      ),
+    );
+  } else assert.equal(await page.locator(".hone-footer").count(), 0);
+  await link.click();
+  await heading(
+    page,
+    plus ? (staff ? "Team coaching" : "My coaching") : "Training",
+  );
+  assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
+  assert.equal(await link.getAttribute("aria-current"), "page");
+  const colors = await link.evaluate((node) => [
+    getComputedStyle(node).color,
+    getComputedStyle(node.querySelector("svg") ?? node).fill,
+    getComputedStyle(node, "::before").backgroundColor,
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--primary")
+      .trim(),
+  ]);
+  assert.deepEqual(
+    colors,
+    [rgb(accent), rgb(accent), rgb(accent), accent],
+    `${name} selected colors`,
+  );
+  if (!staff || !plus) {
+    assert.equal(
+      await page
+        .getByRole("button", {
+          name: /^(Player coaching|Scouting|Game film|Head to head)$/,
+        })
+        .count(),
+      0,
+    );
+  }
+  if (!plus)
+    assert.equal(await page.locator(".hone-plus, .hone-footer").count(), 0);
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function practice(t, traffic) {
+  const { page } = t;
+  await button(page, "Basics").click();
+  await heading(page, "Drill library");
+  await button(page, "Three-point handles").waitFor();
+  await button(page, "Clear filters").click();
+  await heading(page, "40 drills");
+  await page.getByLabel("Search drills").fill("Staggered entry");
+  await button(page, "Staggered entry").click();
+  await heading(page, "Staggered entry");
+  await button(page, "Solo").click();
+  await heading(page, "Carry over the blue line");
+  await button(page, "Pair").click();
+  await heading(page, "Staggered entry");
+  await button(page, "Save drill").click();
+  await button(page, "Unsave drill").waitFor();
+  await button(page, "Add to plan").click();
+  await button(page, "Remove from plan").waitFor();
+  assert.deepEqual(
+    traffic.writes.map((w) => w.action === "practice" && w.change.op),
+    ["favorite", "edit"],
+  );
+  const edit = traffic.writes[1];
+  assert.ok(edit?.action === "practice" && edit.change.op === "edit");
+  const { change } = edit;
+  assert.equal(change.setup.people, 2);
+  assert.deepEqual(change.drills, [0]);
+  await button(page, "Start drill").click();
+  await button(page, "Start timer").click();
+  await button(page, "Pause timer").click();
+  await button(page, "Complete drill").click();
+  await heading(page, "Training log");
+  await page.locator(".hp-history summary").click();
+  await button(page, "Staggered entry").waitFor();
+  const completion = traffic.writes[2];
+  assert.ok(completion?.action === "practice");
+  assert.deepEqual(completion.change, {
+    op: "complete",
+    drills: [0],
+    people: 2,
+    goalie: false,
+  });
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function clips(t, traffic) {
+  const { page } = t;
+  await heading(page, "Recent games");
+  const recent = page.getByRole("button", { name: /Ice Hogs.*1 of 2/ });
+  const older = page.getByRole("button", { name: /Falcons.*2 of 3/ });
+  await recent.press("ArrowDown");
+  assert.ok(await older.evaluate((node) => node === document.activeElement));
+  await older.click();
+  await page.getByText("No clips available").waitFor();
+  assert.deepEqual(
+    traffic.clips,
+    [],
+    "History must not prefetch private video",
+  );
+  await recent.click();
+  const video = page.locator(".hone-root video");
+  const slow = button(page, "Half speed for clip");
+  await slow.click();
+  await page
+    .locator('button[aria-label="Half speed for clip"][aria-pressed=true]')
+    .waitFor();
+  assert.equal(
+    await video.evaluate(
+      (node) => node instanceof HTMLVideoElement && node.playbackRate,
+    ),
+    0.5,
+  );
+  await button(page, "Replay").click();
+  await page.waitForFunction(
+    () => (document.querySelector("video")?.played.length ?? 0) > 0,
+  );
+  await video.evaluate(
+    (node) => node instanceof HTMLVideoElement && node.pause(),
+  );
+  await button(page, "Next clip").click();
+  await page.getByText("Clip 2 of 2").waitFor();
+  await page.locator("video[src^='blob:'][aria-label*='Improve']").waitFor();
+  await page
+    .locator('button[aria-label="Half speed for clip"]:enabled')
+    .waitFor();
+  assert.deepEqual(traffic.clips, ["first", "second"]);
+  assert.ok(await button(page, "Next clip").isDisabled());
+  await recent.click();
+  assert.equal(await video.count(), 0);
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function player(t, traffic) {
+  const { page } = t;
+  await capture(t, "stride");
+  await nav(page, "Home").click();
+  const prep = page.getByRole("link", { name: /^Game prep/ });
+  await prep.click();
+  await heading(page, "Game prep");
+  await heading(page, "Your unit");
+  await button(page, "History and examples").click();
+  await heading(page, "Film room");
+  await clips(t, traffic);
+  await button(page, "Staggered entry").click();
+  await heading(page, "Staggered entry");
+  await button(page, "Add to plan").waitFor();
+  if (t.size[0] === "tablet") await capture(t, "drill");
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function staffReview(t, traffic) {
+  const { page } = t;
+  await button(page, "Game film").waitFor();
+  await capture(t, "rally");
+  await button(page, "Opponent brief").click();
+  await button(page, "Bench").click();
+  await page.getByRole("button", { name: /^Inside pressure/ }).click();
+  await heading(page, "How to counter");
+  const choice = button(page, "Counter");
+  const board = page.locator(".hone-board");
+  const original = await board.getAttribute("aria-label");
+  await button(page, "Avoid").click();
+  assert.notEqual(await board.getAttribute("aria-label"), original);
+  await choice.click();
+  assert.equal(await choice.getAttribute("aria-pressed"), "true");
+  await button(page, "Finish").click();
+  assert.equal(
+    await page.getByRole("slider", { name: "Rink replay" }).inputValue(),
+    "100",
+  );
+  if (t.size[0] === "desktop") await capture(t, "counter");
+  await button(page, "Catch in stride").click();
+  await heading(page, "Catch in stride");
+  assert.deepEqual(traffic.clips, []);
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function finalReview(t, traffic) {
+  const { page } = t;
+  await nav(page, "Home").click();
+  const review = page.getByRole("link", { name: /^Your game/ });
+  await review.waitFor();
+  assert.match((await review.textContent()) ?? "", /12:00 on ice/);
+  await review.click();
+  await heading(page, "My review");
+  await heading(page, "Video estimates");
+  await heading(page, "Official stats");
+  await capture(t, "review");
+  await button(page, "Report a wrong jersey").click();
+  await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
+  assert.equal(traffic.writes.length, 0);
+  await button(page, "Hide observations").click();
+  await page.getByText("No confirmed observations yet.").waitFor();
+  await heading(page, "Official stats");
+  const report = traffic.writes[0];
+  assert.ok(report?.action === "dispute");
+  assert.equal(report.game, "g-final");
+  assert.equal(await button(page, "History and examples").count(), 0);
+}
+
+/** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+async function gated(t, traffic, { staff, tier }) {
+  const { page } = t;
+  const entry = new URL(page.url());
+  entry.searchParams.set("section", staff ? "scouting" : "video");
+  await page.goto(entry.href);
+  await heading(page, tier === "plus" ? "My coaching" : "Training");
+  assert.equal(
+    await page.getByRole("heading", { name: /^(Scouting|Game film)$/ }).count(),
+    0,
+  );
+  if (!staff) {
+    const reads = traffic.reads;
+    entry.searchParams.set("team", "outside");
+    await page.goto(entry.href);
+    await page.getByText("No team selected.").waitFor();
+    assert.equal(
+      traffic.reads,
+      reads,
+      "No coaching request for an unrelated team",
+    );
+  }
+}
+
+/** @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
+async function check(size, options, run) {
+  assert.ok(size);
+  const contextOptions = { hasTouch: size[0] === "phone", timezoneId: zone };
+  const t = await open(size, undefined, contextOptions);
+  try {
+    const traffic = await mockHone(t, origin, options);
+    await enter(t, options);
+    await run(t, traffic, options);
+    console.log(
+      "Hone",
+      size[0],
+      options.staff ? "Rally" : "Stride",
+      run.name,
+      "ok",
+    );
+  } finally {
+    await t.context.close();
+  }
+}
+
+try {
+  assert.ok(
+    ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
+    "Use a local preview.",
+  );
+  for (const size of sizes) {
+    await check(
+      size,
+      { tier: "plus", theme: size[0] === "tablet" ? "team" : "app" },
+      player,
+    );
+    await check(
+      size,
+      {
+        staff: true,
+        tier: "plus",
+        theme: size[0] === "phone" ? "team" : "app",
+      },
+      staffReview,
+    );
+  }
+  await check(sizes[0], { tier: "plus", scenario: "final" }, finalReview);
+  await check(sizes[0], {}, practice);
+  await check(sizes[0], { tier: "training" }, gated);
+  await check(sizes[1], { tier: "plus" }, gated);
+  await check(sizes[2], { staff: true }, gated);
+} finally {
+  await browser.close();
+}

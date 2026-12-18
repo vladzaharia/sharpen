@@ -1,0 +1,216 @@
+import {
+  Button,
+  Empty,
+  Field,
+  ListRow,
+  Options,
+  Panel,
+  RowList,
+} from "../../../../packages/ui/src";
+import { type Metric, topics } from "../../../../src/team/coaching/topics";
+import { dayLabel, plural } from "../../../team/format";
+import { ToggleGroup } from "../lesson";
+import { Drill, Examples, Findings } from "./findings";
+import {
+  count,
+  counterFindings,
+  directGames,
+  forGame,
+  matchup,
+  type Page,
+  type Surface,
+  scout,
+  unitName,
+} from "./model";
+import { GamePicker } from "./personal";
+
+export function Matchups({
+  surface,
+  game,
+}: {
+  surface: Surface;
+  game?: string;
+}) {
+  const { data, open } = surface;
+  const matches = (data.evidence?.matchups ?? []).flatMap((m) => {
+    const dates = directGames(m).filter((g) => !game || g.id === game);
+    const latest = dates[0];
+    return latest
+      ? [{ id: m.id, name: m.name, at: latest.at, played: dates.length }]
+      : [];
+  });
+  if (!matches.length) return <Empty>No head-to-head observations yet.</Empty>;
+  return (
+    <RowList label="Head to head" cells={{ last: true }}>
+      {matches.map((m) => (
+        <ListRow
+          key={m.id}
+          name={`${data.name} vs ${m.name}`}
+          meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at)}`}
+          open={
+            <button
+              type="button"
+              onClick={() => open({ name: "match", id: m.id, game })}
+            />
+          }
+        />
+      ))}
+    </RowList>
+  );
+}
+
+const pressure = (key: Metric): boolean => key === "press2" || key === "press1";
+export function Match({
+  surface,
+  page,
+}: {
+  surface: Surface;
+  page: Extract<Page, { name: "match" }>;
+}) {
+  const { data, open, select } = surface;
+  const { id, game } = page;
+  const match = matchup(data, id);
+  if (!match) return <Empty>Matchup unavailable</Empty>;
+  const dates = directGames(match);
+  const findings = forGame(match.findings, game);
+  const units = match.units.flatMap((unit) => {
+    const name = unitName(data, unit.players);
+    const findings = forGame(unit.findings, game);
+    return name && findings.length ? [{ ...unit, name, findings }] : [];
+  });
+  const keys = [...new Set(units.flatMap((u) => u.findings.map((f) => f.key)))];
+  for (const f of findings)
+    if (pressure(f.key) && !keys.includes(f.key)) keys.push(f.key);
+  const key =
+    keys.find((k) => k === page.key) ??
+    keys.find(pressure) ??
+    keys[0] ??
+    findings[0]?.key;
+  const active = findings.find((f) => f.key === key);
+  const subject = { kind: "matchup", id } as const;
+  const opponent = scout(data, id);
+  const comparative = units.flatMap((u) => {
+    const f = u.findings.find((f) => f.key === key);
+    return f ? [{ name: u.name, players: u.players, f }] : [];
+  });
+  const counters = forGame(counterFindings(data, id), game).filter(
+    (f) => f.hits > 0,
+  );
+  return (
+    <div className="hr-grid">
+      <div className="hr-stack">
+        <h2>
+          {data.name} vs {match.name}
+        </h2>
+        <GamePicker
+          games={dates}
+          game={game}
+          all="All meetings"
+          change={(game) => select({ ...page, game })}
+        />
+        {key ? (
+          <Panel>
+            {keys.length > 1 &&
+              (keys.every(pressure) ? (
+                <ToggleGroup
+                  label="Forecheckers"
+                  labels={keys.map((k) =>
+                    k === "press2" ? "Two forecheckers" : "One forechecker",
+                  )}
+                  active={keys.indexOf(key)}
+                  set={(index) => select({ ...page, key: keys[index] })}
+                />
+              ) : (
+                <Field label="Compare units">
+                  <Options
+                    value={key}
+                    options={keys.map((k) => ({ id: k, name: topics[k].name }))}
+                    onChange={(e) =>
+                      select({
+                        ...page,
+                        key: keys.find((k) => k === e.currentTarget.value),
+                      })
+                    }
+                  />
+                </Field>
+              ))}
+            <h3>{pressure(key) ? "Controlled exits" : topics[key].name}</h3>
+            <p className="hr-meta">
+              {active && `${data.name} · ${count(active)} `}
+              {topics[key].denom}
+            </p>
+            {comparative.length > 0 && (
+              <RowList label="Observed units" cells={{ last: true }}>
+                {comparative.map((u) => (
+                  <ListRow
+                    key={JSON.stringify(u.players)}
+                    name={
+                      <span className="hr-spread">
+                        <strong>{u.name}</strong>
+                        <span>{count(u.f)}</span>
+                      </span>
+                    }
+                    meta={
+                      <meter
+                        aria-hidden="true"
+                        min={0}
+                        max={u.f.seen}
+                        value={u.f.hits}
+                      />
+                    }
+                    open={
+                      <button
+                        type="button"
+                        onClick={() =>
+                          open({
+                            name: "film",
+                            subject: { ...subject, unit: u.players },
+                            key,
+                            game,
+                          })
+                        }
+                      />
+                    }
+                  />
+                ))}
+              </RowList>
+            )}
+            <p>{topics[key].action}</p>
+            {active && (
+              <Examples
+                subject={subject}
+                finding={active}
+                game={game}
+                open={open}
+              />
+            )}
+            <Drill drill={topics[key].drill} practice={surface.practice} />
+          </Panel>
+        ) : (
+          <Empty>No comparable plays.</Empty>
+        )}
+        <Findings
+          title="Other plays"
+          subject={subject}
+          findings={findings.filter((f) => f !== active)}
+          game={game}
+          open={open}
+        />
+      </div>
+      <div className="hr-stack">
+        <Findings
+          title="How to counter"
+          subject={{ kind: "scout", id, direct: true }}
+          findings={counters}
+          game={game}
+          open={open}
+        />
+        {opponent && (
+          <Button onClick={() => open({ name: "opponent", id })}>
+            Opponent brief · {opponent.name}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

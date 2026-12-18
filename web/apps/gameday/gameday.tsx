@@ -167,7 +167,10 @@ function TeamView({ view }: { view: string }) {
     view === "find-sub" || view === "discipline" || view === "add-player";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
-  const waiting = calendar && !list.isFetchedAfterMount && !list.isPaused;
+  const waiting =
+    (calendar || view === "hone") &&
+    !list.isFetchedAfterMount &&
+    !list.isPaused;
   const today = list.error || waiting ? undefined : list.data;
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
   const search = useSearch({ strict: false });
@@ -201,14 +204,16 @@ function TeamView({ view }: { view: string }) {
     >
       <Page
         title={
-          calendar || view === "subs" || view === "settings" ? undefined : title
+          calendar || view === "hone" || view === "subs" || view === "settings"
+            ? undefined
+            : title
         }
       >
         {children}
       </Page>
     </HomeFrame>
   );
-  if (!load || loaded.isError)
+  if (!load || loaded.isError || (view === "hone" && team?.coaching === false))
     return frame(
       <Empty action={<ToHome team={teams.length > 1 ? team?.id : undefined} />}>
         Page not found.

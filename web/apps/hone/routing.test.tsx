@@ -1,0 +1,152 @@
+import { StrictMode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { PracticeState } from "../../../src/team/coaching/practice-api";
+import { groupLabel } from "../../../src/training/practice";
+import { honeEntry, honeHistory } from "./data";
+import { Practice } from "./practice";
+import type { Desk } from "./video/api";
+import { Fixtures } from "./video/fixtures";
+
+const linked = vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+  return vi.fn();
+});
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useSearch: () => ({ team: "other", section: "video", game: "stale" }),
+  Link: (props: object) => {
+    linked(props);
+    return null;
+  },
+}));
+vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
+vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+
+describe("Hone navigation", () => {
+  it("opens the selected game's information for imports even without paid video", () => {
+    const desk = {
+      guild: "server",
+      data: { team: "team" },
+      busy: false,
+      options: {
+        billed: false,
+        games: [
+          {
+            id: "selected",
+            opponent: "Club",
+            kind: "game",
+            rink: "",
+            startsAt: 0,
+            endsAt: 3600,
+          },
+        ],
+      },
+    } as Desk;
+    renderToStaticMarkup(<Fixtures desk={desk} />);
+    expect(linked).toHaveBeenCalledWith(
+      expect.objectContaining({
+        children: "Import reports",
+        to: "/apps/gameday/$gameId",
+        params: { gameId: "selected" },
+        search: { guild: "server", team: "team", tab: "game" },
+      }),
+    );
+  });
+
+  it("keeps the deep link on return from a drill and discards its filters at the hub", () => {
+    const review = honeEntry({
+      section: "players",
+      player: "one",
+      game: "last",
+    });
+    const stack = [review];
+    const drill = honeHistory(stack, 0);
+    expect(honeHistory(stack, 0)).toEqual(drill);
+    expect(drill.at(-1)).toEqual({ page: 0 });
+    const back = honeHistory(drill, "back");
+    expect(honeHistory(drill, "back")).toEqual(back);
+    expect(back).toEqual([{ page: "players", player: "one", game: "last" }]);
+    const hub = honeHistory(back, "back");
+    for (const page of ["scouting", "players", "team", "review"] as const)
+      expect(honeHistory(hub, page)).toEqual([{ page }]);
+    expect(stack).toEqual([review]);
+    expect(drill).toHaveLength(2);
+  });
+
+  it("keeps only the selected meeting and forgets a lesson's setup after Back", () => {
+    const meeting = honeEntry({
+      section: "scouting",
+      game: "meeting",
+      player: "other",
+      detail: "3g",
+    });
+    expect(meeting).toEqual({ page: "scouting", game: "meeting" });
+    expect(honeHistory(honeHistory([meeting], "back"), "scouting")).toEqual([
+      { page: "scouting" },
+    ]);
+    const drill = honeEntry({ section: "0", detail: "2s", game: "last" });
+    expect(drill).toEqual({ page: 0, detail: "2s" });
+    expect(honeHistory(honeHistory([drill], "back"), 0)).toEqual([{ page: 0 }]);
+    expect(honeEntry({ section: "7.1s", game: "last" })).toEqual({
+      page: "hub",
+    });
+  });
+});
+
+const state: PracticeState = {
+  revision: 0,
+  roster: [],
+  self: null,
+  priorities: [],
+  favorites: [],
+  plan: {
+    people: 1,
+    goalie: false,
+    minutes: 20,
+    basics: false,
+    small: false,
+    participants: [],
+    drills: [6],
+  },
+  shared: [],
+  log: [],
+};
+
+function lesson(section: string, detail?: string) {
+  const entry = honeEntry({ section, detail });
+  if (typeof entry.page !== "number") throw new Error("Expected a drill");
+  return renderToStaticMarkup(
+    <StrictMode>
+      <Practice
+        staff={false}
+        start={entry.page}
+        detail={entry.detail}
+        state={state}
+        busy={false}
+        onBack={() => {}}
+        send={async () => false}
+      />
+    </StrictMode>,
+  );
+}
+
+describe("Animated lesson links", () => {
+  it("selects the exact skater or goalie group over a conflicting saved plan", () => {
+    for (const count of [1, 2, 3])
+      for (const goalie of [false, true]) {
+        const group = `${count}${goalie ? "g" : "s"}`;
+        expect(lesson("7", group)).toContain(
+          `<strong>${groupLabel(count, goalie)}</strong>`,
+        );
+      }
+    expect(lesson("6", "2s")).toContain("t=172s");
+    expect(lesson("6")).toContain("t=54s");
+  });
+
+  it("refuses invalid groups instead of quietly switching to the saved plan", () => {
+    for (const detail of ["", "0s", "4g", "2", "2G", "1g", "2s.1g", "02s"])
+      expect(lesson("6", detail)).toContain("Drill unavailable");
+    expect(lesson("999", "1s")).toContain("Drill unavailable");
+  });
+});

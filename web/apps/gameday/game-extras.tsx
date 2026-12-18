@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { EVENT_ADD, EVENT_TO_SEND } from "../../../src/copy";
 import { Button, Notice } from "../../ui";
+import { HoneFooter } from "../hone/entry";
 import { RallyEventRow } from "./calendar-event";
 import { reviewReason } from "./event-model";
 import { useTeamEvents } from "./events";
@@ -78,6 +79,9 @@ export function GameExtras({ props }: { props: ScreenProps }) {
   const now = time.nowMs / 1000;
   return (
     <div className="gd-game-extras" key={game.id}>
+      {game.team?.hone === "plus" && (
+        <HoneFooter team={team} game={game.id} staff />
+      )}
       <RallyAnnouncements game={game} now={now} home={home} />
       <GameEvents game={game} now={now} />
       {game.film && game.honeEnabled !== false && (

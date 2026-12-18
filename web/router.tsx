@@ -228,6 +228,7 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
     playerPaths.games,
     playerPaths.game,
     playerPaths.rules,
+    playerPaths.hone,
     playerPaths.person,
     playerPaths.settings,
   ].some((route) => route === path);
@@ -279,6 +280,11 @@ const playerGame = playerRoute(
   playerPaths.game,
   () => import("./apps/player/game"),
   "GamePage",
+);
+const playerHone = playerRoute(
+  playerPaths.hone,
+  () => import("./apps/player/hone"),
+  "HonePage",
 );
 const playerSharpening = playerRoute(
   playerPaths.sharpening,
@@ -340,6 +346,7 @@ export const router = createRouter({
     playerSchedule,
     playerGames,
     playerGame,
+    playerHone,
     playerSharpening,
     playerProfile,
     playerPerson,

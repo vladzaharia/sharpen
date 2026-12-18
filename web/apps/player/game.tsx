@@ -23,6 +23,7 @@ import { useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
 import { PhoneButton } from "../device/phone";
 import { AlertReply } from "../device/reply";
+import { PlayerCoach } from "../hone/entry";
 import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
 import { GameExtras } from "./game-extras";
@@ -726,6 +727,7 @@ function GameBody({
               {lineupFirst && published}
               {repliesFirst && replies}
               {report?.highlights}
+              {team && <PlayerCoach row={row} />}
             </div>
           )}
           {side && (

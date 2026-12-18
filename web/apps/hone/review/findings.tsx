@@ -1,0 +1,260 @@
+import { ArrowRight, Play } from "lucide-react";
+import { useRef } from "react";
+import {
+  Button,
+  Empty,
+  ListRow,
+  Panel,
+  RowList,
+} from "../../../../packages/ui/src";
+import {
+  comparisonGames,
+  sampleLabel,
+} from "../../../../src/team/coaching/reads";
+import { type Finding, topics } from "../../../../src/team/coaching/topics";
+import { motion } from "../../../../src/training/motion";
+import { summaries } from "../../../../src/training/summary";
+import { dayLabel } from "../../../team/format";
+import { Lesson, References, stopPlayback } from "../lesson";
+import { History } from "./clips";
+import {
+  count,
+  counter,
+  forGame,
+  type Page,
+  type ReviewProps,
+  resolve,
+  type Subject,
+  type Surface,
+} from "./model";
+
+type Read = { finding: Finding; subject: Subject; game?: string };
+type Open = Surface["open"];
+type Practice = Surface["practice"];
+
+export function Drill({
+  drill,
+  practice,
+}: {
+  drill: number;
+  practice: Practice;
+}) {
+  const info = summaries[drill];
+  if (!info) return null;
+  return (
+    <Button
+      variant="primary"
+      onClick={() => {
+        stopPlayback();
+        practice(drill);
+      }}
+    >
+      {info.title}
+      <ArrowRight size={17} aria-hidden />
+    </Button>
+  );
+}
+
+export function Examples({
+  subject,
+  finding,
+  game,
+  open,
+}: Read & { open: Open }) {
+  return (
+    <Button
+      variant="quiet"
+      className="hr-link"
+      onClick={() => open({ name: "film", subject, key: finding.key, game })}
+    >
+      <Play size={16} aria-hidden />
+      History and examples
+    </Button>
+  );
+}
+
+export function ReadRows({
+  items,
+  label,
+  open,
+  mode = "action",
+}: {
+  items: Read[];
+  label: string;
+  open: Open;
+  mode?: "action" | "observed" | "before" | "bench" | "after";
+}) {
+  if (!items.length) return null;
+  return (
+    <RowList label={label} cells={{ last: true }}>
+      {items.map(({ finding, subject, game }) => {
+        const topic = topics[finding.key];
+        const answer = counter(finding.key, subject) ?? topic;
+        const bench = mode === "bench";
+        const cue = mode === "observed" ? topic.observed : answer.action;
+        return (
+          <ListRow
+            key={`${subject.kind}-${finding.key}`}
+            name={
+              <span className="hr-spread">
+                <strong>{topic.name}</strong>
+                {!bench && <span className="hr-count">{count(finding)}</span>}
+              </span>
+            }
+            meta={
+              <>
+                {!bench && <span className="hr-meta">{topic.denom}</span>}
+                {mode === "before" && (
+                  <span className="hr-body">{topic.observed}</span>
+                )}
+                <span className="hr-body">{cue}</span>
+                {(bench || mode === "before") && topic.more && (
+                  <span className="hr-meta">{topic.more}</span>
+                )}
+                {mode === "after" && (
+                  <span className="hr-meta">
+                    {summaries[topic.drill]?.title}
+                  </span>
+                )}
+              </>
+            }
+            open={
+              <button
+                type="button"
+                onClick={() =>
+                  open({ name: "film", subject, key: finding.key, game })
+                }
+              />
+            }
+          />
+        );
+      })}
+    </RowList>
+  );
+}
+
+export function Findings({
+  title,
+  subject,
+  findings,
+  game,
+  open,
+  observed = false,
+}: {
+  title: string;
+  subject: Subject;
+  findings: Finding[];
+  game?: string;
+  open: Open;
+  observed?: boolean;
+}) {
+  if (!findings.length) return null;
+  return (
+    <section className="hr-stack">
+      <h2>{title}</h2>
+      <ReadRows
+        items={findings.map((finding) => ({ finding, subject, game }))}
+        label={title}
+        open={open}
+        mode={observed ? "observed" : "action"}
+      />
+    </section>
+  );
+}
+
+export function Film({
+  page,
+  surface,
+  clip,
+}: {
+  page: Extract<Page, { name: "film" }>;
+  surface: Surface;
+  clip: ReviewProps["clip"];
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const { data, staff, report, practice } = surface;
+  const { key, subject, game } = page;
+  const { title, findings } = resolve(data, subject);
+  const history = findings?.find((f) => f.key === key);
+  const finding = history && forGame([history], game)[0];
+  if (!title || !history || !finding)
+    return <Empty>Observation unavailable</Empty>;
+  const topic = topics[key];
+  const pair = motion[topic.scheme];
+  const scouting = subject.kind === "scout";
+  const goalie = counter(key, subject);
+  const { action, drill } = goalie ?? topic;
+  const response = goalie
+    ? "In net"
+    : scouting
+      ? "How to counter"
+      : subject.kind === "matchup"
+        ? "Next matchup"
+        : subject.kind === "team"
+          ? "Team adjustment"
+          : "Next shift";
+  const first = finding.games[0];
+  const scope = game && first ? dayLabel(first.at) : sampleLabel(finding);
+  const pauseFilm = () => root.current?.querySelector("video")?.pause();
+
+  return (
+    <div className="hr-film" ref={root}>
+      <Panel className="hr-finding">
+        <div className="hr-spread">
+          <span className="hr-meta">
+            {title} · {scope}
+          </span>
+          <strong className="hr-count">{count(finding)}</strong>
+        </div>
+        <h2>{topic.name}</h2>
+        <div className="hr-tight">
+          <h3>What counts</h3>
+          <p>{topic.observed}</p>
+          <p className="hr-meta">
+            Reviewed {topic.denom} · {finding.seen}
+            {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
+          </p>
+        </div>
+        <div className="hr-tight hr-rule">
+          <h3>{response}</h3>
+          <p>{action}</p>
+        </div>
+      </Panel>
+      <section
+        className="hr-stack hr-teaching"
+        onFocusCapture={pauseFilm}
+        onPointerDownCapture={pauseFilm}
+      >
+        <h2>Teaching example</h2>
+        <Panel>
+          {goalie && (
+            <div className="hr-tight">
+              <h3>Skater response</h3>
+              <p>{topic.action}</p>
+            </div>
+          )}
+          {pair ? (
+            <Lesson
+              pair={pair}
+              labels={[scouting ? "Counter" : "Repeat", "Avoid"]}
+            />
+          ) : (
+            <Empty>Teaching example unavailable</Empty>
+          )}
+          {topic.more && <p className="hr-meta">{topic.more}</p>}
+          {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
+          <Drill practice={practice} drill={drill} />
+          <details className="hr-references" onToggle={stopPlayback}>
+            <summary>Videos and guides</summary>
+            <References i={drill} />
+          </details>
+        </Panel>
+      </section>
+      <History
+        finding={{ ...history, games: comparisonGames(history, game) }}
+        clip={clip}
+        report={!staff && subject.kind === "personal" ? report : undefined}
+      />
+    </div>
+  );
+}

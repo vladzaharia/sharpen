@@ -1,0 +1,120 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, RotateCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Empty, IconButton } from "../../../../packages/ui/src";
+import { Failure, Pending } from "../../../ui";
+import type { HubData } from "../data";
+import { failure, readOptions, videoKey } from "./api";
+import { Budget } from "./costs";
+import { Fixtures } from "./fixtures";
+import { History, inProgress } from "./history";
+import styles from "./video.css?url";
+
+type Props = {
+  guild: string;
+  data: HubData;
+  onBack: () => void;
+  refresh: () => void;
+};
+export function VideoDesk(props: Props) {
+  return (
+    <Workspace
+      key={JSON.stringify([props.guild, props.data.team])}
+      {...props}
+    />
+  );
+}
+
+function Workspace({ guild, data, onBack, refresh }: Props) {
+  const { team } = data;
+  const client = useQueryClient();
+  const [busy, lock] = useState(false);
+  const allowed = data.hone && data.plus && data.guildId === guild;
+  const key = videoKey(guild, team);
+  const query = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => readOptions(guild, team, signal),
+    enabled: allowed,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: !busy,
+    refetchOnReconnect: !busy,
+    refetchInterval: ({ state }) =>
+      !busy && !state.error && state.data?.jobs.some(inProgress) ? 8000 : false,
+  });
+  const options = query.data;
+  const running = useRef<string[]>([]);
+  useEffect(() => {
+    if (!options || !allowed) return;
+    const current = options.jobs.filter(inProgress).map((j) => j.id);
+    const changed = running.current.some((id) => !current.includes(id));
+    running.current = current;
+    if (changed) refresh();
+  }, [options, allowed, refresh]);
+  function reload() {
+    refresh();
+    void client.invalidateQueries({ queryKey: key, exact: true });
+  }
+
+  function content() {
+    if (!allowed) return <Empty>Game film is unavailable.</Empty>;
+    if (query.error)
+      return (
+        <Failure
+          error={failure(query.error, "Couldn’t load game film.")}
+          retry={reload}
+        />
+      );
+    if (!query.isFetchedAfterMount || !options) return <Pending />;
+    const desk = { guild, data, options, busy, lock, refresh: reload };
+    return (
+      <div className="hv-grid">
+        <div className="hv-budget">
+          <Budget budget={options.budget} />
+        </div>
+        <div className="hv-fixtures">
+          <Fixtures
+            key={JSON.stringify([
+              options.budget.month,
+              options.livebarn,
+              options.upload,
+            ])}
+            desk={desk}
+          />
+        </div>
+        <div className="hv-stack hv-history">
+          <History desk={desk} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="app-content hone-video">
+      <link rel="stylesheet" href={styles} precedence="hone-video" />
+      <header className="hv-line">
+        <IconButton
+          label="Back"
+          variant="quiet"
+          disabled={busy}
+          onClick={onBack}
+        >
+          <ChevronLeft size={22} aria-hidden />
+        </IconButton>
+        <h1>Game film</h1>
+        {allowed && !!options && (
+          <IconButton
+            label="Refresh"
+            variant="quiet"
+            disabled={busy || query.isFetching}
+            onClick={reload}
+          >
+            <RotateCw size={18} aria-hidden />
+          </IconButton>
+        )}
+      </header>
+      {content()}
+    </div>
+  );
+}

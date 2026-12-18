@@ -1,0 +1,169 @@
+import {
+  Button,
+  Field,
+  FileInput,
+  Segmented,
+  Switch,
+  TextField,
+} from "../../../../packages/ui/src";
+import type { Angle } from "../../../../src/team/coaching/topics";
+import type { VideoOptions } from "../../../../src/team/coaching/video-api";
+import { maxBytes, maxFeeds } from "./media";
+import { type Draft, type Edit, liveBarn, type Target } from "./model";
+
+function Files({
+  angle,
+  draft,
+  edit,
+}: {
+  angle: Angle;
+  draft: Draft;
+  edit: Edit;
+}) {
+  const { sources, recording } = draft;
+  const same = sources.filter((s) => s.angle === angle);
+  const others = sources.filter((s) => s.angle !== angle);
+  const limit = maxFeeds - others.length - Number(!!recording);
+  const label = angle === "rink" ? "Rink video" : "Behind the net";
+  if (!limit && !same.length) return null;
+  return (
+    <div className="hv-stack">
+      <FileInput
+        label={`${label} · MP4 or MOV`}
+        accept=".mp4,.mov"
+        multiple
+        maxFiles={Math.max(1, limit)}
+        maxBytes={maxBytes}
+        files={same.map((s) => s.file)}
+        onFilesChange={(files) =>
+          edit({
+            sources: [
+              ...others,
+              ...files.map(
+                (file) =>
+                  same.find((s) => s.file === file) ?? {
+                    file,
+                    angle,
+                    offset: "0",
+                  },
+              ),
+            ],
+          })
+        }
+      >
+        {(files, remove) =>
+          files.map((file, i) => {
+            const source = same[i];
+            if (!source) return null;
+            return (
+              <div
+                key={JSON.stringify([file.name, file.lastModified, file.size])}
+                className="hv-line"
+              >
+                <Field label={<span>{file.name} · Offset (seconds)</span>}>
+                  <input
+                    type="number"
+                    min={-1800}
+                    step={1}
+                    required
+                    value={source.offset}
+                    onChange={(e) =>
+                      edit({
+                        sources: sources.map((s) =>
+                          s === source
+                            ? { ...s, offset: e.currentTarget.value }
+                            : s,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <Button variant="quiet" onClick={() => remove(file)}>
+                  Remove
+                </Button>
+              </div>
+            );
+          })
+        }
+      </FileInput>
+    </div>
+  );
+}
+
+export function Sources({
+  options,
+  target,
+  draft,
+  edit,
+  batch,
+}: {
+  options: VideoOptions;
+  target: Target;
+  draft: Draft;
+  edit: Edit;
+  batch: boolean;
+}) {
+  const r = draft.recording;
+  return (
+    <section className="hv-stack hv-rule">
+      {options.livebarn &&
+        (options.upload && !batch ? (
+          <Switch
+            label="LiveBarn"
+            checked={!!r}
+            onCheckedChange={(enabled) =>
+              edit({ recording: enabled ? liveBarn(target) : undefined })
+            }
+          />
+        ) : (
+          <h3>LiveBarn</h3>
+        ))}
+      {options.livebarn && r && (
+        <>
+          <div className="hv-pair">
+            <TextField
+              label="Venue"
+              maxLength={120}
+              required
+              value={r.venue}
+              onChange={(e) =>
+                edit({ recording: { ...r, venue: e.currentTarget.value } })
+              }
+            />
+            <TextField
+              label="Sheet"
+              maxLength={120}
+              required
+              value={r.surface}
+              onChange={(e) =>
+                edit({ recording: { ...r, surface: e.currentTarget.value } })
+              }
+            />
+          </div>
+          <Segmented
+            label="LiveBarn view"
+            hideLabel
+            value={r.view}
+            options={[
+              { value: "auto", label: "Auto" },
+              { value: "pano", label: "Panoramic" },
+            ]}
+            onValueChange={(v) =>
+              edit({
+                recording: { ...r, view: v === "auto" ? "auto" : "pano" },
+              })
+            }
+          />
+        </>
+      )}
+      {options.upload && !batch && (
+        <>
+          <Files angle="rink" draft={draft} edit={edit} />
+          {target.game && target.game.kind !== "scrimmage" && (
+            <Files angle="goalie" draft={draft} edit={edit} />
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -30,6 +30,8 @@ import {
 } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { RallyActions } from "../device/phone";
+import { DraftCheck } from "../hone/draft";
+import { HoneLink } from "../hone/entry";
 import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import { ApprovedControl } from "./approval";
 import { DisciplineLine } from "./discipline-line";
@@ -628,6 +630,20 @@ export function Lineup(props: ScreenProps) {
           onChange={(next) => void send(methodOp(game, next))}
         />
       )}
+      {showMethod &&
+        beforeStart &&
+        method.method === "smart" &&
+        !method.queued &&
+        !lineupHeld &&
+        !ops.length && (
+          <DraftCheck
+            game={game}
+            onSwap={(from, to, evidenceVersion) =>
+              void send({ ...moveOp(game, from, to), evidenceVersion })
+            }
+            disabled={busy || !lineupOpen || !online}
+          />
+        )}
       <fieldset className="filter-chips">
         <legend className="sr-only">Show</legend>
         <div className="segmented">
@@ -987,6 +1003,11 @@ export function PlayerSheet({
         disabled={!online}
       />
       <DisciplineLine discipline={person.discipline} />
+      {game.team?.hone === "plus" && (
+        <HoneLink staff team={game.teamId} player={person.id} section="players">
+          Player coaching
+        </HoneLink>
+      )}
       <PlayoffLine playoff={person.playoff} />
       <fieldset className="filter-chips">
         <legend>Answer</legend>

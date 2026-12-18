@@ -9,6 +9,7 @@ const suites = [
   "profile-browser-check",
   "brand-kit-check",
   "apps-browser-check",
+  "hone-browser-check",
   "hosts-browser-check",
   "email-sign-in-browser-check",
   "sign-in-methods-browser-check",
@@ -43,6 +44,7 @@ const groups = {
       "player-browser-check",
       "scan-browser-check",
       "apps-browser-check",
+      "hone-browser-check",
     ],
   },
   components: {

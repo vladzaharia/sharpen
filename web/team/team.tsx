@@ -46,6 +46,7 @@ import {
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { DisciplinePanel, DisciplineSummary } from "./discipline";
+import { HoneSettings } from "./hone";
 import { UploadFile } from "./league";
 import { LineupOptions } from "./lineup-options";
 import { describe, type MessagesData, MessagesPanel } from "./messages";
@@ -323,11 +324,24 @@ function Team({ data }: { data: Page }) {
                       <Switch
                         label={HONE_PLUS}
                         checked={data.honePlusEnabled === true}
-                        disabled={write.isPending || !data.honeEnabled}
+                        disabled={
+                          write.isPending ||
+                          !data.serverHoneEnabled ||
+                          !data.honeEnabled
+                        }
                         onCheckedChange={(enabled) =>
                           void act({ action: "hone-plus", enabled })
                         }
                       />
+                      {data.serverHoneEnabled && data.honeEnabled && (
+                        <HoneSettings
+                          key={String(data.honePlusEnabled)}
+                          guild={guild}
+                          team={data.team.id}
+                          plus={data.honePlusEnabled === true}
+                          disabled={write.isPending}
+                        />
+                      )}
                     </>
                   )}
                   {manager &&

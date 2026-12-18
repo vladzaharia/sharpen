@@ -40,7 +40,14 @@ export type Today = {
   /** Upcoming cancelled or postponed games of the caller's teams, so one can be restored. */
   calledOff: GamedaySnapshot[];
   /** Every team the viewer may open, including active teams they manage. */
-  teams: { id: string; name: string; logo: string | null; color?: string }[];
+  teams: {
+    id: string;
+    name: string;
+    logo: string | null;
+    color?: string;
+    hone?: "training" | "plus";
+    coaching?: false;
+  }[];
   timeZone: string;
   csrf: string;
   guildId: string;
@@ -90,6 +97,7 @@ export type AnswerForPayload = Chained & {
 };
 export type MovePayload = Chained & {
   action: "roster-move";
+  evidenceVersion?: number;
   gameId: string;
   from: string;
   to: string;
