@@ -9,8 +9,8 @@ const support: Coaching = {
   after:
     "Pause on a teammate’s first touch. Could they see your blade without passing through a stick?",
   drill:
-    "Set a cone between you and a partner. Skate across the cone, call for the pass, then catch and return it in stride. Switch sides after five.",
-  measure: "Count clean catches in motion out of ten.",
+    "Skate through a gate. Show your blade and have a partner lead you with a pass. Cushion the catch and keep skating for two strides.",
+  measure: "Keep the puck in reach on 6 of 8 playable passes.",
 };
 
 const changes: Coaching = {
@@ -21,7 +21,7 @@ const changes: Coaching = {
     "Replay the end of your longest shift. Find the first safe change and check who covered your lane.",
   drill:
     "Mark a gate away from the bench. Have a partner call puck control and middle cover. Change only when both are confirmed. Otherwise hold the middle.",
-  measure: "For five shifts, count how often you took the first safe change.",
+  measure: "Take the safe change or hold the middle on 5 of 6 calls.",
 };
 
 const breakout: Coaching = {
@@ -32,8 +32,8 @@ const breakout: Coaching = {
   after:
     "Pause just before you collect a rim. Which passing lane was still open?",
   drill:
-    "Have a partner rim five pucks each way. Check over your shoulder, collect off the wall and pass through a two-stick gate toward the middle.",
-  measure: "Count exits through the gate in two touches or fewer out of ten.",
+    "Read the rim before pickup. Have a partner call the middle open or closed. Pass inside if clear, carry up the open wall or hold if both lanes close.",
+  measure: "Choose the open route or hold on 4 of 5 pickups.",
 };
 
 const attack: Coaching = {
@@ -43,8 +43,9 @@ const attack: Coaching = {
   after:
     "Pause after a low pass. Did your next two strides open a return lane or take you into coverage?",
   drill:
-    "Pass to a partner in the corner, curl around the dot and present your blade for a quick return shot. Take five reps from each side.",
-  measure: "Count shots on target without stopping the return pass out of ten.",
+    "Show your blade at the dot for a pass across the slot. With the lane and area behind the net clear, shoot low off the catch.",
+  measure:
+    "Aim for 6 quick releases in 8 playable feeds. Count low shots on target separately.",
 };
 
 const angle: Coaching = {
@@ -56,7 +57,7 @@ const angle: Coaching = {
     "Freeze at release on a cross-slot pass. Check the puck, your chest and the middle of the net for alignment.",
   drill:
     "Start without shots. Track a pass between the dots and stop square to the new angle. The receiver waits for a fresh ready call before shooting.",
-  measure: "Count releases where both skates were set out of ten.",
+  measure: "Set both skates within a second of the catch on 5 of 6 passes.",
 };
 
 const recovery: Coaching = {
@@ -67,7 +68,7 @@ const recovery: Coaching = {
     "Replay a low shot. Did the puck stay in reach, go wide or come back into the slot?",
   drill:
     "On the goalie’s signal, send one gentle low shot toward the agreed pad. Track the rebound and recover toward it. No second shot. Collect only on the goalie’s call.",
-  measure: "Count first shots covered or steered outside the dots out of ten.",
+  measure: "Cover or steer wide and recover on 5 of 6 low shots.",
 };
 
 /** Newest first. On-ice goals describe the unit, never individual saves or mistakes. */
@@ -132,7 +133,7 @@ export function filmPlan(
     .sort((a, b) => b.seconds - a.seconds)[0];
   return plan(
     partner
-      ? `Most shared ice with #${partner.number} (${partner.seconds} s). Work on a give-and-go together.`
+      ? `Most shared ice with #${partner.number} (${partner.seconds} s). Show a target while moving.`
       : "Start with puck support. Look for a shift where you gave a teammate an open outlet.",
     support,
   );
@@ -140,6 +141,7 @@ export function filmPlan(
 
 /** Keep the suggested activity and the spoken coaching prompt together. */
 export function filmDrill(plan: Plan) {
+  if (plan.drill === support.drill) return 2;
   if (plan.drill === changes.drill) return 38;
   if (plan.drill === breakout.drill) return 1;
   if (plan.drill === attack.drill) return 6;

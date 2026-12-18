@@ -17,12 +17,12 @@ import {
   previewDrill,
   ratingFor,
   searchRank,
-  sessions,
   smallArea,
   turnList,
   variantsFor,
 } from "../src/training/practice";
 import { cueTime, resources } from "../src/training/resources";
+import { quickSessions } from "../src/training/sessions";
 import {
   fitsSession,
   type SessionOptions,
@@ -139,12 +139,18 @@ describe("training catalog", () => {
   });
 
   it("fits every named session to its people and goalie", () => {
-    expect(sessions).toHaveLength(16);
-    for (const [title, count, ids] of sessions) {
-      const net = title.startsWith("Goalie");
+    expect(quickSessions).toHaveLength(16);
+    for (const { title, setup, drills: ids, work } of quickSessions) {
+      const { people: count, goalie: net } = setup;
+      expect(setup.minutes).toBe(work + 4);
+      expect(
+        ids.every((i) => fitsSession(i, setup)),
+        title,
+      ).toBe(true);
+      expect(new Set(ids).size).toBe(ids.length);
       const items = ids.map((i) => previewDrill(i, { count, net }));
       expect(items.every(Boolean), title).toBe(true);
-      if (title.startsWith("Basics"))
+      if (setup.basics)
         expect(items.every((x) => matchesClass(x, "Basics"))).toBe(true);
     }
   });

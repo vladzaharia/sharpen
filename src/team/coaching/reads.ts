@@ -1,3 +1,4 @@
+import { summaries, validSetup } from "../../training/summary";
 import {
   type EvidenceGame,
   type Finding,
@@ -146,6 +147,24 @@ export const goalieCounters: Partial<
   },
 };
 
+// A wall outlet against two needs a third skater. The near-post
+// counter needs a goalie, a passer and a receiver. Use the same setup
+// for the bench, clip history and a player's practice link.
+export function teachingSetup(key: Metric, goalieCounter = false) {
+  const topic = topics[key];
+  const i = goalieCounter ? goalieCounters[key]?.drill : topic.drill;
+  if (i === undefined) return;
+  const drill = summaries[i];
+  if (!drill) return;
+  const net = goalieCounter || topic.kind === "goalie";
+  const count =
+    key === "press2" || key === "support" || (goalieCounter && key === "scout3")
+      ? 3
+      : Math.max(net ? 1 : 2, drill.min);
+  if (validSetup(i, count, net))
+    return { i, count, net, detail: `${count}${net ? "g" : "s"}` };
+}
+
 /** Every route to the upcoming game uses the same announced position.
  * A scrimmage never uses the player's regular position in net. */
 export function briefing(
@@ -167,7 +186,7 @@ export function briefing(
   // An individual report takes priority over general opponent tendencies.
   let focus = self.focus;
   if (staff) focus = counter ?? team;
-  else if (!focus && !self.recap)
+  else if (self.role && !focus && !self.recap)
     focus = self.role === "skater" ? (team ?? counter) : counter;
   const cue = focus
     ? ((!staff && self.goalie

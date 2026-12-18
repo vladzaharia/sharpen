@@ -17,7 +17,7 @@ import {
   trainingButton,
 } from "./discord-controls";
 import { libraryAction } from "./discord-library";
-import { planAction } from "./discord-plan";
+import { planAction, sessionMenu } from "./discord-plan";
 import { reviewAction } from "./discord-review";
 import { coachingAccess } from "./service";
 
@@ -41,6 +41,7 @@ function hub(c: Training, picker: MessageRows) {
   );
   const rows: MessageRows = [
     ...picker,
+    ...sessionMenu(c),
     row(
       c.button("library", "Drill library"),
       c.button("saved", "Saved drills"),
@@ -111,6 +112,8 @@ export function training(
       },
       captain,
     );
+    if (!c.practice.self)
+      return privateReply("Training unavailable", [myGamesRow()]);
     const action = target.action?.slice(6) ?? "";
     check((i.type === 5) === ["find", "built", "edited"].includes(action));
     if (!action) return hub(c, picker);

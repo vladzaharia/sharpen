@@ -5,9 +5,11 @@ import {
 } from "@discordjs/builders";
 import { modalValue } from "../../discord-ui";
 import type { MessageRows } from "../../protocol";
+import { activity, groupLabel } from "../../training/practice";
+import { quickSessions } from "../../training/sessions";
 import { fitsSession } from "../../training/summary";
-import { check, row, select, type Training } from "./discord-controls";
-import { groups, plannedOption } from "./discord-library";
+import { check, keyOf, row, select, type Training } from "./discord-controls";
+import { groups, lesson, plannedOption } from "./discord-library";
 import {
   label,
   recipients,
@@ -17,6 +19,89 @@ import {
 import type { IcePlan, IceSetup } from "./practice-api";
 
 const focus = ["All skills", "Basics", "Small area", "Small area basics"];
+
+export function sessionMenu(c: Training, current?: number): MessageRows {
+  const options = quickSessions.flatMap(({ title, setup, drills }, i) => {
+    if (i === current || !drills.length) return [];
+    return [
+      {
+        label: title,
+        value: String(i),
+        description: `${setup.minutes} min · ${groupLabel(setup.people, setup.goalie)}`,
+      },
+    ];
+  });
+  const label = current === undefined ? "Practice sessions" : "Other sessions";
+  return options.length ? [c.select("session", label, options)] : [];
+}
+
+function preset(c: Training, action: string) {
+  const stamped = action === "use" || action === "replace";
+  const selecting =
+    action === "session-drill" || (action === "session" && !c.arg);
+  const raw = stamped ? c.arg.split(".")[1] : c.arg || c.value;
+  const index = Number(raw);
+  const session = quickSessions[index];
+  check(
+    raw === String(index) &&
+      session?.drills.length &&
+      (c.context.i.data?.values?.length ?? 0) === (selecting ? 1 : 0) &&
+      session.drills.every((i) => fitsSession(i, session.setup)),
+    "Session unavailable.",
+  );
+  const { setup, drills, title, work } = session;
+  const { people, goalie, minutes } = setup;
+  if (action === "session-drill") {
+    const i = drills.find((id) => plannedOption(id, setup).value === c.value);
+    check(i !== undefined, "Drill unavailable.");
+    return lesson(c, i, activity(i, people, goalie), index);
+  }
+  const { plan } = c.practice;
+  const { teamId, userId, personId, staff } = c.actor;
+  // Only a first plan or an explicit replacement confirmation issues a save.
+  const token = (step: string) =>
+    c.stamp(
+      `${index}.${keyOf([step, teamId, userId, personId, staff, session, plan])}`,
+    );
+  if (action === "use") {
+    c.change({ op: "edit", setup, drills, participants: [] }, token("use"));
+    return planPage(c);
+  }
+  const lines = setupLines({ ...setup, drills, participants: [] });
+  lines.splice(1, 0, `Warm-up and resets · ${minutes - work} min`);
+  if (action === "replace") {
+    check(
+      plan && c.arg === token("replace"),
+      "Your plan changed. Open it again.",
+    );
+    return c.page(
+      "Replace your plan?",
+      [
+        `**${title}**`,
+        ...lines,
+        plan.participants.length ? "This clears your player choices." : "",
+      ],
+      [
+        row(
+          c.button("use", "Replace plan", token("use"), 4),
+          c.button("session", "Back", index),
+        ),
+      ],
+    );
+  }
+  const next = plan ? "replace" : "use";
+  return c.page(title, lines, [
+    c.select(
+      "session-drill",
+      "View a drill",
+      drills.map((i) => plannedOption(i, setup)),
+      index,
+    ),
+    row(c.button(next, "Use session", token(next), 1), c.plan, c.home),
+    ...sessionMenu(c, index),
+    row(c.open("Open in app", { session: index })),
+  ]);
+}
 
 function form(c: Training, build: boolean) {
   const plan = c.practice.plan;
@@ -207,7 +292,7 @@ function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
 function planPage(c: Training) {
   const plan = c.practice.plan;
   const active = plan && plan.drills.length > 0;
-  const rows: MessageRows = [];
+  const rows: MessageRows = sessionMenu(c);
   if (active) {
     rows.push(
       c.select(
@@ -271,6 +356,11 @@ function planPage(c: Training) {
 
 export function planAction(c: Training, action: string) {
   switch (action) {
+    case "session":
+    case "session-drill":
+    case "replace":
+    case "use":
+      return preset(c, action);
     case "plan":
       return planPage(c);
     case "build":

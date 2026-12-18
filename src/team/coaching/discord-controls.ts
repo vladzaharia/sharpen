@@ -112,6 +112,7 @@ export class Training {
     label: string,
     section:
       | { drill: number; group: string }
+      | { session: number }
       | "library"
       | "plan"
       | "shared"
@@ -133,6 +134,9 @@ export class Training {
     if (typeof section === "string") {
       url.searchParams.set("section", section);
       if (game) url.searchParams.set("game", game);
+    } else if ("session" in section) {
+      url.searchParams.set("section", "sessions");
+      url.searchParams.set("detail", String(section.session));
     } else {
       url.searchParams.set("section", String(section.drill));
       url.searchParams.set("detail", section.group);
@@ -177,10 +181,13 @@ export class Training {
     );
   }
 
-  change(change: PracticeChange) {
+  change(change: PracticeChange, expected = this.arg) {
     this.once(() => {
       const revision = this.arg.split(".")[0];
-      check(revision === this.stamp(), "Your plan changed. Open it again.");
+      check(
+        revision === this.stamp() && this.arg === expected,
+        "Your plan changed. Open it again.",
+      );
       this.data.practice = applyPractice(
         this.sql,
         { ...this.actor, priorities: this.practice.priorities },
