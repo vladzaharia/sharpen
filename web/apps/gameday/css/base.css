@@ -388,6 +388,16 @@
       padding-inline: 3px;
       min-inline-size: 44px;
     }
+    .app[data-app="gameday"]
+      .app-header:has([data-tour="gd-alerts"])
+      .app-wordmark
+      > strong {
+      display: none;
+    }
+  }
+  @container app-header (inline-size < 38rem) or (
+    64rem <= inline-size < max(78rem, 1248px)
+  ) {
     .app[data-app="gameday"] [data-tour="gd-alerts"] > span {
       position: absolute;
       inline-size: 1px;
@@ -395,11 +405,14 @@
       overflow: hidden;
       clip-path: inset(50%);
     }
-    .app[data-app="gameday"]
-      .app-header:has([data-tour="gd-alerts"])
-      .app-wordmark
-      > strong {
-      display: none;
+  }
+  @container app-header (inline-size < 17rem) {
+    .app[data-app="gameday"] [data-tour="gd-alerts"] {
+      flex-direction: column;
+      font-size: var(--text-xs);
+      line-height: 1;
+      gap: 2px;
+      padding: 2px;
     }
   }
   .gd-page {
@@ -489,20 +502,26 @@
   .gd-short::first-letter {
     text-transform: uppercase;
   }
-  .app-context:has(> .gd-server-switch) {
+  /* Let the team name take the remaining space. An alert count changing
+     must never wrap the navigation and move the lineup under the pointer. */
+  .app[data-app="gameday"] .app-context {
     container: rally-server / inline-size;
     flex: 1;
     justify-content: end;
     min-inline-size: 44px;
   }
   .gd-server-switch > span:not(.crest) {
-    min-inline-size: 0;
     max-inline-size: 14rem;
     text-align: start;
+    line-height: 1.25;
+  }
+  .app[data-app="gameday"]
+    :is(.gd-server-switch, .header-team)
+    > span:not(.crest) {
+    min-inline-size: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    line-height: 1.25;
   }
   .gd-server-switch small {
     display: block;
@@ -512,13 +531,43 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-regular);
   }
-  @container rally-server (inline-size < 7rem) {
+  @container app-header (inline-size < 17rem) {
+    .gd-server-switch small {
+      display: none;
+    }
+  }
+  @container rally-server (4rem <= inline-size < 7rem) {
     .gd-server-switch > .crest {
       display: none;
     }
   }
   @container rally-server (inline-size < 4rem) {
-    .gd-server-switch > span:not(.crest) {
+    .app[data-app="gameday"]
+      :is(.gd-server-switch, .header-team)
+      > :not(.crest) {
+      display: none;
+    }
+    .app[data-app="gameday"] .header-team > .crest {
+      display: block;
+    }
+  }
+  @container app-header (inline-size >= 64rem) {
+    .app[data-app="gameday"] .app-nav {
+      flex: none;
+    }
+  }
+  @container app-header (64rem <= inline-size < max(72rem, 1160px)) {
+    .app[data-app="gameday"] .app-nav {
+      margin-inline-start: var(--space-sm);
+      gap: var(--space-xs);
+    }
+    .app[data-app="gameday"] .app-nav > a {
+      gap: var(--space-xs);
+      padding-inline: var(--space-sm);
+    }
+  }
+  @container app-header (64rem <= inline-size < 1024px) {
+    .app[data-app="gameday"] .app-nav > a > svg {
       display: none;
     }
   }
