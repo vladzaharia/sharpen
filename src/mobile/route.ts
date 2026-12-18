@@ -4,7 +4,7 @@ import { InputError } from "../errors";
 import { hostMode, hostRole } from "../hosts";
 import { isJsonRequest, jsonObject } from "../request-body";
 import { sessionWorkshop } from "../review/access";
-import { deviceScope } from "./model";
+import { deviceAppAt, deviceScope } from "./model";
 import {
   type Preferences,
   planned,
@@ -19,12 +19,7 @@ export async function agendaRoute(
   env: Env,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  const app =
-    url.pathname === "/api/player/device"
-      ? "player"
-      : url.pathname === "/api/gameday/device"
-        ? "gameday"
-        : null;
+  const app = deviceAppAt(url.pathname);
   if (!app) return null;
   if (request.method !== "GET" && request.method !== "POST")
     return Response.json(

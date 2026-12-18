@@ -18,7 +18,7 @@ import { publicUrl } from "../hosts";
 import { type NativeApp, nativeCallback } from "../native-apps";
 import { nativeKey, nativeProof, nativeStart } from "../native-auth";
 import { SIGN_IN_METHODS } from "./methods";
-import { issueSession, type SignedIn } from "./session";
+import { issueSession, type SignedIn, startedClears } from "./session";
 
 const NATIVE_COOKIE = "__Host-sharpen_native";
 const NATIVE_SECONDS = 600;
@@ -192,7 +192,9 @@ export async function nativeExchange(
     Location: HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
-  for (const value of issued.setCookie) headers.append("Set-Cookie", value);
+  // The app has its own cookie store. Clearing the browser sheet can't clean it.
+  for (const value of [...issued.setCookie, ...startedClears(request.url)])
+    headers.append("Set-Cookie", value);
   headers.append(
     "Set-Cookie",
     await handoffApproval(env, issued.session, identity.next, false),

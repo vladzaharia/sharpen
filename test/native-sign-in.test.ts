@@ -38,7 +38,6 @@ const visit = (path: string, init: RequestInit = {}) => {
     headers,
   });
 };
-/** The cookies a browser holds after these responses, over what it held before. */
 /** A browser's cookie jar: a cookie is named by its name and its Domain, so a host-only clear leaves the shared cookie alone. */
 const jar = (before: string, ...responses: Response[]) => {
   const held = new Map<string, [string, string]>();
@@ -236,7 +235,21 @@ describe("sign-in from the installed apps", () => {
         expect(row.value).not.toMatch(/Test skater|apps\/|username/);
         expect(row.expires_at - Date.now()).toBeLessThanOrEqual(90_000);
       });
-      const response = await exchange(fields);
+      // Upgrades can carry both pre-cutover names, plus a stale host-only session.
+      const previous = new Response(null);
+      for (const name of ["__Secure-sharpen_session", "sharpen_session"]) {
+        previous.headers.append("Set-Cookie", `${name}=old; Path=/`);
+        previous.headers.append(
+          "Set-Cookie",
+          `${name}=old; Domain=sharpen.here; Path=/`,
+        );
+      }
+      previous.headers.append("Set-Cookie", `${SESSION_COOKIE}=host; Path=/`);
+      previous.headers.append(
+        "Set-Cookie",
+        "__Secure-sharpen.session_data=host; Path=/",
+      );
+      const response = await exchange(fields, { Cookie: jar("", previous) });
       expect(response.status).toBe(303);
       expect(response.headers.get("Location")).toBe(HANDOFF_PATH);
       const issued = response.headers.getSetCookie();
@@ -245,8 +258,15 @@ describe("sign-in from the installed apps", () => {
           /^__Secure-sharpen\.session_token=.*Domain=sharpen\.here;.*HttpOnly; Secure; SameSite=Lax/,
         ),
       );
+      const cookie = jar("", previous, response);
+      expect(cookie).not.toMatch(/sharpen_session|=host(?:;|$)/);
+      expect(
+        cookie
+          .split("; ")
+          .filter((item) => item.startsWith(`${SESSION_COOKIE}=`)),
+      ).toEqual([part(response, SESSION_COOKIE)]);
       const request = new Request(origin + HANDOFF_PATH, {
-        headers: { Cookie: issued.map((c) => c.split(";")[0]).join("; ") },
+        headers: { Cookie: cookie },
       });
       const session = await loginSession(request, bindings);
       expect(session).toMatchObject({ id: userId });

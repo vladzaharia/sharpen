@@ -17,6 +17,12 @@ export const deviceScope = (guild: string, actorId: string) =>
 
 /** Only these fields may cross the device bridge. All instants here are epoch milliseconds. */
 export type DeviceApp = "player" | "gameday";
+/** The same endpoint serves foreground GETs and read-only background POSTs. */
+export function deviceAppAt(path: string): DeviceApp | null {
+  if (path === "/api/player/device") return "player";
+  if (path === "/api/gameday/device") return "gameday";
+  return null;
+}
 export type PlanKind =
   | "game"
   | "practice"
