@@ -1,6 +1,7 @@
 import {
   MAIL_ADD_LINK,
   MAIL_ADD_SUBJECT,
+  MAIL_APP_NOT_LINKED_TEXT,
   MAIL_NOT_LINKED_SUBJECT,
   MAIL_REMOVED_SUBJECT,
   MAIL_REMOVED_TEXT,
@@ -17,6 +18,7 @@ export const MAIL_REPLY_TO = "support@sharpen.here";
 export type Mail =
   | { kind: "sign-in"; code: string; link: string }
   | { kind: "not-linked"; link: string }
+  | { kind: "not-linked-in-app" }
   | { kind: "add"; code: string; link: string }
   | { kind: "removed" };
 
@@ -60,6 +62,12 @@ export function renderMail(mail: Mail): {
         html: htmlOf(text, MAIL_SIGN_IN_LINK, mail.link),
       };
     }
+    case "not-linked-in-app":
+      return {
+        subject: MAIL_NOT_LINKED_SUBJECT,
+        text: MAIL_APP_NOT_LINKED_TEXT,
+        html: htmlOf(MAIL_APP_NOT_LINKED_TEXT, ""),
+      };
     case "not-linked": {
       const text = mailNotLinkedText(mail.link);
       return {

@@ -6,6 +6,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
+import { LINK_COOKIE } from "../src/accounts/link";
 import { hashPassword } from "../src/accounts/password";
 import {
   checkedReturn,
@@ -13,6 +14,7 @@ import {
   handoffDestination,
   loginSession,
   randomToken,
+  signCookie,
   signIns,
 } from "../src/auth";
 import { canOpenSignIn } from "../src/core/native-client";
@@ -223,6 +225,32 @@ async function demoAccount(disabled = false) {
 }
 
 describe("sign-in from the installed apps", () => {
+  it.each(["stride", "rally"] as const)(
+    "a pending email attachment in the browser cannot capture %s sign-in",
+    async (app) => {
+      const pending = await signCookie(
+        {
+          method: "email",
+          request: randomToken(),
+          next: "/go",
+          expires: Date.now() + 600_000,
+        },
+        bindings.SESSION_SECRET,
+      );
+      const sheet = await startSheet(
+        app,
+        { via: "/auth/discord" },
+        `${LINK_COOKIE}=${pending}`,
+      );
+      const { finish } = await discordInSheet(sheet, { id: userId });
+      const target = new URL(finish.headers.get("Location") ?? "", origin);
+      expect(target.origin + target.pathname).toBe(
+        `https://${app}.sharpen.here/native/callback`,
+      );
+      expect(target.searchParams.get("state")).toBe(sheet.state);
+      expect(target.searchParams.has("code")).toBe(true);
+    },
+  );
   it.each(["stride", "rally"] as const)(
     "keeps the deletion form on Auth after a %s browser approval without a server",
     async (app) => {

@@ -131,7 +131,7 @@ export async function run(h, size) {
     );
     assert.equal(await button(page, "Find ice").count(), 0);
     await h.shot(t, "mobile-settings");
-    await accountControls(page);
+    await accountControls(page, (name) => h.shot(t, `mobile-${name}`));
     await button(page, "Upcoming trips").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();

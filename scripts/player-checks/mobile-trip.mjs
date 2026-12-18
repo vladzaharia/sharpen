@@ -622,9 +622,10 @@ export default async function run(options) {
         .click();
       await button(t.page, "Travel times").waitFor();
       await snap(t, platform ? "settings" : "web-settings");
-      if (platform) await accountControls(t.page);
+      if (platform) await accountControls(t.page, (name) => snap(t, name));
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
+        assert.equal(await button(t.page, "Add email").count(), 0);
         await openSetting(t.page, "Travel times");
         await button(sheet(t.page), "Save times").waitFor();
         assert.equal(t.state.tripReads ?? 0, 0);

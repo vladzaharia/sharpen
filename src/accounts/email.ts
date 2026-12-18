@@ -284,7 +284,9 @@ export async function askToSignIn(
   const mail: Mail =
     asked.purpose === "sign-in"
       ? { kind: "sign-in", code: asked.code, link }
-      : { kind: "not-linked", link };
+      : input.native
+        ? { kind: "not-linked-in-app" }
+        : { kind: "not-linked", link };
   ctx.waitUntil(sendMail(env, address, mail));
   return { id: asked.id };
 }

@@ -173,6 +173,32 @@ describe("sign-in by email", () => {
     expect(known.sent?.subject).not.toBe(unknown.sent?.subject);
   });
 
+  it.each([
+    ["iOS Stride", "/apps/player"],
+    ["Android Rally play", "/apps/gameday"],
+  ])(
+    "an unlinked address in %s gets the account path without a browser-only link",
+    async (client, next) => {
+      const mail = fakeMail();
+      const response = await post(
+        { step: "email", email: "unlinked-mobile@example.com", next },
+        "",
+        { "User-Agent": `Mozilla/5.0 SharpenAuth/2 SharpenNative/1 ${client}` },
+      );
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain('autocomplete="one-time-code"');
+      expect(html).not.toContain("Add email");
+      await vi.waitFor(() => expect(mail.sent.length).toBe(1));
+      const message = mail.sent[0]?.text ?? "";
+      expect(message).toContain("Discord");
+      expect(message).toContain("Settings");
+      expect(message).toContain("Add email");
+      expect(message).not.toContain("token=");
+      expect(codeOf(message)).toBe("");
+    },
+  );
+
   it("a demo address gets the password step and no mail", async () => {
     const mail = fakeMail();
     await demo();
@@ -304,67 +330,151 @@ describe("sign-in by email", () => {
     expect(await sessions(accountId)).toBe(1);
   });
 
-  it("a link asked for in an app's sheet says to enter the code in the app", async () => {
-    const mail = fakeMail();
-    const accountId = await person("sheet@example.com");
-    const verifier = randomToken();
-    const query = new URLSearchParams({
-      app: "stride",
-      next: NEXT,
-      state: randomToken(),
-      code_challenge: await pkce(verifier),
-    });
-    const start = await SELF.fetch(`${origin}/auth/native/start?${query}`, {
-      redirect: "manual",
-      headers: { "CF-Connecting-IP": "203.0.113.77" },
-    });
-    expect(start.status).toBe(302);
-    const sheet = jarOf(start);
-    const attempt = new URL(
-      start.headers.get("Location") ?? "",
-      origin,
-    ).searchParams.get("sheet");
-    const path = `/signin?sheet=${attempt}`;
-    const response = await post(
-      { step: "email", email: "sheet@example.com", next: NEXT },
-      sheet,
-      {},
-      undefined,
-      path,
-    );
-    const html = await response.text();
-    await vi.waitFor(() => expect(mail.sent.length).toBe(1));
-    const cookie = `${sheet}; ${jarOf(response)}`;
-    const link = linkOf(mail.sent[0]?.text ?? "");
-    const opened = await get(
-      new URL(link).pathname + new URL(link).search,
-      cookie,
-    );
-    expect(opened.status).toBe(200);
-    expect(await opened.text()).not.toContain('name="token"');
-    const token = new URL(link).searchParams.get("token") ?? "";
-    const spent = await postLink(token, cookie);
-    expect(spent.status).toBe(400);
-    expect(await sessions(accountId)).toBe(0);
-
-    const finished = await post(
-      {
+  it.each(["stride", "rally"] as const)(
+    "binds %s codes to the exact browser sheet and exchanges only that approval",
+    async (app) => {
+      const mail = fakeMail();
+      const email = `${app}-sheet@example.com`;
+      const accountId = await person(email);
+      const next = app === "stride" ? NEXT : `/apps/gameday?guild=${guildId}`;
+      const verifier = randomToken();
+      const query = new URLSearchParams({
+        app,
+        via: "/auth/methods",
+        next,
+        state: randomToken(),
+        code_challenge: await pkce(verifier),
+      });
+      const startSheet = async () => {
+        const start = await SELF.fetch(`${origin}/auth/native/start?${query}`, {
+          redirect: "manual",
+          headers: { "CF-Connecting-IP": "203.0.113.77" },
+        });
+        expect(start.status).toBe(302);
+        const url = new URL(start.headers.get("Location") ?? "", origin);
+        const attempt = url.searchParams.get("sheet") ?? "";
+        expect(attempt).toBeTruthy();
+        const page = await get(url.pathname + url.search, jarOf(start));
+        expect(await page.text()).toContain(
+          `action="${origin}/signin?sheet=${attempt}"`,
+        );
+        return { cookie: jarOf(start), attempt };
+      };
+      const first = await startSheet();
+      const send = (
+        fields: Record<string, string>,
+        cookie: string,
+        attempt: string,
+      ) => post(fields, cookie, {}, undefined, `/signin?sheet=${attempt}`);
+      const response = await send(
+        { step: "email", email, next },
+        first.cookie,
+        first.attempt,
+      );
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(
+        'name="code" inputmode="numeric" autocomplete="one-time-code"',
+      );
+      expect(html).toContain(
+        `action="${origin}/signin?sheet=${first.attempt}"`,
+      );
+      expect(html).toContain(`&amp;sheet=${first.attempt}`);
+      await vi.waitFor(() => expect(mail.sent.length).toBe(1));
+      const link = new URL(linkOf(mail.sent[0]?.text ?? ""));
+      const cookie = `${first.cookie}; ${jarOf(response)}`;
+      const opened = await get(link.pathname + link.search, cookie);
+      expect(opened.status).toBe(200);
+      expect(await opened.text()).not.toContain('name="token"');
+      const token = link.searchParams.get("token") ?? "";
+      expect((await postLink(token, cookie)).status).toBe(400);
+      const fields = {
         step: "code",
         request: hidden(html, "request"),
-        email: "sheet@example.com",
+        email,
         code: codeOf(mail.sent[0]?.text ?? ""),
-        next: NEXT,
-      },
-      cookie,
-      {},
-      undefined,
-      path,
-    );
-    expect(finished.status).toBe(303);
-    expect(finished.headers.get("Location")).toContain("/auth/finish");
-    expect(await sessions(accountId)).toBe(1);
-  });
-
+        next,
+      };
+      const second = await startSheet();
+      const other = `${second.cookie}; ${jarOf(response)}`;
+      expect((await send(fields, other, first.attempt)).status).toBe(400);
+      expect((await send(fields, other, second.attempt)).status).toBe(401);
+      expect((await post(fields, cookie)).status).toBe(401);
+      expect(await sessions(accountId)).toBe(0);
+      const finished = await send(fields, cookie, first.attempt);
+      expect(finished.status).toBe(303);
+      const target = finished.headers.get("Location") ?? "";
+      expect(target).toBe(`/auth/finish?sheet=${first.attempt}`);
+      const result = await get(target, jarOf(finished));
+      expect(result.status).toBe(302);
+      const callback = new URL(result.headers.get("Location") ?? "");
+      expect(callback.pathname).toBe("/native/callback");
+      expect(callback.searchParams.size).toBe(2);
+      expect(callback.searchParams.get("state")).toBe(query.get("state"));
+      const code = callback.searchParams.get("code") ?? "";
+      expect(code).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+      expect(await sessions(accountId)).toBe(0);
+      const swap = () =>
+        SELF.fetch(`${origin}/auth/native/exchange`, {
+          redirect: "manual",
+          method: "POST",
+          headers: {
+            ...NAVIGATION,
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "none",
+            Origin: "null",
+            "User-Agent": `Mozilla/5.0 SharpenAuth/2 SharpenNative/1 ${app === "stride" ? "iOS Stride" : "Android Rally play"}`,
+          },
+          body: new URLSearchParams({
+            app,
+            state: query.get("state") ?? "",
+            code,
+            code_verifier: verifier,
+          }),
+        });
+      expect((await swap()).status).toBe(303);
+      expect((await swap()).status).toBe(400);
+      expect(await sessions(accountId)).toBe(1);
+      const row = await env.ACCOUNTS.prepare(
+        'SELECT method FROM "session" WHERE userId = ?',
+      )
+        .bind(accountId)
+        .first();
+      expect(row?.method).toBe("email");
+    },
+  );
+  it.each(["iOS Stride", "Android Rally play"])(
+    "keeps a code entry inside the requesting %s web view",
+    async (suffix) => {
+      const mail = fakeMail();
+      const email = "appview@example.com";
+      const accountId = await person(email);
+      const next = suffix.startsWith("iOS") ? NEXT : "/apps/gameday";
+      const ua = {
+        "User-Agent": `Mozilla/5.0 SharpenAuth/2 SharpenNative/1 ${suffix}`,
+      };
+      const response = await post({ step: "email", email, next }, "", ua);
+      const html = await response.text();
+      await vi.waitFor(() => expect(mail.sent.length).toBe(1));
+      const link = new URL(linkOf(mail.sent[0]?.text ?? ""));
+      const outside = await get(link.pathname + link.search);
+      expect(await outside.text()).toContain("Enter the code in the app");
+      const finish = await post(
+        {
+          step: "code",
+          email,
+          next,
+          code: codeOf(mail.sent[0]?.text ?? ""),
+          request: hidden(html, "request"),
+        },
+        jarOf(response),
+        ua,
+      );
+      expect(finish.status).toBe(303);
+      expect(finish.headers.get("Location")).toBe(HANDOFF_PATH);
+      expect(await sessions(accountId)).toBe(1);
+    },
+  );
   it("every step posts to /signin, and every sign-in step refuses a foreign origin or a non-form body", async () => {
     const mail = fakeMail();
     await person("forms@example.com");

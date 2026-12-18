@@ -32,7 +32,7 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
-import { nativeUpdateHref } from "../../src/core/native-client";
+import { nativeClient, nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
 import { AccountActions } from "../account-actions";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
@@ -64,6 +64,11 @@ import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
 const TourPicker = lazy(() => import("../tour/picker"));
+const MySignInMethods = lazy(() =>
+  import("../my-sign-in").then((module) => ({
+    default: module.MySignInMethods,
+  })),
+);
 
 export type GameBack = {
   label?: string;
@@ -544,6 +549,12 @@ export function AppTools({ app }: { app: "player" | "gameday" }) {
               </AccountActions>
             )}
           </div>
+          {!embedded &&
+            nativeClient(navigator.userAgent)?.product === APP_NAMES[app] && (
+              <Suspense fallback={null}>
+                <MySignInMethods />
+              </Suspense>
+            )}
         </div>
       )}
     </>

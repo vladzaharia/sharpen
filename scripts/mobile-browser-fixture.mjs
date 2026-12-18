@@ -22,14 +22,14 @@ export function phoneAgenda(app, guild, now, teams, entries) {
 }
 
 export const userAgent = (product, platform) =>
-  `Mozilla/5.0 SharpenNative/1 ${platform} ${product}${platform === "Android" ? " play" : ""}`;
+  `Mozilla/5.0 SharpenAuth/2 SharpenNative/1 ${platform} ${product}${platform === "Android" ? " play" : ""}`;
 
 export const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
 
 // The installed apps have no app chooser. Account actions must remain
 // reachable in Settings, including when a phone has no calendar access.
-export async function accountControls(page) {
+export async function accountControls(page, shot) {
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [
     ["Report a user or content", "/signin?report=abuse"],
@@ -41,6 +41,7 @@ export async function accountControls(page) {
       new URL(publicUrl(path, origin), origin).href,
     );
   }
+  await signInControls(page, shot);
   const blocks = `${origin}/api/people/blocks**`;
   const api = (route) =>
     route.fulfill({
@@ -61,10 +62,95 @@ export async function accountControls(page) {
   }
 }
 
+const address = "player.with.a.long.address@example.com";
+
+async function signInControls(page, shot) {
+  await page.getByRole("heading", { name: "Sign-in methods" }).waitFor();
+  const add = button(page, "Add email");
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "Add email" });
+  await dialog
+    .locator('input[type="email"][autocomplete="email"]')
+    .fill(address);
+  await button(dialog, "Send code").click();
+  const code = dialog.locator(
+    'input[autocomplete="one-time-code"][inputmode="numeric"]',
+  );
+  await code.fill("012345");
+  await shot("email-code");
+  await button(dialog, "Add").click();
+  await dialog.waitFor({ state: "hidden" });
+  const email = page.getByText(address, { exact: true });
+  await email.waitFor();
+  assert.equal(await email.getAttribute("title"), address);
+  assert.ok(
+    await email.evaluate((el) => {
+      const row = el.parentElement;
+      return row.scrollWidth <= row.clientWidth + 1 && el.clientWidth > 0;
+    }),
+  );
+  const unlink = button(page, "Remove");
+  await unlink.scrollIntoViewIfNeeded();
+  await shot("sign-in-methods");
+  await unlink.click();
+  const remove = page.getByRole("dialog", { name: "Remove email?" });
+  await button(remove, "Remove").click();
+  await remove.waitFor({ state: "hidden" });
+  await add.waitFor();
+}
+
+// The full client uses only its own product host, separate from club APIs.
+// Exercise both steps without using a real mailbox or account.
+async function ownMethods(page, origin) {
+  let linked = false;
+  const csrf = "fixture-only";
+  await page.route(`${origin}/api/account/**`, (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    assert.equal(url.search, "");
+    assert.equal(request.headers()["x-sharpen-guild"], undefined);
+    if (url.pathname === "/api/account/methods") {
+      assert.equal(request.method(), "GET");
+      return route.fulfill({
+        json: {
+          csrf,
+          canChange: true,
+          methods: [
+            { id: "discord", label: "Discord", identity: "Sam", action: null },
+            {
+              id: "email",
+              label: "Email",
+              identity: linked ? address : undefined,
+              action: linked ? "remove" : "add",
+            },
+          ],
+        },
+      });
+    }
+    assert.equal(request.method(), "POST");
+    assert.equal(request.headers()["x-csrf-token"], csrf);
+    const data = request.postDataJSON();
+    if (url.pathname === "/api/account/email") {
+      assert.deepEqual(data, { address });
+      return route.fulfill({ json: { request: "enroll" } });
+    }
+    if (url.pathname === "/api/account/email/verify") {
+      assert.deepEqual(data, { request: "enroll", code: "012345" });
+      linked = true;
+    } else {
+      assert.equal(url.pathname, "/api/account/methods/remove");
+      assert.deepEqual(data, { method: "email" });
+      linked = false;
+    }
+    return route.fulfill({ json: {} });
+  });
+}
+
 // iOS replies to postMessage. Android posts the serialized reply back to the
 // requesting document. Both paths run the production bridge and planner.
 export async function installPhone(page, origin, platform, agenda) {
   const { app, guild, scope, at } = agenda;
+  await ownMethods(page, origin);
   await page.route(`${origin}/api/${app}/device**`, (route) => {
     assert.equal(route.request().method(), "GET");
     assert.equal(
