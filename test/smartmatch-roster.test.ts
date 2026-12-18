@@ -669,6 +669,93 @@ describe("Hone access", () => {
   const platform = (enabled: boolean) =>
     workshop().platformHone(enabled, "100000000000000900");
 
+  it("confirms one skater per jersey, replays safely and keeps reports scoped through restart", async () => {
+    await seed();
+    const id = await game("t1", nowSeconds() - DAY);
+    const next = await game();
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET kind='scrimmage' WHERE id=?", id);
+    });
+    const snapshot = async (gameId = id) =>
+      (await workshop().gamedayGame(skater, gameId, null)).game;
+    const report = {
+      role: "skater",
+      url: "https://skyblue-hockey.pages.dev/2030-01-01/85/",
+      number: 85,
+      seconds: 330,
+      shifts: 4,
+      longest: 120,
+      goalsFor: 1,
+      goalsAgainst: 1,
+      partners: [],
+    };
+    const one = { personId: "cap", report };
+    const payload = {
+      action: "film-save",
+      gameId: id,
+      reports: [one],
+      note: "Pressure up the wall",
+      revision: (await snapshot())?.revision,
+    };
+    expect(await snapshot()).not.toHaveProperty("film");
+    expect(await refusal(op(skater, payload))).toMatchObject({
+      code: "bad-input",
+    });
+    await set("hone-plus", true);
+    payload.revision = (await snapshot())?.revision;
+    for (const reports of [
+      [one, { ...one, personId: "mem" }],
+      [{ ...one, personId: "riv" }],
+      [{ ...one, report: { ...report, role: "goalie", url: "" } }],
+      [{ ...one, report: { ...report, url: "https://example.org/" } }],
+      [{ ...one, report: { ...report, seconds: -1 } }],
+    ]) {
+      expect(await refusal(op(skater, { ...payload, reports }))).toMatchObject({
+        code: "bad-input",
+      });
+    }
+    expect(await op(member, payload)).toHaveProperty("error");
+    expect(await op(rival, payload)).toHaveProperty("error");
+    const key = crypto.randomUUID();
+    const pair = await Promise.all([
+      ok(op(alt, payload, key)),
+      ok(op(alt, payload, key)),
+    ]);
+    expect(pair[0]).toEqual(pair[1]);
+    expect(
+      await refusal(op(skater, { ...payload, reports: [] })),
+    ).toMatchObject({ code: "bad-input" });
+    await evictDurableObject(workshop());
+    expect(await snapshot()).toMatchObject({
+      film: {
+        reviews: [
+          {
+            ...one.report,
+            personId: "cap",
+            plan: { drill: expect.any(String) },
+          },
+        ],
+      },
+    });
+    expect(await snapshot(next)).toMatchObject({
+      film: { scout: [{ gameId: id, note: payload.note }] },
+    });
+    await platform(false);
+    expect(await snapshot()).not.toHaveProperty("film");
+    await platform(true);
+    await ok(
+      op(skater, {
+        ...payload,
+        reports: [],
+        note: "",
+        revision: (await snapshot())?.revision,
+      }),
+    );
+    expect(await snapshot(next)).toMatchObject({
+      film: { reviews: [], scout: [] },
+    });
+  });
+
   it("reserves access switches for server administrators on the dashboard and validates their target", async () => {
     await seed();
     expect(await page()).toMatchObject({

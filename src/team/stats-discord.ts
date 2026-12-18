@@ -24,10 +24,13 @@ import {
   rankRoles,
 } from "./card";
 import type { TeamContext } from "./discord";
+import { playerFilm } from "./film";
+import { filmPlan } from "./film-plan";
 import { gameWho } from "./games";
 import { personOf } from "./positions";
 import { effectiveRank } from "./ranks";
 import { reliability } from "./reliability";
+import { lineupSettings } from "./smartmatch/method";
 import {
   currentSeason,
   gameStats,
@@ -129,7 +132,17 @@ export function statsHandler(context: TeamContext) {
     message = richMessage(
       MY_STATS,
       [...lineFacts(line), ...reliabilityLine(sql, viewer)],
-      [{ type: 1, components: [myGamesRow().components[0] as never] }],
+      [
+        {
+          type: 1,
+          components: [
+            myGamesRow().components[0] as never,
+            ...(trainingTeams(context, viewer).length
+              ? [statsButton("My training", "tm:me:-:film")]
+              : []),
+          ],
+        },
+      ],
     );
   } else {
     const { teams } = playerStats(sql, viewer, subject, {}, rankRoles(core));
@@ -149,6 +162,102 @@ export function statsHandler(context: TeamContext) {
     ]);
   }
   return picked ? { type: 7, data: message } : privateMessage(message);
+}
+
+/** Player access follows current membership and both Hone switches on every click. */
+function trainingTeams({ core, actor }: TeamContext, viewer: string) {
+  const sql = core.storage.sql;
+  const roles = rankRoles(core);
+  return sql
+    .exec<{ id: string; name: string }>(
+      "SELECT t.id, t.name FROM teams t JOIN team_hone h ON h.team_id = t.id WHERE t.archived_at IS NULL AND h.plus_enabled = 1 ORDER BY t.name, t.id",
+    )
+    .toArray()
+    .filter(
+      (t) =>
+        lineupSettings(sql, t.id).honePlusEnabled &&
+        effectiveRank(sql, roles, viewer, t.id, actor.roles) !== null,
+    );
+}
+
+export function filmHandler(context: TeamContext) {
+  const { core, actor, i, target } = context;
+  const sql = core.storage.sql;
+  const viewer = personOf(sql, actor.id);
+  if (!viewer) return refuse("Not on a team");
+  const teams = trainingTeams(context, viewer);
+  const wanted = i.data?.values?.[0] ?? target.subject;
+  const team = wanted === "-" ? teams[0] : teams.find((t) => t.id === wanted);
+  if (!team) return refuse("Training unavailable");
+  const history = playerFilm(
+    sql,
+    team.id,
+    viewer,
+    Math.floor(Date.now() / 1000),
+  );
+  const index = Number(target.arg ?? 0);
+  const review = history[index];
+  const buttons = [myStatsButton()];
+  const rows: MessageRows = [];
+  if (teams.length > 1)
+    rows.push({
+      type: 1,
+      components: [
+        new StringSelectMenuBuilder()
+          .setCustomId("tm:me:-:film")
+          .setPlaceholder("Training by team")
+          .addOptions(
+            teams.slice(0, SELECT_MAX).map((t) => ({
+              label: t.name.slice(0, 100),
+              value: t.id,
+              default: t.id === team.id,
+            })),
+          )
+          .toJSON(),
+      ],
+    });
+  const lines: string[] = [];
+  if (review) {
+    const plan = filmPlan(history.slice(index));
+    lines.push(
+      `<t:${review.startsAt}:D> · ${review.role === "goalie" ? "Goalie" : "Skater"} #${review.number}`,
+      review.role === "skater"
+        ? `${counted(review.shifts, "shift")} · ${Number((review.seconds / 60).toFixed(1))} min on ice`
+        : "",
+      `On ice · ${review.goalsFor} for · ${review.goalsAgainst} against`,
+      plan.strength,
+      `**Before** ${escapeMarkdown(plan.before)}`,
+      `**During** ${plan.during}`,
+      `**After** ${plan.after}`,
+      `**Stick and puck** ${plan.drill}`,
+      `**Track** ${plan.measure}`,
+    );
+    if (review.url)
+      buttons.push(
+        new ButtonBuilder()
+          .setStyle(5)
+          .setLabel("Shift chart")
+          .setURL(review.url)
+          .toJSON(),
+      );
+    if (index > 0)
+      buttons.push(
+        statsButton("Newer review", `tm:me:${team.id}:film:${index - 1}`),
+      );
+    if (index + 1 < history.length)
+      buttons.push(
+        statsButton("Older review", `tm:me:${team.id}:film:${index + 1}`),
+      );
+  } else lines.push(history.length ? "Review unavailable" : "No reviews yet");
+  rows.push({ type: 1, components: buttons });
+  const message = richMessage(
+    `${escapeMarkdown(team.name)} training`,
+    lines.filter(Boolean),
+    rows,
+  );
+  return (i.message?.flags ?? 0) & 64
+    ? { type: 7, data: message }
+    : privateMessage(message);
 }
 
 /** `tm:me:-:leaders`: the leaders of one of the viewer's teams, the Player app's read, private to the reader; a pick from the team select replaces that message. */

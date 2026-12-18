@@ -3,6 +3,7 @@ import {
   timingWords,
   WAITLIST_CHANGED,
 } from "../../../src/copy";
+import type { Film } from "../../../src/team/film-types";
 import type {
   Attendance,
   CheckedSuspension,
@@ -134,6 +135,13 @@ export type MethodPayload = {
 };
 /** What a Captain or Alternate changes on a game; the fields are the ones the edit form sends. */
 export type GamePayload =
+  | {
+      action: "film-save";
+      gameId: string;
+      revision: number;
+      reports: { personId: string; report: Film }[];
+      note: string;
+    }
   | {
       action: "game-edit";
       gameId: string;
@@ -1465,6 +1473,7 @@ export function gamedayWiring(deps: {
         );
         const conflict = conflictOf(op, body, seen);
         if (!conflict) {
+          if (payload.action === "film-save") return;
           if (payload.action === "result-enter") {
             deps.notice?.(
               resultChanged(

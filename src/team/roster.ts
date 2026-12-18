@@ -1081,13 +1081,19 @@ export function moveSlot(
  * keeping their locks. On a published lineup what players were told stays as published, and the rebuild waits as edits
  * for Update lineup. A game with no roster yet is left alone.
  */
-export function adoptMethod(sql: Sql, gameId: string, now: number) {
+export function adoptMethod(
+  sql: Sql,
+  gameId: string,
+  now: number,
+  filmChanged = false,
+) {
   const roster = readRoster(sql, gameId);
   if (!roster) return;
   // A draft already built with the team's method has nothing to take: the same choice again rebuilds nothing.
   if (
+    !filmChanged &&
     rosterGenerator(sql, gameId) ===
-    generatorOf(lineupOptions(sql, findGame(sql, gameId).team_id).method)
+      generatorOf(lineupOptions(sql, findGame(sql, gameId).team_id).method)
   )
     return;
   rebuild(sql, gameId, () => {

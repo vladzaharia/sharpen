@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { filmPlan } from "../src/team/film-plan";
+import type { Review } from "../src/team/film-types";
+
+const review = (data: Partial<Review> = {}): Review => ({
+  gameId: "g",
+  personId: "me",
+  startsAt: 100,
+  number: 12,
+  role: "skater",
+  url: "",
+  seconds: 245,
+  shifts: 2,
+  longest: 176,
+  goalsFor: 3,
+  goalsAgainst: 1,
+  partners: [],
+  ...data,
+});
+
+describe("film coaching", () => {
+  it("uses zone work for a single long scrimmage, then checks for recurring long changes", () => {
+    const latest = review({
+      offensive: 0,
+      defensive: 100,
+      focus: "Scan early",
+    });
+    const first = filmPlan([
+      latest,
+      review({ role: "goalie" }),
+      review({ personId: "other" }),
+    ]);
+    expect(first.before).toContain("Scan early");
+    expect(first.strength).toContain("100%");
+    expect(first.drill).toContain("rim");
+    const repeated = filmPlan([latest, review({ gameId: "old" })]);
+    expect(repeated.strength).toContain("176 s");
+    expect(repeated.measure).toContain("safe change");
+  });
+
+  it("takes a different route in the offensive zone", () => {
+    const plan = filmPlan([review({ offensive: 65, defensive: 20 })]);
+    expect(plan.during).toContain("shooting lane");
+    expect(plan.measure).toContain("shots on target");
+  });
+
+  it("uses the longest overlap without attributing goals or inferring chemistry", () => {
+    const plan = filmPlan([
+      review({
+        shifts: 1,
+        longest: 245,
+        partners: [
+          { number: 2, seconds: 10 },
+          { number: 8, seconds: 75 },
+        ],
+      }),
+    ]);
+    expect(plan.strength).toContain("#8");
+    expect(plan.drill).toContain("partner");
+    expect(JSON.stringify(plan)).not.toMatch(/goal|save|chemistry/i);
+  });
+
+  it("keeps goalie feedback separate without inventing shot data", () => {
+    const goalie = review({ role: "goalie", goalsAgainst: 0 });
+    const plan = filmPlan([goalie, review()]);
+    expect(plan.before).toContain("crease");
+    expect(plan.measure).toContain("skates");
+    expect(JSON.stringify(plan)).not.toMatch(/save percentage|shutout|shift/i);
+    expect(
+      filmPlan([goalie, review({ gameId: "old", role: "goalie" })]).drill,
+    ).toContain("rebound");
+  });
+
+  it("handles missing footage without claiming an observation", () => {
+    expect(filmPlan([]).strength).toContain("No shifts");
+    expect(filmPlan([review({ shifts: 1, longest: 245 })]).strength).toContain(
+      "puck support",
+    );
+  });
+});
