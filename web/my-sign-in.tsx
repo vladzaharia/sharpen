@@ -4,8 +4,9 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { MethodRow } from "../src/accounts/directory";
+import { LINK_TICKET_SECONDS } from "../src/accounts/lifetimes";
 import {
   ADD,
   ADD_EMAIL,
@@ -13,10 +14,14 @@ import {
   CODE_LABEL,
   CODE_SENT_AFTER,
   CODE_SENT_BEFORE,
+  CONTINUE,
   EMAIL_ADDED,
   EMAIL_LABEL,
   EMAIL_REMOVED,
+  LINK_CANCEL,
   LINK_CHOICE,
+  LINK_EXPIRED,
+  linkPhoneTitle,
   METHODS_WHO_SEES,
   providerRemoved,
   REMOVE,
@@ -29,7 +34,7 @@ import {
   SIGN_IN_METHODS_HEADING,
 } from "../src/copy";
 import { nativeClient } from "../src/core/native-client";
-import { internalPath, originOf } from "../src/hosts";
+import { internalPath, publicUrl } from "../src/hosts";
 import { get, post } from "./client";
 import styles from "./my-sign-in.css?url";
 import { ProfileFormStyles } from "./profile-form";
@@ -43,6 +48,7 @@ import {
   Form,
   Modal,
   Notice,
+  Pending,
   toast,
 } from "./ui";
 
@@ -73,6 +79,15 @@ export function Panel({ data }: { data: OwnMethods }) {
   const [removing, setRemoving] = useState<OwnMethod | null>(null);
   const email = data.methods.find((method) => method.id === "email");
   const locked = !data.canChange;
+  const client = nativeClient(navigator.userAgent);
+  // An old shell can still manage a linked account, but a bare provider
+  // label without a Link action would look like an existing sign-in.
+  const methods =
+    client && !client.multipleMethods
+      ? data.methods.filter(
+          (method) => method.action !== "add" || !isProvider(method),
+        )
+      : data.methods;
   return (
     <section className="staff-section">
       <link rel="stylesheet" href={staffStyles} precedence="staff-profile" />
@@ -84,12 +99,13 @@ export function Panel({ data }: { data: OwnMethods }) {
       </p>
       <MethodList
         className="my-methods"
-        methods={data.methods}
+        methods={methods}
         action={(method) =>
           method.action && (
             <dd className="method-action">
               {method.action === "add" && isProvider(method) ? (
                 <LinkProvider
+                  inApp={!!client}
                   method={method}
                   csrf={data.csrf}
                   disabled={locked}
@@ -134,46 +150,40 @@ export function Panel({ data }: { data: OwnMethods }) {
 const isProvider = (method: OwnMethod) =>
   method.id === "apple" || method.id === "google";
 
-/** On the web, Link is a plain form post to the auth host: the provider's page cannot open in a dialog. In Stride and Rally it first asks for a one-use ticket, then follows it as a link the app hands to the system browser. */
+const providerAction = (path: string, origin: string) =>
+  new URL(path, new URL(publicUrl("/signin", origin), origin)).href;
+
+/** The web form stays on Auth. An installed app opens an ordinary link
+ * with a real tap, after its one-use ticket is available. */
 function LinkProvider({
+  inApp,
   method,
   csrf,
   disabled,
 }: {
+  inApp: boolean;
   method: OwnMethod;
   csrf: string;
   disabled: boolean;
 }) {
   const here = new URL(location.href);
   const next = internalPath(here) + here.search;
-  const auth = originOf(location.origin, "auth");
-  const inApp = nativeClient(navigator.userAgent) !== null;
-  const start = useMutation({
-    mutationFn: async () => {
-      const { ticket } = await post<{ ticket: string }>(
-        "/api/account/link-ticket",
-        "",
-        csrf,
-        { method: method.id },
-      );
-      const link = document.createElement("a");
-      link.href = `${auth}/auth/link/${method.id}/${ticket}?${new URLSearchParams({ next })}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    },
-  });
-  if (inApp)
+  if (inApp) {
     return (
-      <Button
-        disabled={disabled || start.isPending}
-        onClick={() => start.mutate()}
-      >
-        {LINK_CHOICE}
-      </Button>
+      <PhoneLink
+        key={next}
+        method={method}
+        csrf={csrf}
+        disabled={disabled}
+        next={next}
+      />
     );
+  }
   return (
-    <form method="post" action={`${auth}/auth/link/${method.id}`}>
+    <form
+      method="post"
+      action={providerAction(`/auth/link/${method.id}`, here.origin)}
+    >
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="next" value={next} />
       <Button type="submit" disabled={disabled}>
@@ -183,6 +193,89 @@ function LinkProvider({
   );
 }
 
+function PhoneLink({
+  method,
+  csrf,
+  disabled,
+  next,
+}: {
+  method: OwnMethod;
+  csrf: string;
+  disabled: boolean;
+  next: string;
+}) {
+  const [expired, setExpired] = useState(false);
+  const start = useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: async () => {
+      const expires = Date.now() + LINK_TICKET_SECONDS * 1000;
+      const { ticket } = await post<{ ticket: string }>(
+        "/api/account/link-ticket",
+        "",
+        csrf,
+        { method: method.id },
+      );
+      if (!/^[a-zA-Z0-9_-]{43}$/.test(ticket) || Date.now() >= expires)
+        throw new Error(LINK_EXPIRED);
+      const path = `/auth/link/${method.id}/${ticket}?${new URLSearchParams({ next })}`;
+      return { href: providerAction(path, location.origin), expires };
+    },
+  });
+  const ask = () => {
+    setExpired(false);
+    start.mutate();
+  };
+  const ready = start.data;
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(
+      () => setExpired(true),
+      Math.max(0, ready.expires - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [ready]);
+  return (
+    <>
+      <Button disabled={disabled || start.isPending} onClick={ask}>
+        {LINK_CHOICE}
+      </Button>
+      {!disabled && !start.isIdle && (
+        <Modal title={linkPhoneTitle(method.label)} onClose={start.reset}>
+          {start.isPending ? (
+            <Pending />
+          ) : start.error || expired || !ready ? (
+            <Failure
+              error={start.error ?? new Error(LINK_EXPIRED)}
+              retry={ask}
+            />
+          ) : (
+            <div className="actions">
+              <Button onClick={start.reset}>{LINK_CANCEL}</Button>
+              <a
+                className="button button--primary"
+                href={ready.href}
+                referrerPolicy="no-referrer"
+                onClick={(event) => {
+                  // A suspended app may wake after its timer was due.
+                  if (Date.now() >= ready.expires) {
+                    event.preventDefault();
+                    setExpired(true);
+                    return;
+                  }
+                  // Let the OS receive the trusted navigation before retiring the link.
+                  window.setTimeout(start.reset, 0);
+                }}
+              >
+                {CONTINUE}
+              </a>
+            </div>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
 function RemoveProvider({
   method,
   csrf,

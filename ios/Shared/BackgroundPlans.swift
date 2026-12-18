@@ -20,7 +20,7 @@ struct PlanRefresh: Encodable, Sendable {
     }
 
     @MainActor
-    static var cookieStore: WKHTTPCookieStore { WKWebsiteDataStore.default().httpCookieStore }
+    static var cookieStore: WKHTTPCookieStore { AppWebSession.store.httpCookieStore }
 
     static var url: URL {
         #if STRIDE

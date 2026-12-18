@@ -495,6 +495,7 @@ export function unknownProviderPage(
   next: string,
   origin: string,
   theme?: Theme,
+  sheet?: string,
 ) {
   const title = providerNotLinked(label);
   const interactive = `/auth/discord?interactive=1&next=${encodeURIComponent(next)}`;
@@ -503,7 +504,9 @@ export function unknownProviderPage(
     theme,
     app: entryApp(next) ?? undefined,
     heading: `<h1>${escapeHtml(title)}</h1>`,
-    actions: `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>`,
+    actions: sheet
+      ? methodAction(DISCORD_METHOD, next, undefined, sheet)
+      : `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>`,
     origin,
   });
 }

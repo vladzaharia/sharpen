@@ -2,6 +2,7 @@ package here.sharpen.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Looper;
 import android.provider.AlarmClock;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -28,6 +29,7 @@ public final class OfflineRunner extends AndroidJUnitRunner {
         final LinkedBlockingQueue<String> loaded = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<String> answers = new LinkedBlockingQueue<>();
         volatile String exchangeMethod;
+        final LinkedBlockingQueue<Boolean> sessionWrites = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<String> browsers = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<Boolean> linkGestures = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<Intent> tabs = new LinkedBlockingQueue<>();
@@ -38,6 +40,11 @@ public final class OfflineRunner extends AndroidJUnitRunner {
             if (AlarmClock.ACTION_SET_ALARM.equals(intent.getAction())
                     || AlarmClock.ACTION_SHOW_ALARMS.equals(intent.getAction())) clocks.add(intent);
             else super.startActivity(intent);
+        }
+
+        @Override void flushWebSession() {
+            super.flushWebSession();
+            sessionWrites.add(Looper.myLooper() != Looper.getMainLooper());
         }
 
         @Override Updates attachUpdates() {
