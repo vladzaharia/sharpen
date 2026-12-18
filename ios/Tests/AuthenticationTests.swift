@@ -182,6 +182,54 @@ final class AuthenticationTests: XCTestCase {
         }
     }
 
+    func testSettingsLinkKeepsTheSameProductClubAndTeam() throws {
+        let guild = "?guild=100000000000000002"
+        let signed = guild + "&sig=" + String(repeating: "s", count: 22)
+        #if STRIDE
+            let settings = product.root + "/settings"
+            let scopes = ["", guild, signed]
+            let invalidTeam = guild + "&team=owls"
+        #else
+            let settings = product.root + "/team/settings"
+            let scopes = ["", guild, signed, signed + "&team=owls_1-2", "?team=owls&guild=100000000000000002"]
+            let invalidTeam = "?team=owls"
+        #endif
+        let base = "https://" + product.host
+        let action = "/auth/link/apple/" + String(repeating: "p", count: 43)
+        for query in scopes {
+            let next = settings + query
+            let source = try XCTUnwrap(URL(string: base + next))
+            let target = try entry(next, path: action)
+            XCTAssertTrue(product.accepts(source))
+            XCTAssertEqual(product.destination(next), next)
+            XCTAssertEqual(
+                product.navigation(to: target, method: "GET", tapped: true, source: source),
+                .signIn(next: next, via: action))
+            XCTAssertEqual(product.navigation(to: target, method: "GET", tapped: false, source: source), .reject)
+            XCTAssertEqual(
+                product.navigation(to: try entry(product.root, path: action), method: "GET", tapped: true, source: source),
+                .reject)
+            for wrong in [
+                base + settings + "?guild=100000000000000003", base + settings + guild + "&team=other",
+                base + next + "#frag", base + next + (query.isEmpty ? "?" : "&") + "from=apps",
+                "https://" + product.auth + next, product.home.absoluteString,
+            ] {
+                let other = try XCTUnwrap(URL(string: wrong))
+                XCTAssertEqual(product.navigation(to: target, method: "GET", tapped: true, source: other), .reject)
+            }
+        }
+        for invalid in [
+            invalidTeam, "?sig=" + String(repeating: "a", count: 22), guild + "&guild=100000000000000002",
+            guild + "&next=/", guild + "&id=abc", guild + "&team=", guild + "&team=one&team=two",
+            guild + "&team=../other", guild + "&team=" + String(repeating: "T", count: 101),
+        ] {
+            let next = settings + invalid
+            let source = try XCTUnwrap(URL(string: base + next))
+            let target = try entry(next, path: action)
+            XCTAssertEqual(product.navigation(to: target, method: "GET", tapped: true, source: source), .reject)
+        }
+    }
+
     func testLinkTicketsNeverBecomeGeneralNavigationOrLoseTheirClub() throws {
         let scope = "?guild=100000000000000002"
         let account = try XCTUnwrap(URL(string: "https://\(product.auth)/"))

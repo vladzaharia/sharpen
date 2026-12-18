@@ -45,7 +45,7 @@ extension Product {
         #else
             let prefix = root + "/team/"
             if path.hasPrefix(prefix) {
-                return ["calendar", "players", "subs", "rules", "add-player", "find-sub", "discipline"]
+                return ["calendar", "players", "subs", "rules", "settings", "add-player", "find-sub", "discipline"]
                     .contains(String(path.dropFirst(prefix.count)))
             }
             if path.hasPrefix(root + "/") { return token(String(path.dropFirst(root.count + 1))) }
@@ -103,8 +103,8 @@ extension Product {
         return next
     }
 
-    /// Account is shared across apps. Its ticket may return to this product
-    /// and server only. A Stride profile may return only to that same profile.
+    /// Linking stays on the issuing club, self-profile or Settings page,
+    /// including the selected Rally team.
     func linkDestination(from source: URL) -> String? {
         guard let parts = URLComponents(url: source, resolvingAgainstBaseURL: false),
             parts.port == nil, parts.fragment == nil
@@ -117,14 +117,22 @@ extension Product {
             guard items.allSatisfy({ $0.name == "guild" }) else { return nil }
             return root + (items.first?.value.map { "?guild=" + $0 } ?? "")
         }
+        guard source.secureHost == host else { return nil }
+        let path = parts.percentEncodedPath
+        let query = parts.percentEncodedQuery.map { "?" + $0 } ?? ""
         #if STRIDE
-            if accepts(source), ["/profile", root + "/profile"].contains(parts.percentEncodedPath),
-                items.allSatisfy({ ["guild", "sig"].contains($0.name) })
-            {
-                return root + "/profile" + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
-            }
+            guard items.allSatisfy({ ["guild", "sig"].contains($0.name) }) else { return nil }
+            if ["/profile", root + "/profile"].contains(path) { return root + "/profile" + query }
+            guard path == root + "/settings" else { return nil }
+        #else
+            let teams = items.filter { $0.name == "team" }
+            guard path == root + "/team/settings",
+                items.allSatisfy({ ["guild", "sig", "team"].contains($0.name) }),
+                teams.count <= 1, teams.allSatisfy({ token($0.value ?? "") }),
+                teams.isEmpty || items.contains(where: { $0.name == "guild" })
+            else { return nil }
         #endif
-        return nil
+        return path + query
     }
 
     /// Sensitive endpoints are never general destinations. A one-time

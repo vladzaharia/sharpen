@@ -817,6 +817,38 @@ describe("sign-in from the installed apps", () => {
     }
   });
 
+  it.each([
+    ["stride", "/apps/player/settings"],
+    ["rally", "/apps/gameday/team/settings"],
+  ] as const)(
+    "retains the exact %s Settings destination when the session expires",
+    async (app, path) => {
+      const next = `${path}?guild=${guildId}${app === "rally" ? "&team=owls" : ""}`;
+      const start = await startSheet(app, { via: "/auth/discord", next });
+      expect(start.result.status).toBe(302);
+      const page = new URL(start.result.headers.get("Location") ?? "", origin);
+      expect(page.searchParams.get("next")).toBe(next);
+      const { finish } = await discordInSheet(start, { id: userId });
+      const code = params(finish).get("code") ?? "";
+      const result = await exchange({
+        app,
+        state: start.state,
+        code,
+        code_verifier: start.code_verifier,
+      });
+      expect(result.status).toBe(303);
+      expect(result.headers.get("Location")).toBe(HANDOFF_PATH);
+      const request = new Request(origin + HANDOFF_PATH, {
+        headers: { Cookie: jar("", result) },
+      });
+      const session = await loginSession(request, bindings);
+      expect(session?.id).toBe(userId);
+      expect(
+        session && (await handoffDestination(request, bindings, session))?.next,
+      ).toBe(next);
+    },
+  );
+
   it.each(["apple", "google"])(
     "distinguishes a %s link from a sign-in and refuses an unredeemable ticket",
     async (method) => {
