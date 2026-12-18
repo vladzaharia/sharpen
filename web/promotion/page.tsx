@@ -35,7 +35,7 @@ import { messages, promotionTeam } from "./messages";
 
 const materials = {
   guide: "Game-day guide",
-  poster: "Skate poster",
+  poster: "Skater poster",
   "game-day": "Game-day poster",
   card: "Handout cards",
   square: "Square post",
@@ -70,12 +70,17 @@ function Choice<T extends string>({
 }) {
   return (
     <SelectField
+      key={label}
       label={label}
       options={Object.entries<string | undefined>(options).flatMap(
         ([value, label]) => (label ? [{ value, label }] : []),
       )}
       value={value}
-      onValueChange={(next) => onChange(next as T)}
+      onValueChange={(next) => {
+        // Replacing the list (e.g. both phones to one) can clear the old
+        // selection. Only a choice in the new list is a valid preference.
+        if (Object.hasOwn(options, next)) onChange(next as T);
+      }}
     />
   );
 }

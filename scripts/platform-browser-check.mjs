@@ -1337,6 +1337,10 @@ try {
       await choose("Material", "Square post");
       await save("Download PNG", "89504e47");
     }
+    // Switching away from a paired poster replaces App with Audience.
+    await choose("Material", "Skater poster");
+    await choose("App", "Stride");
+    await choose("App", "Both apps");
     await choose("Material", "Handout cards");
     assert.equal(
       await page.getByRole("combobox", { name: "App", exact: true }).count(),

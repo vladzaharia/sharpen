@@ -140,32 +140,6 @@ export function teamLines(team: string) {
   ];
 }
 
-export function header(
-  data: Data,
-  dark: boolean,
-  x: number,
-  y: number,
-  width: number,
-) {
-  const { name, audience } = products[data.app];
-  const lines = teamLines(data.team);
-  if (audience && lines.length < 2 && !lines.includes(audience))
-    lines.push(audience);
-  const labels = lines.map((value, i) =>
-    text(
-      value,
-      width - x,
-      lines.length === 2 ? y - 35 + i * 40 : y - 6,
-      lines.length === 2 ? 30 : 34,
-      width - 2 * x - 405,
-      "end",
-    ),
-  );
-  return `<g transform="translate(${x} ${y - 60}) scale(4.25)">${mark(data.app, dark)}</g>
-    ${text(name, x + 80, y, 64, name.length * 34, "start", true)}
-    ${labels.join("")}`;
-}
-
 // Four white modules of quiet space survive a dark background and a crop.
 // Join adjacent modules to avoid white seams when rasterized between pixels.
 export function qr(url: string, x: number, y: number, side: number) {
@@ -190,37 +164,4 @@ export function qr(url: string, x: number, y: number, side: number) {
   return `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="#fff"/>
     <path transform="translate(${x + inset} ${y + inset}) scale(${unit})"
       shape-rendering="crispEdges" d="${path}" fill="#000"/>`;
-}
-
-export function destinations(
-  links: Data["links"],
-  center: number,
-  y: number,
-  side: number,
-  spacing: number,
-  size: number,
-) {
-  return links
-    .map(({ label, url, platform, channel }, i) => {
-      const mid = center + (i - (links.length - 1) / 2) * spacing;
-      const x = mid - side / 2;
-      const role =
-        label === APP_NAMES.player
-          ? products.player.audience
-          : label === APP_NAMES.gameday
-            ? products.gameday.audience
-            : "";
-      const name = role && platform ? `${label} · ${platform}` : label;
-      const font = role ? Math.min(size, Math.round(side * 0.118)) : size;
-      const sub = Math.round(side * 0.1);
-      const baseline = y + side + Math.round(font * 1.32);
-      const second = baseline + Math.round(sub * 1.25);
-      const height = (role ? second : baseline) - y + Math.ceil(font * 0.32);
-      return `<g data-link-index="${i}" data-link-box="${x} ${y} ${side} ${height}">
-      ${qr(url, x, y, side)}
-      ${text(clean(name), mid, baseline, font, side, "middle")}
-      ${role ? `<g fill-opacity=".8">${text(clean(channel ?? role), mid, second, sub, side, "middle")}</g>` : ""}
-    </g>`;
-    })
-    .join("");
 }
