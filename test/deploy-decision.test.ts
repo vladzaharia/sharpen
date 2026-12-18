@@ -22,4 +22,13 @@ describe("deploy decision", () => {
   ])("%s", (_name, live, sha, status, head, action) => {
     expect(decide(live, sha, status, head).action).toBe(action);
   });
+
+  it("retries a partial upload even if the Worker already reports this commit", () => {
+    expect(decide(b, b, "identical", b, 2).action).toBe("deploy");
+    expect(decide(b, b, "", b, 3).action).toBe("deploy");
+  });
+
+  it("never replays a partial upload over a newer deployment", () => {
+    expect(decide(c, b, "behind", c, 2).action).toBe("skip");
+  });
 });
