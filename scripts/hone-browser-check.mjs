@@ -1,6 +1,7 @@
 // @ts-check
 // The two real apps share coaching screens but never share player and staff API grants.
 import assert from "node:assert/strict";
+import { productPalette } from "../src/core/theme.ts";
 import { assertTouchLink } from "./browser-media.mjs";
 import {
   browser,
@@ -10,7 +11,8 @@ import {
   sizes,
   url,
 } from "./gameday-harness.mjs";
-import { mockHone, teamColor } from "./hone-browser-fixture.mjs";
+import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
+import { checkDesk } from "./hone-desk-check.mjs";
 import { playerUrl, zone } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -59,7 +61,15 @@ async function enter(t, options) {
   const link = nav(page, name);
   await link.waitFor();
   await assertTouchLink(link);
-  const accent = theme === "team" ? teamColor : mint;
+  const colorsForTeam =
+    theme && theme !== "app"
+      ? productPalette(staff ? "gameday" : "player", theme, {
+          color: teamColor,
+          jerseyColors: teamKits,
+        })
+      : undefined;
+  const accent = colorsForTeam?.["--accent"] ?? mint;
+  const primary = colorsForTeam?.["--primary"] ?? mint;
   assert.equal(await link.locator(".hone-plus").count(), Number(plus));
   if (plus) {
     await page.waitForFunction((expected) => {
@@ -90,7 +100,7 @@ async function enter(t, options) {
   ]);
   assert.deepEqual(
     colors,
-    [rgb(accent), rgb(accent), rgb(accent), accent],
+    [rgb(accent), rgb(accent), rgb(accent), primary],
     `${name} selected colors`,
   );
   if (!staff || !plus) {
@@ -222,6 +232,7 @@ async function staffReview(t, traffic) {
   const { page } = t;
   await button(page, "Game film").waitFor();
   await capture(t, "rally");
+  await checkDesk({ page, origin, output });
   await button(page, "Opponent brief").click();
   await button(page, "Bench").click();
   await page.getByRole("button", { name: /^Inside pressure/ }).click();
@@ -265,6 +276,7 @@ async function finalReview(t, traffic) {
   const report = traffic.writes[0];
   assert.ok(report?.action === "dispute");
   assert.equal(report.game, "g-final");
+  assert.equal(report.version, "a".repeat(24));
   assert.equal(await button(page, "History and examples").count(), 0);
 }
 
@@ -333,6 +345,17 @@ try {
       },
       staffReview,
     );
+  }
+  for (const staff of [false, true]) {
+    for (const theme of /** @type {const} */ (["team-light", "team-dark"])) {
+      await check(
+        sizes[0],
+        { staff, tier: "plus", theme },
+        async function kits(t) {
+          await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
+        },
+      );
+    }
   }
   await check(sizes[0], { tier: "plus", scenario: "final" }, finalReview);
   await check(sizes[0], {}, practice);

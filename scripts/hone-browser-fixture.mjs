@@ -17,11 +17,11 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app", scenario?: "day" | "final"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", scenario?: "day" | "final"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
-/** @typedef {{team:string,requestId:string} & ({action:"dispute",game:string}|{action:"practice",revision:number,change:Change})} Write */
+/** @typedef {{team:string,requestId:string} & ({action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
 /** @typedef {{clips:string[],writes:Write[],reads:number}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
@@ -36,6 +36,10 @@ const roster = [
 const upcoming = day.game;
 const final = hero("final", now).game;
 export const teamColor = "#ffca46";
+export const teamKits = {
+  home: { primary: "#043254", secondary: "#e7d7b2" },
+  away: { primary: "#f6f6ff", secondary: "#ce4934" },
+};
 
 /** @param {{id:string,name:string,hone:Scenario["tier"]}} team @param {boolean} staff */
 function fixture(team, staff) {
@@ -149,6 +153,11 @@ function fixture(team, staff) {
   };
   const plan = filmPlan([review]);
   data.reviews = [{ ...review, plan, drill: filmDrill(plan) }];
+  if (!staff)
+    data.reviewVersions = {
+      [recent.id]: "a".repeat(24),
+      [earlier.id]: "b".repeat(24),
+    };
   data.practice.priorities = staff ? [1, 2] : [0, 1, 2];
   return data;
 }
@@ -161,6 +170,8 @@ function save(data, body, staff) {
   if (body.action === "dispute") {
     assert.ok(!staff && data.plus && data.evidence && data.last);
     assert.equal(body.game, data.last.id);
+    assert.equal(body.version, data.reviewVersions?.[body.game]);
+    data.reviewVersions = {};
     data.evidence.personal = [];
     data.reviews = [];
     data.practice.priorities = [];
@@ -213,6 +224,7 @@ export async function mockHone(
     name: "Blue Team",
     logo: null,
     color: teamColor,
+    ...(theme.startsWith("team-") && { jerseyColors: teamKits }),
     hone: tier,
   };
   const data = fixture(team, staff);
@@ -245,6 +257,7 @@ export async function mockHone(
   if (!staff)
     await mockPlayer(page, origin, {
       scenario,
+      homeTeams: [team],
       meFields: { teams: [team], gameDay: false },
     });
   // Other API paths fall back to the app harness, which also mocks unknown calls.

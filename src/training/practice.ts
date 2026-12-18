@@ -172,8 +172,7 @@ function rotation(i: number, x: Activity) {
   return "Switch roles between sets.";
 }
 
-const rinkRules =
-  "Check rink rules before setting up. Where drills are restricted, practise individual skills only.";
+const rinkRules = "Check rink rules before setting up.";
 
 // Cards, the timer and the printable guide resolve the same setup and illustration.
 export function activity(

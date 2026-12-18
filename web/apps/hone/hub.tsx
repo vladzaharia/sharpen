@@ -204,7 +204,7 @@ function PracticeLinks({ data, staff, go }: Props) {
   return (
     <section className="hone-stack">
       <h2>Practice</h2>
-      <RowList label="Practice">
+      <RowList label="Practice" cells={{ last: true }}>
         <ListRow
           name={staff ? "Group plan" : "My plan"}
           meta={
@@ -275,7 +275,7 @@ function FilmLinks({ data, staff, go }: Props) {
           </Link>
         )}
       </div>
-      <RowList label="Games">
+      <RowList label="Games" cells={{ last: true }}>
         {data.plus && (game || review) && (
           <ListRow
             name={staff ? "Team findings" : "My review"}
@@ -334,8 +334,8 @@ function FilmLinks({ data, staff, go }: Props) {
           g ? (
             <ListRow
               key={g.id}
-              name={g.title}
-              meta={`${when(g.startsAt)} · ${last === g ? "Game report" : (g.spot ?? "Game details")}`}
+              name={g === last ? "Game report" : (g.spot ?? "Game details")}
+              meta={`${when(g.startsAt)} · ${g.title}`}
               open={
                 staff ? (
                   <Link

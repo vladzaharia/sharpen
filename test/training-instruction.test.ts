@@ -69,9 +69,7 @@ describe("setup-specific instructions", () => {
         for (const goalie of [false, true]) {
           if (!validSetup(i, n, goalie)) continue;
           const x = activity(i, n, goalie);
-          expect(x.space[1]).toContain(
-            "Check rink rules before setting up. Where drills are restricted, practise individual skills only.",
-          );
+          expect(x.space[1]).toContain("Check rink rules before setting up.");
           const variant = variants[x.idKey];
           if (!variant) continue;
           seen.add(x.idKey);
