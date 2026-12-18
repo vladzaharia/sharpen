@@ -35,14 +35,15 @@ import { useGameActions } from "./game-actions";
 import { GameLinks, gameLink, type RallyBack } from "./game-links";
 import type { Held } from "./gameday";
 import { Hero } from "./hero";
-import type {
-  Conflict,
-  Game,
-  GamePayload,
-  Live,
-  Payload,
-  RosterPayload,
-  Today,
+import {
+  type Conflict,
+  type Game,
+  type GamePayload,
+  gameTeam,
+  type Live,
+  type Payload,
+  type RosterPayload,
+  type Today,
 } from "./ops";
 import { ConflictReview } from "./review";
 import {
@@ -223,11 +224,7 @@ export function GameShell({
       title={information ? "Game details" : APP_NAMES.gameday}
       label={APP_NAMES.gameday}
       header={
-        <GameHeader
-          team={game?.team ?? undefined}
-          teamLoading={loading}
-          back={back}
-        >
+        <GameHeader team={gameTeam(game)} teamLoading={loading} back={back}>
           {game && <span className="gd-control-slot" ref={setBell} />}
         </GameHeader>
       }

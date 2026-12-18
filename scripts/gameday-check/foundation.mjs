@@ -241,7 +241,7 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     if (name === "phone") {
-      await checkRail(t.page);
+      await checkRail(t.page, 7);
       await t.page.getByRole("button", { name: "Add announcement" }).tap();
       await checkKeyboardDraft(t.page);
     }

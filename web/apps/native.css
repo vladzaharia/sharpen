@@ -278,6 +278,16 @@
       padding-inline: 2px;
       overflow-wrap: anywhere;
     }
+    /* Rally adds a seventh link for the coaching seat. Keep the last link
+       reachable without scrolling in the same 340pt gap. */
+    :root[data-sharpen-rail]
+      .app
+      .app-nav:has(> :nth-child(7))
+      > :is(a, button) {
+      --nav-action-y: 3px;
+      min-block-size: clamp(44px, 11dvh, min(80px, 14.28%));
+      gap: 3px;
+    }
     :root[data-sharpen-rail] .app .app-nav > :is(a, button)::before {
       inset: 0 var(--rail-left) 0 var(--rail-right);
       inline-size: 4px;

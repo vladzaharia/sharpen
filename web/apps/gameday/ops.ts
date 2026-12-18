@@ -33,6 +33,17 @@ export type Game = GamedaySnapshot & {
   /** Home seeds the cache before the first full single-game read. */
   fromHome?: boolean;
 };
+/** An older offline game or a lineup receipt can have a newer method grant
+ * than the nested team label. Never promote a disabled or player-only read. */
+export function gameTeam(game?: Game) {
+  if (!game?.team) return;
+  if (!game.method || game.team.coaching === false)
+    return { ...game.team, coaching: false as const, hone: undefined };
+  if (game.honeEnabled === false)
+    return { ...game.team, hone: "training" as const };
+  return game.team;
+}
+
 export type Today = {
   now?: number;
   serverClock?: ServerClock;

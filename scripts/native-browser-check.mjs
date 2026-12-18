@@ -7,7 +7,7 @@ import { mockTours, offer } from "./tours/harness.mjs";
 
 // Reproduce the insets provided by a folded screen. The browser test drives
 // the same mounted frame through each pose so navigation state must survive.
-export async function checkRail(page, invitation) {
+export async function checkRail(page, destinations, invitation) {
   const original = page.viewportSize();
   const screen = page.locator(".app > .app-page");
   const nav = page.locator(".app-nav");
@@ -121,7 +121,7 @@ export async function checkRail(page, invitation) {
           );
         }),
       );
-    assert.equal(targets.length, 6, "All six destinations are present");
+    assert.equal(targets.length, destinations, "All destinations are present");
     assert.ok(
       targets.every(Boolean),
       `${side} ${width}×${644 - top} at ${enlarged ? 200 : 100}%: every link and label fits`,
@@ -517,7 +517,7 @@ export async function checkNative(browser, origin) {
         await offer(page)
           .getByRole("heading", { name: "Find public ice" })
           .waitFor();
-        await checkRail(page, offer(page));
+        await checkRail(page, 6, offer(page));
         await logo.click();
         await page.locator(".player-ice").waitFor();
         // Keep a real unresolved reply error while editing and rotating.

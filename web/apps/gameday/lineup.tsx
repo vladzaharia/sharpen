@@ -58,6 +58,7 @@ import {
   arrival,
   effectiveMarks,
   type Game,
+  gameTeam,
   markWord,
   type Person,
   type RollRow,
@@ -1003,7 +1004,7 @@ export function PlayerSheet({
         disabled={!online}
       />
       <DisciplineLine discipline={person.discipline} />
-      {game.team?.hone === "plus" && (
+      {gameTeam(game)?.hone === "plus" && (
         <HoneLink staff team={game.teamId} player={person.id} section="players">
           Player coaching
         </HoneLink>

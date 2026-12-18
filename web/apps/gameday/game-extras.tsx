@@ -8,7 +8,7 @@ import { useTeamEvents } from "./events";
 import { GameFilm } from "./film";
 import type { ScreenProps } from "./frame";
 import { RallyAnnouncements } from "./game-announcements";
-import type { Game } from "./ops";
+import { type Game, gameTeam } from "./ops";
 import { useRallyQueues } from "./queues";
 
 function GameEvents({ game, now }: { game: Game; now: number }) {
@@ -79,14 +79,16 @@ export function GameExtras({ props }: { props: ScreenProps }) {
   const now = time.nowMs / 1000;
   return (
     <div className="gd-game-extras" key={game.id}>
-      {game.team?.hone === "plus" && (
+      {gameTeam(game)?.hone === "plus" && (
         <HoneFooter team={team} game={game.id} staff />
       )}
       <RallyAnnouncements game={game} now={now} home={home} />
       <GameEvents game={game} now={now} />
-      {game.film && game.honeEnabled !== false && (
-        <GameFilm props={props} film={game.film} />
-      )}
+      {game.film &&
+        game.honeEnabled !== false &&
+        game.team.coaching !== false && (
+          <GameFilm props={props} film={game.film} />
+        )}
     </div>
   );
 }
