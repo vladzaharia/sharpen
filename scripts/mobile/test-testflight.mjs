@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { androidNotes, whatToTest } from "./release-notes.mjs";
+import { androidNotes, playNotes, whatToTest } from "./release-notes.mjs";
 import { buildRead, distribute, selectRelease } from "./testflight.mjs";
 
 const ref = ({ type, id }) => ({ type, id });
@@ -148,7 +148,12 @@ for (const app of ["Stride", "Rally"]) {
     assert.equal(t.notes[0].attributes.whatsNew, "Test");
     const text = t.notes[1].attributes.whatsNew;
     assert.ok(text.startsWith(`${app} 1.0.0 (1002)`));
-    assert.match(text, /Calendar → Phone/);
+    assert.ok(
+      text.includes(
+        app === "Stride" ? "Settings → App" : "Settings. In Calendar sync",
+      ),
+    );
+    assert.doesNotMatch(text, /Calendar → Phone/);
     assert.match(text, /TestFlight feedback/);
     for (const item of [
       "Discord",
@@ -257,8 +262,38 @@ test("does not retry failed requests or advance until Apple confirms the prior o
   assert.equal((await buildRead(t.request, pick)).notify, false);
 });
 
+test("Play instructions fit each listing and use the controls in the installed app", () => {
+  for (const app of ["Stride", "Rally"]) {
+    const text = playNotes(app);
+    assert.ok(text.length <= 500);
+    assert.doesNotMatch(text, /Calendar → Phone|https?:\/\//);
+    assert.ok(
+      text.includes(
+        app === "Stride"
+          ? "Settings → App → Travel times"
+          : "Settings → Calendar sync",
+      ),
+    );
+    for (const part of [
+      "Discord",
+      "Apple or Google",
+      "Android version",
+      "Leave out",
+    ])
+      assert.ok(text.includes(part));
+  }
+  assert.throws(() => playNotes("Other"), /Unknown/);
+});
+
 test("Android notes feature both products and the installation link", () => {
   const notes = androidNotes("1003");
-  for (const part of ["Stride", "Rally", "F-Droid", "1003", "Calendar → Phone"])
+  for (const part of [
+    "Stride",
+    "Rally",
+    "F-Droid",
+    "1003",
+    "Settings → App → Travel times",
+    "Settings → Calendar sync",
+  ])
     assert.ok(notes.includes(part));
 });
