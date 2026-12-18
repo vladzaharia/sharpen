@@ -624,8 +624,12 @@
     text-decoration: none;
   }
   .app-switcher {
+    --mark-pad: 12px;
     gap: 0;
     flex: none;
+  }
+  .app-switcher:first-child {
+    margin-inline-start: calc(-1 * var(--mark-pad));
   }
   .app-wordmark,
   .app-identity > :is(a, button),
@@ -635,7 +639,7 @@
     border: 0;
     border-radius: var(--radius);
     background: transparent;
-    padding: 0;
+    padding: var(--space-xs) var(--space-sm);
     color: var(--snow);
     font: inherit;
     font-weight: var(--weight-strong);
@@ -651,8 +655,8 @@
     line-height: var(--leading-tight);
     white-space: nowrap;
   }
-  .app-switcher .app-wordmark > strong {
-    margin-inline-end: var(--space-sm);
+  .app-switcher .app-wordmark {
+    padding-inline: var(--mark-pad);
   }
   .app-wordmark > svg {
     color: var(--silver);
@@ -705,7 +709,6 @@
   }
   .app-context > .server-switch {
     min-inline-size: 0;
-    padding-inline: var(--space-sm);
   }
   .server-switch > svg {
     color: var(--silver);
@@ -758,6 +761,17 @@
   .choice-heading :is(h1, h2) {
     font-size: 1.75rem;
     overflow-wrap: anywhere;
+    margin-block: 10px;
+  }
+  /* Keep Back and Close within reach while focus moves through long lists. */
+  .choice-dialog:modal:has(> .choice-list) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .choice-dialog > .choice-list {
+    min-block-size: 0;
+    overflow-y: auto;
+    scroll-padding-block: var(--choice-gap);
   }
   .choice-heading .server-switch {
     display: flex;
@@ -765,14 +779,14 @@
     gap: var(--control-gap);
     min-block-size: var(--control-height);
     min-inline-size: 0;
-    padding: 0;
+    padding: var(--space-xs) var(--space-sm);
     border: none;
     background: none;
     border-radius: var(--radius);
   }
   .theme-trigger.button {
     flex: none;
-    padding-inline: 6px;
+    padding-inline: var(--space-sm);
     gap: 6px;
     color: var(--accent);
   }
@@ -807,7 +821,6 @@
       grid-row: 2;
       grid-column: 1 / -1;
       justify-self: start;
-      padding-inline: 0;
     }
   }
   /* Show the live page behind the picker. The chooser stays mounted so
@@ -1165,12 +1178,56 @@
       animation: sharpen-open-shade var(--motion-veil);
     }
   }
+  .settings-heading,
+  .settings-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+    align-items: center;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .settings-heading {
+    container: settings-heading / inline-size;
+    justify-content: space-between;
+  }
+  .settings-tools {
+    border: 0;
+    max-inline-size: 100%;
+  }
+  .settings-tools :where(.button) > svg {
+    color: var(--accent);
+  }
+  .settings-theme {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    color: var(--muted);
+  }
+  @container settings-heading (width < 36rem) {
+    .settings-theme {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container settings-heading (width < 21rem) {
+    .settings-tools:has(> :nth-child(2)) {
+      flex-basis: 100%;
+    }
+    .settings-tools > .button {
+      flex: 1 1 auto;
+    }
+  }
   .app-identity {
     flex: none;
   }
   .app-identity > :is(a, button) {
     min-inline-size: max(44px, var(--identity-size));
     min-block-size: max(var(--control-height), var(--identity-size));
+    padding: 0 var(--space-xs);
   }
   .app-identity:only-child,
   .app-header:not(:has(.app-context, .app-header-title)) > .app-identity {
@@ -1224,9 +1281,11 @@
     }
   }
   @container app-header (max-width: 26rem) {
+    .app-switcher {
+      --mark-pad: var(--space-sm);
+    }
     .app-context > .server-switch {
       min-inline-size: 44px;
-      padding-inline: 0;
       gap: 4px;
     }
   }
@@ -1239,6 +1298,7 @@
     }
     .app-context > :is(a, button) {
       font-size: var(--text-xs);
+      padding-inline: var(--space-xs);
     }
     .app-header-mark {
       inline-size: 25px;

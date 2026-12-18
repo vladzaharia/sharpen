@@ -30,6 +30,7 @@ import { Segmented } from "../../team/segmented";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
+import { SettingsHeading } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
 import {
@@ -512,7 +513,7 @@ export function SettingsPage() {
   return (
     <PlayerApp title="Settings" fullBleed customHeading>
       <div className="settings">
-        <h1>Settings</h1>
+        <SettingsHeading />
         {!teamOn ? (
           <AppPreferences app="player" />
         ) : me.isPending ? (

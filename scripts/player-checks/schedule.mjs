@@ -813,9 +813,20 @@ async function feeds(browser, origin, output) {
   assert.equal(await sheet(page).getByLabel("Drop-In").count(), 0);
   await page.keyboard.press("Escape");
 
-  state.empty = true;
   state.scheduleNoIce = false;
+  await visit("&view=month&day=2026-12-16");
+  await row(page, "Drop-In").first().waitFor();
+  assert.equal(query(page).get("mode"), "all");
+  await button(page, "My plans").click();
+  await page.getByText("No plans.", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByText("No plans.", { exact: true }).waitFor();
+  assert.equal(query(page).get("mode"), "mine");
+
+  state.empty = true;
   await visit();
+  await page.getByText("No events.", { exact: true }).waitFor();
+  await button(page, "My plans").click();
   await page.getByText("No plans.", { exact: true }).waitFor();
   await page
     .locator(".calendar-events")

@@ -18,7 +18,7 @@ import type { DeviceApp } from "../../../src/mobile/model";
 import { embedded } from "../../client";
 import { Failure, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { AppTools } from "../shell";
+import { AccountSettings } from "../shell";
 import { type Phone, usePhone } from "./context";
 import styles from "./device.css?url";
 import { menu, type PreferencePage, PreferenceSheet } from "./phone";
@@ -37,7 +37,7 @@ export function AppPreferences({ app }: { app: DeviceApp }) {
     <div className="app-preferences">
       <link rel="stylesheet" href={styles} precedence="trip" />
       {phone && <PlanPreferences phone={phone} player={app === "player"} />}
-      <AppTools />
+      <AccountSettings />
       {!embedded &&
         nativeClient(navigator.userAgent)?.product === APP_NAMES[app] && (
           <Suspense fallback={null}>
@@ -83,11 +83,9 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
     supports("widget") || supports("search") || supports("background");
   return (
     <>
-      {phone.unavailable ? (
-        <p className="trip-explanation">{phone.unavailable}</p>
-      ) : (
+      {!phone.unavailable && (
         <>
-          <section className="trip-stack">
+          <section className="trip-stack trip-settings">
             <h2>Trips</h2>
             <RowList
               className="preference-links"

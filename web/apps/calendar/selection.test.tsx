@@ -7,6 +7,7 @@ import { CalendarEntry, CalendarRow, CalendarTime } from "./row";
 import {
   type Choices,
   calendarFilters,
+  calendarListing,
   calendarRows,
   categoriesFor,
   visibleRinks,
@@ -55,13 +56,9 @@ const options: Choices = {
 };
 
 function keys(search: Record<string, string>, choices = options, at = now) {
-  return calendarRows(
-    choices,
-    range,
-    calendarFilters(search, choices),
-    zone,
-    at,
-  ).visible.map(({ item }) => item.key);
+  return calendarListing(choices, range, search, zone, at).visible.map(
+    ({ item }) => item.key,
+  );
 }
 
 it("shows one overnight link until the end, with its original date", () => {
@@ -122,6 +119,42 @@ it("opens discovery for a teamless skater without picks and never hides their in
     "open",
   ]);
 });
+
+it("defaults to all events only when the selected dates have no plans", () => {
+  const tomorrow = item("game", "game", { teamId: "a", startsAt: now + 86400 });
+  const choices: Choices = {
+    ...options,
+    items: [tomorrow],
+    ice: {
+      ...options.ice,
+      items: [
+        item("drop-in", "pick", { mine: true, startsAt: now + 7 * 86400 }),
+        item("stick-puck", "open"),
+      ],
+    },
+  };
+  expect(keys({}, choices)).toEqual(["game"]);
+  expect(keys({}, { ...choices, teamId: "b" })).toEqual(["open"]);
+  expect(keys({ mode: "mine" }, { ...choices, teamId: "b" })).toEqual([]);
+  const month = calendarRange({ view: "month" }, range.today);
+  const listing = calendarListing(choices, month, {}, zone, now);
+  expect(listing.filters.mode).toBe("all");
+  expect(listing.visible.map(({ item }) => item.key)).toEqual(["open"]);
+  expect(listing.byDay.get("2026-12-24")).toEqual([tomorrow]);
+  expect(
+    calendarListing(choices, month, {}, zone, now, true).filters.mode,
+  ).toBe("mine");
+  expect(
+    calendarListing(choices, month, {}, zone, now, false, true).filters.mode,
+  ).toBe("mine");
+  for (const status of [{ busy: true }, { unavailable: () => true }]) {
+    const partial = { ...choices, ice: { ...choices.ice, ...status } };
+    expect(calendarListing(partial, month, {}, zone, now).filters.mode).toBe(
+      "mine",
+    );
+  }
+});
+
 it("retires stale categories and searches authorized rink names and regions locally", () => {
   const current = {
     ...options,

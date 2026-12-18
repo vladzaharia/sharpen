@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
+import { setTextScale } from "./player-checks/fixture.mjs";
 
 export const digest = (...parts) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
@@ -30,8 +31,38 @@ export const button = (where, name) =>
 // The installed apps have no app chooser. Account actions must remain
 // reachable in Settings, including when a phone has no calendar access.
 export async function accountControls(page, shot) {
-  const general = page.getByRole("list", { name: "General", exact: true });
+  const general = page.getByRole("group", { name: "General", exact: true });
   await general.getByText("App color", { exact: true }).waitFor();
+  await button(page, "Blocked people").waitFor();
+  const padding = await page.evaluate(() => {
+    const brand = document.querySelector(".app-switcher .app-wordmark");
+    const box = brand.getBoundingClientRect();
+    const content = [...brand.children]
+      .map((node) => node.getBoundingClientRect())
+      .filter((rect) => rect.width > 1);
+    const start = content[0].left - box.left;
+    const end = box.right - content.at(-1).right;
+    const rows = [...document.querySelectorAll(".preference-links .list-row")];
+    return {
+      start,
+      end,
+      height: box.height,
+      insets: rows.map(
+        (row) =>
+          row.querySelector(".list-row__lead svg").getBoundingClientRect()
+            .left - row.getBoundingClientRect().left,
+      ),
+    };
+  });
+  assert.ok(
+    padding.start >= 8 && Math.abs(padding.start - padding.end) < 1,
+    `The app mark has equal padding on both sides ${JSON.stringify(padding)}`,
+  );
+  assert.ok(padding.height >= 44);
+  assert.ok(
+    padding.insets.every((value) => value >= 16),
+    `Settings icons clear the panel edge ${JSON.stringify(padding.insets)}`,
+  );
   await button(general, "Theme picker").click();
   const picker = page.getByRole("dialog", { name: "Theme picker" });
   await picker.getByRole("radio", { name: "Teal" }).check();
@@ -75,6 +106,31 @@ const address = "player.with.a.long.address@example.com";
 async function signInControls(page, shot) {
   await page.getByRole("heading", { name: "Sign-in methods" }).waitFor();
   const add = button(page, "Add email");
+  const size = page.viewportSize();
+  if (size.width === 390) {
+    await page.setViewportSize({ width: 320, height: 680 });
+    await setTextScale(page, 200);
+    try {
+      await add.scrollIntoViewIfNeeded();
+      assert.ok(
+        await add.evaluate((button) => {
+          const list = button.closest(".my-methods");
+          const box = list.getBoundingClientRect();
+          const action = button.getBoundingClientRect();
+          return (
+            list.scrollWidth <= list.clientWidth + 1 &&
+            action.left >= box.left + 16 &&
+            action.right <= box.right - 16
+          );
+        }),
+        "The email action fits inside the panel at double text size",
+      );
+      await shot("settings-large-text");
+    } finally {
+      await setTextScale(page, null);
+      await page.setViewportSize(size);
+    }
+  }
   await add.click();
   const dialog = page.getByRole("dialog", { name: "Add email" });
   await dialog

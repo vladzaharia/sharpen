@@ -187,8 +187,12 @@ export async function run(h, size) {
           }),
         { times: 1 },
       );
+      const refused = page.waitForResponse(device);
       await page.goto(settings);
-      await page.getByText(denied, { exact: true }).waitFor();
+      assert.equal((await refused).status(), 403);
+      await button(page, "Add email").waitFor();
+      await button(page, "Upcoming trips").waitFor({ state: "hidden" });
+      assert.equal(await page.getByText(denied, { exact: true }).count(), 0);
       assert.equal(await button(page, "Retry").count(), 0);
       assert.equal(await button(page, "Upcoming trips").count(), 0);
       await h.shot(t, "mobile-manager");
