@@ -150,6 +150,15 @@ for (const app of ["Stride", "Rally"]) {
     assert.ok(text.startsWith(`${app} 1.0.0 (1002)`));
     assert.match(text, /Calendar → Phone/);
     assert.match(text, /TestFlight feedback/);
+    for (const item of [
+      "Discord",
+      "six-digit code",
+      "Apple or Google",
+      "Sign out",
+      "Leave out codes",
+    ])
+      assert.ok(text.includes(item));
+    assert.match(text, app === "Stride" ? /jersey/ : /roll call/);
     await distribute(t.request, pick, pause);
     assert.equal(t.changes.length, 4);
   });
