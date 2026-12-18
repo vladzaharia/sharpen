@@ -1,5 +1,5 @@
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Check, ChevronDown } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, UserRoundPlus } from "lucide-react";
 import {
   Fragment,
   useContext,
@@ -10,7 +10,7 @@ import {
 import { FULL, GOALIES_FULL, IM_GOING, SKATERS_FULL } from "../../../src/copy";
 import { useChangeMotion } from "../../brand";
 import { type ServerClock, serverNowMs } from "../../server-clock";
-import { Button, Failure, Notice, Sheet, toast } from "../../ui";
+import { Button, Failure, Sheet, toast } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { type IceSession, playerKey, useAct } from "../player/api";
 import { iceClock, iceCount, iceName, iceRole } from "./ice-listings";
@@ -21,6 +21,7 @@ type Props = {
   timeZone: string;
   now: number;
   serverClock?: ServerClock;
+  fittingOnly?: boolean;
 };
 type Choice = "goalie" | "skater" | "going" | "remove";
 const subscribe = (update: () => void) => onlineManager.subscribe(update);
@@ -30,7 +31,7 @@ export function useIceOnline() {
   return useSyncExternalStore(subscribe, online, () => true);
 }
 
-export function RinkSite({ url, label }: { url: string; label: string }) {
+function RinkSite({ url, label }: { url: string; label: string }) {
   return (
     <a
       className="button button--quiet"
@@ -67,7 +68,8 @@ function PickSheet({
   offline,
   onClose,
   serverClock,
-}: Pick<Props, "session" | "timeZone" | "serverClock"> & {
+  fittingOnly,
+}: Pick<Props, "session" | "timeZone" | "serverClock" | "fittingOnly"> & {
   expired: string | null;
   offline: boolean;
   onClose: () => void;
@@ -85,11 +87,32 @@ function PickSheet({
   const { kind, source, monday, key, rinkId, startsAt, mine } = session;
   const { date, local, visitor, rink } = iceClock(session, timeZone);
   const current = mine ? (session.as ?? "going") : null;
-  const initial = current ?? (kind === "drop-in" ? session.defaultAs : "going");
   const choices: Exclude<Choice, "remove">[] =
-    kind === "drop-in" ? session.goingAs : ["going"];
+    kind === "drop-in"
+      ? fittingOnly
+        ? session.goingAs
+        : ["skater", "goalie"]
+      : ["going"];
+  const available = (choice: Choice) => {
+    if (choice === "remove") return mine;
+    if (!session.canGo) return false;
+    return choice === "going" || session.goingAs.includes(choice);
+  };
+  const initial =
+    current && available(current)
+      ? current
+      : kind === "drop-in"
+        ? session.defaultAs
+        : "going";
   const save = async (choice: Choice) => {
-    if (pending || expired || offline || choice === current) return;
+    if (
+      pending ||
+      expired ||
+      offline ||
+      choice === current ||
+      !available(choice)
+    )
+      return;
     if (serverClock && serverNowMs(serverClock) >= startsAt * 1000) {
       void client.invalidateQueries({ queryKey: playerKey(guild) });
       return;
@@ -131,7 +154,9 @@ function PickSheet({
     void client.invalidateQueries({ queryKey: playerKey(guild) });
   };
   const error =
-    failed && (failed.choice === "remove" ? mine : failed.choice !== current)
+    failed &&
+    available(failed.choice) &&
+    (failed.choice === "remove" ? mine : failed.choice !== current)
       ? failed
       : null;
   return (
@@ -139,7 +164,9 @@ function PickSheet({
       title={iceName(kind)}
       onClose={onClose}
       busy={pending}
-      initialFocus={!expired && !offline ? preferred : undefined}
+      initialFocus={
+        !expired && !offline && session.canGo ? preferred : undefined
+      }
       className="ice-sheet"
     >
       <div className="ice-summary">
@@ -148,6 +175,7 @@ function PickSheet({
           {date} · {local}
         </span>
         {visitor && <span>{visitor}</span>}
+        {(expired || offline) && <span>{expired ?? "Offline"}</span>}
       </div>
       <dl className="ice-facts">
         {source && rink && (
@@ -164,28 +192,35 @@ function PickSheet({
             </dd>
           </>
         )}
-        <dt>Going</dt>
-        <dd>{iceCount(session)}</dd>
+        {session.goingCount > 0 && (
+          <>
+            <dt>Going</dt>
+            <dd>{iceCount(session)}</dd>
+          </>
+        )}
       </dl>
-      {expired || offline ? (
-        <Notice>{expired ?? "Offline"}</Notice>
-      ) : (
+      {!expired && !offline && (
         <fieldset className="ice-pick" disabled={pending} aria-busy={pending}>
-          <legend>
-            {server?.name
-              ? `Show ${server.name} I’m going`
-              : "Show my club I’m going"}
-          </legend>
+          <legend>Visible to {server?.name ?? "your club"}</legend>
           <div data-tour={guide ? "player-ice-going" : undefined}>
             {choices.map((choice) => (
               <Button
                 key={choice}
                 ref={initial === choice ? preferred : undefined}
                 aria-pressed={current === choice}
-                variant={current === choice ? "primary" : "secondary"}
+                disabled={!available(choice)}
+                variant={
+                  current === choice || choice === "going"
+                    ? "primary"
+                    : "secondary"
+                }
                 onClick={() => void save(choice)}
               >
-                {current === choice && <Check size={16} aria-hidden />}
+                {current === choice ? (
+                  <Check size={16} aria-hidden />
+                ) : (
+                  choice === "going" && <UserRoundPlus size={18} aria-hidden />
+                )}
                 {choice === "going" ? IM_GOING : iceRole(choice)}
               </Button>
             ))}
@@ -215,20 +250,26 @@ function PickSheet({
   );
 }
 
-export function IceRow({ session, timeZone, now, serverClock }: Props) {
+export function IceRow({
+  session,
+  timeZone,
+  now,
+  serverClock,
+  fittingOnly,
+}: Props) {
   const [open, setOpen] = useState(false);
   const connected = useIceOnline();
   const guide = useContext(CalendarEntry)?.publicIceGuide;
   const { startsAt, endsAt, kind, mine, spots, as } = session;
   const expired =
-    !session.canGo || now >= startsAt
+    session.state === "started" || now >= startsAt
       ? now >= endsAt
         ? "Ended"
         : "In progress"
       : null;
   const label = mine
     ? iceRole(as)
-    : expired || !connected
+    : expired || !connected || !session.canGo
       ? "Details"
       : "Choose";
   const motion = useChangeMotion<HTMLSpanElement>(label, "receipt");
@@ -255,7 +296,9 @@ export function IceRow({ session, timeZone, now, serverClock }: Props) {
           <Button
             aria-haspopup="dialog"
             data-tour={
-              guide && !expired && connected ? "player-ice-time" : undefined
+              guide && !expired && connected && session.canGo
+                ? "player-ice-time"
+                : undefined
             }
             aria-label={`${label} · ${title} · ${place(session)} · ${date} · ${local}`}
             onClick={show}
@@ -268,6 +311,7 @@ export function IceRow({ session, timeZone, now, serverClock }: Props) {
               session={session}
               timeZone={timeZone}
               serverClock={serverClock}
+              fittingOnly={fittingOnly}
               expired={expired}
               offline={!connected}
               onClose={() => setOpen(false)}

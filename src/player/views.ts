@@ -212,7 +212,7 @@ export type IceSession = {
   /** My own role on a Drop in pick; null on Stick and Puck or when I am not going. */
   as: "skater" | "goalie" | null;
   state: "open" | "started" | "full";
-  /** Going may be offered: false once the session has started. */
+  /** A new pick is possible before the start if a position is available. */
   canGo: boolean;
   /** What a Going on this session asks: Skater or Goalie on a Drop in, nothing on Stick and Puck (one tap). */
   goingAs: ("skater" | "goalie")[];

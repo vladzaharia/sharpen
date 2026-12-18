@@ -30,7 +30,17 @@ const allowances: Record<keyof Trip, string> = {
 };
 type Edit = { settings: Preferences; save: (value: Preferences) => void };
 
-export function TravelForm({ settings, save }: Edit) {
+const groups = [
+  ["Driving", ["drive", "returning", "parking"]],
+  ["At the rink", ["skater", "goalie", "before"]],
+  ["Before leaving", ["breakfast", "pack"]],
+] as const;
+
+export function TravelForm({
+  settings,
+  save,
+  pending,
+}: Edit & { pending: boolean }) {
   const fields = Object.keys(allowances) as (keyof Trip)[];
   return (
     <Form
@@ -43,23 +53,30 @@ export function TravelForm({ settings, save }: Edit) {
         save({ ...settings, trip });
       }}
     >
-      <div className="trip-fields">
-        {fields.map((name) => (
-          <Field key={name} label={allowances[name]} suffix="min">
-            <input
-              type="number"
-              required
-              min={0}
-              max={limits[name]}
-              step={1}
-              inputMode="numeric"
-              name={name}
-              defaultValue={settings.trip[name]}
-            />
-          </Field>
-        ))}
-      </div>
-      <Button type="submit" variant="primary">
+      <p className="trip-explanation">
+        These times apply to every trip unless you use a drive estimate.
+      </p>
+      {groups.map(([label, names]) => (
+        <Fieldset key={label} label={label}>
+          <div className="trip-fields">
+            {names.map((name) => (
+              <Field key={name} label={allowances[name]} suffix="min">
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  max={limits[name]}
+                  step={1}
+                  inputMode="numeric"
+                  name={name}
+                  defaultValue={settings.trip[name]}
+                />
+              </Field>
+            ))}
+          </div>
+        </Fieldset>
+      ))}
+      <Button type="submit" variant="primary" disabled={pending}>
         Save times
       </Button>
     </Form>

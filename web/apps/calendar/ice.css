@@ -61,31 +61,7 @@
   .ice-actions a {
     margin-inline-start: auto;
   }
-  .ice-listings {
-    font-size: var(--text-sm);
-  }
-  .ice-listings summary {
-    color: var(--warning);
-    cursor: pointer;
-    padding-block: var(--space-sm);
-  }
-  .ice-listings ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .ice-listings li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs);
-    padding-block: var(--space-sm);
-  }
-  .ice-listings li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .ice-listings li span {
-    flex: 1 1 12rem;
-    overflow-wrap: anywhere;
+  .ice-facts:empty {
+    display: none;
   }
 }

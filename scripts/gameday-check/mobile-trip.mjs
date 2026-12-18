@@ -102,7 +102,35 @@ export async function run(h, size) {
     ]);
 
     await page.goto(`${h.url("/team/calendar")}&team=t1`);
-    await button(page, "Phone").click();
+    await page
+      .locator(".app-nav")
+      .getByRole("link", { name: "Settings" })
+      .waitFor();
+    assert.equal(await button(page, "Phone").count(), 0);
+    assert.equal(
+      await page.getByRole("link", { name: "Back", exact: true }).count(),
+      0,
+    );
+    await page
+      .locator(".app-nav")
+      .getByRole("link", { name: "Settings" })
+      .click();
+    await button(page, "Upcoming trips").waitFor();
+    assert.equal(await page.locator(".app-identity a").count(), 0);
+    assert.equal(
+      await page
+        .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })
+        .count(),
+      0,
+    );
+    const brand = page.locator(".app-switcher .app-wordmark");
+    assert.equal(
+      new URL(await brand.getAttribute("href"), h.origin).pathname,
+      "/apps/gameday",
+    );
+    assert.equal(await button(page, "Find ice").count(), 0);
+    await h.shot(t, "mobile-settings");
+    await button(page, "Upcoming trips").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
     await button(sheet, "Save once").waitFor();
@@ -126,6 +154,54 @@ export async function run(h, size) {
         .and(page.locator("[aria-current=step]"))
         .waitFor();
       assert.equal(await bench.count(), 0);
+
+      const settings = `${h.url("/team/settings")}&team=t1`;
+      const device = `${h.origin}/api/gameday/device**`;
+      const denied = "Rally trips are for Captains and Alternates.";
+      await page.route(
+        device,
+        (route) =>
+          route.fulfill({
+            status: 403,
+            json: { error: denied, code: "rally-seat" },
+          }),
+        { times: 1 },
+      );
+      await page.goto(settings);
+      await page.getByText(denied, { exact: true }).waitFor();
+      assert.equal(await button(page, "Retry").count(), 0);
+      assert.equal(await button(page, "Upcoming trips").count(), 0);
+      await h.shot(t, "mobile-manager");
+      await page.route(
+        device,
+        (route) =>
+          route.fulfill({
+            status: 503,
+            json: { error: "Service unavailable." },
+          }),
+        { times: 1 },
+      );
+      await page.reload();
+      const failure = page.getByText("Couldn’t refresh trips.");
+      await failure.waitFor();
+      await button(page, "Retry").click();
+      await button(page, "Calendar sync").waitFor();
+      await failure.waitFor({ state: "hidden" });
+      await button(page, "Upcoming trips").click();
+      await sheet.getByText("Locker room 2 · Light jersey").waitFor();
+
+      await page.route(`${h.origin}/api/gameday/today**`, (route) =>
+        route.fulfill({
+          status: 403,
+          json: { code: "not-captain", error: "Captains and Alternates only." },
+        }),
+      );
+      await page.goto(h.url(""));
+      await button(page, "Sign out").waitFor();
+      assert.equal(
+        await page.getByRole("link", { name: /My apps|Account|Back/ }).count(),
+        0,
+      );
     }
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.benchWrites, []);

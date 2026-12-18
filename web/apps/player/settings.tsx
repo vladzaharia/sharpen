@@ -4,7 +4,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   DUTY_NAMES,
   DUTY_ON_WORDS,
-  PHONE,
   PHONE_CLEARED_LINE,
   PHONE_NONE,
   PHONE_SAVED_BY,
@@ -19,6 +18,7 @@ import {
   TEST_DM_SENT,
   testDmWait,
 } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
 import { type Ranking, SKATER_POSITIONS } from "../../../src/team/positions";
 import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
@@ -29,6 +29,7 @@ import { serverNowMs, useSessionClock } from "../../session-clock";
 import { Segmented } from "../../team/segmented";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { AppPreferences } from "../device/app-preferences";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
 import {
@@ -57,7 +58,7 @@ function PhoneSection({ data }: { data: PlayerMe }) {
   return (
     <section className="member-preference">
       <div className="preference-heading">
-        <h2>{PHONE}</h2>
+        <h2>Phone number</h2>
         <Button
           aria-label={phone ? "Edit phone" : "Add phone"}
           onClick={() => setEditing(true)}
@@ -459,26 +460,30 @@ function Body({
   data: Read<PlayerMe>;
   subsFirst: boolean;
 }) {
-  const [messages, setMessages] = useState(subsFirst);
+  const [area, setArea] = useState(
+    subsFirst && data.prefs ? "Messages" : "App",
+  );
   return (
     <>
-      {data.prefs && (
-        <div className="settings-areas">
-          <Segmented label="Settings" hideLabel fill>
-            <Button aria-pressed={!messages} onClick={() => setMessages(false)}>
-              Player
-            </Button>
-            <Button
-              data-tour="player-messages"
-              aria-pressed={messages}
-              onClick={() => setMessages(true)}
-            >
-              Messages
-            </Button>
-          </Segmented>
-        </div>
-      )}
-      {messages && data.prefs ? (
+      <div className="settings-areas">
+        <Segmented label="Settings" hideLabel fill>
+          {["App", "Player", ...(data.prefs ? ["Messages"] : [])].map(
+            (name) => (
+              <Button
+                key={name}
+                data-tour={name === "Messages" ? "player-messages" : undefined}
+                aria-pressed={area === name}
+                onClick={() => setArea(name)}
+              >
+                {name}
+              </Button>
+            ),
+          )}
+        </Segmented>
+      </div>
+      {area === "App" ? (
+        <AppPreferences app="player" />
+      ) : area === "Messages" && data.prefs ? (
         <Messages data={data} subsFirst={subsFirst} />
       ) : (
         <div className="settings-columns">
@@ -494,10 +499,13 @@ function Body({
 }
 
 export function SettingsPage() {
-  const { guild } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild } = scope;
+  const teamOn = moduleOn(scope, "team");
   const subsFirst = useSearch({ strict: false }).tab === "subs";
   const me = useQuery({
     ...meQuery(guild),
+    enabled: teamOn,
     refetchOnWindowFocus: "always",
     refetchOnMount: "always",
   });
@@ -505,10 +513,15 @@ export function SettingsPage() {
     <PlayerApp title="Settings" fullBleed customHeading>
       <div className="settings">
         <h1>Settings</h1>
-        {me.isPending ? (
+        {!teamOn ? (
+          <AppPreferences app="player" />
+        ) : me.isPending ? (
           <PlayerLoading rows={3} />
         ) : me.isError ? (
-          <Failure error={me.error} retry={() => void me.refetch()} />
+          <>
+            <AppPreferences app="player" />
+            <Failure error={me.error} retry={() => void me.refetch()} />
+          </>
         ) : me.data.personId ? (
           <Body
             key={`${guild}:${me.data.personId}:${subsFirst}`}
@@ -516,19 +529,22 @@ export function SettingsPage() {
             subsFirst={subsFirst}
           />
         ) : (
-          <PlayerEmpty
-            action={
-              <Link
-                to={playerPaths.profile}
-                search={playerSearch(guild)}
-                className="button button--primary"
-              >
-                Open my profile
-              </Link>
-            }
-          >
-            No profile yet.
-          </PlayerEmpty>
+          <>
+            <AppPreferences app="player" />
+            <PlayerEmpty
+              action={
+                <Link
+                  to={playerPaths.profile}
+                  search={playerSearch(guild)}
+                  className="button button--primary"
+                >
+                  Open my profile
+                </Link>
+              }
+            >
+              No profile yet.
+            </PlayerEmpty>
+          </>
         )}
       </div>
     </PlayerApp>

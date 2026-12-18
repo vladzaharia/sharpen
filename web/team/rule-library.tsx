@@ -117,7 +117,7 @@ function BookLink({ book }: { book: RuleGroup }) {
   );
 }
 
-/** Books share a federation heading. A player can open one topic or see every search result. */
+/** Readers see the book title directly. Editors also see the federation and revision. */
 export function RuleLibrary<T extends Rule>({
   groups,
   entries,
@@ -142,7 +142,9 @@ export function RuleLibrary<T extends Rule>({
             : null;
         return (
           <section key={federation}>
-            <h2>{single ? <BookLink book={single} /> : federation}</h2>
+            {bookNote && (
+              <h2>{single ? <BookLink book={single} /> : federation}</h2>
+            )}
             {books.map(({ book, topics }) => (
               <section className="rule-book" key={book.id}>
                 {bookNote ? (
@@ -155,11 +157,9 @@ export function RuleLibrary<T extends Rule>({
                     {bookNote(book)}
                   </div>
                 ) : (
-                  !single && (
-                    <h3>
-                      <BookLink book={book} />
-                    </h3>
-                  )
+                  <h2>
+                    <BookLink book={book} />
+                  </h2>
                 )}
                 {topics.map(({ topic, entries: rows }, index) => (
                   <details

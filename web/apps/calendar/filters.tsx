@@ -1,6 +1,6 @@
 import { ArrowLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { CALENDAR_ICE_NAMES, KIND_NAMES } from "../../../src/copy";
+import { CALENDAR_ICE_NAMES } from "../../../src/copy";
 import { Button, Empty, Field, IconButton, Sheet } from "../../ui";
 import { calendarDay, calendarWindow } from "./dates";
 import { periodLabel } from "./days";
@@ -126,7 +126,6 @@ function Events({ filters, choices, update }: Edit) {
             change={() => changeType(type)}
           >
             {categoryNames[type]}
-            {type === "stick-puck" && ` · ${KIND_NAMES[type]}`}
           </Option>
         ))}
       </fieldset>
@@ -271,9 +270,16 @@ function FilterSheet(props: Props & { close: () => void }) {
     const body = content.current;
     if (!body || (!previous.current && !group)) return;
     body.closest(".sheet")?.scrollTo({ top: 0 });
-    const target = group
-      ? body.querySelector<HTMLElement>("input, select")
-      : body.querySelector<HTMLElement>(`[data-group="${previous.current}"]`);
+    const target =
+      group === "rinks"
+        ? body
+            .closest(".sheet")
+            ?.querySelector<HTMLElement>(".calendar-sheet-title button")
+        : group
+          ? body.querySelector<HTMLElement>("input, select")
+          : body.querySelector<HTMLElement>(
+              `[data-group="${previous.current}"]`,
+            );
     target?.focus({ preventScroll: true });
     previous.current = group;
   }, [group]);

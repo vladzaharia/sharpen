@@ -7,6 +7,7 @@ import {
   productForHost,
 } from "../src/core/app-head";
 import { APP_NAMES } from "../src/core/app-names";
+import { nativeClient } from "../src/core/native-client";
 import {
   authUrl,
   hostMode,
@@ -74,11 +75,16 @@ export function signInHref(
   return authUrl(location.origin, next);
 }
 
-/** Where a person lands after signing out: the auth host, or the local home page in single-host mode. */
-export function signedOutHref(location: {
-  origin: string;
-  hostname: string;
-}): string {
+/** The operator console shares sign-out but mounts without the app router. */
+export function signedOutHref(
+  location: URL | Location,
+  installed = false,
+): string {
+  if (installed) {
+    const app = legacyAppRole(internalPath(new URL(location.href)));
+    if (app === "player" || app === "gameday")
+      return signInHref(`/apps/${app}`, location);
+  }
   if (hostMode(location.hostname) === "single") return "/";
   return `${originOf(location.origin, "auth")}/`;
 }
@@ -116,6 +122,10 @@ export const installedWindow = () =>
   matchMedia("(display-mode: fullscreen)").matches ||
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+/** A standalone install owns its navigation. Ordinary tabs retain the app directory. */
+export const appWindow = () =>
+  !!nativeClient(navigator.userAgent) || installedWindow();
 
 /** On a shared host switching apps can reuse the same document. */
 export function syncProductHead(path: string) {

@@ -1,6 +1,95 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  .app-preferences {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(16px, 2dvw, 24px);
+    inline-size: 100%;
+    max-inline-size: 58rem;
+    align-items: start;
+    container: preferences / inline-size;
+  }
+  @container preferences (inline-size >= 42rem) {
+    .app-preferences > section + section {
+      grid-column: 2;
+    }
+    .app-preferences:has(section + section) > section {
+      grid-row: 1;
+      inline-size: calc((100cqi - clamp(16px, 2dvw, 24px)) / 2);
+    }
+    .app-tools {
+      grid-column: 1 / -1;
+    }
+  }
+  .preference-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .preference-links > :where(li + li) {
+    border-block-start: 1px solid var(--line);
+  }
+  .preference-links button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--control-gap);
+    min-block-size: var(--control-height);
+    inline-size: 100%;
+    padding: var(--space-sm) 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: var(--weight-strong);
+    color: var(--ink);
+    text-align: start;
+    cursor: pointer;
+  }
+  .preference-links button:hover {
+    color: var(--accent);
+  }
+  .preference-links svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .preference-links small,
+  .trip-explanation,
+  .trip-options small {
+    display: block;
+    font-weight: normal;
+    font-size: var(--text-sm);
+    margin: 0;
+    color: var(--muted);
+  }
+  .trip-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .trip-heading .display {
+    min-inline-size: 0;
+    font-size: var(--text-xl);
+  }
+  .phone-sheet .layer-body {
+    container: trip / inline-size;
+  }
+  .trip-window {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--control-gap);
+  }
+  @container trip (inline-size >= 20rem) {
+    .trip-window {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    }
+  }
+  .trip-window input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-inline: var(--space-sm);
+  }
   .trip-stack,
   .trip-options,
   .trip-fields,
@@ -46,7 +135,7 @@
     font-variant-numeric: tabular-nums;
   }
   .trip-fields {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
     align-items: end;
   }
   .trip-fields > .field {

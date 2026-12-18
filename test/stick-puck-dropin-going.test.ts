@@ -44,7 +44,7 @@ const feed = { sessions: [] as Session[] };
 const snapshot = (from: string): WeekSnapshot => ({
   from,
   sessions: from === WEEK ? feed.sessions : [],
-  version: `${from}:${feed.sessions.length}`,
+  version: `${from}:${JSON.stringify(feed.sessions.map((s) => s.spots?.left))}`,
   rinks: RINKS.flatMap((id) =>
     (["stick-puck", "drop-in"] as const).map((kind) => ({
       id,
@@ -305,21 +305,28 @@ describe("I'm going for drop-ins", () => {
     expect(picksOf(reply)).toEqual([keys[0]]);
   });
 
-  it("a full drop-in can still be picked", async () => {
+  it("offers only open positions and refuses a stale choice without dropping an earlier pick", async () => {
     const full = first(dropIns());
+    const key = sessionKey(full);
+    await handled(press(PICK, MAYA, [key]));
     feed.sessions = feed.sessions.map((s) =>
       s.ref === full.ref && s.kind === "drop-in"
         ? { ...s, spots: { left: 0, capacity: 20 } }
         : s,
     );
     await pass();
-    const reply = await handled(press(BUTTON, MAYA));
-    const option = selects(reply)[0]?.options?.find(
-      (o) => o.value === sessionKey(full),
+    const reply = await handled(press(BUTTON, THEO));
+    expect(selects(reply)[0]?.options?.some((o) => o.value === key)).toBe(
+      false,
     );
-    expect(option).toBeDefined();
-    const picked = await handled(press(PICK, MAYA, [sessionKey(full)]));
-    expect(picksOf(picked)).toEqual([sessionKey(full)]);
+    expect(selects(reply)[1]?.options?.some((o) => o.value === key)).toBe(true);
+    expect(words(await handled(press(PICK, THEO, [key])))).toContain(
+      "Skaters full",
+    );
+    expect(picksOf(await handled(press(BUTTON, MAYA)))).toEqual([key]);
+    expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
+    await handled(press(PICK, MAYA, []));
+    expect(await rows()).toEqual([]);
   });
 
   it("a pick delivered twice changes nothing the second time", async () => {

@@ -95,11 +95,23 @@
     min-block-size: 56px;
   }
   .player-sharp__hollow + .player-sharp__hollow,
-  .player-sharp__skate,
+  .player-sharp__skate:not(:first-child),
   .player-sharp__request {
     border-block-start: 1px solid var(--line);
   }
+  .player-sharp__hollow:only-child {
+    padding-inline: 0;
+    border-block: 1px solid var(--line);
+  }
+  .player-sharp__skates > .button {
+    justify-self: start;
+    padding-inline: 0;
+    color: var(--action);
+  }
   .player-sharp__hollow b {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
     font-size: var(--text-lg);
   }
   .player-sharp__unknown {

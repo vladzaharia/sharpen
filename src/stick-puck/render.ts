@@ -92,7 +92,7 @@ export function dropInSpotsLabel(
   session: Pick<Session, "spots" | "goalies">,
 ): string | null {
   const { spots, goalies } = session;
-  if (spots && !spots.left && !goalies?.left) return FULL;
+  if (spots?.left === 0 && goalies?.left === 0) return FULL;
   const skaters = spots
     ? spots.left
       ? skaterSpotsLeft(spots.left)

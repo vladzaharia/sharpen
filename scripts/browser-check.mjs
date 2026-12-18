@@ -13,6 +13,7 @@ import {
   serverIcon,
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
+import { applyLocal } from "./local-accounts.mjs";
 import { checkOfficeHome } from "./office-home-check.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import {
@@ -1614,6 +1615,9 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   if (configured) {
+    // Starting sign-in stores the OAuth state in the preview's accounts DB.
+    if (["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname))
+      await applyLocal(origin);
     const oauth = await context.request.get(
       `${origin}/auth/discord?interactive=1`,
       { maxRedirects: 0 },
