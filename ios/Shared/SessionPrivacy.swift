@@ -45,10 +45,23 @@ enum SessionCookie {
         return bytes.base64EncodedString() == signature
     }
 
+    /// On a cold launch, iOS 27.2 can crash in cookies(for:) while WebKit
+    /// loads app-bound domains. Background refresh may run before any navigation.
     @MainActor
     static func read(_ store: WKHTTPCookieStore, for endpoint: URL) async -> [HTTPCookie] {
-        if #available(iOS 27.0, *) { return await store.cookies(for: endpoint) }
-        return await store.allCookies()
+        matching(await store.allCookies(), for: endpoint)
+    }
+
+    private static func matching(_ cookies: [HTTPCookie], for endpoint: URL) -> [HTTPCookie] {
+        let host = Product.current.host
+        guard endpoint.secureHost == host else { return [] }
+        let root = host.split(separator: ".", maxSplits: 1).last.map(String.init)
+        return cookies.filter { cookie in
+            let domain = cookie.domain.lowercased()
+            return (retired.contains(cookie.name) || cookie.name == signed)
+                && (domain == host || domain == "." + host || domain == root || domain == root.map { "." + $0 })
+                && endpoint.path.hasPrefix(cookie.path)
+        }
     }
 
     /// Ordinary and reviewer sessions now share a signed format. An old
@@ -56,15 +69,7 @@ enum SessionCookie {
     static func current(
         _ cookies: [HTTPCookie], for endpoint: URL, at now: Date
     ) -> HTTPCookie? {
-        let host = Product.current.host
-        guard endpoint.secureHost == host else { return nil }
-        let root = host.split(separator: ".", maxSplits: 1).last.map(String.init)
-        let candidates = cookies.filter { cookie in
-            let domain = cookie.domain.lowercased()
-            return (retired.contains(cookie.name) || cookie.name == signed)
-                && (domain == host || domain == "." + host || domain == root || domain == root.map { "." + $0 })
-                && endpoint.path.hasPrefix(cookie.path)
-        }
+        let candidates = matching(cookies, for: endpoint)
         guard candidates.count == 1, let cookie = candidates.first, cookie.name == signed, cookie.path == "/",
             cookie.isSecure, cookie.isHTTPOnly, cookie.expiresDate.map({ $0 > now }) != false,
             (1...4096).contains(cookie.value.utf8.count)
