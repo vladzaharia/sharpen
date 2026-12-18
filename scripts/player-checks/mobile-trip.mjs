@@ -11,6 +11,7 @@ import {
   installPhone,
   phoneAgenda,
   userAgent,
+  watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
 import {
   actionDone,
@@ -151,6 +152,7 @@ async function open({ browser, origin, output }, width, platform) {
   });
   const page = await context.newPage();
   const errors = [];
+  watchTripRendering(page, errors);
   page.on("pageerror", (err) => errors.push(err.message));
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, { openSkaters: true });

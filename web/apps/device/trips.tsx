@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Timer,
 } from "lucide-react";
+import { Fragment } from "react";
 import { Disclosure, ListRow, RowList } from "../../../packages/ui/src";
 import { nativeClient } from "../../../src/core/native-client";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
@@ -203,9 +204,8 @@ export function Trips({
   return (
     <>
       {plan && (
-        <>
+        <Fragment key={plan.id}>
           <Timeline
-            key={plan.id}
             plan={plan}
             now={snapshot.at}
             dropOff={dropOff(plan, agenda)}
@@ -229,14 +229,13 @@ export function Trips({
             )}
           </div>
           <TripTools
-            key={plan.id}
             plan={plan}
             phone={phone}
             snapshot={snapshot}
             command={command}
             blocked={blocked}
           />
-        </>
+        </Fragment>
       )}
       {player && others?.length ? (
         <div className="trip-stack">

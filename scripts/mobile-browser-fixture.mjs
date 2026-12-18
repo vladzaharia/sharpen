@@ -90,6 +90,7 @@ async function signInControls(page, shot) {
   await dialog.waitFor({ state: "hidden" });
   const email = page.getByText(address, { exact: true });
   await email.waitFor();
+  await button(page.locator(".toast-viewport"), "Dismiss").click();
   assert.equal(await email.getAttribute("title"), address);
   assert.ok(
     await email.evaluate((el) => {
@@ -151,6 +152,17 @@ async function ownMethods(page, origin) {
       linked = false;
     }
     return route.fulfill({ json: {} });
+  });
+}
+
+// A duplicate key warns in React without raising a page error.
+export function watchTripRendering(page, errors) {
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      message.text().includes("two children with the same key")
+    )
+      errors.push(message.text());
   });
 }
 
