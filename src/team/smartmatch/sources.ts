@@ -280,8 +280,10 @@ export type Factor = keyof typeof registry;
 export type Contribution = Exclude<Factor, "chemistry"> | "familiarity";
 export type SourceSpec = { id: Factor; version: number; points: number };
 export class InvalidSource extends Error {
-  constructor(readonly code: "duplicate" | "unsupported" | "limit" | "value") {
+  readonly code: "duplicate" | "unsupported" | "limit" | "value";
+  constructor(code: InvalidSource["code"]) {
     super("Invalid lineup evidence");
+    this.code = code;
     this.name = "InvalidSource";
   }
 }
