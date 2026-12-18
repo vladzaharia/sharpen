@@ -689,8 +689,14 @@ describe("Game Day team reads: who may open which team", () => {
     code: "not-captain",
   };
   let roles: string[] = [];
-  const call = async (path: string, body?: Record<string, unknown>) => {
+  // Use one session per scenario. A rank change must take effect after the
+  // role cache expires, even when the player stays signed in.
+  const signInAt = async (time: string) => {
+    vi.setSystemTime(at(time) * 1000);
+    await seed();
     session = await signedIn({ id: userId, name: "Skater" });
+  };
+  const call = async (path: string, body?: Record<string, unknown>) => {
     const join = path.includes("?") ? "&" : "?";
     return SELF.fetch(`${origin}${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
@@ -727,8 +733,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("lets Captains and Alternates of the team and any manager read and act, and refuses everyone else the same way", async () => {
-    vi.setSystemTime(at("2030-04-01T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-04-01T12:00:00Z");
     const g = await game(Date.now() / 1000 - HOUR);
     const mark = {
       opId: "",
@@ -785,8 +790,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("validates calendar dates, duplicate parameters and permissions before reading fixtures", async () => {
-    vi.setSystemTime(at("2030-01-01T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-01-01T12:00:00Z");
     const path = "/api/gameday/calendar?team=t1&from=2030-01-01";
     for (const query of [
       "&to=2030-02-26",
@@ -814,8 +818,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("follows a newly created practice through a month change, cancellation, and restoration", async () => {
-    vi.setSystemTime(at("2030-01-01T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-01-01T12:00:00Z");
     const read = async (day: string) => {
       const response = await call(
         `/api/gameday/calendar?team=t1&from=${day}&to=${day}`,
@@ -866,8 +869,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("returns open suspensions to the team's Alternate without the private note", async () => {
-    vi.setSystemTime(at("2030-04-01T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-04-01T12:00:00Z");
     await inServer((sql) =>
       sql.exec(
         "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES ('s1', 'cap', 't1', 'entered', 'active', '2030-03-31', 2, 'private reason', 'mgr', 0)",
@@ -887,8 +889,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("answers a team that is not yours, one that does not exist and none named with the same refusal", async () => {
-    vi.setSystemTime(at("2030-04-02T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-04-02T12:00:00Z");
     for (const path of pages)
       for (const query of ["?team=t2", "?team=nope", "", "?team="]) {
         const response = await as(
@@ -901,8 +902,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("opens any team to a manager, one at a time, and lists them to switch between", async () => {
-    vi.setSystemTime(at("2030-04-03T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-04-03T12:00:00Z");
     const seen: string[] = [];
     for (const team of ["t1", "t2"]) {
       const response = await as(
@@ -935,8 +935,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("refuses an archived team by URL to a manager, as the switch leaves it out", async () => {
-    vi.setSystemTime(at("2030-04-04T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-04-04T12:00:00Z");
     await inServer((sql) =>
       sql.exec("UPDATE teams SET archived_at = 1 WHERE id = 't2'"),
     );
@@ -957,8 +956,7 @@ describe("Game Day team reads: who may open which team", () => {
   });
 
   it("answers teams-off to a manager, before any team is read", async () => {
-    vi.setSystemTime(at("2030-04-05T12:00:00Z") * 1000);
-    await seed();
+    await signInAt("2030-04-05T12:00:00Z");
     await teamsOff();
     for (const path of pages) {
       const response = await as([managerRole], `/api/gameday/${path}?team=t1`);
