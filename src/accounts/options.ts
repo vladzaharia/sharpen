@@ -16,6 +16,7 @@ import {
   productionOrigins,
 } from "../hosts";
 import { isSnowflake } from "../protocol";
+import { appleSignIn } from "./apple";
 import { accountEvents, emailRequests } from "./events";
 import {
   type Audience,
@@ -320,6 +321,7 @@ export function accountsOptions(env: Env, origin: string) {
       sharpenSessions(),
       accountEvents(),
       emailRequests(),
+      ...(appleReady(env) ? [appleSignIn(env)] : []),
     ],
   } satisfies BetterAuthOptions;
 }
