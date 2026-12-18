@@ -943,10 +943,16 @@ export function applySaved(before: Game, payload: Payload, result: OpResult) {
     };
   }
   if (payload.action === "attendance-confirm" && current === null) return game;
-  if (payload.action === "lineup-method" && current)
+  if (payload.action === "lineup-method" && current) {
+    // A replay may acknowledge an old choice after a newer poll withdrew Hone.
+    if (result.revision < game.revision || result.revision < game.savedRevision)
+      return game;
     return {
       ...game,
       method: (current.method as MethodPayload["method"]) ?? game.method,
+      ...(typeof current.honeEnabled === "boolean" && {
+        honeEnabled: current.honeEnabled,
+      }),
       ...(typeof current.matchPositions === "boolean" && {
         matchPositions: current.matchPositions,
       }),
@@ -958,6 +964,7 @@ export function applySaved(before: Game, payload: Payload, result: OpResult) {
         fallbackLineup: game.information?.seated ?? game.fallbackLineup,
       }),
     };
+  }
   return withStored(game, payload, current, true);
 }
 

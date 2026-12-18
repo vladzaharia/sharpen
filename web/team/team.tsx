@@ -7,11 +7,13 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import {
+  ALLOW_HONE,
   CHANGE_RANK,
   CLEAR_RANK,
   DEFENSE_PAIRS,
   DISCORD_ROLES_SAY,
   FORWARD_LINES,
+  HONE_PLUS,
   LINEUP_METHOD_LABEL,
   LINEUP_METHODS,
   MESSAGE_CHOICE,
@@ -37,6 +39,7 @@ import {
   SelectField,
   Sheet,
   StatusBadge,
+  Switch,
   toast,
   when,
 } from "../ui";
@@ -143,11 +146,11 @@ function Team({ data }: { data: Page }) {
     try {
       await write.mutateAsync({ teamId: data.team.id, ...payload });
       toast(
-        payload.action === "lineup-method"
-          ? payload.method
+        payload.action === "rank-set" || payload.action === "rank-clear"
+          ? "Rank saved."
+          : payload.method
             ? "Lineup method saved."
-            : "Lineup settings saved."
-          : "Rank saved.",
+            : "Lineup settings saved.",
         "success",
         `${guild}:roster:${data.team.id}`,
       );
@@ -307,19 +310,41 @@ function Team({ data }: { data: Page }) {
                       }
                     />
                   )}
-                  {manager && data.lineupEnabled !== false && (
-                    <SelectField
-                      className="rank-select"
-                      label={LINEUP_METHOD_LABEL}
-                      options={[...LINEUP_METHODS]}
-                      value={data.method}
-                      disabled={write.isPending}
-                      onValueChange={(method) => {
-                        if (method !== data.method)
-                          void act({ action: "lineup-method", method });
-                      }}
-                    />
+                  {editable && (
+                    <>
+                      <Switch
+                        label={ALLOW_HONE}
+                        checked={data.honeEnabled}
+                        disabled={write.isPending || !data.serverHoneEnabled}
+                        onCheckedChange={(enabled) =>
+                          void act({ action: "hone", enabled })
+                        }
+                      />
+                      <Switch
+                        label={HONE_PLUS}
+                        checked={data.honePlusEnabled === true}
+                        disabled={write.isPending || !data.honeEnabled}
+                        onCheckedChange={(enabled) =>
+                          void act({ action: "hone-plus", enabled })
+                        }
+                      />
+                    </>
                   )}
+                  {manager &&
+                    data.lineupEnabled !== false &&
+                    data.honeEnabled !== false && (
+                      <SelectField
+                        className="rank-select"
+                        label={LINEUP_METHOD_LABEL}
+                        options={[...LINEUP_METHODS]}
+                        value={data.method}
+                        disabled={write.isPending}
+                        onValueChange={(method) => {
+                          if (method !== data.method)
+                            void act({ action: "lineup-method", method });
+                        }}
+                      />
+                    )}
                   {data.messages && (
                     <dl className="roster-facts">
                       {data.lineupEnabled !== false && (

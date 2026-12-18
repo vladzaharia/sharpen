@@ -1487,11 +1487,16 @@ function gameInformation(sql: Sql, game: Game) {
 
 export type GamedaySnapshot = Omit<
   ReturnType<typeof gamedaySnapshot>,
-  "events" | "announcements" | "lineupEnabled" | "matchPositions"
+  | "events"
+  | "announcements"
+  | "lineupEnabled"
+  | "matchPositions"
+  | "honeEnabled"
 > & {
   /** Absent on older offline copies, which always used positions. */
   lineupEnabled?: boolean;
   matchPositions?: boolean;
+  honeEnabled?: boolean;
   events?: TeamEvent[];
   announcements?: GameAnnouncement[];
   information?: ReturnType<typeof gameInformation>;
