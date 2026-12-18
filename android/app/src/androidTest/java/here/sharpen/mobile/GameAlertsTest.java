@@ -285,7 +285,15 @@ public class GameAlertsTest {
         assertTrue(roll.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Here 8/12"));
         assertTrue(roll.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Short 4"));
         assertTrue(roll.getTimeoutAfter() <= 5 * minute);
-        if (Build.VERSION.SDK_INT >= 36) tripPromotion(roll);
+        if (Build.VERSION.SDK_INT >= 36 && NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
+            tripPromotion(roll);
+            assertTrue(roll.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("1 goalie"));
+        } else {
+            String summary = roll.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
+            assertFalse(summary.contains("goalie"));
+            assertEquals(summary + " · 1 goalie", roll.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString());
+            assertFalse(NotificationCompat.isRequestPromotedOngoing(roll));
+        }
         save(current, START - 10 * minute, null);
         followed("Puck drop ", "As of ", "Roll call", "Unpin");
         save(current.put("roll", counts(12, false)), START - 8 * minute, null);
@@ -301,6 +309,26 @@ public class GameAlertsTest {
         save(current, START + 140 * minute, null);
         assertNull(notification(GameNotifications.FOLLOW));
         assertEquals("", alerts.following());
+    }
+
+    @Test public void narrowRollCallKeepsTheDeadlineAndOffersFullCountsOnExpansion() throws Exception {
+        if (!routes.product.equals("rally") || NotificationManagerCompat.from(context).canPostPromotedNotifications()) return;
+        Sample sample = save(captain(), NOW + 60 * DeviceMessage.MINUTE, null);
+        assertTrue(alerts.follow(sample, GAME, true));
+        for (int width : new int[] {320, 412}) {
+            Configuration display = new Configuration();
+            display.screenWidthDp = width;
+            display.fontScale = width == 320 ? 1f : 1.3f;
+            alerts = observe(context.createConfigurationContext(display));
+            alerts.refresh(sample, null, null);
+            Notification card = followed("Dressed by ", "As of ", "Roll call", "Unpin");
+            assertNull(card.extras.getCharSequence(Notification.EXTRA_SUB_TEXT));
+            String line = card.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
+            assertTrue(line.endsWith("Here 8/12"));
+            String detail = card.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+            assertTrue(detail.startsWith(line + "\nShort 4 · 1 goalie\nPuck drop "));
+            assertFalse(detail.contains("Private") || detail.contains("Room 4"));
+        }
     }
 
     @Test public void roleLossEndsRallyFollowEvenIfLegacyCountsAreStillAvailable() throws Exception {

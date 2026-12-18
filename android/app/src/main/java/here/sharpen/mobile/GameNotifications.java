@@ -274,25 +274,40 @@ class GameNotifications {
         return Math.min(400, config.screenWidthDp) < 360 * config.fontScale;
     }
 
-    private String rollCounts(Roll counts) {
-        String arrivals = context.getString(R.string.roll_arrivals, counts.arrived(), counts.expected());
-        if (counts.shortfall() > 0) {
-            arrivals += " · " + context.getString(R.string.roll_short, counts.shortfall());
-            if (compact()) return arrivals;
-        }
+    private String arrivals(Roll counts) {
+        return context.getString(R.string.roll_arrivals, counts.arrived(), counts.expected());
+    }
+
+    private String coverage(Roll counts, boolean brief) {
         String goalies = context.getResources().getQuantityString(R.plurals.roll_goalies,
                 counts.goalies(), counts.goalies());
-        return arrivals + " · " + goalies;
+        if (counts.shortfall() <= 0) return goalies;
+        String shortage = context.getString(R.string.roll_short, counts.shortfall());
+        return brief ? shortage : shortage + " · " + goalies;
     }
 
     private void tripCard(NotificationCompat.Builder builder, String key, Plan plan, GameDay day,
-                          Snapshot snapshot, boolean fresh) {
+                          Snapshot snapshot, boolean fresh, boolean promote) {
         boolean use24 = DateFormat.is24HourFormat(context);
         String title = time(plan, day.target(), use24, true);
-        String body = fresh ? context.getString(R.string.roll_as_of, GameTime.timeline(plan, snapshot.at(), use24))
-                + " · " + rollCounts(plan.roll()) : supporting(plan, day, use24);
-        if (fresh && day.target().stage() == GameDay.Stage.DRESS) {
-            builder.setSubText(time(plan, day.supporting().get(0), use24, false));
+        String body;
+        String expanded;
+        if (fresh) {
+            Roll counts = plan.roll();
+            String stamp = context.getString(R.string.roll_as_of, GameTime.timeline(plan, snapshot.at(), use24));
+            // Keep the observation time next to attendance even when Android gives us just one line.
+            String summary = stamp + " · " + arrivals(counts);
+            boolean narrow = !promote && compact();
+            body = narrow ? summary : summary + " · " + coverage(counts, !promote || compact());
+            expanded = summary + (narrow ? "\n" : " · ") + coverage(counts, false);
+            if (day.target().stage() == GameDay.Stage.DRESS) {
+                String start = time(plan, day.supporting().get(0), use24, false);
+                if (narrow) expanded += "\n" + start;
+                else builder.setSubText(start);
+            }
+        } else {
+            body = supporting(plan, day, use24);
+            expanded = body;
         }
         // Inexact alarms can be late in Doze. Keep absolute targets instead of a negative timer.
         builder.setContentTitle(title).setContentText(body).setShowWhen(false)
@@ -303,10 +318,10 @@ class GameNotifications {
                         .setContentTitle(title).setContentText(body).setShowWhen(false)
                         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
         // The legacy progress bar replaces the next deadlines on a collapsed Lock Screen.
-        if (Build.VERSION.SDK_INT >= 36) {
-            if (day.showProgress()) builder.setStyle(milestones(day));
-        } else {
-            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(body));
+        if (Build.VERSION.SDK_INT < 36 || (!promote && !body.equals(expanded))) {
+            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(expanded));
+        } else if (day.showProgress()) {
+            builder.setStyle(milestones(day));
         }
         GameDay.Task task = day.task(!snapshot.skates().isEmpty());
         boolean map = day.directions() && !plan.place().trim().isEmpty();
@@ -336,9 +351,9 @@ class GameNotifications {
                 .setSmallIcon(R.drawable.app_mark).setTimeoutAfter(Math.max(1, timeout))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setOngoing(true).setOnlyAlertOnce(true).setDeleteIntent(dismiss);
-        if ((day == null || day.promote(now)) && NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
-            builder.setRequestPromotedOngoing(true);
-        }
+        boolean promote = (day == null || day.promote(now))
+                && NotificationManagerCompat.from(context).canPostPromotedNotifications();
+        if (promote) builder.setRequestPromotedOngoing(true);
         if (day == null) {
             // A Roll call started by an older client stays focused on that task until confirmation.
             Roll counts = plan.roll();
@@ -347,14 +362,15 @@ class GameNotifications {
             builder.setContentTitle(fresh ? context.getString(R.string.roll_title,
                             GameTime.timeline(plan, snapshot.at(), use24)) : context.getString(R.string.roll_call))
                     .setContentIntent(review)
-                    .setContentText(fresh ? rollCounts(counts) : context.getString(R.string.scheduled_end,
+                    .setContentText(fresh ? arrivals(counts) + " · " + coverage(counts, compact())
+                            : context.getString(R.string.scheduled_end,
                             GameTime.timeline(plan, plan.end(), use24)))
                     .setShortCriticalText(fresh ? counts.arrived() + "/" + counts.expected()
                             : GameTime.chip(plan, plan.end(), use24))
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .addAction(action(R.string.roll_review, review));
         } else {
-            tripCard(builder, key, plan, day, snapshot, fresh);
+            tripCard(builder, key, plan, day, snapshot, fresh, promote);
         }
         builder.addAction(action(R.string.end_following, unpin));
         post(key, FOLLOW, builder);
