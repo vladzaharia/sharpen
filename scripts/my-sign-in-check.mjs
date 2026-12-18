@@ -85,6 +85,9 @@ export async function mockAccount(page, origin, initial = {}) {
   return state;
 }
 
+const SHORT = "a@b.co";
+const LONG = "skater.with.a.very.long.name@example.com";
+
 const pending = () => Promise.withResolvers();
 
 async function noOverflow(page, label) {
@@ -297,6 +300,59 @@ export async function checkMySignIn(page, state, { surface, open }) {
       `${surface} ${width}: rows moved after removing`,
     );
     await shot("removed");
+
+    // A long address stays on one line beside a Remove button that does not move.
+    assert.equal(LONG.length, 40);
+    const measure = async (email) => {
+      await fresh({ email });
+      await panel()
+        .getByRole("button", { name: "Remove", exact: true })
+        .waitFor();
+      return panel()
+        .locator(".my-methods")
+        .evaluate((list) => {
+          const [discord, mail] = [...list.children];
+          const value = mail.querySelector(".method-value");
+          const box = (node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return [x, y, width, height].map((n) => Math.round(n * 10) / 10);
+          };
+          return {
+            line: box(discord.querySelector(".method-value"))[3],
+            value: box(value),
+            title: value.getAttribute("title"),
+            text: value.textContent,
+            button: box(mail.querySelector("button")),
+            row: box(mail),
+          };
+        });
+    };
+    const short = await measure(SHORT);
+    await shot("short-address");
+    const long = await measure(LONG);
+    await shot("long-address");
+    for (const [name, got] of [
+      ["short", short],
+      ["long", long],
+    ]) {
+      assert.equal(
+        got.value[3],
+        got.line,
+        `${surface} ${width}: ${name} address is not on one line (${got.value[3]} vs ${got.line})`,
+      );
+    }
+    assert.equal(long.text, LONG);
+    assert.equal(long.title, LONG);
+    assert.deepEqual(
+      long.button,
+      short.button,
+      `${surface} ${width}: Remove moved between a short and a long address`,
+    );
+    assert.equal(
+      long.row[3],
+      short.row[3],
+      `${surface} ${width}: row height changed`,
+    );
 
     // A session that did not start with Discord reads only: same labels, disabled, the reason in place of the line.
     for (const [email, name] of [

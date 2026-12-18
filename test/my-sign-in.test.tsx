@@ -104,7 +104,9 @@ describe("MySignInMethods", () => {
     expect(out).toContain(`<h2>${SIGN_IN_METHODS_HEADING}</h2>`);
     expect(out).toContain(METHODS_WHO_SEES);
     expect(out.match(/<dt>/g)).toHaveLength(2);
-    expect(out).toContain("<dd>skater</dd>");
+    expect(out).toContain(
+      '<dd class="method-value" title="skater">skater</dd>',
+    );
     expect(buttonOf(out, ADD_EMAIL)).not.toContain("disabled");
     expect(out).not.toContain(`>${REMOVE}<`);
   });
@@ -112,9 +114,23 @@ describe("MySignInMethods", () => {
   it("offers Remove beside the address", () => {
     read = data([discord, withEmail]);
     const out = html();
-    expect(out).toContain("<dd>skater@example.com</dd>");
+    expect(out).toContain(
+      '<dd class="method-value" title="skater@example.com">skater@example.com</dd>',
+    );
     expect(buttonOf(out, REMOVE)).not.toContain("disabled");
     expect(out).not.toContain(ADD_EMAIL);
+  });
+
+  it("gives a long address its full text and a title, and a row with no value only its action", () => {
+    const long = "skater.with.a.very.long.name@example.com";
+    read = data([discord, { ...withEmail, identity: long }]);
+    const out = html();
+    expect(out).toContain(`title="${long}">${long}</dd>`);
+    expect(out.match(/class="method-value"/g)).toHaveLength(2);
+    read = data([discord, without]);
+    const bare = html();
+    expect(bare.match(/class="method-value"/g)).toHaveLength(1);
+    expect(bare).toContain('<dd class="method-action">');
   });
 
   it("disables both actions with their labels when the session cannot change", () => {
