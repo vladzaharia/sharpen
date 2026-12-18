@@ -1,13 +1,18 @@
 import { useState } from "react";
 import { InputGroup, Segmented } from "../packages/ui/src";
-import { iconColors, iconImage } from "../src/core/app-icons";
+import { interfaceMark } from "../src/core/app-icons";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import {
   JERSEY_SIDES,
   type JerseySettings,
   SIGN_IN_JERSEYS,
 } from "../src/core/jerseys";
-import { contrastingInk, isColor, THEMES } from "../src/core/theme";
+import {
+  contrastingInk,
+  isColor,
+  productPalette,
+  THEMES,
+} from "../src/core/theme";
 import { HockeySweater } from "./entry-sweater";
 import { Button, Fieldset } from "./ui";
 
@@ -141,18 +146,21 @@ export function JerseyEditor({
       </div>
       <div className="jersey-themes">
         {(["team-light", "team-dark"] as const).map((mode) => {
-          const colors = iconColors("dashboard", mode, value);
+          const colors = productPalette("dashboard", mode, value);
           return (
             <div
               key={mode}
-              style={{ backgroundColor: colors.background, color: colors.ink }}
+              style={{
+                backgroundColor: colors["--ground"],
+                color: colors["--snow"],
+              }}
             >
               <strong>{THEMES[mode]}</strong>
               <span className="jersey-icons">
                 {(Object.keys(APP_NAMES) as AppId[]).map((app) => (
                   <img
                     key={app}
-                    src={iconImage(app, colors)}
+                    src={interfaceMark(app, mode, value)}
                     alt={APP_NAMES[app]}
                     width="32"
                     height="32"

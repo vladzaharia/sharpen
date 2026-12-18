@@ -7,11 +7,13 @@ import {
   iconColors,
   iconImage,
   iconPacks,
+  interfaceMark,
   launcherIcon,
   launcherIcons,
 } from "../src/core/app-icons";
 import {
   APP_MARK_ACCENTS,
+  APP_SNOW,
   interfaceMarkPath,
   type Product,
 } from "../src/core/app-names";
@@ -25,9 +27,15 @@ import {
   unlockAt,
 } from "../src/core/editions";
 import paths from "../src/core/mark-paths.json";
-import { chooseJersey } from "../src/core/sweater";
+import { chooseJersey, sweaterFor } from "../src/core/sweater";
 import { teamTheme } from "../src/core/team-theme";
-import { contrast, isTheme, readTheme } from "../src/core/theme";
+import {
+  contrast,
+  isTheme,
+  productPalette,
+  readTheme,
+  standardThemes,
+} from "../src/core/theme";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 
 const colors = {
@@ -114,6 +122,50 @@ describe("team themes", () => {
   });
 });
 describe("icon packs and editions", () => {
+  it("uses readable jersey trim for a Clean crest on either fabric", () => {
+    for (const jersey of [
+      colors.home,
+      colors.away,
+      { primary: "#777777", secondary: "#787878" },
+      { primary: "#121212", secondary: "#121212" },
+      { primary: "#ffffff", secondary: "#fefefe" },
+    ]) {
+      const art = sweaterFor({ app: "player", jersey });
+      if (art.side !== "front") throw new Error("Expected a crest");
+      const drawing = decodeURIComponent(art.mark);
+      const inks = drawing.match(/#[a-f0-9]{6}/g) ?? [];
+      expect(inks).toHaveLength(paths.player.length);
+      expect(drawing).not.toMatch(/<rect|<image|<clipPath|<g /);
+      for (const ink of inks)
+        expect(contrast(ink, jersey.primary)).toBeGreaterThanOrEqual(3);
+      if (contrast(jersey.secondary, jersey.primary) >= 3.1)
+        expect(inks).toContain(jersey.secondary);
+    }
+  });
+  it("keeps every in-app mark transparent and recolors only the original paths", () => {
+    for (const app of products) {
+      const original = interfaceMarkPath(app, "snow");
+      expect(interfaceMark(app, "app", club)).toBe(original);
+      expect(interfaceMark(app, "team")).toBe(original);
+      for (const theme of [...standardThemes, ...editionNames]) {
+        if (theme === "app") continue;
+        const colors = productPalette(app, theme, club);
+        const drawing = decodeURIComponent(interfaceMark(app, theme, club));
+        expect(drawing).toContain('viewBox="0 0 16 16"');
+        expect(drawing).not.toMatch(/<rect|<image|<clipPath|<g |editions\//);
+        expect(
+          [...drawing.matchAll(/<path fill="([^"]+)" [^>]* d="([^"]+)"/g)].map(
+            ([, fill, d]) => [fill, d],
+          ),
+        ).toEqual(
+          paths[app].map(({ accent, d }) => [
+            accent ? colors["--primary-edge"] : (colors["--snow"] ?? APP_SNOW),
+            d,
+          ]),
+        );
+      }
+    }
+  });
   it("keeps web originals, defaults both phones to Enamel and only offers team colors in Enamel", () => {
     for (const app of ["player", "gameday"] as const) {
       const catalog = launcherIcons(app);

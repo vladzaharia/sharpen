@@ -20,7 +20,12 @@ export function mix(a: string, b: string, weight: number) {
 
 /** Find the smallest change that works on every surface. Test the actual
  * rounded sRGB value that will be painted, including at middle greys. */
-function readable(color: string, surface: string, ink: string, ratio: number) {
+export function readable(
+  color: string,
+  surface: string,
+  ink: string,
+  ratio: number,
+) {
   if (contrast(color, surface) >= ratio) return color;
   let low = 0,
     high = 1;
