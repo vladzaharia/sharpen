@@ -1,4 +1,5 @@
-import { InputError } from "../../model";
+import { InputError } from "../../errors";
+import { sha256Hex } from "../../sha256";
 import {
   fitsSession,
   selectSession,
@@ -7,6 +8,7 @@ import {
 } from "../../training/summary";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
+import { effectiveRank, type Rank } from "../ranks";
 import type {
   IcePlan,
   IceSetup,
@@ -84,14 +86,45 @@ function read(sql: Sql, a: PracticeActor): Stored {
     : { revision: 0, favorites: [], plan: null, log: [] };
 }
 
+const noRoles = { captainRoleId: "", alternateRoleId: "" };
+function permitted(rank: Rank | null, staff: boolean) {
+  return staff ? rank === "captain" || rank === "alternate" : rank !== null;
+}
+
+function eligible(sql: Sql, a: PracticeActor) {
+  return (
+    !!a.personId &&
+    sql
+      .exec(
+        `SELECT 1 FROM profiles p JOIN people x ON x.id=p.person_id
+       JOIN teams t ON t.id=? LEFT JOIN members m ON m.id=p.discord_id
+       WHERE p.discord_id=? AND p.person_id=? AND x.merged_into IS NULL
+         AND t.archived_at IS NULL AND m.left_at IS NULL`,
+        a.teamId,
+        a.userId,
+        a.personId,
+      )
+      .toArray().length > 0 &&
+    permitted(
+      effectiveRank(sql, a.rankRoles ?? noRoles, a.personId, a.teamId, a.roles),
+      a.staff,
+    )
+  );
+}
+
 function available(sql: Sql, a: PracticeActor) {
   const blocked = contactLimits(sql, a.userId).people;
   const ids = teamMembership(sql, a.teamId)
     .map((m) => m.personId)
     .filter((id) => !blocked.has(id));
+  // A live team role can be newer than the last member sync.
+  if (a.personId && !ids.includes(a.personId)) ids.push(a.personId);
   const roster = sql
     .exec<{ id: string; name: string; number: string | null }>(
-      "SELECT id,name,number FROM people WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE,id",
+      `SELECT x.id,x.name,x.number FROM people x
+       LEFT JOIN profiles p ON p.person_id=x.id LEFT JOIN members m ON m.id=p.discord_id
+       WHERE x.id IN (SELECT value FROM json_each(?)) AND m.left_at IS NULL
+       ORDER BY x.name COLLATE NOCASE,x.id`,
       JSON.stringify(ids),
     )
     .toArray()
@@ -116,50 +149,163 @@ function hydrate(
   };
 }
 
+/** Check every pair, including a non-skating coach. Bind a snapshot to the
+ * exact links at confirmation, including any then-unlinked roster entries. */
+function audience(sql: Sql, owner: string, participants: string[]) {
+  const group = JSON.stringify([owner, ...participants]);
+  const accounts = sql
+    .exec<{ account: string | null; blocked: number }>(
+      `SELECT p.discord_id account, EXISTS (
+       SELECT 1 FROM person_blocks b JOIN profiles r ON r.discord_id=b.target
+       WHERE b.owner=p.discord_id AND r.person_id IN (SELECT value FROM json_each(?1))
+     ) blocked
+     FROM json_each(?1) j LEFT JOIN profiles p ON p.person_id=j.value ORDER BY j.key`,
+      group,
+    )
+    .toArray();
+  if (accounts.some((r) => r.blocked)) return null;
+  return sha256Hex(
+    new TextEncoder().encode(JSON.stringify(accounts.map((r) => r.account))),
+  );
+}
+
+function expireConfirmation(
+  sql: Sql,
+  team: string,
+  owner: string,
+  staff: number,
+) {
+  sql.exec(
+    "UPDATE hone_practice SET revision=revision+1 WHERE team_id=? AND owner=? AND staff=?",
+    team,
+    owner,
+    staff,
+  );
+}
+
+type Skate = {
+  id: string;
+  team_id: string;
+  owner: string;
+  owner_person: string;
+  staff: number;
+  at: number;
+  plan: string;
+};
+
+// Keep only the owner's revocation receipt until the usual expiration sweep.
+// A later unblock or promotion cannot restore the plan or its recipients.
+function withdraw(
+  sql: Sql,
+  row: Pick<Skate, "id" | "team_id" | "owner" | "staff">,
+) {
+  sql.exec("UPDATE hone_skates SET plan='null' WHERE id=?", row.id);
+  sql.exec("DELETE FROM hone_skaters WHERE skate=?", row.id);
+  expireConfirmation(sql, row.team_id, row.owner, row.staff);
+}
+
+/** Run in the block transaction. Blocks span teams and the owner need not be skating. */
+export function withdrawBlockedSkates(sql: Sql, first: string, second: string) {
+  if (
+    sql
+      .exec<{ n: number }>(
+        `SELECT count(*) n FROM sqlite_master WHERE type='table'
+     AND name IN ('hone_practice','hone_skates','hone_skaters')`,
+      )
+      .one().n !== 3
+  )
+    return;
+  const affected = sql
+    .exec<Pick<Skate, "id" | "team_id" | "owner" | "staff">>(
+      `SELECT DISTINCT s.id,s.team_id,s.owner,s.staff
+     FROM hone_skaters m JOIN hone_skates s ON m.skate=s.id
+     WHERE m.person_id IN (?1,?2)
+       AND (s.owner_person=?1 OR s.id IN (SELECT skate FROM hone_skaters WHERE person_id=?1))
+       AND (s.owner_person=?2 OR s.id IN (SELECT skate FROM hone_skaters WHERE person_id=?2))`,
+      first,
+      second,
+    )
+    .toArray();
+  for (const row of affected) withdraw(sql, row);
+}
+
 function shared(
   sql: Sql,
   a: PracticeActor,
   roster: Map<string, PracticePerson>,
+  requested?: string,
 ): SharedSkate[] {
-  if (!a.personId || !roster.has(a.personId)) return [];
+  const person = a.personId;
+  if (!person || !roster.has(person)) return [];
   const rows = sql
-    .exec<{
-      id: string;
-      owner: string;
-      owner_person: string;
-      staff: number;
-      at: number;
-      plan: string;
-    }>(
-      `SELECT s.* FROM hone_skates s JOIN profiles p ON p.discord_id=s.owner AND p.person_id=s.owner_person
-      WHERE s.team_id=?1 AND s.at>=?2 AND
-      ((s.owner=?3 AND s.staff=?4) OR EXISTS (SELECT 1 FROM hone_skaters m WHERE m.skate=s.id AND m.person_id=?5))
+    .exec<Skate>(
+      `SELECT s.* FROM hone_skates s
+      WHERE s.team_id=?1 AND s.at>=?2 AND s.plan<>'null' AND
+      (s.owner=?3 OR EXISTS (SELECT 1 FROM hone_skaters m WHERE m.skate=s.id AND m.person_id=?4))
+      AND (?5 IS NULL OR s.id=?5)
       ORDER BY s.at DESC,s.id DESC LIMIT 50`,
       a.teamId,
       a.now - 30 * 86400,
       a.userId,
-      Number(a.staff),
-      a.personId,
+      person,
+      requested ?? null,
     )
     .toArray();
+  const ranks = new Map<string, Rank | null>();
   return rows.flatMap((row) => {
     const owner = roster.get(row.owner_person);
-    const plan = hydrate(JSON.parse(row.plan) as StoredPlan, roster);
-    if (!owner || plan.people !== plan.participants.length) return [];
-    const mine = row.owner === a.userId && row.staff === Number(a.staff);
+    const mine = row.owner === a.userId;
+    const { binding, ...saved } = JSON.parse(row.plan) as StoredPlan & {
+      binding: string;
+    };
+    const plan = hydrate(saved, roster);
+    if (row.staff && !ranks.has(row.owner_person))
+      ranks.set(
+        row.owner_person,
+        effectiveRank(
+          sql,
+          a.rankRoles ?? noRoles,
+          row.owner_person,
+          a.teamId,
+          mine ? a.roles : undefined,
+        ),
+      );
+    if (
+      !owner ||
+      !binding ||
+      plan.people !== plan.participants.length ||
+      (row.staff && !permitted(ranks.get(row.owner_person) ?? null, true)) ||
+      binding !== audience(sql, row.owner_person, saved.participants)
+    ) {
+      if (!a.readOnly) withdraw(sql, row);
+      return [];
+    }
+    if (!mine && !saved.participants.includes(person)) return [];
     return [{ ...plan, id: row.id, at: row.at, owner: owner.name, mine }];
   });
 }
 
 export function practiceState(sql: Sql, a: PracticeActor): PracticeState {
-  const state = read(sql, a);
+  if (!eligible(sql, a))
+    return {
+      revision: 0,
+      favorites: [],
+      plan: null,
+      log: [],
+      roster: [],
+      self: null,
+      shared: [],
+      priorities: [],
+    };
   const roster = available(sql, a);
+  const sessions = shared(sql, a, roster);
+  const state = read(sql, a);
   return {
     ...state,
     plan: state.plan ? hydrate(state.plan, roster) : null,
     roster: [...roster.values()],
     self: roster.get(a.personId ?? "") ?? null,
-    shared: shared(sql, a, roster),
+    shared: sessions,
     priorities: a.priorities.filter(known),
   };
 }
@@ -256,23 +402,14 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
       plan.participants.some((id) => id !== a.personId),
     "Choose a teammate to skate with.",
   );
-  const group = JSON.stringify([a.personId, ...plan.participants]);
-  check(
-    !sql
-      .exec(
-        `SELECT 1 FROM person_blocks b JOIN profiles p ON b.owner=p.discord_id JOIN profiles r ON b.target=r.discord_id
-    WHERE p.person_id IN (SELECT value FROM json_each(?1)) AND r.person_id IN (SELECT value FROM json_each(?1)) LIMIT 1`,
-        group,
-      )
-      .toArray().length,
-    "Choose another group.",
-  );
+  const binding = audience(sql, a.personId, plan.participants);
+  check(binding, "Choose another group.");
   sql.exec(
     "DELETE FROM hone_skates WHERE team_id=? AND at<?",
     a.teamId,
     a.now - 30 * 86400,
   );
-  const saved = JSON.stringify(plan);
+  const saved = JSON.stringify({ ...plan, binding });
   if (
     sql
       .exec(
@@ -287,7 +424,7 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
   check(
     sql
       .exec<{ n: number }>(
-        "SELECT count(*) n FROM hone_skates WHERE team_id=? AND owner=? AND staff=?",
+        "SELECT count(*) n FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND plan<>'null'",
         ...keys(a),
       )
       .one().n < 10,
@@ -317,6 +454,7 @@ export function applyPractice(
   revision: unknown,
   input: unknown,
 ): PracticeState {
+  check(!a.readOnly && eligible(sql, a), "Team unavailable.");
   const state = read(sql, a);
   check(
     revision === state.revision,
@@ -338,23 +476,24 @@ export function applyPractice(
     case "share":
       share(sql, a, state.plan);
       break;
-    case "unshare":
-      check(
-        typeof change.id === "string" &&
-          sql
-            .exec(
-              "DELETE FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND id=? RETURNING id",
-              ...keys(a),
-              change.id,
-            )
-            .toArray().length === 1,
-        "Plan unavailable.",
-      );
+    case "unshare": {
+      check(typeof change.id === "string", "Plan unavailable.");
+      const removed = sql
+        .exec<{ staff: number }>(
+          "DELETE FROM hone_skates WHERE team_id=? AND owner=? AND id=? RETURNING staff",
+          a.teamId,
+          a.userId,
+          change.id,
+        )
+        .toArray()[0];
+      check(removed, "Plan unavailable.");
+      if (removed.staff !== Number(a.staff))
+        expireConfirmation(sql, a.teamId, a.userId, removed.staff);
       break;
+    }
     case "copy": {
-      const source = shared(sql, a, available(sql, a)).find(
-        (s) => s.id === change.id,
-      );
+      check(typeof change.id === "string", "Plan unavailable.");
+      const source = shared(sql, a, available(sql, a), change.id)[0];
       check(source, "Plan unavailable.");
       state.plan = session(
         sql,

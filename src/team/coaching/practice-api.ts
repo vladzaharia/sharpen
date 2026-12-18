@@ -1,3 +1,5 @@
+import type { RankRoles } from "../ranks";
+
 /** Drill keys index the stable catalog. Never use an index as a player-facing number. */
 export type IceSetup = {
   people: number;
@@ -51,6 +53,10 @@ export type PracticeChange =
   | { op: "complete"; drills: number[]; people: number; goalie: boolean }
   | { op: "forget"; id: string };
 export type PracticeActor = {
+  /** Server-only. The acting member's live roles take precedence over cached roles. */
+  rankRoles?: RankRoles;
+  roles?: string[];
+  readOnly?: boolean;
   teamId: string;
   userId: string;
   personId?: string;

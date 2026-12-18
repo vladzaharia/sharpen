@@ -1,5 +1,6 @@
 import { REQUEST_OUT_OF_DATE } from "../copy";
 import { InputError } from "../errors";
+import { withdrawBlockedSkates } from "./coaching/practice";
 import type { Who } from "./games";
 import { teamMembership } from "./league/matching";
 import { personOf } from "./positions";
@@ -181,7 +182,10 @@ export function changeBlock(
     body.source,
     now,
   );
-  if (added.rowsWritten) stopPersonalAsks(sql, me, person, now, quiet);
+  if (added.rowsWritten) {
+    stopPersonalAsks(sql, me, person, now, quiet);
+    withdrawBlockedSkates(sql, me, person);
+  }
   return sql
     .exec<{ id: string }>(
       "SELECT id FROM person_blocks WHERE owner=? AND target=?",

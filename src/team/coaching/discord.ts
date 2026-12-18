@@ -79,7 +79,8 @@ export function training(
   const guildId = i.guild_id;
   const sql = core.storage.sql;
   const personId = personOf(sql, actor.id);
-  const who = gameWho(sql, rankRoles(core), context.access, actor);
+  const ranks = rankRoles(core);
+  const who = gameWho(sql, ranks, context.access, actor);
   const rank = who.rank(teamId);
   const captain = rank === "captain" || rank === "alternate";
   const staff = target.action?.startsWith("group") === true;
@@ -101,6 +102,8 @@ export function training(
         personId,
         guildId,
         userId: actor.id,
+        rankRoles: ranks,
+        roles: actor.roles,
         admin: false,
         staff,
         review: isReviewGuild(guildId),

@@ -702,6 +702,8 @@ describe("Hone+ identities", () => {
     }));
 
   function training(sql: Sql) {
+    sql.exec(`INSERT INTO team_rank_overrides(team_id,person_id,rank,set_by,set_at)
+      VALUES ('blue','pa','captain','test',1)`);
     sql.exec(`INSERT INTO team_players(team_id,person_id,added_by,added_at)
       VALUES ('blue','pb','test',1),('blue','pm','test',1)`);
     const actor = (user: string, staff = false) => ({

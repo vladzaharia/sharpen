@@ -2335,9 +2335,20 @@ export class Workshop extends DurableObject<Env> {
   ): CoachingActor {
     const who = this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
+    const settings = this.settings();
+    const { captainRoleId, alternateRoleId } = settings;
+    const readOnly = this.suspended();
+    // Recipients recheck a session owner's cached rank. Remember a verified
+    // loss of roles even when that change denies this request.
+    if (!readOnly)
+      sql.exec(
+        "UPDATE profiles SET roles=?1 WHERE discord_id=?2 AND roles<>?1",
+        JSON.stringify(actor.roles),
+        actor.id,
+      );
     const admin = computeAccess(
       actor,
-      this.settings(),
+      settings,
       this.sharpeningOn(),
     ).administrator;
     const teamId = coachingAccess(sql, who, surface, team, admin);
@@ -2347,6 +2358,9 @@ export class Workshop extends DurableObject<Env> {
       teamId,
       userId: actor.id,
       personId: personOf(sql, actor.id) ?? undefined,
+      rankRoles: { captainRoleId, alternateRoleId },
+      roles: actor.roles,
+      readOnly,
       staff: surface === "gameday",
       admin: surface === "team",
       now: Math.floor(Date.now() / 1000),

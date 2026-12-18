@@ -86,6 +86,7 @@ async function seed() {
 const state = (member = me, staff = false) =>
   db((sql) =>
     practiceState(sql, {
+      rankRoles: { captainRoleId: captainRole, alternateRoleId: alternateRole },
       teamId: team,
       userId: member.user.id,
       personId: member === peer ? "p1" : "p0",
