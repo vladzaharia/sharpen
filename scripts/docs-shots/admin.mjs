@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { grindPaths } from "../../web/routes.ts";
+import { seenEditions } from "../browser-media.mjs";
 import { openOfficeGroup } from "../office-navigation.mjs";
 import { chooseTour, mockTours } from "../tours/harness.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
@@ -68,6 +69,7 @@ export async function capturePages(kinds, screens) {
               `${response.status()} ${new URL(response.url()).pathname}`,
             );
         });
+        await seenEditions(page);
         await installAdmin(page, origin, role);
         await setup?.(page, kind);
         const url = new URL(path, origin);
@@ -195,7 +197,8 @@ const screens = [
   {
     name: "team",
     path: `/teams/${team.id}`,
-    ready: (p) => button(p, "Change rank: Kim").waitFor(),
+    role: "manager",
+    ready: (p) => pageTitle(p, team.name).waitFor(),
     act: async (p, kind) => {
       if (kind === "phone") await openMenu(p, "Team actions", "History");
     },

@@ -15,11 +15,13 @@ from collections.abc import Generator, Iterator
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 Image = NDArray[np.uint8]
+Record = dict[str, Any]
 SCAN_HZ = 5
 MAX_FEED_MS = 4 * 3600 * 1000
 MAX_BYTES = 8 * 1024**3
@@ -119,7 +121,7 @@ def _local_file(index: int, path: str) -> Path:
     return file
 
 
-def probe(index: int, raw: dict) -> Source:
+def probe(index: int, raw: Record) -> Source:
     path, angle, offset = raw.get("path"), raw.get("angle"), raw.get("offset")
     if (
         not isinstance(path, str)

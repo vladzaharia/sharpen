@@ -24,6 +24,28 @@ vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 describe("Hone navigation", () => {
+  it("opens a bookmarked setup in the library only", () => {
+    const entry = { section: "library" };
+    expect(honeEntry(entry, "catch-release/1s")).toEqual({
+      page: 6,
+      detail: "1s",
+    });
+    expect(honeEntry(entry, "#catch-release/2s")).toEqual({
+      page: 6,
+      detail: "2s",
+    });
+    for (const hash of [
+      "",
+      "unknown-drill/1s",
+      "catch-release/7s",
+      "catch-release?team=a",
+    ]) {
+      expect(honeEntry(entry, hash)).toEqual({ page: "library" });
+    }
+    expect(honeEntry({ section: "plan" }, "catch-release/2s")).toEqual({
+      page: "plan",
+    });
+  });
   it("opens the selected game's information for imports even without paid video", () => {
     const desk = {
       guild: "server",

@@ -6,7 +6,7 @@ import hashlib
 from dataclasses import dataclass
 from statistics import median
 
-from .media import Source
+from .media import Record, Source
 from .tracking import Sample
 
 WINDOW_MS = 8000
@@ -41,7 +41,7 @@ class Proposal:
             return None, []
         return visible[0][1], [s.ms / 1000 for s, _ in visible]
 
-    def evidence(self, expected: str | None, skaters_only: bool) -> list[dict]:
+    def evidence(self, expected: str | None, skaters_only: bool) -> list[Record]:
         w, h = self.source.width, self.source.height
         tracks = []
         for key in self.keys:

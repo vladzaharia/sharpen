@@ -70,59 +70,11 @@ const featured = {
   "captain-subs": ["net"],
 };
 
-async function checkTrainingGuide(page, width) {
-  const root = page.locator("#training");
-  const button = (name) => root.getByRole("button", { name, exact: true });
-  const title = (name) => root.getByRole("heading", { name, exact: true });
-  await title("40 drills").waitFor();
-  assert.equal(await root.locator(".list-row__open").count(), 40);
-  await capture(page, `drills-${width}`);
-  const search = root.getByRole("searchbox", { name: "Search drills" });
-  await search.fill("low sweep shot");
-  await root.getByRole("link", { name: "Low sweep shot", exact: true }).click();
-  await title("Low sweep shot").waitFor();
-  assert.equal(new URL(page.url()).hash, "#catch-release/1s");
-  assert.ok(await root.locator('a[href*="t=54s"]').count());
-  const rink = root.locator(".hone-board");
-  const repeat = await rink.getAttribute("aria-label");
-  await button("Avoid").click();
-  assert.notEqual(await rink.getAttribute("aria-label"), repeat);
-  await button("Start drill").click();
-  await button("Pause timer").click();
-  await root.getByRole("link", { name: "Drills", exact: true }).click();
-  await search.waitFor();
-  assert.equal(await search.inputValue(), "low sweep shot");
-  for (const [setup, name] of [
-    ["catch-release/2s", "Catch and release"],
-    ["crease-track/2g", "Post to angle"],
-  ]) {
-    await page.goto(guideUrl(`/docs/training#${setup}`));
-    await title(name).waitFor();
-    await button("Finish").click();
-    assert.equal(
-      await root.getByRole("slider", { name: "Rink replay" }).inputValue(),
-      "100",
-    );
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
-      false,
-      name,
-    );
-    await page.evaluate(() =>
-      document.querySelector("#training").scrollIntoView(),
-    );
-    await capture(page, `drill-${setup.split("/")[0]}-${width}`);
-  }
-}
-
 async function checkGuideSearch(drawer) {
   const search = drawer.getByRole("searchbox");
   const results = drawer.locator("a:visible:not(.all-guides)");
   for (const [query, ...paths] of [
     ["Grind", "/docs/player/sharpeners"],
-    ["hockey drills", "/docs/training"],
     ["download Stride", "/docs/player/app"],
     ["install Rally", "/docs/captain/game-day"],
     ["For Sharpeners", "/docs/player/sharpeners"],
@@ -463,8 +415,6 @@ try {
         }
         await page.evaluate(() => scrollTo(0, 0));
         if (reduce) await capture(page, `reduced-${width}-${name}`);
-        if (name === "training" && !reduce)
-          await checkTrainingGuide(page, width);
       }
 
       // Zoom, return to the thumbnail and answer the illustrative Discord card.
@@ -586,24 +536,15 @@ try {
         const start = directory.locator(".panel").filter({
           has: page.getByRole("heading", { name: "Getting started" }),
         });
-        // Four roles align with the four account guides. The public library
-        // follows on the same row spacing without adding a fictitious role.
+        // The four roles share the adjacent list's rhythm even when
+        // Discord messages or Development gains a longer list below it.
         const rows = (links) =>
           links.evaluateAll((items) =>
             items.map((item) => [item.offsetTop, item.offsetHeight]),
           );
-        const roleRows = await rows(roles);
-        const [lastTop, rowHeight] = roleRows.at(-1);
-        const gap = lastTop - roleRows.at(-2)[0];
-        assert.equal(
-          await start
-            .getByRole("link", { name: "On-ice drills" })
-            .getAttribute("href"),
-          guideLink("/docs/training"),
-        );
         assert.deepEqual(
+          await rows(roles),
           await rows(start.locator("a")),
-          [...roleRows, [lastTop + gap, rowHeight]],
           `${label}: compact, aligned directory rows`,
         );
       }

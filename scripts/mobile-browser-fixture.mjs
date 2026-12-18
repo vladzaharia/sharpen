@@ -150,6 +150,10 @@ export async function accountControls(page, shot) {
 
 async function iconControls(page, trigger, shot) {
   const dialog = page.getByRole("dialog", { name: "Theme picker" });
+  const mark = () =>
+    page.locator(".app-switcher .app-header-mark").getAttribute("src");
+  const original = await mark();
+  assert.match(original, /^\/app-icons\/(player|gameday)\/snow\.svg$/);
   const option = (name) => dialog.getByRole("radio", { name, exact: true });
   const calls = () => page.evaluate(() => window.iconCalls);
   const open = async () => {
@@ -177,6 +181,7 @@ async function iconControls(page, trigger, shot) {
   const clean = await image();
   await option("Cut Steel").check();
   assert.equal(new Set([clean, enamel, await image()]).size, 3);
+  assert.equal(await mark(), original);
   assert.deepEqual(await positions(), fixed);
   await shot("icon-packs");
   await button(dialog, "Cancel").click();
@@ -198,11 +203,13 @@ async function iconControls(page, trigger, shot) {
   });
   await done();
   assert.deepEqual(await calls(), ["AppSteel", "AppSteel"]);
+  assert.equal(await mark(), original);
   await open();
   assert.ok(await option("Cut Steel").isChecked());
   const tiles = new Set();
   for (const value of ["Team color", "Team dark", "Team light"]) {
     await option(value).check();
+    assert.equal(await mark(), original);
     assert.equal(await dialog.locator(".icon-pack").count(), 0);
     assert.deepEqual(await positions(), fixed, value);
     tiles.add(
@@ -215,6 +222,7 @@ async function iconControls(page, trigger, shot) {
   await shot("team-icon");
   await done();
   assert.match((await calls()).at(-1), /^Light/);
+  assert.equal(await mark(), original);
   await open();
   assert.ok(await option("Team light").isChecked());
   await option("App color").check();

@@ -5,6 +5,7 @@ import {
   interfaceMarkPath,
   type Product,
 } from "./app-names.ts";
+import { cleanMark, markPaths } from "./clean-mark.ts";
 import { EDITIONS, type Edition, editionNames, isEdition } from "./editions.ts";
 import { imageLayers } from "./icon-layers.ts";
 import paths from "./mark-paths.json" with { type: "json" };
@@ -13,6 +14,7 @@ import { mix } from "./team-theme.ts";
 import {
   contrast,
   contrastingInk,
+  isColor,
   productPalette,
   type TeamPalette,
   type Theme,
@@ -76,18 +78,22 @@ export function iconColors(
   };
 }
 
+/** Inside the app, use the original transparent mark in the theme's ink
+ * and accent. A home screen pack or scene never changes this drawing. */
+export function interfaceMark(app: Product, theme: Theme, team?: TeamPalette) {
+  if (theme === "app" || (theme === "team" && !isColor(team?.color)))
+    return interfaceMarkPath(app, "snow");
+  const colors = productPalette(app, theme, team);
+  return cleanMark(app, colors["--snow"] ?? APP_SNOW, colors["--primary-edge"]);
+}
+
 export function iconDrawing(app: Product, colors: IconColors, rounded = true) {
   if (colors.pack && colors.pack !== "clean")
     return imageLayers(
       primaryArt(app, paths[app], colors, colors.pack),
       rounded,
     );
-  const drawing = paths[app]
-    .map(
-      ({ accent, d }) =>
-        `<path fill="${accent ? colors.accent : colors.ink}" fill-rule="evenodd" d="${d}"/>`,
-    )
-    .join("");
+  const drawing = markPaths(app, colors.ink, colors.accent);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 24 24"><rect width="24" height="24" rx="${rounded ? 5 : 0}" fill="${colors.background}"/><g transform="translate(4 4)">${drawing}</g></svg>`;
 }
 
@@ -97,6 +103,12 @@ export function iconImage(app: Product, colors?: IconColors) {
   return colors
     ? `data:image/svg+xml,${encodeURIComponent(iconDrawing(app, colors))}`
     : interfaceMarkPath(app, "snow");
+}
+
+export function tabIcon(app: Product, choice: Theme, team?: TeamPalette) {
+  return choice === "app"
+    ? `/app-icons/${app}/favicon.svg`
+    : iconImage(app, iconColors(app, choice, team));
 }
 
 // iOS and Android require launcher artwork to be bundled with the app.

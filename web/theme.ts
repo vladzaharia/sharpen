@@ -7,10 +7,10 @@ import {
 import {
   canChoosePack,
   type IconPack,
-  iconColors,
-  iconImage,
   iconPacks,
+  interfaceMark,
   launcherIcon,
+  tabIcon,
 } from "../src/core/app-icons";
 import {
   APP_MARK_ACCENTS,
@@ -73,7 +73,7 @@ function savePreference(key: Preference, choice: Theme) {
 
 // Marks also appear outside the active header, in sheets and other portals.
 // Subscribe to the same document-wide preview as the CSS palette.
-const icons = new Map<Product, string>();
+const marks = new Map<Product, string>();
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -81,22 +81,17 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-export function useProductIcon(app: Product = "launcher") {
+export function useInterfaceMark(app: Product = "launcher") {
   const original = () => interfaceMarkPath(app, "snow");
   return useSyncExternalStore(
     subscribe,
-    () => icons.get(app) ?? original(),
+    () => marks.get(app) ?? original(),
     original,
   );
 }
 
 let previous: string[] = [];
-function applyPalette(
-  app: Product,
-  choices: Choices,
-  team?: TeamPalette,
-  phonePack?: IconPack,
-) {
+function applyPalette(app: Product, choices: Choices, team?: TeamPalette) {
   const root = document.documentElement;
   const colors = productPalette(app, choices.theme, team);
   const light = choices.theme === "team-light" && !!colors["--ground"];
@@ -120,17 +115,9 @@ function applyPalette(
 
   let changed = false;
   for (const id of Object.keys(APP_MARK_ACCENTS) as Product[]) {
-    const custom = choices.icon !== "app" || light;
-    const phone =
-      phonePack && id === app
-        ? launcherIcon(id, choices.icon, team, phonePack)
-        : undefined;
-    const src = iconImage(
-      id,
-      phone ?? (custom ? iconColors(id, choices.icon, team) : undefined),
-    );
-    if (icons.get(id) !== src) {
-      icons.set(id, src);
+    const src = interfaceMark(id, choices.theme, team);
+    if (marks.get(id) !== src) {
+      marks.set(id, src);
       changed = true;
     }
   }
@@ -139,10 +126,8 @@ function applyPalette(
     'link[rel="icon"][type="image/svg+xml"]',
   );
   if (tab) {
-    const href =
-      choices.icon === "app" ? `/app-icons/${app}/favicon.svg` : icons.get(app);
-    if (href && tab.getAttribute("href") !== href)
-      tab.setAttribute("href", href);
+    const href = tabIcon(app, choices.icon, team);
+    if (tab.getAttribute("href") !== href) tab.setAttribute("href", href);
   }
 }
 
@@ -208,13 +193,8 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette) {
   const choice = preview?.theme ?? saved.theme;
   const icon = preview?.icon ?? saved.icon;
   useLayoutEffect(() => {
-    applyPalette(
-      app,
-      { theme: choice, icon },
-      team,
-      native && canChangeIcon ? pack : undefined,
-    );
-  }, [app, choice, icon, team, pack, native, canChangeIcon]);
+    applyPalette(app, { theme: choice, icon }, team);
+  }, [app, choice, icon, team]);
   useLayoutEffect(() => resetTheme, []);
   useEffect(() => {
     const refresh = () => {

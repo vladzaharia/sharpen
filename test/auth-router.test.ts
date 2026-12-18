@@ -1,6 +1,7 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { type AppServer, accountIdentity } from "../src/apps";
+import { interfaceMark } from "../src/core/app-icons";
 import { APP_NAMES } from "../src/core/app-names";
 import { setModule } from "../src/core/module-registry";
 import { Profiles } from "../src/profiles";
@@ -573,7 +574,9 @@ describe("script-free theme picker", () => {
     expect(html).toContain(
       'type="image/svg+xml" sizes="any" href="/app-icons/auth/editions/pride.svg"',
     );
-    expect(html).toContain('href="/app-icons/gameday/editions/pride.svg"');
+    expect(html).toContain(`<img src="${interfaceMark("auth", "team-light")}"`);
+    expect(html).toContain('<image href="/app-icons/gameday/snow.svg"');
+    expect(html).not.toContain("/app-icons/gameday/editions/");
     expect(html).not.toMatch(/<script|<style| style=/);
   });
 });
