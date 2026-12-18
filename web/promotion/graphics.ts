@@ -5,7 +5,10 @@ import {
   APP_SNOW,
   APP_THEME,
 } from "../../src/core/app-names";
-import marks from "../generated/promotion-marks.json";
+import assets from "../generated/promotion-assets.json";
+import type { Link, Selection } from "./links";
+
+const { marks, archivo } = assets;
 export const VIVID = {
   sharpen: APP_MARK_ACCENTS.launcher.snow,
   player: "#14d6ff",
@@ -16,14 +19,9 @@ export const VIVID = {
 } as const;
 
 export type Data = {
-  app: "sharpen" | "player" | "gameday";
+  app: Selection;
   team: string;
-  links: readonly {
-    label: string;
-    url: string;
-    platform?: "iPhone" | "Android";
-    channel?: string;
-  }[];
+  links: readonly Link[];
 };
 
 export const products = {
@@ -31,19 +29,19 @@ export const products = {
     name: "Sharpen",
     audience: "",
     title: "Hockey apps",
-    tasks: ["Team schedule", "Rink directions", "Game reports"],
+    tasks: ["Team schedule", "Rink directions", "Game results"],
   },
   player: {
     name: APP_NAMES.player,
     audience: "Players",
-    title: "Plan your trip",
-    tasks: ["Pack your bag", "Find the rink", "Log a skate"],
+    title: "When do I leave?",
+    tasks: ["Plan your trip", "Check your jersey", "Find your room"],
   },
   gameday: {
     name: APP_NAMES.gameday,
     audience: "Captains & alternates",
-    title: "Set the lineup",
-    tasks: ["Set the lineup", "Take roll call", "Save the score"],
+    title: "Who’s in?",
+    tasks: ["Check replies", "Find a sub", "Take roll call"],
   },
 };
 
@@ -97,7 +95,7 @@ export function text(
   display = false,
 ) {
   const face = display
-    ? "system-ui, Arial, sans-serif"
+    ? "Archivo, system-ui, Arial, sans-serif"
     : "Helvetica Neue, Arial, sans-serif";
   const em = Array.from(value).reduce(
     (sum, char) =>
@@ -112,10 +110,10 @@ export function text(
     0,
   );
   const fit =
-    display || em * size > width
+    !display && em * size > width
       ? ` textLength="${width}" lengthAdjust="spacingAndGlyphs"`
       : "";
-  return `<text x="${x}" y="${y}" text-anchor="${align}" font-family="${face}" font-size="${size}" font-weight="${display ? 810 : 700}" letter-spacing="${display ? -0.023 : -0.014}em"${fit}>${xmlText(value)}</text>`;
+  return `<text x="${x}" y="${y}" text-anchor="${align}" font-family="${face}" font-size="${size}" font-weight="${display ? 830 : 650}" letter-spacing="${display ? -0.033 : -0.018}em"${fit}>${xmlText(value)}</text>`;
 }
 
 export function teamLines(team: string) {
@@ -138,6 +136,53 @@ export function teamLines(team: string) {
     glyphs.slice(0, split).join("").trim(),
     glyphs.slice(split).join("").trim(),
   ];
+}
+
+/** Keep the brand and type self-contained through WebKit's SVG-to-canvas export. */
+export function sheet(
+  title: string,
+  width: number,
+  height: number,
+  color: string,
+  body: string,
+) {
+  const bleed = height === 600 ? 40 : 0;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" fill="${VIVID.ink}" font-family="Helvetica Neue,Arial,sans-serif" role="img">
+    <title>${xmlText(title)}</title>
+    <style>@font-face{font-family:Archivo;src:url("data:font/woff2;base64,${archivo}") format("woff2");font-weight:100 900}</style>
+    <rect x="${-bleed}" y="${-bleed}" width="${width + bleed * 2}" height="${height + bleed * 2}" fill="${color}"/>
+    ${body}
+  </svg>`;
+}
+
+export function icon(app: Selection, x: number, y: number, size: number) {
+  return `<g transform="translate(${x} ${y})">
+   <rect width="${size}" height="${size}" rx="${size * 0.232}" fill="${VIVID.ink}"/>
+   <g transform="translate(${size / 6} ${size / 6}) scale(${size / 24})">${mark(app, true)}</g>
+  </g>`;
+}
+
+export function club(
+  team: string,
+  x: number,
+  y: number,
+  size: number,
+  width: number,
+  align: "middle" | "end" = "end",
+) {
+  const lines = teamLines(team);
+  return lines
+    .map((line, i) =>
+      text(
+        line,
+        x,
+        y + (i - (lines.length - 1) / 2) * (size + 5),
+        size,
+        width,
+        align,
+      ),
+    )
+    .join("");
 }
 
 // Four white modules of quiet space survive a dark background and a crop.

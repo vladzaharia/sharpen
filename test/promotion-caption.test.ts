@@ -72,6 +72,9 @@ describe("Social captions", () => {
           expect(copy.match(/install TestFlight/g)?.length ?? 0).toBe(
             targets.some((url) => url.endsWith("/join")) ? 1 : 0,
           );
+          expect(copy.includes("leave the internal test")).toBe(
+            targets.some((url) => url.endsWith("/closed")),
+          );
           expect(copy.match(/invited Google account/g)?.length ?? 0).toBe(
             targets.some((url) => /\/(closed|internal)$/.test(url)) ? 1 : 0,
           );

@@ -127,12 +127,13 @@ async function appStyles() {
     treeShaking: true,
     metafile: true,
     // Style discovery also runs on clean checkouts without generated assets.
-    external: ["*/generated/promotion-marks.json"],
+    external: ["*/generated/promotion-assets.json"],
     loader: {
       ".css": "text",
       ".svg": "text",
       ".woff2": "file",
       ".jpg": "file",
+      ".webp": "file",
     },
   });
   const used = new Set();

@@ -91,10 +91,13 @@ describe("Club posts to copy into Discord", () => {
       }
       for (const id of ["captain-intro", "rally", "rally-trip"]) {
         expect(copy[id]).toContain(
-          "On Android, use the invited Google account.",
+          "In Google Play, use the invited Google account.",
         );
         expect(copy[id]).not.toContain("TestFlight");
       }
+      expect(copy["captain-intro"]?.includes("leave the internal test")).toBe(
+        label === destinations.closed,
+      );
       const invalid = [{ label, url: "https://example.org/\n@here" }];
       expect(
         posts({ links: { player: invalid, gameday } })["player-intro"],

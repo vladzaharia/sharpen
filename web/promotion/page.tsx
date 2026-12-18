@@ -18,6 +18,7 @@ import {
 } from "../ui";
 import { ExternalLink } from "../workspace";
 import { type Artwork, artwork } from "./artwork";
+import { caption } from "./caption";
 import { printPDF, sharePNG } from "./export";
 import type { PrintLayout } from "./export-pdf";
 import { guide } from "./guide";
@@ -36,7 +37,7 @@ import { messages, promotionTeam } from "./messages";
 
 const materials = {
   guide: "Game-day guide",
-  poster: "Skater poster",
+  poster: "App poster",
   "game-day": "Game-day poster",
   card: "Handout cards",
   square: "Square post",
@@ -169,6 +170,21 @@ type Output = {
   disabled: boolean;
 };
 
+async function copyMessage(
+  value: string,
+  field: HTMLTextAreaElement | null,
+  kind: "post" | "caption",
+) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast(kind === "post" ? "Post copied." : "Caption copied.");
+  } catch {
+    field?.focus();
+    field?.select();
+    toast(`Copy the selected ${kind}.`, "neutral");
+  }
+}
+
 type PostChoice = {
   audience: keyof typeof audiences;
   post: string;
@@ -192,16 +208,6 @@ function DiscordPosts({
   }).filter((p) => p.audience === audience);
   const active = posts.find((p) => p.id === post) ?? posts[0];
   if (!active) return null;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(active.body);
-      toast("Post copied.");
-    } catch {
-      field.current?.focus();
-      field.current?.select();
-      toast("Copy the selected post.", "neutral");
-    }
-  };
   function download() {
     const body = posts
       .map((p) => `${p.title}\n\n${p.body}`)
@@ -221,7 +227,7 @@ function DiscordPosts({
           onChange({
             ...choice,
             audience: next,
-            post: next === "players" ? "stride-trip" : "rally-trip",
+            post: next === "players" ? "player-intro" : "captain-intro",
           });
         }}
       />
@@ -239,7 +245,11 @@ function DiscordPosts({
         />
       )}
       <div className="promotion-actions">
-        <Button variant="primary" disabled={disabled} onClick={copy}>
+        <Button
+          variant="primary"
+          disabled={disabled}
+          onClick={() => void copyMessage(active.body, field.current, "post")}
+        >
           <Copy size={16} aria-hidden />
           Copy post
         </Button>
@@ -262,6 +272,7 @@ function DiscordPosts({
 }
 
 function PrintAndShare({
+  edition,
   material,
   app,
   team,
@@ -270,20 +281,23 @@ function PrintAndShare({
   filename,
   disabled,
 }: Output & {
+  edition: Edition;
   material: Artwork | "guide";
   app: Selection;
   layout: PrintLayout;
 }) {
   const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
   const { svg, links: targets } = useMemo(() => {
-    if (material === "guide") return guide(team, links);
+    if (material === "guide") return guide(team, links, edition);
     const chosen = artworkLinks(app, links);
     return {
       svg: artwork(material, { app, team, links: chosen }),
       links: chosen,
     };
-  }, [app, links, material, team]);
+  }, [app, links, material, team, edition]);
   const print = material !== "story" && material !== "square";
+  const body = !print ? caption(material, app, team, links) : "";
   const title = [
     team,
     app === "sharpen" ? "Sharpen" : APP_NAMES[app],
@@ -335,12 +349,32 @@ function PrintAndShare({
         >
           {!print && <Download size={16} aria-hidden />}Download PNG
         </Button>
+        {body && (
+          <Button
+            disabled={disabled || busy}
+            onClick={() => void copyMessage(body, field.current, "caption")}
+          >
+            <Copy size={16} aria-hidden />
+            Copy caption
+          </Button>
+        )}
       </div>
       <img
         className="promotion-art"
         src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
         alt={`${title}. ${targets.map((l) => (l.channel ? `${l.label} · ${l.channel}` : l.label)).join(", ")}`}
       />
+      {body && (
+        <TextArea
+          label="Social caption"
+          hideLabel
+          rows={4}
+          grow
+          readOnly
+          value={body}
+          ref={field}
+        />
+      )}
     </div>
   );
 }
@@ -355,7 +389,7 @@ export default function Promotions() {
   const [name, setName] = useState("");
   const [choice, setChoice] = useState<PostChoice>({
     audience: "players",
-    post: "stride-trip",
+    post: "player-intro",
     hone: false,
   });
   const [paper, setPaper] = useState<"letter" | "a4">("letter");
@@ -507,13 +541,14 @@ export default function Promotions() {
               <PrintAndShare
                 {...output}
                 app={product}
+                edition={edition}
                 material={material}
                 layout={material === "card" ? cards : paper}
               />
             )
           }
         </PrivateRead>
-        {market && query.data && (
+        {market && !query.isError && query.data && (
           <Availability
             data={query.data}
             fetching={query.isFetching}

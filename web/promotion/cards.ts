@@ -1,83 +1,68 @@
-import { leaders, stride } from "./card-gear";
+import { equipment } from "./equipment";
 import {
   clean,
+  club,
   type Data,
-  mark,
+  icon,
   products,
   qr,
-  teamLines,
+  sheet,
   text,
   VIVID,
 } from "./graphics";
 
 type Card = Data & { app: "player" | "gameday" };
 
-function brand(app: Card["app"], single: boolean) {
-  const { name, audience } = products[app];
-  const extra = single ? 135 : 0;
-  const accent = VIVID[app];
-  return `<path fill="${VIVID.ink}" d="M-60 -60H${491 + extra}L${398 + extra} 237H-60Z"/>
-    <g transform="translate(43 47) scale(${single ? 6.5 : 5.7})">${mark(app, true)}</g>
-    <g fill="${VIVID.snow}">${text(name, single ? 159 : 143, single ? 144 : 134, single ? 106 : 95, single ? 310 : 245, "start", true)}</g>
-    <g fill="${accent}">${text(audience, 48, 205, app === "player" ? 52 : single ? 44 : 37, app === "player" ? 202 : single ? 428 : 335, "start", true)}</g>`;
-}
-
 function codes(links: Card["links"]) {
   const single = links.length === 1;
-  const side = single ? 338 : 276;
-  const top = single ? 151 : 185;
+  const side = single ? 306 : 270;
+  const y = single ? 157 : 182;
   return links
-    .map(({ url, label }, i) => {
-      const x = single ? 794 - side / 2 : 430 + 298 * i;
-      const name = clean(label);
-      const size = single ? 45 : 40;
-      const baseline = top + side + (single ? 55 : 52);
-      const bottom = baseline + Math.ceil(size * 0.35);
-      const width = Math.min(
-        side,
-        Array.from(name).length * (single ? 25 : 22),
-      );
-      return `<g data-link-index="${i}" data-link-box="${x} ${top} ${side} ${bottom - top}">
-      ${qr(url, x, top, side)}
-      ${text(name, x + side / 2, baseline, size, width, "middle", true)}
-    </g>`;
+    .map(({ label, platform, url }, i) => {
+      const x = single ? 644 : 435 + 299 * i;
+      const mid = x + side / 2;
+      const top = platform ?? label;
+      const bottom = platform
+        ? label === "Android download"
+          ? "Download"
+          : label
+        : "";
+      const base = y + side + (single ? 46 : 47);
+      const end = base + (bottom ? 39 : 0) + 12;
+      return `<g data-link-index="${i}" data-link-box="${x} ${y} ${side} ${end - y}">
+     ${qr(url, x, y, side)}
+     ${text(clean(top), mid, base, single ? 39 : 36, side, "middle")}
+     ${bottom ? text(clean(bottom), mid, base + 39, 30, side + 8, "middle") : ""}
+   </g>`;
     })
     .join("");
 }
 
 export function card({ app, team, links }: Card) {
   const single = links.length === 1;
-  const club = teamLines(team);
-  const title =
-    club.length === 0
-      ? text(
-          products[app].title,
-          single ? 794 : 717,
-          single ? 102 : 119,
-          single ? 51 : 65,
-          single ? 367 : 477,
-          "middle",
-          true,
-        )
-      : club
-          .map((line, i) =>
-            text(
-              line,
-              single ? 794 : 717,
-              club.length === 2 ? 78 + 43 * i : single ? 104 : 115,
-              club.length === 2 ? 37 : single ? 39 : 48,
-              single ? 387 : 508,
-              "middle",
-            ),
-          )
-          .join("");
-  // Let the stock color and all edge details run past the ⅛-inch bleed.
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 600" width="1050" height="600" role="img" fill="${VIVID.ink}">
-    <title>${products[app].name}</title>
-    <path fill="${VIVID[app]}" d="M-60 -60H1110V660H-60Z"/>
-    ${brand(app, single)}
-    ${app === "player" ? stride(single) : leaders(single)}
-    ${title}
-    ${codes(links)}
-  </svg>`;
+  const { name, audience, title } = products[app];
+  const width = single ? 490 : 364;
+  const right = single ? 797 : 720;
+  const teamLabel = club(
+    team,
+    right,
+    single ? 65 : 73,
+    28,
+    single ? 400 : 530,
+    "middle",
+  );
+  return sheet(
+    `${name} · ${audience}`,
+    1050,
+    600,
+    VIVID[app],
+    `
+   ${icon(app, 48, 48, 84)}
+   ${text(name, 147, 118, 84, 300, "start", true)}
+   ${text(audience, 48, 184, app === "player" ? 42 : 34, 350)}
+   ${equipment(app, 40, 207, width, 355)}
+   ${teamLabel}
+   ${text(title, right, single ? (team ? 125 : 106) : team ? 145 : 123, single ? 46 : 56, single ? 410 : 532, "middle", true)}
+   ${codes(links)}`,
+  );
 }

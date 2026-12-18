@@ -50,14 +50,20 @@ function post(
 }
 
 /** Public TestFlight links and invitation-only Play links are independent. */
-export function installAdvice(labels: Iterable<string>): string {
+export function installAdvice(
+  labels: Iterable<string>,
+  includeSwitch = false,
+): string {
   const selected = new Set(labels);
   return [
     selected.has(destinations.testFlight)
       ? "On iPhone, install TestFlight first."
       : "",
     selected.has(destinations.internal) || selected.has(destinations.closed)
-      ? "On Android, use the invited Google account."
+      ? "In Google Play, use the invited Google account."
+      : "",
+    includeSwitch && selected.has(destinations.closed)
+      ? "To switch to the closed test, leave the internal test first."
       : "",
   ]
     .filter(Boolean)
@@ -66,7 +72,12 @@ export function installAdvice(labels: Iterable<string>): string {
 
 /** Distribution choices come from the operator. Keep the browser alternative
  * once, and keep even two download links within a Discord post. */
-function appLinks(links: readonly AppLink[], guide: string, browser?: string) {
+function appLinks(
+  links: readonly AppLink[],
+  guide: string,
+  browser?: string,
+  intro = false,
+) {
   const choices = new Map<string, string>();
   for (const { label, url } of links.slice(0, 2)) {
     const name = promotionTeam(label);
@@ -83,7 +94,7 @@ function appLinks(links: readonly AppLink[], guide: string, browser?: string) {
   if (!choices.size) choices.set(guide, "Web guide");
   if (browser && !choices.has(browser)) choices.set(browser, "Web app");
   return [
-    installAdvice(choices.values()),
+    installAdvice(choices.values(), intro),
     ...[...choices].map(([url, label]) => `**${label}**\n${url}`),
   ]
     .filter(Boolean)
@@ -99,12 +110,10 @@ export function messages(options: MessageOptions): Message[] {
   const url = (path: string) => new URL(publicUrl(path, origin), origin).href;
   const stride = url("/apps/player");
   const rally = url("/apps/gameday");
-  const getStride = appLinks(links.player, url("/docs/player/app"), stride);
-  const getRally = appLinks(
-    links.gameday,
-    url("/docs/captain/game-day"),
-    rally,
-  );
+  const getStride = (intro = false) =>
+    appLinks(links.player, url("/docs/player/app"), stride, intro);
+  const getRally = (intro = false) =>
+    appLinks(links.gameday, url("/docs/captain/game-day"), rally, intro);
 
   return [
     post(
@@ -114,7 +123,7 @@ export function messages(options: MessageOptions): Message[] {
       "player",
       `Dark or light for the next ${named}game?`,
       "Sign in to **Stride** with the Discord account you use for hockey. Check your jersey and locker room, then tap **In**, **Maybe** or **Out**.",
-      getStride,
+      getStride(true),
     ),
     post(
       "captain-intro",
@@ -123,7 +132,7 @@ export function messages(options: MessageOptions): Message[] {
       "gameday",
       `Captains and alternates, who’s in for the next ${named}game?`,
       "Sign in to **Rally** with the Discord account you use for hockey. Check replies and ask a sub if we’re short. At the rink, open **Roll call** to mark arrivals.",
-      getRally,
+      getRally(true),
     ),
     post(
       "weekly-ice",
@@ -145,7 +154,7 @@ export function messages(options: MessageOptions): Message[] {
       `Hey Cs and As, can we get a few more eyes on the ${named}roster?`,
       "Grab **Rally**, sign in with the Discord account you use for hockey and open **Players**. Do the names, numbers and positions look right?",
       "If someone doesn’t use Discord, tap **Add player**. Give the first game in **Calendar** a quick check too, especially the rink and puck drop.",
-      getRally,
+      getRally(),
     ),
     post(
       "profile",
@@ -158,7 +167,7 @@ export function messages(options: MessageOptions): Message[] {
       "Type `/profile` here to check your name, team and number. Only you see the reply. First time? Tap **Register**.",
       "Grab **Stride** for your schedule, jersey color and locker room. Sign in with Discord and tap your jersey. If **Is this you?** pops up, check the team and number before tapping **That’s me**.",
       "Missing your team? Give your captain a heads-up.",
-      getStride,
+      getStride(),
     ),
     post(
       "first-game",

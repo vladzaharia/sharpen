@@ -18,23 +18,45 @@ it("keeps every printable and share format self-contained with distinct link box
   ] as const) {
     const svg = artwork(kind, { app: "sharpen", team: "", links });
     expect(svg).toContain(`viewBox="0 0 ${w} ${h}"`);
-    expect(svg).not.toMatch(/<image|<use|href=|url\(|example\.test/);
+    expect(svg).not.toMatch(/<use|<script|https:\/\/|example\.test/);
+    expect(svg.match(/<image /g)).toHaveLength(kind === "game-day" ? 2 : 1);
+    expect(svg).toContain('href="data:image/webp;base64,');
+    expect(svg).toContain('url("data:font/woff2;base64,');
     expect(svg).toContain("Stride · iPhone");
     expect(svg).toContain("Rally · Android");
     expect(svg).toContain("Captains &amp; alternates");
     const areas = [
-      ...svg.matchAll(/data-link-index="(\d)" data-link-box="([\d ]+)"/g),
+      ...svg.matchAll(
+        /data-link-index="(\d)" data-link-box="([\d ]+)">([\s\S]*?)<\/g>/g,
+      ),
     ];
     expect(areas.map((match) => match[1])).toEqual(["0", "1"]);
     let edge = 0;
-    for (const [, , box] of areas) {
+    for (const [, , box, drawing = ""] of areas) {
       const [x = -1, y = -1, width = 0, height = 0] = (box ?? "")
         .split(" ")
         .map(Number);
       expect(x).toBeGreaterThan(edge);
       expect(y).toBeGreaterThan(0);
-      expect(width).toBeGreaterThan(0);
-      expect(height).toBeGreaterThan(width);
+      const code = drawing.match(
+        /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/,
+      );
+      expect(code).toBeTruthy();
+      const [, left = -1, top = -1, side = 0, tall = 0] = (code ?? []).map(
+        Number,
+      );
+      expect(side).toBeGreaterThan(0);
+      expect(side).toEqual(tall);
+      expect(left).toBeGreaterThanOrEqual(x);
+      expect(top).toBeGreaterThanOrEqual(y);
+      expect(left + side).toBeLessThanOrEqual(x + width);
+      const labels = [...drawing.matchAll(/<text x="(\d+)" y="(\d+)"/g)];
+      expect(labels.length).toBeGreaterThan(0);
+      for (const [, cx, cy] of labels) {
+        expect(Number(cx)).toBe(left + side / 2);
+        expect(Number(cy)).toBeGreaterThan(top + side);
+        expect(Number(cy)).toBeLessThan(y + height);
+      }
       edge = x + width;
       expect(edge).toBeLessThan(w);
       expect(y + height).toBeLessThan(h);
@@ -48,13 +70,13 @@ it("only prints role-specific handouts, with the correct brand and task", () => 
   );
   const target = { label: "Web guide", url: "https://example.org/guide" };
   for (const [app, role, name, accent, task, other] of [
-    ["player", "Players", "Stride", "#14d6ff", "Plan your trip", "Rally"],
+    ["player", "Players", "Stride", "#14d6ff", "When do I leave?", "Rally"],
     [
       "gameday",
       "Captains &amp; alternates",
       "Rally",
       "#ff5064",
-      "Set the lineup",
+      "Who’s in?",
       "Stride",
     ],
   ] as const) {
@@ -76,7 +98,7 @@ it("only prints role-specific handouts, with the correct brand and task", () => 
       for (const { label } of items) expect(svg).toContain(label);
       const custom = artwork("card", { app, team: "KHL LTP", links: items });
       expect(custom).toContain("KHL LTP");
-      expect(custom).not.toContain(task);
+      expect(custom).toContain(task);
     }
     for (const bad of [[], [target, target, target]])
       expect(() => artwork("card", { app, team: "", links: bad })).toThrow();
@@ -85,8 +107,8 @@ it("only prints role-specific handouts, with the correct brand and task", () => 
 
 it("keeps game-day guide scans and tap targets in the same order when only one app has both links", () => {
   const defaults = channels(null, "generic", "both");
-  const general = guide("", defaults).svg;
-  expect(general).toContain("scan for a guide");
+  const general = guide("", defaults, "generic").svg;
+  expect(general).toContain("Scan a code to open the guide");
   expect(general).not.toMatch(
     /TestFlight|Google Play|invited Google account|test your game day/i,
   );
@@ -106,11 +128,11 @@ it("keeps game-day guide scans and tap targets in the same order when only one a
         },
       ],
     };
-    const { links: chosen, svg } = guide("Ice & Co", downloads);
+    const { links: chosen, svg } = guide("Ice & Co", downloads, "closed");
     expect(chosen).toEqual([...downloads.player, ...downloads.gameday]);
     expect(svg).toContain("Ice &amp; Co");
     expect(svg).toContain("invited Google account");
-    expect(svg).toContain("Install TestFlight");
+    expect(svg).toContain("install TestFlight");
     expect(svg).not.toContain("example.test");
     expect(svg.match(/<image /g)).toHaveLength(2);
     expect(
@@ -121,9 +143,28 @@ it("keeps game-day guide scans and tap targets in the same order when only one a
   }
 });
 
+it("only asks invited testers to report their build, including iPhone-only packs", () => {
+  const links = [
+    {
+      label: "TestFlight",
+      platform: "iPhone",
+      url: "https://example.test/flight",
+    },
+  ] as const;
+  const phones = { player: [...links], gameday: [...links] };
+  const current = guide("", phones, "available").svg;
+  expect(current).toContain("install TestFlight");
+  expect(current).not.toMatch(/Test your game day|app, build|invited Google/);
+  for (const edition of ["internal", "closed"] as const) {
+    const invited = guide("", phones, edition).svg;
+    expect(invited).toContain("app, build and phone model");
+    expect(invited).not.toMatch(/invited Google|Unpin/);
+  }
+});
+
 it("uses the requested product, role and channel without inventing any other availability", () => {
   for (const [app, name, action] of [
-    ["player", "Stride", "Pack your bag"],
+    ["player", "Stride", "Check your jersey"],
     ["gameday", "Rally", "Take roll call"],
   ] as const) {
     const svg = artwork("game-day", {
@@ -161,7 +202,7 @@ it("treats club and channel names as XML text, even in downloaded files", () => 
     "A &amp; B&lt;/text&gt;",
   );
   expect(svg).toContain("&lt;image href=&quot;x&quot;/&gt;");
-  expect(svg).not.toMatch(/<script|<image|\ud800/);
+  expect(svg).not.toMatch(/<script|<image href="x"|\ud800/);
   expect(svg).not.toContain("\u0001");
 });
 

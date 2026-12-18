@@ -36,7 +36,10 @@ export function caption(
   const links = selected.flatMap((product) => channels[product]);
   return [
     copy[app],
-    installAdvice(links.map((link) => link.label)),
+    installAdvice(
+      links.map((link) => link.label),
+      true,
+    ),
     ...selected.flatMap((product) =>
       channels[product].map((link) => destination(APP_NAMES[product], link)),
     ),

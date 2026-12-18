@@ -1301,6 +1301,15 @@ try {
       await page.getByRole("option", { name: option, exact: true }).click();
     };
     await preview.waitFor();
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text) => {
+            window.savedPost = text;
+          },
+        },
+      }),
+    );
     assert.equal(
       (await nav.locator('[aria-current="page"]').textContent()).trim(),
       "Promotions",
@@ -1335,10 +1344,24 @@ try {
       };
       await save("Download PDF", "25504446");
       await choose("Material", "Square post");
+      const caption = page.getByLabel("Social caption");
+      const message = await caption.inputValue();
+      assert.match(message, /North Shore/);
+      for (const app of ["player", "gameday"])
+        assert.ok(message.includes(`https://example.test/${app}/flight`));
+      assert.doesNotMatch(message, /Google Play|internal-test|closed-test/);
+      await button("Copy caption").click();
+      assert.equal(await page.evaluate(() => window.savedPost), message);
+      await choose("Phone", "Android");
+      assert.match(await caption.inputValue(), /Google Play/);
+      assert.doesNotMatch(await caption.inputValue(), /TestFlight/);
+      await choose("Material", "Game-day guide");
+      await choose("Phone", "Both");
+      await choose("Material", "Square post");
       await save("Download PNG", "89504e47");
     }
     // Switching away from a paired poster replaces App with Audience.
-    await choose("Material", "Skater poster");
+    await choose("Material", "App poster");
     await choose("App", "Stride");
     await choose("App", "Both apps");
     await choose("Material", "Handout cards");
@@ -1373,15 +1396,6 @@ try {
     const body = await post.inputValue();
     assert.match(body, /North Shore/);
     assert.match(body, /internal-test/);
-    await page.evaluate(() =>
-      Object.defineProperty(navigator, "clipboard", {
-        value: {
-          writeText: async (text) => {
-            window.savedPost = text;
-          },
-        },
-      }),
-    );
     await button("Copy post").click();
     assert.equal(await page.evaluate(() => window.savedPost), body);
     await noOverflow("Discord post");

@@ -27,8 +27,10 @@ for (const id of ["launcher", "player", "gameday"]) {
     throw new Error(`Unexpected icon drawing for ${id}`);
   marks[id] = paths;
 }
-const file = "web/generated/promotion-marks.json";
-const data = JSON.stringify(marks);
+// Printed pieces must also work offline, outside the page's font loader.
+const archivo = await readFile("public/fonts/archivo-latin.woff2", "base64");
+const file = "web/generated/promotion-assets.json";
+const data = JSON.stringify({ marks, archivo });
 if ((await readFile(file, "utf8").catch(() => null)) !== data)
   await writeFile(file, data);
 
