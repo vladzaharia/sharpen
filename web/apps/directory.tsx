@@ -3,13 +3,10 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Check, IdCard, LayoutGrid } from "lucide-react";
 import { type MouseEvent, type ReactNode, useCallback, useRef } from "react";
 import { MY_APPS, MY_PROFILE } from "../../src/copy";
-import {
-  APP_NAMES,
-  type AppId,
-  interfaceMarkPath,
-} from "../../src/core/app-names";
+import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { type AppList, appHref, appsQuery, embedded } from "../client";
 import { ownProfilePath } from "../own-profile";
+import { ProductIcon } from "../product-icon";
 import { ExternalLink, scopedSearch, useActivityGuild } from "../workspace";
 import { APP_PRELOAD } from "./registry";
 
@@ -223,12 +220,7 @@ export function AppLinks({
               : undefined;
           const content = (
             <>
-              <img
-                src={interfaceMarkPath(app.id, "snow")}
-                width={34}
-                height={34}
-                alt=""
-              />
+              <ProductIcon app={app.id} width={34} height={34} alt="" />
               <strong className="display">{APP_NAMES[app.id]}</strong>
               {active && <Check size={20} aria-hidden />}
               {!dismiss && (

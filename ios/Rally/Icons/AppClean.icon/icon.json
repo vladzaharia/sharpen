@@ -1,0 +1,28 @@
+{
+  "fill": {
+    "solid": "srgb:0.06275,0.07059,0.07843,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Mark",
+      "layers": [
+        {
+          "name": "Mark",
+          "image-name": "Mark.svg",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.12
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": ["iOS"]
+  }
+}

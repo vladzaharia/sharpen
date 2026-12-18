@@ -82,10 +82,11 @@ export async function accountControls(page, shot) {
   );
   await button(general, "Theme picker").click();
   const picker = page.getByRole("dialog", { name: "Theme picker" });
-  await picker.getByRole("radio", { name: "Teal" }).check();
+  await picker.getByRole("radio", { name: "Pride" }).check();
   await button(picker, "Cancel").click();
   await picker.waitFor({ state: "hidden" });
   await general.getByText("App color", { exact: true }).waitFor();
+  await iconControls(page, button(general, "Theme picker"), shot);
   const nav = await settingsIndex(page);
   if (nav) {
     await button(nav, "Jump to Account").click();
@@ -137,6 +138,82 @@ export async function accountControls(page, shot) {
   } finally {
     await page.unroute(blocks, api);
   }
+}
+
+async function iconControls(page, trigger, shot) {
+  const dialog = page.getByRole("dialog", { name: "Theme picker" });
+  const option = (name) => dialog.getByRole("radio", { name, exact: true });
+  const calls = () => page.evaluate(() => window.iconCalls);
+  const open = async () => {
+    await trigger.click();
+    assert.ok(await option("App color").isChecked());
+    await option("App icon").check();
+  };
+  const done = async () => {
+    await button(dialog, "Done").click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await open();
+  assert.ok(await option("Enamel").isChecked());
+  const positions = () =>
+    dialog.evaluate((panel) =>
+      [".choice-heading", ".ui-color-list .ui-choice", ".theme-actions"].map(
+        (selector) => panel.querySelector(selector).getBoundingClientRect().top,
+      ),
+    );
+  const fixed = await positions();
+  const image = () =>
+    dialog.locator(".icon-preview").first().getAttribute("src");
+  const enamel = await image();
+  await option("Clean").check();
+  const clean = await image();
+  await option("Cut Steel").check();
+  assert.equal(new Set([clean, enamel, await image()]).size, 3);
+  assert.deepEqual(await positions(), fixed);
+  await shot("icon-packs");
+  await button(dialog, "Cancel").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await calls(), []);
+  await open();
+  assert.ok(await option("Enamel").isChecked());
+  await option("Cut Steel").check();
+  await page.evaluate(() => {
+    window.failIcon = true;
+  });
+  await button(dialog, "Done").click();
+  await dialog.getByText("The app icon didn’t change. Try again.").waitFor();
+  assert.ok(
+    !(await page.context().cookies()).some((c) => c.name === "sharpen_icon"),
+  );
+  await page.evaluate(() => {
+    window.failIcon = false;
+  });
+  await done();
+  assert.deepEqual(await calls(), ["AppSteel", "AppSteel"]);
+  await open();
+  assert.ok(await option("Cut Steel").isChecked());
+  const tiles = new Set();
+  for (const value of ["Team color", "Team dark", "Team light"]) {
+    await option(value).check();
+    assert.equal(await dialog.locator(".icon-pack").count(), 0);
+    assert.deepEqual(await positions(), fixed, value);
+    tiles.add(
+      await option(value).evaluate(
+        (radio) => radio.closest(".ui-choice").querySelector("img").src,
+      ),
+    );
+  }
+  assert.equal(tiles.size, 3, "Each team icon has its own preview");
+  await shot("team-icon");
+  await done();
+  assert.match((await calls()).at(-1), /^Light/);
+  await open();
+  assert.ok(await option("Team light").isChecked());
+  await option("App color").check();
+  assert.ok(await option("Cut Steel").isChecked());
+  await option("Enamel").check();
+  await done();
+  assert.equal((await calls()).at(-1), "AppIcon");
 }
 
 const address = "player.with.a.long.address@example.com";
@@ -381,10 +458,25 @@ export async function installPhone(
       } else features.push("print");
       const state = { features, calendar: false, alerts: false, alarms: [] };
       window.phoneCalls = [];
+      window.iconCalls = [];
       window.phoneState = state;
       const reply = (wire) => {
         const command = JSON.parse(wire);
         const { id, action, enabled, plan, time, snapshot, ranges } = command;
+        if (action === "icon" && command.v === 1 && typeof id === "string") {
+          if (
+            Object.keys(command).some(
+              (key) => !["v", "id", "action", "icon"].includes(key),
+            )
+          )
+            throw new Error("Unexpected data in icon request");
+          if (command.icon) window.iconCalls.push(command.icon);
+          return JSON.stringify({
+            v: 1,
+            id,
+            ok: !window.iconsUnsupported && (!command.icon || !window.failIcon),
+          });
+        }
         if (
           command.v !== 1 ||
           typeof id !== "string" ||

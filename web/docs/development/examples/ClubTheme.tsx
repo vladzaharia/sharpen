@@ -1,10 +1,10 @@
 import { CopyButton, Inline, palette, ThemePicker } from "@sharpen/ui";
 import { useState } from "react";
 
-const appColor = "#55c8ff";
+const appColor = "#14d6ff";
 const options = [
   { value: "lime", label: "Lime", color: "#c9fa3d" },
-  { value: "teal", label: "Teal", color: "#169b88" },
+  { value: "teal", label: "Teal", color: "#12e8ca" },
 ];
 
 export default function ClubTheme() {

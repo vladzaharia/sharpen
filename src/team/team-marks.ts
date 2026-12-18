@@ -1,3 +1,4 @@
+import { storedJerseys } from "../core/jerseys";
 import { teamLogoPath } from "../core/team-logos";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -6,14 +7,17 @@ export type MarkRow = {
   name: string;
   logo_emoji_id: string | null;
   label_color: string;
+  jerseys?: string | null;
 };
 
 export function teamMark(team: MarkRow) {
+  const colors = storedJerseys(team.jerseys)?.jerseyColors;
   return {
     id: team.id,
     name: team.name,
     logo: teamLogoPath(team.logo_emoji_id),
     color: team.label_color,
+    ...(colors && { jerseyColors: colors }),
   };
 }
 
@@ -31,7 +35,7 @@ export function teamMarks(
     const chunk = known.slice(at, at + ID_BATCH);
     for (const team of sql
       .exec<MarkRow>(
-        `SELECT id, name, logo_emoji_id, label_color FROM teams WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        `SELECT id, name, logo_emoji_id, label_color, jerseys FROM teams WHERE id IN (${chunk.map(() => "?").join(",")})`,
         ...chunk,
       )
       .toArray())

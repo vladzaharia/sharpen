@@ -348,6 +348,7 @@ import {
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { ringCycles } from "./sharpening/work";
+import { signInJersey } from "./sign-in-jersey";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
 import { withdrawalWake, withdrawInterest } from "./stick-puck/interest";
 import type { SessionKind } from "./stick-puck/types";
@@ -988,16 +989,21 @@ export class Workshop extends DurableObject<Env> {
   }
 
   /** The server's name and icon as stored, or null when nothing is known or the name may not be shown. Reads storage only. */
-  serverBrand(): ServerBrand | null {
+  serverBrand(signIn = false): ServerBrand | null {
     const guildId = this.ctx.storage.kv.get<string>("guild-id");
     const brand = this.ctx.storage.kv.get<{
       name: string;
       icon: string | null;
     }>("server-brand");
     const name = cleanServerName(brand?.name);
+    const jersey =
+      signIn && name && !this.suspended() && this.enabledModules().has("team")
+        ? signInJersey(this.ctx.storage.sql, Math.floor(Date.now() / 1000))
+        : undefined;
     return guildId && brand && name
       ? {
           name,
+          ...(jersey && { jersey }),
           icon: brand.icon ? `/guild-icons/${guildId}/${brand.icon}.png` : null,
         }
       : null;
@@ -7923,7 +7929,7 @@ export class Workshop extends DurableObject<Env> {
     return { apps: this.appAccess(actor).apps };
   }
   /** A live member's own sweater. A visit must never create a profile. */
-  signInIdentity(actor: Pick<Actor, "id" | "name">) {
+  signInIdentity(actor: Pick<Actor, "id" | "name"> & { roles?: string[] }) {
     return ownPlayerIdentity(
       this.ctx.storage.sql,
       actor,

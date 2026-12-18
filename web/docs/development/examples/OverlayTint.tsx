@@ -19,7 +19,7 @@ const options = [
 ];
 
 export default function OverlayTint() {
-  const [color, setColor] = useState<ColorValue>(() => parseColor("#ff873db3"));
+  const [color, setColor] = useState<ColorValue>(() => parseColor("#ff941ab3"));
   const [mode, setMode] = useState("area");
   const control = { value: color, onValueChange: setColor };
   return (

@@ -2,6 +2,10 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { outbound } from "./setup";
 
+// Transform the bundled image files during collection. The first catalogue
+// request still runs through the Worker and loads the remote list from the stub.
+import "../src/emoji-gallery";
+
 describe("public emoji gallery", () => {
   it("combines local assets with live application emojis and preserves animated downloads", async () => {
     const id = "100000000000000700";

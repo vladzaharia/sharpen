@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
-import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 
@@ -48,6 +48,7 @@ export async function open(
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await fixtureMedia(page);
+  await seenEditions(page);
   const writes = [];
   const benchWrites = [];
   const written = async (trigger, match = () => true) => {
@@ -1137,7 +1138,7 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popover-popup, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {

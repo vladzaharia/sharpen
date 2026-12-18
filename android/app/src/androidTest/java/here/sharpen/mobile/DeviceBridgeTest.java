@@ -6,6 +6,13 @@ import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.provider.AlarmClock;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -15,6 +22,10 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import here.sharpen.mobile.OfflineRunner.Shell;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -65,6 +76,76 @@ public class DeviceBridgeTest {
         assertEquals(id, reply.getString("id"));
         assertEquals(1, reply.getInt("v"));
         return reply;
+    }
+
+    private ActivityInfo launcher(String name) {
+        Intent open = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(shell.getPackageName());
+        List<ResolveInfo> choices = shell.getPackageManager().queryIntentActivities(open, 0);
+        assertEquals(1, choices.size());
+        ActivityInfo entry = choices.get(0).activityInfo;
+        assertEquals("here.sharpen.mobile.Launcher" + name, entry.name);
+        assertEquals(MainActivity.class.getName(), entry.targetActivity);
+        assertEquals(entry.name, LauncherIcons.current(shell).name);
+        assertNotNull(shell.getDrawable(entry.getIconResource()));
+        assertTrue(GameShortcuts.choices(shell, true).stream()
+                .allMatch(shortcut -> entry.name.equals(shortcut.getActivity().getClassName())));
+        assertEquals(MainActivity.class.getName(), GameShortcuts.link(shell, routes, "/").resolveActivity(
+                shell.getPackageManager()).getClassName());
+        return entry;
+    }
+
+    private int rendering(Drawable icon) {
+        assertNotNull(icon);
+        int side = 96;
+        Bitmap bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        icon.setBounds(0, 0, side, side);
+        icon.draw(new Canvas(bitmap));
+        int[] colors = new int[side * side];
+        bitmap.getPixels(colors, 0, side, 0, 0, side, side);
+        bitmap.recycle();
+        assertTrue(Arrays.stream(colors).anyMatch(value -> (value >>> 24) > 128));
+        return Arrays.hashCode(colors);
+    }
+
+    @Test public void launcherChangesIndependentlyOfSchedulesAndOnlyForBundledIcons() throws Exception {
+        JSONObject request = new JSONObject().put("action", "icon");
+        assertTrue(send(request).getBoolean("ok"));
+        int original = launcher("AppIcon").getIconResource();
+        try {
+            assertFalse(send(request.put("icon", "MainActivity")).getBoolean("ok"));
+            assertFalse(send(request.put("icon", "../icon")).getBoolean("ok"));
+            assertEquals(original, launcher("AppIcon").getIconResource());
+            assertTrue(send(request.put("icon", "LightTeal")).getBoolean("ok"));
+            int light = launcher("LightTeal").getIconResource();
+            assertNotEquals(original, light);
+            assertTrue(send(request).getBoolean("ok"));
+            assertEquals(light, launcher("LightTeal").getIconResource());
+            assertTrue(send(request.put("icon", "DarkLime")).getBoolean("ok"));
+            assertNotEquals(light, launcher("DarkLime").getIconResource());
+            assertTrue(send(request.put("icon", "Pride")).getBoolean("ok"));
+            assertNotEquals(original, launcher("Pride").getIconResource());
+            String[] names = shell.getResources().getStringArray(R.array.launcher_icons);
+            String[] releases = shell.getResources().getStringArray(R.array.launcher_opens);
+            assertEquals(names.length, releases.length);
+            Set<Integer> images = new HashSet<>();
+            Set<Integer> editions = new HashSet<>();
+            images.add(rendering(shell.getDrawable(original)));
+            for (int i = 1; i < names.length; i++) {
+                long release = Long.parseLong(releases[i]);
+                if (release > 0) assertFalse(LauncherIcons.select(shell, names[i], release - 1));
+                assertTrue(LauncherIcons.select(shell, names[i], release));
+                AdaptiveIconDrawable image = (AdaptiveIconDrawable) shell.getDrawable(launcher(names[i]).getIconResource());
+                assertTrue(names[i], images.add(rendering(image)));
+                if (Build.VERSION.SDK_INT >= 33 && (release > 0 || names[i].equals("Pride"))) {
+                    assertTrue(names[i], editions.add(rendering(image.getMonochrome())));
+                }
+            }
+            assertNull(new PlanStore(shell).read());
+        } finally {
+            assertTrue(send(request.put("icon", "AppIcon")).getBoolean("ok"));
+            assertEquals(original, launcher("AppIcon").getIconResource());
+        }
     }
 
     private JSONObject snapshot(String scope, long at) throws JSONException {

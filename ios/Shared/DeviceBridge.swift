@@ -146,8 +146,31 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    static func alternateIcon(_ name: String, at now: Int64 = Date().milliseconds, bundle: Bundle = .main) throws -> String? {
+        if name == "AppIcon" { return nil }
+        if let release = LauncherUnlocks.dates[name], now < release { throw DeviceFailure.unsupported }
+        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+            let icons = bundle.object(forInfoDictionaryKey: key) as? [String: Any]
+            if let alternates = icons?["CFBundleAlternateIcons"] as? [String: Any], alternates[name] != nil {
+                return name
+            }
+        }
+        throw DeviceFailure.unsupported
+    }
+
     private func handle(_ request: DeviceRequest, generation: Int) async throws -> DeviceReply {
         var result = DeviceReply(id: request.id)
+        if request.action == "icon" {
+            let app = UIApplication.shared
+            guard app.supportsAlternateIcons else { throw DeviceFailure.unsupported }
+            // A request without a name only checks support. The picker sends a name on Done.
+            if let name = request.icon {
+                let icon = try Self.alternateIcon(name)
+                guard app.applicationState == .active else { throw DeviceFailure.cancelled }
+                if icon != app.alternateIconName { try await app.setAlternateIconName(icon) }
+            }
+            return result
+        }
         let deviceTime = Date().milliseconds
         var previous = store.card(at: deviceTime)
         let schedule: PhoneSchedule

@@ -20,7 +20,7 @@ import org.json.JSONObject;
 /** The only data the two products can send to the device. No HTML, arbitrary URLs or tokens. */
 record DeviceMessage(String id, String action, String scope, Snapshot snapshot, String plan,
                      boolean enabled, long time, List<Range> ranges, boolean signedOut, boolean revoked,
-                     boolean stopChecks) {
+                     boolean stopChecks, String icon) {
     static final long MINUTE = 60_000L;
     static final long DAY = 1440 * MINUTE;
     static final int MAX_BYTES = 1 << 20;
@@ -123,7 +123,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         String id = requestId(object);
         require(number(object, "v") == 1);
         String action = identifier(object, "action", REQUEST);
-        String scope = "", plan = "";
+        String scope = "", plan = "", icon = "";
         boolean enabled = false;
         long time = 0;
         Snapshot snapshot = null;
@@ -131,6 +131,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         if (action.equals("sync")) {
             snapshot = snapshot(object.getJSONObject("snapshot"), routes);
             scope = snapshot.scope();
+        } else if (action.equals("icon")) {
+            if (object.has("icon")) icon = identifier(object, "icon", REQUEST);
         } else if (!action.equals("clear")) {
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
@@ -150,7 +152,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         boolean revoked = action.equals("clear") && object.has("revoked") && flag(object, "revoked");
         if (action.equals("clear") && object.has("scope")) scope = identifier(object, "scope", DIGEST);
         boolean stopChecks = action.equals("conflicts") && object.has("enabled") && !enabled && ranges.isEmpty();
-        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked, stopChecks);
+        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked, stopChecks, icon);
     }
 
     static Snapshot snapshot(JSONObject object, Routes routes) throws JSONException {

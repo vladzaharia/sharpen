@@ -76,7 +76,7 @@ import {
   type SectionId,
   valueAt,
 } from "./core/sections";
-import { isTheme, readTheme, themeCookie } from "./core/theme";
+import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
 import { verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -107,8 +107,10 @@ import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
-import { validServerSignature } from "./server-link";
-import { BRAND_CACHE_SECONDS, BRAND_WAIT_MS } from "./server-name";
+import { signedServer } from "./server-brand";
+
+export { brandKey, signedServer } from "./server-brand";
+
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
@@ -116,11 +118,10 @@ import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
 import { botLimits, sourceOf, unknownSourcesOff } from "./team/league/sources";
 import {
+  accessStyleNonce,
   accessThemeStyles,
   dashboardPage,
   errorPage,
-  type ServerBrand,
-  serverOf,
   signedInPage,
   signInPage,
 } from "./web-routes";
@@ -222,41 +223,6 @@ const security = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cache-Control": "no-store",
 };
-/** One cache entry per server: the key never carries the signature. */
-export const brandKey = (guild: string) =>
-  new Request(`https://sharpen.invalid/server-brand/${guild}`);
-/**
- * The server a sign-in link names, only when Sharpen issued the link: nothing is cached or looked up before the signature verifies.
- * It never breaks the page: any error, or a lookup slower than the bound, is the plain page.
- */
-export async function signedServer(env: Env, next: string) {
-  const { guild, sig } = serverOf(next);
-  if (!guild || !validServerSignature(env.SESSION_SECRET, guild, sig))
-    return undefined;
-  try {
-    const key = brandKey(guild);
-    const hit = await caches.default.match(key);
-    if (hit) return ((await hit.json()) as ServerBrand | null) ?? undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const brand = await Promise.race([
-      env.WORKSHOPS.getByName(guild).serverBrand(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("slow")), BRAND_WAIT_MS);
-      }),
-    ]).finally(() => clearTimeout(timer));
-    await caches.default
-      .put(
-        key,
-        Response.json(brand, {
-          headers: { "Cache-Control": `max-age=${BRAND_CACHE_SECONDS}` },
-        }),
-      )
-      .catch(() => undefined);
-    return brand ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
 const openSharpen = (origin: string, guildId?: string) => [
   {
     type: 1 as const,
@@ -511,13 +477,14 @@ async function route(
     if (url.pathname === "/signin" && params.has("step"))
       return emailStep(request, env, ctx, params);
     if (body.length > 64) return invalid();
-    const theme = params.get("theme");
+    const key = params.has("icon") ? "icon" : "theme";
+    const theme = params.get(key);
     if (params.size !== 1 || !isTheme(theme)) return invalid();
     return new Response(null, {
       status: 303,
       headers: {
         Location: `${url.href}#theme-open`,
-        "Set-Cookie": themeCookie(theme, url),
+        "Set-Cookie": themeCookie(theme, url, key),
         "Cache-Control": "no-store",
       },
     });
@@ -543,6 +510,7 @@ async function route(
         url.origin,
         await signedInAccount(request, session, env),
         readTheme(request.headers.get("Cookie")),
+        readTheme(request.headers.get("Cookie"), "icon"),
       );
     return signInPage(
       next,
@@ -553,6 +521,7 @@ async function route(
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
       env,
+      readTheme(request.headers.get("Cookie"), "icon"),
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -604,6 +573,7 @@ async function route(
       request.headers.get("User-Agent") ?? "",
       undefined,
       env,
+      readTheme(request.headers.get("Cookie"), "icon"),
     );
   }
   const installResponse = await appInstallRoute(request, env);
@@ -1249,10 +1219,7 @@ export default {
         !input &&
         request.method === "GET" &&
         request.headers.get("Accept")?.includes("text/html")
-          ? errorPage(
-              new URL(request.url).origin,
-              readTheme(request.headers.get("Cookie")),
-            )
+          ? errorPage(new URL(request.url).origin, readAppearance(request))
           : Response.json(
               {
                 error:
@@ -1290,6 +1257,15 @@ export default {
         !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
+    const nonce = accessStyleNonce.get(response);
+    if (nonce)
+      secured.headers.set(
+        "Content-Security-Policy",
+        security["Content-Security-Policy"].replace(
+          "style-src 'self'",
+          `style-src 'self' 'nonce-${nonce}'`,
+        ),
+      );
     // A response that sets a session cookie is for one browser and is never stored.
     if (
       secured.headers

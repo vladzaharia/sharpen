@@ -505,15 +505,15 @@ describe("script-free theme picker", () => {
     });
   it("renders the destination color and choices without inline styles or scripts", async () => {
     const response = await SELF.fetch(url, {
-      headers: { Cookie: "sharpen_theme=teal" },
+      headers: { Cookie: "sharpen_theme=pride" },
     });
     const html = await response.text();
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(response.headers.get("Content-Security-Policy")).toContain(
       "style-src 'self'",
     );
-    expect(html).toContain('data-product="gameday" data-theme="teal"');
-    expect(html).toContain('value="teal" aria-pressed="true" autofocus');
+    expect(html).toContain('data-product="gameday" data-theme="pride"');
+    expect(html).toContain('value="pride" aria-pressed="true" autofocus');
     expect(html).toContain('id="theme-picker"');
     expect(html).toContain("/auth/discord?next=%2Fapps%2Fgameday%3Fteam%3D109");
     expect(html).not.toMatch(/<script|<style| style=/);
@@ -523,24 +523,27 @@ describe("script-free theme picker", () => {
     });
     const styles = await css.text();
     expect(styles).toBe(await cssWithCookie.text());
-    expect(styles).toContain("--palette-primary:#169b88");
-    expect(styles).toContain("--palette-primary:#ed6771");
+    expect(styles).toContain("--palette-primary:#ff87ad");
+    expect(styles).toContain("--palette-primary:#ff5064");
   });
   it("changes only the appearance cookie and returns to this same sign-in", async () => {
-    const response = await save("theme=teal");
+    const response = await save("theme=pride");
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe(`${url}#theme-open`);
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(response.headers.get("Set-Cookie")).toBe(
-      "sharpen_theme=teal; Domain=sharpen.here; Path=/; Max-Age=31536000; Secure; SameSite=Lax",
+      "sharpen_theme=pride; Domain=sharpen.here; Path=/; Max-Age=31536000; Secure; SameSite=Lax",
     );
   });
   it("ignores untrusted and malformed submissions", async () => {
     for (const response of [
-      await save("theme=teal", { Origin: "https://stride.sharpen.here" }),
+      await save("theme=pride", { Origin: "https://stride.sharpen.here" }),
       await save("theme=app", { "Sec-Fetch-Site": "same-site" }),
       await save("theme=lime", { "Content-Type": "text/plain" }),
       await save("theme=team&theme=app"),
+      await save("icon=team-light&theme=app"),
+      await save("icon=pride&icon=lime"),
+      await save("icon=../../image"),
       await save("theme=team&next=//evil.example/"),
       await save("theme=__proto__"),
       await save("theme=%23123664"),
@@ -550,5 +553,27 @@ describe("script-free theme picker", () => {
       expect(response.headers.has("Location")).toBe(false);
       expect(response.headers.has("Set-Cookie")).toBe(false);
     }
+  });
+  it("chooses an icon independently of the page in the script-free account picker", async () => {
+    const response = await save("icon=pride");
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Set-Cookie")).toBe(
+      "sharpen_icon=pride; Domain=sharpen.here; Path=/; Max-Age=31536000; Secure; SameSite=Lax",
+    );
+    const html = await (
+      await SELF.fetch(url, {
+        headers: { Cookie: "sharpen_theme=team-light; sharpen_icon=pride" },
+      })
+    ).text();
+    expect(html).toContain('data-theme="team-light" data-scheme="light"');
+    expect(html).toContain('name="icon" value="pride" aria-pressed="true"');
+    expect(html).toContain(
+      'name="theme" value="team-light" aria-pressed="true"',
+    );
+    expect(html).toContain(
+      'type="image/svg+xml" sizes="any" href="/app-icons/auth/editions/pride.svg"',
+    );
+    expect(html).toContain('href="/app-icons/gameday/editions/pride.svg"');
+    expect(html).not.toMatch(/<script|<style| style=/);
   });
 });

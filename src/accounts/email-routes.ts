@@ -9,11 +9,12 @@ import {
 } from "../auth";
 import { base64url } from "../bytes";
 import { nativeClient } from "../core/native-client";
-import { readTheme } from "../core/theme";
+import { readAppearance, readTheme } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { bodyText } from "../request-body";
 import { reviewDestination } from "../review/access";
+import { signedServer } from "../server-brand";
 import {
   type EmailLinkPage,
   emailLinkPage,
@@ -66,7 +67,7 @@ async function browserBinding(nonce: string, sheet?: string) {
   );
 }
 
-function page(
+async function page(
   request: Request,
   env: Env,
   next: string,
@@ -74,20 +75,17 @@ function page(
   extra: string[] = [],
 ) {
   const url = new URL(request.url);
-  const result = signInPage(
+  const response = signInPage(
     next,
-    undefined,
+    await signedServer(env, next),
     url.origin,
     readTheme(request.headers.get("Cookie")),
     step,
     request.headers.get("User-Agent") ?? "",
     url.searchParams.get("sheet") ?? undefined,
     env,
+    readTheme(request.headers.get("Cookie"), "icon"),
   );
-  const response = new Response(result.body, {
-    status: result.status,
-    headers: result.headers,
-  });
   for (const value of extra) response.headers.append("Set-Cookie", value);
   return response;
 }
@@ -308,9 +306,7 @@ const noStore = (response: Response) => {
 };
 const linkPage = (request: Request, view: EmailLinkPage) => {
   const url = new URL(request.url);
-  return noStore(
-    emailLinkPage(view, url.origin, readTheme(request.headers.get("Cookie"))),
-  );
+  return noStore(emailLinkPage(view, url.origin, readAppearance(request)));
 };
 
 /** The page a mailed link opens, and the one tap that spends it. A GET never signs anyone in. */
@@ -333,7 +329,7 @@ export async function emailLinkRoute(
           token,
           asked.next,
           url.origin,
-          readTheme(request.headers.get("Cookie")),
+          readAppearance(request),
         ),
       );
     }

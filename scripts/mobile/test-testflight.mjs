@@ -287,6 +287,25 @@ test("Play instructions fit each listing and use the controls in the installed a
   assert.throws(() => playNotes("Other"), /Unknown/);
 });
 
+test("both apps explain how to change the icon independently of the theme", () => {
+  for (const app of ["Stride", "Rally"]) {
+    const flight = whatToTest(app, "1.3.0", "1006");
+    for (const message of [playNotes(app), flight, androidNotes("1006")]) {
+      for (const text of [
+        "Settings → Theme",
+        "Team light",
+        "Team dark",
+        "Enamel",
+        "Clean",
+        "Cut Steel",
+      ])
+        assert.ok(message.includes(text), `${app} missing ${text}`);
+    }
+    assert.match(flight, /Use icon/);
+    assert.ok(flight.length <= 4000);
+  }
+});
+
 test("Stride testers can find the trip, verify privacy and stop it", () => {
   const notes = whatToTest("Stride", "1.0.0", "1004");
   for (const part of [
@@ -301,6 +320,7 @@ test("Stride testers can find the trip, verify privacy and stop it", () => {
     assert.ok(notes.includes(part));
   assert.ok(notes.length <= 4000);
   assert.match(playNotes("Stride"), /Follow trip.*Unpin/);
+  assert.match(playNotes("Stride"), /leave earlier and puck drop stays put/);
   assert.match(androidNotes("1005"), /Follow trip/);
 });
 

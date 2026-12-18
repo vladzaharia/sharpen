@@ -19,9 +19,10 @@ import {
 } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { TOUR_COPY } from "../../src/copy";
-import { type AppId, interfaceMarkPath } from "../../src/core/app-names";
+import type { AppId } from "../../src/core/app-names";
 import type { TourDescriptor } from "../../src/core/tours";
 import { ChoiceDialog } from "../apps/choice-dialog";
+import { ProductIcon } from "../product-icon";
 
 const icons: Record<string, LucideIcon> = {
   strideJoin: UserRoundPlus,
@@ -96,12 +97,7 @@ export default function TourPicker({
       title={TOUR_COPY.button}
       heading={
         <div className="tour-product">
-          <img
-            src={interfaceMarkPath(app, "snow")}
-            width="30"
-            height="30"
-            alt=""
-          />
+          <ProductIcon app={app} width="30" height="30" alt="" />
           <h1>{TOUR_COPY.button}</h1>
         </div>
       }

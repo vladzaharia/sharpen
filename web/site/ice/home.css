@@ -770,7 +770,7 @@ h1 em {
   width: min(100%, 90rem);
 }
 .feature.plans .plans-art {
-  --product-color: #55c8ff;
+  --product-color: #14d6ff;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;

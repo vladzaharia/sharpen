@@ -692,3 +692,73 @@
     }
   }
 }
+
+@layer features {
+  .jersey-editor {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+    container: jerseys / inline-size;
+  }
+  .jersey-pairs,
+  .jersey-themes {
+    display: grid;
+    gap: var(--space);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jersey-pairs .sweater-rack {
+    padding: 0;
+  }
+  .jersey-pairs .sweater {
+    block-size: clamp(96px, 17dvh, 144px);
+  }
+  .jersey-pairs input[type="color"]:enabled {
+    cursor: pointer;
+  }
+  .jersey-pairs legend {
+    text-align: center;
+  }
+  .jersey-pairs input[type="text"] {
+    font-variant-numeric: tabular-nums;
+  }
+  .jersey-themes {
+    gap: 0;
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .jersey-themes > div {
+    display: grid;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    justify-items: center;
+  }
+  .jersey-icons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+  @container jerseys (width < 20rem) {
+    .jersey-pairs {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .jersey-pairs .ui-fieldset {
+      display: grid;
+      grid-template-columns: minmax(3rem, 1fr) minmax(0, 2fr);
+      gap: var(--space-sm);
+    }
+    .jersey-pairs .sweater-rack {
+      grid-row: span 2;
+    }
+    .jersey-pairs legend {
+      text-align: start;
+    }
+    .jersey-icons {
+      gap: 0;
+    }
+    .jersey-icons img {
+      inline-size: min(24px, 9cqi);
+      block-size: auto;
+    }
+  }
+}

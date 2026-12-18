@@ -18,6 +18,7 @@ import {
   BRAND_WAIT_MS,
   cleanServerName,
 } from "../src/server-name";
+import { signInJersey } from "../src/sign-in-jersey";
 import { signInPage } from "../src/web-routes";
 import { namespace } from "./helpers";
 import { outbound } from "./setup";
@@ -37,6 +38,90 @@ const brand = (name: unknown, picture: unknown = null) =>
   namespace().getByName(guild).bootstrap(guild, { name, icon: picture });
 const shown = (html: string) =>
   html.match(/<div class="entry-server">.*?<\/div>/)?.[0];
+
+describe("a signed server's sign-in jersey", () => {
+  it("uses the next game for opted-in teams and never caches the schedule or the colors", async () => {
+    await brand("Owls");
+    const team = "private-team-id";
+    const kit = {
+      home: { primary: "#143465", secondary: "#ef9920" },
+      away: { primary: "#f7f7ef", secondary: "#1281de" },
+    };
+    const next = JSON.stringify({ jerseyColors: kit, loginJersey: "next" });
+    const workshop = namespace().getByName(guild);
+    await runInDurableObject(workshop, (_, state) => {
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+      });
+      const sql = state.storage.sql;
+      sql.exec(
+        "INSERT INTO teams (id,name,jerseys) VALUES (?, 'Private name', ?)",
+        team,
+        next,
+      );
+      const now = Math.floor(Date.now() / 1000);
+      for (const [id, kind, status, home, delta] of [
+        ["past", "game", "scheduled", 0, -7200],
+        ["rink", "practice", "scheduled", 0, 1000],
+        ["postponed", "game", "postponed", 0, 2000],
+        ["next", "playoff", "scheduled", 1, 3000],
+        ["future", "game", "scheduled", 0, 9000],
+      ] as const)
+        sql.exec(
+          `INSERT INTO games (id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,kind,status,home,created_at,updated_at)
+         VALUES (?,?,?,?,'America/Los_Angeles','2030-01-01','12:00','Private opponent','manual',?,?,?,0,0)`,
+          id,
+          team,
+          now + delta,
+          now + delta + 3600,
+          kind,
+          status,
+          home,
+        );
+      expect(signInJersey(sql, now, [])).toBeUndefined();
+      expect(signInJersey(sql, now, ["another"])).toBeUndefined();
+      expect(signInJersey(sql, now, [team])).toEqual({
+        jerseyColors: kit,
+        expectedSide: "home",
+      });
+      expect(signInJersey(sql, now + 3500, [team])?.expectedSide).toBe("away");
+      expect(signInJersey(sql, now + 9500, [team])).toEqual({
+        jerseyColors: kit,
+      });
+    });
+    expect((await page(guild, "wrong")).html).not.toContain(kit.home.primary);
+    const response = await SELF.fetch(
+      `https://sharpen.example/signin?guild=${guild}&sig=${sig}`,
+    );
+    const html = await response.text();
+    const nonce = html.match(/<style nonce="([^"]+)">/)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(response.headers.get("content-security-policy")).toContain(
+      `'nonce-${nonce}'`,
+    );
+    expect(html).toContain(`--sweater-fabric:${kit.home.primary}`);
+    expect(html).toContain(kit.home.secondary);
+    expect(html).not.toMatch(
+      /private-team-id|Private name|Private opponent|2030-01-01/,
+    );
+    expect(await caches.default.match(brandKey(guild))).toBeUndefined();
+    await runInDurableObject(workshop, (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE games SET status='cancelled' WHERE id='next'",
+      );
+    });
+    expect((await page()).html).toContain(
+      `--sweater-fabric:${kit.away.primary}`,
+    );
+    await runInDurableObject(workshop, (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE teams SET jerseys=?",
+        JSON.stringify({ jerseyColors: kit, loginJersey: "app" }),
+      );
+    });
+    expect((await page()).html).not.toContain(kit.away.primary);
+  });
+});
 
 describe("the name that may be shown", () => {
   it("strips control, zero-width and bidirectional characters and collapses whitespace", () => {
