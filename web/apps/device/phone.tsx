@@ -1,11 +1,18 @@
-import { MapPin, Search } from "lucide-react";
+import { MapPin, Radio, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { gameKey, type Plan } from "../../../src/mobile/model";
+import {
+  deviceKey,
+  deviceScope,
+  gameKey,
+  type Plan,
+} from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
 import { Button, Notice, Pending, Sheet } from "../../ui";
+import type { Game } from "../gameday/ops";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
 import type { IceSearch } from "./ice-trips";
+import { canFollow } from "./plans";
 
 export const PhoneSettings = lazy(() => import("./settings"));
 
@@ -151,36 +158,78 @@ function PrivateClash({ phone, plan }: { phone: Phone; plan: Plan }) {
   ) : null;
 }
 
+type RallyGame = Pick<
+  Game,
+  "id" | "guildId" | "teamId" | "viewer" | "startsAt" | "status"
+>;
+type Match = { gameId: string; startsAt: number } | { game: RallyGame };
+
+// A game screen and the phone refresh independently. Never apply an action
+// from an older screen to a moved game, a different team or another account.
+function gamePlan(phone: Phone, match: Match) {
+  const { snapshot, agenda } = phone;
+  if (!snapshot || !agenda) return;
+  const { id, startsAt } =
+    "game" in match
+      ? match.game
+      : { id: match.gameId, startsAt: match.startsAt };
+  const plan = snapshot.plans.find((p) => p.id === gameKey(id));
+  if (!plan || plan.cancelled || plan.start !== startsAt * 1000) return;
+  if ("game" in match) {
+    const { guildId, teamId, viewer, status } = match.game;
+    if (
+      agenda.app !== "gameday" ||
+      !viewer?.discordId ||
+      (status !== "scheduled" && status !== "final") ||
+      snapshot.guild !== guildId ||
+      snapshot.scope !== deviceScope(guildId, viewer.discordId) ||
+      plan.teamId !== deviceKey(guildId, teamId)
+    )
+      return;
+  } else if (agenda.app !== "player") return;
+  return plan;
+}
+
 export function PhoneButton({
-  gameId,
-  startsAt,
-}: {
-  gameId: string;
-  startsAt?: number;
-}) {
+  returning = false,
+  ...match
+}: Match & { returning?: boolean }) {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   if (!phone?.native) return null;
-  const plan = phone.snapshot?.plans.find((p) => p.id === gameKey(gameId));
-  if (
-    !plan ||
-    plan.cancelled ||
-    (startsAt !== undefined && plan.start !== startsAt * 1000)
-  )
-    return null;
+  const { snapshot } = phone;
+  const plan = gamePlan(phone, match);
+  if (!snapshot || !plan) return null;
+  const player = phone.agenda?.app === "player";
+  const follow =
+    phone.supports("gameDay") &&
+    (!phone.failed || phone.status?.following === plan.id) &&
+    canFollow(plan, snapshot, phone);
+  if (returning && !follow) return null;
+  const details = (
+    <Button
+      aria-haspopup="dialog"
+      onClick={() => {
+        phone.refresh();
+        setOpen(true);
+      }}
+    >
+      <MapPin size={16} aria-hidden /> Trip
+    </Button>
+  );
   return (
     <>
-      {plan && phone.agenda?.app === "player" && (
+      {player && !returning && plan.start > snapshot.at && (
         <PrivateClash phone={phone} plan={plan} />
       )}
-      <Button
-        onClick={() => {
-          phone.refresh();
-          setOpen(true);
-        }}
-      >
-        <MapPin size={16} aria-hidden /> Trip
-      </Button>
+      {follow ? (
+        <div className="phone-trip">
+          {details}
+          <CommandButton phone={phone} action="follow" plan={plan} />
+        </div>
+      ) : (
+        details
+      )}
       {open && (
         <PreferenceSheet
           phone={phone}
@@ -193,32 +242,42 @@ export function PhoneButton({
   );
 }
 
-export function MatchAction({
-  gameId,
-  action,
+export function RallyActions({
+  game,
+  rollCall,
   published,
 }: {
-  gameId: string;
-  action: "follow" | "print";
+  game: RallyGame;
+  rollCall?: boolean;
   published?: number;
 }) {
   const phone = usePhone();
-  const plan = phone?.snapshot?.plans.find((p) => p.id === gameKey(gameId));
-  if (
-    !phone?.native ||
-    !phone.supports(action) ||
-    !plan ||
-    plan.cancelled ||
-    phone.failed
-  )
-    return null;
-  if (
-    action === "print" &&
-    (!plan.bench?.length || !published || plan.published !== published)
-  )
-    return null;
-  if (action === "follow" && !plan.roll?.active) return null;
-  return <CommandButton phone={phone} action={action} plan={plan} />;
+  if (!phone?.native || !phone.snapshot || phone.failed) return null;
+  const plan = gamePlan(phone, { game });
+  if (!plan) return null;
+  const playing =
+    game.status !== "final" && !plan.final && phone.snapshot.at < plan.end;
+  const follow = phone.supports("gameDay")
+    ? canFollow(plan, phone.snapshot, phone)
+    : playing && rollCall && phone.supports("follow") && plan.roll?.active;
+  const print =
+    playing &&
+    phone.supports("print") &&
+    !!plan.bench?.length &&
+    !!published &&
+    plan.published === published;
+  if (!follow && !print) return null;
+  const actions = (
+    <>
+      {print && <CommandButton phone={phone} action="print" plan={plan} />}
+      {follow && <CommandButton phone={phone} action="follow" plan={plan} />}
+    </>
+  );
+  return print && follow ? (
+    <div className="phone-trip">{actions}</div>
+  ) : (
+    actions
+  );
 }
 
 function CommandButton({
@@ -232,6 +291,7 @@ function CommandButton({
 }) {
   const { pending, problem, run } = useCommand(phone);
   const following = phone.status?.following === plan.id;
+  const trip = phone.supports("gameDay") || !plan.roll;
   return (
     <>
       <Button
@@ -243,11 +303,14 @@ function CommandButton({
           })
         }
       >
+        {action === "follow" && trip && <Radio size={16} aria-hidden />}
         {action === "print"
           ? "Bench sheet"
           : following
             ? "Stop following"
-            : "Follow roll call"}
+            : trip
+              ? "Follow trip"
+              : "Follow roll call"}
       </Button>
       {problem && <Notice tone="error">{problem}</Notice>}
     </>

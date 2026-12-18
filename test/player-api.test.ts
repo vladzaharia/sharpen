@@ -1,8 +1,16 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  activityMember,
+  activitySession,
+  endSession,
+  readSession,
+} from "../src/accounts/session";
 import { NO_SHOW } from "../src/copy";
 import type { Core } from "../src/core/module";
+import type { Env } from "../src/env";
 import type { Agenda, Snapshot } from "../src/mobile/model";
 import { defaults, refreshOptions } from "../src/mobile/planner";
 import type { PlayerCtx } from "../src/player/games";
@@ -2099,6 +2107,57 @@ describe("Player API routes", () => {
     expect((await forecast("0".repeat(32))).status).toBe(403);
     expect((await forecast(agenda.scope, "{}")).status).toBe(400);
     expect((await forecast(agenda.scope, refresh, "")).status).toBe(403);
+  });
+
+  it("binds Live Activities to an active native sign-in and refuses web or foreign stops", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const cookie = await login([PLAYER_ROLE]);
+    const agenda = await (
+      await get("/api/player/device", cookie)
+    ).json<Agenda>();
+    const endpoint = "https://sharpen.example/api/player/device";
+    const request = (
+      scope = agenda.scope,
+      action = "stop",
+      headers: Record<string, string> = {},
+    ) =>
+      new Request(endpoint, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Content-Type": "application/json",
+          "X-Sharpen-Guild": guildId,
+          "X-Sharpen-Refresh": "1",
+          "X-Sharpen-Activity": action,
+          ...headers,
+        },
+        body: JSON.stringify({ scope, activity: "one-trip" }),
+      });
+    expect((await SELF.fetch(request())).status).toBe(204);
+    expect((await SELF.fetch(request("0".repeat(32)))).status).toBe(403);
+    expect((await SELF.fetch(request(agenda.scope, "follow"))).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await SELF.fetch(
+          request(agenda.scope, "stop", { Origin: "https://sharpen.example" }),
+        )
+      ).status,
+    ).toBe(403);
+    const post = request();
+    const bindings = env as unknown as Env;
+    const session = await readSession(post, bindings, true);
+    const row = activitySession(post);
+    if (!session || !row) throw new Error("Missing native session");
+    expect(await activityMember(bindings, userId, row)).toBe(true);
+    expect(await activityMember(bindings, "100000000000000321", row)).toBe(
+      false,
+    );
+    await endSession(post, bindings);
+    expect(await activityMember(bindings, userId, row)).toBe(false);
+    expect((await SELF.fetch(request())).status).toBe(401);
   });
 
   it("phone and skate details appear only in the authenticated player's own read", async () => {

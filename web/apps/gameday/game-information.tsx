@@ -317,9 +317,7 @@ export function GameInformation(props: ScreenProps) {
   );
   const facts = (
     <>
-      {!calledOff && !after && (
-        <PhoneButton gameId={game.id} startsAt={game.startsAt} />
-      )}
+      <PhoneButton game={game} returning={after} />
       {typeof game.note === "string" && game.note.trim() && (
         <section className="gd-game-note">
           <h2>Game note</h2>

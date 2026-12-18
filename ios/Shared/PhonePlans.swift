@@ -160,6 +160,7 @@ struct PhonePlan: Codable, Sendable {
     var leave: Int64?
     var arrive: Int64?
     var dress: Int64?
+    var headHome: Int64?
     var back: Int64?
     var pack: Int64?
     var jersey: String?
@@ -171,6 +172,8 @@ struct PhonePlan: Codable, Sendable {
     var bench: [String]?
     var published: Int64?
     var roll: Roll?
+    var captain: Bool?
+    var final: Bool?
 
     var timeZone: TimeZone { TimeZone(identifier: zone) ?? .gmt }
     var inCalendar: Bool { include && !cancelled }
@@ -200,7 +203,7 @@ struct PhonePlan: Codable, Sendable {
             [team, jersey, spot, room].compactMap({ $0 }).allSatisfy({ $0.isPlainText(300) }),
             (duties ?? []).count <= 32, duties?.allSatisfy({ $0.isPlainText(180) }) != false,
             (bench ?? []).count <= 100, bench?.allSatisfy({ $0.isPlainText(500) }) != false,
-            [leave, arrive, dress, pack, back].compactMap({ $0 }).allSatisfy({
+            [leave, arrive, dress, pack, headHome, back].compactMap({ $0 }).allSatisfy({
                 (start - 2 * 86_400_000...end + 2 * 86_400_000).contains($0)
             }),
             leave.map({ $0 < start }) ?? true, reply?.opaqueID != false, teamId?.opaqueID != false

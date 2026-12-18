@@ -31,6 +31,42 @@ final class GameTarget {
         return null;
     }
 
+    record Destination(String path, String place, long until) {}
+
+    static Destination directions(Snapshot snapshot, String key, long now) {
+        Plan plan = active(snapshot, key, now);
+        return plan == null ? null : new Destination(plan.path(), plan.place(), plan.end());
+    }
+
+    /** Notification intents carry only the scoped hash and task. Resolve fresh data after unlock. */
+    static Destination trip(Routes routes, Snapshot snapshot, String following, String key, String task, long now) {
+        if (snapshot.expires() <= now
+                || !HockeyLink.hash(snapshot.scope() + ":" + following).equals(key)) return null;
+        Plan plan = snapshot.plans().get(following);
+        if (!GameDay.eligible(plan, routes.product.equals("rally"), now)) return null;
+        GameDay day = GameDay.at(plan, now, snapshot.at());
+        if (day == null) return null;
+        String path = plan.captain() ? plan.path() + "&tab=game" : plan.path();
+        String place = "";
+        // A button from the previous stage can still open this game, never a different trip.
+        GameDay.Task current = day.task(!snapshot.skates().isEmpty());
+        if (GameDay.Task.MAP.name().equals(task) && day.directions()) {
+            place = plan.place();
+        } else if (current != null && (current.name().equals(task)
+                || current == GameDay.Task.TEAM && GameDay.Task.ROLL.name().equals(task))) {
+            path = switch (current) {
+                case TEAM -> plan.path() + "&tab=lineup";
+                case ROLL -> plan.path() + "&tab=roll";
+                case AFTER -> plan.path() + "&tab=after";
+                case SKATES -> routes.root + "/sharpening?guild=" + snapshot.guild() + "&skates=log";
+                case BAG, RINK -> calendar(routes) + "?guild=" + snapshot.guild()
+                        + "&kit=" + (current == GameDay.Task.BAG ? "bag" : "rink") + "&trip=" + plan.id();
+                default -> path;
+            };
+        }
+        return new Destination(path, place, day.target().time());
+    }
+
     static Plan resolve(Routes routes, String requested, Snapshot snapshot, long now) {
         URI uri = Routes.https(requested);
         if (!routes.app(uri) || snapshot.expires() <= now) return null;

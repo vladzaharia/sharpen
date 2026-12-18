@@ -19,6 +19,9 @@ struct PlanRefresh: Encodable, Sendable {
         self.read = schedule.at
     }
 
+    @MainActor
+    static var cookieStore: WKHTTPCookieStore { AppWebSession.store.httpCookieStore }
+
     static var url: URL {
         #if STRIDE
             Product.current.publicURL("/api/player/device")
@@ -61,7 +64,7 @@ struct PlanRefresh: Encodable, Sendable {
     }
 }
 
-private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
@@ -111,7 +114,7 @@ enum BackgroundPlans {
         else { return false }
         try? schedule()
         do {
-            let cookieStore = AppWebSession.store.httpCookieStore
+            let cookieStore = PlanRefresh.cookieStore
             let cookies = await SessionCookie.read(cookieStore, for: PlanRefresh.url)
             let request = try refresh.request(cookies: cookies, now: Date())
             try Task.checkCancellation()

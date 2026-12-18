@@ -285,6 +285,39 @@ test("Play instructions fit each listing and use the controls in the installed a
   assert.throws(() => playNotes("Other"), /Unknown/);
 });
 
+test("Stride testers can find the trip, verify privacy and stop it", () => {
+  const notes = whatToTest("Stride", "1.0.0", "1004");
+  for (const part of [
+    "Follow trip",
+    "Lock Screen",
+    "Pack my bag",
+    "Rink details",
+    "scheduled end",
+    "Skate log",
+    "Stop following",
+  ])
+    assert.ok(notes.includes(part));
+  assert.ok(notes.length <= 4000);
+  assert.match(playNotes("Stride"), /Follow trip.*Unpin/);
+  assert.match(androidNotes("1005"), /Follow trip/);
+});
+
+test("Rally testers can verify the correct team, count age and wrap-up without marking attendance", () => {
+  const notes = whatToTest("Rally", "1.0.0", "1004");
+  for (const part of [
+    "captain or alternate",
+    "Follow trip",
+    "Roll call",
+    "five minutes",
+    "Team",
+    "Wrap-up",
+    "Stop following",
+    "Leave attendance unchanged",
+  ])
+    assert.ok(notes.includes(part));
+  assert.match(playNotes("Rally"), /Follow trip.*Wrap-up.*Unpin/);
+});
+
 test("Android notes feature both products and the installation link", () => {
   const notes = androidNotes("1003");
   for (const part of [

@@ -31,6 +31,11 @@ export function planLabel(plan: Plan) {
 }
 
 export function nextTime(plan: Plan, now: number) {
+  if ((plan.final || plan.end <= now) && plan.back && plan.back > now) {
+    if (plan.headHome && plan.headHome > now)
+      return `Head home at ${clock(plan, plan.headHome)}`;
+    return `Home around ${clock(plan, plan.back)}`;
+  }
   const leave =
     plan.leave !== undefined && plan.leave > now ? plan.leave : undefined;
   const start = leave ?? plan.start;
@@ -105,9 +110,17 @@ function zoneName(plan: Plan) {
     .find((s) => s.type === "timeZoneName")?.value;
 }
 
-export function TripSummary({ plan, drive }: { plan: Plan; drive?: number }) {
+export function TripSummary({
+  plan,
+  drive,
+  remaining,
+}: {
+  plan: Plan;
+  drive?: number;
+  remaining?: { label: string; time: number }[];
+}) {
   const time = (label: string, ms: number) => (
-    <div>
+    <div key={label}>
       <dt>{label}</dt>
       <dd>
         <time dateTime={new Date(ms).toISOString()}>{clock(plan, ms)}</time>
@@ -116,22 +129,28 @@ export function TripSummary({ plan, drive }: { plan: Plan; drive?: number }) {
   );
   return (
     <dl className="trip-summary" aria-label={`Times in ${plan.zone}`}>
-      {time(
-        plan.arrive === undefined ? "Start" : "Leave",
-        plan.leave ?? plan.start,
+      {remaining?.length ? (
+        remaining.map((step) => time(step.label, step.time))
+      ) : (
+        <>
+          {time(
+            plan.arrive === undefined ? "Start" : "Leave",
+            plan.leave ?? plan.start,
+          )}
+          {drive !== undefined && (
+            <div>
+              <dt>Drive</dt>
+              <dd>{drive} min</dd>
+            </div>
+          )}
+          {plan.arrive !== undefined && time("Arrive", plan.arrive)}
+          {drive === undefined &&
+            time(
+              plan.back === undefined ? "Finish" : "Home",
+              plan.back ?? plan.end,
+            )}
+        </>
       )}
-      {drive !== undefined && (
-        <div>
-          <dt>Drive</dt>
-          <dd>{drive} min</dd>
-        </div>
-      )}
-      {plan.arrive !== undefined && time("Arrive", plan.arrive)}
-      {drive === undefined &&
-        time(
-          plan.back === undefined ? "Finish" : "Home",
-          plan.back ?? plan.end,
-        )}
     </dl>
   );
 }
@@ -139,12 +158,14 @@ export function TripSummary({ plan, drive }: { plan: Plan; drive?: number }) {
 export function Timeline({
   plan,
   now,
+  gameDay,
   dropOff,
   alarm,
   reminder,
 }: {
   plan: Plan;
   now: number;
+  gameDay: boolean;
   dropOff?: number;
   alarm?: number;
   reminder?: boolean;
@@ -163,7 +184,16 @@ export function Timeline({
     ["Drop off skates", dropOff],
     ["Dressed by", plan.kind === "ice" ? undefined : plan.dress],
     [start, plan.start],
-    ["Finish", plan.end],
+    ["Finish", plan.final ? undefined : plan.end],
+    [
+      "Head home",
+      plan.headHome &&
+      plan.headHome > plan.end &&
+      plan.back &&
+      plan.headHome < plan.back
+        ? plan.headHome
+        : undefined,
+    ],
     ["Home", plan.back],
   ];
 
@@ -186,10 +216,23 @@ export function Timeline({
           ],
     )
     .sort((a, b) => a.time - b.time);
-  const next = steps.find((step) => step.time >= now);
+  const underway =
+    gameDay &&
+    plan.confirmed &&
+    (plan.kind === "game" || plan.kind === "practice") &&
+    now >= (plan.leave ?? plan.start);
+  // When an allowance is zero, the later step at the same time takes over.
+  const remaining = underway
+    ? steps
+        .filter(
+          (step, i) => step.time > now && step.time !== steps[i + 1]?.time,
+        )
+        .slice(0, 3)
+    : undefined;
+  const next = remaining?.[0] ?? steps.find((step) => step.time > now);
   return (
     <>
-      {(plan.room || plan.jersey) && (
+      {plan.end > now && (plan.room || plan.jersey) && (
         <span className="trip-explanation">
           {[
             plan.room && lockerRoomName(plan.room),
@@ -199,12 +242,12 @@ export function Timeline({
             .join(" · ")}
         </span>
       )}
-      {!!plan.duties?.length && (
+      {plan.end > now && !!plan.duties?.length && (
         <span className="trip-explanation">
           {dutyHeading(plan.duties.length)} · {plan.duties.join(", ")}
         </span>
       )}
-      <TripSummary plan={plan} />
+      <TripSummary plan={plan} remaining={remaining} />
       {alarm !== undefined && alarm > (plan.pack ?? plan.start) && (
         <Badge tone="warning">Alarm after packing time</Badge>
       )}
@@ -214,7 +257,7 @@ export function Timeline({
           summary={
             <>
               <strong>Full schedule</strong>
-              {next && (
+              {next && !underway && (
                 <span>
                   {next.label} · {clock(plan, next.time)}
                 </span>

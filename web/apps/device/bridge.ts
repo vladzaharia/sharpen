@@ -18,6 +18,7 @@ export const features = [
   "wakeReminder",
   "follow",
   "scheduleFollow",
+  "gameDay",
   "widget",
   "drive",
   "reminders",

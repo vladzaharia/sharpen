@@ -8,6 +8,8 @@ import {
   it,
   vi,
 } from "vitest";
+import type { Core } from "../src/core/module";
+import { activityGame } from "../src/mobile/agenda";
 import { deviceKey } from "../src/mobile/model";
 import { defaults, planned } from "../src/mobile/planner";
 import type {
@@ -467,6 +469,47 @@ const phoneGame = async (who: Person = "alternate") => {
   return agenda?.entries.find((entry) => entry.plan.id === `game-${gameId}`);
 };
 
+const activity = (who: Person, at = now) =>
+  db((sql, storage) =>
+    activityGame(
+      {
+        core: { storage } as Core,
+        sql,
+        actorId: actors[who].id,
+        actorName: actors[who].name,
+        personId: who,
+        rank: (team) =>
+          team === "t1" && actors[who].roles.includes(teamRole)
+            ? "player"
+            : null,
+        zone: "America/Los_Angeles",
+        now: at,
+        teamOn: true,
+      },
+      "player",
+      gameId,
+    ),
+  );
+
+it("follows only a seated substitute and excludes a guest from final-game updates", async () => {
+  const askId = await ask("all");
+  expect(await activity("first")).toBeNull();
+  expect(await reply("first", askId)).toEqual({ result: { state: "subbing" } });
+  expect(await activity("second")).toBeNull();
+  expect(await activity("first", start)).toEqual({
+    start,
+    end: start + 3600,
+    zone: "America/Los_Angeles",
+    place: "Rink 4",
+    final: false,
+    practice: false,
+  });
+  await db((sql) => {
+    sql.exec("UPDATE games SET status='final' WHERE id=?", gameId);
+  });
+  expect(await activity("first", start + 3600)).toBeNull();
+});
+
 async function markAttendance(personId: Person, status: Attendance | null) {
   const before = (await rally()).attendance.find(
     (m) => m.personId === personId,
@@ -637,6 +680,7 @@ it("refreshes a published game after a suspension edit and protects attendance b
     });
   });
   const before = await publishedGame();
+  expect(await activity("center")).toMatchObject({ start });
   const change = (body: object) =>
     workshop().submitTeam(manager, { requestId: crypto.randomUUID(), ...body });
   const added = await change({
@@ -647,6 +691,7 @@ it("refreshes a published game after a suspension edit and protects attendance b
     games: 2,
   });
   expect(added).toHaveProperty("result");
+  expect(await activity("center")).toBeNull();
   const { id, version } = await db((sql) =>
     sql
       .exec<{ id: string; version: number }>(

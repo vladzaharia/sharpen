@@ -2,6 +2,16 @@
    outer display WebKit supplies the unobstructed part of that side. Keep
    the existing links in the same tab order and leave the page full height. */
 @layer features {
+  .phone-trip {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--control-gap);
+    inline-size: 100%;
+  }
+  .phone-trip > :not(.button) {
+    grid-column: 1 / -1;
+  }
+
   /* The native view already ends at the docked keyboard. Use that height
      at the root, where the receipt lane is calculated as well. */
   :root[data-native="iOS"][data-sharpen-keyboard-frame] {

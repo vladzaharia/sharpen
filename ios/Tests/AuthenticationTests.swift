@@ -34,6 +34,7 @@ final class AuthenticationTests: XCTestCase {
             let store = AppWebSession.store
             let identifier = try XCTUnwrap(store.identifier)
             XCTAssertTrue(store.isPersistent)
+            XCTAssertTrue(PlanRefresh.cookieStore === store.httpCookieStore)
             XCTAssertEqual(identifier, AppWebSession.profile(for: product.id))
             let other = product.id == "stride" ? "rally" : "stride"
             XCTAssertNotEqual(identifier, AppWebSession.profile(for: other))

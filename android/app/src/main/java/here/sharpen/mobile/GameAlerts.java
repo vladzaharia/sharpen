@@ -69,7 +69,7 @@ final class GameAlerts {
     boolean enable(String scope, boolean enabled) {
         if (enabled && !notifications.allowed()) return false;
         options.edit().putBoolean(scope, enabled).apply();
-        if (!enabled) state.edit().remove("following").apply();
+        if (!enabled) unpin();
         return true;
     }
 
@@ -77,20 +77,29 @@ final class GameAlerts {
         return state.getString("following", "");
     }
 
-    private boolean eligible(Plan plan) {
-        return plan != null && plan.active(now) && (stride
-                ? plan.confirmed() && (plan.kind().equals("game") || plan.kind().equals("practice"))
-                        && plan.start() > now
-                : plan.roll() != null && plan.roll().active());
+    private void unpin() {
+        state.edit().remove("following").remove("trip").apply();
+    }
+
+    String followedTrip() {
+        return state.getBoolean("trip", stride) ? following() : "";
+    }
+
+    private boolean eligible(Plan plan, boolean trip) {
+        if (trip) return GameDay.eligible(plan, !stride, now);
+        return plan != null && !plan.finished() && plan.active(now) && plan.roll() != null && plan.roll().active();
     }
 
     boolean follow(Sample sample, String id, boolean enabled) {
         now = sample.now();
         if (enabled) {
-            if (!notifications.canFollow() || !eligible(sample.snapshot().plans().get(id))) return false;
-            state.edit().putString("following", id).apply();
+            Plan plan = sample.snapshot().plans().get(id);
+            boolean trip = stride || plan != null && plan.captain();
+            if (!notifications.canFollow() || !eligible(plan, trip)) return false;
+            // A loss of captain access must end a trip even if the snapshot still has legacy counts.
+            state.edit().putString("following", id).putBoolean("trip", trip).apply();
         } else if (id.equals(following())) {
-            state.edit().remove("following").apply();
+            unpin();
         }
         return true;
     }
@@ -128,8 +137,9 @@ final class GameAlerts {
         if (calendarAlarms != null) state.edit().putStringSet("departures", calendarAlarms).apply();
         Set<String> departures = state.getStringSet("departures", Collections.emptySet());
         Plan followed = snapshot.plans().get(following());
-        if (!eligible(followed) || !notifications.canFollow()) {
-            state.edit().remove("following").apply();
+        boolean fullTrip = !followedTrip().isEmpty();
+        if (!eligible(followed, fullTrip) || !notifications.canFollow()) {
+            unpin();
             followed = null;
         }
         if (enabled || followed != null) notifications.channels();
@@ -148,7 +158,7 @@ final class GameAlerts {
             boolean samePreferences = previous != null && !snapshot.refresh().isEmpty()
                     && snapshot.refresh().equals(previous.refresh());
             for (Plan plan : snapshot.plans().values()) {
-                if (plan.busy() || plan.end() <= now) continue;
+                if (plan.busy() || plan.finished() || plan.end() <= now) continue;
                 String key = key(scope, plan.id());
                 Plan old = previous == null ? null : previous.plans().get(plan.id());
                 boolean moved = changed(plan, old);
@@ -159,7 +169,7 @@ final class GameAlerts {
                 if (stride && plan.pack() > 0 && !plan.duties().isEmpty()) duty(key, plan);
             }
         }
-        if (followed != null) follow(key(scope, followed.id()), followed, snapshot.at());
+        if (followed != null) follow(key(scope, followed.id()), followed, snapshot, fullTrip);
         notifications.retain(keep);
         // Forget tickets as soon as an alert stops applying. A handoff invalidates even a snooze.
         SharedPreferences.Editor prune = state.edit();
@@ -261,29 +271,18 @@ final class GameAlerts {
         }
     }
 
-    private void follow(String key, Plan plan, long updated) {
-        long end = stride ? plan.start() : plan.end();
-        long target = end;
-        int label = R.string.game_starts;
-        if (stride) {
-            long start = Math.min(plan.start() - 3 * 60 * MINUTE,
-                    (plan.pack() > 0 ? plan.pack() : plan.start()) - 15 * MINUTE);
-            if (start > now) {
-                next = Math.min(next, start);
-                return;
-            }
-            long[] times = {plan.pack(), plan.leave(), plan.arrive(), plan.dress()};
-            int[] labels = {R.string.pack_by, R.string.game_leave, R.string.arrive_by, R.string.game_dress};
-            for (int i = 0; i < times.length; i++) {
-                if (times[i] > now && times[i] < target) {
-                    target = times[i];
-                    label = labels[i];
-                }
-            }
+    private void follow(String key, Plan plan, Snapshot snapshot, boolean trip) {
+        GameDay day = trip ? GameDay.at(plan, now, snapshot.at()) : null;
+        if (trip && day == null) {
+            next = Math.min(next, GameDay.opens(plan));
+            return;
         }
-        next = Math.min(next, target);
+        long end = trip ? GameDay.ends(plan) : plan.end();
+        long countsUntil = GameDay.countsUntil(plan, day, snapshot.at(), now);
+        if (countsUntil > 0) end = Math.min(end, countsUntil);
+        next = Math.min(next, Math.min(end, trip ? day.refreshAt(now) : plan.end()));
         keep(FOLLOW, key);
-        notifications.follow(key, plan, now, updated, until(end), target, label);
+        notifications.follow(key, plan, now, snapshot, until(end), day, countsUntil);
     }
 
     void receive(Sample sample, Intent intent) {
@@ -294,7 +293,11 @@ final class GameAlerts {
                 String field = "alert:" + DUTY + ":" + key;
                 if (ReminderReceiver.UNPIN.equals(intent.getAction())
                         && key.equals(key(sample.snapshot().scope(), following()))) {
-                    state.edit().remove("following").apply();
+                    // Android also delivers deleteIntent when the system expires a count card.
+                    // An earlier swipe and the explicit Unpin action stop the whole trip.
+                    if (ticket.isEmpty() || ticket.matches("[0-9]{1,13}") && sample.now() < Long.parseLong(ticket)) {
+                        unpin();
+                    }
                 } else if (!ticket.isEmpty() && ticket.equals(state.getString(field, ""))) {
                     if (ReminderReceiver.SNOOZE.equals(intent.getAction())) {
                         state.edit().putString(field, ticket + ":" + (sample.now() + 10 * MINUTE)).apply();

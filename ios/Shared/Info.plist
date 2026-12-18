@@ -25,7 +25,10 @@
   <key>UIBackgroundModes</key>
   <array><string>fetch</string></array>
   <key>BGTaskSchedulerPermittedIdentifiers</key>
-  <array><string>$(PRODUCT_BUNDLE_IDENTIFIER).plans</string></array>
+  <array>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER).plans</string>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER).game</string>
+  </array>
   <key>UILaunchScreen</key>
   <dict>
     <key>UIColorName</key><string>Ink</string>

@@ -45,9 +45,13 @@
     padding-block: 0;
     justify-items: start;
   }
-  .pgame-return .button {
+  .pgame-return > .button {
     padding-inline: 0;
     color: var(--accent-ink);
+  }
+  .pgame-return .phone-trip {
+    max-inline-size: 32rem;
+    margin-block-start: var(--space);
   }
   @container player (inline-size < 30rem) {
     .pgame .player-columns:has(.pgame-mine) {

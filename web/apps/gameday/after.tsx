@@ -3,6 +3,7 @@ import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { RallyActions } from "../device/phone";
 import { useAttendance } from "./attendance";
 import { calendarLink } from "./calendar-search";
 import { useHome } from "./data";
@@ -77,6 +78,7 @@ export function After(props: ScreenProps) {
   if (closed)
     return (
       <GameFrame props={props} actions={null}>
+        {online && <RallyActions game={game} />}
         <Empty
           action={
             <Link className="button button--secondary" {...change}>
@@ -198,6 +200,7 @@ export function After(props: ScreenProps) {
         </>
       }
     >
+      {online && <RallyActions game={game} />}
       <ResultRow
         game={game}
         nowMs={now}

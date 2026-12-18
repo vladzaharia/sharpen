@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
+import { activityMember } from "./accounts/session";
 import {
   guildActor,
   guildDetails,
@@ -258,7 +259,14 @@ import {
   hollowImage,
   hollowLabel,
 } from "./hollows";
-import { deviceAgenda } from "./mobile/agenda";
+import {
+  type ActivityCommand,
+  clearActivities,
+  deliverActivities,
+  nextActivity,
+  setActivity,
+} from "./mobile/activities";
+import { activityGame, deviceAgenda } from "./mobile/agenda";
 import type { DeviceApp } from "./mobile/model";
 import {
   cancelButton,
@@ -2270,35 +2278,66 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
     );
   }
-  /** Read the active club only. The device never chooses a member or grants itself a team. */
-  async mobileAgenda(actor: Actor, app: DeviceApp) {
-    const guild = this.serverIdOrNull();
-    if (!guild || (app !== "player" && app !== "gameday")) return null;
+  private phoneContext(actor: Actor, guild: string, at: number) {
     const enabled = this.enabledModules();
     const teamOn = enabled.has("team");
     const who = teamOn ? this.teamGamesWho(actor) : undefined;
     const sql = this.ctx.storage.sql;
-    const at = Date.now();
-    const agenda = deviceAgenda(
-      {
-        core: this.leagueCore(),
-        sql,
-        actorId: actor.id,
-        actorName: actor.name,
-        personId: teamOn ? personOf(sql, actor.id) : undefined,
-        rank: who?.rank ?? (() => null),
-        now: Math.floor(at / 1000),
-        zone: this.settings().timeZone,
-        roles: actor.roles,
-        guildId: guild,
-        sharpeningOn: this.sharpeningOn(),
-        teamOn,
-        iceOn: enabled.has("stick-puck"),
-      },
+    return {
+      core: this.leagueCore(),
+      sql,
+      actorId: actor.id,
+      actorName: actor.name,
+      personId: teamOn ? personOf(sql, actor.id) : undefined,
+      rank: who?.rank ?? (() => null),
+      now: Math.floor(at / 1000),
+      zone: this.settings().timeZone,
+      roles: actor.roles,
+      guildId: guild,
+      sharpeningOn: this.sharpeningOn(),
+      teamOn,
+      iceOn: enabled.has("stick-puck"),
+    };
+  }
+
+  private activityFor(actor: Actor, app: DeviceApp, game: string) {
+    const guild = this.serverIdOrNull();
+    if (!guild || this.review || this.suspended()) return null;
+    return activityGame(this.phoneContext(actor, guild, Date.now()), app, game);
+  }
+
+  async followActivity(
+    actor: Actor,
+    app: DeviceApp,
+    session: string,
+    expires: number,
+    command: ActivityCommand,
+  ) {
+    this.pauseRefusal();
+    if (this.review || (command.action === "follow" && this.teamOff() !== null))
+      return false;
+    const accepted = await setActivity(
+      this.ctx.storage,
+      this.env,
       app,
-      guild,
-      at,
+      actor,
+      session,
+      expires,
+      command,
+      (member, product, game) => this.activityFor(member, product, game),
     );
+    if (accepted) await this.schedule();
+    return accepted;
+  }
+
+  /** Read the active club only. The device never chooses a member or grants itself a team. */
+  async mobileAgenda(actor: Actor, app: DeviceApp) {
+    const guild = this.serverIdOrNull();
+    if (!guild || (app !== "player" && app !== "gameday")) return null;
+    const at = Date.now();
+    const context = this.phoneContext(actor, guild, at);
+    const { teamOn } = context;
+    const agenda = deviceAgenda(context, app, guild, at);
     if (agenda && !teamOn && teamBroken({ storage: this.ctx.storage }))
       agenda.incomplete = [
         ...new Set([
@@ -9780,6 +9819,24 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   private async deliver(): Promise<void> {
+    await deliverActivities(
+      this.ctx.storage,
+      this.env,
+      async (member, session) => {
+        const guild = this.serverIdOrNull();
+        if (
+          !guild ||
+          this.review ||
+          this.suspended() ||
+          !(await activityMember(this.env, member, session))
+        )
+          return null;
+        if (this.discordHold() > Date.now())
+          throw new Error("Membership temporarily unavailable");
+        return guildActor({ id: member }, guild, this.env);
+      },
+      (actor, app, game) => this.activityFor(actor, app, game),
+    );
     // Checks channels stored before slot saves were checked; bounded, and never throws.
     // The sender's channel checks share its reads.
     let reads = SCRUB_READS;
@@ -10818,6 +10875,7 @@ export class Workshop extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     if (this.review) return;
     if (this.suspended()) {
+      clearActivities(this.ctx.storage);
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (wake.length)
@@ -10828,6 +10886,8 @@ export class Workshop extends DurableObject<Env> {
     }
     const now = Date.now();
     const times: number[] = [];
+    const activity = nextActivity(this.ctx.storage);
+    if (activity !== null) times.push(Math.max(now + 100, activity));
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
     if (sync) times.push(Math.max(now + 100, sync.next, this.discordHold()));
     const guildSync = this.ctx.storage.kv.get<{ next: number }>("guild-sync");
