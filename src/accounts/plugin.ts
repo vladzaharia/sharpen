@@ -2,6 +2,7 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { type Audience, lifetimeOf, type SignInMethodUsed } from "./lifetimes";
+import { accountMethodId } from "./methods";
 
 export const ISSUE_SESSION_PATH = "/sharpen/issue-session";
 
@@ -11,6 +12,7 @@ function issueInput(body: unknown) {
     audience?: unknown;
     method?: unknown;
   } | null;
+  const method = accountMethodId(input?.method);
   if (
     !input ||
     typeof input.accountId !== "string" ||
@@ -19,15 +21,13 @@ function issueInput(body: unknown) {
     (input.audience !== undefined &&
       input.audience !== "activity" &&
       input.audience !== "review") ||
-    (input.method !== undefined &&
-      input.method !== "discord" &&
-      input.method !== "email")
+    (input.method !== undefined && !method)
   )
     return null;
   return {
     accountId: input.accountId,
     audience: input.audience as Audience | undefined,
-    method: input.method as "discord" | "email" | undefined,
+    method,
   };
 }
 
