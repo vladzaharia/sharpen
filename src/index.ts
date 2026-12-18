@@ -26,6 +26,7 @@ import {
   nativePending,
 } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
+import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
 import {
   carryRenewals,
@@ -475,6 +476,8 @@ async function route(
     const preview = motionPreviews.get(url.pathname);
     if (preview) return marketingPage(env, url.origin, { preview });
   }
+  const form = await accountRequestRoute(request, env, url);
+  if (form) return form;
   const accountPage =
     hostMode(url.hostname) === "single" && url.pathname === PINNED_ACCOUNT;
   // The script-free form posts only to the page that served it. Keep its

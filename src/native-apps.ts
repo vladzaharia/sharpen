@@ -1,3 +1,4 @@
+import { DELETE_ACCOUNT } from "./core/app-head";
 import { nativeClient } from "./core/native-client";
 import { originOf, ownerOf, publicUrl } from "./hosts";
 import certificates from "./native-certificates.json" with { type: "json" };
@@ -45,6 +46,12 @@ export function accountReturn(next: string, request: Request) {
   if (!client) return next;
   const app = client.product === "Rally" ? "rally" : "stride";
   return nativeDestination(app, next) ?? products[app].root;
+}
+
+/** Installed sign-in sheets accept a destination inside their own product only. */
+export function deletionReturn(request: Request) {
+  const root = accountReturn("/apps", request);
+  return root === "/apps" ? DELETE_ACCOUNT : `${root}?delete=account`;
 }
 
 export function nativeCallback(

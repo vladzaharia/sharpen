@@ -119,8 +119,9 @@ const postTo = (sheet: Sheet) => `${origin}/signin?sheet=${attemptOf(sheet)}`;
 async function discordInSheet(
   sheet: Sheet,
   person: { id: string; error?: string },
+  path = sheet.result.headers.get("Location") ?? "",
 ) {
-  const start = await visit(sheet.result.headers.get("Location") ?? "", {
+  const start = await visit(path, {
     headers: { Cookie: sheetJar(sheet) },
   });
   expect(start.status).toBe(302);
@@ -222,6 +223,70 @@ async function demoAccount(disabled = false) {
 }
 
 describe("sign-in from the installed apps", () => {
+  it.each(["stride", "rally"] as const)(
+    "keeps the deletion form on Auth after a %s browser approval without a server",
+    async (app) => {
+      const agent = app === "stride" ? "Android Stride play" : "iOS Rally";
+      const headers = {
+        ...NAVIGATION,
+        "User-Agent": `Mozilla/5.0 SharpenNative/1 ${agent}`,
+      };
+      const address = "/?delete=account";
+      const html = await (await visit(address, { headers })).text();
+      const target =
+        html.match(/href="([^"]+)">Sign in to request deletion/)?.[1] ?? "";
+      const next = new URL(target).searchParams.get("next") ?? "";
+      expect(next).toBe(
+        (app === "stride" ? "/apps/player" : "/apps/gameday") +
+          "?delete=account",
+      );
+      const login = await (await visit(target, { headers })).text();
+      expect(login).toContain(
+        `href="/auth/discord?next=${encodeURIComponent(next)}"`,
+      );
+      // Cover both an older build without via and a selection inside a sheet.
+      const sheet = await startSheet(
+        app,
+        app === "stride" ? { next } : { next, via: "/auth/methods" },
+      );
+      const to = new URL(sheet.result.headers.get("Location") ?? "", origin);
+      let method = to.href;
+      if (to.pathname === "/") {
+        const choices = await visit(to.href, {
+          headers: { ...NAVIGATION, Cookie: sheetJar(sheet) },
+        });
+        const href = (await choices.text()).match(
+          /href="(\/auth\/discord\?next=[^"]+)"/,
+        )?.[1];
+        expect(href).toBe(
+          `/auth/discord?next=${encodeURIComponent(next)}&amp;sheet=${attemptOf(sheet)}`,
+        );
+        method = href?.replaceAll("&amp;", "&") ?? "";
+      }
+      const { finish } = await discordInSheet(sheet, { id: userId }, method);
+      const issued = await exchange(
+        {
+          app,
+          state: sheet.state,
+          code: params(finish).get("code") ?? "",
+          code_verifier: sheet.code_verifier,
+        },
+        { "User-Agent": headers["User-Agent"] },
+      );
+      expect(issued.status).toBe(303);
+      const cookie = jar("", issued);
+      const approved = await visit(HANDOFF_PATH, {
+        headers: { ...headers, Cookie: cookie },
+      });
+      expect(approved.headers.get("Location")).toBe(origin + address);
+      const page = await visit(address, {
+        headers: { ...headers, Cookie: cookie },
+      });
+      expect(await page.text()).toContain("Request deletion");
+      expect(await count("account_deletions")).toBe(0);
+    },
+  );
+
   it.each(["stride", "rally"] as const)(
     "returns to %s after Discord and hands the verified player to the ordinary jersey transition",
     async (app) => {

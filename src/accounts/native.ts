@@ -13,9 +13,10 @@ import {
   uniqueCookie,
 } from "../auth";
 import { ACCESS_ERRORS } from "../copy";
+import { DELETE_ACCOUNT } from "../core/app-head";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
-import { type NativeApp, nativeCallback } from "../native-apps";
+import { deletionReturn, type NativeApp, nativeCallback } from "../native-apps";
 import { nativeKey, nativeProof, nativeStart } from "../native-auth";
 import { SIGN_IN_METHODS } from "./methods";
 import { FINISH_PATH } from "./options";
@@ -268,9 +269,12 @@ export async function nativeExchange(
   // The app has its own cookie store. Clearing the browser sheet can't clean it.
   for (const value of [...issued.setCookie, ...startedClears(request.url)])
     headers.append("Set-Cookie", value);
+  // Restore only the exact approved alias after the app's one-time proof.
+  const next =
+    identity.next === deletionReturn(request) ? DELETE_ACCOUNT : identity.next;
   headers.append(
     "Set-Cookie",
-    await handoffApproval(env, issued.session, identity.next, false),
+    await handoffApproval(env, issued.session, next, false),
   );
   return new Response(null, { status: 303, headers });
 }
