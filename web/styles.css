@@ -1496,6 +1496,31 @@
     margin-block-start: 24px;
     gap: 10px;
   }
+  /* Sign out and Delete account share one row when both fit. */
+  .entry-person + .access-actions {
+    column-gap: var(--space-sm);
+    margin-block-start: var(--space);
+  }
+  @container entry (inline-size >= 17.5rem) {
+    .entry-person + .access-actions {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .entry-person + .access-actions > .button:not(.button--quiet) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (width < 56rem) and (height > 32rem) {
+    .access-surface:has(.entry-person + .access-actions) .sweater {
+      block-size: clamp(
+        84px,
+        100svh -
+        31rem -
+        env(safe-area-inset-top) -
+        env(safe-area-inset-bottom),
+        min(40svh, 380px)
+      );
+    }
+  }
   .account-requests {
     list-style: none;
     padding: 0;
@@ -1692,10 +1717,6 @@
     }
     .access-surface .sweater {
       block-size: clamp(166px, 32dvh, 220px);
-    }
-    /* A scoped account adds My profile between Open my apps and Sign out. */
-    .access-surface:has(.access-actions > :nth-child(3)) .sweater {
-      block-size: clamp(144px, 27dvh, 220px);
     }
     .entry-body {
       padding-block: 12px;
