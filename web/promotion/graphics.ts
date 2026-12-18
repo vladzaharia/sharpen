@@ -29,22 +29,45 @@ export const products = {
   sharpen: {
     name: "Sharpen",
     audience: "",
-    title: "Hockey apps",
-    tasks: ["Team schedule", "Rink directions", "Game results"],
+    title: "Playing and captaining?",
+    tasks: ["Stride for your trip.", "Rally for your team."],
   },
   player: {
     name: APP_NAMES.player,
     audience: "Players",
     title: "When do I leave?",
-    tasks: ["Plan your trip", "Check your jersey", "Find your room"],
+    tasks: ["Get directions", "Find the locker room", "Check your jersey"],
   },
   gameday: {
     name: APP_NAMES.gameday,
     audience: "Captains & alternates",
     title: "Who’s in?",
-    tasks: ["Check replies", "Find a sub", "Take roll call"],
+    tasks: ["Mark arrivals", "Check the bench", "Confirm attendance"],
   },
 };
+
+/** Include the caption in the PDF link, in untransformed sheet coordinates. */
+export function target(
+  index: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  content: string,
+) {
+  return `<g data-link-index="${index}" data-link-box="${x} ${y} ${width} ${height}">${content}</g>`;
+}
+
+export function channelName(label: string) {
+  return label === "Android download" ? "Download" : clean(label);
+}
+
+export function downloadLabel({ platform, label }: Link) {
+  return {
+    title: clean(platform ?? label),
+    detail: platform ? channelName(label) : "",
+  };
+}
 
 // Keep the official 16-unit paths. No nested document, styles or repeated IDs.
 export function mark(app: Data["app"], dark: boolean) {
@@ -94,6 +117,7 @@ export function text(
   width: number,
   align: "middle" | "start" | "end" = "start",
   display = false,
+  fill?: string,
 ) {
   const face = display
     ? "Archivo, system-ui, Arial, sans-serif"
@@ -114,7 +138,8 @@ export function text(
     !display && em * size > width
       ? ` textLength="${width}" lengthAdjust="spacingAndGlyphs"`
       : "";
-  return `<text x="${x}" y="${y}" text-anchor="${align}" font-family="${face}" font-size="${size}" font-weight="${display ? 830 : 650}" letter-spacing="${display ? -0.033 : -0.018}em"${fit}>${xmlText(value)}</text>`;
+  const color = fill ? ` fill="${xmlText(fill)}"` : "";
+  return `<text x="${x}" y="${y}" text-anchor="${align}" font-family="${face}" font-size="${size}" font-weight="${display ? 830 : 650}" letter-spacing="${display ? -0.033 : -0.018}em"${fit}${color}>${xmlText(value)}</text>`;
 }
 
 export function teamLines(team: string) {

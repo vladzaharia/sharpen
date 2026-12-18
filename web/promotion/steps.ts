@@ -1,5 +1,15 @@
 import { equipment } from "./equipment";
-import { club, icon, products, qr, sheet, text, VIVID } from "./graphics";
+import {
+  club,
+  icon,
+  products,
+  qr,
+  sheet,
+  target,
+  text,
+  VIVID,
+} from "./graphics";
+import { follow, rollCall } from "./guide";
 import {
   type Channels,
   type Device,
@@ -11,7 +21,7 @@ import { installAdvice } from "./messages";
 
 export type Phone = Exclude<Device, "both">;
 
-// Each set contains the same eight moments in rink time, in reading order.
+// Each pair of phone sheets shows the same eight moments for its audience.
 // Load only the selected audience and phone, after the operator check.
 const screens = {
   player: {
@@ -27,6 +37,38 @@ const screens = {
 export async function phoneScreens(app: Product, phone: Phone) {
   return (await screens[app][phone]()).default;
 }
+
+// The captions follow the eight captures in the corresponding phone sheet.
+const views = {
+  player: {
+    game: "a game you’re in",
+    tasks: [
+      "Check your gear",
+      "Get directions",
+      "Allow time to park and change",
+      "Check your jersey and room",
+      "Warm up before puck drop",
+      "Check the scheduled end",
+      "Log a skate for a saved pair",
+      "See when you’ll get home",
+    ],
+    tip: "Set your travel times in Trip before you leave.",
+  },
+  gameday: {
+    game: "your team’s game",
+    tasks: [
+      "Check who hasn’t replied",
+      "No goalie in? Ask a sub",
+      "Mark arrivals in Roll call",
+      "Check who’s here",
+      "Confirm roll call",
+      "Review the lineup if available",
+      "Confirm attendance if asked",
+      "Choose MVP if needed",
+    ],
+    tip: rollCall,
+  },
+};
 
 function callToAction(name: string, link: Link) {
   switch (link.label) {
@@ -56,22 +98,10 @@ export function steps(
   const [link] = links;
   if (!link || links.length !== 1 || (link.platform && link.platform !== phone))
     throw new Error("Choose one phone for the guide.");
-  const player = app === "player";
-  const tasks = [
-    player ? "Check your gear" : "Check goalie coverage",
-    "Get directions",
-    "Allow time to change",
-    player ? "Check your jersey" : "Mark arrivals",
-    player ? "Warm up" : "Check the headcount",
-    player ? "Check the finish time" : "Review the team",
-    player ? "Log a skate for a saved pair" : "Enter the score",
-    "See when you’ll get home",
-  ];
+  const { game, tasks, tip } = views[app];
   const { name, audience } = products[app];
   const title = `Game day on ${phone}`;
-  const open = player
-    ? `In ${name}, open a game you’re in and tap Follow trip.`
-    : `In ${name}, open your next game and tap Follow trip.`;
+  const open = `Open ${game} and tap ${follow[app]}.`;
   const advice =
     link.label === destinations.testFlight
       ? "Install TestFlight, then tap or scan the code."
@@ -86,21 +116,36 @@ export function steps(
     "#fff",
     `<rect width="1020" height="155" fill="${VIVID[app]}"/>
       ${icon(app, 45, 22, 49)}
-      ${text(name, 105, 59, 40, 127, "start", true)}
-      ${text(audience, player ? 240 : 222, 57, 22, 236)}
-      ${club(team, 805, 48, 22, 311)}
-      ${text(title, 42, 129, 68, 758, "start", true)}
+      ${text(name, 106, 61, 44, 127, "start", true)}
+      ${text(audience, app === "player" ? 249 : 229, 59, 24, 244)}
+      ${club(team, 800, 52, 24, 304)}
+      ${text(`${follow[app]} on ${phone}`, 42, 132, 65, 758, "start", true)}
       ${equipment(app, 825, 12, 162, 131)}
       <image x="45" y="159" width="930" height="960" href="${image}"/>
       ${tasks.map((task, i) => text(task, 45 + (i % 2) * 480, 191 + 240 * Math.floor(i / 2), 29, 450, "start", true)).join("")}
       <rect y="1136" width="1020" height="184" fill="${VIVID.ink}"/>
-      <g fill="${VIVID[app]}">${text(callToAction(name, link), 45, 1199, 46, 712, "start", true)}</g>
+      ${target(
+        0,
+        40,
+        1145,
+        940,
+        165,
+        qr(link.url, 827, 1154, 148) +
+          text(
+            callToAction(name, link),
+            44,
+            1187,
+            43,
+            738,
+            "start",
+            true,
+            VIVID[app],
+          ),
+      )}
       <g fill="${VIVID.snow}">
-        ${text(advice, 45, 1243, 26, 728)}
-        ${text(open, 45, 1280, 26, 728)}
-      </g>
-      <g data-link-index="0" data-link-box="827 1154 148 148">
-        ${qr(link.url, 827, 1154, 148)}
+        ${text(advice, 45, 1225, 25, 738)}
+        ${text(open, 45, 1258, 25, 738)}
+        ${text(tip, 45, 1291, 25, 738)}
       </g>`,
   );
   return { svg, links };
