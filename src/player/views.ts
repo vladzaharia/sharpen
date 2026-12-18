@@ -469,6 +469,7 @@ export type PlayerProfile = GameDayFlag & {
 export type MyTeam = PlayerTeam & {
   hone?: "training" | "plus";
   color?: string;
+  jerseyColors?: import("../core/jerseys").JerseyColors;
   role: "captain" | "alternate" | null;
   numeral: string;
   /** Path of the team's stored logo, or null. */

@@ -6,3 +6,4 @@ AUTH_HOST = auth.sharpen.here
 SUPPORT_EMAIL = support@sharpen.here
 LAUNCHER_HOST = home.sharpen.here
 CALENDAR_PATH = /apps/player/schedule
+ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = AppClean LimeClean AppSteel LimeSteel DarkLime LightLime DarkTeal LightTeal DarkCyan LightCyan DarkBlue LightBlue DarkGreen LightGreen DarkGold LightGold DarkOrange LightOrange DarkRed LightRed DarkRose LightRose DarkSilver LightSilver TeamLime TeamTeal TeamCyan TeamBlue TeamNavy TeamGreen TeamForest TeamGold TeamOrange TeamRed TeamCrimson TeamRose TeamSilver TeamCarbon Pride Holidays WinterClassic NewYear AllStar Valentine Kraken Patrick Cup Canada Fourth Halloween Thanksgiving

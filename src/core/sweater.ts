@@ -1,6 +1,8 @@
+import { contrastingInk, isColor } from "../../packages/ui/src/palette.ts";
 import { ownerOf } from "../hosts.ts";
 import type { PlayerIdentity } from "../player/registration.ts";
 import { type AppId, interfaceMarkPath, type Product } from "./app-names.ts";
+import { type JerseyHint, type JerseyPair, jerseyColors } from "./jerseys.ts";
 
 export function entryApp(path: string): AppId | undefined {
   const role = ownerOf(path);
@@ -17,17 +19,36 @@ export type SweaterProps = {
   app?: Product;
   identity?: PlayerIdentity;
   guild?: string;
+  jersey?: JerseyPair;
 };
+
+/** Draw one kit per visit, even when the page rerenders or the shirt turns. */
+export function chooseJersey(hint?: JerseyHint, random = Math.random()) {
+  const colors = jerseyColors(hint?.jerseyColors);
+  return colors?.[hint?.expectedSide ?? (random < 0.5 ? "home" : "away")];
+}
+
+export function sweaterStyle(pair?: JerseyPair) {
+  if (!isColor(pair?.primary) || !isColor(pair?.secondary)) return;
+  return {
+    "--sweater-fabric": pair.primary,
+    "--accent": pair.secondary,
+    "--yoke": pair.secondary,
+    "--inverse": pair.primary,
+    color: contrastingInk(pair.primary),
+  };
+}
 
 /** Only a registered number turns the sweater around. Server colours are a
  * stable visual cue across Home and Account, independent of membership order. */
-export function sweaterFor({ app, guild, identity }: SweaterProps) {
+export function sweaterFor({ app, guild, identity, jersey }: SweaterProps) {
+  const custom = sweaterStyle(jersey);
   const number = identity?.number;
   if (!number || !/^\d{1,2}$/.test(number))
     return {
       side: "front",
-      kit: "dark",
-      mark: interfaceMarkPath(app, "snow"),
+      kit: custom ? "team" : "dark",
+      mark: interfaceMarkPath(app, custom?.color === "#000" ? "ink" : "snow"),
     } as const;
 
   const colours = ["light", "dark", "alternate"] as const;
@@ -47,7 +68,7 @@ export function sweaterFor({ app, guild, identity }: SweaterProps) {
   }));
   return {
     side: "back",
-    kit: kit ?? "dark",
+    kit: custom ? "team" : (kit ?? "dark"),
     label,
     width: count > 4 ? 170 : undefined,
     digits,

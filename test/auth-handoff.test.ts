@@ -164,13 +164,13 @@ describe("the browser sign-in handoff", () => {
     const html = await (
       await authPage(
         HANDOFF_PATH,
-        `${cookie}; sharpen_server=${other}; sharpen_theme=teal`,
+        `${cookie}; sharpen_server=${other}; sharpen_theme=pride`,
       )
     ).text();
     expect(html).toContain(
       `href="https://player.sharpen.here/?guild=${guildId}"`,
     );
-    expect(html).toContain('data-theme="teal"');
+    expect(html).toContain('data-theme="pride"');
     expect(html).not.toContain("Different club");
     expect(html.match(/sweater.svg#digit-0/g)).toHaveLength(1);
   });

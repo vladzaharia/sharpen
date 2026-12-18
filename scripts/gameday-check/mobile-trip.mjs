@@ -5,9 +5,11 @@ import {
   command,
   installPhone,
   phoneAgenda,
+  settingsIndex,
   userAgent,
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
+import { mockAccount } from "../my-sign-in-check.mjs";
 
 const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
 const startsAt = now + 2 * 3600;
@@ -344,6 +346,32 @@ export async function run(h, size) {
       await web.page.locator(".gd-roll-tools").waitFor();
       assert.equal(await button(web.page, "Follow roll call").count(), 0);
       assert.equal(await button(web.page, "Follow trip").count(), 0);
+      const account = await mockAccount(web.page, h.origin);
+      const settings = `${h.url("/team/settings")}&team=t1`;
+      let tripReads = 0;
+      await web.page.route(`${h.origin}/api/gameday/device**`, (route) => {
+        tripReads++;
+        return route.abort();
+      });
+      await web.page.goto(settings);
+      await button(web.page, "Upcoming trips").waitFor();
+      await button(web.page, "Link Apple").waitFor();
+      assert.equal(await button(web.page, "Calendar sync").count(), 0);
+      // Resize across the 42rem content threshold one pixel at a time. The
+      // heading menu and section list must switch together in both directions.
+      const desktop = web.page.viewportSize();
+      for (const width of [741, 740, 741]) {
+        await web.page.setViewportSize({ width, height: 820 });
+        await settingsIndex(web.page);
+      }
+      await web.page.setViewportSize(desktop);
+      web.server.canPlanTrips = false;
+      await web.page.reload();
+      await button(web.page, "Add email").waitFor();
+      assert.equal(await button(web.page, "Upcoming trips").count(), 0);
+      assert.equal(tripReads, 0);
+      assert.deepEqual(account.writes, []);
+      await h.shot(web, "web-manager-settings");
     } finally {
       await web.context.close();
     }

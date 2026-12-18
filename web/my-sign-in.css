@@ -1,12 +1,18 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .my-methods {
+  .staff-records.my-methods {
     --method-label: 4rem;
+    padding-inline: var(--preference-inset, max(16px, var(--space)));
   }
-  .my-methods > * {
+  .staff-records.my-methods > * {
     flex-wrap: nowrap;
-    min-block-size: calc(var(--control-height) + 25px);
+    padding-block: var(--space-sm);
+    min-block-size: calc(var(--control-height) + 2 * var(--space-sm));
+  }
+  .staff-records.my-methods > * + * {
+    /* Count the divider inside the same inset as the first row. */
+    padding-block-start: calc(var(--space-sm) - 1px);
   }
   .my-methods dt {
     flex: 0 0 var(--method-label);

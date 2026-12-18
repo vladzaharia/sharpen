@@ -94,9 +94,6 @@ export function Panel({ data }: { data: OwnMethods }) {
       <link rel="stylesheet" href={styles} precedence="my-sign-in" />
       <ProfileFormStyles />
       <h2>{SIGN_IN_METHODS_HEADING}</h2>
-      <p className="staff-audience">
-        {locked ? CHANGE_NEEDS_DISCORD : METHODS_WHO_SEES}
-      </p>
       <MethodList
         className="my-methods"
         methods={methods}
@@ -113,6 +110,11 @@ export function Panel({ data }: { data: OwnMethods }) {
               ) : (
                 <Button
                   disabled={locked}
+                  aria-label={
+                    method.action === "remove"
+                      ? `${REMOVE} ${method.id === "email" ? "email" : method.label}`
+                      : undefined
+                  }
                   onClick={() =>
                     isProvider(method)
                       ? setRemoving(method)
@@ -126,6 +128,9 @@ export function Panel({ data }: { data: OwnMethods }) {
           )
         }
       />
+      <p className="staff-audience">
+        {locked ? CHANGE_NEEDS_DISCORD : METHODS_WHO_SEES}
+      </p>
       {removing && (
         <RemoveProvider
           method={removing}
@@ -186,7 +191,11 @@ function LinkProvider({
     >
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="next" value={next} />
-      <Button type="submit" disabled={disabled}>
+      <Button
+        type="submit"
+        aria-label={`${LINK_CHOICE} ${method.label}`}
+        disabled={disabled}
+      >
         {LINK_CHOICE}
       </Button>
     </form>
@@ -237,7 +246,11 @@ function PhoneLink({
   }, [ready]);
   return (
     <>
-      <Button disabled={disabled || start.isPending} onClick={ask}>
+      <Button
+        aria-label={`${LINK_CHOICE} ${method.label}`}
+        disabled={disabled || start.isPending}
+        onClick={ask}
+      >
         {LINK_CHOICE}
       </Button>
       {!disabled && !start.isIdle && (

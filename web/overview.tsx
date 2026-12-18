@@ -3,7 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarDays, RotateCw, Settings } from "lucide-react";
 import { Children, type ReactNode } from "react";
 import { Metric } from "../packages/ui/src";
-import { counted, MODULE_NAMES } from "../src/copy";
+import { counted, MODULE_NAMES, SESSION_POSTS } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
 import { officeAccess } from "../src/core/office";
 import { zoneLabel } from "../src/zones";
@@ -240,7 +240,7 @@ export function HomeSummary({
             )}
             {!!work?.failedPanels && (
               <Entry
-                name="Session posts"
+                name={SESSION_POSTS}
                 fact={
                   <Badge tone="error">
                     {counted(work.failedPanels, "post failed", "posts failed")}

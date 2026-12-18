@@ -18,7 +18,7 @@ import {
   PROVIDER_ALREADY,
   PROVIDER_TAKEN,
 } from "../copy";
-import { readTheme } from "../core/theme";
+import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { originOf } from "../hosts";
 import { bodyText } from "../request-body";
@@ -75,11 +75,7 @@ const noStore = (response: Response) => {
 const expired = (request: Request, clear = false) => {
   const url = new URL(request.url);
   const response = noStore(
-    emailLinkPage(
-      { kind: "expired" },
-      url.origin,
-      readTheme(request.headers.get("Cookie")),
-    ),
+    emailLinkPage({ kind: "expired" }, url.origin, readAppearance(request)),
   );
   if (clear) response.headers.append("Set-Cookie", LINK_CLEAR);
   return response;
@@ -266,7 +262,7 @@ async function sheetLink(
         next,
         url.origin,
         400,
-        readTheme(request.headers.get("Cookie")),
+        readAppearance(request),
       ),
     );
   const issued = await issueSession(
@@ -347,7 +343,7 @@ export async function linkStartRoute(
         next,
         url.origin,
         400,
-        readTheme(request.headers.get("Cookie")),
+        readAppearance(request),
       ),
     );
   return startProviderLink(request, env, method, next);
@@ -377,7 +373,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
   if (!session || session.audience || session.method !== "discord" || !link)
     return expired(request);
   const next = checkedReturn(link.next) ?? "/go";
-  const theme = readTheme(request.headers.get("Cookie"));
+  const appearance = readAppearance(request);
   if (link.method !== "email") {
     if (!post)
       return noStore(
@@ -387,7 +383,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
           session.csrf,
           next,
           url.origin,
-          theme,
+          appearance,
         ),
       );
     if (params?.get("choice") === "cancel") return onward(env, session, next);
@@ -407,7 +403,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
         session.csrf,
         next,
         url.origin,
-        theme,
+        appearance,
       ),
     );
   if (params?.get("choice") === "cancel") return onward(env, session, next);
@@ -425,7 +421,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
       next,
       url.origin,
       added === "taken" ? 409 : 400,
-      theme,
+      appearance,
     ),
   );
   response.headers.append("Set-Cookie", LINK_CLEAR);
@@ -470,7 +466,7 @@ export async function linkedRoute(
           next,
           url.origin,
           409,
-          readTheme(request.headers.get("Cookie")),
+          readAppearance(request),
         ),
       );
     if (error)
@@ -515,7 +511,7 @@ export async function linkedRoute(
         next,
         url.origin,
         409,
-        readTheme(request.headers.get("Cookie")),
+        readAppearance(request),
       ),
     );
   if (error === "access_denied")

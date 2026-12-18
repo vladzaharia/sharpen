@@ -345,6 +345,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
         numeral: "",
         logo: marks.get(t.id)?.logo ?? null,
         color: marks.get(t.id)?.color,
+        jerseyColors: marks.get(t.id)?.jerseyColors,
       })),
       phone: null,
       now: ctx.now,
@@ -388,6 +389,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
         memberships.find((team) => team.id === t.id)?.numeral || fallback,
       logo: marks.get(t.id)?.logo ?? null,
       color: marks.get(t.id)?.color,
+      jerseyColors: marks.get(t.id)?.jerseyColors,
     })),
     phone: phoneFor(ctx.sql, me, me, NO_ROLES),
     prefs: {

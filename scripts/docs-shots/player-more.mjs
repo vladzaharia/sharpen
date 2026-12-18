@@ -149,18 +149,13 @@ export async function run(browser, kinds) {
     },
   );
   await open(["positions"], "/settings", {}, async (page, shot) => {
-    await button(page, "Player").click();
     await button(page, "Edit positions").click();
     await dialog(page).getByRole("combobox", { name: "Center" }).waitFor();
     await shot("positions", { selector: "[role=dialog]", pad: 0 });
   });
   await open(["settings", "test-dm"], "/settings", {}, async (page, shot) => {
-    const messages = button(page, "Messages");
-    await messages.waitFor();
-    await button(page, "Player").click();
     await button(page, "Edit positions").waitFor();
     await shot("settings");
-    await messages.click();
     const test = button(page, "Test DM");
     await test.waitFor();
     const selector = ".settings-panel:has([name=reminders])";

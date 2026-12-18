@@ -9,7 +9,7 @@ import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
 import { DELETE_ACCOUNT } from "./core/app-head";
 import { platformOperators } from "./core/platform-operators";
-import { readTheme } from "./core/theme";
+import { readAppearance } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { ADMINISTRATOR } from "./install-permissions";
@@ -470,7 +470,7 @@ export async function managedServers(
   session: Pick<SignedIn, "id" | "key">,
   env: Env,
   includeMembers?: boolean,
-  onMember?: (guildId: string, name: string) => void,
+  onMember?: (guildId: string, name: string, roles: string[]) => void,
 ): Promise<ServerList | null>;
 export async function managedServers(
   session: { id: string },
@@ -481,12 +481,12 @@ export async function managedServers(
   session: Pick<LoginSession, "id" | "audience"> & { key?: string },
   env: Env,
   includeMembers = false,
-  onMember?: (guildId: string, name: string) => void,
+  onMember?: (guildId: string, name: string, roles: string[]) => void,
 ): Promise<ServerList | null> {
   if (session.audience === "review") {
     const server = reviewServer(env, session);
     if (!server) return [];
-    onMember?.(server.id, reviewActor.name);
+    onMember?.(server.id, reviewActor.name, reviewActor.roles);
     return includeMembers ? [{ ...server, member: true }] : [];
   }
   const scope = includeMembers ? "members" : "operators";
@@ -519,7 +519,7 @@ export async function managedServers(
         const actor = await guildActor(session, guild.id, env);
         if (!actor) return null;
         // Only a live membership may identify a sweater. Never use a cached listing.
-        onMember?.(guild.id, actor.name);
+        onMember?.(guild.id, actor.name, actor.roles);
         const server = {
           id: guild.id,
           name: guild.name,
@@ -638,7 +638,7 @@ export async function accessPage(
     next,
     session?.csrf,
     new URL(request.url).origin,
-    readTheme(request.headers.get("Cookie")),
+    readAppearance(request),
   );
 }
 export function validJsonWrite(request: Request, env: Env, csrf: string) {

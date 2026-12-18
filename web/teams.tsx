@@ -4,6 +4,7 @@ import { ArrowRight, Plus, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
 import { APP_NAMES } from "../src/core/app-names";
+import { jerseySettings, storedJerseys } from "../src/core/jerseys";
 import { moduleOn } from "../src/core/module-registry";
 import type { Team } from "../src/profiles";
 import {
@@ -28,6 +29,7 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryFailure } from "./dashboard";
+import { JerseyEditor } from "./jersey-editor";
 import { ListRow, PageActions, RowList } from "./list";
 import { RosterHeading, RosterStyles, useRosterDenial } from "./office-roster";
 import { accessLost } from "./query-client";
@@ -873,6 +875,7 @@ function TeamEditor({
         .trim() ||
         TEAM_COLOR_FALLBACK),
   );
+  const [jerseys, setJerseys] = useState(() => jerseySettings(team));
   const [uploading, setUploading] = useState(false);
   const [fileError, setFileError] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -894,7 +897,12 @@ function TeamEditor({
   // preserves the displayed source and never writes back a superseded logo.
   const expectedTeam =
     latest && baseline && !emojiEdited
-      ? { ...latest, name: baseline.name, labelColor: baseline.labelColor }
+      ? {
+          ...latest,
+          name: baseline.name,
+          labelColor: baseline.labelColor,
+          jerseys: baseline.jerseys,
+        }
       : baseline;
   const activeLogo =
     !team || emojiEdited || !stored
@@ -931,6 +939,8 @@ function TeamEditor({
     if (!latest) return;
     if (!keep || name === baseline?.name) setName(latest.name);
     if (!keep || color === baseline?.labelColor) setColor(latest.labelColor);
+    if (!keep || (JSON.stringify(jerseys) ?? null) === baseline?.jerseys)
+      setJerseys(storedJerseys(latest.jerseys));
     if (!keep) {
       setEmojiEdited(false);
       setAdopted(undefined);
@@ -1095,6 +1105,7 @@ function TeamEditor({
         logoEmojiName: activeLogo?.name,
         logoImage: adopted && !team ? adopted : undefined,
         labelColor: color,
+        ...(jerseys ?? { jerseyColors: null }),
       });
       onSaved("Team saved.");
     } catch (error) {
@@ -1392,6 +1403,12 @@ function TeamEditor({
             />
           </Field>
         </div>
+        <JerseyEditor
+          value={jerseys}
+          change={setJerseys}
+          labelColor={color}
+          disabled={blocked}
+        />
         {write.error && !deleting && !removing && !stale && (
           <Notice tone="error">{write.error.message}</Notice>
         )}

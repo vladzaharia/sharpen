@@ -669,6 +669,44 @@ describe("Hone access", () => {
   const platform = (enabled: boolean) =>
     workshop().platformHone(enabled, "100000000000000900");
 
+  it("shares raw colors and the scheduled side only with an enabled film review", async () => {
+    await seed();
+    const id = await game();
+    const jerseyColors = {
+      home: { primary: "#123664", secondary: "#ff941a" },
+      away: { primary: "#ffffff", secondary: "#14d6ff" },
+    };
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE teams SET jerseys=? WHERE id='t1'",
+        JSON.stringify({ jerseyColors, loginJersey: "app" }),
+      );
+      sql.exec("UPDATE games SET home=0,jersey='dark' WHERE id=?", id);
+    });
+    const film = async () => {
+      const { game } = await workshop().gamedayGame(skater, id, null);
+      return game && "film" in game ? game.film : undefined;
+    };
+    expect(await film()).toBeUndefined();
+    await set("hone-plus", true);
+    expect(await film()).toMatchObject({
+      jerseyColors,
+      expectedSide: "away",
+      reviews: [],
+    });
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET home=1 WHERE id=?", id);
+    });
+    expect((await film())?.expectedSide).toBe("home");
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET kind='scrimmage' WHERE id=?", id);
+    });
+    expect(await film()).not.toHaveProperty("expectedSide");
+    await inServer((sql) => {
+      sql.exec("UPDATE teams SET jerseys=NULL WHERE id='t1'");
+    });
+    expect(await film()).not.toHaveProperty("jerseyColors");
+  });
   it("confirms one skater per jersey, replays safely and keeps reports scoped through restart", async () => {
     await seed();
     const id = await game("t1", nowSeconds() - DAY);

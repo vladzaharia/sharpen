@@ -73,11 +73,6 @@
   .phone-audience p {
     flex: 1 1 9rem;
   }
-  .phone-summary {
-    display: grid;
-    gap: 4px;
-  }
-  .phone-summary p,
   .phone-audience p {
     font-size: var(--text-sm);
     color: var(--muted);

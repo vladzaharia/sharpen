@@ -107,14 +107,7 @@ export async function stride({
     await button(cue, "Next").click();
     await checkCue(page, "player-messages", "2 of 4");
     await shot("messages");
-    await button(cue, "Focus").click();
-    assert.equal(
-      await target(page, "player-messages").evaluate(
-        (el) => el === document.activeElement,
-      ),
-      true,
-    );
-    await page.keyboard.press("Enter");
+    await button(cue, "Next").click();
     await checkCue(page, "player-reminders", "3 of 4");
     await shot("reminders");
     await button(cue, "Next").click();
@@ -142,10 +135,8 @@ export async function stride({
       ),
       true,
     );
-    assert.equal(
-      await button(page, "Messages").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.equal(await button(page, "Messages").count(), 0);
+    assert.ok(await button(page, "Edit positions").isVisible());
     assert.ok(state.reads.every((r) => r.surface === "player"));
     assert.deepEqual(
       state.writes.map((w) => [w.status, w.step]),

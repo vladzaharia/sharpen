@@ -190,10 +190,12 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
         action === "reminders" ||
         action === "follow"
       ) {
-        if (result.ok || result.features)
+        // Only a sync reply describes the health of the current snapshot.
+        // A permission denial belongs to the action that requested it.
+        if (result.ok || result.features || result.calendar !== undefined)
           setStatus((previous) => ({
+            ok: true,
             ...previous,
-            ...result,
             reminders: result.reminders ?? previous?.reminders,
             alarms: result.alarms ?? previous?.alarms,
             calendar: result.calendar ?? previous?.calendar,

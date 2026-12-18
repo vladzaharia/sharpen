@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium, webkit } from "playwright";
+import { iconColors, iconImage } from "../src/core/app-icons.ts";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import {
+  availableEditions,
+  EDITIONS,
+  editionNames,
+  unlockAt,
+} from "../src/core/editions.ts";
+import { productPalette } from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
@@ -522,6 +530,7 @@ try {
   }
   await checkMembership();
   await checkThemeAccess();
+  await checkUnlock();
   await checkAuthTheme();
   assert.deepEqual(failures, []);
   console.log(
@@ -1159,57 +1168,65 @@ async function checkThemePicker(page, trigger, resumed, size) {
   await button.focus();
   await page.keyboard.press("Enter");
   await focus(choice("App color"));
-  assert.deepEqual(await dialog.locator("label").allTextContents(), [
-    "App color",
-    "Team color",
-    "Lime",
-    "Teal",
-  ]);
+  assert.deepEqual(
+    await dialog.locator(".theme-form label").allTextContents(),
+    [
+      "App color",
+      "Sharpen",
+      "Team color",
+      "Team light",
+      "Team dark",
+      ...availableEditions(await page.evaluate(() => Date.now())).map(
+        (id) => EDITIONS[id].label,
+      ),
+    ],
+  );
+  await page.keyboard.press("ArrowDown");
+  await focus(choice("Sharpen"));
+  await themeFill(page, "#c9fa3d");
   await page.keyboard.press("ArrowDown");
   await focus(choice("Team color"));
   // No single team is selected on this multi-team page.
-  await themeFill(page, "#55c8ff");
-  await page.keyboard.press("ArrowDown");
-  await themeFill(page, "#c9fa3d");
+  await themeFill(page, "#14d6ff");
   await page.keyboard.press("Escape");
   await focus(button);
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
   await button.click();
   await focus(choice("App color"));
-  await choice("Teal").check();
-  await themeFill(page, "#169b88");
+  await choice("Pride").check();
+  await themeFill(page, "#ff87ad");
   assert.equal(
     await done.evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgb(22, 155, 136)",
+    "rgb(255, 135, 173)",
   );
   await page.screenshot({ path: `${output}/theme-${size}.png` });
   if (size === "compact")
     await checkLargeText(page, ".choice-dialog:has(.theme-form)", "theme");
   await page.goBack();
   await focus(button);
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
   await button.click();
-  await choice("Lime").check();
+  await choice("Sharpen").check();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await focus(button);
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
   await button.click();
-  await choice("Teal").check();
+  await choice("Pride").check();
   await done.click();
   await resumed();
-  await themeFill(page, "#169b88");
+  await themeFill(page, "#ff87ad");
   assert.equal(
     (await page.context().cookies()).find((c) => c.name === "sharpen_theme")
       ?.value,
-    "teal",
+    "pride",
   );
   await trigger.click();
   await button.click();
-  await focus(choice("Teal"));
+  await focus(choice("Pride"));
   await choice("App color").check();
   await done.click();
   await resumed();
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
 }
 
 async function checkThemeAccess() {
@@ -1219,11 +1236,18 @@ async function checkThemeAccess() {
   });
   page.on("pageerror", (error) => failures.push(error.message));
   await fixtureMedia(page);
-  const team = mePayload().teams[0];
+  const team = {
+    ...mePayload().teams[0],
+    color: "#123664",
+    jerseyColors: {
+      home: { primary: "#102c58", secondary: "#ff941a" },
+      away: { primary: "#fff8e9", secondary: "#1281de" },
+    },
+  };
   const apps = cases.several.apps;
   const state = await mockPlayer(page, origin, {
     apps,
-    meFields: { teams: [{ ...team, color: "#123664" }] },
+    meFields: { teams: [team] },
   });
   const task = `${origin}/apps/player/rules?guild=${first}`;
   const trigger = page.getByRole("link", { name: "Stride, Switch apps" });
@@ -1233,9 +1257,56 @@ async function checkThemeAccess() {
   const done = dialog.getByRole("button", { name: "Done" });
   const choice = (name) => dialog.getByRole("radio", { name });
   await page.goto(task);
+  await page.clock.setFixedTime(Date.UTC(2028, 0, 1));
+  await page.reload();
+  const mark = () => trigger.locator(".app-header-mark").getAttribute("src");
+  const tab = () =>
+    page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute("href");
+  const dark = iconImage("player", iconColors("player", "team-dark", team));
+  const light = productPalette("player", "team-light", team);
+  const original = await mark();
+  await trigger.click();
+  await button.click();
+  await choice("Team light").check();
+  await themeFill(page, light["--primary"]);
+  assert.equal(await page.locator("html").getAttribute("data-scheme"), "light");
+  await choice("App icon").check();
+  await choice("Team dark").check();
+  assert.equal(await mark(), dark);
+  assert.equal(await tab(), dark);
+  await themeFill(page, light["--primary"]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await button.and(page.locator(":focus")).waitFor();
+  assert.equal(await mark(), original);
+  assert.equal(await page.locator("html").getAttribute("data-scheme"), null);
+  await button.click();
+  await choice("Team light").check();
+  await choice("App icon").check();
+  for (const value of editionNames) {
+    const name = EDITIONS[value].label;
+    await choice(name).check();
+    assert.equal(
+      await mark(),
+      iconImage("player", iconColors("player", value)),
+    );
+    await trigger.locator(".app-header-mark").evaluate((img) => img.decode());
+    await themeFill(page, light["--primary"]);
+  }
+  await choice("Team dark").check();
+  await done.click();
+  await chooser.waitFor({ state: "detached" });
+  await page.reload();
+  await themeFill(page, light["--primary"]);
+  assert.equal(await mark(), dark);
+  assert.equal(await tab(), dark);
   await trigger.click();
   await button.click();
   await choice("Team color").check();
+  assert.equal(await mark(), dark);
+  await choice("App icon").check();
+  await choice("App color").check();
+  assert.equal(await mark(), original);
+  await choice("Theme").check();
   await themeFill(page, "#123664");
   assert.deepEqual(
     await done.evaluate((el) => {
@@ -1285,13 +1356,13 @@ async function checkThemeAccess() {
   await picker(page)
     .getByRole("button", { name: /Harbor Hockey/ })
     .click();
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
   await page.keyboard.press("Escape");
   await themeFill(page, "#123664");
   state.apps = [];
   await trigger.click();
   await chooser.getByText("Server unavailable.").waitFor();
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
   await button.click();
   assert.equal(await choice("Team color").isChecked(), true);
   assert.equal(await page.locator('[style*="#123664"]').count(), 0);
@@ -1304,7 +1375,7 @@ async function checkThemeAccess() {
   state.meFields.teams = [{ ...team, color: null }];
   await page.reload();
   await page.locator(".app-header .server-switch").waitFor();
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
 
   // Only the active, authorized team wins on a multi-team account.
   // Neither opponent color nor the other entry in the roster can supply it.
@@ -1325,19 +1396,19 @@ async function checkThemeAccess() {
   await page.reload();
   await page.locator(".game-hero").first().waitFor();
   await page.locator(".app-header .server-switch").waitFor();
-  await themeFill(page, "#55c8ff");
+  await themeFill(page, "#14d6ff");
   await page.goto(`${origin}/apps?from=app&guild=${first}`);
   await page.locator(".launcher-screen .app-row").first().waitFor();
   await themeFill(page, "#c9fa3d");
   await button.click();
-  await choice("Teal").check();
+  await choice("Pride").check();
   await done.click();
   await button.and(page.locator(":focus")).waitFor();
   await page.reload();
-  await themeFill(page, "#169b88");
+  await themeFill(page, "#ff87ad");
   await page.locator(".launcher-screen .app-row").first().click();
   await trigger.waitFor();
-  await themeFill(page, "#169b88");
+  await themeFill(page, "#ff87ad");
   await page.evaluate(() => {
     const blocked = () => {
       throw new DOMException("Storage disabled", "SecurityError");
@@ -1346,24 +1417,86 @@ async function checkThemeAccess() {
   });
   await trigger.click();
   await button.click();
-  await choice("Lime").check();
+  await choice("Sharpen").check();
   await done.click();
   await chooser.waitFor({ state: "detached" });
   await resume(page);
   await themeFill(page, "#c9fa3d");
   await trigger.click();
   await button.click();
-  assert.equal(await choice("Lime").isChecked(), true);
+  assert.equal(await choice("Sharpen").isChecked(), true);
   assert.equal(
     (await page.context().cookies()).find((c) => c.name === "sharpen_theme")
       ?.value,
-    "teal",
+    "pride",
   );
   await page.close();
 }
 
 /** Account pages have no client script. A deliberate submit, never
  * opening, focus, Escape or Close, is the only thing that can save. */
+async function checkUnlock() {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  page.on("pageerror", (error) => failures.push(error.message));
+  await fixtureMedia(page);
+  await mockPlayer(page, origin, { apps: cases.several.apps });
+  const mark = page
+    .getByRole("link", { name: "Stride, Switch apps" })
+    .locator(".app-header-mark");
+  const unlock = (id) =>
+    page.getByRole("dialog", {
+      name: `${EDITIONS[id].label} icon`,
+      exact: true,
+    });
+  const released = (id) =>
+    page.waitForFunction(
+      (time) =>
+        Number(localStorage.getItem("sharpen.icon-release.player")) === time,
+      unlockAt(id),
+    );
+  const visit = async (at) => {
+    await page.clock.setFixedTime(at);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  };
+  const firstRelease = unlockAt("all-star");
+  await page.clock.setFixedTime(firstRelease - 1);
+  await page.goto(`${origin}/apps/player/rules?guild=${first}`);
+  await mark.waitFor();
+  await page.waitForFunction(() =>
+    localStorage.getItem("sharpen.icon-release.player"),
+  );
+  assert.equal(await unlock("all-star").count(), 0);
+  await visit(firstRelease);
+  const notice = unlock("all-star");
+  await notice.locator("img").evaluate((img) => img.decode());
+  const selected = iconImage("player", iconColors("player", "all-star"));
+  assert.equal(await notice.locator("img").getAttribute("src"), selected);
+  await page.screenshot({ path: `${output}/icon-unlock.png` });
+  await notice.getByRole("button", { name: "Use icon" }).click();
+  await notice.waitFor({ state: "hidden" });
+  await released("all-star");
+  assert.equal(await mark.getAttribute("src"), selected);
+  await themeFill(page, "#14d6ff");
+  await page.reload();
+  await mark.waitFor();
+  assert.equal(await mark.getAttribute("src"), selected);
+  assert.equal(await notice.count(), 0);
+  await visit(unlockAt("valentine"));
+  const second = unlock("valentine");
+  await second.getByRole("button", { name: "Dismiss" }).click();
+  await second.waitFor({ state: "hidden" });
+  await released("valentine");
+  await page.reload();
+  await mark.waitFor();
+  assert.equal(await second.count(), 0);
+  assert.equal(await mark.getAttribute("src"), selected);
+  await themeFill(page, "#14d6ff");
+  await page.close();
+}
+
 async function checkAuthTheme() {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -1381,7 +1514,10 @@ async function checkAuthTheme() {
         getComputedStyle(label).color,
         getComputedStyle(label.lastElementChild).color,
       ]);
-    assert.deepEqual(ink, ["rgb(243, 247, 248)", "rgb(255, 135, 61)"]);
+    assert.deepEqual(ink, [
+      name === "Pride" ? "rgb(236, 240, 243)" : "rgb(243, 247, 248)",
+      "rgb(255, 148, 26)",
+    ]);
     await trigger.focus();
     await page.keyboard.press("Enter");
     await choice(name).and(page.locator(":focus")).waitFor();
@@ -1396,7 +1532,7 @@ async function checkAuthTheme() {
   await setTextScale(page, null);
   const destination = await login.getAttribute("href");
   await enter("App color");
-  await choice("Lime").focus();
+  await choice("Sharpen").focus();
   await page.keyboard.press("Escape");
   await trigger.and(page.locator(":focus")).waitFor();
   await enter("App color");
@@ -1407,11 +1543,31 @@ async function checkAuthTheme() {
     false,
   );
   await enter("App color");
-  await choice("Teal").click();
+  await choice("Pride").click();
   await page.waitForURL(`${target}#theme-open`);
   await trigger.and(page.locator(":focus")).waitFor();
   assert.equal(await login.getAttribute("href"), destination);
-  await enter("Teal");
+  await enter("Pride");
   await page.screenshot({ path: `${output}/theme-sign-in.png` });
+  await dialog.getByRole("radio", { name: "Theme", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.ok(
+    await dialog
+      .getByRole("radio", { name: "App icon", exact: true })
+      .isChecked(),
+  );
+  await choice("Team color")
+    .locator("img")
+    .evaluate((img) => img.decode());
+  await page.screenshot({ path: `${output}/icon-sign-in.png` });
+  await choice("Team dark").click();
+  await trigger.and(page.locator(":focus")).waitFor();
+  const cookies = await page.context().cookies();
+  assert.equal(
+    cookies.find((c) => c.name === "sharpen_icon")?.value,
+    "team-dark",
+  );
+  assert.equal(cookies.find((c) => c.name === "sharpen_theme")?.value, "pride");
+  assert.equal(await login.getAttribute("href"), destination);
   await page.close();
 }

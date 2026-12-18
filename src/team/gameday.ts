@@ -1413,7 +1413,9 @@ export function gamedaySnapshot(
         draftInsights: draftInsights(sql, game.team_id, game.id, now),
       }),
     ...(seat &&
-      settings.honePlusEnabled && { film: filmView(sql, game, now, ids) }),
+      settings.honePlusEnabled && {
+        film: filmView(sql, game, now, ids, team?.jerseyColors),
+      }),
     leagueLinked: leagueLinked(sql, game.team_id),
     /** The opponent's players to look out for, up to three; empty when there is nothing to show. */
     watch: watchOf(sql, game),
@@ -1710,7 +1712,7 @@ export function teamRef(
 ) {
   const team = sql
     .exec<MarkRow>(
-      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE id = ?",
+      "SELECT id, name, logo_emoji_id, label_color, jerseys FROM teams WHERE id = ?",
       id,
     )
     .one();
@@ -1767,6 +1769,7 @@ export function gamedayToday(
     date: dayOf(now, zone),
     games,
     calledOff,
+    canPlanTrips: teams.length > 0,
     teams: openable.map((id) => teamRef(sql, id, caller)),
   };
 }

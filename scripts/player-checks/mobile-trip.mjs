@@ -158,11 +158,12 @@ async function open({ browser, origin, output }, width, platform) {
   const state = await mockPlayer(page, origin, { openSkaters: true });
   const agenda = sample();
   if (platform) await installPhone(page, origin, platform, agenda);
-  else
+  else {
     await page.route(`${origin}/api/player/device**`, (route) => {
       state.tripReads = (state.tripReads ?? 0) + 1;
       return route.fulfill({ json: agenda });
     });
+  }
   const url = (path) => playerUrl(origin, path);
   await page.goto(url("/schedule"));
   await page.locator(".calendar-events[aria-busy=false]").waitFor();
@@ -236,7 +237,31 @@ async function trip(t, platform) {
   await time(page, "Leave", "6:00 PM");
   assert.equal(await sheet(page).locator("details[open]").count(), 0);
   await openSetting(page, "Notifications");
-  await toggle(page, "Add my duties to Reminders").click();
+  await page.evaluate(() => {
+    window.deniedFeature = "reminders";
+  });
+  const reminders = toggle(page, "Add my duties to Reminders");
+  await reminders.click();
+  const denied = "Allow access to Reminders in your device’s settings.";
+  await sheet(page).getByText(denied).waitFor();
+  assert.equal(await reminders.isChecked(), false);
+  assert.ok(
+    await reminders.evaluate(
+      (input, text) =>
+        document
+          .getElementById(input.getAttribute("aria-describedby"))
+          ?.textContent.includes(text),
+      denied,
+    ),
+  );
+  await page.evaluate(() => {
+    delete window.deniedFeature;
+  });
+  await page.keyboard.press("Escape");
+  await sheet(page).waitFor({ state: "detached" });
+  assert.equal(await page.getByText("Couldn’t refresh trips.").count(), 0);
+  await openSetting(page, "Notifications");
+  await reminders.click();
   assert.equal((await command(page, "reminders")).enabled, true);
   await openSetting(page, "Upcoming trips");
   await disclosure(page, "Calendar and alerts");
@@ -250,6 +275,16 @@ async function trip(t, platform) {
     sheet(page).getByRole("spinbutton", { name, exact: true });
   await field("Drive to rink").waitFor();
   assert.equal(await drive.count(), 0);
+  const viewport = page.viewportSize();
+  const modal = viewport.width >= 768;
+  assert.equal(
+    await sheet(page).evaluate((el) => el.classList.contains("modal")),
+    modal,
+  );
+  if (modal) {
+    const box = await sheet(page).boundingBox();
+    assert.ok(Math.abs(box.x + box.width / 2 - viewport.width / 2) <= 1);
+  }
   await snap(t, "travel");
   await field("Drive to rink").fill("361");
   await disclosure(page, "At the rink");
@@ -263,6 +298,12 @@ async function trip(t, platform) {
   await field("Drive to rink").fill("25");
   await button(sheet(page), "Increase Drive to rink by 5 min").click();
   assert.equal(await field("Drive to rink").inputValue(), "30");
+  if (viewport.width === 820) {
+    await page.setViewportSize({ width: 540, height: 780 });
+    assert.equal(await field("Drive to rink").inputValue(), "30");
+    await page.setViewportSize(viewport);
+    assert.equal(await field("Drive to rink").inputValue(), "30");
+  }
   await time(page, "Leave", "6:10 PM");
   await disclosure(page, "At the rink");
   await field("Change as skater").fill("25");
@@ -375,10 +416,12 @@ async function calendars(t) {
   assert.equal((await command(page, "calendar")).enabled, true);
   await toggle(page, "Check private calendar conflicts").click();
   await button(sheet(page), "Choose calendars").waitFor();
-  const busy = page.locator(".toast--neutral").filter({
-    hasText: "Your calendar is busy during this trip.",
-  });
-  await busy.locator('button[aria-label="Dismiss"]').click();
+  await sheet(page)
+    .getByRole("status")
+    .filter({
+      hasText: /Calendar conflict · .* · Blue Team vs Ice Hogs/,
+    })
+    .waitFor();
   const conflict = await command(page, "conflicts");
   assert.equal(conflict.enabled, true);
   assert.deepEqual(conflict.ranges, [
@@ -925,7 +968,8 @@ export default async function run(options) {
       if (platform) await accountControls(t.page, (name) => snap(t, name));
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
-        assert.equal(await button(t.page, "Add email").count(), 0);
+        await button(t.page, "Add email").waitFor();
+        await button(t.page, "Link Google").waitFor();
         await openSetting(t.page, "Travel times");
         await button(sheet(t.page), "Save times").waitFor();
         assert.equal(t.state.tripReads ?? 0, 0);

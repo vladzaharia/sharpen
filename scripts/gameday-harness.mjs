@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
-import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
+import { mockAccount } from "./my-sign-in-check.mjs";
 
 export { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 
@@ -47,6 +48,7 @@ export async function open(
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await fixtureMedia(page);
+  await seenEditions(page);
   const writes = [];
   const benchWrites = [];
   const written = async (trigger, match = () => true) => {
@@ -75,6 +77,7 @@ export async function open(
     today: null,
     // The teams the server lists; one means no team switch.
     teams: [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }],
+    canPlanTrips: true,
     action: null,
     attendance: new Map(),
     revision: 1,
@@ -163,6 +166,7 @@ export async function open(
           now: server.now,
           games: server.games.filter((item) => !calledOff(item)),
           calledOff: server.games.filter(calledOff),
+          canPlanTrips: server.canPlanTrips,
           teams: server.teams,
           timeZone: "America/Los_Angeles",
           csrf: server.csrf,
@@ -910,6 +914,7 @@ export async function open(
     if (process.env.SHARPEN_DEBUG) console.log("unmocked", path);
     return route.fulfill({ status: 503, json: { error: "Unavailable." } });
   });
+  await mockAccount(page, origin);
   if (process.env.SHARPEN_DEBUG)
     page.on("console", (m) => console.log("console", m.text()));
   // Every flow ends with no uncaught page error.
@@ -1133,7 +1138,7 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popover-popup, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {

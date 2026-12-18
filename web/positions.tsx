@@ -37,7 +37,7 @@ type Preference = {
   save: (choice: Submission) => Promise<void>;
 };
 
-function RankEditor({
+export function RankEditor({
   kind,
   ranking,
   guild,
@@ -53,7 +53,7 @@ function RankEditor({
     role !== kind ||
     (role === "skater" &&
       SKATER_POSITIONS.some(
-        (position) => choices[position] !== ranking?.[position],
+        (position) => choices[position] !== (ranking ?? empty)[position],
       ));
   const answer: Submission | null =
     role === "goalie"

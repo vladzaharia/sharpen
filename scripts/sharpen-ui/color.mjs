@@ -194,7 +194,7 @@ export async function check({ page, button, tab, focused, width }) {
   assert(await radio(popup, "Team color").isChecked());
   const ratio = await checkTheme(accept, "#123664");
   await shown(popup, `Text contrast ${ratio}:1`);
-  await checkTheme(copy, "#55c8ff");
+  await checkTheme(copy, "#14d6ff");
   await checkLayout(page);
   await page.keyboard.press("Escape");
   await popup.waitFor({ state: "detached" });
@@ -206,7 +206,7 @@ export async function check({ page, button, tab, focused, width }) {
   await button(popup, "Cancel").click();
   await popup.waitFor({ state: "detached" });
   await focused(page, opener);
-  await checkTheme(copy, "#55c8ff");
+  await checkTheme(copy, "#14d6ff");
   await opener.press("Enter");
   await radio(popup, "Team color").check();
   await accept.press("Enter");

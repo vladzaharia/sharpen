@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Stride</string>
-    <color name="accent">#55c8ff</color>
+    <color name="accent">#14d6ff</color>
     <string name="available_to_sub">Available to sub</string>
     <string name="sub_until">Until %1$s</string>
     <string name="at_the_rink">At the rink</string>

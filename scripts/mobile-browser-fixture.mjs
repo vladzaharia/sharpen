@@ -28,6 +28,31 @@ export const userAgent = (product, platform) =>
 export const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
 
+// These fixtures use phone, tablet and desktop viewports at the default text size.
+export async function settingsIndex(page) {
+  const body = await page.locator(".settings-body").boundingBox();
+  const wide = body.width >= 42 * 16;
+  const name = "Settings sections";
+  const nav = page.getByRole("navigation", { name });
+  assert.equal(await button(page, name).isVisible(), !wide);
+  assert.equal(await nav.isVisible(), wide);
+  if (!wide) return null;
+  if (page.viewportSize().width >= 1100) {
+    assert.equal(
+      body.width,
+      1000,
+      "Stride and Rally share the desktop Settings width",
+    );
+  }
+  const links = nav.getByRole("button");
+  await links.first().waitFor();
+  assert.deepEqual(
+    await links.allTextContents(),
+    await page.locator(".app-preferences h2").allTextContents(),
+  );
+  return nav;
+}
+
 // The installed apps have no app chooser. Account actions must remain
 // reachable in Settings, including when a phone has no calendar access.
 export async function accountControls(page, shot) {
@@ -65,10 +90,31 @@ export async function accountControls(page, shot) {
   );
   await button(general, "Theme picker").click();
   const picker = page.getByRole("dialog", { name: "Theme picker" });
-  await picker.getByRole("radio", { name: "Teal" }).check();
+  await picker.getByRole("radio", { name: "Pride" }).check();
   await button(picker, "Cancel").click();
   await picker.waitFor({ state: "hidden" });
   await general.getByText("App color", { exact: true }).waitFor();
+  await iconControls(page, button(general, "Theme picker"), shot);
+  const nav = await settingsIndex(page);
+  if (nav) {
+    await button(nav, "Jump to Account").click();
+    await button(nav, "Jump to Account")
+      .and(nav.locator('[aria-current="location"]'))
+      .waitFor();
+  } else {
+    await button(page, "Settings sections").click();
+    const menu = page.getByRole("menu", { name: "Settings sections" });
+    await menu.waitFor();
+    assert.deepEqual(
+      await menu.getByRole("menuitem").allTextContents(),
+      await page.locator(".app-preferences h2").allTextContents(),
+    );
+    await menu.getByRole("menuitem", { name: "Account", exact: true }).click();
+  }
+  await page
+    .getByRole("heading", { name: "Account", exact: true })
+    .and(page.locator(":focus"))
+    .waitFor();
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [
     ["Report a user or content", "/signin?report=abuse"],
@@ -102,6 +148,82 @@ export async function accountControls(page, shot) {
   }
 }
 
+async function iconControls(page, trigger, shot) {
+  const dialog = page.getByRole("dialog", { name: "Theme picker" });
+  const option = (name) => dialog.getByRole("radio", { name, exact: true });
+  const calls = () => page.evaluate(() => window.iconCalls);
+  const open = async () => {
+    await trigger.click();
+    assert.ok(await option("App color").isChecked());
+    await option("App icon").check();
+  };
+  const done = async () => {
+    await button(dialog, "Done").click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await open();
+  assert.ok(await option("Enamel").isChecked());
+  const positions = () =>
+    dialog.evaluate((panel) =>
+      [".choice-heading", ".ui-color-list .ui-choice", ".theme-actions"].map(
+        (selector) => panel.querySelector(selector).getBoundingClientRect().top,
+      ),
+    );
+  const fixed = await positions();
+  const image = () =>
+    dialog.locator(".icon-preview").first().getAttribute("src");
+  const enamel = await image();
+  await option("Clean").check();
+  const clean = await image();
+  await option("Cut Steel").check();
+  assert.equal(new Set([clean, enamel, await image()]).size, 3);
+  assert.deepEqual(await positions(), fixed);
+  await shot("icon-packs");
+  await button(dialog, "Cancel").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await calls(), []);
+  await open();
+  assert.ok(await option("Enamel").isChecked());
+  await option("Cut Steel").check();
+  await page.evaluate(() => {
+    window.failIcon = true;
+  });
+  await button(dialog, "Done").click();
+  await dialog.getByText("The app icon didn’t change. Try again.").waitFor();
+  assert.ok(
+    !(await page.context().cookies()).some((c) => c.name === "sharpen_icon"),
+  );
+  await page.evaluate(() => {
+    window.failIcon = false;
+  });
+  await done();
+  assert.deepEqual(await calls(), ["AppSteel", "AppSteel"]);
+  await open();
+  assert.ok(await option("Cut Steel").isChecked());
+  const tiles = new Set();
+  for (const value of ["Team color", "Team dark", "Team light"]) {
+    await option(value).check();
+    assert.equal(await dialog.locator(".icon-pack").count(), 0);
+    assert.deepEqual(await positions(), fixed, value);
+    tiles.add(
+      await option(value).evaluate(
+        (radio) => radio.closest(".ui-choice").querySelector("img").src,
+      ),
+    );
+  }
+  assert.equal(tiles.size, 3, "Each team icon has its own preview");
+  await shot("team-icon");
+  await done();
+  assert.match((await calls()).at(-1), /^Light/);
+  await open();
+  assert.ok(await option("Team light").isChecked());
+  await option("App color").check();
+  assert.ok(await option("Cut Steel").isChecked());
+  await option("Enamel").check();
+  await done();
+  assert.equal((await calls()).at(-1), "AppIcon");
+}
+
 const address = "player.with.a.long.address@example.com";
 const linkTicket = "B".repeat(43);
 
@@ -131,12 +253,7 @@ async function linkControls(page, shot) {
   const methods = page.locator(".my-methods");
   let count = 0;
   for (const name of ["Apple", "Google"]) {
-    const action = button(
-      methods
-        .locator(":scope > div")
-        .filter({ has: page.getByText(name, { exact: true }) }),
-      "Link",
-    );
+    const action = button(methods, `Link ${name}`);
     await action.click();
     const modal = page.getByRole("dialog", { name: `Link ${name}?` });
     if (name === "Apple") await button(modal, "Retry").click();
@@ -230,7 +347,7 @@ async function signInControls(page, shot) {
       return row.scrollWidth <= row.clientWidth + 1 && el.clientWidth > 0;
     }),
   );
-  const unlink = button(page, "Remove");
+  const unlink = button(page, "Remove email");
   await unlink.scrollIntoViewIfNeeded();
   await shot("sign-in-methods");
   await unlink.click();
@@ -349,10 +466,25 @@ export async function installPhone(
       } else features.push("print");
       const state = { features, calendar: false, alerts: false, alarms: [] };
       window.phoneCalls = [];
+      window.iconCalls = [];
       window.phoneState = state;
       const reply = (wire) => {
         const command = JSON.parse(wire);
         const { id, action, enabled, plan, time, snapshot, ranges } = command;
+        if (action === "icon" && command.v === 1 && typeof id === "string") {
+          if (
+            Object.keys(command).some(
+              (key) => !["v", "id", "action", "icon"].includes(key),
+            )
+          )
+            throw new Error("Unexpected data in icon request");
+          if (command.icon) window.iconCalls.push(command.icon);
+          return JSON.stringify({
+            v: 1,
+            id,
+            ok: !window.iconsUnsupported && (!command.icon || !window.failIcon),
+          });
+        }
         if (
           command.v !== 1 ||
           typeof id !== "string" ||
@@ -364,6 +496,9 @@ export async function installPhone(
         const data = { v: 1, id, ok: true };
         if (action === "sync" && window.syncResult) {
           Object.assign(data, window.syncResult);
+        } else if (action === window.deniedFeature) {
+          data.ok = false;
+          data.error = "denied";
         } else if (action === "conflicts" && window.conflictError) {
           data.ok = false;
           data.error = window.conflictError;

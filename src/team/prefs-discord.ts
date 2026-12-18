@@ -222,7 +222,7 @@ function subMessage(context: TeamContext, seat: Seat, title: string): Message {
     prefs.subRequests !== "off" && zone
       ? [
           {
-            text: `**${until ? subUntil(`<t:${until}:t>`) : SUB_AVAILABLE}**\n${subAudience(prefs.subRequests)}`,
+            text: `**${until ? subUntil(`<t:${until}:t>`) : SUB_AVAILABLE}**\n${subAudience(prefs.subRequests, !!until)}`,
             select: new StringSelectMenuBuilder()
               .setCustomId(
                 idOf(context, String(prefs.subVersion ?? 0), "sub-until"),

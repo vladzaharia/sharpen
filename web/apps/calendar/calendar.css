@@ -17,8 +17,7 @@
   .calendar-period,
   .calendar-tools,
   .calendar-controls,
-  .calendar-active,
-  .calendar-sheet-title {
+  .calendar-active {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -138,16 +137,6 @@
     color: var(--ink);
     min-inline-size: 44px;
     inline-size: 44px;
-  }
-  .calendar-sheet-title {
-    gap: var(--space-xs);
-  }
-  .calendar-sheet-title .display {
-    font-size: var(--text-xl);
-  }
-  .calendar-sheet .calendar-sheet-title .icon-button {
-    background: transparent;
-    color: var(--ink);
   }
   .calendar-groups > button,
   .calendar-option {

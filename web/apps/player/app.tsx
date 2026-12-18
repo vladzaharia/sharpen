@@ -15,10 +15,11 @@ import {
 } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { RULEBOOK } from "../../../src/copy";
-import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appsQuery, embedded, rememberServer } from "../../client";
 import { appWindow } from "../../hosts";
+import { ProductIcon } from "../../product-icon";
 import { playerPaths } from "../../routes";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -276,12 +277,7 @@ export function PlayerApp({
               aria-label={APP_NAMES.gameday}
               title={APP_NAMES.gameday}
             >
-              <img
-                src={interfaceMarkPath("gameday", "snow")}
-                width="23"
-                height="23"
-                alt=""
-              />
+              <ProductIcon app={"gameday"} width="23" height="23" alt="" />
             </Link>
           )}
         </AppHeader>

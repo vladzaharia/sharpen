@@ -1,5 +1,6 @@
 import { encode } from "uqr";
 import {
+  APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
   APP_NAMES,
   APP_SNOW,
@@ -11,8 +12,8 @@ import type { Link, Selection } from "./links";
 const { marks, archivo } = assets;
 export const VIVID = {
   sharpen: APP_MARK_ACCENTS.launcher.snow,
-  player: "#14d6ff",
-  gameday: "#ff5064",
+  player: APP_DEFAULT_ACCENTS.player,
+  gameday: APP_DEFAULT_ACCENTS.gameday,
   pennant: APP_MARK_ACCENTS.gameday.snow,
   ink: APP_THEME,
   snow: APP_SNOW,

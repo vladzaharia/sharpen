@@ -1,3 +1,4 @@
+import { jerseySettings } from "./core/jerseys";
 import type { LogoState } from "./core/team-logos";
 import type { Team } from "./profiles";
 
@@ -12,6 +13,7 @@ export function teamSnapshot(team: Team, logo: LogoState) {
     id: team.id,
     name: team.name,
     labelColor: team.label_color,
+    jerseys: JSON.stringify(jerseySettings(team)) ?? null,
     logoEmojiId: logo.emojiId,
     logoEmojiName: logo.emojiName,
     source: logo.source,
@@ -29,8 +31,11 @@ export function sameTeam(
     !Array.isArray(expected) &&
     Object.entries(current).every(
       ([key, value]) =>
-        Object.hasOwn(expected, key) &&
-        (expected as Record<string, unknown>)[key] === value,
+        (key === "jerseys" &&
+          value === null &&
+          !Object.hasOwn(expected, key)) ||
+        (Object.hasOwn(expected, key) &&
+          (expected as Record<string, unknown>)[key] === value),
     )
   );
 }

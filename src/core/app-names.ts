@@ -21,19 +21,19 @@ const SHARPEN_ACCENTS = { ink: "#638000", snow: APP_ACCENT } as const;
 /** Each app keeps its own mark, independent of control colors. */
 export const APP_MARK_ACCENTS = {
   launcher: SHARPEN_ACCENTS,
-  auth: { ink: "#c04c00", snow: "#ff873d" },
-  player: { ink: "#007bca", snow: "#55c8ff" },
+  auth: { ink: "#c04c00", snow: "#ff941a" },
+  player: { ink: "#007bca", snow: "#14d6ff" },
   gameday: { ink: "#e5233f", snow: "#ff3b51" },
-  sharpening: { ink: "#00885c", snow: "#36e496" },
+  sharpening: { ink: "#00885c", snow: "#24fa94" },
   dashboard: SHARPEN_ACCENTS,
 } as const satisfies Record<Product, { ink: string; snow: string }>;
 
-/** Rally's pennant stays vivid. Give its controls a quieter shade. */
+/** Rally keeps its red pennant and a distinct rose for controls. */
 export const APP_DEFAULT_ACCENTS = {
   launcher: APP_MARK_ACCENTS.launcher.snow,
   auth: APP_MARK_ACCENTS.auth.snow,
   player: APP_MARK_ACCENTS.player.snow,
-  gameday: "#ed6771",
+  gameday: "#ff5064",
   sharpening: APP_MARK_ACCENTS.sharpening.snow,
   dashboard: APP_MARK_ACCENTS.dashboard.snow,
 } as const satisfies Record<Product, string>;

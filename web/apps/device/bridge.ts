@@ -50,6 +50,7 @@ export type Reply = {
   busy?: string[];
 };
 type DeviceCommand =
+  | { action: "icon"; icon?: string }
   | { action: "sync"; snapshot: Snapshot }
   | ({ action: "clear" } & ClearOptions)
   | {
@@ -95,12 +96,18 @@ const errors = new Set<FailureCode>([
   "unavailable",
   "managed",
 ]);
-export function failureText(reason?: FailureCode) {
+export function failureText(reason?: FailureCode, action?: Feature) {
   switch (reason) {
     case "managed":
       return "Another app or device updates this calendar.";
     case "denied":
-      return "Access is off. Check this app’s permissions.";
+      if (action === "calendar" || action === "conflicts" || action === "save")
+        return "Allow calendar access in your device’s settings.";
+      if (action === "alerts")
+        return "Allow notifications in your device’s settings.";
+      if (action === "reminders")
+        return "Allow access to Reminders in your device’s settings.";
+      return "Check this app’s permissions in your device’s settings.";
     case "unsupported":
       return "Update the app to use this feature.";
     case "unavailable":
@@ -194,17 +201,27 @@ export function send(command: DeviceCommand): Promise<Reply> {
       resolve(reply);
     };
     const fail = () => done({ ok: false, error: "failed" });
-    const timer = window.setTimeout(
-      fail,
-      command.action === "clear" ? 1500 : 120000,
-    );
+    // iOS can keep the reply pending while its icon confirmation is on
+    // screen. The WebKit promise owns that interaction until dismissal.
+    const confirmation =
+      target.ios && command.action === "icon" && command.icon;
+    const timer = confirmation
+      ? undefined
+      : window.setTimeout(
+          fail,
+          command.action === "clear"
+            ? 1500
+            : command.action === "icon"
+              ? 8000
+              : 120000,
+        );
     waiting.set(id, done);
     try {
       if (target.ios)
-        void Promise.resolve(target.port.postMessage(message)).then(
-          receive,
-          fail,
-        );
+        void Promise.resolve(target.port.postMessage(message)).then((input) => {
+          receive(input);
+          if (waiting.has(id)) fail();
+        }, fail);
       else {
         target.port.onmessage = (event) => receive(event.data);
         target.port.postMessage(message);

@@ -307,9 +307,11 @@ describe("Sub requests in Discord", () => {
     const choice = selected(open)[control]?.values[0] ?? "";
     expect(text(open)).toContain("Puck drop before");
     expect(text(open)).toContain("Captains and alternates");
+    expect(text(open)).toContain("will see your availability if you share it.");
     const first = press(control, [choice]);
     const saved = await workshop().handle(first);
     expect(text(saved)).toContain(`Available until <t:${choice}:t>`);
+    expect(text(saved)).toContain("can see your availability.");
     expect(selected(saved)["tm:me:1:sub-until"]?.defaults).toEqual([choice]);
     expect(text(await workshop().handle(first))).toBe(text(saved));
     const read = () =>
@@ -334,7 +336,7 @@ describe("Sub requests in Discord", () => {
     await seed();
     const open = await workshop().handle(press("tm:me:-:sub-prefs"));
     const json = text(open);
-    expect(json).toContain("Asks from your teams");
+    expect(json).toContain("Only teams that list you as a sub");
     expect(json).not.toContain("Sub at any position.");
     const selects = selected(open);
     expect(selects["tm:me:-:sub-who"]?.values).toEqual(["off", "teams", "any"]);

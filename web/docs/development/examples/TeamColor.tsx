@@ -32,7 +32,7 @@ export default function TeamColor() {
               { id: "#123664", name: "Harbor" },
               { id: "#ffbc64", name: "Ice Owls" },
               { id: "#c9fa3d", name: "Lime" },
-              { id: "#169b88", name: "Teal" },
+              { id: "#12e8ca", name: "Teal" },
             ]}
           />
         </Field>

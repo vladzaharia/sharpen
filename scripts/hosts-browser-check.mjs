@@ -170,7 +170,7 @@ async function checkSwitches(context, failures) {
       await trigger(app).click();
       await chooser.getByRole("button", { name: "Theme picker" }).click();
       const dialog = page.getByRole("dialog", { name: "Theme picker" });
-      await dialog.getByRole("radio", { name: "Teal" }).check();
+      await dialog.getByRole("radio", { name: "Pride" }).check();
       await dialog.getByRole("button", { name: "Done" }).click();
       await trigger(app).and(page.locator(":focus")).waitFor();
     }
@@ -180,7 +180,7 @@ async function checkSwitches(context, failures) {
           .getPropertyValue("--primary")
           .trim(),
       ),
-      "#169b88",
+      "#ff87ad",
       app.name,
     );
     await trigger(app).click();
@@ -390,7 +390,7 @@ try {
   const account = page.url();
   await page.getByRole("button", { name: "Theme picker" }).click();
   const themes = page.getByRole("dialog", { name: "Theme picker" });
-  await themes.getByRole("button", { name: "Teal", pressed: true }).waitFor();
+  await themes.getByRole("button", { name: "Pride", pressed: true }).waitFor();
   await themes.getByRole("button", { name: "App color" }).click();
   await page.waitForURL(`${account}#theme-open`);
   assert.equal(await page.locator("html").getAttribute("data-theme"), "app");

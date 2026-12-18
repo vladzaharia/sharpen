@@ -346,7 +346,10 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await page.getByText("Email added.", { exact: true }).waitFor();
     assert.equal(state.writes.length, sent + 1);
     await panel().getByText("skater@example.com", { exact: true }).waitFor();
-    const remove = panel().getByRole("button", { name: "Remove", exact: true });
+    const remove = panel().getByRole("button", {
+      name: "Remove email",
+      exact: true,
+    });
     await remove.waitFor();
     assert.deepEqual(
       await rows(),
@@ -418,7 +421,10 @@ export async function checkMySignIn(page, state, { surface, open }) {
       );
       assert.ok(
         await form
-          .getByRole("button", { name: "Link", exact: true })
+          .getByRole("button", {
+            name: id === "apple" ? "Link Apple" : "Link Google",
+            exact: true,
+          })
           .isEnabled(),
       );
     }
@@ -430,8 +436,10 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await panel().scrollIntoViewIfNeeded();
     await shot("providers-linked");
     await panel()
-      .getByRole("button", { name: "Remove", exact: true })
-      .first()
+      .getByRole("button", { name: "Remove Google", exact: true })
+      .waitFor();
+    await panel()
+      .getByRole("button", { name: "Remove Apple", exact: true })
       .click();
     const gone = page.getByRole("dialog", { name: "Remove Apple?" });
     await gone.waitFor();
@@ -448,7 +456,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const measure = async (email) => {
       await fresh({ email });
       await panel()
-        .getByRole("button", { name: "Remove", exact: true })
+        .getByRole("button", { name: "Remove email", exact: true })
         .waitFor();
       return panel()
         .locator(".my-methods")
@@ -504,7 +512,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
       await fresh({ canChange: false, email });
       await panel().getByText(LOCKED, { exact: true }).waitFor();
       assert.equal(await panel().getByText(WHO).count(), 0);
-      const label = email ? "Remove" : "Add email";
+      const label = email ? "Remove email" : "Add email";
       const locked = panel().getByRole("button", { name: label, exact: true });
       assert.ok(
         await locked.isDisabled(),

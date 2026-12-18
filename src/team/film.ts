@@ -1,3 +1,4 @@
+import { fixtureSide, type JerseyColors } from "../core/jerseys";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
 import { filmPlan } from "./film-plan";
@@ -205,9 +206,10 @@ export function playerFilm(
 
 export function filmView(
   sql: Sql,
-  game: Game & { kind: string },
+  game: Game & { kind: string; home: number | null },
   now: number,
   ids: string[],
+  jerseyColors?: JerseyColors,
 ) {
   const groups = new Map<string, Review[]>();
   const eligible = new Set(ids);
@@ -268,7 +270,16 @@ export function filmView(
         game.id,
       )
       .toArray()[0]?.note ?? "";
-  return { reviews, scout, note };
+  // Schedule and kit are visual hints. Neither is a reviewed identity,
+  // and neither becomes part of the saved player reports.
+  const expectedSide = fixtureSide(game);
+  return {
+    reviews,
+    scout,
+    note,
+    ...(jerseyColors && { jerseyColors }),
+    ...(expectedSide && { expectedSide }),
+  };
 }
 
 // Preserve a reviewed session as a unit. Mixing two jersey maps could

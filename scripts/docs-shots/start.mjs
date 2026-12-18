@@ -424,7 +424,7 @@ export async function run(kinds) {
       });
       await chooser.getByRole("button", { name: "Theme picker" }).click();
       const picker = page.getByRole("dialog", { name: "Theme picker" });
-      await picker.getByText("Teal", { exact: true }).click();
+      await picker.getByText("Pride", { exact: true }).click();
       await capture(page, "start-theme-phone", {
         selector: "dialog[aria-label='Theme picker']",
         pad: 0,
