@@ -1696,3 +1696,19 @@ export const ADD_ELSEWHERE = "Enter the code where you added this email";
 export const ADD = "Add";
 export const CHANGE_NEEDS_DISCORD = "Sign in with Discord to change these.";
 export const CANNOT_REMOVE = "This method can’t be removed.";
+
+// My profile: email method panel. EMAIL_LABEL, CODE_LABEL and codeSentTo are shared with the sign-in page (T4); keep one copy of each when merging.
+export const EMAIL_LABEL = "Email";
+export const CODE_LABEL = "Code";
+export const codeSentTo = (address: string) => `Check ${address} for a code.`;
+export const METHODS_WHO_SEES =
+  "Your server’s administrators see which methods you use, not your email address.";
+export const ADD_EMAIL = "Add email";
+export const SEND_CODE = "Send code";
+export const SEND_AGAIN = "Send again";
+export const REMOVE = "Remove";
+export const EMAIL_ADDED = "Email added.";
+export const REMOVE_EMAIL_TITLE = "Remove email?";
+export const removeEmailBody = (address: string) =>
+  `${address} can no longer sign in.`;
+export const EMAIL_REMOVED = "Email removed.";

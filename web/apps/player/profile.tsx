@@ -9,6 +9,7 @@ import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest } from "../../brand";
 import { SegmentTime } from "../../brand/segment";
 import { DisciplineRecords } from "../../discipline";
+import { MySignInMethods } from "../../my-sign-in";
 import { playerPaths } from "../../routes";
 import { zoneLabel } from "../../team/format";
 import { Failure, RingImage } from "../../ui";
@@ -375,6 +376,7 @@ function Body(props: ProfileTarget) {
                 <Skates person={self} />
                 <Record person={self} />
                 <Discipline person={self} />
+                <MySignInMethods />
               </aside>
             )}
           </div>
