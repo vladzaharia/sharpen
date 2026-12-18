@@ -35,8 +35,11 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
                         detail = roll.missing() > 0 ? expected + " · " + missing : expected;
                     } else {
                         title = roll.missing() > 0 ? missing : expected;
-                        String goalies = coverage(words, roll, false);
-                        detail = roll.missing() > 0 ? expected + " · " + goalies : goalies;
+                        if (roll.missing() > 0) detail = expected;
+                        if (roll.goalies() > 0) {
+                            String goalies = words.getQuantityString(R.plurals.roll_goalies, roll.goalies(), roll.goalies());
+                            detail = detail.isEmpty() ? goalies : detail + " · " + goalies;
+                        }
                     }
                 }
             }
@@ -46,8 +49,8 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
                 if (day.fresh()) {
                     Roll roll = plan.roll();
                     String here = words.getQuantityString(R.plurals.team_here, roll.arrived(), roll.arrived(), roll.expected());
-                    String goalies = game && roll.goalies() == 0 ? context.getString(R.string.no_goalie_in)
-                            : coverage(words, roll, true);
+                    String goalies = roll.goalies() > 0 ? coverage(words, roll)
+                            : game ? context.getString(R.string.no_goalie_in) : "";
                     if (day.shortfall() > 0) {
                         title = words.getQuantityString(R.plurals.short_to_start, day.shortfall(), day.shortfall());
                         detail = here + " · " + goalies;
@@ -61,9 +64,11 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
             }
             case BENCH -> {
                 action = R.string.team;
-                title = context.getString(day.fresh() && !plan.bench().isEmpty()
-                        ? R.string.review_lineup : R.string.check_team);
-                if (day.fresh() && plan.teamTask() == TeamTask.BENCH) detail = context.getString(R.string.roll_confirmed);
+                boolean published = day.fresh() && !plan.bench().isEmpty();
+                if (day.fresh() && now < plan.start()) {
+                    title = context.getString(R.string.roll_confirmed);
+                    if (published) detail = context.getString(R.string.review_lineup);
+                } else title = context.getString(published ? R.string.review_lineup : R.string.check_team);
             }
             case AFTER -> {
                 action = R.string.wrap_up;
@@ -75,8 +80,8 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
         return new TeamCard(title, detail, stamp, schedule, chip, action);
     }
 
-    private static String coverage(Resources words, Roll roll, boolean rink) {
-        if (!rink || roll.goaliesHere() < 0 || roll.goalies() == 0) {
+    private static String coverage(Resources words, Roll roll) {
+        if (roll.goaliesHere() < 0) {
             return words.getQuantityString(R.plurals.goalies_expected, roll.goalies(), roll.goalies());
         }
         if (roll.goaliesHere() == 0) {

@@ -30,7 +30,7 @@ record TeamDay(Phase phase, boolean fresh, int shortfall, long until) {
             // roll, or having every expected player here, doesn't prove confirmation.
             phase = Phase.BENCH;
             until = now < plan.start() ? plan.start() : plan.end();
-            known = plan.teamTask() == TeamTask.BENCH || !plan.bench().isEmpty();
+            known = now < plan.start() || !plan.bench().isEmpty();
         } else if (now >= plan.start() - 90 * MINUTE) {
             phase = Phase.ROLL;
             until = plan.start();

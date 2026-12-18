@@ -288,7 +288,7 @@ public class GameAlertsTest {
         alerts.refresh(early, null, null);
         assertEquals(GAME, new GameAlerts(context).followedTrip());
         Notification replies = followed("1 to reply", "As of ", "Team", "Unpin");
-        assertTrue(expanded(replies).contains("12 expected · 1 goalie expected"));
+        assertTrue(expanded(replies).contains("12 expected · 1 goalie\n"));
         assertFalse(NotificationCompat.isRequestPromotedOngoing(replies));
 
         save(current, START - 60 * minute, null);
@@ -306,14 +306,18 @@ public class GameAlertsTest {
         Notification shortfall = followed("4 short to start", "As of ", "Roll call", "Unpin");
         assertTrue(expanded(shortfall).contains("8 of 12 here · Goalie unmarked"));
         save(current.put("roll", counts(12, false)).put("teamTask", "bench"), START - 8 * minute, null);
-        Notification confirmed = followed("Review lineup", "As of ", "Team", "Unpin");
-        assertTrue(expanded(confirmed).contains("Roll call confirmed"));
+        Notification confirmed = followed("Roll call confirmed", "As of ", "Team", "Unpin");
+        assertTrue(expanded(confirmed).contains("Review lineup"));
         assertFalse(NotificationCompat.isRequestPromotedOngoing(confirmed));
+        save(current, START, null);
+        Notification bench = followed("Review lineup", "As of ", "Team", "Unpin");
+        assertFalse(expanded(bench).contains("Roll call confirmed"));
         current.remove("bench");
         current.remove("published");
-        save(current, START, null);
-        Notification playing = followed("Check team", "As of ", "Team", "Unpin");
+        save(current, START + minute, null);
+        Notification playing = followed("Check team", "Scheduled end ", "Team", "Unpin");
         assertTrue(expanded(playing).contains("Scheduled end "));
+        assertFalse(expanded(playing).contains("Roll call confirmed"));
         assertFalse(expanded(playing).contains("here"));
         assertEquals("Team", NotificationCompat.getShortCriticalText(playing).toString());
         current.remove("roll");
@@ -349,11 +353,16 @@ public class GameAlertsTest {
         assertTrue(expanded(shortfall).contains("8 of 12 here · No goalie in"));
         save(current.put("kind", "practice"), START - 10 * DeviceMessage.MINUTE, null);
         Notification practice = followed("8 of 12 here", "As of ", "Roll call", "Unpin");
-        assertFalse(expanded(practice).contains("No goalie in"));
+        assertFalse(expanded(practice).contains("goalie"));
         current.remove("roll");
         save(current, START - 9 * DeviceMessage.MINUTE, null);
         Notification unknown = followed("Check arrivals", "Practice ", "Roll call", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(unknown));
+        current.remove("bench");
+        current.remove("published");
+        save(current.put("teamTask", "bench"), START - 5 * DeviceMessage.MINUTE, null);
+        Notification confirmed = followed("Roll call confirmed", "As of ", "Team", "Unpin");
+        assertFalse(expanded(confirmed).contains("Review lineup"));
     }
 
     @Test public void movingRinksReplacesTheOldScheduleAndReopensReplies() throws Exception {

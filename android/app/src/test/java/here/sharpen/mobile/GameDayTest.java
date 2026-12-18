@@ -244,6 +244,10 @@ public class GameDayTest {
         assertEquals(at(-10), confirmed.until());
         assertEquals(full.path() + "&tab=lineup", GameTarget.trip(rally, checked, ID, KEY, "ROLL", at(-14)).path());
         assertEquals(Task.TEAM, TeamDay.at(checked.plans().get(ID), at(-10), at(-15)).task());
+        TeamDay noLines = TeamDay.at(checked.plans().get(ID), at(0), at(-1));
+        assertEquals(Task.TEAM, noLines.task());
+        assertFalse(noLines.fresh());
+        assertEquals(at(75), noLines.until());
     }
 
     @Test public void goalieAttendanceAndTeamTasksAreValidatedAndPersistedForRallyOnly() throws Exception {
