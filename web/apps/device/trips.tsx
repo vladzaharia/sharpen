@@ -9,12 +9,11 @@ import {
 } from "lucide-react";
 import { Fragment } from "react";
 import { Disclosure, ListRow, RowList } from "../../../packages/ui/src";
-import { nativeClient } from "../../../src/core/native-client";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { Button, InFlight } from "../../ui";
 import type { Phone } from "./context";
 import { menu, type useCommand } from "./phone";
-import { canEstimate } from "./plans";
+import { canEstimate, canFollow } from "./plans";
 import { clock, Timeline, wakeAt } from "./timeline";
 
 function dropOff(plan: Plan, agenda: Agenda) {
@@ -30,20 +29,6 @@ function dropOff(plan: Plan, agenda: Agenda) {
       e.plan.start < plan.start &&
       e.plan.start >= (plan.arrive ?? plan.start),
   )?.plan.start;
-}
-
-function canFollow(plan: Plan, snapshot: Snapshot, phone: Phone) {
-  return (
-    phone.supports("follow") &&
-    plan.confirmed &&
-    (plan.kind === "game" || plan.kind === "practice") &&
-    (phone.status?.following === plan.id ||
-      (plan.start > snapshot.at &&
-        plan.start <= snapshot.expires &&
-        (nativeClient(navigator.userAgent)?.platform !== "iOS" ||
-          phone.supports("scheduleFollow") ||
-          plan.start <= snapshot.at + 8 * 3600_000)))
-  );
 }
 
 type TripToolsProps = {
@@ -65,17 +50,15 @@ function TripTools({
   const schedule = status?.alarms?.find((a) => a.plan === plan.id);
   const alarm = schedule?.time;
   const wake = wakeAt(plan, settings.trip);
-  const follows = status?.following === plan.id;
   const save = supports("save") && (!status?.calendar || !plan.include);
   const player = phone.agenda?.app === "player";
-  const follow = player && canFollow(plan, snapshot, phone);
   const canWake =
     player &&
     (supports("wake") || supports("wakeReminder")) &&
     plan.confirmed &&
     wake !== undefined &&
     (alarm !== undefined || wake > snapshot.at);
-  if (!canWake && !follow)
+  if (!canWake)
     return save ? (
       <Button
         disabled={blocked}
@@ -97,44 +80,40 @@ function TripTools({
             <span>
               {schedule?.reminder ? "Reminder" : "Alarm"} · {clock(plan, alarm)}
             </span>
-          ) : follows ? (
-            <span>Following</span>
           ) : null}
         </>
       }
     >
       <RowList label={title} cells={{ lead: true }}>
-        {canWake && (
-          <ListRow
-            lead={<AlarmClock size={19} aria-hidden />}
-            name={
-              alarm !== undefined
-                ? schedule?.reminder
-                  ? "Cancel reminder"
-                  : "Cancel alarm"
-                : `${wakeLabel} · ${clock(plan, wake)}`
-            }
-            meta={
-              alarm !== undefined
-                ? `Wake up at ${clock(plan, alarm)}`
-                : `Pack at ${clock(plan, plan.pack ?? plan.start)}`
-            }
-            open={
-              <button
-                type="button"
-                disabled={blocked}
-                onClick={() =>
-                  void run(
-                    "wake",
-                    alarm !== undefined
-                      ? { plan: plan.id, enabled: false }
-                      : { plan: plan.id, time: wake, enabled: true },
-                  )
-                }
-              />
-            }
-          />
-        )}
+        <ListRow
+          lead={<AlarmClock size={19} aria-hidden />}
+          name={
+            alarm !== undefined
+              ? schedule?.reminder
+                ? "Cancel reminder"
+                : "Cancel alarm"
+              : `${wakeLabel} · ${clock(plan, wake)}`
+          }
+          meta={
+            alarm !== undefined
+              ? `Wake up at ${clock(plan, alarm)}`
+              : `Pack at ${clock(plan, plan.pack ?? plan.start)}`
+          }
+          open={
+            <button
+              type="button"
+              disabled={blocked}
+              onClick={() =>
+                void run(
+                  "wake",
+                  alarm !== undefined
+                    ? { plan: plan.id, enabled: false }
+                    : { plan: plan.id, time: wake, enabled: true },
+                )
+              }
+            />
+          }
+        />
         {save && (
           <ListRow
             lead={<CalendarPlus size={19} aria-hidden />}
@@ -145,26 +124,6 @@ function TripTools({
                 type="button"
                 disabled={blocked}
                 onClick={() => void run("save", { plan: plan.id })}
-              />
-            }
-          />
-        )}
-        {follow && (
-          <ListRow
-            lead={<Radio size={19} aria-hidden />}
-            name={follows ? "Stop following" : "Follow trip"}
-            meta={
-              nativeClient(navigator.userAgent)?.platform === "iOS"
-                ? "Show this trip on your Lock Screen."
-                : "Keep this trip in your notifications."
-            }
-            open={
-              <button
-                type="button"
-                disabled={blocked}
-                onClick={() =>
-                  void run("follow", { plan: plan.id, enabled: !follows })
-                }
               />
             }
           />
@@ -196,6 +155,7 @@ export function Trips({
   const { status, supports } = phone;
   const { pending, run, setProblem } = command;
   const player = agenda.app === "player";
+  const follows = !!plan && status?.following === plan.id;
   const schedule = status?.alarms?.find((a) => a.plan === plan?.id);
   const others = status?.alarms?.filter(
     (a) => a !== schedule || !plan?.confirmed,
@@ -208,18 +168,30 @@ export function Trips({
           <Timeline
             plan={plan}
             now={snapshot.at}
+            gameDay={player && supports("gameDay")}
             dropOff={dropOff(plan, agenda)}
             alarm={alarm}
             reminder={schedule?.reminder}
           />
           <div className="trip-actions">
+            {player && canFollow(plan, snapshot, phone) && (
+              <Button
+                disabled={blocked}
+                onClick={() =>
+                  void run("follow", { plan: plan.id, enabled: !follows })
+                }
+              >
+                <Radio size={17} aria-hidden />
+                {follows ? "Stop following" : "Follow trip"}
+              </Button>
+            )}
             {canEstimate(plan, snapshot.at) && (
               <Button disabled={!!pending} variant="primary" onClick={estimate}>
                 <Navigation size={17} aria-hidden />
                 {menu.drive}
               </Button>
             )}
-            {plan.place && supports("directions") && (
+            {plan.place && plan.end > snapshot.at && supports("directions") && (
               <Button
                 disabled={blocked}
                 onClick={() => void run("directions", { plan: plan.id })}
@@ -228,13 +200,15 @@ export function Trips({
               </Button>
             )}
           </div>
-          <TripTools
-            plan={plan}
-            phone={phone}
-            snapshot={snapshot}
-            command={command}
-            blocked={blocked}
-          />
+          {plan.end > snapshot.at && (
+            <TripTools
+              plan={plan}
+              phone={phone}
+              snapshot={snapshot}
+              command={command}
+              blocked={blocked}
+            />
+          )}
         </Fragment>
       )}
       {player && others?.length ? (
@@ -278,11 +252,13 @@ export function Trips({
           </ul>
         </div>
       ) : null}
-      {player && supports("clock") && (
-        <Button disabled={blocked} onClick={() => void run("clock", {})}>
-          Review alarms in Clock <ArrowUpRight size={16} aria-hidden />
-        </Button>
-      )}
+      {player &&
+        supports("clock") &&
+        (!plan || plan.end > snapshot.at || !!others?.length) && (
+          <Button disabled={blocked} onClick={() => void run("clock", {})}>
+            Review alarms in Clock <ArrowUpRight size={16} aria-hidden />
+          </Button>
+        )}
       <div className="trip-actions trip-manage">
         <Button variant="quiet" disabled={!!pending} onClick={travel}>
           <Timer size={17} aria-hidden />

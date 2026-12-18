@@ -584,6 +584,104 @@ async function bagAndRink(t) {
   const light = page.getByRole("checkbox", { name: "Light jersey" });
   await light.waitFor();
   assert.ok(!(await light.isChecked()));
+
+  // A pinned second game should survive the change between bag and rink.
+  await page.goto(`${url("/schedule")}&kit=bag&trip=game-g2`);
+  const goalie = page.getByRole("checkbox", { name: "Mask and throat guard" });
+  await goalie.waitFor();
+  await page.getByRole("link", { name: "At the rink" }).click();
+  await page.getByRole("link", { name: "Pack my bag" }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("trip"), "game-g2");
+  assert.ok(
+    (
+      await page.getByRole("link", { name: "Open game" }).getAttribute("href")
+    ).includes("/games/g2"),
+  );
+  await page.goto(`${url("/schedule")}&kit=bag&trip=game-removed`);
+  await page.getByText("That game changed. Choose another.").waitFor();
+  assert.equal(await page.getByRole("checkbox").count(), 0);
+  await page.getByRole("combobox").click();
+  await page.getByRole("option", { name: /Purple Team practice/ }).click();
+  await goalie.waitFor();
+  await page.reload();
+  await goalie.waitFor();
+}
+
+async function gameDay(t) {
+  const { page, origin, agenda, url } = t;
+  const route = `${origin}/api/player/games/g1**`;
+  const game = { ...row };
+  const data = payload("upcoming", now);
+  data.game = data.hero.game = game;
+  data.sharpening = null;
+  data.duties[0].duty = "pucks";
+  await page.route(route, (request) =>
+    request.fulfill({ json: { ...data, guildId, csrf: "csrf" } }),
+  );
+  await page.goto(url("/games/g1"));
+  const follow = button(page, "Follow trip");
+  const stop = button(page, "Stop following");
+  await follow.waitFor();
+  await snap(t, "game");
+  await follow.click();
+  await stop.waitFor();
+  const start = await command(page, "follow");
+  assert.equal(start.plan, base.id);
+  assert.equal(start.enabled, true);
+  await button(page, "Trip").click();
+  await disclosure(page, "Full schedule");
+  await sheet(page).getByText("Head home", { exact: true }).waitFor();
+  await button(sheet(page), "Stop following").click();
+  assert.equal((await command(page, "follow")).enabled, false);
+
+  const stage = async (minutesUntilStart) => {
+    game.state = minutesUntilStart > 0 ? "scheduled" : "started";
+    game.startsAt = now + minutesUntilStart * 60;
+    game.endsAt = game.startsAt + 75 * 60;
+    Object.assign(agenda.entries[0].plan, {
+      start: game.startsAt * 1000,
+      end: game.endsAt * 1000,
+    });
+    await page.reload();
+  };
+  if (page.viewportSize().width === 390) {
+    for (const [minutes, label, times] of [
+      [45, "driving", ["Arrive", "Dressed by", "Puck drop"]],
+      [20, "dressing", ["Dressed by", "Puck drop", "Finish"]],
+      [-5, "playing", ["Finish", "Head home", "Home"]],
+    ]) {
+      await stage(minutes);
+      await button(page, "Trip").click();
+      await button(sheet(page), "Follow trip").waitFor();
+      assert.deepEqual(
+        await sheet(page).locator(".trip-summary dt").allTextContents(),
+        times,
+      );
+      await snap(t, label);
+    }
+  }
+  // The game has finished, with five minutes left before the drive home.
+  await stage(-95);
+  await follow.click();
+  await stop.waitFor();
+  await snap(t, "return");
+  await button(page, "Trip").click();
+  await button(sheet(page), "Stop following").waitFor();
+  await time(page, "Head home", "12:05 PM");
+  await time(page, "Home", "12:30 PM");
+  assert.equal(
+    await sheet(page).locator(".trip-summary").getByText("Leave").count(),
+    0,
+  );
+  assert.equal(await button(sheet(page), "Directions").count(), 0);
+  await snap(t, "return-times");
+  await page.keyboard.press("Escape");
+  await stop.click();
+  await follow.waitFor();
+  assert.equal((await command(page, "follow")).enabled, false);
+  await page.unroute(route);
+  agenda.entries[0] = sample().entries[0];
+  await page.goto(url("/schedule"));
 }
 
 async function privateReplies(t) {
@@ -817,6 +915,7 @@ export default async function run(options) {
     const t = await open(options, width, platform);
     try {
       assert.equal(await button(t.page, "Phone").count(), 0);
+      if (platform) await gameDay(t);
       await t.page
         .locator(".app-nav")
         .getByRole("link", { name: "Settings" })

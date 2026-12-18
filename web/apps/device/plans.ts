@@ -1,3 +1,4 @@
+import { nativeClient } from "../../../src/core/native-client";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import {
   driveKey,
@@ -5,9 +6,42 @@ import {
   type Preferences,
   planned,
 } from "../../../src/mobile/planner";
+import type { Phone } from "./context";
 
-export function upcoming({ plans, at }: Snapshot) {
-  return plans.filter((p) => p.kind !== "busy" && !p.cancelled && p.end > at);
+const personalTrip = (plan: Plan) =>
+  plan.confirmed && (plan.kind === "game" || plan.kind === "practice");
+
+const tripEnd = (plan: Plan) => Math.max(plan.end, plan.back ?? plan.end);
+
+export function upcoming({ plans, at, expires }: Snapshot, gameDay = false) {
+  return plans.filter(
+    (p) =>
+      p.kind !== "busy" &&
+      !p.cancelled &&
+      (p.end > at ||
+        (gameDay && at < expires && personalTrip(p) && tripEnd(p) > at)),
+  );
+}
+
+/** A countdown-only client stops at puck drop. A game-day client follows
+ * the player's actual trip, including the return from the rink. */
+export function canFollow(
+  plan: Plan,
+  { at, expires }: Snapshot,
+  phone: Pick<Phone, "supports" | "status">,
+  platform = nativeClient(navigator.userAgent)?.platform,
+) {
+  if (!phone.supports("follow") || !personalTrip(plan) || plan.cancelled)
+    return false;
+  if (phone.status?.following === plan.id) return true;
+  return (
+    at < expires &&
+    at < (phone.supports("gameDay") ? tripEnd(plan) : plan.start) &&
+    plan.start <= expires &&
+    (platform !== "iOS" ||
+      phone.supports("scheduleFollow") ||
+      plan.start <= at + 8 * 3600_000)
+  );
 }
 
 export function canEstimate(plan: Plan, now: number) {

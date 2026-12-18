@@ -2,6 +2,8 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NUDGE_QUIET } from "../src/copy";
 import type { Core } from "../src/core/module";
+import { deviceAgenda } from "../src/mobile/agenda";
+import { defaults, planned } from "../src/mobile/planner";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
 import { nudgeWords } from "../web/apps/gameday/nudge-words";
@@ -192,6 +194,90 @@ const made = async (body: Record<string, unknown> = {}) => {
 };
 
 describe("Device calendars", () => {
+  it("preserves the player's return through puck drop, midnight and the final", async () => {
+    await seed();
+    const gameId = await made();
+    const starts = Date.parse("2040-01-13T06:30:00Z") / 1000;
+    const ends = starts + 75 * 60; // 11:45 PM at the rink
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, jersey = 'dark', locker_room = '5' WHERE id = ?",
+        starts,
+        ends,
+        gameId,
+      );
+      sql.exec(
+        "INSERT INTO availability(game_id,person_id,status,source,set_by,set_at,first_set_at) VALUES(?,'mem','in','card','mem',0,0)",
+        gameId,
+      );
+    });
+    const read = (
+      now: number,
+      app: "player" | "gameday" = "player",
+      personId = "mem",
+    ) =>
+      inServer((sql, core) => {
+        const agenda = deviceAgenda(
+          {
+            sql,
+            core,
+            now,
+            personId,
+            actorId: personId === "mem" ? member.id : alt.id,
+            actorName: personId,
+            rank: (id) =>
+              id === "t1"
+                ? personId === "mem"
+                  ? "player"
+                  : "alternate"
+                : null,
+            zone: "America/Los_Angeles",
+            teamOn: true,
+            sharpeningOn: false,
+            iceOn: false,
+          },
+          app,
+          guildId,
+          now * 1000,
+        );
+        return (
+          agenda &&
+          planned(agenda, defaults(app)).plans.find(
+            (p) => p.id === `game-${gameId}`,
+          )
+        );
+      });
+    expect(await read(starts)).toMatchObject({
+      confirmed: true,
+      include: true,
+      jersey: "dark",
+      room: "5",
+    });
+    const afterMidnight = ends + 20 * 60;
+    const returning = await read(afterMidnight);
+    expect(returning).toMatchObject({
+      confirmed: true,
+      include: false,
+      headHome: (ends + 25 * 60) * 1000,
+      back: (ends + 50 * 60) * 1000,
+    });
+    expect(returning).not.toHaveProperty("jersey");
+    expect(returning).not.toHaveProperty("room");
+    expect(await read(afterMidnight, "player", "alt")).toBeUndefined();
+    expect(await read(afterMidnight, "gameday", "alt")).toBeUndefined();
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'final' WHERE id = ?", gameId);
+    });
+    expect(await read(afterMidnight)).toEqual(returning);
+    expect(await read(ends + 50 * 60)).toBeUndefined();
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE availability SET reconfirm = 1 WHERE game_id = ?",
+        gameId,
+      );
+    });
+    expect(await read(afterMidnight)).toBeUndefined();
+  });
   it("keeps bench sheets on the right game and excludes paused publications", async () => {
     await seed();
     const ids = [

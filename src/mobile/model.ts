@@ -56,6 +56,7 @@ export type Plan = {
   leave?: number;
   arrive?: number;
   dress?: number;
+  headHome?: number;
   back?: number;
   pack?: number;
   jersey?: string;
@@ -99,6 +100,8 @@ export type Commitment = {
   role?: "skater" | "goalie";
   dressMinutes?: number;
   declined?: boolean;
+  /** A recent final or yesterday's game is here only for the player's return. */
+  returnOnly?: boolean;
 };
 export type Agenda = Omit<Snapshot, "plans" | "skates"> & {
   app: DeviceApp;

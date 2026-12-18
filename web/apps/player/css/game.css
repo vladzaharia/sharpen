@@ -45,9 +45,22 @@
     padding-block: 0;
     justify-items: start;
   }
-  .pgame-return .button {
+  .pgame-return > .button {
     padding-inline: 0;
     color: var(--accent-ink);
+  }
+  .pgame-trip {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--control-gap);
+    inline-size: 100%;
+  }
+  .pgame-return .pgame-trip {
+    max-inline-size: 32rem;
+    margin-block-start: var(--space);
+  }
+  .pgame-trip > :not(.button) {
+    grid-column: 1 / -1;
   }
   @container player (inline-size < 30rem) {
     .pgame .player-columns:has(.pgame-mine) {

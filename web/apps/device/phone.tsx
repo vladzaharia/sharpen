@@ -1,4 +1,4 @@
-import { MapPin, Search } from "lucide-react";
+import { MapPin, Radio, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { gameKey, type Plan } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
@@ -6,6 +6,7 @@ import { Button, Notice, Pending, Sheet } from "../../ui";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
 import type { IceSearch } from "./ice-trips";
+import { canFollow } from "./plans";
 
 export const PhoneSettings = lazy(() => import("./settings"));
 
@@ -154,33 +155,55 @@ function PrivateClash({ phone, plan }: { phone: Phone; plan: Plan }) {
 export function PhoneButton({
   gameId,
   startsAt,
+  returning = false,
 }: {
   gameId: string;
   startsAt?: number;
+  returning?: boolean;
 }) {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   if (!phone?.native) return null;
-  const plan = phone.snapshot?.plans.find((p) => p.id === gameKey(gameId));
+  const { snapshot } = phone;
+  const plan = snapshot?.plans.find((p) => p.id === gameKey(gameId));
   if (
+    !snapshot ||
     !plan ||
     plan.cancelled ||
     (startsAt !== undefined && plan.start !== startsAt * 1000)
   )
     return null;
+  const player = phone.agenda?.app === "player";
+  const follow =
+    player &&
+    phone.supports("gameDay") &&
+    (!phone.failed || phone.status?.following === plan.id) &&
+    canFollow(plan, snapshot, phone);
+  if (returning && !follow) return null;
+  const details = (
+    <Button
+      aria-haspopup="dialog"
+      onClick={() => {
+        phone.refresh();
+        setOpen(true);
+      }}
+    >
+      <MapPin size={16} aria-hidden /> Trip
+    </Button>
+  );
   return (
     <>
-      {plan && phone.agenda?.app === "player" && (
+      {player && !returning && plan.start > snapshot.at && (
         <PrivateClash phone={phone} plan={plan} />
       )}
-      <Button
-        onClick={() => {
-          phone.refresh();
-          setOpen(true);
-        }}
-      >
-        <MapPin size={16} aria-hidden /> Trip
-      </Button>
+      {follow ? (
+        <div className="pgame-trip">
+          {details}
+          <CommandButton phone={phone} action="follow" plan={plan} />
+        </div>
+      ) : (
+        details
+      )}
       {open && (
         <PreferenceSheet
           phone={phone}
@@ -243,11 +266,14 @@ function CommandButton({
           })
         }
       >
+        {action === "follow" && !plan.roll && <Radio size={16} aria-hidden />}
         {action === "print"
           ? "Bench sheet"
           : following
             ? "Stop following"
-            : "Follow roll call"}
+            : plan.roll
+              ? "Follow roll call"
+              : "Follow trip"}
       </Button>
       {problem && <Notice tone="error">{problem}</Notice>}
     </>

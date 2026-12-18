@@ -167,8 +167,18 @@ export function tripTimes(entry: Commitment, prefs: Trip, dropOff?: number) {
   const dress = start - before * minutes;
   const arrive = Math.min(dress - change * minutes, dropOff ?? Infinity);
   const leave = arrive - (prefs.parking + prefs.drive) * minutes;
-  const back = end + (change + prefs.parking + prefs.returning) * minutes;
-  return { dress, arrive, leave, pack: leave - prefs.pack * minutes, back };
+  const headHome = end + (change + prefs.parking) * minutes;
+  return {
+    dress,
+    arrive,
+    leave,
+    pack: leave - prefs.pack * minutes,
+    ...((kind === "game" || kind === "practice") &&
+      prefs.returning > 0 && {
+        headHome,
+      }),
+    back: headHome + prefs.returning * minutes,
+  };
 }
 
 type Interval = { start: number; end: number };
@@ -313,6 +323,7 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
       continue;
     }
     const include =
+      !entry.returnOnly &&
       !plan.cancelled &&
       settings.kinds.includes(plan.kind) &&
       (!settings.confirmedOnly || plan.confirmed) &&
@@ -329,6 +340,7 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
         ? earlier
         : undefined;
     let times = tripTimes(entry, settings.trip, linked);
+    if (entry.returnOnly && times.back <= at) continue;
     if (settings.drives?.length) {
       const id = driveKey({ ...plan, arrive: times.arrive });
       const estimate = settings.drives.find((item) => item.id === id);

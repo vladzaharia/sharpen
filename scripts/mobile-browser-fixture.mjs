@@ -192,7 +192,7 @@ export async function installPhone(page, origin, platform, agenda) {
       ];
       if (platform === "iOS") features.push("drive");
       if (app === "player") {
-        features.push("conflicts", "wake");
+        features.push("conflicts", "wake", "gameDay");
         if (platform === "Android") features.push("clock");
         if (platform === "iOS") features.push("reminders");
       } else features.push("print");

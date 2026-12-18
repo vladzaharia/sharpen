@@ -32,6 +32,13 @@ import {
   shortText,
   startsIn,
 } from "./model";
+import { limits } from "./planner";
+
+// The foreground read has no access to this player's travel preferences.
+// Bound the lookback here and let the planner apply the exact return time.
+const maxReturnSeconds =
+  (Math.max(limits.skater, limits.goalie) + limits.parking + limits.returning) *
+  60;
 
 function games(
   ctx: PlayerCtx,
@@ -42,15 +49,28 @@ function games(
   end: number,
 ) {
   const { sql, personId, now } = ctx;
+  const returningPlayer = !rally && personId;
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: rally ? false : "accepted" },
-    `games.starts_at < ? AND (games.starts_at >= ? OR (games.status = 'scheduled' AND games.ends_at > ?))
-     AND games.status IN ('scheduled','postponed','cancelled') AND games.time_issue IS NULL
+    `games.starts_at < ? AND games.time_issue IS NULL AND (
+       (games.starts_at >= ? AND games.status IN ('scheduled','postponed','cancelled'))
+       OR (games.status = 'scheduled' AND games.ends_at > ?)
+       ${
+         returningPlayer
+           ? `OR (games.status IN ('scheduled','final') AND games.starts_at BETWEEN ? AND ?
+         AND games.ends_at > ? AND EXISTS (SELECT 1 FROM availability a
+           WHERE a.game_id = games.id AND a.person_id = ? AND a.status = 'in'))`
+           : ""
+       }
+     )
      ORDER BY games.starts_at, games.id LIMIT ?`,
     end,
     start,
     now,
+    ...(returningPlayer
+      ? [start - 86400, now, now - maxReturnSeconds, returningPlayer]
+      : []),
     PLAN_LIMIT + 1,
   );
   // Some existing row projections use one bind per game. Stay within SQLite's parameter budget.
@@ -95,6 +115,9 @@ function games(
       !game.waitlist &&
       !game.reconfirm &&
       seated(sql, id).has(personId);
+    const returnOnly =
+      game.state === "final" || (startsAt < start && endsAt <= now);
+    if (returnOnly && (!mine || game.guest || game.mark)) continue;
     const reply =
       !rally &&
       personId &&
@@ -110,6 +133,7 @@ function games(
     entries.push({
       teamId,
       gameId: id,
+      ...(returnOnly && { returnOnly }),
       dressMinutes: row.dress_minutes ?? undefined,
       role:
         assignedRole(slot) ??
@@ -126,19 +150,21 @@ function games(
         zone: game.timeZone,
         confirmed: !cancelled && (rally || mine),
         cancelled,
-        ...(row.jersey && { jersey: shortText(row.jersey) }),
-        ...(row.locker_room && { room: shortText(row.locker_room) }),
-        ...(game.spot && { spot: shortText(game.spot) }),
-        ...(duties?.length && {
-          // Keep existing completions for the first assignment. A handoff
-          // creates a new task even if the same player gets it back.
-          dutyIds: duties.map(({ duty, version, setAt }) =>
-            version <= 1
-              ? key(scope, id, duty)
-              : key(scope, id, duty, version, setAt),
-          ),
-          duties: duties.map(({ duty }) => DUTY_NAMES[duty]),
-        }),
+        ...(!returnOnly && row.jersey && { jersey: shortText(row.jersey) }),
+        ...(!returnOnly &&
+          row.locker_room && { room: shortText(row.locker_room) }),
+        ...(!returnOnly && game.spot && { spot: shortText(game.spot) }),
+        ...(!returnOnly &&
+          duties?.length && {
+            // Keep existing completions for the first assignment. A handoff
+            // creates a new task even if the same player gets it back.
+            dutyIds: duties.map(({ duty, version, setAt }) =>
+              version <= 1
+                ? key(scope, id, duty)
+                : key(scope, id, duty, version, setAt),
+            ),
+            duties: duties.map(({ duty }) => DUTY_NAMES[duty]),
+          }),
         ...(reply && { reply }),
         ...(upcoming && published?.get(id)),
         ...(counts && {

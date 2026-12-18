@@ -13,6 +13,7 @@ import {
 } from "../../../src/mobile/planner";
 import {
   canEstimate,
+  canFollow,
   firstTrip,
   previewTrip,
   savedDrive,
@@ -71,6 +72,7 @@ describe("Personal trip times", () => {
       leave: start - 65 * minutes,
       arrive: start - 35 * minutes,
       dress: start - 15 * minutes,
+      headHome: end + 25 * minutes,
       back: end + 50 * minutes,
     });
     expect(tripTimes({ ...game, role: "goalie" }, prefs.trip).leave).toBe(
@@ -85,6 +87,70 @@ describe("Personal trip times", () => {
     expect(tripTimes({ ...game, dressMinutes: 0 }, prefs.trip).dress).toBe(
       start,
     );
+  });
+  it("separates changing and parking after ice from the drive home", () => {
+    const goalie = { ...game, role: "goalie" as const };
+    const arrival = book.plan.start - 30 * minutes;
+    const times = tripTimes(goalie, prefs.trip, arrival);
+    expect(times).toMatchObject({
+      arrive: arrival,
+      headHome: end + 40 * minutes,
+      back: end + 65 * minutes,
+    });
+    const practice = {
+      ...goalie,
+      plan: { ...game.plan, kind: "practice" as const },
+    };
+    expect(
+      tripTimes(practice, { ...prefs.trip, goalie: 0, parking: 0 }),
+    ).toMatchObject({ headHome: end, back: end + 25 * minutes });
+    expect(
+      tripTimes(practice, { ...prefs.trip, returning: 0 }),
+    ).not.toHaveProperty("headHome");
+    expect(tripTimes(book, prefs.trip)).not.toHaveProperty("headHome");
+  });
+  it("keeps only a confirmed game or practice until the return on a capable phone", () => {
+    const snapshot = planned(data(game), prefs);
+    const plan = snapshot.plans[0] as Plan;
+    const phone = (...features: string[]) => ({
+      supports: (name: string) => features.includes(name),
+    });
+    const old = phone("follow");
+    const current = phone("follow", "gameDay");
+    const follow = (at: number, device = current, p = plan) =>
+      canFollow(p, { ...snapshot, at }, device, "iOS");
+    expect(follow(start - 1, old)).toBe(true);
+    expect(follow(start, old)).toBe(false);
+    expect(follow(start)).toBe(true);
+    expect(follow(end)).toBe(true);
+    expect(follow(end + 50 * minutes - 1)).toBe(true);
+    expect(follow(end + 50 * minutes)).toBe(false);
+    expect(follow(end, current, { ...plan, back: undefined })).toBe(false);
+    expect(follow(end, current, { ...plan, kind: "practice" })).toBe(true);
+    expect(follow(end, phone("gameDay"))).toBe(false);
+    const past = { ...snapshot, at: end };
+    expect(upcoming(past)).toEqual([]);
+    expect(upcoming(past, true)).toEqual([plan]);
+    for (const p of [
+      { ...plan, kind: "ice" as const },
+      { ...plan, cancelled: true },
+      { ...plan, confirmed: false },
+    ]) {
+      expect(follow(start, current, p)).toBe(false);
+      expect(upcoming({ ...past, plans: [p] }, true)).toEqual([]);
+    }
+    expect(canFollow(plan, { ...past, expires: end }, current, "Android")).toBe(
+      false,
+    );
+    const early = { ...snapshot, at: start - 9 * 3600_000 };
+    expect(canFollow(plan, early, current, "iOS")).toBe(false);
+    expect(canFollow(plan, early, current, "Android")).toBe(true);
+    expect(
+      canFollow(plan, early, phone("follow", "scheduleFollow"), "iOS"),
+    ).toBe(true);
+    expect(
+      canFollow(plan, { ...early, expires: start - 1 }, current, "Android"),
+    ).toBe(false);
   });
   it("offers an upcoming game ahead of its drop-off and omits ended, cancelled and busy entries", () => {
     const snapshot = planned(data(book, game), { ...prefs, protect: true });

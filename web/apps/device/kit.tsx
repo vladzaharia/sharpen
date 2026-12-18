@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { encode } from "uqr";
 import {
@@ -185,7 +185,8 @@ function Checklist({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
 
 export function Kit({ kind }: { kind: Tag }) {
   const phone = usePhone();
-  const [selected, select] = useState<string>();
+  const { trip } = useSearch({ strict: false });
+  const navigate = useNavigate();
   if (!phone) return <Empty>Open your team to see your next game.</Empty>;
   const { agenda, snapshot, failed } = phone;
   if (failed)
@@ -202,9 +203,11 @@ export function Kit({ kind }: { kind: Tag }) {
       !p.cancelled &&
       p.end > snapshot.at,
   );
-  const game = selected
-    ? games.find((p) => p.id === selected)
-    : nextPlan(snapshot, snapshot.at);
+  // A game-specific shortcut must never open the kit for another game.
+  const game =
+    trip === undefined
+      ? nextPlan(snapshot, snapshot.at)
+      : games.find((p) => p.id === trip);
   const id = game && agenda.entries.find((e) => e.plan.id === game.id)?.gameId;
   if (!games.length)
     return (
@@ -229,7 +232,13 @@ export function Kit({ kind }: { kind: Tag }) {
         label="Game or practice"
         plan={game}
         options={games}
-        select={select}
+        select={(id) =>
+          void navigate({
+            to: playerPaths.schedule,
+            search: { guild: agenda.guild, kit: kind, trip: id },
+            replace: true,
+          })
+        }
       />
       {game && id ? (
         <>
@@ -304,6 +313,7 @@ export function Kit({ kind }: { kind: Tag }) {
               search={{
                 guild: agenda.guild,
                 kit: kind === "bag" ? "rink" : "bag",
+                trip: game.id,
               }}
             >
               {kind === "bag" ? labels.rink : labels.bag}
