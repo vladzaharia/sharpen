@@ -180,6 +180,7 @@ export function ThemeButton({
         >
           <form
             className="theme-form"
+            data-device-icons={native && canChangeIcon ? "" : undefined}
             onSubmit={async (event) => {
               event.preventDefault();
               if (busy) return;
@@ -201,7 +202,20 @@ export function ThemeButton({
               else router.history.back();
             }}
           >
-            <div className="theme-options">
+            <div className="theme-choices">
+              <div className="theme-options">
+                <RadioGroup
+                  {...group}
+                  label={icons ? "App icon" : "Theme"}
+                  hideLabel
+                  options={standardThemes.map(option)}
+                />
+                <RadioGroup
+                  {...group}
+                  label="Special editions"
+                  options={theme.editions.map(option)}
+                />
+              </div>
               {icons && native && canChoosePack(icon) && (
                 <Segmented
                   label="Icon pack"
@@ -224,17 +238,6 @@ export function ThemeButton({
                   }}
                 />
               )}
-              <RadioGroup
-                {...group}
-                label={icons ? "App icon" : "Theme"}
-                hideLabel
-                options={standardThemes.map(option)}
-              />
-              <RadioGroup
-                {...group}
-                label="Special editions"
-                options={theme.editions.map(option)}
-              />
             </div>
             {failure && <Notice tone="error">{failure}</Notice>}
             <div className="theme-actions">

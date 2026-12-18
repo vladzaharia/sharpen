@@ -393,11 +393,11 @@ function AppChooser({
 function AppSwitcher({
   app,
   theme,
-  authorized,
+  allowIconOffer,
 }: {
   app: AppId;
   theme: ProductTheme;
-  authorized: boolean;
+  allowIconOffer: boolean;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -433,7 +433,7 @@ function AppSwitcher({
       hashScrollIntoView: false,
     });
   const unlock =
-    !embedded && authorized ? (
+    !embedded && allowIconOffer ? (
       <IconUnlock key={app} anchor={anchor} theme={theme} enabled={!layer} />
     ) : null;
   if ((app === "player" || app === "gameday") && appWindow())
@@ -601,6 +601,7 @@ export function AccountSettings() {
 
 export function AppHeader({
   app,
+  allowIconOffer = true,
   title: fallback,
   team: selected,
   themeTeams,
@@ -613,6 +614,7 @@ export function AppHeader({
   identity,
 }: {
   app: AppId;
+  allowIconOffer?: boolean;
   title?: string;
   team?: HeaderTeam;
   themeTeams?: readonly TeamColor[];
@@ -668,7 +670,11 @@ export function AppHeader({
           <ChevronLeft size={20} aria-hidden />
         </Link>
       )}
-      <AppSwitcher app={app} theme={theme} authorized={!!grant} />
+      <AppSwitcher
+        app={app}
+        theme={theme}
+        allowIconOffer={!!grant && allowIconOffer}
+      />
       {target?.slot && !chooser && (
         <Portal container={target.slot}>
           <GeneralTools app={app} theme={theme} />

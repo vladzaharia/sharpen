@@ -3409,8 +3409,31 @@
     border-radius: 8px;
     outline: 1px solid var(--line-strong);
   }
+  /* The pack changes only App color and Sharpen. Let it borrow the bottom
+     of the list without moving either tab or the row under a finger. */
+  .choice-dialog:has([data-device-icons]) {
+    block-size: 41.5rem;
+  }
+  .theme-choices {
+    display: contents;
+  }
+  [data-device-icons] .theme-options {
+    flex: 1;
+  }
   .theme-form .icon-pack {
-    margin-block-end: var(--space-sm);
+    flex: none;
+    margin-block-start: var(--space-sm);
+  }
+  @media (height <= 18rem), (height <= 25rem) and (width <= 36rem) {
+    .theme-choices:has(.icon-pack) {
+      display: block;
+      min-block-size: 0;
+      overflow-y: auto;
+    }
+    .theme-choices:has(.icon-pack) .theme-options {
+      margin-inline: 0;
+      overflow: visible;
+    }
   }
   .icon-unlock.popover {
     inline-size: min(19rem, calc(100dvw - 24px));

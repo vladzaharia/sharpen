@@ -117,6 +117,13 @@ async function iconControls(page, trigger, shot) {
   };
   await open();
   assert.ok(await option("Enamel").isChecked());
+  const positions = () =>
+    dialog.evaluate((panel) =>
+      [".choice-heading", ".ui-color-list .ui-choice", ".theme-actions"].map(
+        (selector) => panel.querySelector(selector).getBoundingClientRect().top,
+      ),
+    );
+  const fixed = await positions();
   const image = () =>
     dialog.locator(".icon-preview").first().getAttribute("src");
   const enamel = await image();
@@ -124,6 +131,7 @@ async function iconControls(page, trigger, shot) {
   const clean = await image();
   await option("Cut Steel").check();
   assert.equal(new Set([clean, enamel, await image()]).size, 3);
+  assert.deepEqual(await positions(), fixed);
   await shot("icon-packs");
   await button(dialog, "Cancel").click();
   await dialog.waitFor({ state: "hidden" });
@@ -146,10 +154,18 @@ async function iconControls(page, trigger, shot) {
   assert.deepEqual(await calls(), ["AppSteel", "AppSteel"]);
   await open();
   assert.ok(await option("Cut Steel").isChecked());
+  const tiles = new Set();
   for (const value of ["Team color", "Team dark", "Team light"]) {
     await option(value).check();
     assert.equal(await dialog.locator(".icon-pack").count(), 0);
+    assert.deepEqual(await positions(), fixed, value);
+    tiles.add(
+      await option(value).evaluate(
+        (radio) => radio.closest(".ui-choice").querySelector("img").src,
+      ),
+    );
   }
+  assert.equal(tiles.size, 3, "Each team icon has its own preview");
   await shot("team-icon");
   await done();
   assert.match((await calls()).at(-1), /^Light/);

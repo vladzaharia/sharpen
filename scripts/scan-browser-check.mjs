@@ -154,6 +154,13 @@ try {
   await heading(current);
   await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
   assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.equal(
+    await page.evaluate(() =>
+      localStorage.getItem("sharpen.icon-release.sharpening"),
+    ),
+    null,
+    "Scanning leaves any new icon offer for the next visit outside the bench",
+  );
   await click("Scan label");
   await page.waitForFunction(() => !!window.grantCamera);
   await click("Cancel");

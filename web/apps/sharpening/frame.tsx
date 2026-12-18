@@ -87,6 +87,12 @@ export function GrindHeader({
       <link rel="stylesheet" href={styles} precedence="grind" />
       <AppHeader
         app="sharpening"
+        allowIconOffer={
+          !direct &&
+          !camera &&
+          pathname !== routePaths.scan &&
+          pathname !== grindPaths.walkIn
+        }
         context={
           <StaffServer
             servers={direct ? [] : servers}

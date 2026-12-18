@@ -17,6 +17,8 @@ export const teamImage = fileURLToPath(
  * visits are exercised by the app and tour content checks. */
 export function seenEditions(page) {
   return page.addInitScript(() => {
+    // The offline replay checks navigate through about:blank between games.
+    if (window !== top || !/^https?:$/.test(location.protocol)) return;
     for (const app of ["player", "gameday", "sharpening", "dashboard"]) {
       const key = `sharpen.icon-release.${app}`;
       if (localStorage.getItem(key) === null)
