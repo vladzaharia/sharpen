@@ -133,11 +133,16 @@
     order: 1;
   }
   .settings-list .ui-binary--switch {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
     align-items: stretch;
     min-block-size: calc(var(--control-height) + 8px);
     align-content: stretch;
   }
   .settings-list .ui-binary--switch > label {
+    flex-grow: 1;
     font-weight: var(--weight-regular);
   }
   .settings-row:has(:disabled) {

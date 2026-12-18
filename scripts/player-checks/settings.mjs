@@ -384,6 +384,25 @@ export default async function ({ browser, origin, output }) {
     assert.ok(
       await gameDay.evaluate((node) => node === document.activeElement),
     );
+    // The longest label can use its own line without splitting the word.
+    await setTextScale(page, 200);
+    await page.evaluate(() => document.fonts.ready);
+    const scorekeeper = page.getByRole("switch", { name: "Scorekeeper" });
+    await scorekeeper.scrollIntoViewIfNeeded();
+    assert.ok(
+      await scorekeeper.evaluate((control) => {
+        const label = control.labels[0];
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const box = control.getBoundingClientRect();
+        return (
+          range.getClientRects().length === 1 &&
+          box.right <= innerWidth &&
+          box.height >= 44
+        );
+      }),
+    );
+    await noOverflow(page, "settings at 200%");
     await context.close();
   }
   {
