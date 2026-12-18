@@ -1387,6 +1387,37 @@ try {
       path: `${output}/handout-${name}.png`,
       fullPage: true,
     });
+    await choose("Material", "Game-day steps");
+    const checkSteps = async (fields) => {
+      await preview.evaluate((image) => image.decode());
+      const alt = await preview.getAttribute("alt");
+      assert.match(alt, fields);
+      const svg = await preview.evaluate((image) =>
+        decodeURIComponent(image.src.split(",", 2)[1]),
+      );
+      assert.equal(svg.match(/data-link-index=/g)?.length, 1);
+      assert.match(svg, /Follow trip/);
+      await noOverflow("game-day steps");
+    };
+    await checkSteps(/Rally.*Captains and alternates.*iPhone.*TestFlight/);
+    await choose("Phone", "Android");
+    await checkSteps(/Rally.*Android.*Google Play/);
+    await page.screenshot({
+      path: `${output}/steps-captains-${name}.png`,
+      fullPage: true,
+    });
+    await choose("Links", "General guides");
+    await choose("Audience", "Players");
+    await checkSteps(/Stride.*Players.*Android.*Web guide/);
+    await choose("Phone", "iPhone");
+    await checkSteps(/Stride.*iPhone.*Web guide/);
+    await page.screenshot({
+      path: `${output}/steps-players-${name}.png`,
+      fullPage: true,
+    });
+    await choose("Links", "Available downloads");
+    await choose("Material", "Game-day guide");
+    await choose("Phone", "Both");
     await choose("Material", "Discord posts");
     await choose("Audience", "Captains and alternates");
     await choose("Post", "Get Rally and check the roster");

@@ -257,6 +257,14 @@
     object-fit: contain;
     object-position: center top;
   }
+  .promotion-art[width] {
+    block-size: auto;
+  }
+  .promotion-steps-loading {
+    display: grid;
+    place-content: center;
+    aspect-ratio: 1020 / 1320;
+  }
   .promotion-output textarea {
     overflow-wrap: anywhere;
   }

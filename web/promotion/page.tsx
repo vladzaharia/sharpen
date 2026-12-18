@@ -6,10 +6,12 @@ import { APP_NAMES } from "../../src/core/app-names";
 import { CANONICAL_ORIGIN } from "../../src/origin";
 import type { Market, Promotion } from "../../src/promotion";
 import { get } from "../client";
+import { QueryFailure } from "../dashboard";
 import { PrivateRead } from "../platform-read";
 import {
   Button,
   PageHeading,
+  Pending,
   SelectField,
   Switch,
   TextArea,
@@ -34,16 +36,18 @@ import {
   type Selection,
 } from "./links";
 import { messages, promotionTeam } from "./messages";
+import { type Phone, phoneScreens, steps } from "./steps";
 
 const materials = {
   guide: "Game-day guide",
+  steps: "Game-day steps",
   poster: "App poster",
   "game-day": "Game-day poster",
   card: "Handout cards",
   square: "Square post",
   story: "Story",
   discord: "Discord posts",
-} satisfies Record<Artwork | "guide" | "discord", string>;
+} satisfies Record<Artwork | "guide" | "steps" | "discord", string>;
 type Material = keyof typeof materials;
 const editions: Record<Edition, string> = {
   generic: "General guides",
@@ -271,8 +275,43 @@ function DiscordPosts({
   );
 }
 
+function PhoneSteps({
+  app,
+  phone,
+  ...output
+}: Output & {
+  app: Product;
+  phone: Phone;
+  layout: PrintLayout;
+  edition: Edition;
+}) {
+  const screens = useQuery({
+    queryKey: ["promotion-screens", app, phone],
+    queryFn: () => phoneScreens(app, phone),
+    staleTime: Infinity,
+  });
+  if (screens.isError)
+    return (
+      <QueryFailure
+        error={screens.error}
+        retry={() => void screens.refetch()}
+      />
+    );
+  return (
+    <PrintAndShare
+      {...output}
+      app={app}
+      material="steps"
+      phone={phone}
+      image={screens.data}
+    />
+  );
+}
+
 function PrintAndShare({
   edition,
+  phone,
+  image,
   material,
   app,
   team,
@@ -282,32 +321,49 @@ function PrintAndShare({
   disabled,
 }: Output & {
   edition: Edition;
-  material: Artwork | "guide";
-  app: Selection;
   layout: PrintLayout;
-}) {
+} & (
+    | {
+        material: Artwork | "guide";
+        app: Selection;
+        phone?: never;
+        image?: never;
+      }
+    | {
+        material: "steps";
+        app: Product;
+        phone: Phone;
+        image: string | undefined;
+      }
+  )) {
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const { svg, links: targets } = useMemo(() => {
     if (material === "guide") return guide(team, links, edition);
+    if (material === "steps")
+      return image
+        ? steps(app, team, links, { phone, image })
+        : { svg: null, links: [] };
     const chosen = artworkLinks(app, links);
     return {
       svg: artwork(material, { app, team, links: chosen }),
       links: chosen,
     };
-  }, [app, links, material, team, edition]);
+  }, [app, links, material, team, edition, phone, image]);
   const print = material !== "story" && material !== "square";
   const body = !print ? caption(material, app, team, links) : "";
   const title = [
     team,
     app === "sharpen" ? "Sharpen" : APP_NAMES[app],
-    material === "card" &&
+    (material === "card" || material === "steps") &&
       (app === "player" ? audiences.players : audiences.captains),
     materials[material],
+    phone,
   ]
     .filter(Boolean)
     .join(" · ");
   const download = async (format: "pdf" | "png") => {
+    if (!svg) return;
     setBusy(true);
     try {
       if (format === "pdf")
@@ -330,12 +386,12 @@ function PrintAndShare({
     }
   };
   return (
-    <div className="promotion-output" aria-busy={busy}>
+    <div className="promotion-output" aria-busy={busy || !svg}>
       <div className="promotion-actions">
         {print && (
           <Button
             variant="primary"
-            disabled={disabled || busy}
+            disabled={disabled || busy || !svg}
             onClick={() => void download("pdf")}
           >
             <Download size={16} aria-hidden />
@@ -344,14 +400,14 @@ function PrintAndShare({
         )}
         <Button
           variant={print ? "secondary" : "primary"}
-          disabled={disabled || busy}
+          disabled={disabled || busy || !svg}
           onClick={() => void download("png")}
         >
           {!print && <Download size={16} aria-hidden />}Download PNG
         </Button>
         {body && (
           <Button
-            disabled={disabled || busy}
+            disabled={disabled || busy || !svg}
             onClick={() => void copyMessage(body, field.current, "caption")}
           >
             <Copy size={16} aria-hidden />
@@ -359,11 +415,19 @@ function PrintAndShare({
           </Button>
         )}
       </div>
-      <img
-        className="promotion-art"
-        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
-        alt={`${title}. ${targets.map((l) => (l.channel ? `${l.label} · ${l.channel}` : l.label)).join(", ")}`}
-      />
+      {svg ? (
+        <img
+          className="promotion-art"
+          width={phone ? 1020 : undefined}
+          height={phone ? 1320 : undefined}
+          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
+          alt={`${title}. ${targets.map((l) => (l.channel ? `${l.label} · ${l.channel}` : l.label)).join(", ")}`}
+        />
+      ) : (
+        <div className="promotion-art promotion-steps-loading">
+          <Pending />
+        </div>
+      )}
       {body && (
         <TextArea
           label="Social caption"
@@ -382,7 +446,7 @@ function PrintAndShare({
 export default function Promotions() {
   const [material, setMaterial] = useState<Material>("guide");
   const [app, setApp] = useState<Selection>("sharpen");
-  const [cardApp, setCardApp] = useState<Product>("player");
+  const [audienceApp, setAudienceApp] = useState<Product>("player");
   const [edition, setEdition] = useState<Edition>("generic");
   const [country, setCountry] = useState<Market>("US");
   const [device, setDevice] = useState<Device>("both");
@@ -407,9 +471,12 @@ export default function Promotions() {
     refetchOnWindowFocus: "always",
   });
   const illustrated = material !== "guide" && material !== "discord";
-  const product = material === "card" ? cardApp : illustrated ? app : "sharpen";
-  const paired = illustrated && product === "sharpen";
-  const phone = market && paired && device === "both" ? "iPhone" : device;
+  const byRole = material === "card" || material === "steps";
+  const product = byRole ? audienceApp : illustrated ? app : "sharpen";
+  const onePhone =
+    material === "steps" || (illustrated && product === "sharpen");
+  const singlePhone = device === "both" ? "iPhone" : device;
+  const phone = onePhone ? singlePhone : device;
   const fallback =
     edition === "internal" || edition === "closed" ? MOBILE_TEST_GROUP : "";
   const team = name.trim() ? promotionTeam(name) : fallback;
@@ -421,12 +488,12 @@ export default function Promotions() {
   const filename = [
     team,
     product === "sharpen" ? "Sharpen" : APP_NAMES[product],
-    material === "card" &&
-      (cardApp === "player" ? "players" : "captains-and-alternates"),
+    byRole &&
+      (audienceApp === "player" ? "players" : "captains-and-alternates"),
     material,
     edition,
     market,
-    market && phone,
+    (market || material === "steps") && phone,
   ]
     .filter(Boolean)
     .join("-")
@@ -449,15 +516,15 @@ export default function Promotions() {
               value={material}
               onChange={setMaterial}
             />
-            {material === "card" ? (
+            {byRole ? (
               <Choice
                 label="Audience"
                 options={{
                   player: audiences.players,
                   gameday: audiences.captains,
                 }}
-                value={cardApp}
-                onChange={setCardApp}
+                value={audienceApp}
+                onChange={setAudienceApp}
               />
             ) : (
               illustrated && (
@@ -475,18 +542,20 @@ export default function Promotions() {
               value={edition}
               onChange={setEdition}
             />
-            {market && (
+            {(market || material === "steps") && (
               <div className="promotion-market">
-                <Choice
-                  label="Country"
-                  options={{ US: "US", CA: "Canada" }}
-                  value={country}
-                  onChange={setCountry}
-                />
+                {market && (
+                  <Choice
+                    label="Country"
+                    options={{ US: "US", CA: "Canada" }}
+                    value={country}
+                    onChange={setCountry}
+                  />
+                )}
                 <Choice
                   label="Phone"
                   options={
-                    paired
+                    onePhone
                       ? { iPhone: "iPhone", Android: "Android" }
                       : { both: "Both", iPhone: "iPhone", Android: "Android" }
                   }
@@ -521,6 +590,7 @@ export default function Promotions() {
               />
             ) : (
               (material === "guide" ||
+                material === "steps" ||
                 material === "poster" ||
                 material === "game-day") && (
                 <Choice
@@ -537,6 +607,14 @@ export default function Promotions() {
           {() =>
             material === "discord" ? (
               <DiscordPosts {...output} choice={choice} onChange={setChoice} />
+            ) : material === "steps" ? (
+              <PhoneSteps
+                {...output}
+                app={audienceApp}
+                edition={edition}
+                phone={singlePhone}
+                layout={paper}
+              />
             ) : (
               <PrintAndShare
                 {...output}
