@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { UserRoundMinus } from "lucide-react";
 import { useState } from "react";
+import { ListRow } from "../../packages/ui/src";
 import type { BlockList, BlockSource } from "../../src/team/blocks";
 import { get, post, profileQuery, workspaceKey } from "../client";
 import {
@@ -260,13 +262,21 @@ export function BlockedPeople({
   );
 }
 
-export function BlockedPeopleButton({ guild }: { guild: string }) {
+export function BlockedPeopleRow({ guild }: { guild: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        Blocked people
-      </Button>
+      <ListRow
+        name="Blocked people"
+        lead={<UserRoundMinus size={21} aria-hidden />}
+        open={
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          />
+        }
+      />
       {open && <BlockedPeople guild={guild} onClose={() => setOpen(false)} />}
     </>
   );

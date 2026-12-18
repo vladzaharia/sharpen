@@ -1,7 +1,7 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Palette } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import { ColorSwatches } from "../../packages/ui/src";
+import { ColorSwatches, ListRow } from "../../packages/ui/src";
 import { isTheme, THEMES, type Theme, themeColor } from "../../src/core/theme";
 import type { ProductTheme } from "../theme";
 import { Button } from "../ui";
@@ -17,7 +17,13 @@ const title = "Theme picker";
 
 /** A history entry only owns the open sheet. Drafts live in the current
  * header so Back or a lost workspace always discards the preview. */
-export function ThemeButton({ theme }: { theme: ProductTheme }) {
+export function ThemeButton({
+  theme,
+  row = false,
+}: {
+  theme: ProductTheme;
+  row?: boolean;
+}) {
   const anchor = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const open = useLocation({
@@ -27,29 +33,36 @@ export function ThemeButton({ theme }: { theme: ProductTheme }) {
   useLayoutEffect(() => {
     if (open) return () => setPreview(undefined);
   }, [open, setPreview]);
+  const trigger = {
+    ref: anchor,
+    "aria-label": title,
+    "aria-haspopup": "dialog" as const,
+    "aria-expanded": !!open,
+    onClick: () =>
+      void router.navigate({
+        to: ".",
+        search: true,
+        hash: true,
+        state: (state) => ({ ...state, themePicker: true }),
+        resetScroll: false,
+        hashScrollIntoView: false,
+      }),
+  };
   return (
     <>
-      <Button
-        ref={anchor}
-        variant="quiet"
-        className="theme-trigger"
-        aria-label={title}
-        aria-haspopup="dialog"
-        aria-expanded={!!open}
-        onClick={() =>
-          void router.navigate({
-            to: ".",
-            search: true,
-            hash: true,
-            state: (state) => ({ ...state, themePicker: true }),
-            resetScroll: false,
-            hashScrollIntoView: false,
-          })
-        }
-      >
-        <Palette size={18} aria-hidden />
-        <span>Theme</span>
-      </Button>
+      {row ? (
+        <ListRow
+          name="Theme"
+          meta={THEMES[choice]}
+          lead={<Palette size={21} aria-hidden />}
+          open={<button type="button" {...trigger} />}
+        />
+      ) : (
+        <Button {...trigger} variant="quiet" className="theme-trigger">
+          <Palette size={18} aria-hidden />
+          <span>Theme</span>
+        </Button>
+      )}
       {open && (
         <ChoiceDialog
           title={title}

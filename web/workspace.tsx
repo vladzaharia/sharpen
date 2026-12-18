@@ -964,6 +964,7 @@ function WorkspaceScope() {
             preferences={
               !embedded &&
               (pathname === playerPaths.settings ||
+                pathname === playerPaths.schedule ||
                 pathname === "/apps/gameday/team/settings")
             }
           >

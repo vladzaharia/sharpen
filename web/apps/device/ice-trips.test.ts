@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaults, minutes } from "../../../src/mobile/planner";
-import { fittingRoles, iceTrips } from "./ice-trips";
+import { calendarIce, fittingRoles, iceTrips } from "./ice-trips";
 
 const start = Date.parse("2026-12-19T03:00:00Z");
 const end = start + 60 * minutes;
@@ -25,6 +25,60 @@ const trip = defaults("player").trip;
 const window = { start: start - 90 * minutes, end: end + 90 * minutes };
 const snapshot = { at: window.start, plans: [] };
 describe("Find ice for a position", () => {
+  it("carries only the selected calendar rinks and ice type into a search", () => {
+    const day = "2026-12-17";
+    const filters = {
+      mode: "mine" as const,
+      teams: [],
+      types: ["team" as const, "drop-in" as const],
+      region: "south",
+      rinks: [],
+    };
+    const ice = {
+      items: [],
+      types: ["drop-in" as const, "stick-puck" as const],
+      regions: [],
+      arenas: [
+        { rinkId: "a", name: "First", region: "north" },
+        { rinkId: "b", name: "Second", region: "south" },
+        { rinkId: "c", name: "Third", region: "south" },
+      ],
+    };
+    expect(calendarIce(day, filters, ice)).toEqual({
+      day,
+      rinks: ["b", "c"],
+      choice: "drop-in",
+    });
+    expect(
+      calendarIce(day, { ...filters, types: ["team"], rinks: ["b"] }, ice),
+    ).toEqual({ day, rinks: ["b"], choice: "all" });
+  });
+  it("narrows to open drop-in positions without resurrecting a conflicting slot", () => {
+    const options = iceTrips(session, plan, trip, window, snapshot);
+    const goalie = options.find((o) => o.role === "goalie");
+    if (!goalie) throw new Error("Expected a goalie range");
+    expect(
+      fittingRoles(session, options, undefined, "goalie")?.session.goingAs,
+    ).toEqual(["goalie"]);
+    expect(
+      fittingRoles(session, options, new Set([goalie.range.id]), "goalie"),
+    ).toBeUndefined();
+    expect(
+      fittingRoles(session, options, undefined, "stick-puck"),
+    ).toBeUndefined();
+    expect(
+      fittingRoles(
+        { ...session, kind: "stick-puck" },
+        options,
+        undefined,
+        "goalie",
+      ),
+    ).toBeUndefined();
+    expect(fittingRoles(session, options, undefined, "drop-in")?.trips).toEqual(
+      options,
+    );
+  });
+
   it("checks changing twice and respects both boundaries of the free period", () => {
     for (const limited of [
       { ...window, start: start - 50 * minutes },

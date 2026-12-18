@@ -30,6 +30,14 @@ export const button = (where, name) =>
 // The installed apps have no app chooser. Account actions must remain
 // reachable in Settings, including when a phone has no calendar access.
 export async function accountControls(page) {
+  const general = page.getByRole("list", { name: "General", exact: true });
+  await general.getByText("App color", { exact: true }).waitFor();
+  await button(general, "Theme picker").click();
+  const picker = page.getByRole("dialog", { name: "Theme picker" });
+  await picker.getByRole("radio", { name: "Teal" }).check();
+  await button(picker, "Cancel").click();
+  await picker.waitFor({ state: "hidden" });
+  await general.getByText("App color", { exact: true }).waitFor();
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [
     ["Report a user or content", "/signin?report=abuse"],
@@ -107,10 +115,16 @@ export async function installPhone(page, origin, platform, agenda) {
         const data = { v: 1, id, ok: true };
         if (action === "sync" && window.syncResult) {
           Object.assign(data, window.syncResult);
+        } else if (action === "conflicts" && window.conflictError) {
+          data.ok = false;
+          data.error = window.conflictError;
         } else if (action === "conflicts") {
           // For the public ice search, only the longer goalie trip conflicts.
           const overlap = ranges.length > 1 ? ranges[1] : ranges[0];
           data.busy = overlap ? [overlap.id] : [];
+        } else if (action === "drive" && window.driveError) {
+          data.ok = false;
+          data.error = window.driveError;
         } else if (action === "drive") {
           data.driveMinutes = 35;
           data.estimatedAt = at;

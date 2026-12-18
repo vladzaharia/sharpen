@@ -138,6 +138,27 @@ export async function run(browser, kinds) {
     );
     if (kind !== "phone") continue;
     await open(
+      ["trip-drive", "trip-ice"],
+      "/settings",
+      { trips: true },
+      async (page, shot) => {
+        await button(page, "Drive estimate").click();
+        await button(dialog(page), "Estimate drive from here").click();
+        await button(dialog(page), "Use for this trip").waitFor();
+        await shot("trip-drive", sheet);
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+        await page
+          .locator(".app-nav")
+          .getByRole("link", { name: "Calendar" })
+          .click();
+        await button(page, "Find ice").click();
+        await dialog(page).getByRole("radio", { name: "7 days" }).click();
+        await dialog(page).locator(".trip-fit").getByText("Goalie").waitFor();
+        await shot("trip-ice", { ...sheet, fit: true });
+      },
+    );
+    await open(
       ["announcement"],
       "/games/o3",
       { unread: true },

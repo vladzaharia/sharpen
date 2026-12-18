@@ -1,11 +1,26 @@
-import { ChevronRight } from "lucide-react";
-import { Suspense, useState } from "react";
+import {
+  Bell,
+  CalendarClock,
+  CalendarSync,
+  type LucideIcon,
+  Navigation,
+  QrCode,
+  Search,
+  Smartphone,
+  Timer,
+} from "lucide-react";
+import { useState } from "react";
+import { ListRow, RowList } from "../../../packages/ui/src";
+import { moduleOn } from "../../../src/core/module-registry";
 import type { DeviceApp } from "../../../src/mobile/model";
-import { Failure, Pending, Sheet } from "../../ui";
+import { Failure, Pending } from "../../ui";
+import { useWorkspace } from "../../workspace";
 import { AppTools } from "../shell";
 import { type Phone, usePhone } from "./context";
 import styles from "./device.css?url";
-import { menu, PhoneSettings, type PreferencePage } from "./phone";
+import { menu, type PreferencePage, PreferenceSheet } from "./phone";
+import { canEstimate, firstTrip, upcoming } from "./plans";
+import { nextTime } from "./timeline";
 
 export function AppPreferences({ app }: { app: DeviceApp }) {
   const phone = usePhone();
@@ -13,33 +28,39 @@ export function AppPreferences({ app }: { app: DeviceApp }) {
     <div className="app-preferences">
       <link rel="stylesheet" href={styles} precedence="trip" />
       {phone && <PlanPreferences phone={phone} player={app === "player"} />}
-      <AppTools app={app} />
+      <AppTools />
     </div>
   );
 }
 
 function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
   const [page, open] = useState<PreferencePage>();
-  const { supports, native } = phone;
-  const close = () => open(undefined);
-  const row = (key: PreferencePage, summary?: string) => (
-    <li>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-label={menu[key]}
-        onClick={() => {
-          if (key !== "kit" && (native || key !== "times")) phone.refresh();
-          open(key);
-        }}
-      >
-        <span>
-          {menu[key]}
-          {summary && <small>{summary}</small>}
-        </span>
-        <ChevronRight size={18} aria-hidden />
-      </button>
-    </li>
+  const workspace = useWorkspace();
+  const kit = player && moduleOn(workspace, "team");
+  const { supports, native, settings, status, snapshot } = phone;
+  const { drive, returning } = settings.trip;
+  const options = snapshot && !phone.failed ? upcoming(snapshot) : [];
+  const next = firstTrip(options);
+  const destination =
+    snapshot &&
+    supports("drive") &&
+    firstTrip(options.filter((p) => canEstimate(p, snapshot.at)));
+  const row = (key: PreferencePage, Icon: LucideIcon, summary: string) => (
+    <ListRow
+      name={menu[key]}
+      lead={<Icon size={21} aria-hidden />}
+      meta={summary}
+      open={
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            if (key !== "kit" && key !== "times") phone.refresh();
+            open(key);
+          }}
+        />
+      }
+    />
   );
   const calendar = supports("calendar") || (player && supports("conflicts"));
   const notifications = supports("alerts") || supports("reminders");
@@ -53,28 +74,68 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
         <>
           <section className="trip-stack">
             <h2>Trips</h2>
-            <ul className="preference-links">
-              {row("trips", "Departure, arrival and return times")}
-              {row("times", "Driving, parking and getting ready")}
-              {player && row("ice", "Ice times that fit your schedule")}
-            </ul>
+            <RowList
+              className="preference-links"
+              label="Trips"
+              cells={{ lead: true }}
+            >
+              {row(
+                "trips",
+                CalendarClock,
+                next && snapshot
+                  ? nextTime(next, snapshot.at)
+                  : "Departure, arrival and return times",
+              )}
+              {destination && row("drive", Navigation, destination.place)}
+              {row(
+                "times",
+                Timer,
+                `${drive} min to the rink · ${returning} min home`,
+              )}
+              {player &&
+                moduleOn(workspace, "stick-puck") &&
+                row("ice", Search, "Sessions that fit your free time")}
+            </RowList>
           </section>
-          {native && (calendar || notifications || device || player) && (
+          {native && (calendar || notifications || device || kit) && (
             <section className="trip-stack">
               <h2>On this device</h2>
-              <ul className="preference-links">
+              <RowList
+                className="preference-links"
+                label="On this device"
+                cells={{ lead: true }}
+              >
                 {calendar &&
                   row(
                     "calendar",
-                    player && supports("conflicts")
-                      ? "Events and private calendar conflicts"
-                      : "Choose which events to add",
+                    CalendarSync,
+                    [
+                      status?.calendar && "Sync on",
+                      settings.check &&
+                        supports("conflicts") &&
+                        "Checking conflicts",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") ||
+                      (player && supports("conflicts")
+                        ? "Choose events and check for conflicts"
+                        : "Choose which events to add"),
                   )}
                 {notifications &&
-                  row("alerts", "Schedule changes and reminders")}
+                  row(
+                    "alerts",
+                    Bell,
+                    [
+                      status?.alerts && "Trip alerts",
+                      status?.reminders && "Duty reminders",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Schedule changes and reminders",
+                  )}
                 {device &&
                   row(
                     "device",
+                    Smartphone,
                     [
                       supports("widget") && "Widgets",
                       supports("search") && "Search",
@@ -83,8 +144,8 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
                       .filter(Boolean)
                       .join(" · "),
                   )}
-                {player && row("kit", "QR codes and NFC links")}
-              </ul>
+                {kit && row("kit", QrCode, "QR codes and NFC links")}
+              </RowList>
             </section>
           )}
           {native &&
@@ -100,15 +161,11 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
         </>
       )}
       {page && (
-        <Suspense
-          fallback={
-            <Sheet title={menu[page]} onClose={close}>
-              <Pending />
-            </Sheet>
-          }
-        >
-          <PhoneSettings phone={phone} initial={page} close={close} />
-        </Suspense>
+        <PreferenceSheet
+          page={page}
+          phone={phone}
+          close={() => open(undefined)}
+        />
       )}
     </>
   );
