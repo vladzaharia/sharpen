@@ -4,7 +4,7 @@ const tests = {
   Stride: {
     plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Tap Follow trip for a game. Try Directions and Rink details. Change the drive in Settings → Travel times. Check that only departure moves. Restore it and Unpin.",
+    play: "Tap Follow trip for a game. Try Directions and Rink details. In Settings → Travel times, add 10 minutes to your usual drive. Check that you leave earlier and puck drop stays put. Restore it and tap Unpin.",
   },
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",

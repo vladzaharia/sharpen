@@ -320,6 +320,7 @@ test("Stride testers can find the trip, verify privacy and stop it", () => {
     assert.ok(notes.includes(part));
   assert.ok(notes.length <= 4000);
   assert.match(playNotes("Stride"), /Follow trip.*Unpin/);
+  assert.match(playNotes("Stride"), /leave earlier and puck drop stays put/);
   assert.match(androidNotes("1005"), /Follow trip/);
 });
 
