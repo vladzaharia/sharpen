@@ -355,19 +355,17 @@ public class DeviceBridgeTest {
         String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";
         try {
             cookies.setCookie(url, key + token + attributes);
-            assertEquals(key + token, PlanRefreshService.browserCookie(url, false));
-            assertNull(PlanRefreshService.browserCookie(url, true));
+            assertNull(PlanRefreshService.browserCookie(url));
             cookies.setCookie(url, key + "review." + token + attributes);
-            assertEquals(key + "review." + token, PlanRefreshService.browserCookie(url, true));
-            assertNull(PlanRefreshService.browserCookie(url, false));
+            assertNull(PlanRefreshService.browserCookie(url));
             cookies.setCookie(url, signed + attributes);
-            assertNull(PlanRefreshService.browserCookie(url, true));
+            assertNull(PlanRefreshService.browserCookie(url));
             cookies.setCookie(url, key + "; Max-Age=0" + attributes);
-            assertEquals(signed, PlanRefreshService.browserCookie(url, false));
-            assertNull(PlanRefreshService.browserCookie(url + "?next=wrong", false));
-            assertNull(PlanRefreshService.browserCookie(Routes.publicUrl(routes.host, "/"), false));
+            assertEquals(signed, PlanRefreshService.browserCookie(url));
+            assertNull(PlanRefreshService.browserCookie(url + "?next=wrong"));
+            assertNull(PlanRefreshService.browserCookie(Routes.publicUrl(routes.host, "/")));
             assertNull(PlanRefreshService.browserCookie(PlanRefreshService.endpoint(
-                    new Routes(routes.product.equals("stride") ? "rally" : "stride")), false));
+                    new Routes(routes.product.equals("stride") ? "rally" : "stride"))));
         } finally {
             cookies.setCookie(url, migrated + "; Max-Age=0" + attributes);
             cookies.setCookie(url, key + "; Max-Age=0" + attributes);

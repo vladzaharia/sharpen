@@ -29,7 +29,6 @@ import org.json.JSONObject;
 /** Optional, best-effort refresh. No new session or durable credential is created. */
 public final class PlanRefreshService extends JobService {
     private static final int JOB = 719;
-    private static final String COOKIE = "__Secure-sharpen_session=";
     private static final String SIGNED_COOKIE = "__Secure-sharpen.session_token=";
     private static final Executor REQUESTS = Executors.newSingleThreadExecutor();
     private volatile JobParameters running;
@@ -105,15 +104,16 @@ public final class PlanRefreshService extends JobService {
                 ? "/api/player/device" : "/api/gameday/device");
     }
 
-    static String session(String cookies) {
-        return session(cookies, false);
+    private static boolean retired(String field) {
+        return field.startsWith("__Secure-sharpen_session=") || field.startsWith("sharpen_session=");
     }
 
-    static String session(String cookies, boolean review) {
+    static String session(String cookies) {
         if (cookies == null || cookies.indexOf('\r') >= 0 || cookies.indexOf('\n') >= 0) return null;
         String found = null;
         for (String field : cookies.split(";")) {
             String nameValue = field.trim();
+            if (retired(nameValue)) return null;
             if (nameValue.startsWith(SIGNED_COOKIE)) {
                 // Preserve the original wire encoding. Only the server can validate the
                 // signature, session type and scope, including short-lived review access.
@@ -124,28 +124,18 @@ public final class PlanRefreshService extends JobService {
                     return null;
                 }
                 found = nameValue;
-                continue;
             }
-            if (!nameValue.startsWith(COOKIE)) continue;
-            String token = nameValue.substring(COOKIE.length());
-            if (found != null || token.length() > 4096) return null;
-            if (review) {
-                if (!token.startsWith("review.")) return null;
-                token = token.substring("review.".length());
-            }
-            if (!token.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}")) return null;
-            found = nameValue;
         }
         return found;
     }
 
-    static String checkedCookie(List<String> headers, boolean review) {
+    static String checkedCookie(List<String> headers) {
         String found = null;
         for (String header : headers) {
             if (header.indexOf('\r') >= 0 || header.indexOf('\n') >= 0) return null;
             String[] fields = header.split(";");
-            if (fields.length == 0 || !(fields[0].trim().startsWith(COOKIE)
-                    || fields[0].trim().startsWith(SIGNED_COOKIE))) continue;
+            if (fields.length == 0 || retired(fields[0].trim())) return null;
+            if (!fields[0].trim().startsWith(SIGNED_COOKIE)) continue;
             boolean secure = false, httpOnly = false, root = false;
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
@@ -154,20 +144,20 @@ public final class PlanRefreshService extends JobService {
                 root |= field.equalsIgnoreCase("path=/");
             }
             if (found != null || !secure || !httpOnly || !root) return null;
-            found = session(fields[0], review);
+            found = session(fields[0]);
             if (found == null) return null;
         }
         return found;
     }
 
-    static String browserCookie(String url, boolean review) {
+    static String browserCookie(String url) {
         if (!endpoint(new Routes(BuildConfig.PRODUCT)).equals(url)) return null;
         CookieManager cookies = CookieManager.getInstance();
         if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
-            return checkedCookie(CookieManagerCompat.getCookieInfo(cookies, url), review);
+            return checkedCookie(CookieManagerCompat.getCookieInfo(cookies, url));
         }
         // Older providers expose only the cookies they would send to this exact HTTPS URL.
-        return session(cookies.getCookie(url), review);
+        return session(cookies.getCookie(url));
     }
 
     static byte[] body(Snapshot snapshot) throws JSONException {
@@ -181,7 +171,7 @@ public final class PlanRefreshService extends JobService {
         String url = endpoint(routes);
         HttpsURLConnection connection = null;
         try {
-            String cookie = browserCookie(url, requested.guild().matches("9[0-9]{19}"));
+            String cookie = browserCookie(url);
             if (cookie == null) {
                 result(params, requested, null, false);
                 return;

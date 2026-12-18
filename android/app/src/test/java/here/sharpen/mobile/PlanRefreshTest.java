@@ -13,7 +13,7 @@ import org.junit.Test;
 
 public class PlanRefreshTest {
     private static final String SCOPE = "0123456789abcdef0123456789abcdef";
-    private static final String COOKIE = "__Secure-sharpen_session=test." + "x".repeat(43);
+    private static final String COOKIE = "__Secure-sharpen.session_token=test." + "A".repeat(43) + "=";
     private final Routes stride = new Routes("stride");
 
     private JSONObject data() throws JSONException {
@@ -58,10 +58,10 @@ public class PlanRefreshTest {
         String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";
         for (String signed : List.of(raw, encoded)) {
             assertEquals(signed, PlanRefreshService.session("other=ignored; " + signed));
-            assertEquals(signed, PlanRefreshService.checkedCookie(List.of(signed + attributes), true));
-            assertNull(PlanRefreshService.checkedCookie(List.of(signed + attributes, COOKIE + attributes), false));
-            assertNull(PlanRefreshService.checkedCookie(List.of(signed + "; Path=/; Secure"), false));
-            assertNull(PlanRefreshService.checkedCookie(List.of(signed + "; Path=/api; Secure; HttpOnly"), false));
+            assertEquals(signed, PlanRefreshService.checkedCookie(List.of(signed + attributes)));
+            assertNull(PlanRefreshService.checkedCookie(List.of(signed + attributes, COOKIE + attributes)));
+            assertNull(PlanRefreshService.checkedCookie(List.of(signed + "; Path=/; Secure")));
+            assertNull(PlanRefreshService.checkedCookie(List.of(signed + "; Path=/api; Secure; HttpOnly")));
             assertNull(PlanRefreshService.session(signed + "; " + signed));
             assertNull(PlanRefreshService.session(COOKIE + "; " + signed));
             assertNull(PlanRefreshService.session(signed + "; " + COOKIE));
@@ -75,21 +75,22 @@ public class PlanRefreshTest {
         }
     }
 
-    @Test public void reviewTokensAreKeptIntactAndNeverSubstitutedForStandardSessions() {
-        String sample = COOKIE.replace("=test", "=review.test");
+    @Test public void retiredSessionsCannotAuthorizeAnOrdinaryOrReviewerRefresh() {
         String attributes = "; Path=/; Secure; HttpOnly; SameSite=Lax";
-        assertEquals(sample, PlanRefreshService.session("other=ignored; " + sample, true));
-        assertNull(PlanRefreshService.session(sample, false));
-        assertNull(PlanRefreshService.session(COOKIE, true));
-        assertNull(PlanRefreshService.session(sample + "; " + COOKIE, true));
-        assertNull(PlanRefreshService.session(sample.replace("review.", "review.review."), true));
-        assertEquals(COOKIE, PlanRefreshService.checkedCookie(List.of(COOKIE + attributes), false));
-        assertEquals(sample, PlanRefreshService.checkedCookie(List.of(sample + attributes), true));
+        for (String name : new String[] { "__Secure-sharpen_session=", "sharpen_session=" }) {
+            for (String prefix : new String[] { "test.", "review.test." }) {
+                String old = name + prefix + "x".repeat(43);
+                assertNull(PlanRefreshService.session(old));
+                assertNull(PlanRefreshService.session(old + "; " + COOKIE));
+                assertNull(PlanRefreshService.session(COOKIE + "; " + old));
+                assertNull(PlanRefreshService.checkedCookie(List.of(old + attributes)));
+                assertNull(PlanRefreshService.checkedCookie(List.of(COOKIE + attributes, old + attributes)));
+            }
+        }
         for (String unsafe : new String[]{"", "; Secure; HttpOnly", "; Path=/; Secure", "; Path=/; HttpOnly",
                 "; Path=/api; Secure; HttpOnly"}) {
-            assertNull(PlanRefreshService.checkedCookie(List.of(sample + unsafe), true));
+            assertNull(PlanRefreshService.checkedCookie(List.of(COOKIE + unsafe)));
         }
-        assertNull(PlanRefreshService.checkedCookie(List.of(sample + attributes, sample + attributes), true));
     }
 
     @Test public void onlyAnAuthorizedRulePageForThisClubCanBeIndexed() throws Exception {
