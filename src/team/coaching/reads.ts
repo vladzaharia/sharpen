@@ -162,9 +162,13 @@ export function briefing(
   const counter = scout?.findings.find(
     (f) => staff || !self.goalie || goalieCounters[f.key],
   );
-  const focus = staff
-    ? (counter ?? evidence?.team[0])
-    : (self.focus ?? counter);
+  const team = evidence?.team[0];
+  // The player's first shift on the card follows the same order as game prep.
+  // An individual report takes priority over general opponent tendencies.
+  let focus = self.focus;
+  if (staff) focus = counter ?? team;
+  else if (!focus && !self.recap)
+    focus = self.role === "skater" ? (team ?? counter) : counter;
   const cue = focus
     ? ((!staff && self.goalie
         ? goalieCounters[focus.key]?.action

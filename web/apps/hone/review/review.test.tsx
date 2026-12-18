@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   type Metric,
@@ -218,6 +219,28 @@ describe("coaching review", () => {
     expect(
       firstShift({ ...game, kind: "scrimmage" }, [goalie], []).focus,
     ).toBeUndefined();
+  });
+  it("uses the cue’s own evidence on player and staff game cards", () => {
+    const d = data();
+    if (!d.evidence || !d.next) throw Error();
+    expect(briefing(d, false)).toMatchObject({
+      focus: { key: "scout1" },
+      cue: goalieCounters.scout1?.action,
+    });
+    d.next.spot = "Line 2 · Left wing";
+    expect(briefing(d, false)).toMatchObject({
+      focus: { key: "onTime" },
+      cue: topics.onTime.action,
+    });
+    expect(briefing(d, true)).toMatchObject({
+      focus: { key: "scout1" },
+      cue: topics.scout1.action,
+    });
+    d.evidence.personal = [];
+    expect(briefing(d, false)?.focus?.key).toBe("touch");
+    d.next.kind = "scrimmage";
+    expect(briefing(d, true)?.focus?.key).toBe("touch");
+    expect(briefing(d, true)?.counter).toBeUndefined();
   });
   it("binds the confirmation to the issued version even when only ice time changes", () => {
     const d = data();

@@ -215,6 +215,10 @@ async function player(t, traffic) {
   await capture(t, "stride");
   await nav(page, "Home").click();
   const prep = page.getByRole("link", { name: /^Game prep/ });
+  await prep.waitFor();
+  const cue = await prep.textContent();
+  assert.match(cue ?? "", /On-time entries · 3 of 5/);
+  assert.doesNotMatch(cue ?? "", /Inside pressure|forechecker/);
   await prep.click();
   await heading(page, "Game prep");
   await heading(page, "Your unit");
@@ -262,6 +266,7 @@ async function finalReview(t, traffic) {
   const review = page.getByRole("link", { name: /^Your game/ });
   await review.waitFor();
   assert.match((await review.textContent()) ?? "", /12:00 on ice/);
+  assert.match((await review.textContent()) ?? "", /On-time entries · 1 of 2/);
   await review.click();
   await heading(page, "My review");
   await heading(page, "Video estimates");

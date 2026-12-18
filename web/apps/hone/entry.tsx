@@ -3,7 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PlayerGameRow } from "../../../src/player/views";
-import { briefing } from "../../../src/team/coaching/reads";
+import { briefing, count, forGame } from "../../../src/team/coaching/reads";
 import { sampleTime } from "../../../src/team/coaching/time";
 import { topics } from "../../../src/team/coaching/topics";
 import { playerPaths } from "../../routes";
@@ -84,13 +84,11 @@ export function HoneFooter({
   const next = data.next?.id === game ? data.next : null;
   const report = data.evidence;
   const film = data.reviews?.find((r) => r.gameId === game);
-  const prep = briefing(data, staff);
+  const prep = next ? briefing(data, staff) : undefined;
   const findings = staff ? report?.team : report?.personal;
-  const finding = next
-    ? findings?.[0]
-    : findings?.find((f) => f.games.some((g) => g.id === game));
-  const sample = finding?.games.find((g) => g.id === game);
-  const counter = prep?.counter;
+  // One visible count must describe the same decision as the cue below it.
+  const finding = next ? prep?.focus : forGame(findings ?? [], game)[0];
+  const sample = finding && `${topics[finding.key].name} · ${count(finding)}`;
   const cue = next
     ? prep?.cue
     : finding
@@ -107,18 +105,12 @@ export function HoneFooter({
       ? times.clock[times.side]
       : 0;
   const meta = next
-    ? [
-        !staff && next.spot,
-        counter &&
-          `${counter.hits} of ${counter.seen} ${topics[counter.key].denom}`,
-      ]
+    ? [!staff && next.spot, sample]
     : [
         !staff && film && `${clock(film.seconds)} on ice`,
         !staff && film && plural(film.shifts, "shift"),
         control > 0 && `${sampleTime(control)} on puck in clips`,
-        finding &&
-          sample &&
-          `${topics[finding.key].name} · ${sample.hits} of ${sample.seen}`,
+        sample,
       ];
   if (!cue && !film && !sample) return null;
   const label = next
