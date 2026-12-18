@@ -87,6 +87,24 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  video:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the film processor
+        run: docker build --platform linux/amd64 -f video/Dockerfile -t sharpen-hone:test .
+      - name: Exercise the processor with no external network or provider credentials
+        run: |
+          docker run --rm --network none -v "$PWD/video/tests:/app/video/tests:ro" \
+            -e HONE_YOLOX_PATH= sharpen-hone:test python3 -B -m unittest discover -s tests
+
   test:
     name: test (${{ matrix.mode }}, ${{ matrix.shard }})
     needs: changes
@@ -224,7 +242,7 @@ jobs:
 
   # The required check verifies the exact job outcomes expected for the classified change.
   check:
-    needs: [changes, static, build, test, tests, browser]
+    needs: [changes, static, build, video, test, tests, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -239,6 +257,6 @@ jobs:
             | ($code == "true" or $code == "false")
               and .changes.result == "success"
               and .static.result == "success"
-              and all(.build, .test, .tests, .browser;
+              and all(.build, .video, .test, .tests, .browser;
                 .result == (if $code == "true" then "success" else "skipped" end))
           ' <<<"$NEEDS" >/dev/null

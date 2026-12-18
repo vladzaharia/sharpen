@@ -1,0 +1,318 @@
+"""Offline HTTP integration using generated media and blind, metered test transports."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import socket
+import subprocess
+import tempfile
+import unittest
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, redirect_stderr
+from functools import partial
+from http.client import HTTPConnection
+from pathlib import Path
+from threading import Event, Thread
+from unittest.mock import patch
+
+import reviewer
+import vision
+from processor.server import Server
+from reviewer.contract import Record
+from reviewer.providers import ANTHROPIC, OPENAI, SONNET, TERRA
+
+START = 1_800_000_000
+AUTH = "Bearer processor-test"
+FEED = {"offset": 0, "angle": "rink", "seconds": 4}
+
+
+def request(**fields: object) -> Record:
+    return {
+        "level": "own",
+        "kind": "game",
+        "startsAt": START,
+        "endsAt": START + 60,
+        "expectedSide": "home",
+        "numbers": [],
+        "maxClips": 1,
+        "feeds": [FEED],
+        "jerseyColors": {
+            "home": {"primary": "#b41414", "secondary": "#f0f0f0"},
+            "away": {"primary": "#1414b4", "secondary": "#f0f0f0"},
+        },
+        "footageMinutes": 1,
+        "downloads": 0,
+        "upgrade": False,
+        "openaiMicros": 18000,
+        "anthropicMicros": 36000,
+        "openaiKey": "mock-first",
+        "anthropicKey": "mock-second",
+        **fields,
+    }
+
+
+def synthetic(path: Path, rate: str = "10") -> bytes:
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            (
+                f"color=c=0xe8e8e8:s=320x180:d=4:r={rate}[ice];"
+                f"color=c=0xb41414:s=34x76:d=4:r={rate}[player];"
+                "[ice][player]overlay=x=30+24*t:y=48"
+            ),
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=8000:cl=mono",
+            "-shortest",
+            "-c:v",
+            "libx264",
+            "-threads:v",
+            "1",
+            "-pix_fmt",
+            "yuv420p",
+            "-metadata",
+            "title=private-input",
+            str(path),
+        ],
+        check=True,
+    )
+    return path.read_bytes()
+
+
+def answer(url: str, headers: dict[str, str], body: Record) -> Record:
+    if url == OPENAI + "/input_tokens":
+        return {"input_tokens": 1400}
+    metric = "scout0" if "Own side is none" in json.dumps(body) else "touch"
+    text = json.dumps(
+        {
+            "phase": "live",
+            "quality": 95,
+            "relevance": 92,
+            "reads": [
+                {
+                    "metric": metric,
+                    "side": "home",
+                    "observed": "yes",
+                    "before": 1,
+                    "decision": 2,
+                    "after": 3,
+                    "kit": [1, 2, 3],
+                    "confidence": 94,
+                    "sideConfidence": 96,
+                }
+            ],
+        }
+    )
+    usage = {"input_tokens": 1400, "output_tokens": 100}
+    if url == OPENAI:
+        return {
+            "usage": usage,
+            "status": "completed",
+            "model": TERRA,
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}],
+        }
+    if url == ANTHROPIC:
+        return {
+            "usage": usage,
+            "stop_reason": "end_turn",
+            "model": SONNET,
+            "content": [{"type": "text", "text": text}],
+        }
+    raise AssertionError("unexpected transport")
+
+
+class Local:
+    def __init__(self, server: Server):
+        self.server = server
+
+    def call(
+        self, method: str, path: str, body: bytes = b"", auth: str = AUTH, **headers: str
+    ) -> tuple[int, bytes]:
+        http = HTTPConnection("127.0.0.1", self.server.server_port)
+        try:
+            http.request(method, path, body, {"Authorization": auth, **headers})
+            response = http.getresponse()
+            data = response.read()
+            if response.status == 200:
+                assert response.getheader("Content-Length") == str(len(data))
+            return response.status, data
+        finally:
+            http.close()
+
+    def run(self, job: Record) -> int:
+        return self.call("POST", "/run", json.dumps(job).encode())[0]
+
+    def status(self) -> Record:
+        code, body = self.call("GET", "/status")
+        assert code == 200
+        assert not any(s in body for s in (b"private", b"mock-", b"path", b"frame-", b"Bearer"))
+        data: Record = json.loads(body)
+        return data
+
+    def finish(self) -> Record:
+        assert self.server.worker
+        self.server.worker.join()
+        assert not (self.server.root / "raw").exists()
+        assert not (self.server.root / "work").exists()
+        return self.status()
+
+
+class Offline(unittest.TestCase):
+    film: bytes
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cls.film = synthetic(Path(directory) / "generated.mp4")
+
+    def setUp(self) -> None:
+        self.enterContext(patch.dict(os.environ, {"HONE_YOLOX_PATH": ""}))
+        self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
+        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
+        self.login = self.enterContext(
+            patch("processor.media.sign_in", return_value="test-session")
+        )
+        self.client = self.enterContext(patch("processor.media.LiveBarn"))
+        self.review = self.enterContext(
+            patch("reviewer.review", wraps=partial(reviewer.review, transport=answer))
+        )
+
+    @contextmanager
+    def service(self) -> Iterator[Local]:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            Server(("127.0.0.1", 0), "processor-test", Path(directory)) as server,
+        ):
+
+            def loopback(
+                address: tuple[str, int], *args: object, **kwargs: object
+            ) -> socket.socket:
+                self.assertEqual(address, server.server_address)
+                sock = socket.socket()
+                sock.connect(address)
+                return sock
+
+            thread = Thread(target=server.serve_forever, args=(0.01,))
+            thread.start()
+            try:
+                with patch("socket.create_connection", loopback):
+                    yield Local(server)
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+class HTTPTests(Offline):
+    def test_real_vision_and_reviewer_mute_the_clip_and_strip_private_fields(self) -> None:
+        with self.service() as api:
+            self.assertEqual(api.status(), {"state": "empty"})
+            self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+            self.assertEqual(api.run(request()), 202)
+            result = api.finish()
+            self.assertEqual(result["state"], "complete", result)
+            self.assertEqual(result["reviewed"], 1, result)
+            self.assertEqual(result["openaiMicros"], 1900)
+            self.assertEqual(result["anthropicMicros"], 3800)
+            self.assertFalse(result["cache"])
+            self.assertEqual(result["coverage"]["seconds"], 4)
+            self.assertFalse(result["coverage"]["complete"])
+            (clip,) = result["clips"]
+            self.assertEqual(clip["reads"][0]["metric"], "touch")
+            self.assertEqual(set(clip), {"id", "angle", "start", "end", "at", "score", "reads"})
+            code, media = api.call("GET", "/clip/" + clip["id"])
+            self.assertEqual(code, 200)
+            self.assertNotIn(b"private-input", media)
+            probe = subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=codec_type,codec_name",
+                    "-of",
+                    "json",
+                    "pipe:0",
+                ],
+                input=media,
+            )
+            self.assertEqual(
+                json.loads(probe)["streams"], [{"codec_name": "h264", "codec_type": "video"}]
+            )
+            self.assertEqual(api.call("GET", "/cache")[0], 404)
+
+    def test_authentication_and_no_request_logs(self) -> None:
+        output = io.StringIO()
+        with self.service() as api, redirect_stderr(output):
+            for method, path in (
+                ("PUT", "/input/0"),
+                ("POST", "/run"),
+                ("GET", "/status"),
+                ("PUT", "/cache"),
+                ("GET", "/cache"),
+                ("GET", "/clip/key"),
+                ("DELETE", "/other"),
+            ):
+                self.assertEqual(
+                    api.call(method, path, b"private-input", auth="Bearer wrong")[0], 401
+                )
+            for path in ("/clip/../cache", "/clip/%2F", "/clip/" + "a" * 81, "/status?private"):
+                self.assertEqual(api.call("GET", path)[0], 404)
+            self.assertEqual(api.status(), {"state": "empty"})
+        self.assertEqual(output.getvalue(), "")
+
+    def test_rejects_bad_lengths_indices_and_json_without_starting(self) -> None:
+        with self.service() as api:
+            for key in ("-1", "00", "12", "..", "1.mp4", "%30"):
+                self.assertEqual(api.call("PUT", "/input/" + key, b"data")[0], 404)
+            self.assertEqual(
+                api.call("PUT", "/cache", b"", **{"Content-Length": str(257 * 1024**2)})[0], 413
+            )
+            self.assertEqual(
+                api.call("PUT", "/input/0", b"", **{"Content-Length": str(8 * 1024**3 + 1)})[0], 413
+            )
+            self.assertEqual(
+                api.call("PUT", "/input/0", b"", **{"Transfer-Encoding": "chunked"})[0], 400
+            )
+            for body in (b"[]", b"{", b'{"id":1,"id":2}', b"\xff"):
+                self.assertEqual(api.call("POST", "/run", body)[0], 400)
+            self.assertEqual(api.status()["state"], "empty")
+            self.assertEqual(api.server.put("0", 100, io.BytesIO(b"part")), 400)
+            with patch("processor.server.MAX_BYTES", 12):
+                self.assertEqual(api.call("PUT", "/input/0", b"123456")[0], 204)
+                self.assertEqual(api.call("PUT", "/input/0", b"123456")[0], 409)
+                self.assertEqual(api.call("PUT", "/input/1", b"1234567")[0], 413)
+                self.assertEqual(api.call("PUT", "/cache", b"cache")[0], 409)
+
+    def test_concurrent_runs_cannot_redeliver_or_replace_a_file(self) -> None:
+        release = Event()
+
+        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+            release.wait()
+            raise vision.VisionError("decode_failed")
+
+        with self.service() as api, patch("vision.process", side_effect=scan) as process:
+            try:
+                self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    self.assertEqual(list(pool.map(api.run, [request()] * 4)), [202] * 4)
+                self.assertEqual(api.status(), {"state": "running"})
+                self.assertEqual(api.call("PUT", "/input/1", self.film)[0], 409)
+            finally:
+                release.set()
+            result = api.finish()
+            self.assertEqual(result["error"], "decode_failed")
+            self.assertTrue(result["committed"])
+            self.assertFalse(result["uncertain"])
+            self.assertEqual(api.run(request()), 202)
+            process.assert_called_once()
+            self.assertEqual(result, api.status())

@@ -1,0 +1,17 @@
+**
+!video/
+!video/Dockerfile
+!video/livebarn/
+!video/livebarn/*.py
+!video/livebarn/*.mjs
+!video/vision/
+!video/vision/*.py
+!video/vision/requirements.txt
+!video/reviewer/
+!video/reviewer/*.py
+!video/processor/
+!video/processor/*.py
+!src/
+!src/team/
+!src/team/coaching/
+!src/team/coaching/topics.json

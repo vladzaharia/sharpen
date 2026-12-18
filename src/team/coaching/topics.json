@@ -1,0 +1,300 @@
+{
+  "scout0": {
+    "name": "Weak-side exits",
+    "scheme": "scout0",
+    "denom": "breakout attempts under pressure",
+    "action": "Let the first forward press. Check over your shoulder and stay inside the far wing.",
+    "observed": "Under pressure on one wall, their defender passes across to the far wing.",
+    "more": "If the wing curls low, protect the middle.",
+    "drill": 32,
+    "kind": "scout"
+  },
+  "scout1": {
+    "name": "Wide entries",
+    "scheme": "scout1",
+    "denom": "rush entries",
+    "action": "Use short backward pushes on your inside edges. Let your partner take the second attacker.",
+    "observed": "Their carrier crosses the blue line outside the dots.",
+    "more": "If your partner falls behind, stay between the attackers and guard the pass across.",
+    "drill": 25,
+    "kind": "scout"
+  },
+  "scout2": {
+    "name": "Passes back to the point",
+    "scheme": "scout2",
+    "denom": "possessions below the dots with a point option",
+    "action": "With the slot covered, close from inside on the pass. Keep your blade in the shot lane.",
+    "observed": "They pass from below the dot back to a defender near the blue line.",
+    "more": "If they keep it low, hold the middle.",
+    "drill": 33,
+    "kind": "scout"
+  },
+  "scout3": {
+    "name": "Near-post looks",
+    "scheme": "scout3",
+    "denom": "plays from behind the net",
+    "action": "Guard the pass into the slot with your blade down. Leave the near post to the goalie.",
+    "observed": "Their carrier brings the puck from behind the net to the near post.",
+    "more": "On a pass across, the far defender covers.",
+    "drill": 34,
+    "kind": "scout"
+  },
+  "scout4": {
+    "name": "Inside pressure",
+    "scheme": "scout4",
+    "denom": "retrievals with a second forechecker in view",
+    "action": "Check up the wall over your shoulder. Curl below the hash marks and call if open.",
+    "observed": "Their first forechecker closes on the retriever while the second cuts off the defending centre.",
+    "more": "If both lanes close, the retriever turns back.",
+    "drill": 2,
+    "kind": "scout"
+  },
+  "scout5": {
+    "name": "Blue-line pressure",
+    "scheme": "scout5",
+    "denom": "entry attempts at their blue line",
+    "action": "Chip softly behind the defender only if the wing can follow the puck over the line at speed.",
+    "observed": "Their defender steps up at the blue line and leaves room behind along the wall.",
+    "more": "Without close support, turn back early and regroup.",
+    "drill": 36,
+    "kind": "scout"
+  },
+  "scout6": {
+    "name": "First to the rebound",
+    "scheme": "scout6",
+    "denom": "loose rebounds in the slot",
+    "action": "Get inside with your blade down. Clear wide while your partner guards the other forward.",
+    "observed": "Their far forward cuts to the slot and gets the first touch on loose rebounds.",
+    "more": "Stop if the goalie covers.",
+    "drill": 35,
+    "kind": "scout"
+  },
+  "scout7": {
+    "name": "Long clears",
+    "scheme": "scout7",
+    "denom": "clear attempts with the release and destination in view",
+    "action": "Stay above both defenders until recovery or a whistle. Give the retriever an outlet.",
+    "observed": "They send the puck from their half deep into our end.",
+    "more": "Watch the official. Keep skating until the whistle.",
+    "drill": 1,
+    "kind": "scout"
+  },
+  "scout8": {
+    "name": "High forechecker",
+    "scheme": "scout8",
+    "denom": "retrievals against their forecheck",
+    "action": "Check over your shoulder before pickup. Pass low to our centre if the lane is clear.",
+    "observed": "One forechecker stays high near the blue line while the other closes on the wall.",
+    "more": "If they cover the centre, use the wall only when it opens.",
+    "drill": 1,
+    "kind": "scout"
+  },
+  "scout9": {
+    "name": "Low centre support",
+    "scheme": "scout9",
+    "denom": "their puck retrievals",
+    "action": "Let our first forward pressure the puck. Keep your blade flat across the pass to their centre.",
+    "observed": "Their centre curls below the faceoff dot to offer a short pass on retrievals.",
+    "more": "Shift wide once the pass goes to the wall.",
+    "drill": 32,
+    "kind": "scout"
+  },
+  "scout10": {
+    "name": "Delayed entries",
+    "scheme": "scout10",
+    "denom": "entry attempts",
+    "action": "Shorten your backward pushes as they slow. Hold the inside lane and call out the trailer.",
+    "observed": "Their carrier slows just outside our blue line while a second skater catches up.",
+    "more": "If our centre cannot cover the trailer, protect the middle and let the carrier stay wide.",
+    "drill": 25,
+    "kind": "scout"
+  },
+  "scout11": {
+    "name": "Cross-slot passes",
+    "scheme": "scout11",
+    "denom": "wide rushes",
+    "action": "Check over your shoulder for the far wing. Stay goal side with your blade in the passing lane.",
+    "observed": "Their wide carrier sends the puck across the slot as the other wing cuts in.",
+    "more": "If the pass gets through, stay inside the receiver.",
+    "drill": 39,
+    "kind": "scout"
+  },
+  "scout12": {
+    "name": "Quick point shots",
+    "scheme": "scout12",
+    "denom": "visible receptions at the point",
+    "action": "Push out from inside as the pass leaves the wall. Stay balanced with your stick down.",
+    "observed": "Their defender shoots on the first touch of a pass back to the point.",
+    "more": "If late, keep the goalie’s view clear.",
+    "drill": 33,
+    "kind": "scout"
+  },
+  "scout13": {
+    "name": "Two on the wall",
+    "scheme": "scout13",
+    "denom": "pucks sent around the end boards",
+    "action": "Shoulder-check behind the net. Bank it back only if your partner calls and the lane is clear.",
+    "observed": "Two forecheckers chase the puck around the boards toward the same corner.",
+    "more": "Without a call, shield the puck and look for support.",
+    "drill": 37,
+    "kind": "scout"
+  },
+  "scout14": {
+    "name": "Early stretch routes",
+    "scheme": "scout14",
+    "denom": "their changes of possession",
+    "action": "Scan across on the turnover. Match the deepest wing from the inside, between them and our net.",
+    "observed": "Their far wing takes off up the ice as soon as their team wins possession.",
+    "more": "Stay with the wing until a teammate takes over.",
+    "drill": 5,
+    "kind": "scout"
+  },
+  "scout15": {
+    "name": "Offside risk",
+    "scheme": "scout15",
+    "denom": "entries with the puck and skates visible at the line",
+    "action": "Push back on alternating inside edges as the carrier speeds up. Play to the whistle.",
+    "observed": "Their wing crosses our blue line before the puck as the carrier slows.",
+    "more": "If the wing clears the zone before the puck enters, track the return. Keep defending until the whistle.",
+    "drill": 25,
+    "kind": "scout"
+  },
+  "onTime": {
+    "name": "On-time entries",
+    "scheme": "onTime",
+    "denom": "entries with the puck, the supporting skater’s skates and the blue line visible",
+    "action": "Keep a stride in reserve. Curl wide or shorten your stride if the carrier slows.",
+    "observed": "The supporting skater waits for the puck to clear the blue line.",
+    "more": "An early arrival alone does not establish an offside call.",
+    "drill": 0,
+    "kind": "own"
+  },
+  "touch": {
+    "name": "Wall receptions",
+    "scheme": "touch",
+    "denom": "playable passes along the wall",
+    "action": "Scan inside, then show your blade away from pressure.",
+    "observed": "The first touch keeps the puck within reach into the next stride.",
+    "more": "A controlled reception can still end in a failed exit.",
+    "drill": 2,
+    "kind": "own"
+  },
+  "returning": {
+    "name": "Inside recoveries",
+    "scheme": "returning",
+    "denom": "returns with a visible trailing opponent",
+    "action": "Look over your shoulder. Hold the inside lane until someone calls the switch.",
+    "observed": "The returning skater gets between the late attacker and the net.",
+    "more": "Check who has the carrier before leaving the middle.",
+    "drill": 5,
+    "kind": "own"
+  },
+  "change": {
+    "name": "Covered changes",
+    "scheme": "change",
+    "denom": "changes with the outgoing skater, replacement, cover and live play visible",
+    "action": "Call early. Change one at a time with the puck deep and the middle covered.",
+    "observed": "The replacement comes on with cover behind the change.",
+    "more": "If possession turns, cover the rush first.",
+    "drill": 38,
+    "kind": "own"
+  },
+  "goalieSet": {
+    "name": "Set at release",
+    "scheme": "goalieSet",
+    "denom": "visible releases with time to set and the goalie’s movement visible",
+    "action": "Track the pass and brake on the new angle if time permits.",
+    "observed": "The goalie arrives balanced and square before the shot.",
+    "more": "Only grade releases when there is time to set.",
+    "drill": 31,
+    "kind": "goalie"
+  },
+  "hold": {
+    "name": "Pucks held",
+    "scheme": "hold",
+    "denom": "controllable shots in reach",
+    "action": "Track into the glove or body. Follow any loose puck immediately.",
+    "observed": "The goalie visibly secures the shot without a loose rebound.",
+    "more": "A hold is separate from a whistle. These are a subset of the shots faced.",
+    "drill": 30,
+    "kind": "goalie"
+  },
+  "reset": {
+    "name": "Second efforts",
+    "scheme": "reset",
+    "denom": "visible second releases with time to recover after the first save",
+    "action": "Locate the rebound first. Turn to it and recover toward the new shot line.",
+    "observed": "The goalie resets to the rebound before the next shot.",
+    "more": "Only live follow-ups count. Immediate jams are excluded.",
+    "drill": 30,
+    "kind": "goalie"
+  },
+  "press1": {
+    "name": "Exits against one",
+    "scheme": "press1",
+    "denom": "exit attempts under one forechecker",
+    "action": "If the checker stays wide, carry into the middle. Keep low support available.",
+    "observed": "The puck leaves the zone under control against one forechecker.",
+    "more": "An exit counts with possession across the blue line.",
+    "drill": 1,
+    "kind": "own"
+  },
+  "press2": {
+    "name": "Exits against two",
+    "scheme": "press2",
+    "denom": "exit attempts under two forecheckers",
+    "action": "Get low in support. When the second checker closes the middle, show a target on the wall.",
+    "observed": "The puck leaves the zone under control against two forecheckers.",
+    "more": "An exit counts with possession across the blue line.",
+    "drill": 1,
+    "kind": "own"
+  },
+  "ownClear": {
+    "name": "Icing risk",
+    "scheme": "ownClear",
+    "denom": "long clears with centre and the far goal line visible",
+    "action": "Check for a short outlet before clearing. Play to the whistle.",
+    "observed": "The puck travels from the defending half beyond the far goal line untouched.",
+    "more": "This tracks long clears. Strength, touches and league rules affect icing. Only an official can confirm the call.",
+    "drill": 1,
+    "kind": "own"
+  },
+  "offside": {
+    "name": "Offside risk",
+    "denom": "entries with the puck and skates visible at the line",
+    "observed": "The supporting skater appears to enter ahead of the puck and remains inside as it crosses.",
+    "action": "Keep your skates outside until the puck clears the line. Play to the whistle.",
+    "scheme": "onTime",
+    "drill": 0,
+    "kind": "own",
+    "more": "Early entry and a confirmed offside call are different. League rules apply."
+  },
+  "retrieval": {
+    "name": "First pass out",
+    "denom": "retrievals with a passing option in view",
+    "observed": "The first outlet reaches a teammate under pressure.",
+    "action": "Check for pressure before you reach the puck. Pick out your short outlet and pass to the open blade.",
+    "scheme": "retrieval",
+    "drill": 1,
+    "kind": "own"
+  },
+  "finish": {
+    "name": "Shots on target",
+    "denom": "visible shot attempts with the goal in view",
+    "observed": "The puck enters the goal or would have entered without the goalie’s save.",
+    "action": "Pick a clear lane. Set your blade before the pass arrives and finish toward the target.",
+    "scheme": "d6",
+    "drill": 6,
+    "kind": "own",
+    "more": "Exclude blocked shots, misses and shots off the post that stay out."
+  },
+  "support": {
+    "name": "Outlet support",
+    "denom": "retrievals with the support skater visible",
+    "observed": "The receiver gets into a clear passing lane before the first pass.",
+    "action": "Check the second forechecker. Offer your blade outside the passing shadow.",
+    "scheme": "press2",
+    "drill": 1,
+    "kind": "own"
+  }
+}
