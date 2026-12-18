@@ -4,6 +4,7 @@ export const playerPaths = {
   schedule: "/apps/player/schedule",
   games: "/apps/player/games",
   game: "/apps/player/games/$gameId",
+  hone: "/apps/player/hone",
   sharpening: "/apps/player/sharpening",
   profile: "/apps/player/profile",
   person: "/apps/player/players/$personId",

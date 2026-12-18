@@ -22,6 +22,12 @@ describe("deployment secrets", () => {
     expect(secrets).toEqual({
       ...firstInstall,
       STRIDE_ACTIVITY_KEY: "",
+      HONE_VIDEO_POLICY: "",
+      HONE_OPENAI_API_KEY: "",
+      HONE_ANTHROPIC_API_KEY: "",
+      HONE_LIVEBARN_EMAIL: "",
+      HONE_LIVEBARN_PASSWORD: "",
+      HONE_LIVEBARN_TOKEN: "",
       RALLY_ACTIVITY_KEY: "",
       PLATFORM_OPERATORS: "",
       LEAGUE_LINK_KEY: "",

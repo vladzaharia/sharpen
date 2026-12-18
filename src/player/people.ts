@@ -19,6 +19,7 @@ import {
 import { playerKind, readPositions, skaterPositions } from "../team/positions";
 import { reminderLevel } from "../team/reminders";
 import { scoreWords } from "../team/result";
+import { honeTier, lineupSettings } from "../team/smartmatch/method";
 import { lastGames, playerStats } from "../team/stats";
 import { teamMarks } from "../team/team-marks";
 import { people as namesOf } from "../team/whos-in";
@@ -340,6 +341,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       teams: teams.map((t) => ({
         ...t,
         role: roleOn(ctx, t.id),
+        ...honeTier(lineupSettings(ctx.sql, t.id)),
         numeral: "",
         logo: marks.get(t.id)?.logo ?? null,
         color: marks.get(t.id)?.color,
@@ -381,6 +383,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     teams: teams.map((t) => ({
       ...t,
       role: roleOn(ctx, t.id),
+      ...honeTier(lineupSettings(ctx.sql, t.id)),
       numeral:
         memberships.find((team) => team.id === t.id)?.numeral || fallback,
       logo: marks.get(t.id)?.logo ?? null,

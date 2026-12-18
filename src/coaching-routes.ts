@@ -1,0 +1,143 @@
+import {
+  authenticate,
+  secretMatches,
+  validJsonWrite,
+  validOrigin,
+} from "./auth";
+import type { Env } from "./env";
+import { InputError } from "./errors";
+import { jsonObject } from "./request-body";
+import { sessionWorkshop } from "./review/access";
+import type { HoneSurface } from "./team/coaching/service";
+
+const headers = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+const bad = (error: string, status = 400) =>
+  Response.json({ error }, { status, headers });
+const denied = () => bad("This page is out of date.", 403);
+const success = (result: unknown) => Response.json(result, { headers });
+
+export async function coachingRoute(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  const match =
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video))?$/.exec(
+      url.pathname,
+    );
+  if (!match) return null;
+  const surface = match[1] as HoneSurface,
+    resource = match[2];
+  if (
+    resource &&
+    (resource === "clip" ? surface === "team" : surface !== "gameday")
+  )
+    return bad("Unavailable.", 404);
+  const method = request.method;
+  if (
+    !(method === "GET" && resource !== "upload") &&
+    !(method === "POST" && resource !== "clip")
+  )
+    return bad("Method not allowed.", 405);
+  const auth = await authenticate(request, env, url, resource === "clip");
+  if (auth instanceof Response) return auth;
+  const { guildId, session, actor, csrf } = auth;
+  if (resource && session.audience === "review")
+    return bad("Game film is unavailable.", 403);
+  const binary =
+    resource === "upload" &&
+    request.headers.get("Content-Type") === "application/octet-stream";
+  let body: Record<string, unknown> | undefined;
+  if (binary) {
+    if (
+      !validOrigin(request, env) ||
+      !(await secretMatches(request.headers.get("X-CSRF-Token"), csrf))
+    )
+      return denied();
+    if (!request.body || request.headers.has("Content-Encoding"))
+      return bad("Choose a recording.");
+    body = {
+      action: "part",
+      id: url.searchParams.get("id"),
+      part: Number(url.searchParams.get("part")),
+      team: url.searchParams.get("team"),
+      bytes: Number(request.headers.get("Content-Length")),
+    };
+  } else if (method === "POST") {
+    if (!(await validJsonWrite(request, env, csrf))) return denied();
+    try {
+      body = await jsonObject(request, 32768);
+    } catch (e) {
+      return bad(e instanceof InputError ? e.message : "Check the request.");
+    }
+    if (resource === "upload" && body.action === "part")
+      return bad("Choose a recording.");
+  }
+  const team = body ? body.team : url.searchParams.get("team");
+  const workshop = sessionWorkshop(env, session, guildId);
+  await workshop.bootstrap(guildId);
+  if (resource === "clip") {
+    const id = url.searchParams.get("id") ?? "";
+    const reply = await workshop.honeMedia(actor, surface, team, {
+      kind: "clip",
+      id,
+    });
+    if (!reply.result || !("key" in reply.result) || !reply.result.key)
+      return bad("Clip unavailable.", 404);
+    const clip = await env.HONE_FILM.get(reply.result.key);
+    if (!clip) return bad("Clip unavailable.", 404);
+    return new Response(clip.body, {
+      headers: {
+        ...headers,
+        "Content-Type": "video/mp4",
+        "Content-Length": String(clip.size),
+        "Cross-Origin-Resource-Policy": "same-origin",
+      },
+    });
+  }
+  if (resource === "video") {
+    const reply = await workshop.honeVideo(
+      actor,
+      team,
+      body,
+      url.searchParams.get("opponent") ?? undefined,
+      url.searchParams.has("count")
+        ? Number(url.searchParams.get("count"))
+        : undefined,
+    );
+    if (reply.error) return bad(reply.error, reply.denied ? 403 : 400);
+    return success(reply.result);
+  }
+  if (resource === "upload" && body) {
+    const reply = await workshop.honeMedia(actor, surface, team, {
+      kind: "upload",
+      body,
+    });
+    if (!reply.result) return bad(reply.error, reply.denied ? 403 : 400);
+    if ("ticket" in reply.result) {
+      if (!binary || !request.body) return bad("Choose a recording.");
+      const { ticket } = reply.result;
+      const pending = env.HONE_FILM.resumeMultipartUpload(
+        ticket.key,
+        ticket.uploadId,
+      );
+      const part = await pending.uploadPart(ticket.part, request.body);
+      const confirm = await workshop.honeMedia(actor, surface, team, {
+        kind: "receipt",
+        id: ticket.id,
+        part,
+      });
+      if (!confirm.result)
+        return bad(confirm.error, confirm.denied ? 403 : 400);
+      return success({ ok: true });
+    }
+    if ("key" in reply.result) return bad("Upload unavailable.", 403);
+    return success(reply.result);
+  }
+  const result = await workshop.honePanel(actor, surface, team, body);
+  if (result.error) return bad(result.error, result.denied ? 403 : 400);
+  return success({ ...result.result, csrf, guildId });
+}

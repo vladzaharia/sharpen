@@ -6,6 +6,7 @@ import { gameDuties } from "./duties";
 import { suspendedAmong } from "./eligibility";
 import {
   CALLED_OFF_LIMIT,
+  coachingSeat,
   dayOf,
   type GamedayCaller,
   type GamedayLinks,
@@ -460,7 +461,7 @@ export function gamedayCalendar(
   };
   const self = personOf(sql, caller.discordId);
   return {
-    team: teamRef(sql, id),
+    team: teamRef(sql, id, caller),
     now,
     from,
     to,
@@ -592,13 +593,23 @@ export function gamedayHome(
     leagueLinked: leagueLinked(sql, id),
     date: dayOf(now, zone),
     team: {
-      ...teamRef(sql, id),
+      ...teamRef(sql, id, caller),
       minDressed: gameSettings(sql, id).min_dressed,
     },
-    teams: gamedayTeams(sql, caller, "all").map((team) => teamRef(sql, team)),
+    teams: gamedayTeams(sql, caller, "all").map((team) =>
+      teamRef(sql, team, caller),
+    ),
     today: todayId
       ? {
-          ...gamedaySnapshot(sql, todayId, zone, now, links, caller.discordId),
+          ...gamedaySnapshot(
+            sql,
+            todayId,
+            zone,
+            now,
+            links,
+            caller.discordId,
+            coachingSeat(caller, id),
+          ),
           standing: standing(sql, todayId, context),
         }
       : null,
@@ -814,8 +825,10 @@ export function gamedayPlayers(
       ),
   })).filter((group) => group.players.length);
   return {
-    team: teamRef(sql, id),
-    teams: gamedayTeams(sql, caller, "all").map((team) => teamRef(sql, team)),
+    team: teamRef(sql, id, caller),
+    teams: gamedayTeams(sql, caller, "all").map((team) =>
+      teamRef(sql, team, caller),
+    ),
     count: members.length,
     groups,
   };

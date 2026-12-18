@@ -37,6 +37,7 @@ import { restorable } from "./restorable";
 import { resultSummary } from "./result";
 import { seasonKey } from "./rules/resolve";
 import type { GoalRow } from "./scoring";
+import { draftInsights } from "./smartmatch/insights";
 import {
   fixtureHome,
   type MarkRow,
@@ -59,7 +60,7 @@ import {
   stagedChanges,
 } from "./roster";
 import { gameSettings } from "./settings";
-import { lineupSettings, wireOptions } from "./smartmatch/method";
+import { honeTier, lineupSettings, wireOptions } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
 import { type GameLine, gameLines } from "./stats";
 import { acceptedSpot } from "./sub-seat";
@@ -320,6 +321,28 @@ export type GamedayCaller = {
   /** A manager or administrator: may open any team's Game Day, to read it and to act. */
   manager?: boolean;
 };
+
+/** Private film requires a team seat even while an administrator is helping run Game Day. */
+export function coachingSeat(
+  caller: Pick<GamedayCaller, "rank">,
+  team: string,
+) {
+  const rank = caller.rank(team);
+  return rank === "captain" || rank === "alternate";
+}
+function coachingTier(
+  settings: ReturnType<typeof lineupSettings>,
+  seat: boolean,
+): { coaching?: false; hone?: "plus" | "training" } {
+  return seat ? honeTier(settings) : { coaching: false as const };
+}
+function privateAudience(
+  contact: string | undefined,
+  seat: boolean,
+  plus: boolean,
+) {
+  return plus && seat ? `film-${contact ?? "team"}` : contact;
+}
 
 /** How the caller may open a team: through a seat, or as a manager acting without one. */
 export type GamedayAccess = "captain" | "alternate" | "manager";
@@ -1228,6 +1251,7 @@ export function gamedaySnapshot(
   now: number,
   links?: GamedayLinks,
   actorId?: string,
+  seat = false,
 ) {
   const limited = contactLimits(sql, actorId);
   const game = sql
@@ -1295,6 +1319,7 @@ export function gamedaySnapshot(
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
   const settings = lineupSettings(sql, game.team_id);
+  const stamp = privateAudience(limited.stamp, seat, settings.honePlusEnabled);
   const options = wireOptions(settings.options);
   const playing = roster ? null : seated(sql, gameId);
   // A previous game's lineup retains its original format after a team changes settings.
@@ -1318,10 +1343,11 @@ export function gamedaySnapshot(
       ({ event, counts }) => ({ ...event, counts }),
     ),
     announcements: gameAnnouncements(sql, game.team_id, game.id, { actorId }),
-    ...(limited.stamp && { audience: limited.stamp }),
+    ...(stamp && { audience: stamp }),
     team: team
       ? {
           ...team,
+          ...coachingTier(settings, seat),
           minDressed: gameSettings(sql, game.team_id).min_dressed,
         }
       : null,
@@ -1380,7 +1406,14 @@ export function gamedaySnapshot(
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     ...options,
-    ...(settings.honePlusEnabled && { film: filmView(sql, game, now, ids) }),
+    ...(seat &&
+      settings.options.honeEnabled &&
+      roster &&
+      game.starts_at > now && {
+        draftInsights: draftInsights(sql, game.team_id, game.id, now),
+      }),
+    ...(seat &&
+      settings.honePlusEnabled && { film: filmView(sql, game, now, ids) }),
     leagueLinked: leagueLinked(sql, game.team_id),
     /** The opponent's players to look out for, up to three; empty when there is nothing to show. */
     watch: watchOf(sql, game),
@@ -1539,7 +1572,12 @@ export function gamedayGame(
   if (
     since !== null &&
     since === game.gameday_revision &&
-    audience === contactLimits(sql, caller.discordId).stamp
+    audience ===
+      privateAudience(
+        contactLimits(sql, caller.discordId).stamp,
+        coachingSeat(caller, game.team_id),
+        lineupSettings(sql, game.team_id).honePlusEnabled,
+      )
   ) {
     const dismissed = dismissedAnnouncements(
       sql,
@@ -1561,6 +1599,7 @@ export function gamedayGame(
     now,
     links,
     caller.discordId,
+    coachingSeat(caller, game.team_id),
   );
   const information = gameInformation(sql, game);
   if (game.status !== "final" && game.status !== "forfeit")
@@ -1664,14 +1703,21 @@ export const dayOf = (seconds: number, zone: string) =>
     .toString();
 
 /** A team as the switch lists it: id, name and the logo path the logo route serves. */
-export function teamRef(sql: Sql, id: string) {
+export function teamRef(
+  sql: Sql,
+  id: string,
+  caller: Pick<GamedayCaller, "rank">,
+) {
   const team = sql
     .exec<MarkRow>(
       "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE id = ?",
       id,
     )
     .one();
-  return teamMark(team);
+  return {
+    ...teamMark(team),
+    ...coachingTier(lineupSettings(sql, id), coachingSeat(caller, id)),
+  };
 }
 
 /** How many cancelled or postponed games Game Day lists for Restore. */
@@ -1695,7 +1741,9 @@ export function gamedayToday(
   const games = teams
     .map((teamId) => currentGame(sql, teamId, now, zone))
     .filter((id) => id !== null)
-    .map((id) => gamedaySnapshot(sql, id, zone, now, links, caller.discordId))
+    .map((id) =>
+      gamedaySnapshot(sql, id, zone, now, links, caller.discordId, true),
+    )
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
   const calledOff = teams
     .flatMap((teamId) =>
@@ -1710,7 +1758,7 @@ export function gamedayToday(
         .toArray(),
     )
     .map((row) =>
-      gamedaySnapshot(sql, row.id, zone, now, links, caller.discordId),
+      gamedaySnapshot(sql, row.id, zone, now, links, caller.discordId, true),
     )
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id))
     .slice(0, CALLED_OFF_LIMIT);
@@ -1719,6 +1767,6 @@ export function gamedayToday(
     date: dayOf(now, zone),
     games,
     calledOff,
-    teams: openable.map((id) => teamRef(sql, id)),
+    teams: openable.map((id) => teamRef(sql, id, caller)),
   };
 }

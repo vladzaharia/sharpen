@@ -729,6 +729,20 @@ const penaltyPeople = (sql: Sql, games: string[]) =>
     ? [...new Set(games.flatMap((id) => gamePeople(sql, id)))].sort()
     : [];
 
+function protectAnalysis(sql: Sql, teamId: string, gameId?: string) {
+  if (
+    tableExists(sql, "hone_jobs") &&
+    sql
+      .exec(
+        "SELECT 1 FROM hone_jobs WHERE team_id=?1 AND (?2 IS NULL OR game_id=?2) AND state IN ('reserved','running','uncertain') LIMIT 1",
+        teamId,
+        gameId ?? null,
+      )
+      .toArray().length
+  )
+    throw new InputError("Settle the film review before deleting.");
+}
+
 /** A posted Captain or Alternate card protects a game just like its player card.
  * The delete transaction checks again even when the editor showed Delete. */
 const hasGamePost = (sql: Sql, id: string) =>
@@ -752,6 +766,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
     throw new InputError("A league game can only be cancelled.");
   if (hasGamePost(sql, id))
     throw new InputError("Posted games can only be cancelled.");
+  protectAnalysis(sql, game.team_id, id);
   stopUnposted(sql, id);
   sql.exec(
     "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3",
@@ -791,6 +806,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
  */
 export function removeTeamGames(sql: Sql, teamId: string) {
   if (!tableExists(sql, "games")) return;
+  protectAnalysis(sql, teamId);
   const open = sql
     .exec(
       "SELECT 1 FROM games WHERE team_id = ? AND status IN ('scheduled','postponed') AND archived_at IS NULL LIMIT 1",

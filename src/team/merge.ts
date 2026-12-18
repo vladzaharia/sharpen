@@ -7,6 +7,7 @@ import {
 } from "../copy";
 import { InputError } from "../errors";
 import { repointProfile } from "../profiles";
+import { checkReviewJerseys, withdrawSkates } from "./coaching/people";
 import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
@@ -70,6 +71,13 @@ const ROWS: Spec[] = [
   },
   { table: "player_kinds", column: "person_id", key: ["team_id"] },
   { table: "game_film", column: "person_id", key: ["game_id"] },
+  // Unlink follows only the original jersey and role. A later dispute stays with it.
+  {
+    table: "hone_numbers",
+    column: "person_id",
+    key: ["job", "number", "goalie"],
+    unique: ["job"],
+  },
   { table: "availability", column: "person_id", key: ["game_id"] },
   { table: "availability_log", column: "person_id", key: ["id"] },
   { table: "nudges", column: "person_id", key: ["game_id", "at"] },
@@ -194,6 +202,9 @@ const ROWS: Spec[] = [
 export const MERGED_COLUMNS = [
   ...ROWS.map((s) => `${s.table}.${s.column}`),
   "rosters.published_slots",
+  // withdrawSkates removes both sides of a share, including its participant list.
+  "hone_skates.owner_person",
+  "hone_skaters.person_id",
 ];
 
 /** The word for what Unlink could not restore, by table, in the order a message lists them. */
@@ -242,6 +253,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   playoff_exemptions: "exemptions",
   ca_alerts: "alerts",
   game_film: "film",
+  hone_numbers: "film",
   attendance: "attendance",
   game_awards: "awards",
   duty_optins: "duties",
@@ -842,6 +854,7 @@ export function linkAccount(
     .toArray()[0];
   if (!to || to.merged_into) throw new InputError("Player not found.");
   if (to.account) throw new InputError("That player has an account.");
+  if (exists(sql, "hone_numbers")) checkReviewJerseys(sql, from, personId);
   return mergePeople(sql, from, personId, discordId, choices, actorId, now);
 }
 
@@ -877,6 +890,8 @@ function mergePeople(
     : null;
   if (exists(sql, "person_phone_meta") && exists(sql, "person_phones"))
     settlePhones(sql, from, personId, dropped);
+  if (exists(sql, "hone_skates"))
+    withdrawSkates(sql, from, personId, discordId);
   for (const s of ROWS)
     if (!s.external && exists(sql, s.table))
       moveRows(sql, s, from, personId, moved, dropped, fromWins);
@@ -961,6 +976,7 @@ export function unlinkAccount(
   if (!merge) throw new InputError("That account is not merged.");
   const from = merge.from_person;
   const to = merge.to_person;
+  if (exists(sql, "hone_skates")) withdrawSkates(sql, from, to, discordId);
   const lost: Record<string, number> = {};
   const miss = (table: string, count = 1) => {
     const kind = KIND_OF[table];
@@ -1198,6 +1214,7 @@ function checkJoin(sql: Sql, keepId: string, dropId: string) {
   if (keep.account && drop.account) throw new InputError(JOIN_TWO_ACCOUNTS);
   // An account moved by a join could not be taken back, so the record with the account is the one to keep.
   if (drop.account) throw new InputError(JOIN_KEEP_ACCOUNT);
+  if (exists(sql, "hone_numbers")) checkReviewJerseys(sql, dropId, keepId);
 }
 
 const count = (sql: Sql, table: string, column: string, id: string) =>

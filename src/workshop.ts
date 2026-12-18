@@ -165,6 +165,7 @@ import {
   recordSummary,
   unchangedServers,
 } from "./core/platform";
+import { isReviewGuild } from "./core/review-scope";
 import { SECTION_STORES } from "./core/section-stores";
 import {
   isSectionId,
@@ -279,6 +280,7 @@ import {
   type SessionConfig,
 } from "./model";
 import { officeSummary } from "./office-home";
+import type { FilmConfirmation, FilmResult } from "./platform-film";
 import {
   type PlayerEnv,
   parsePlayerAction,
@@ -361,6 +363,30 @@ import {
 import { dismissAnnouncement } from "./team/announcements";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
+import {
+  type Reply as HoneReply,
+  type Ticket as HoneTicket,
+  type Update as HoneUpdate,
+  jobs,
+  lifecycle,
+} from "./team/coaching/jobs";
+import {
+  filmCharges,
+  filmStatus,
+  reconcileFilm,
+} from "./team/coaching/reconciliation";
+import { allowances } from "./team/coaching/resources";
+import {
+  coachingAccess,
+  coachingPanel,
+  type HoneSurface,
+} from "./team/coaching/service";
+import {
+  type MediaAction,
+  mediaOperation,
+  videoOperation,
+} from "./team/coaching/video-service";
+import type { CoachingActor } from "./team/coaching/view";
 import { contactLimits } from "./team/contact";
 import {
   applyDisciplineAction,
@@ -1205,6 +1231,34 @@ export class Workshop extends DurableObject<Env> {
       suspended: this.suspended(),
       honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
     };
+  }
+  platformFilmCharges() {
+    const { storage } = this.ctx;
+    if (this.review || teamBroken({ storage })) return [];
+    return filmCharges(storage.sql);
+  }
+
+  async platformReconcileFilm(
+    input: FilmConfirmation,
+    operatorId: string,
+  ): Promise<FilmResult> {
+    const { storage } = this.ctx;
+    const guildId = this.serverId();
+    return this.ctx.blockConcurrencyWhile(async (): Promise<FilmResult> => {
+      if (this.review || teamBroken({ storage })) return { status: "stale" };
+      const status = filmStatus(storage.sql, input);
+      if (status !== "pending") return { status };
+      await this.env.WORKSHOPS.getByName(
+        "member-directory",
+      ).recordPlatformAction({
+        operatorId,
+        action: "film-reconcile",
+        guildId,
+        requestId: JSON.stringify([guildId, input.jobId]),
+        detail: JSON.stringify([input.jobId, input.maxMicros]),
+      });
+      return reconcileFilm(storage, input, Math.floor(Date.now() / 1000));
+    });
   }
   async platformHone(enabled: boolean, operatorId: string) {
     if (typeof enabled !== "boolean") throw new InputError("Choose on or off.");
@@ -2266,6 +2320,130 @@ export class Workshop extends DurableObject<Env> {
       settings,
       computeAccess(actor, settings, this.sharpeningOn()),
       actor,
+    );
+  }
+  private honeActor(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+  ): CoachingActor {
+    const who = this.teamGamesWho(actor);
+    const sql = this.ctx.storage.sql;
+    const admin = computeAccess(
+      actor,
+      this.settings(),
+      this.sharpeningOn(),
+    ).administrator;
+    const teamId = coachingAccess(sql, who, surface, team, admin);
+    const guildId = this.serverId();
+    return {
+      guildId,
+      teamId,
+      userId: actor.id,
+      personId: personOf(sql, actor.id) ?? undefined,
+      staff: surface === "gameday",
+      admin: surface === "team",
+      now: Math.floor(Date.now() / 1000),
+      review: isReviewGuild(guildId),
+    };
+  }
+  async honePanel(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    body?: Record<string, unknown>,
+  ) {
+    let denied = true;
+    try {
+      if (body) this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      denied = false;
+      const result = coachingPanel(this.ctx.storage, who, body);
+      if (who.admin && result.plus && !who.review)
+        return {
+          result: {
+            ...result,
+            finance: allowances(this.ctx.storage.sql, who, this.env),
+            jobs: jobs(this.ctx.storage.sql, who.teamId),
+          },
+        } as const;
+      return { result } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  async honeMedia(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    task: MediaAction,
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      denied = false;
+      return {
+        result: await mediaOperation(this.ctx.storage, this.env, who, task),
+      } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  async honeVideo(
+    actor: Actor,
+    team: unknown,
+    body?: Record<string, unknown>,
+    opponent?: string,
+    count?: number,
+  ) {
+    let denied = true;
+    try {
+      const access = () => {
+        this.pauseRefusal();
+        const who = this.honeActor(actor, "gameday", team);
+        denied = false;
+        return who;
+      };
+      const result = await videoOperation(
+        {
+          ctx: this.ctx,
+          core: this.leagueCore(),
+          env: this.env,
+          access,
+          schedule: () => this.schedule(),
+        },
+        body,
+        opponent,
+        count,
+      );
+      return { result } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  async honeLifecycle(
+    ticket: HoneTicket,
+    update: HoneUpdate,
+  ): Promise<HoneReply> {
+    if (this.review || ticket.guildId !== this.serverIdOrNull())
+      return { state: "missing" };
+    const active = !this.teamOff() && !this.suspended();
+    return this.ctx.storage.transactionSync(() =>
+      lifecycle(
+        this.ctx.storage.sql,
+        ticket,
+        this.env,
+        Math.floor(Date.now() / 1000),
+        active,
+        update,
+      ),
     );
   }
   /** `/api/team/me`: only the caller's own teams, games and answers. */

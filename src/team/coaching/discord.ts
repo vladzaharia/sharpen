@@ -1,0 +1,127 @@
+import { counted } from "../../copy";
+import { isReviewGuild } from "../../core/review-scope";
+import { escapeMarkdown } from "../../discord-layout";
+import { privateReply } from "../../discord-ui";
+import { textEmoji } from "../../emojis";
+import { InputError } from "../../errors";
+import { isSnowflake, type MessageRows } from "../../protocol";
+import { myGamesRow, rankRoles } from "../card";
+import type { TeamContext } from "../discord";
+import { gameWho } from "../games";
+import { personOf } from "../positions";
+import {
+  button,
+  check,
+  row,
+  Training,
+  trainingButton,
+} from "./discord-controls";
+import { libraryAction } from "./discord-library";
+import { planAction } from "./discord-plan";
+import { reviewAction } from "./discord-review";
+import { coachingAccess } from "./service";
+
+function hub(c: Training, picker: MessageRows) {
+  const { next, plus, practice, draft } = c.data;
+  const lines: string[] = [];
+  if (next)
+    lines.push(
+      `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
+      !c.staff && next.spot ? escapeMarkdown(next.spot) : "",
+    );
+  if (c.staff && draft)
+    lines.push(
+      `${counted(draft.skaters, "skater")} · ${counted(draft.goalies, "goalie")} · ${counted(draft.open, "open spot")}`,
+    );
+  const plan = practice.plan;
+  lines.push(
+    plan
+      ? `${plan.minutes} min · ${counted(plan.drills.length, "drill")} · ${counted(plan.people, "player")}`
+      : "No session planned",
+  );
+  const rows: MessageRows = [
+    ...picker,
+    row(
+      c.button("library", "Drill library"),
+      c.button("saved", "Saved drills"),
+      c.plan,
+    ),
+    row(c.button("shared", "Shared plans"), c.button("log", "Training log")),
+  ];
+  const game = [];
+  if (next)
+    game.push(c.button("prep", c.staff && plus ? "Bench cues" : "Game prep"));
+  if (plus)
+    game.push(c.button("review", c.staff ? "Team review" : "My review"));
+  if (c.staff && plus) game.push(c.button("scout", "Scouting"));
+  if (c.staff && next)
+    game.push(button(`tm:game:${next.id}:manage`, "Manage game"));
+  if (game.length) rows.push(row(...game));
+  if (c.captain)
+    rows.push(
+      row(
+        c.staff
+          ? trainingButton(c.actor.teamId)
+          : button(c.id("", "", true), "Group ice"),
+      ),
+    );
+  return c.page(c.staff ? "Group ice" : "Training", lines, rows);
+}
+
+// Discord staff means the current Captain or Alternate, irrespective of
+// dashboard privileges. Check both that seat and the shared app guard anew.
+export function training(
+  context: TeamContext,
+  teamId: string,
+  picker: MessageRows = [],
+): object {
+  const { i, core, actor, target } = context;
+  const guildId = i.guild_id;
+  const sql = core.storage.sql;
+  const personId = personOf(sql, actor.id);
+  const who = gameWho(sql, rankRoles(core), context.access, actor);
+  const rank = who.rank(teamId);
+  const captain = rank === "captain" || rank === "alternate";
+  const staff = target.action?.startsWith("group") === true;
+  if (
+    !isSnowflake(guildId) ||
+    guildId !== core.storage.kv.get("guild-id") ||
+    !personId ||
+    !rank ||
+    (staff && !captain)
+  )
+    return privateReply("Training unavailable", [myGamesRow()]);
+  let c: Training | undefined;
+  try {
+    coachingAccess(sql, who, staff ? "gameday" : "player", teamId, false);
+    c = new Training(
+      context,
+      {
+        teamId,
+        personId,
+        guildId,
+        userId: actor.id,
+        admin: false,
+        staff,
+        review: isReviewGuild(guildId),
+        now: Math.floor(Date.now() / 1000),
+      },
+      captain,
+    );
+    const action = target.action?.slice(6) ?? "";
+    check((i.type === 5) === ["find", "built", "edited"].includes(action));
+    if (!action) return hub(c, picker);
+    const response =
+      libraryAction(c, action) ??
+      planAction(c, action) ??
+      reviewAction(c, action);
+    check(response);
+    return response;
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    return privateReply(
+      error.discord ?? error.message,
+      c ? [row(c.home, c.plan)] : [myGamesRow()],
+    );
+  }
+}

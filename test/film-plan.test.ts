@@ -68,7 +68,10 @@ describe("film coaching", () => {
     expect(JSON.stringify(plan)).not.toMatch(/save percentage|shutout|shift/i);
     expect(
       filmPlan([goalie, review({ gameId: "old", role: "goalie" })]).drill,
-    ).toContain("rebound");
+    ).toBe(plan.drill);
+    expect(filmPlan([goalie], "reset").drill).toContain("rebound");
+    expect(filmPlan([goalie], "hold").drill).toContain("No second shot");
+    expect(filmPlan([goalie], "goalieSet").drill).toContain("ready call");
   });
 
   it("handles missing footage without claiming an observation", () => {

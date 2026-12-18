@@ -164,6 +164,12 @@ jobs:
           DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           PLATFORM_OPERATORS: ${{ secrets.PLATFORM_OPERATORS }}
+          HONE_VIDEO_POLICY: ${{ secrets.HONE_VIDEO_POLICY }}
+          HONE_OPENAI_API_KEY: ${{ secrets.HONE_OPENAI_API_KEY }}
+          HONE_ANTHROPIC_API_KEY: ${{ secrets.HONE_ANTHROPIC_API_KEY }}
+          HONE_LIVEBARN_EMAIL: ${{ secrets.HONE_LIVEBARN_EMAIL }}
+          HONE_LIVEBARN_PASSWORD: ${{ secrets.HONE_LIVEBARN_PASSWORD }}
+          HONE_LIVEBARN_TOKEN: ${{ secrets.HONE_LIVEBARN_TOKEN }}
           LEAGUE_LINK_KEY: ${{ secrets.LEAGUE_LINK_KEY }}
           LEAGUE_LINK_KEYS: ${{ secrets.LEAGUE_LINK_KEYS }}
           LEAGUE_URL_SERVERS: ${{ secrets.LEAGUE_URL_SERVERS }}
@@ -178,6 +184,12 @@ jobs:
           # An unset optional secret arrives as an empty string; the deploy script would send it and clear the Worker's value.
           [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
           [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
+          [ -n "$HONE_VIDEO_POLICY" ] || unset HONE_VIDEO_POLICY
+          [ -n "$HONE_OPENAI_API_KEY" ] || unset HONE_OPENAI_API_KEY
+          [ -n "$HONE_ANTHROPIC_API_KEY" ] || unset HONE_ANTHROPIC_API_KEY
+          [ -n "$HONE_LIVEBARN_EMAIL" ] || unset HONE_LIVEBARN_EMAIL
+          [ -n "$HONE_LIVEBARN_PASSWORD" ] || unset HONE_LIVEBARN_PASSWORD
+          [ -n "$HONE_LIVEBARN_TOKEN" ] || unset HONE_LIVEBARN_TOKEN
           [ -n "$LEAGUE_LINK_KEY" ] || unset LEAGUE_LINK_KEY
           [ -n "$LEAGUE_LINK_KEYS" ] || unset LEAGUE_LINK_KEYS
           [ -n "$LEAGUE_URL_SERVERS" ] || unset LEAGUE_URL_SERVERS

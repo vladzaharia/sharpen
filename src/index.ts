@@ -60,6 +60,7 @@ import {
   validateSlotChannel,
   validateSlotRole,
 } from "./channel-permissions";
+import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import { PINNED_ACCOUNT } from "./core/app-head";
 import {
@@ -132,6 +133,8 @@ export { LeagueFeed } from "./team/league/feed";
 import { errorControls } from "./workshop";
 
 export { ReviewWorkshop } from "./review/workshop";
+export { HoneCoordinator } from "./team/coaching/coordinator";
+export { HoneRunner } from "./team/coaching/runner";
 export { Workshop } from "./workshop";
 
 /** The two origins Cloudflare Web Analytics needs: its beacon script, and where the beacon reports. */
@@ -215,7 +218,7 @@ function marketingPage(
 }
 
 const security = {
-  "Content-Security-Policy": `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+  "Content-Security-Policy": `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; media-src 'self' blob:; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
@@ -618,6 +621,8 @@ async function route(
   if (peopleAccount) return peopleAccount;
   const selfAccount = await selfAccountRoute(request, env, ctx);
   if (selfAccount) return selfAccount;
+  const honeResponse = await coachingRoute(request, env);
+  if (honeResponse) return honeResponse;
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
   const agenda = await agendaRoute(request, env);

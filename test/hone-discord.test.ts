@@ -1,0 +1,806 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { TEAMS_OFF } from "../src/copy";
+import { messageSize } from "../src/discord-layout";
+import { internalPath } from "../src/hosts";
+import type { Interaction, Message, ModalComponent } from "../src/protocol";
+import { practiceState } from "../src/team/coaching/practice";
+import { parseTeamId } from "../src/team/discord";
+import { leagueSources } from "../src/team/league/source";
+import { teamModule } from "../src/team/module";
+import { summaries } from "../src/training/summary";
+import {
+  guildId,
+  interaction,
+  namespace,
+  nextId,
+  teamsOff,
+  userId,
+  workshop,
+} from "./helpers";
+import { partsOf } from "./message-aggregate";
+import { outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const team = "00000000-0000-4000-8000-000000000001";
+const personal = `tm:me:${team}:train`;
+const staff = `tm:me:${team}:group`;
+const role = "100000000000000038";
+const captainRole = "100000000000000039";
+const alternateRole = "100000000000000040";
+const actor = (id = userId, roles = [role], permissions = "0") => ({
+  user: { id, username: "Skater" },
+  roles,
+  permissions,
+});
+const me = actor(),
+  captain = actor(userId, [role, captainRole]),
+  alternate = actor(userId, [role, alternateRole]);
+const peer = actor("100000000000000005"),
+  third = actor("100000000000000006"),
+  other = actor("100000000000000007");
+const current = () => Math.floor(Date.now() / 1000);
+const db = <T>(run: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), (_, state) => run(state.storage.sql));
+
+async function seed() {
+  await runInDurableObject(workshop(), (_, state) => {
+    const { kv, sql } = state.storage;
+    kv.put("guild-id", guildId);
+    kv.put("settings", {
+      ...kv.get<Record<string, unknown>>("settings"),
+      captainRoleId: captainRole,
+      alternateRoleId: alternateRole,
+    });
+    sql.exec(
+      "INSERT INTO teams (id,name) VALUES (?,'Blue Team'),('other','Red Team')",
+      team,
+    );
+    sql.exec(
+      "INSERT INTO team_roles (team_id,role_id,confirmed_by,confirmed_at) VALUES (?,?,'test',0)",
+      team,
+      role,
+    );
+    for (const [i, p] of [me, peer, third, other].entries()) {
+      sql.exec(
+        "INSERT INTO people(id,name,number) VALUES(?,?,?)",
+        `p${i}`,
+        `Player ${i + 1}`,
+        String(i + 1),
+      );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id,roles) VALUES(?,?,?)",
+        p.user.id,
+        `p${i}`,
+        JSON.stringify(p.roles),
+      );
+    }
+  });
+}
+const state = (member = me, staff = false) =>
+  db((sql) =>
+    practiceState(sql, {
+      teamId: team,
+      userId: member.user.id,
+      personId: member === peer ? "p1" : "p0",
+      staff,
+      now: current(),
+      priorities: [],
+    }),
+  );
+type Option = { label: string; value: string; description?: string };
+type Control = {
+  label?: string;
+  placeholder?: string;
+  custom_id?: string;
+  options?: Option[];
+  url?: string;
+  type: number;
+};
+function view(response: object) {
+  const { type, data } = response as {
+    type: number;
+    data: Message & { custom_id?: string; title?: string };
+  };
+  const { lines, controls } = partsOf(data);
+  const items = controls as Control[];
+  if (type !== 9) {
+    expect([4, 7]).toContain(type);
+    expect(data.flags).toBe(32832);
+    expect(data.allowed_mentions).toEqual({ parse: [] });
+    expect(messageSize(data).components).toBeLessThanOrEqual(40);
+    expect(messageSize(data).text).toBeLessThanOrEqual(4000);
+    const ids = items.flatMap((n) => (n.custom_id ? [n.custom_id] : []));
+    expect(new Set(ids).size).toEqual(ids.length);
+    for (const id of ids.filter((id) => id.startsWith("tm:me:")))
+      expect(parseTeamId(id), id).not.toBeNull();
+    for (const n of items.filter((n) => n.type === 3)) {
+      expect(n.options?.length).toBeGreaterThan(0);
+      expect(n.options?.length).toBeLessThanOrEqual(25);
+    }
+  }
+  const control = (name: string) => {
+    const found = items.find((i) => i.label === name || i.placeholder === name);
+    if (!found)
+      throw Error(`No ${name} in ${JSON.stringify({ lines, items })}`);
+    return found;
+  };
+  return {
+    type,
+    data,
+    items,
+    text: lines.join("\n"),
+    control,
+    id: (name: string) => String(control(name).custom_id),
+    url: (name: string) => new URL(String(control(name).url)),
+    has: (name: string) =>
+      items.some((n) => n.label === name || n.placeholder === name),
+  };
+}
+const handle = async (i: Interaction) => view(await workshop().handle(i));
+const press = (
+  custom_id: string,
+  member = me,
+  value?: string,
+  flags = 64,
+  components?: ModalComponent[],
+) =>
+  interaction({
+    type: components ? 5 : 3,
+    member,
+    message: { id: nextId(), flags },
+    data: { custom_id, values: value ? [value] : undefined, components },
+  });
+const click = (id: string, member = me, value?: string, flags = 64) =>
+  handle(press(id, member, value, flags));
+type Page = ReturnType<typeof view>;
+function form(page: Page, fields: Record<string, string>, member = me) {
+  expect(page.type).toBe(9);
+  const custom = String(page.data.custom_id);
+  expect(parseTeamId(custom)).not.toBeNull();
+  return handle(
+    press(
+      custom,
+      member,
+      undefined,
+      64,
+      Object.entries(fields).map(([custom_id, value]) => ({
+        type: 18,
+        component:
+          custom_id === "query" || custom_id === "minutes"
+            ? { type: 4, custom_id, value }
+            : { type: 3, custom_id, values: [value] },
+      })),
+    ),
+  );
+}
+async function build(
+  group: string,
+  minutes = "30",
+  member = me,
+  scope = personal,
+) {
+  const plan = await click(`${scope}-plan`, member);
+  const modal = await click(
+    plan.id(plan.has("Build session") ? "Build session" : "Rebuild session"),
+    member,
+  );
+  return form(modal, { group, minutes, focus: "0" }, member);
+}
+function choose(page: Page, label: string, member = me, value?: string) {
+  const menu = page.control(label);
+  const selected = menu.options?.find((o) => !value || o.value === value);
+  if (!selected) throw Error(`No ${value} in ${JSON.stringify(menu)}`);
+  return click(String(menu.custom_id), member, selected.value);
+}
+const drillMenus = (page: Page) =>
+  page.items.filter((n) => n.custom_id?.includes("-drill:"));
+describe("Private training in Discord", () => {
+  it("enters through the team and profile, rechecking live team, guild, staff and feature grants", async () => {
+    await seed();
+    const command = await handle(
+      interaction({ member: me, data: { name: "team" } }),
+    );
+    expect(command.id("Training")).toBe(personal);
+    const profile = await handle(
+      interaction({ member: me, data: { name: "profile" } }),
+    );
+    expect(profile.id("Training")).toBe("tm:me:-:train");
+    const first = await click(profile.id("Training"), me, undefined, 0);
+    expect(first.type).toBe(4);
+    expect(first.has("My review")).toBe(false);
+    expect(first.has("Group ice")).toBe(false);
+    expect((await click(staff, actor(userId, [role], "8"))).text).toContain(
+      "Training unavailable",
+    );
+    expect((await click("tm:me:other:train-library")).text).toContain(
+      "Training unavailable",
+    );
+    const another = nextId();
+    const crossServer = await namespace()
+      .getByName(another)
+      .handle({ ...press(personal), guild_id: another });
+    expect(view(crossServer).text).toContain("Training unavailable");
+    expect(
+      (await click(first.id("Drill library"), actor(userId, []))).text,
+    ).toContain("Training unavailable");
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES('other','p0','test',0)",
+      );
+      sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
+    });
+    const teams = await click("tm:me:-:train");
+    expect((await choose(teams, "Choose a team", me, "other")).text).toContain(
+      "Red Team",
+    );
+    expect((await click(first.id("Drill library"))).text).toContain(
+      "40 drills",
+    );
+    expect((await click(`${personal}-review`)).text).toContain(
+      "Review unavailable",
+    );
+    await db((sql) => {
+      sql.exec("UPDATE teams SET archived_at=1 WHERE id=?", team);
+    });
+    expect((await click(first.id("Drill library"))).text).toContain(
+      "Team unavailable",
+    );
+  });
+  it("makes every drill a selectable lesson with a signed animation, technique and guide, and native search", async () => {
+    await seed();
+    const library = await click(`${personal}-library`);
+    expect(library.type).toBe(7);
+    const seen = new Set<number>();
+    for (const menu of drillMenus(library)) {
+      for (const option of menu.options ?? []) {
+        const id = Number(option.value.split(".")[0]);
+        seen.add(id);
+        const lesson = await click(String(menu.custom_id), me, option.value);
+        expect(lesson.text).toContain(option.label);
+        for (const label of ["Setup", "1. ", "Target", "Technique"])
+          expect(lesson.text).toContain(label);
+        const url = lesson.url("Animated lesson");
+        expect(internalPath(url)).toBe("/apps/player/hone");
+        expect(url.searchParams.get("section")).toBe(String(id));
+        expect(url.searchParams.get("detail")).toBe(option.value.split(".")[1]);
+        expect(url.searchParams.get("guild")).toBe(guildId);
+        expect(url.searchParams.get("team")).toBe(team);
+        expect(url.searchParams.has("sig")).toBe(true);
+        expect(lesson.url("Technique video").protocol).toBe("https:");
+        expect(lesson.url("Guide").protocol).toBe("https:");
+      }
+    }
+    expect(seen).toEqual(new Set(summaries.keys()));
+    const basic = await choose(library, "Filter by skill", me, "1");
+    expect(drillMenus(basic)[0]?.options?.[0]?.value).toMatch(/^8\./);
+    const modal = await click(library.id("Search"));
+    const found = await form(modal, {
+      query: "brakes",
+      group: "1s",
+      effort: "0",
+      level: "0",
+      category: "0",
+    });
+    expect(
+      drillMenus(found).flatMap((n) => n.options?.map((o) => o.value)),
+    ).toContain("16.1s");
+    const empty = await form(modal, { query: "nofindings", group: "any" });
+    expect(empty.text).toContain("No matching drills");
+    await build("1s");
+    const goalies = await choose(library, "Filter by skill", me, "5");
+    expect(
+      drillMenus(goalies).flatMap((n) => n.options?.map((o) => o.value)),
+    ).toContain("7.1g");
+    const planned = await choose(library, "Filter by skill", me, "7");
+    expect(
+      drillMenus(planned)
+        .flatMap((n) => n.options?.map((o) => Number(o.value.split(".")[0])))
+        .sort(),
+    ).toEqual((await state()).plan?.drills.sort());
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("links the selected group in both apps and refuses malformed or unavailable setups", async () => {
+    await seed();
+    for (const [scope, member, path] of [
+      [personal, me, "/apps/player/hone"],
+      [staff, captain, "/apps/gameday/team/hone"],
+    ] as const) {
+      const lesson = await click(`${scope}-drill:7.1g`, member);
+      for (const group of ["1s", "2s", "3s", "1g", "2g", "3g"]) {
+        const changed = await choose(
+          lesson,
+          "Change players",
+          member,
+          `7.${group}`,
+        );
+        const url = changed.url("Animated lesson");
+        expect(internalPath(url)).toBe(path);
+        expect(url.searchParams.get("team")).toBe(team);
+        expect(url.searchParams.get("section")).toBe("7");
+        expect(url.searchParams.get("detail")).toBe(group);
+        expect(url.searchParams.has("game")).toBe(false);
+      }
+      for (const value of ["7.4g", "7.", "7.2s.3g", "6.1g"]) {
+        const refused = await click(lesson.id("Change players"), member, value);
+        expect(refused.has("Animated lesson")).toBe(false);
+      }
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("keeps saved drills and edits current across duplicate delivery, concurrent buttons and app revisions", async () => {
+    await seed();
+    const drill = await click(`${personal}-drill:8.1s`);
+    const save = press(drill.id("Save"));
+    const [saved] = await Promise.all([handle(save), handle(save)]);
+    expect((await state()).revision).toBe(1);
+    expect(saved.has("Unsave")).toBe(true);
+    await evictDurableObject(workshop());
+    expect((await handle(save)).has("Unsave")).toBe(true);
+    expect((await state()).revision).toBe(1);
+    expect((await click(drill.id("Add to plan"))).text).toContain(
+      "plan changed",
+    );
+    const library = await click(`${personal}-saved`);
+    expect(library.text).toContain("1 drill");
+    const unsaved = await click(saved.id("Unsave"));
+    expect((await state()).favorites).toEqual([]);
+    const added = await click(unsaved.id("Add to plan"));
+    expect((await state()).plan?.drills).toEqual([8]);
+    expect((await click(added.id("My plan"))).text).toContain(
+      "Three-point handles",
+    );
+    const removed = await click(added.id("Remove from plan"));
+    expect((await state()).plan?.drills).toEqual([]);
+    const logged = await click(removed.id("Log drill"));
+    const replay = press(logged.id("Confirm completion"));
+    await Promise.all([handle(replay), handle(replay)]);
+    expect((await state()).log).toHaveLength(1);
+    const log = await click(`${personal}-log`);
+    const entry = await choose(log, "Choose a session");
+    const confirm = await click(entry.id("Forget session"));
+    expect((await state()).log).toHaveLength(1);
+    expect((await click(confirm.id("Forget session"))).text).toContain(
+      "No sessions logged",
+    );
+    expect((await state()).log).toHaveLength(0);
+  });
+});
+
+describe("Ice plans from Discord", () => {
+  it("builds for one to three unnamed people, retains the goalie and logs only upon completion", async () => {
+    await seed();
+    for (const n of [1, 2, 3])
+      for (const g of ["s", "g"]) {
+        const plan = await build(`${n}${g}`, "20");
+        expect(plan.has("Share session")).toBe(false);
+        expect((await state()).plan).toMatchObject({
+          people: n,
+          goalie: g === "g",
+          participants: [],
+          minutes: 20,
+        });
+      }
+    const plan = await click(`${personal}-plan`);
+    let now = await click(plan.id("Start session"));
+    expect(now.text).toContain("In net");
+    expect(now.url("Animated lesson").searchParams.get("detail")).toBe("3g");
+    expect(now.text).toContain("Drill 1 of");
+    expect((await state()).log).toEqual([]);
+    const session = await state();
+    for (let i = 1; i < (session.plan?.drills.length ?? 0); i++)
+      now = await click(now.id("Complete drill"));
+    const result = await click(now.id("Complete session"));
+    expect(result.text).toContain("Training log");
+    expect((await state()).log[0]).toMatchObject({
+      people: 3,
+      goalie: true,
+      drills: session.plan?.drills,
+    });
+    expect((await click(now.id("Complete session"))).text).toContain(
+      "plan changed",
+    );
+    expect((await state()).log).toHaveLength(1);
+    expect((await build("4g")).text).toContain("Choose players");
+    expect((await build("1s", "121")).text).toContain("Choose 5 to 120");
+  });
+  it("refuses stale sharing after a Stride edit and blocks a saved control when Teams is off", async () => {
+    await seed();
+    const plan = await build("2s");
+    const first = await click(plan.id("Choose players"));
+    const next = await choose(first, "Choose skater 1", me, "p0");
+    const complete = await choose(next, "Choose skater 2", me, "p1");
+    const confirm = await click(complete.id("Share session"));
+    const saved = await state();
+    const edited = await workshop().honePanel(
+      {
+        id: userId,
+        name: me.user.username,
+        roles: me.roles,
+        permissions: me.permissions,
+      },
+      "player",
+      team,
+      {
+        action: "practice",
+        requestId: crypto.randomUUID(),
+        revision: saved.revision,
+        change: {
+          op: "edit",
+          setup: saved.plan,
+          drills: saved.plan?.drills,
+          participants: ["p0", "p2"],
+        },
+      },
+    );
+    expect(edited).toHaveProperty("result");
+    expect((await click(confirm.id("Share session"))).text).toContain(
+      "group changed",
+    );
+    expect((await state(peer)).shared).toEqual([]);
+    expect((await state()).shared).toEqual([]);
+    const updated = await click(complete.id("Share session"));
+    expect(updated.text).toContain("Player 3");
+    await teamsOff();
+    expect((await click(updated.id("Share session"))).text).toContain(
+      TEAMS_OFF,
+    );
+    expect((await state()).shared).toEqual([]);
+  });
+  it("requires named players, confirms sharing, copies only for recipients, and revokes future access", async () => {
+    await seed();
+    const plan = await build("3g");
+    const goalie = await click(plan.id("Choose players"));
+    expect(goalie.text).toContain("Choose the goalie");
+    const skater = await choose(goalie, "Choose the goalie", me, "p1");
+    expect(
+      skater.control("Choose skater 1").options?.map((o) => o.value),
+    ).not.toContain("p1");
+    const second = await choose(skater, "Choose skater 1", me, "p0");
+    const named = await choose(second, "Choose skater 2", me, "p2");
+    expect(named.text).toContain("Goalie · Player 2");
+    const share = await click(named.id("Share session"));
+    expect(share.text).toContain("will see the players, drills and timing");
+    expect((await state(peer)).shared).toHaveLength(0);
+    const shared = await click(share.id("Share session"));
+    expect(
+      (await state(peer)).shared[0]?.participants.map((p) => p.id),
+    ).toEqual(["p1", "p0", "p2"]);
+    const peerList = await click(`${personal}-shared`, peer);
+    const mine = await choose(shared, "Choose a session");
+    const theirs = await choose(peerList, "Choose a session", peer);
+    expect(theirs.has("Stop sharing")).toBe(false);
+    expect((await click(`${personal}-shared`, other)).text).toContain(
+      "No shared plans",
+    );
+    expect((await click(mine.id("Stop sharing"), peer)).text).toContain(
+      "Session unavailable",
+    );
+    const copy = await click(theirs.id("Copy session"), peer);
+    expect((await state(peer)).plan).toBeNull();
+    const copied = await click(copy.id("Copy session"), peer);
+    expect(copied.text).toContain("Session copied");
+    expect((await state(peer)).plan).toEqual((await state()).plan);
+    const unshare = await click(mine.id("Stop sharing"));
+    expect((await state(peer)).shared).toHaveLength(1);
+    await click(unshare.id("Stop sharing"));
+    expect((await state(peer)).shared).toEqual([]);
+    expect((await click(theirs.id("Copy session"), peer)).text).toContain(
+      "Session unavailable",
+    );
+    expect((await state(peer)).plan).not.toBeNull();
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("lets either staff rank plan for others while keeping personal plans separate, including a roster beyond one select", async () => {
+    await seed();
+    await db((sql) => {
+      for (let n = 5; n <= 32; n++) {
+        sql.exec(
+          "INSERT INTO people(id,name) VALUES(?,?)",
+          `t${n}`,
+          `Skater ${n}`,
+        );
+        sql.exec(
+          "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES(?,?,'test',0)",
+          team,
+          `t${n}`,
+        );
+      }
+    });
+    expect((await click(personal, captain)).id("Group ice")).toBe(staff);
+    const plan = await build("2s", "30", alternate, staff);
+    const pick = await click(plan.id("Choose players"), alternate);
+    expect(pick.control("Choose skater 1").options).toHaveLength(25);
+    const next = await click(pick.id("Next"), alternate);
+    expect(next.has("Previous")).toBe(true);
+    const last = await choose(pick, "Choose skater 1", alternate, "p1");
+    const ready = await choose(last, "Choose skater 2", captain, "p2");
+    const confirm = await click(ready.id("Share session"), captain);
+    expect((await click(confirm.id("Share session"), me)).text).toContain(
+      "Training unavailable",
+    );
+    expect((await state(peer)).shared).toHaveLength(0);
+    await click(confirm.id("Share session"), alternate);
+    expect((await state(peer)).shared).toHaveLength(1);
+    expect((await state()).plan).toBeNull();
+    expect((await state(me, true)).plan?.participants.map((p) => p.id)).toEqual(
+      ["p1", "p2"],
+    );
+    const turn = await click(ready.id("Choose players"), captain);
+    const clear = await click(turn.id("Clear names"), captain);
+    expect(clear.has("Share session")).toBe(false);
+  });
+});
+
+function games(sql: SqlStorage) {
+  for (const [id, at, status] of [
+    ["past", current() - 86400, "final"],
+    ["upcoming", current() + 86400, "scheduled"],
+  ] as const)
+    sql.exec(
+      `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+      VALUES(?,?,?,?,'America/Los_Angeles','2030-01-01','12:00','Wolves','manual',?,0,0)`,
+      id,
+      team,
+      at,
+      at + 3600,
+      status,
+    );
+  sql.exec(
+    "UPDATE games SET goals_for=4,goals_against=3,result_source='league' WHERE id='past'",
+  );
+}
+function film(sql: SqlStorage) {
+  games(sql);
+  sql.exec("INSERT INTO team_hone(team_id,plus_enabled) VALUES(?,1)", team);
+  for (const [person, number, focus] of [
+    ["p0", 1, "My cue"],
+    ["p1", 2, "Private partner cue"],
+  ] as const)
+    sql.exec(
+      "INSERT INTO game_film(game_id,person_id,report) VALUES('past',?,?)",
+      person,
+      JSON.stringify({
+        number,
+        role: "skater",
+        seconds: 100,
+        shifts: 2,
+        longest: 51,
+        goalsFor: 0,
+        goalsAgainst: 1,
+        partners: [],
+        url: "",
+        focus,
+      }),
+    );
+  sql.exec(
+    `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
+    VALUES('session',?,'past','past','own','game','staff','complete',0,0,?,?,?,'Blue Team','Wolves','home','{}','{}',1)`,
+    team,
+    current() - 86400,
+    JSON.stringify(["local", team]),
+    JSON.stringify(["name", "wolves"]),
+  );
+  sql.exec(
+    "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES('session','p0',1,0),('session','p1',2,0)",
+  );
+  sql.exec(
+    `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES('private-marker','session','private-source','rink',1,12,5,91,?)`,
+    current() + 86400,
+  );
+  sql.exec(`INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) VALUES
+    ('private-marker','home','touch',0,0.9,1,5),
+    ('private-marker','home','support',1,0.9,1,5),
+    ('private-marker','home','finish',0,0.9,2,5),
+    ('private-marker','away','scout1',1,0.9,NULL,5)`);
+}
+
+describe("Review and game prep", () => {
+  it("links an attributed finding to a drill and authenticated review, then disputes only that person's identity", async () => {
+    await seed();
+    await db(film);
+    const home = await click(personal);
+    const review = await click(home.id("My review"), me, undefined, 0);
+    expect(review.type).toBe(4);
+    expect(review.text).toContain("My cue");
+    expect(review.text).toContain("Wall receptions");
+    expect(review.text).toContain("0 of 1");
+    expect(JSON.stringify(review.data)).not.toMatch(
+      /Private partner cue|Shots on target|private-marker|private-source/,
+    );
+    const selected = await choose(review, "Choose a finding", me, "support");
+    expect(selected.text).toContain("Outlet support");
+    expect(selected.text).toContain("1 of 1");
+    const url = review.url("Full review");
+    expect(internalPath(url)).toBe("/apps/player/hone");
+    expect(url.searchParams.get("game")).toBe("past");
+    expect(url.searchParams.get("section")).toBe("review");
+    expect(url.searchParams.get("team")).toBe(team);
+    expect(url.searchParams.has("sig")).toBe(true);
+    const drill = await choose(review, "Practice a drill", me, "2");
+    expect(drill.has("Add to plan")).toBe(true);
+    const confirm = await click(review.id("Wrong player?"));
+    expect(confirm.text).toContain("Official results stay");
+    const submit = confirm.id("Report mismatch");
+    expect((await click(submit, peer)).text).toContain("Review changed");
+    const request = press(submit);
+    expect((await handle(request)).text).toContain("Mismatch reported");
+    await handle(request);
+    expect((await click(home.id("My review"))).text).toContain(
+      "No reviews yet",
+    );
+    expect((await click(home.id("My review"), peer)).text).toContain(
+      "Private partner cue",
+    );
+    await db((sql) => {
+      expect(
+        sql
+          .exec(
+            "SELECT person_id,disputed FROM hone_numbers ORDER BY person_id",
+          )
+          .toArray(),
+      ).toEqual([
+        { person_id: "p0", disputed: 1 },
+        { person_id: "p1", disputed: 0 },
+      ]);
+      expect(
+        sql
+          .exec(
+            "SELECT subject FROM team_audit WHERE subject='film-correction'",
+          )
+          .toArray(),
+      ).toHaveLength(1);
+      expect(
+        sql
+          .exec("SELECT goals_for,goals_against FROM games WHERE id='past'")
+          .one(),
+      ).toMatchObject({ goals_for: 4, goals_against: 3 });
+    });
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("opens the same game when moving from a previous shift chart into a review", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+      SELECT 'previous',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-31',local_time,'Bears',source,status,0,0 FROM games WHERE id='past'`);
+      sql.exec(
+        `INSERT INTO game_film(game_id,person_id,report) SELECT 'previous',person_id,report FROM game_film WHERE game_id='past' AND person_id='p0'`,
+      );
+    });
+    const latest = await click(`tm:me:${team}:film`, me, undefined, 0);
+    const old = await click(latest.id("Older review"), me, undefined, 0);
+    const review = await click(old.id("My review"));
+    expect(review.text).toContain("Bears");
+    expect(review.url("Full review").searchParams.get("game")).toBe("previous");
+    const recent = await choose(review, "Choose a game");
+    expect(recent.url("Full review").searchParams.get("game")).toBe("past");
+  });
+  it("abstains on a stale review after evidence replacement, team or server switch and loss of rank", async () => {
+    await seed();
+    await db(film);
+    const review = await click(`${personal}-review`);
+    const confirm = await click(review.id("Wrong player?"));
+    const submit = confirm.id("Report mismatch");
+    await db((sql) => {
+      sql.exec("UPDATE hone_reads SET observed=1 WHERE metric='touch'");
+    });
+    expect((await click(submit)).text).toContain("Review changed");
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=0");
+    });
+    expect((await click(submit)).text).toContain("Review unavailable");
+    expect((await click(personal)).has("My review")).toBe(false);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=1");
+      sql.exec("INSERT INTO server_hone(id,enabled) VALUES (1,0)");
+    });
+    expect((await click(`${personal}-review`)).text).toContain(
+      "Review unavailable",
+    );
+    await db((sql) => {
+      sql.exec("UPDATE server_hone SET enabled=1");
+    });
+    expect((await click(submit, actor(userId, []))).text).toContain(
+      "Training unavailable",
+    );
+    await db((sql) => {
+      expect(
+        sql.exec("SELECT 1 FROM hone_numbers WHERE disputed=1").toArray(),
+      ).toEqual([]);
+      expect(sql.exec("SELECT 1 FROM game_film").toArray()).toHaveLength(2);
+    });
+  });
+  it("keeps staff scouting and bench cues separate from personal film and rechecks both ranks", async () => {
+    await seed();
+    await db(film);
+    const page = await click(staff, captain);
+    expect(page.id("Manage game")).toBe("tm:game:upcoming:manage");
+    const prep = await click(page.id("Bench cues"), alternate);
+    expect(prep.text).toContain("Wide entries");
+    expect(prep.text).toContain("If your partner falls behind");
+    const scout = await click(page.id("Scouting"), captain);
+    expect(scout.text).toContain("Wolves");
+    expect(scout.text).toContain("1 of 1");
+    expect(internalPath(scout.url("Full scouting"))).toBe(
+      "/apps/gameday/team/hone",
+    );
+    expect(scout.url("Full scouting").searchParams.get("section")).toBe(
+      "scouting",
+    );
+    const teamReport = await click(page.id("Team review"), alternate);
+    expect(teamReport.has("Wrong player?")).toBe(false);
+    for (const screen of [page, prep, scout, teamReport])
+      expect(JSON.stringify(screen.data)).not.toMatch(
+        /Private partner cue|My cue|private-marker|private-source/,
+      );
+    expect((await click(page.id("Scouting"))).text).toContain(
+      "Training unavailable",
+    );
+    expect((await click(`${personal}-scout`, captain)).text).toContain(
+      "Scouting unavailable",
+    );
+    const personalPrep = await click(`${personal}-prep`);
+    expect(personalPrep.text).toContain("Wall receptions");
+    expect(personalPrep.text).not.toContain("Shots on target");
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0");
+    });
+    expect((await click(page.id("Scouting"), captain)).text).toContain(
+      "Scouting unavailable",
+    );
+    const ordinary = await click(staff, alternate);
+    expect(ordinary.has("Scouting")).toBe(false);
+    expect(ordinary.has("Group plan")).toBe(true);
+    expect((await click(ordinary.id("Game prep"), captain)).text).not.toContain(
+      "Wide entries",
+    );
+  });
+  it("keeps league records available independently of video, scoped to the active season", async () => {
+    await seed();
+    await db((sql) => {
+      games(sql);
+      const provider = leagueSources()[0]?.id;
+      if (!provider) throw Error("Missing league registry");
+      sql.exec(
+        "UPDATE games SET provider=?,league_ref='league',season_ref='season',opponent_ref='away' WHERE id='upcoming'",
+        provider,
+      );
+      sql.exec(
+        "INSERT INTO team_league_sources(team_id,source,set_by,set_at) VALUES(?,?,'test',0)",
+        team,
+        provider,
+      );
+      sql.exec(
+        "INSERT INTO team_league_links(team_id,provider,league_ref,season_ref,league_team_ref,confirmed_by,confirmed_at) VALUES(?,?,'league','season','home','test',0)",
+        team,
+        provider,
+      );
+      sql.exec(
+        "INSERT INTO league_teams(provider,league_ref,season_ref,league_team_ref,name,division,seen_at) VALUES(?,'league','season','away','Wolves','division',0)",
+        provider,
+      );
+      for (const season of ["season", "old"])
+        sql.exec(
+          "INSERT INTO division_results(provider,league_ref,season_ref,division_ref,game_ref,home_ref,away_ref,home_score,away_score,fetched_at) VALUES(?,'league',?,'division','fixture','home','away',1,3,0)",
+          provider,
+          season,
+        );
+    });
+    const ordinary = await click(`${personal}-prep`);
+    expect(ordinary.text).toContain("Our record · 0 wins · 1 loss");
+    expect(ordinary.text).toContain("Opponent record · 1 win · 0 losses");
+    await db((sql) => {
+      sql.exec("UPDATE team_league_links SET conflict='moved'");
+    });
+    expect((await click(`${personal}-prep`)).text).not.toContain(
+      "Opponent record",
+    );
+  });
+});

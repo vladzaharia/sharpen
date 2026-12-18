@@ -1,0 +1,198 @@
+import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
+import { runMutation } from "../../core/ledger";
+import { playerPaths } from "../../core/player-paths";
+import {
+  escapeMarkdown,
+  keepOrder,
+  richMessage,
+  webUrl,
+} from "../../discord-layout";
+import { privateMessage } from "../../discord-ui";
+import { InputError } from "../../errors";
+import type { MessageRows } from "../../protocol";
+import { sha256Hex } from "../../sha256";
+import type { TeamContext } from "../discord";
+import { applyPractice } from "./practice";
+import type { PracticeChange } from "./practice-api";
+import { challenge } from "./service";
+import { type CoachingActor, type HoneData, honeView } from "./view";
+
+type ButtonStyle = 1 | 2 | 4;
+export type Option = {
+  label: string;
+  value: string;
+  description?: string;
+  default?: boolean;
+};
+export const row = (
+  ...components: MessageRows[number]["components"]
+): MessageRows[number] => ({ type: 1, components });
+export const button = (id: string, label: string, style: ButtonStyle = 2) =>
+  new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style).toJSON();
+export const link = (label: string, url: string) =>
+  new ButtonBuilder().setStyle(5).setLabel(label).setURL(url).toJSON();
+export const trainingButton = (team = "-") =>
+  button(`tm:me:${team}:train`, "Training");
+export const select = (id: string, placeholder: string, options: Option[]) =>
+  new StringSelectMenuBuilder()
+    .setCustomId(id)
+    .setPlaceholder(placeholder)
+    .addOptions(
+      options.map((o) => ({
+        ...o,
+        label: o.label.slice(0, 100),
+        description: o.description?.slice(0, 100),
+      })),
+    );
+
+export function check(
+  ok: unknown,
+  message = "This control expired.",
+): asserts ok {
+  if (!ok) throw new InputError(message);
+}
+
+// Team IDs and arguments each have 40 characters. Resolve a short key against
+// the current authorized projection, never a mutable list offset or a raw URL.
+export const keyOf = (item: unknown) =>
+  sha256Hex(new TextEncoder().encode(JSON.stringify(item))).slice(0, 16);
+
+export class Training {
+  data: HoneData;
+  readonly arg: string;
+  readonly value: string | undefined;
+  constructor(
+    readonly context: TeamContext,
+    readonly actor: CoachingActor,
+    readonly captain: boolean,
+  ) {
+    this.data = honeView(context.core.storage.sql, actor);
+    this.arg = context.target.arg ?? "";
+    this.value = context.i.data?.values?.[0];
+  }
+
+  get staff() {
+    return this.actor.staff;
+  }
+  get practice() {
+    return this.data.practice;
+  }
+  get sql() {
+    return this.context.core.storage.sql;
+  }
+
+  id(action = "", arg: string | number = "", staff = this.staff) {
+    const suffix = action ? `-${action}` : "";
+    return `tm:me:${this.actor.teamId}:${staff ? "group" : "train"}${suffix}${arg === "" ? "" : `:${arg}`}`;
+  }
+  button(
+    action: string,
+    label: string,
+    arg: string | number = "",
+    style: ButtonStyle = 2,
+  ) {
+    return button(this.id(action, arg), label, style);
+  }
+  select(
+    action: string,
+    label: string,
+    options: Option[],
+    arg: string | number = "",
+  ) {
+    return row(select(this.id(action, arg), label, options).toJSON());
+  }
+  get home() {
+    return this.button("", this.staff ? "Group ice" : "Training");
+  }
+  get plan() {
+    return this.button("plan", this.staff ? "Group plan" : "My plan");
+  }
+
+  open(
+    label: string,
+    section:
+      | { drill: number; group: string }
+      | "library"
+      | "plan"
+      | "shared"
+      | "log"
+      | "review"
+      | "scouting"
+      | "team"
+      | "prep"
+      | "matchups",
+    game?: string,
+  ) {
+    const url = new URL(
+      webUrl(
+        this.staff ? "/apps/gameday/team/hone" : playerPaths.hone,
+        this.actor.guildId,
+      ),
+    );
+    url.searchParams.set("team", this.actor.teamId);
+    if (typeof section === "string") {
+      url.searchParams.set("section", section);
+      if (game) url.searchParams.set("game", game);
+    } else {
+      url.searchParams.set("section", String(section.drill));
+      url.searchParams.set("detail", section.group);
+    }
+    return link(label, url.href);
+  }
+
+  page(title: string, lines: string[], rows: MessageRows) {
+    const reply = privateMessage(
+      richMessage(
+        title,
+        [escapeMarkdown(this.data.name), ...lines].filter(Boolean),
+        keepOrder(rows),
+        [],
+        0x12e8ca,
+      ),
+    );
+    // A public component or a modal without a private source must never edit the original.
+    return (this.context.i.message?.flags ?? 0) & 64
+      ? { type: 7, data: reply.data }
+      : reply;
+  }
+
+  stamp(extra: string | number = "") {
+    const rev = this.practice.revision.toString(36);
+    return extra === "" ? rev : `${rev}.${extra}`;
+  }
+
+  // Workshop.handle wraps the entire press. The nested ledger protects a
+  // duplicate delivery without caching a roster, plan, review or old grant.
+  private once(write: () => void) {
+    const { teamId, userId, staff } = this.actor;
+    const { core, i } = this.context;
+    runMutation(
+      core.storage,
+      "gameday_ops",
+      JSON.stringify(["training", teamId, userId, staff, i.id]),
+      () => {
+        write();
+        return true;
+      },
+    );
+  }
+
+  change(change: PracticeChange) {
+    this.once(() => {
+      const revision = this.arg.split(".")[0];
+      check(revision === this.stamp(), "Your plan changed. Open it again.");
+      this.data.practice = applyPractice(
+        this.sql,
+        { ...this.actor, priorities: this.practice.priorities },
+        this.practice.revision,
+        change,
+      );
+    });
+  }
+
+  dispute(game: string) {
+    check(this.data.plus && !this.staff, "Review unavailable.");
+    this.once(() => challenge(this.sql, this.actor, game));
+    this.data = honeView(this.sql, this.actor);
+  }
+}

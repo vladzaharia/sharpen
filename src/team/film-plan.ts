@@ -20,7 +20,7 @@ const changes: Coaching = {
   after:
     "Replay the end of your longest shift. Find the first safe change and check who covered your lane.",
   drill:
-    "Set a cone at the bench. Carry over centre, chip into a corner, call the change and sprint back to the cone. Repeat five times with a partner taking your place.",
+    "Mark a gate away from the bench. Have a partner call puck control and middle cover. Change only when both are confirmed. Otherwise hold the middle.",
   measure: "For five shifts, count how often you took the first safe change.",
 };
 
@@ -55,7 +55,7 @@ const angle: Coaching = {
   after:
     "Freeze at release on a cross-slot pass. Check the puck, your chest and the middle of the net for alignment.",
   drill:
-    "Start square to one dot. Have a partner slide the puck across the slot. Track, push and stop square before the shot. Repeat five times each way.",
+    "Start without shots. Track a pass between the dots and stop square to the new angle. The receiver waits for a fresh ready call before shooting.",
   measure: "Count releases where both skates were set out of ten.",
 };
 
@@ -66,12 +66,15 @@ const recovery: Coaching = {
   after:
     "Replay a low shot. Did the puck stay in reach, go wide or come back into the slot?",
   drill:
-    "Have a partner shoot low at one pad, then play the rebound. Track it to a cover or a second save. Alternate pads for ten shots.",
+    "On the goalie’s signal, send one gentle low shot toward the agreed pad. Track the rebound and recover toward it. No second shot. Collect only on the goalie’s call.",
   measure: "Count first shots covered or steered outside the dots out of ten.",
 };
 
 /** Newest first. On-ice goals describe the unit, never individual saves or mistakes. */
-export function filmPlan(history: Review[]): Plan {
+export function filmPlan(
+  history: Review[],
+  goalieFocus?: "reset" | "hold" | "goalieSet",
+): Plan {
   const latest = history[0];
   if (!latest) return { strength: "No shifts to review yet", ...support };
   const recent = history
@@ -86,10 +89,10 @@ export function filmPlan(history: Review[]): Plan {
   });
 
   if (latest.role === "goalie") {
-    const against = recent.reduce((sum, r) => sum + r.goalsAgainst, 0);
+    // Goals against never identify what the goalie could see or control.
     return plan(
       `${Number((seconds / 60).toFixed(1))} min in net. Use the net view if available to check your first move after release.`,
-      against ? recovery : angle,
+      goalieFocus === "reset" || goalieFocus === "hold" ? recovery : angle,
     );
   }
 
@@ -133,4 +136,14 @@ export function filmPlan(history: Review[]): Plan {
       : "Start with puck support. Look for a shift where you gave a teammate an open outlet.",
     support,
   );
+}
+
+/** Keep the suggested activity and the spoken coaching prompt together. */
+export function filmDrill(plan: Plan) {
+  if (plan.drill === changes.drill) return 38;
+  if (plan.drill === breakout.drill) return 1;
+  if (plan.drill === attack.drill) return 6;
+  if (plan.drill === angle.drill) return 31;
+  if (plan.drill === recovery.drill) return 30;
+  return 1;
 }

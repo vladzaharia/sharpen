@@ -1,0 +1,197 @@
+import { counted } from "../../copy";
+import { dayLabel } from "../../core/game-clock";
+import { escapeMarkdown } from "../../discord-layout";
+import { textEmoji } from "../../emojis";
+import type { MessageRows } from "../../protocol";
+import { resultLineOf } from "../result";
+import { check, keyOf, row, type Training } from "./discord-controls";
+import { drillLinks, observation, prep, scouting } from "./discord-game";
+import { comparisonGames, forGame, gameDates, sampleLabel } from "./reads";
+import { sampleTime } from "./time";
+import { topics } from "./topics";
+import type { Recap } from "./view";
+
+function recapLines(review: Recap) {
+  const { plan, official, role, number, goalsFor, goalsAgainst } = review;
+  return [
+    official
+      ? `${textEmoji("stats")} Official · ${
+          official.goalie
+            ? `${counted(official.saves, "save")} · ${counted(official.goalsAgainst, "goal")} against`
+            : `${counted(official.goals, "goal")} · ${counted(official.assists, "assist")}`
+        }`
+      : "",
+    `**On ice** · ${role === "goalie" ? "Goalie" : "Skater"} #${number} · ${goalsFor} for · ${goalsAgainst} against`,
+    role === "skater"
+      ? `${counted(review.shifts, "shift")} · ${Number((review.seconds / 60).toFixed(1))} min on ice`
+      : "",
+    plan.strength,
+    `**Before** ${escapeMarkdown(plan.before)}`,
+    `**During** ${plan.during}`,
+    `**After** ${plan.after}`,
+    `**Track** ${plan.measure}`,
+  ];
+}
+
+function review(c: Training, action: string) {
+  const { evidence } = c.data;
+  check(c.data.plus && evidence, "Review unavailable.");
+  const source = c.staff ? evidence.team : evidence.personal;
+  const recaps = c.staff
+    ? []
+    : (c.data.reviews?.filter((r) => r.personId === c.actor.personId) ?? []);
+  const dates = gameDates(source, recaps);
+  const title = c.staff ? "Team review" : "My review";
+  const [selected, version] = c.arg.split(".");
+  const key = action === "review" ? (c.value ?? selected) : selected;
+  const index = key ? dates.findIndex((d) => keyOf(d.id) === key) : 0;
+  const date = dates[index];
+  if (!date)
+    return c.page(
+      title,
+      [key ? "Review unavailable" : "No reviews yet"],
+      [row(c.home, c.plan)],
+    );
+  const game = keyOf(date.id);
+  const recap = recaps.find((r) => r.gameId === date.id);
+  const scoped = forGame(source, date.id);
+  const label = `${escapeMarkdown(date.title)} · <t:${date.at}:f>`;
+  const back = c.button("review", "Back", game);
+  if (action === "mismatch" || action === "dispute") {
+    check(!c.staff && (recap || scoped.length), "Review unavailable.");
+    // An updated identity, replacement film or withdrawn observation
+    // requires a fresh confirmation, even for the same game.
+    const snapshot = keyOf([c.actor.personId, recap, scoped]);
+    check(snapshot === version, "Review changed. Open it again.");
+    if (action === "dispute") {
+      c.dispute(date.id);
+      return c.page(
+        "Mismatch reported",
+        [label],
+        [row(c.button("review", "My review"), c.home)],
+      );
+    }
+    return c.page(
+      "Wrong player?",
+      [
+        label,
+        "This removes your film findings for this game. Official results stay.",
+      ],
+      [row(c.button("dispute", "Report mismatch", c.arg, 4), back)],
+    );
+  }
+
+  const lines = [label];
+  if (
+    c.sql
+      .exec(
+        "SELECT 1 FROM games WHERE id=? AND team_id=? AND archived_at IS NULL",
+        date.id,
+        c.actor.teamId,
+      )
+      .toArray().length
+  )
+    lines.push(resultLineOf(c.sql, date.id) ?? "");
+  if (recap) lines.push(...recapLines(recap));
+  const times = c.data.evidence?.times?.find((t) => t.id === date.id);
+  const player = times?.players.find((p) => p.id === c.actor.personId);
+  if (c.staff && times?.side && !times.practice)
+    lines.push(
+      "**Reviewed clips** · " +
+        sampleTime(times.clock[times.side]) +
+        " team control · " +
+        sampleTime(times.clock[times.side === "home" ? "away" : "home"]) +
+        " opponent control",
+    );
+  if (!c.staff && player)
+    lines.push(
+      "**Reviewed clips** · " +
+        sampleTime(player.clock.elapsed) +
+        " visible" +
+        (player.control ? ` · ${sampleTime(player.control)} on puck` : ""),
+    );
+  const focus =
+    action === "finding" ? scoped.find((f) => f.key === c.value) : scoped[0];
+  if (action === "finding") check(focus, "Finding unavailable.");
+  if (focus) {
+    const t = topics[focus.key];
+    lines.push(observation(focus), t.observed, t.action, t.more ?? "");
+    const overall = source.find((f) => f.key === focus.key);
+    if (
+      overall &&
+      comparisonGames(overall).length > 1 &&
+      comparisonGames(overall).some((g) => g.id === date.id)
+    )
+      lines.push(
+        `Across ${sampleLabel(overall)} · ${overall.hits} of ${overall.seen}`,
+      );
+  }
+  if (!recap && !focus) lines.push("No clear observations");
+  const rows: MessageRows = [];
+  const from = Math.floor(index / 25) * 25;
+  if (dates.length > 1)
+    rows.push(
+      c.select(
+        "review",
+        "Choose a game",
+        dates.slice(from, from + 25).map((d) => ({
+          label: d.title || "Game",
+          value: keyOf(d.id),
+          description: dayLabel(d.at),
+          default: d === date,
+        })),
+      ),
+    );
+  if (scoped.length > 1)
+    rows.push(
+      c.select(
+        "finding",
+        "Choose a finding",
+        scoped.map((f) => ({
+          label: topics[f.key].name,
+          value: f.key,
+          description: `${f.hits} of ${f.seen} · ${topics[f.key].denom}`,
+          default: f === focus,
+        })),
+        game,
+      ),
+    );
+  const ids = [
+    ...(focus ? [topics[focus.key].drill] : []),
+    ...(recap ? [recap.drill] : []),
+  ];
+  rows.push(...drillLinks(c, ids));
+  const nav = [];
+  const previous = dates[from - 25],
+    next = dates[from + 25];
+  if (previous) nav.push(c.button("review", "Newer games", keyOf(previous.id)));
+  if (next) nav.push(c.button("review", "Older games", keyOf(next.id)));
+  if (!c.staff && (recap || scoped.length))
+    nav.push(
+      c.button(
+        "mismatch",
+        "Wrong player?",
+        `${game}.${keyOf([c.actor.personId, recap, scoped])}`,
+      ),
+    );
+  rows.push(row(...nav, c.home, c.plan));
+  if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
+    rows.push(row(c.open("Full review", "review", date.id)));
+  return c.page(title, lines, rows);
+}
+
+export function reviewAction(c: Training, action: string) {
+  switch (action) {
+    case "prep":
+      return prep(c);
+    case "scout":
+      return scouting(c);
+    case "review":
+    case "finding":
+    case "mismatch":
+    case "dispute":
+      return review(c, action);
+    default:
+      return undefined;
+  }
+}
