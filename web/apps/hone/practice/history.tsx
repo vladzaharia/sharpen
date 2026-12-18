@@ -4,98 +4,144 @@ import {
   Button,
   ConfirmDialog,
   Empty,
-  ListRow,
-  RowList,
+  Metric,
 } from "../../../../packages/ui/src";
-import type {
-  PracticeLog,
-  SharedSkate,
-} from "../../../../src/team/coaching/practice-api";
+import type { PracticeLog } from "../../../../src/team/coaching/practice-api";
 import { groupLabel, previewDrill } from "../../../../src/training/practice";
 import { plural, stamp } from "../../../team/format";
-import { type Editor, label, type OpenDrill, type Skate } from "./session";
-
-function Drills({
-  session,
-  open,
-}: {
-  session: PracticeLog | SharedSkate;
-  open: OpenDrill;
-}) {
-  return (
-    <RowList label="Drills" ordered>
-      {session.drills.map((i) => {
-        const x = previewDrill(i, {
-          count: session.people,
-          net: session.goalie,
-        });
-        return (
-          x && (
-            <ListRow
-              key={i}
-              name={x.title}
-              meta={`${x.minutes} min · ${x.gear}`}
-              open={<button type="button" onClick={() => open({ i, x })} />}
-            />
-          )
-        );
-      })}
-    </RowList>
-  );
-}
+import { Segmented } from "../../../team/segmented";
+import { PlannerStyles, SessionDrills } from "./planner";
+import {
+  duration,
+  type Editor,
+  label,
+  type OpenDrill,
+  type Skate,
+} from "./session";
 
 type HistoryProps = { editor: Editor; open: OpenDrill; viewPlan: () => void };
 
-export function Log({ editor, open, viewPlan }: HistoryProps) {
-  const { state, busy, send } = editor;
-  const [remove, ask] = useState<PracticeLog>();
-  if (!state.log.length)
-    return (
-      <Empty action={<Button onClick={viewPlan}>View plan</Button>}>
-        No sessions logged.
-      </Empty>
-    );
+function Entry({
+  session,
+  open,
+  editor,
+}: {
+  session: PracticeLog;
+  open: OpenDrill;
+  editor: Editor;
+}) {
+  const [expanded, show] = useState(false);
+  const [remove, ask] = useState(false);
+  const { at, minutes, drills, people, goalie, id } = session;
+  const first = drills[0];
+  const title =
+    first === undefined
+      ? null
+      : previewDrill(first, { count: people, net: goalie })?.title;
   return (
-    <>
-      <div className="hp-history">
-        {state.log.map((session) => (
-          <details key={session.id}>
-            <summary>
-              {stamp(session.at)} · {session.minutes} min
-              <span className="hp-meta">
-                {plural(session.drills.length, "drill")} ·{" "}
-                {groupLabel(session.people, session.goalie)}
+    <details onToggle={(event) => show(event.currentTarget.open)}>
+      <summary>
+        <span className="hp-summary">
+          <span>
+            {stamp(at)}
+            <span className="hp-meta">
+              {plural(drills.length, "drill")} · {groupLabel(people, goalie)}
+            </span>
+            {!expanded && title && (
+              <span className="hp-first">
+                {title}
+                {drills.length > 1 && ` + ${drills.length - 1} more`}
               </span>
-            </summary>
-            <Drills session={session} open={open} />
-            <Button
-              variant="quiet"
-              disabled={busy}
-              onClick={() => ask(session)}
-            >
-              Remove from log
-            </Button>
-          </details>
-        ))}
-      </div>
+            )}
+          </span>
+          <strong>{minutes} min</strong>
+        </span>
+      </summary>
+      {expanded && (
+        <>
+          <SessionDrills session={session} open={open} />
+          <Button
+            variant="quiet"
+            disabled={editor.busy}
+            onClick={() => ask(true)}
+          >
+            Remove from log
+          </Button>
+        </>
+      )}
       {remove && (
         <ConfirmDialog
           title="Remove this session from your log?"
           confirm="Remove"
           tone="danger"
-          busy={busy}
-          onClose={() => ask(undefined)}
+          busy={editor.busy}
+          onClose={() => ask(false)}
           onConfirm={() => {
-            ask(undefined);
-            void send({ op: "forget", id: remove.id });
+            ask(false);
+            void editor.send({ op: "forget", id });
           }}
         >
           <p>
-            {stamp(remove.at)} · {plural(remove.drills.length, "drill")}
+            {stamp(at)} · {minutes} min · {plural(drills.length, "drill")}
           </p>
         </ConfirmDialog>
       )}
-    </>
+    </details>
+  );
+}
+
+export function Log({ editor, open, viewPlan }: HistoryProps) {
+  const { log } = editor.state;
+  const [filter, select] = useState(0);
+  if (!log.length)
+    return (
+      <Empty action={<Button onClick={viewPlan}>View plan</Button>}>
+        No sessions logged.
+      </Empty>
+    );
+  const groups = new Set(log.map((s) => s.people));
+  const active = groups.size > 1 && groups.has(filter) ? filter : 0;
+  const entries = active ? log.filter((s) => s.people === active) : log;
+  const minutes = entries.reduce((sum, s) => sum + s.minutes, 0);
+  const count = entries.reduce((sum, s) => sum + s.drills.length, 0);
+  return (
+    <div className="hp-stack hp-log">
+      <PlannerStyles />
+      {groups.size > 1 && (
+        <Segmented label="Group size" hideLabel fill>
+          {["All", "Solo", "Pair", "Trio"].map(
+            (name, i) =>
+              (!i || groups.has(i)) && (
+                <Button
+                  key={name}
+                  aria-pressed={i === active}
+                  onClick={() => select(i)}
+                >
+                  {name}
+                </Button>
+              ),
+          )}
+        </Segmented>
+      )}
+      <div className="hp-totals" aria-live="polite">
+        <Metric
+          label={entries.length === 1 ? "Session" : "Sessions"}
+          value={entries.length}
+        />
+        <Metric label={count === 1 ? "Drill" : "Drills"} value={count} />
+        <Metric label="Minutes" value={minutes} />
+      </div>
+      <div className="hp-history">
+        {entries.map((session) => (
+          <Entry
+            key={session.id}
+            session={session}
+            editor={editor}
+            open={open}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -120,7 +166,8 @@ export function Shared({
       </Empty>
     );
   return (
-    <div className="hp-history">
+    <div className="hp-history hp-shared">
+      <PlannerStyles />
       {state.shared.map((session) => {
         const {
           id,
@@ -136,14 +183,23 @@ export function Shared({
         const names = participants
           .map((p, index) => label(p) + (goalie && !index ? " (G)" : ""))
           .join(", ");
+        const used = duration(drills);
         return (
           <section className="hp-stack" key={id}>
-            <h2>{mine ? "Shared by you" : `Shared by ${owner}`}</h2>
-            <p className="hp-meta">
-              {stamp(at)} · {minutes} min · {plural(drills.length, "drill")}
-            </p>
+            <div className="hp-summary">
+              <div>
+                <h2>{mine ? "Shared by you" : `Shared by ${owner}`}</h2>
+                <p className="hp-meta">
+                  {stamp(at)} · {groupLabel(people, goalie)}
+                </p>
+              </div>
+              <strong>{minutes} min</strong>
+            </div>
             <p>{names}</p>
-            <Drills session={session} open={open} />
+            <p className="hp-meta">
+              {used} min of drills · {minutes - used} min for warm-up and resets
+            </p>
+            <SessionDrills session={session} open={open} />
             <div className="hp-actions">
               <Button
                 variant="primary"
@@ -158,8 +214,7 @@ export function Shared({
                   })
                 }
               >
-                <Play size={16} aria-hidden />
-                Start session
+                <Play size={16} aria-hidden /> Start session
               </Button>
               <Button
                 disabled={busy}

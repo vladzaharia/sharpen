@@ -7,20 +7,27 @@ import {
   Options,
   Panel,
   RowList,
+  SelectField,
 } from "../../../../packages/ui/src";
+import {
+  comparisonGames,
+  sampleLabel,
+} from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   isRisk,
+  teaching,
   topics,
 } from "../../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../../src/team/coaching/view";
+import { previewDrill } from "../../../../src/training/practice";
 import {
   GameFigures,
   goalieLine,
   skaterLine,
 } from "../../../brand/game-figures";
-import { dayLabel, plural } from "../../../team/format";
-import { HoneMark } from "../mark";
+import { dayLabel, plural, stamp } from "../../../team/format";
+import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
 import { Drill, Examples, Findings } from "./findings";
 import {
@@ -38,6 +45,13 @@ import {
   type Surface,
   scout,
 } from "./model";
+import styles from "./personal.css?url";
+
+function PersonalStyles() {
+  return styles ? (
+    <link rel="stylesheet" href={styles} precedence="hone-personal" />
+  ) : null;
+}
 
 export function GamePicker({
   games,
@@ -54,8 +68,22 @@ export function GamePicker({
   if (games.length === 1 && games[0] && !all) {
     return (
       <p className="hr-meta">
-        {games[0].title} · {dayLabel(games[0].at)}
+        {games[0].title} · {stamp(games[0].at)}
       </p>
+    );
+  }
+  if (!all) {
+    return (
+      <SelectField
+        label="Game"
+        hideLabel
+        options={games.map((g) => ({
+          value: g.id,
+          label: `${stamp(g.at)} · ${g.title}`,
+        }))}
+        value={game ?? ""}
+        onValueChange={change}
+      />
     );
   }
   return (
@@ -77,11 +105,13 @@ function Identity({
   name,
   number,
   self,
+  spot,
   detail,
 }: {
   name: string;
   number?: string | number;
   self: boolean;
+  spot?: string | null;
   detail?: string;
 }) {
   return (
@@ -89,12 +119,15 @@ function Identity({
       {number != null && (
         <JerseyDisc
           number={number}
-          size={40}
+          size={48}
           variant={self ? "me" : "default"}
         />
       )}
       <div>
-        <h2>{name}</h2>
+        <div className="hr-name">
+          <h2>{name}</h2>
+          {spot && <span className="hr-meta">{spot}</span>}
+        </div>
         {detail && <p className="hr-meta">{detail}</p>}
       </div>
     </div>
@@ -105,7 +138,12 @@ function Measured({ review }: { review: Recap }) {
   const net = review.role === "goalie";
   return (
     <section className="hr-tight">
-      <h3>Video estimates</h3>
+      <div className="hr-spread">
+        <h3>Video estimates</h3>
+        <span className="hr-meta">
+          On-ice goals · {review.goalsFor} for · {review.goalsAgainst} against
+        </span>
+      </div>
       <GameFigures
         items={[
           {
@@ -123,7 +161,6 @@ function Measured({ review }: { review: Recap }) {
               ]),
         ]}
       />
-      <p>{review.plan.strength}</p>
     </section>
   );
 }
@@ -132,7 +169,7 @@ function Official({ line }: { line: HoneGame["official"] }) {
   if (!line) return null;
   return (
     <section className="hr-tight">
-      <h2>Official stats</h2>
+      <h3>Official stats</h3>
       <GameFigures
         items={
           line.goalie
@@ -147,57 +184,151 @@ function Official({ line }: { line: HoneGame["official"] }) {
 function Coaching({
   surface,
   subject,
-  prep = false,
-  review,
   focus,
   game,
+  review,
 }: {
   surface: Surface;
   subject: Subject;
-  prep?: boolean;
-  review?: Recap;
   focus?: Finding;
   game?: string;
+  review?: Recap;
 }) {
-  const topic = focus && topics[focus.key];
-  const plan = review?.plan;
-  const heading = prep ? "First shift" : "Personal coaching";
-  if (!plan && !topic) return <Empty>No confirmed observations yet.</Empty>;
-  const drill = topic?.drill ?? review?.drill;
+  if (!focus)
+    return review ? (
+      <Report surface={surface} review={review} prep={!game} />
+    ) : (
+      <Empty>No confirmed observations yet.</Empty>
+    );
+  const { key } = focus;
+  const topic = topics[key];
+  const goalie = counter(key, subject);
+  const { action, drill } = goalie ?? topic;
+  const setup = drillFor(key, !!goalie);
+  const distinct =
+    review?.drill === drill && setup?.detail !== coachingSetup(drill);
+  // The prep count can cover multiple games, but never mix a practice clip
+  // into that sample. A review has already been narrowed to its selected game.
+  const row = comparisonGames(focus, game).find(
+    (g) => g.seen && g.clips.length,
+  );
+  const clip = row?.clips[0];
+  const cue =
+    subject.kind === "team"
+      ? "Team cue"
+      : subject.kind === "scout"
+        ? "Opponent cue"
+        : topic.kind === "goalie"
+          ? "In net"
+          : "First shift";
   return (
-    <Panel>
-      <h2 className="hr-identity">
-        <HoneMark plus size={28} />
-        {heading}
-      </h2>
-      {topic && focus && (
-        <div className="hr-tight">
-          <h3>{topic.name}</h3>
-          <p>{topic.action}</p>
+    <Panel className="hr-lead">
+      <div className="hr-tight">
+        <div className="hr-spread">
+          <h2>{topic.name}</h2>
+          <strong className="hr-count">{count(focus)}</strong>
+        </div>
+        <p className="hr-meta">
+          Reviewed {topic.denom}
+          {!game && ` · ${sampleLabel(focus)}`}
+          {focus.unclear > 0 && ` · ${focus.unclear} unclear, excluded`}
+        </p>
+        <p className="hr-cue">
+          {!game && <strong>{cue} · </strong>}
+          {action}
+        </p>
+      </div>
+      <div className="hr-lesson-actions">
+        {row && clip && (
+          <Button
+            onClick={() =>
+              surface.open({
+                name: "film",
+                subject,
+                key,
+                game: row.id,
+                watch: clip.id,
+              })
+            }
+          >
+            Watch {observationTime(clip.at)}
+          </Button>
+        )}
+        <Drill
+          practice={surface.practice}
+          drill={drill}
+          setup={setup}
+          group={distinct ? setup?.x.players : undefined}
+        />
+      </div>
+      <div className="hr-tight hr-rule">
+        {row && clip && (
           <p className="hr-meta">
-            {count(focus)} {topic.denom}
-            {prep && " · Reviewed film"}
+            {teaching(key, clip.matched)} ·{" "}
+            {clip.angle === "goalie" ? "Goalie view" : "Rink view"}
+            {!game && ` · ${dayLabel(row.at)} · ${row.title}`}
           </p>
-        </div>
-      )}
-      {review && !prep && <Measured review={review} />}
-      {plan && (
-        <div className="hr-tight">
-          {topic && <h3>{prep ? "Warm-up" : "On the replay"}</h3>}
-          <p>{prep ? plan.before : plan.after}</p>
-          {!topic && <p>{plan.during}</p>}
-        </div>
-      )}
-      {focus && (
+        )}
+        <p>
+          {!clip?.matched && <strong>What counts · </strong>}
+          {topic.observed}
+        </p>
+        {topic.more && <p className="hr-meta">{topic.more}</p>}
         <Examples
           open={surface.open}
           subject={subject}
           finding={focus}
           game={game}
         />
+      </div>
+    </Panel>
+  );
+}
+
+function Report({
+  review,
+  surface,
+  prep,
+  focus,
+}: {
+  review: Recap;
+  surface: Surface;
+  prep?: boolean;
+  focus?: Finding;
+}) {
+  const { plan, drill } = review;
+  const repeated = focus && topics[focus.key].drill === drill;
+  const same = repeated && drillFor(focus.key)?.detail === coachingSetup(drill);
+  return (
+    <Panel>
+      <div className="hr-tight">
+        <h2>Film report</h2>
+        {prep && (
+          <p className="hr-meta">
+            {dayLabel(review.startsAt)} · {review.title}
+          </p>
+        )}
+        {!prep && review.focus && <p>{review.focus}</p>}
+        {!prep && <p>{plan.strength}</p>}
+        <p>
+          <strong>{prep ? "Warm-up" : "On the replay"} · </strong>
+          {prep ? plan.before : plan.after}
+        </p>
+        <p>{plan.during}</p>
+      </div>
+      {!prep && (
+        <div className="hr-tight hr-rule">
+          <h3>Next practice</h3>
+          <p>{plan.drill}</p>
+          <p className="hr-meta">{plan.measure}</p>
+        </div>
       )}
-      {drill !== undefined && (
-        <Drill practice={surface.practice} drill={drill} />
+      {!same && (
+        <Drill
+          practice={surface.practice}
+          drill={drill}
+          group={repeated ? previewDrill(drill)?.players : undefined}
+        />
       )}
     </Panel>
   );
@@ -219,28 +350,40 @@ export function Preparation({ surface }: { surface: Surface }) {
     data.evidence?.personal ?? [],
     data.reviews?.filter((r) => r.personId === me?.id) ?? [],
   );
-  const side = scout(data, game.opponent);
+  const side =
+    game.kind === "game" || game.kind === "playoff"
+      ? scout(data, game.opponent)
+      : undefined;
   const subject: Subject = { kind: "scout", id: game.opponent, goalie };
   const against =
     side?.findings.filter((f) => !goalie || counter(f.key, subject)) ?? [];
   const team = data.evidence?.team ?? [];
   const fallback =
-    !focus && !review && !goalie && eligible === "skater" ? team[0] : undefined;
+    !focus && !review && eligible
+      ? ((goalie ? undefined : team[0]) ?? against[0])
+      : undefined;
+  const source: Subject = !fallback
+    ? { kind: "personal" }
+    : fallback === team[0]
+      ? { kind: "team" }
+      : subject;
 
   return (
     <div className="hr-grid">
+      <PersonalStyles />
       <div className="hr-stack">
         <Identity
           self
           name={mine?.name ?? me?.name ?? data.name}
           number={mine?.number ?? me?.number}
-          detail={[
-            game.kind === "scrimmage" ? null : game.spot,
-            game.title,
-            dayLabel(game.startsAt),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          spot={game.kind === "scrimmage" ? null : game.spot}
+          detail={`${game.title} · ${stamp(game.startsAt)}`}
+        />
+        <Coaching
+          surface={surface}
+          subject={source}
+          focus={focus ?? fallback}
+          review={review}
         />
         {game.unit.length > 1 && (
           <section className="hr-stack">
@@ -260,20 +403,13 @@ export function Preparation({ surface }: { surface: Surface }) {
             </Panel>
           </section>
         )}
-        <Coaching
-          surface={surface}
-          prep
-          subject={{ kind: fallback ? "team" : "personal" }}
-          review={review}
-          focus={focus ?? fallback}
-        />
       </div>
       <div className="hr-stack">
         {side && (
           <Findings
             title={`Against ${side.name}`}
             subject={subject}
-            findings={against}
+            findings={against.filter((f) => f !== fallback)}
             open={open}
           />
         )}
@@ -284,6 +420,9 @@ export function Preparation({ surface }: { surface: Surface }) {
             findings={team.filter((f) => f !== fallback).slice(0, 3)}
             open={open}
           />
+        )}
+        {focus && review && (
+          <Report surface={surface} review={review} focus={focus} prep />
         )}
       </div>
     </div>
@@ -386,8 +525,9 @@ export function PlayerReview({
     !staff && (!!review || findings.length > 0) && report(date.id);
 
   return (
-    <div className="hr-grid">
-      <div className="hr-stack">
+    <div className="hr-grid hr-personal">
+      <PersonalStyles />
+      <header className="hr-grid hr-bio">
         <Identity
           number={review?.number ?? self?.number}
           name={review?.name ?? self?.name ?? "My review"}
@@ -399,20 +539,23 @@ export function PlayerReview({
           game={date.id}
           change={(game) => select({ name: "review", player, game })}
         />
+      </header>
+      <div className="hr-stack">
+        {review && <Measured review={review} />}
         <Coaching
           surface={surface}
           subject={subject}
-          review={review}
           focus={focus}
+          review={review}
           game={date.id}
         />
-        {id && (
-          <Control times={data.evidence?.times} game={date.id} player={id} />
-        )}
-        <Official line={official ?? null} />
         {onReport && <Button onClick={onReport}>Report a wrong jersey</Button>}
       </div>
       <div className="hr-stack">
+        <Official line={official ?? null} />
+        {id && (
+          <Control times={data.evidence?.times} game={date.id} player={id} />
+        )}
         <Findings
           title="Keep doing"
           subject={subject}
@@ -427,14 +570,8 @@ export function PlayerReview({
           findings={rest.filter(improve)}
           open={open}
         />
-        {review && (
-          <Panel title="Next practice">
-            <p>{review.plan.drill}</p>
-            <p className="hr-meta">{review.plan.measure}</p>
-            {focus && topics[focus.key].drill !== review.drill && (
-              <Drill practice={surface.practice} drill={review.drill} />
-            )}
-          </Panel>
+        {focus && review && (
+          <Report surface={surface} review={review} focus={focus} />
         )}
       </div>
     </div>

@@ -11,32 +11,80 @@ import type {
   IceSetup,
   PracticeState,
 } from "../../../../src/team/coaching/practice-api";
-import { ToggleGroup } from "../lesson";
-import { canBuild, canSave, type Draft, label, validTime } from "./session";
+import { groupLabel } from "../../../../src/training/practice";
+import { fitsSession, summaries } from "../../../../src/training/summary";
+import { Segmented } from "../../../team/segmented";
+import {
+  canBuild,
+  canSave,
+  type Draft,
+  label,
+  samePlan,
+  validTime,
+} from "./session";
 
-function Names({
-  draft,
-  state,
-  change,
-  busy,
-}: {
+type SetupProps = {
   draft: Draft;
   state: PracticeState;
-  change: (plan: Draft) => void;
   busy: boolean;
-}) {
+  change: (draft: Draft) => void;
+};
+
+function Names({ draft, state, change, busy }: SetupProps) {
   const {
     setup: { people, goalie },
     participants,
   } = draft;
   if (!state.roster.length) return null;
-  const slots = Array.from({ length: people }, (_, index) =>
-    goalie && index === 0 ? "Goalie" : `Skater ${index + 1 - Number(goalie)}`,
+  const players = participants.map((id) =>
+    state.roster.find((p) => p.id === id),
   );
   return (
-    <div className="hp-stack">
-      <div className="hp-line">
-        <h2>Players</h2>
+    <details className="hp-names">
+      <summary>
+        Players{" "}
+        <span className="hp-meta">
+          {players.length
+            ? players
+                .map(
+                  (p, index) =>
+                    p && label(p) + (goalie && !index ? " (G)" : ""),
+                )
+                .join(", ")
+            : groupLabel(people, goalie)}
+        </span>
+      </summary>
+      <div className="hp-stack">
+        {Array.from({ length: people }, (_, index) => {
+          const slot =
+            goalie && !index
+              ? "Goalie"
+              : `Skater ${index + 1 - Number(goalie)}`;
+          const selected = participants[index];
+          const choices = state.roster.filter(
+            (p) => p.id === selected || !participants.includes(p.id),
+          );
+          // The server stores an ordered prefix. Never move a skater into an empty goalie slot.
+          return (
+            <SelectField
+              key={slot}
+              label={slot}
+              value={selected ?? ""}
+              empty={index < participants.length - 1 ? undefined : "Unnamed"}
+              disabled={busy || index > participants.length || !choices.length}
+              options={choices.map((p) => ({
+                value: p.id,
+                label: label(p) + (p.id === state.self?.id ? " · You" : ""),
+              }))}
+              onValueChange={(id) => {
+                const next = participants.slice();
+                if (id) next[index] = id;
+                else next.splice(index);
+                change({ ...draft, participants: next });
+              }}
+            />
+          );
+        })}
         {participants.length > 0 && (
           <Button
             variant="quiet"
@@ -47,56 +95,24 @@ function Names({
           </Button>
         )}
       </div>
-      {slots.map((slot, index) => {
-        const selected = participants[index];
-        const choices = state.roster.filter(
-          (p) => p.id === selected || !participants.includes(p.id),
-        );
-        // The server stores an ordered prefix. Never compact a gap into the goalie slot.
-        return (
-          <SelectField
-            key={slot}
-            label={slot}
-            value={selected ?? ""}
-            empty={index < participants.length - 1 ? undefined : "Unnamed"}
-            disabled={busy || index > participants.length || !choices.length}
-            options={choices.map((p) => ({
-              value: p.id,
-              label: label(p) + (p.id === state.self?.id ? " · You" : ""),
-            }))}
-            onValueChange={(id) => {
-              const next = participants.slice();
-              if (id) next[index] = id;
-              else next.splice(index, 1);
-              change({ ...draft, participants: next });
-            }}
-          />
-        );
-      })}
-    </div>
+    </details>
   );
 }
 
 export function SessionSetup({
-  draft,
-  state,
-  busy,
   dirty,
-  change,
   save,
   build,
   reset,
-}: {
-  draft: Draft;
-  state: PracticeState;
-  busy: boolean;
+  ...props
+}: SetupProps & {
   dirty: boolean;
-  change: (draft: Draft) => void;
   save: () => void;
   build: () => void;
   reset: () => void;
 }) {
-  const [confirm, ask] = useState(false);
+  const [confirm, ask] = useState<Draft>();
+  const { draft, busy, change } = props;
   const { setup, participants } = draft;
   const { people, goalie, minutes, small, basics } = setup;
   const replace = draft.drills.length > 0;
@@ -107,17 +123,25 @@ export function SessionSetup({
       setup: { ...setup, ...next },
       participants: participants.slice(0, next.people ?? people),
     });
+  const minimum =
+    !replace && !possible && validTime(minutes)
+      ? Math.min(
+          ...summaries
+            .filter((_, i) => fitsSession(i, setup))
+            .map((d) => d.minutes),
+        ) + 4
+      : null;
   return (
     <Form
-      className="hp-stack"
+      className="hp-stack hp-setup"
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || !possible) return;
-        if (replace) ask(true);
+        if (replace) ask(draft);
         else build();
       }}
     >
-      <div className="hp-fields">
+      <div className="hp-size">
         <Field
           label="Minutes"
           error={validTime(minutes) ? null : "Enter 5 to 120 minutes."}
@@ -136,45 +160,57 @@ export function SessionSetup({
             }
           />
         </Field>
-        <SelectField
-          label="People"
+        <Segmented label="People" fill>
+          {["Solo", "Pair", "Trio"].map((name, i) => (
+            <Button
+              key={name}
+              disabled={busy}
+              aria-pressed={people === i + 1}
+              onClick={() => patch({ people: i + 1 })}
+            >
+              {name}
+            </Button>
+          ))}
+        </Segmented>
+      </div>
+      <div className="hp-conditions">
+        <Switch
+          label="Goalie included"
           disabled={busy}
-          value={String(people)}
-          options={["1", "2", "3"].map((value) => ({ value, label: value }))}
-          onValueChange={(value) => patch({ people: Number(value) })}
+          checked={goalie}
+          onCheckedChange={(goalie) => patch({ goalie })}
+        />
+        <Switch
+          label="Small area"
+          disabled={busy || goalie}
+          checked={!goalie && small}
+          onCheckedChange={(small) => patch({ small })}
         />
       </div>
-      <Switch
-        label="Goalie included"
-        disabled={busy}
-        checked={goalie}
-        onCheckedChange={(goalie) => patch({ goalie })}
-      />
-      {!goalie && (
-        <SelectField
-          label="Space"
-          disabled={busy}
-          value={small ? "Small area" : "Any space"}
-          options={["Any space", "Small area"].map((value) => ({
-            value,
-            label: value,
-          }))}
-          onValueChange={(value) => patch({ small: value === "Small area" })}
-        />
-      )}
-      <ToggleGroup
-        label="Skills"
-        labels={["All skills", "Basics"]}
-        active={Number(basics)}
-        set={(index) => {
-          if (!busy) patch({ basics: index === 1 });
-        }}
-      />
-      <Names draft={draft} change={change} busy={busy} state={state} />
-      {validTime(minutes) && !possible && (
-        <p className="hp-warning">
-          No drills fit after 4 min for warm-up and resets.
-        </p>
+      <Segmented label="Skills" hideLabel fill>
+        {["All skills", "Basics"].map((name, i) => (
+          <Button
+            key={name}
+            disabled={busy}
+            aria-pressed={Number(basics) === i}
+            onClick={() => patch({ basics: i === 1 })}
+          >
+            {name}
+          </Button>
+        ))}
+      </Segmented>
+      <Names {...props} />
+      {minimum !== null && (
+        <div className="hp-line">
+          <span className="hp-warning" role="status">
+            No drills fit.
+          </span>
+          {Number.isFinite(minimum) && (
+            <Button disabled={busy} onClick={() => patch({ minutes: minimum })}>
+              Use {minimum} min
+            </Button>
+          )}
+        </div>
       )}
       <Button
         type="submit"
@@ -187,7 +223,7 @@ export function SessionSetup({
         <div className="hp-actions">
           <Button
             disabled={busy || !canSave(draft)}
-            variant="primary"
+            variant={replace ? "primary" : "secondary"}
             onClick={save}
           >
             Save changes
@@ -197,14 +233,14 @@ export function SessionSetup({
           </Button>
         </div>
       )}
-      {confirm && (
+      {confirm && possible && samePlan(confirm, draft) && (
         <ConfirmDialog
           title="Replace the drills in your plan?"
           confirm="Rebuild session"
           busy={busy}
-          onClose={() => ask(false)}
+          onClose={() => ask(undefined)}
           onConfirm={() => {
-            ask(false);
+            ask(undefined);
             build();
           }}
         />

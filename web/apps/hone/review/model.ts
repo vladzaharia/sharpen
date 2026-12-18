@@ -30,8 +30,9 @@ export type ReviewProps = {
   start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
   game?: string;
   player?: string;
+  example?: FilmExample;
   onBack: () => void;
-  practice: (drill: number) => void;
+  practice: (drill: number, detail?: string) => void;
   clip: (id: string, signal: AbortSignal) => Promise<Blob>;
   dispute: (request: Dispute) => Promise<boolean>;
 };
@@ -49,7 +50,15 @@ export type Page =
   | { name: "opponent"; id: string }
   | { name: "meeting"; game: string }
   | { name: "match"; id: string; game?: string; key?: Metric }
-  | { name: "film"; subject: Subject; key: Metric; game?: string };
+  | {
+      name: "film";
+      subject: Subject;
+      key: Metric;
+      game?: string;
+      watch?: string;
+    };
+
+export type FilmExample = Omit<Extract<Page, { name: "film" }>, "watch">;
 
 export type Surface = Pick<ReviewProps, "data" | "staff" | "practice"> & {
   open: (page: Page) => void;

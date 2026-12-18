@@ -1,0 +1,36 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-review .hr-bio {
+    grid-column: 1 / -1;
+    align-items: center;
+    row-gap: var(--space-sm);
+  }
+  .hone-review .hr-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--control-gap);
+  }
+  .hr-personal .game-figures {
+    padding-block: var(--space-sm);
+  }
+  .hone-review .hr-lead .hr-count {
+    font:
+      var(--display-weight) var(--text-xl) / var(--leading-tight)
+      var(--font-display);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+  }
+  .hone-review .hr-lead .hr-cue {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-regular);
+  }
+  .hone-review .hr-lesson-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+  }
+  .hr-lesson-actions > .button {
+    flex: 1 1 auto;
+  }
+}

@@ -21,6 +21,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   },
 }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
+vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 describe("Hone navigation", () => {
@@ -74,6 +75,23 @@ describe("Hone navigation", () => {
         search: { guild: "server", team: "team", tab: "game" },
       }),
     );
+  });
+
+  it("keeps the reviewed date when a drill opens from a past game", () => {
+    const visits = honeHistory([], { page: "review", game: "last" });
+    const lesson = honeHistory(visits, { page: 1, detail: "3s" });
+    expect(honeHistory(lesson, "back")).toEqual([
+      { page: "review", game: "last" },
+    ]);
+    expect(honeHistory(visits, "hub")).toEqual([]);
+  });
+  it("keeps an explicit coaching setup for the selected drill only", () => {
+    const start = honeEntry({ section: "prep" });
+    const current = honeHistory([start], { page: 7, detail: "3g" });
+    expect(current.at(-1)).toEqual({ page: 7, detail: "3g" });
+    const previous = honeHistory(current, "back");
+    expect(previous).toEqual([start]);
+    expect(honeHistory(previous, 7).at(-1)).toEqual({ page: 7 });
   });
 
   it("keeps the deep link on return from a drill and discards its filters at the hub", () => {
@@ -158,9 +176,7 @@ describe("Animated lesson links", () => {
     for (const count of [1, 2, 3])
       for (const goalie of [false, true]) {
         const group = `${count}${goalie ? "g" : "s"}`;
-        expect(lesson("7", group)).toContain(
-          `<strong>${groupLabel(count, goalie)}</strong>`,
-        );
+        expect(lesson("7", group)).toContain(`>${groupLabel(count, goalie)}<`);
       }
     expect(lesson("6", "2s")).toContain("t=172s");
     expect(lesson("6")).toContain("t=54s");

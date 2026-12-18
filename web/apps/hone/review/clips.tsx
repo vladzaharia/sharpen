@@ -179,14 +179,16 @@ const markerLabel = (item: ClipMarker) =>
 
 function Player({
   game,
+  initial,
   finding,
   clip,
 }: {
   game: EvidenceGame;
+  initial?: string;
   finding: Finding;
   clip: FetchClip;
 }) {
-  const [chosen, select] = useState(game.clips[0]?.id);
+  const [chosen, select] = useState(initial ?? game.clips[0]?.id);
   const [attempt, retry] = useState(0);
   const list = game.clips;
   const current = list.findIndex((c) => c.id === chosen);
@@ -265,9 +267,10 @@ type HistoryProps = {
   finding: Finding;
   clip: FetchClip;
   report?: Surface["report"];
+  jump?: { game: string; clip: string };
 };
-export function History({ finding, clip, report }: HistoryProps) {
-  const [active, expand] = useState<string>();
+export function History({ finding, clip, report, jump }: HistoryProps) {
+  const [active, expand] = useState<string | undefined>(jump?.game);
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const prefix = useId();
   const { games } = finding;
@@ -356,7 +359,12 @@ export function History({ finding, clip, report }: HistoryProps) {
                       {row.unclear > 0 &&
                         `${row.seen ? " · " : ""}${row.unclear} unclear, excluded`}
                     </p>
-                    <Player game={row} finding={finding} clip={clip} />
+                    <Player
+                      game={row}
+                      finding={finding}
+                      clip={clip}
+                      initial={jump?.game === row.id ? jump.clip : undefined}
+                    />
                     {onReport && (
                       <Button variant="quiet" onClick={onReport}>
                         Report a wrong jersey

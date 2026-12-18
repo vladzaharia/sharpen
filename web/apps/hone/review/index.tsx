@@ -22,7 +22,15 @@ import styles from "./review.css?url";
 import { Meeting, Opponent, Scouting } from "./scouting";
 import { Brief, Team } from "./team";
 
-function first({ start, staff, game, player, data }: ReviewProps): Page {
+function first({
+  start,
+  staff,
+  game,
+  player,
+  data,
+  example,
+}: ReviewProps): Page {
+  if (example) return example;
   switch (start) {
     case "prep":
       return { name: "prep" };
@@ -110,6 +118,7 @@ export function ReviewSurface(props: ReviewProps) {
     game,
     player,
     allowed,
+    props.example,
   ]);
   return <Workspace key={key} {...props} allowed={allowed} />;
 }
@@ -135,6 +144,20 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   useLayoutEffect(() => {
     const element = root.current;
     if (!element || view.top < 0) return;
+    if (
+      view.page.name === "film" &&
+      view.page.watch &&
+      view.focus === undefined
+    ) {
+      const selected = element.querySelector<HTMLButtonElement>(
+        '.hr-dates button[aria-expanded="true"]',
+      );
+      if (selected) {
+        selected.focus({ preventScroll: true });
+        selected.scrollIntoView({ block: "start" });
+        return;
+      }
+    }
     element.closest(".app-page")?.scrollTo(0, view.top);
     const opener =
       view.focus !== undefined

@@ -24,7 +24,15 @@ export type PracticeProps = {
   staff: boolean;
   send: (change: PracticeChange) => Promise<boolean>;
   busy: boolean;
-  start: "library" | "basics" | "plan" | "log" | "shared" | number;
+  start:
+    | "skate"
+    | "sessions"
+    | "library"
+    | "basics"
+    | "plan"
+    | "log"
+    | "shared"
+    | number;
   onBack: () => void;
 };
 

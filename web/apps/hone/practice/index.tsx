@@ -7,6 +7,7 @@ import {
 } from "../../../../packages/ui/src";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
+import { quickSessions } from "../../../../src/training/sessions";
 import { stopPlayback } from "../lesson";
 import { Detail, Heading } from "./drill";
 import { Log, Shared } from "./history";
@@ -25,9 +26,12 @@ import {
   samePlan,
   toggleDrill,
 } from "./session";
+import { SessionDetail, SessionLibrary } from "./sessions";
 import { TimedSkate } from "./skate";
 
 type Page =
+  | "sessions"
+  | { preset: number }
   | "library"
   | "plan"
   | "log"
@@ -41,6 +45,23 @@ type View = { page: Page; top?: number };
 type Props = PracticeProps & { detail?: string };
 
 function firstPage({ start, state, detail }: Props): Page {
+  if (start === "skate") {
+    const saved = draftOf(state.plan);
+    if (!saved.drills.length || !canSave(saved)) return "plan";
+    const { people, goalie } = saved.setup;
+    return {
+      people,
+      goalie,
+      drills: saved.drills,
+      participants: saved.participants,
+    };
+  }
+  if (start === "sessions" && detail !== undefined) {
+    const preset = Number(detail);
+    return String(preset) === detail && quickSessions[preset]
+      ? { preset }
+      : "sessions";
+  }
   if (typeof start === "string") return start === "basics" ? "library" : start;
   const x =
     detail === undefined
@@ -77,6 +98,7 @@ function Workspace(props: Props) {
   const [filters, changeFilters] = useState(() =>
     props.start === "basics" ? { ...allDrills, category: "Basics" } : allDrills,
   );
+  const [filter, filterSessions] = useState("All sessions");
   const [draft, stage] = useState<{ base: Draft; next: Draft }>();
   const [leaving, ask] = useState(false);
   const [saving, save] = useState(false);
@@ -172,6 +194,30 @@ function Workspace(props: Props) {
   );
   function screen() {
     if (typeof page !== "string") {
+      if ("preset" in page) {
+        const session = quickSessions[page.preset];
+        if (!session)
+          return (
+            <Empty action={<Button onClick={back}>Back</Button>}>
+              Session unavailable.
+            </Empty>
+          );
+        return (
+          <>
+            <Heading title={session.title} back={back} busy={busy} />
+            <SessionDetail
+              session={session}
+              open={go}
+              busy={busy}
+              start={go}
+              edit={(next) => {
+                change(next);
+                viewPlan();
+              }}
+            />
+          </>
+        );
+      }
       if ("i" in page)
         return (
           <Detail
@@ -195,6 +241,7 @@ function Workspace(props: Props) {
     }
     const titles = {
       library: "Drill library",
+      sessions: "Practice sessions",
       plan: title,
       log: "Training log",
       shared: "Shared practice",
@@ -207,6 +254,13 @@ function Workspace(props: Props) {
             (page === "shared" && state.shared.length > 0)) &&
             shortcut}
         </Heading>
+        {page === "sessions" && (
+          <SessionLibrary
+            filter={filter}
+            change={filterSessions}
+            choose={(preset) => go({ preset })}
+          />
+        )}
         {page === "library" && (
           <Library
             filters={filters}

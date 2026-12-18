@@ -1,20 +1,26 @@
-import { Play } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpDown, Play } from "lucide-react";
+import { useRef, useState } from "react";
 import {
   Button,
   ConfirmDialog,
-  Empty,
   ListRow,
+  Meter,
+  Modal,
   RowList,
+  SortableList,
 } from "../../../../packages/ui/src";
+import type { IcePlan } from "../../../../src/team/coaching/practice-api";
 import {
   activity,
   drills,
   groupLabel,
 } from "../../../../src/training/practice";
 import { fitsSession } from "../../../../src/training/summary";
+import { plural } from "../../../team/format";
 import { DrillStats } from "../lesson";
+import { DrillPreview } from "../lesson/preview";
 import { Choices } from "./library";
+import styles from "./planner.css?url";
 import {
   audience,
   canSave,
@@ -25,39 +31,44 @@ import {
   issue,
   label,
   longRoute,
+  type OpenDrill,
   type PlanActions,
   preview,
   type Skate,
   samePlan,
+  validTime,
 } from "./session";
 import { SessionSetup } from "./setup";
 
-function Sequence({
-  actions,
-  update,
+export function PlannerStyles() {
+  return styles ? (
+    <link rel="stylesheet" href={styles} precedence="hone-planner" />
+  ) : null;
+}
+
+export function SessionDrills({
+  session,
+  open,
+  edit,
 }: {
-  actions: PlanActions;
-  update: (next: Draft) => void;
+  session: Pick<IcePlan, "people" | "goalie" | "drills">;
+  open: OpenDrill;
+  edit?: { plan: Draft; busy: boolean; update: (next: Draft) => void };
 }) {
-  const { plan, open, busy, toggle } = actions;
-  const { drills: ids, setup } = plan;
-  function earlier(index: number) {
-    const reordered = ids.slice();
-    reordered.splice(
-      index - 1,
-      2,
-      ...ids.slice(index - 1, index + 1).reverse(),
-    );
-    update({ ...plan, drills: reordered });
-  }
   return (
-    <RowList label="Session plan" ordered cells={{ action: true, last: true }}>
-      {ids.map((i, index) => {
-        const x = preview(i, setup);
-        const problem = issue(i, setup);
+    <RowList
+      className="hp-sequence"
+      label={edit ? "Session plan" : "Drills"}
+      ordered
+      cells={{ lead: true, last: !!edit }}
+    >
+      {session.drills.map((i) => {
+        const x = preview(i, session);
+        const problem = edit && issue(i, edit.plan.setup);
         return (
           <ListRow
             key={i}
+            lead={x && !problem && <DrillPreview x={x} className="hp-map" />}
             name={x?.title ?? "Drill unavailable"}
             open={
               x ? (
@@ -65,47 +76,100 @@ function Sequence({
               ) : undefined
             }
             meta={
-              problem ? (
-                <span className="hp-warning">{problem}</span>
-              ) : (
-                x && (
-                  <>
-                    {x.minutes} min · {x.gear}
-                    <DrillStats i={i} x={x} />
-                  </>
-                )
-              )
-            }
-            action={
-              index > 0 && (
-                <Button
-                  variant="quiet"
-                  disabled={busy}
-                  aria-label={`Move earlier · ${x?.title}`}
-                  onClick={() => earlier(index)}
-                >
-                  Earlier
-                </Button>
+              x && (
+                <>
+                  <strong>{x.minutes} min</strong> ·{" "}
+                  {problem ? (
+                    <span className="hp-warning">{problem}</span>
+                  ) : (
+                    x.gear
+                  )}
+                  {!problem &&
+                    x.selectedGoalie &&
+                    x.selectedCount > 1 &&
+                    !x.roles.length &&
+                    " · Goalie only"}
+                  {edit && !problem && <DrillStats i={i} x={x} />}
+                </>
               )
             }
             menu={
-              <Button
-                variant="quiet"
-                disabled={busy}
-                aria-label={`Remove from plan · ${x?.title ?? "Unavailable drill"}`}
-                onClick={() =>
-                  x
-                    ? toggle({ i, x })
-                    : update({ ...plan, drills: ids.filter((id) => id !== i) })
-                }
-              >
-                Remove
-              </Button>
+              edit && (
+                <Button
+                  variant="quiet"
+                  disabled={edit.busy}
+                  aria-label={`Remove from plan · ${x?.title ?? "Unavailable drill"}`}
+                  onClick={() =>
+                    edit.update({
+                      ...edit.plan,
+                      drills: session.drills.filter((id) => id !== i),
+                    })
+                  }
+                >
+                  Remove
+                </Button>
+              )
             }
           />
         );
       })}
     </RowList>
+  );
+}
+
+function Order({
+  plan,
+  busy,
+  update,
+}: {
+  plan: Draft;
+  busy: boolean;
+  update: (next: Draft) => void;
+}) {
+  const [order, set] = useState<Draft>();
+  if (plan.drills.length < 2) return null;
+  return (
+    <>
+      <Button
+        variant="quiet"
+        aria-haspopup="dialog"
+        disabled={busy}
+        onClick={() => set(plan)}
+      >
+        <ArrowUpDown size={16} aria-hidden /> Reorder
+      </Button>
+      {order && (
+        <ConfirmDialog
+          title="Drill order"
+          confirm="Apply order"
+          busy={busy}
+          disabled={samePlan(order, plan)}
+          onClose={() => set(undefined)}
+          onConfirm={() => {
+            set(undefined);
+            update(order);
+          }}
+        >
+          <SortableList
+            label="Drill order"
+            disabled={busy}
+            items={order.drills.map((i) => {
+              const x = preview(i, order.setup);
+              return {
+                i,
+                id: String(i),
+                label: x
+                  ? `${x.title} · ${x.minutes} min`
+                  : "Drill unavailable",
+              };
+            })}
+            onChange={(items) =>
+              set({ ...order, drills: items.map((item) => item.i) })
+            }
+          />
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 
@@ -118,13 +182,14 @@ function Share({
   editor: Editor;
   dirty: boolean;
 }) {
-  const [confirm, ask] = useState<Draft>();
+  const [confirm, ask] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
   const { state, staff, busy, send } = editor;
+  if (!state.self || (plan.setup.people === 1 && !staff)) return null;
   const recipients = audience(plan, state, staff);
   const existing = state.shared.find(
     (s) => s.mine && samePlan(plan, draftOf(s)),
   );
-  if (!state.self || (plan.setup.people === 1 && !staff)) return null;
   if (existing)
     return (
       <Button
@@ -135,41 +200,57 @@ function Share({
       </Button>
     );
   const enabled = !dirty && canSave(plan) && !!recipients.length;
-  const complete = plan.participants.length === plan.setup.people;
   return (
     <>
+      <Button
+        disabled={busy || !enabled}
+        onClick={() => ask(true)}
+        aria-haspopup="dialog"
+      >
+        Share session
+      </Button>
       {!recipients.length && (
         <p className="hp-meta">
-          {!complete
+          {plan.participants.length !== plan.setup.people
             ? "Name every player to share."
             : !staff
               ? "Include yourself to share."
               : "Choose a teammate to share with."}
         </p>
       )}
-      <Button
-        disabled={busy || !enabled}
-        onClick={() => ask(plan)}
-        aria-haspopup="dialog"
-      >
-        Share session
-      </Button>
-      {confirm && enabled && samePlan(confirm, plan) && (
-        <ConfirmDialog
+      {confirm && enabled && (
+        <Modal
           title="Share this session?"
-          confirm="Share session"
+          initialFocus={cancel}
           busy={busy}
-          onClose={() => ask(undefined)}
-          onConfirm={() => {
-            ask(undefined);
-            void send({ op: "share" });
-          }}
+          onClose={() => ask(false)}
+          footer={
+            <>
+              <Button ref={cancel} disabled={busy} onClick={() => ask(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => {
+                  ask(false);
+                  void send({ op: "share" });
+                }}
+              >
+                Share session
+              </Button>
+            </>
+          }
         >
+          <strong>
+            {groupLabel(plan.setup.people, plan.setup.goalie)} ·{" "}
+            {plan.setup.minutes} min
+          </strong>
           <p>
             {recipients.map(label).join(", ")} will see the players, drills and
             timing. Your training log stays private.
           </p>
-        </ConfirmDialog>
+        </Modal>
       )}
     </>
   );
@@ -208,19 +289,28 @@ export function Planner({
   const used = duration(ids);
   const room = setup.minutes - used;
   const valid = canSave(plan);
-  const suggestions = [
+  const fits = [
     ...new Set([...state.priorities, ...state.favorites, ...drills.keys()]),
-  ]
-    .filter(
-      (i) =>
-        !ids.includes(i) &&
-        fitsSession(i, setup) &&
-        (drills[i]?.minutes ?? Infinity) <= room - 4,
-    )
-    .slice(0, 4)
+  ].filter(
+    (i) =>
+      validTime(setup.minutes) &&
+      !ids.includes(i) &&
+      fitsSession(i, setup) &&
+      (drills[i]?.minutes ?? Infinity) <= room - 4,
+  );
+  const [all, expand] = useState(false);
+  const choices = fits
+    .slice(0, all ? fits.length : 4)
     .map((i) => ({ i, x: activity(i, setup.people, setup.goalie) }));
+  // Never apply an open action to a replacement plan or a renamed audience.
+  const snapshot = JSON.stringify([
+    state.revision,
+    plan,
+    audience(plan, state, editor.staff),
+  ]);
   return (
-    <div className="hp-columns">
+    <div className="hp-columns hp-planner">
+      <PlannerStyles />
       <div className="hp-stack">
         <SessionSetup
           draft={plan}
@@ -232,65 +322,102 @@ export function Planner({
           reset={reset}
           build={build}
         />
-        <div className="hp-actions">
-          <Button variant="quiet" onClick={library}>
-            Drill library
-          </Button>
-          <Button variant="quiet" onClick={shared}>
-            Shared practice
-          </Button>
-          <Button variant="quiet" onClick={log}>
-            Training log
-          </Button>
-        </div>
-      </div>
-      <div className="hp-stack">
-        <section className="hp-stack">
-          <div className="hp-line">
-            <h2>{ids.length ? `${used} min of drills` : "Session plan"}</h2>
-            <span className="hp-meta">
-              {groupLabel(setup.people, setup.goalie)}
-            </span>
+        {!!ids.length && (
+          <div className="hp-actions hp-launch">
+            <Button
+              variant="primary"
+              disabled={busy || dirty || !valid}
+              onClick={() => start({ ...setup, drills: ids, participants })}
+            >
+              <Play size={16} aria-hidden />
+              Start session
+            </Button>
+            <Share key={snapshot} plan={plan} editor={editor} dirty={dirty} />
           </div>
-          {ids.length ? (
-            <>
-              <Sequence actions={actions} update={update} />
-              <p className={valid ? "hp-meta" : "hp-warning"}>
-                {room < 4
-                  ? "Leave 4 min for warm-up and resets."
-                  : !valid
-                    ? "Adjust the setup or remove unmatched drills."
-                    : `${room} min for warm-up, water and resets`}
-              </p>
-              {longRoute(ids, setup) && (
-                <p>
-                  Skate long routes one at a time. Switch roles after each set.
-                </p>
-              )}
-              <Button
-                variant="primary"
-                disabled={busy || dirty || !valid}
-                onClick={() => start({ ...setup, drills: ids, participants })}
-              >
-                <Play size={16} aria-hidden />
-                Start session
-              </Button>
-              <Share plan={plan} editor={editor} dirty={dirty} />
-            </>
-          ) : (
-            <Empty>No drills selected.</Empty>
-          )}
-        </section>
-        {suggestions.length > 0 && (
-          <section className="hp-rule">
-            <h2>Add a drill</h2>
-            <Choices
-              label="Add a drill"
-              choices={suggestions}
-              actions={actions}
+        )}
+      </div>
+      <div className="hp-stack hp-drill-list">
+        {!!ids.length && (
+          <section className="hp-stack hp-order">
+            <div className="hp-line">
+              <h2>Session plan</h2>
+              <Order key={snapshot} plan={plan} busy={busy} update={update} />
+            </div>
+            {validTime(setup.minutes) && (
+              <div className="hp-stack hp-time" aria-live="polite">
+                <Meter
+                  label={plural(ids.length, "drill")}
+                  value={used}
+                  max={setup.minutes}
+                  valueText={`${used} of ${setup.minutes} min`}
+                  tone={room < 4 ? "warning" : undefined}
+                />
+                {room < 4 ? (
+                  <div className="hp-line">
+                    <span className="hp-warning">
+                      Leave 4 min for warm-up and resets.
+                    </span>
+                    {used + 4 <= 120 && (
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          change({
+                            ...plan,
+                            setup: { ...setup, minutes: used + 4 },
+                          })
+                        }
+                      >
+                        Use {used + 4} min
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <span className="hp-meta">
+                    {room} min for warm-up, water and resets
+                  </span>
+                )}
+              </div>
+            )}
+            <SessionDrills
+              session={{ ...setup, drills: ids }}
+              open={actions.open}
+              edit={{ plan, busy, update }}
             />
+            {longRoute(ids, setup) && (
+              <p className="hp-meta">
+                Skate long routes one at a time. Switch roles after each set.
+              </p>
+            )}
           </section>
         )}
+        <section className={ids.length ? "hp-rule" : "hp-stack"}>
+          <div className="hp-line">
+            {choices.length > 0 && <h2>Add a drill</h2>}
+            <Button variant="quiet" onClick={library}>
+              Drill library
+            </Button>
+          </div>
+          {choices.length > 0 && (
+            <Choices label="Add a drill" choices={choices} actions={actions} />
+          )}
+          {fits.length > 4 && (
+            <Button
+              variant="quiet"
+              onClick={() => expand(!all)}
+              aria-expanded={all}
+            >
+              {all ? "Show fewer" : `Show all ${fits.length} that fit`}
+            </Button>
+          )}
+        </section>
+      </div>
+      <div className="hp-actions hp-links">
+        <Button variant="quiet" onClick={shared}>
+          Shared practice
+        </Button>
+        <Button variant="quiet" onClick={log}>
+          Training log
+        </Button>
       </div>
     </div>
   );

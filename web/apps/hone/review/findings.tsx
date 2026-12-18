@@ -16,6 +16,7 @@ import { motion } from "../../../../src/training/motion";
 import { summaries } from "../../../../src/training/summary";
 import { dayLabel } from "../../../team/format";
 import { Lesson, References, stopPlayback } from "../lesson";
+import { coachingSetup, drillFor } from "../training-choice";
 import { History } from "./clips";
 import {
   count,
@@ -35,21 +36,26 @@ type Practice = Surface["practice"];
 export function Drill({
   drill,
   practice,
+  setup,
+  group,
 }: {
   drill: number;
+  group?: string;
+  setup?: ReturnType<typeof drillFor>;
   practice: Practice;
 }) {
-  const info = summaries[drill];
+  const info = setup?.x ?? summaries[drill];
   if (!info) return null;
   return (
     <Button
       variant="primary"
       onClick={() => {
         stopPlayback();
-        practice(drill);
+        practice(drill, setup?.detail ?? coachingSetup(drill));
       }}
     >
       {info.title}
+      {group && ` · ${group}`}
       <ArrowRight size={17} aria-hidden />
     </Button>
   );
@@ -113,7 +119,7 @@ export function ReadRows({
                 )}
                 {mode === "after" && (
                   <span className="hr-meta">
-                    {summaries[topic.drill]?.title}
+                    {summaries[answer.drill]?.title}
                   </span>
                 )}
               </>
@@ -184,6 +190,7 @@ export function Film({
   const scouting = subject.kind === "scout";
   const goalie = counter(key, subject);
   const { action, drill } = goalie ?? topic;
+  const setup = drillFor(key, !!goalie);
   const response = goalie
     ? "In net"
     : scouting
@@ -243,16 +250,21 @@ export function Film({
           )}
           {topic.more && <p className="hr-meta">{topic.more}</p>}
           {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
-          <Drill practice={practice} drill={drill} />
+          <Drill practice={practice} drill={drill} setup={setup} />
           <details className="hr-references" onToggle={stopPlayback}>
             <summary>Videos and guides</summary>
-            <References i={drill} />
+            <References i={drill} x={setup?.x} />
           </details>
         </Panel>
       </section>
       <History
         finding={{ ...history, games: comparisonGames(history, game) }}
         clip={clip}
+        jump={
+          game && page.watch && first?.clips.some((c) => c.id === page.watch)
+            ? { game, clip: page.watch }
+            : undefined
+        }
         report={!staff && subject.kind === "personal" ? report : undefined}
       />
     </div>

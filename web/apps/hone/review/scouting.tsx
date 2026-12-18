@@ -6,20 +6,172 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import {
+  comparisonGames,
+  goalieCounters,
+  sampleLabel,
+} from "../../../../src/team/coaching/reads";
+import {
+  type Finding,
+  type Metric,
   type ScoutProfile,
   topics,
 } from "../../../../src/team/coaching/topics";
+import { motion } from "../../../../src/training/motion";
 import { dayLabel, plural } from "../../../team/format";
+import { DrillPreview } from "../lesson/preview";
+import { drillFor } from "../training-choice";
 import { Control } from "./control";
-import { Examples, Findings } from "./findings";
 import {
+  count,
   directGames,
   forGame,
   matchup,
   meetings,
+  type Subject,
   type Surface,
   scout,
 } from "./model";
+import styles from "./scouting.css?url";
+
+export function ScoutStyles() {
+  return styles ? (
+    <link rel="stylesheet" href={styles} precedence="hone-scouting" />
+  ) : null;
+}
+
+export type Read = { finding: Finding; subject: Subject; game?: string };
+
+export function role(key: Metric) {
+  return motion[topics[key].scheme]?.show.role.replace(/^[A-Z0-9]+ · /, "");
+}
+
+export function DrillLink({
+  surface,
+  metric,
+  goalie = false,
+  target = false,
+}: {
+  surface: Surface;
+  metric: Metric;
+  goalie?: boolean;
+  target?: boolean;
+}) {
+  const drill = drillFor(metric, goalie);
+  if (!drill) return null;
+  const { i, x, detail } = drill;
+  return (
+    <>
+      <Button
+        variant="quiet"
+        className="hs-drill"
+        onClick={() => surface.practice(i, detail)}
+      >
+        <DrillPreview x={x} />
+        <span>
+          {x.title}
+          <span className="hr-meta">
+            {x.players} · {x.minutes} min
+          </span>
+        </span>
+      </Button>
+      {target && (
+        <p>
+          <strong>Target</strong> · {x.target}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function Sample({ finding, game }: Pick<Read, "finding" | "game">) {
+  return (
+    <p className="hr-meta">
+      <strong className="hr-count">{count(finding)}</strong> ·{" "}
+      {topics[finding.key].denom}
+      {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
+      {!game && ` · ${sampleLabel(finding)}`}
+    </p>
+  );
+}
+
+export function Plays({
+  surface,
+  label,
+  items,
+}: {
+  surface: Surface;
+  label: string;
+  items: Read[];
+}) {
+  if (!items.length) return null;
+  return (
+    <>
+      <ScoutStyles />
+      <RowList label={label} className="hs-plays">
+        {items.map(({ finding, subject, game }) => {
+          const { key } = finding;
+          const topic = topics[key];
+          const scouting = subject.kind === "scout";
+          const keeper = scouting && goalieCounters[key];
+          const games = game
+            ? finding.games.filter((g) => g.id === game)
+            : comparisonGames(finding);
+          const watch = game
+            ? games[0]?.clips.find((c) => !scouting || c.matched)?.id
+            : undefined;
+          const clips = games.reduce((n, g) => n + g.clips.length, 0);
+          const link = watch
+            ? "Watch clip"
+            : clips
+              ? plural(clips, "clip")
+              : "Examples";
+          return (
+            <li key={`${subject.kind}-${key}`}>
+              <div className="hs-observation">
+                <h3>
+                  <Button
+                    variant="quiet"
+                    className="hs-open"
+                    aria-label={`${topic.name} · ${link} · ${label}`}
+                    onClick={() =>
+                      surface.open({ name: "film", key, subject, game, watch })
+                    }
+                  >
+                    <span>{topic.name}</span>
+                    <span>{link}</span>
+                  </Button>
+                </h3>
+                <Sample finding={finding} game={game} />
+                {finding.hits > 0 && <p>{topic.observed}</p>}
+              </div>
+              <div className="hs-replies">
+                <div className="hs-answer">
+                  <p>
+                    <strong>{role(key)}</strong> · {topic.action}
+                  </p>
+                  {scouting && topic.more && (
+                    <p className="hr-meta">{topic.more}</p>
+                  )}
+                </div>
+                <DrillLink surface={surface} metric={key} />
+                {keeper && (
+                  <>
+                    <div className="hs-answer">
+                      <p>
+                        <strong>Goalie</strong> · {keeper.action}
+                      </p>
+                    </div>
+                    <DrillLink surface={surface} metric={key} goalie />
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </RowList>
+    </>
+  );
+}
 
 function RecentGames({
   surface,
@@ -59,8 +211,12 @@ export function Scouting({ surface }: { surface: Surface }) {
   const { data, open } = surface;
   const scouts = data.evidence?.scouts ?? [];
   const next = data.next;
-  const opponent = next && scout(data, next.opponent);
+  const opponent =
+    next && (next.kind === "game" || next.kind === "playoff")
+      ? scout(data, next.opponent)
+      : undefined;
   const first = opponent?.findings[0];
+  const others = first ? scouts.filter((side) => side !== opponent) : scouts;
   if (!scouts.length) return <Empty>No scouting reports yet.</Empty>;
   return (
     <div className="hr-grid">
@@ -73,7 +229,16 @@ export function Scouting({ surface }: { surface: Surface }) {
                 <h3>{opponent.name}</h3>
                 <span className="hr-meta">{dayLabel(next.startsAt)}</span>
               </div>
-              <p>{topics[first.key].action}</p>
+              <Plays
+                surface={surface}
+                label={opponent.name}
+                items={[
+                  {
+                    finding: first,
+                    subject: { kind: "scout", id: opponent.id },
+                  },
+                ]}
+              />
               <Button
                 variant="primary"
                 onClick={() => open({ name: "opponent", id: opponent.id })}
@@ -83,24 +248,26 @@ export function Scouting({ surface }: { surface: Surface }) {
             </Panel>
           </section>
         )}
-        <section className="hr-stack">
-          <h2>Opponents</h2>
-          <RowList label="Opponents" cells={{ last: true }}>
-            {scouts.map((s) => (
-              <ListRow
-                key={s.id}
-                name={s.name}
-                meta={`${plural(s.played, "game")} · Through ${dayLabel(s.last)}`}
-                open={
-                  <button
-                    type="button"
-                    onClick={() => open({ name: "opponent", id: s.id })}
-                  />
-                }
-              />
-            ))}
-          </RowList>
-        </section>
+        {others.length > 0 && (
+          <section className="hr-stack">
+            <h2>Opponents</h2>
+            <RowList label="Opponents" cells={{ last: true }}>
+              {others.map((s) => (
+                <ListRow
+                  key={s.id}
+                  name={s.name}
+                  meta={`${plural(s.played, "game")} · Through ${dayLabel(s.last)}`}
+                  open={
+                    <button
+                      type="button"
+                      onClick={() => open({ name: "opponent", id: s.id })}
+                    />
+                  }
+                />
+              ))}
+            </RowList>
+          </section>
+        )}
       </div>
       <RecentGames surface={surface} />
     </div>
@@ -112,40 +279,30 @@ export function Opponent({ surface, id }: { surface: Surface; id: string }) {
   const side = scout(data, id);
   if (!side) return <Empty>Scouting report unavailable</Empty>;
   const direct = matchup(data, id);
-  const findings = side.findings.slice(0, 10);
   const subject = { kind: "scout", id } as const;
   return (
-    <div className="hr-grid">
-      <div className="hr-stack">
+    <>
+      <div className="hr-spread">
         <div className="hr-tight">
           <h2>{side.name}</h2>
           <p className="hr-meta">
             {plural(side.played, "game")} · Through {dayLabel(side.last)}
           </p>
         </div>
-        <Findings
-          title="Scouting"
-          subject={subject}
-          findings={findings.slice(0, 5)}
-          observed
-          open={open}
-        />
-      </div>
-      <div className="hr-stack">
-        <Findings
-          title="How to counter"
-          subject={subject}
-          findings={findings.slice(5)}
-          open={open}
-        />
-        {direct && (
+        {direct && directGames(direct).length > 0 && (
           <Button onClick={() => open({ name: "match", id })}>
             Head to head · {data.name}
           </Button>
         )}
-        <RecentGames surface={surface} side={side} />
       </div>
-    </div>
+      <h2>How to counter</h2>
+      <Plays
+        surface={surface}
+        label="Scouting"
+        items={side.findings.map((finding) => ({ finding, subject }))}
+      />
+      <RecentGames surface={surface} side={side} />
+    </>
   );
 }
 
@@ -160,68 +317,57 @@ export function Meeting({ surface, game }: { surface: Surface; game: string }) {
   );
   return (
     <>
-      <p className="hr-meta">
-        {dayLabel(meeting.at)} · {meeting.sides[0]?.name} vs {meeting.title}
-      </p>
-      <Control times={data.evidence?.times} game={game} />
-      <div className="hr-grid">
-        {meeting.sides.map((side) => {
-          const findings = forGame(side.findings, game).filter(
-            (f) => f.hits > 0,
-          );
-          const first = findings[0];
-          const subject = { kind: "scout", id: side.id } as const;
-          return (
-            <section key={side.id} className="hr-stack">
-              <h2>{side.name}</h2>
-              {first ? (
-                <Panel>
-                  <h3>{topics[first.key].name}</h3>
-                  <p className="hr-meta">
-                    {first.hits} of {first.seen} {topics[first.key].denom}
-                  </p>
-                  <p>{topics[first.key].observed}</p>
-                  <Examples
-                    open={open}
-                    finding={first}
-                    subject={subject}
-                    game={game}
-                  />
-                </Panel>
-              ) : (
-                <Empty>No comparable plays.</Empty>
-              )}
-              <Findings
-                title="Other plays"
-                subject={subject}
-                findings={findings.slice(1)}
-                observed
-                game={game}
-                open={open}
-              />
-              <Button onClick={() => open({ name: "opponent", id: side.id })}>
-                Opponent brief · {side.name}
-              </Button>
-            </section>
-          );
-        })}
+      <div className="hr-spread">
+        <p className="hr-meta">
+          {dayLabel(meeting.at)} · {meeting.sides[0]?.name} vs {meeting.title}
+        </p>
         {direct && (
-          <div className="hr-stack">
-            <Findings
-              title={data.name}
-              subject={{ kind: "matchup", id: direct.id }}
-              findings={forGame(direct.findings, game)}
-              game={game}
-              open={open}
-            />
-            <Button
-              onClick={() => open({ name: "match", id: direct.id, game })}
-            >
-              Head to head
-            </Button>
-          </div>
+          <Button onClick={() => open({ name: "match", id: direct.id, game })}>
+            Head to head
+          </Button>
         )}
       </div>
+      <Control times={data.evidence?.times} game={game} />
+      {meeting.sides.map((side) => {
+        const findings = forGame(side.findings, game).filter((f) => f.hits > 0);
+        const subject = { kind: "scout", id: side.id } as const;
+        return (
+          <section key={side.id} className="hr-stack">
+            <div className="hr-spread">
+              <h2>{side.name}</h2>
+              <Button
+                aria-label={`Opponent brief · ${side.name}`}
+                onClick={() => open({ name: "opponent", id: side.id })}
+              >
+                Opponent brief
+              </Button>
+            </div>
+            {findings.length ? (
+              <Plays
+                surface={surface}
+                label={side.name}
+                items={findings.map((finding) => ({ finding, subject, game }))}
+              />
+            ) : (
+              <Empty>No comparable plays.</Empty>
+            )}
+          </section>
+        );
+      })}
+      {direct && (
+        <section className="hr-stack">
+          <h2>{data.name}</h2>
+          <Plays
+            surface={surface}
+            label={data.name}
+            items={forGame(direct.findings, game).map((finding) => ({
+              finding,
+              subject: { kind: "matchup", id: direct.id },
+              game,
+            }))}
+          />
+        </section>
+      )}
     </>
   );
 }

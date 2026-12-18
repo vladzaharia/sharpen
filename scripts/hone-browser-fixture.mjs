@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
+import { selectSession } from "../src/training/summary.ts";
 import { game } from "./gameday-fixture.mjs";
 import {
   guildId,
@@ -183,6 +184,24 @@ function save(data, body, staff) {
   switch (change.op) {
     case "favorite":
       practice.favorites = change.save ? [change.drill] : [];
+      break;
+    case "build":
+      assert.deepEqual(change.participants, []);
+      practice.plan = {
+        ...change.setup,
+        participants: [],
+        drills: selectSession({
+          ...change.setup,
+          group: change.setup.people > 1,
+          team: staff && practice.priorities.length > 0,
+          personal: !staff && practice.priorities.length > 0,
+          priority: [
+            ...(change.priority ?? []),
+            ...practice.priorities,
+            ...practice.favorites,
+          ],
+        }),
+      };
       break;
     case "edit":
       assert.deepEqual(change.participants, []);

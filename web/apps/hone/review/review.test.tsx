@@ -402,6 +402,51 @@ describe("coaching review", () => {
     }
     expect(clip).not.toHaveBeenCalled();
   });
+  it("opens only the requested, still-visible clip for the selected game", () => {
+    const dataForGame = data();
+    const current = dataForGame.evidence?.personal[0]?.games[0];
+    if (!current) throw Error();
+    current.clips.push({
+      id: "target",
+      angle: "rink",
+      score: 98,
+      at: 64.5,
+      matched: true,
+    });
+    const example = {
+      name: "film",
+      key: "onTime",
+      subject: { kind: "personal" },
+      game: "first",
+    } as const;
+    const markup = (game: string, watch: string) =>
+      renderToStaticMarkup(
+        <Film
+          page={{ ...example, game, watch }}
+          surface={{
+            ...props(),
+            data: dataForGame,
+            open: vi.fn(),
+            select: vi.fn(),
+            report: vi.fn(),
+          }}
+          clip={clip}
+        />,
+      );
+    const html = markup("first", "target");
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(html).toContain("Clip 2 of 2");
+    expect(html).toContain("1:04");
+    expect(html).toContain("1 of 3");
+    for (const other of [
+      markup("second", "target"),
+      markup("first", "withdrawn"),
+    ]) {
+      expect(other).not.toContain('aria-expanded="true"');
+      expect(other).not.toContain("Jump to clip");
+    }
+    expect(clip).not.toHaveBeenCalled();
+  });
   it("has both illustrations and the correct practice destination for every topic", () => {
     for (const topic of Object.values(topics)) {
       expect(motion[topic.scheme]?.show).toBeDefined();

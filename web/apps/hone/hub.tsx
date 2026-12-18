@@ -1,23 +1,33 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronRight, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
-import { briefing, forGame } from "../../../src/team/coaching/reads";
+import {
+  count,
+  gameDates,
+  sampleLabel,
+} from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
+import { groupLabel } from "../../../src/training/practice";
+import { quickSessions } from "../../../src/training/sessions";
 import { summaries } from "../../../src/training/summary";
 import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch } from "../../workspace";
-import { clock, type HubData, type Screen, when } from "./data";
+import { type HubData, iceTime, type Screen, when } from "./data";
 import { DrillStats } from "./lesson";
+import { DrillPreview } from "./lesson/preview";
 import { HoneMark } from "./mark";
-import { preview } from "./practice/session";
+import { canSave, draftOf } from "./practice/session";
+import type { FilmExample } from "./review/model";
+import { choices, setupCode, suggestedSessions } from "./training-choice";
 
 type Props = {
   data: HubData;
   staff: boolean;
-  go: (page: Screen) => void;
+  go: (page: Screen, detail?: string) => void;
+  examples: (example: FilmExample) => void;
   send: (change: PracticeChange) => Promise<boolean>;
   busy: boolean;
   picker?: ReactNode;
@@ -31,189 +41,215 @@ function Shortcut({ go, children }: { go: () => void; children: ReactNode }) {
   );
 }
 
-function Actions({ data, staff, go }: Props) {
-  const { next, last, draft, plus, practice, evidence, reviews } = data;
-  const prep = briefing(data, staff);
-  const recent = last
-    ? forGame((staff ? evidence?.team : evidence?.personal) ?? [], last.id)[0]
-    : undefined;
-  const film = last ? reviews?.find((r) => r.gameId === last.id) : undefined;
-  const cue = next
-    ? (prep?.cue ?? (staff ? draft?.highlights[0] : undefined))
-    : recent
-      ? topics[recent.key].action
-      : staff
-        ? undefined
-        : film?.plan.after;
-  const plan = practice.plan;
-  const featured = next ?? last;
-  const search = useSearch({ strict: false });
-  const link = scopedSearch(search, data.guildId, { team: data.team });
-  const openReview = plus && (next ? !!prep?.cue : !!(recent || film));
-  const detail = featured
-    ? [
-        when(featured.startsAt),
-        !staff && featured.spot,
-        staff && next && draft && plural(draft.open, "open spot"),
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : undefined;
+type Selection = ReturnType<typeof choices>;
+
+function Feature({
+  data,
+  go,
+  staff,
+  selection,
+  examples,
+  busy,
+}: Props & { selection: Selection }) {
+  const { lead, coach, paired } = selection;
+  if (!lead) return null;
+  const { i, x } = lead;
+  const plan = data.practice.plan;
+  const start =
+    plan &&
+    plan.drills.length > 0 &&
+    plan.drills[0] === i &&
+    canSave(draftOf(plan));
+  const assigned = paired ? coach : undefined;
+  const example = assigned?.example;
+  const finding = assigned?.focus;
+  const prep = assigned?.page === "prep";
+  const next = prep ? data.next : data.last;
+  const event =
+    assigned &&
+    next &&
+    [when(next.startsAt), next.title, !staff && next.spot]
+      .filter(Boolean)
+      .join(" · ");
   return (
-    <section className="hone-stack">
-      <div className="hone-heading">
-        <h2>{featured?.title ?? (staff ? "Group ice" : "My ice time")}</h2>
-        {featured && (
-          <Shortcut go={() => go("plan")}>
-            {staff ? "Group ice" : "My plan"}
-          </Shortcut>
+    <Panel className="hone-feature">
+      <div className="hone-lead">
+        <h2>{x.title}</h2>
+        <p className="hone-duration">
+          <strong>{x.minutes} min</strong> · {x.players}
+          {start && (
+            <span className="hone-upcoming">
+              Drill 1 of {plan.drills.length} · {plan.minutes} min session
+            </span>
+          )}
+        </p>
+      </div>
+      <DrillPreview className="hone-rink-map" x={x} />
+      <div className="hone-focus">
+        <DrillStats i={i} x={x} />
+        {finding && example && (
+          <Button
+            className="hone-observed"
+            variant="quiet"
+            aria-label={`History and examples · ${topics[finding.key].name} · ${count(finding)} · ${sampleLabel(finding)}`}
+            onClick={() => examples(example)}
+          >
+            <span>
+              <span>{topics[finding.key].name}</span>
+              <strong>{count(finding)}</strong>
+              <span className="hone-meta">
+                {sampleLabel(finding)}
+                {finding.unclear > 0 &&
+                  ` · ${finding.unclear} unclear, excluded`}
+              </span>
+            </span>
+            <ChevronRight size={17} aria-hidden />
+          </Button>
+        )}
+        <p>{assigned?.cue ?? x.steps[0]}</p>
+        {event ? (
+          <p className="hone-meta">{event}</p>
+        ) : (
+          <p className="hone-meta">{x.target}</p>
         )}
       </div>
-      <Panel>
-        {detail ? (
-          <p className="hone-meta">{detail}</p>
+      <div className="hone-feature-actions">
+        {start ? (
+          <Button variant="primary" disabled={busy} onClick={() => go("skate")}>
+            <Play size={17} aria-hidden /> Start session
+          </Button>
         ) : (
-          <p className="hone-meta">
-            {plan
-              ? `${plan.minutes} min · ${plural(plan.people, "player")}`
-              : "Solo, pairs or trios"}
-          </p>
+          <Button variant="primary" onClick={() => go(i, setupCode(x))}>
+            Open drill
+            <ArrowRight size={18} aria-hidden />
+          </Button>
         )}
-        {featured && cue ? (
-          <p className="hone-tip">{cue}</p>
-        ) : plan?.drills.length ? (
-          <p>{plan.drills.map((i) => summaries[i]?.title).join(" · ")}</p>
-        ) : null}
-        {featured && openReview ? (
+        {assigned && !start ? (
           <Button
-            variant="primary"
-            onClick={() => go(next ? "prep" : "review")}
+            onClick={() => go(assigned.page, prep ? undefined : data.last?.id)}
           >
-            {next
+            {prep
               ? staff
                 ? "Opponent brief"
                 : "Game prep"
               : staff
                 ? "Game review"
                 : "My review"}
-            <ArrowRight size={18} aria-hidden />
           </Button>
-        ) : !featured ? (
-          <Button variant="primary" onClick={() => go("plan")}>
-            {plan ? "View plan" : "Build session"}
-            <ArrowRight size={18} aria-hidden />
-          </Button>
-        ) : staff ? (
-          <Link
-            className="button button--primary"
-            to="/apps/gameday/$gameId"
-            params={{ gameId: featured.id }}
-            search={link}
-          >
-            {next ? "Game day" : "Game report"}
-            <ArrowRight size={18} aria-hidden />
-          </Link>
         ) : (
-          <Link
-            className="button button--primary"
-            to={playerPaths.game}
-            params={{ gameId: featured.id }}
-            search={link}
-          >
-            {next ? "Game details" : "Game report"}
-            <ArrowRight size={18} aria-hidden />
-          </Link>
+          <Button onClick={() => go("plan")}>
+            {staff ? "Group plan" : "My plan"}
+          </Button>
         )}
-      </Panel>
-      {staff && draft && (
-        <div className="hone-draft">
-          <h3>Draft check</h3>
-          <p className="hone-meta">
-            {plural(draft.skaters, "skater")} ·{" "}
-            {plural(draft.goalies, "goalie")} · {draft.locked} locked
-          </p>
-          {[...draft.highlights, ...draft.tradeoffs].map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function Drills({
+  data,
+  go,
+  busy,
+  send,
+  selection,
+}: Props & { selection: Selection }) {
+  const state = data.practice;
+  return (
+    <section className="hone-stack">
+      <div className="hone-heading">
+        <h2>Drills</h2>
+        <Button onClick={() => go("basics")}>Basics</Button>
+        <Shortcut go={() => go("library")}>
+          View all {summaries.length}
+        </Shortcut>
+      </div>
+      {selection.more.length > 0 && (
+        <RowList
+          className="hone-picks"
+          label="Drills"
+          cells={{ lead: true, last: true }}
+        >
+          {selection.more.map(({ i, x }) => {
+            const saved = state.favorites.includes(i);
+            return (
+              <ListRow
+                key={i}
+                lead={<DrillPreview x={x} />}
+                name={x.title}
+                open={
+                  <button type="button" onClick={() => go(i, setupCode(x))} />
+                }
+                meta={
+                  <>
+                    {x.minutes} min · {x.players}
+                  </>
+                }
+                menu={
+                  <Button
+                    variant="quiet"
+                    disabled={busy}
+                    aria-pressed={saved}
+                    aria-label={`${saved ? "Remove from saved" : "Save"} · ${x.title}`}
+                    onClick={() =>
+                      void send({ op: "favorite", drill: i, save: !saved })
+                    }
+                  >
+                    {saved ? "Saved" : "Save"}
+                  </Button>
+                }
+              />
+            );
+          })}
+        </RowList>
       )}
     </section>
   );
 }
 
-function Drills({ data, staff, go, busy, send }: Props) {
-  const state = data.practice;
-  const picks = [
-    ...new Set([
-      ...state.priorities,
-      ...state.favorites,
-      ...(staff ? [24, 1, 5] : [16, 8, 14]),
-    ]),
-  ].slice(0, 3);
+function PracticeLinks({
+  data,
+  staff,
+  go,
+  selection,
+}: Props & { selection: Selection }) {
+  const { practice: p } = data;
+  const { paired, lead } = selection;
+  const picks = suggestedSessions(data, staff, selection);
   return (
     <section className="hone-stack">
       <div className="hone-heading">
-        <h2>Drills</h2>
-        <Shortcut go={() => go("library")}>
-          View all {summaries.length}
+        <h2>Sessions</h2>
+        <Shortcut go={() => go("sessions")}>
+          View all {quickSessions.length}
         </Shortcut>
       </div>
-      <RowList label="Drills" cells={{ last: true }}>
-        <ListRow
-          name="Basics"
-          open={<button type="button" onClick={() => go("basics")} />}
-        />
-        {picks.map((i) => {
-          const x = preview(i, state.plan ?? undefined);
-          if (!x) return null;
-          const saved = state.favorites.includes(i);
-          return (
-            <ListRow
-              key={i}
-              name={x.title}
-              open={<button type="button" onClick={() => go(i)} />}
-              meta={
-                <>
-                  {x.minutes} min · {x.skill}
-                  <DrillStats i={i} x={x} />
-                </>
-              }
-              menu={
-                <Button
-                  variant="quiet"
-                  disabled={busy}
-                  aria-pressed={saved}
-                  aria-label={`${saved ? "Remove from saved" : "Save"} · ${x.title}`}
-                  onClick={() =>
-                    void send({ op: "favorite", drill: i, save: !saved })
-                  }
-                >
-                  {saved ? "Saved" : "Save"}
-                </Button>
-              }
-            />
-          );
-        })}
-      </RowList>
-    </section>
-  );
-}
-
-function PracticeLinks({ data, staff, go }: Props) {
-  const { practice: p } = data;
-  return (
-    <section className="hone-stack">
-      <h2>Practice</h2>
-      <RowList label="Practice" cells={{ last: true }}>
-        <ListRow
-          name={staff ? "Group plan" : "My plan"}
-          meta={
-            p.plan
-              ? `${p.plan.minutes} min · ${plural(p.plan.drills.length, "drill")}`
-              : "Solo, pairs or trios"
-          }
-          open={<button type="button" onClick={() => go("plan")} />}
-        />
+      <RowList label="Sessions" cells={{ last: true }}>
+        {((paired && !p.plan?.drills.length) || !lead) && (
+          <ListRow
+            name={staff ? "Group plan" : "My plan"}
+            meta={
+              p.plan
+                ? `${p.plan.minutes} min · ${plural(p.plan.drills.length, "drill")}`
+                : "Solo, pairs or trios"
+            }
+            open={<button type="button" onClick={() => go("plan")} />}
+          />
+        )}
+        {picks.map(({ i, item: { title, setup, drills } }) => (
+          <ListRow
+            key={i}
+            name={title}
+            meta={
+              <>
+                {setup.minutes} min · {groupLabel(setup.people, setup.goalie)} ·{" "}
+                {plural(drills.length, "drill")}
+              </>
+            }
+            open={
+              <button type="button" onClick={() => go("sessions", String(i))} />
+            }
+          />
+        ))}
         {p.shared.length > 0 && (
           <ListRow
             name="Shared plans"
@@ -235,12 +271,26 @@ function PracticeLinks({ data, staff, go }: Props) {
   );
 }
 
-function FilmLinks({ data, staff, go }: Props) {
+function FilmLinks({
+  data,
+  staff,
+  go,
+  selection,
+}: Props & { selection: Selection }) {
   const { evidence, reviews, last, next } = data;
   const search = useSearch({ strict: false });
   const params = scopedSearch(search, data.guildId, { team: data.team });
-  const review = reviews?.[0];
-  const game = (staff ? evidence?.team : evidence?.personal)?.[0]?.games[0];
+  const { coach, paired } = selection;
+  const games = gameDates(
+    (staff ? evidence?.team : evidence?.personal) ?? [],
+    staff ? [] : reviews,
+  );
+  const game = games[0];
+  const review = !staff && reviews?.find((r) => r.gameId === game?.id);
+  const shown =
+    paired && !data.practice.plan?.drills.length ? coach?.page : undefined;
+  const prep = coach?.page === "prep" && shown !== "prep";
+  const repeated = !staff && shown === "review" && game?.id === last?.id;
   const targets = evidence?.scouts ?? [];
   const playerCount = new Set([
     ...(reviews ?? []).map((r) => r.personId),
@@ -276,20 +326,21 @@ function FilmLinks({ data, staff, go }: Props) {
         )}
       </div>
       <RowList label="Games" cells={{ last: true }}>
-        {data.plus && (game || review) && (
+        {prep && (
+          <ListRow
+            name={staff ? "Opponent brief" : "Game prep"}
+            meta={coach.cue}
+            open={<button type="button" onClick={() => go("prep")} />}
+          />
+        )}
+        {data.plus && game && !repeated && (
           <ListRow
             name={staff ? "Team findings" : "My review"}
-            meta={
-              review
-                ? `${when(review.startsAt)} · ${review.title}${staff ? "" : ` · ${clock(review.seconds)} on ice`}`
-                : game
-                  ? `${when(game.at)} · ${game.title}`
-                  : undefined
-            }
+            meta={`${when(game.at)} · ${game.title}${review ? ` · ${iceTime(review)}` : ""}`}
             open={
               <button
                 type="button"
-                onClick={() => go(staff ? "team" : "review")}
+                onClick={() => (staff ? go("team") : go("review", game.id))}
               />
             }
           />
@@ -364,6 +415,8 @@ function FilmLinks({ data, staff, go }: Props) {
 
 export function Hub(props: Props) {
   const { data, staff, picker } = props;
+  const selection = choices(data, staff);
+  const draft = staff ? data.draft : null;
   return (
     <div className="app-content hone-hub">
       <header className="hone-heading">
@@ -372,16 +425,26 @@ export function Hub(props: Props) {
         </h1>
         {picker}
       </header>
-      <div className="hone-grid">
+      <Feature {...props} selection={selection} />
+      <div className="hone-grid" data-coaching={data.plus}>
+        <Drills {...props} selection={selection} />
+        {!data.plus && <PracticeLinks {...props} selection={selection} />}
         <div className="hone-column">
-          <Actions {...props} />
-          {data.plus && <FilmLinks {...props} />}
+          <FilmLinks {...props} selection={selection} />
+          {draft && (
+            <section className="hone-stack">
+              <h2>Draft check</h2>
+              <p className="hone-meta">
+                {plural(draft.skaters, "skater")} ·{" "}
+                {plural(draft.goalies, "goalie")} · {draft.locked} locked
+              </p>
+              {[...draft.highlights, ...draft.tradeoffs].map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </section>
+          )}
         </div>
-        <div className="hone-column">
-          <Drills {...props} />
-          <PracticeLinks {...props} />
-          {!data.plus && <FilmLinks {...props} />}
-        </div>
+        {data.plus && <PracticeLinks {...props} selection={selection} />}
       </div>
     </div>
   );

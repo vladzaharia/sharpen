@@ -1,0 +1,244 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { combine } from "../../../../src/team/coaching/control";
+import {
+  type EvidenceGame,
+  type Finding,
+  topics,
+} from "../../../../src/team/coaching/topics";
+import type { Recap } from "../../../../src/team/coaching/view";
+import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import type { Surface } from "./model";
+import { PlayerReview, Preparation } from "./personal";
+
+const self = { id: "one", name: "Kim", number: "19" };
+const recent: EvidenceGame = {
+  id: "recent",
+  title: "Bears",
+  at: 1800000000,
+  hits: 1,
+  seen: 2,
+  unclear: 1,
+  clips: [{ id: "only", angle: "rink", at: 37, matched: true, score: 95 }],
+};
+const older = {
+  ...recent,
+  id: "old",
+  title: "Hawks",
+  at: recent.at - 86400,
+  clips: [],
+  hits: 2,
+  seen: 3,
+  unclear: 0,
+};
+const entry: Finding = {
+  key: "onTime",
+  hits: 3,
+  seen: 5,
+  unclear: 1,
+  games: [recent, older],
+};
+
+function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
+  const report = {
+    gameId: recent.id,
+    title: recent.title,
+    startsAt: recent.at,
+    personId: self.id,
+    name: self.name,
+    number: 12,
+    role,
+    seconds: 724,
+    shifts: 15,
+    longest: 82,
+    goalsFor: 2,
+    goalsAgainst: 1,
+    partners: [],
+    url: "",
+  };
+  const plan = filmPlan([report]);
+  return {
+    staff: false,
+    select: vi.fn(),
+    open: vi.fn(),
+    practice: vi.fn(),
+    report: vi.fn(() => vi.fn()),
+    data: {
+      team: "t",
+      name: "Team",
+      hone: true,
+      plus: true,
+      now: recent.at + 86400,
+      last: null,
+      next: {
+        id: "next",
+        startsAt: recent.at + 90000,
+        endsAt: recent.at + 93600,
+        kind: "game",
+        title: "Otters",
+        opponent: "otters",
+        spot: null,
+        role,
+        official: null,
+        unit: [],
+      },
+      practice: {
+        revision: 0,
+        plan: null,
+        self,
+        roster: [self],
+        favorites: [],
+        priorities: [],
+        log: [],
+        shared: [],
+      },
+      evidence: { personal, team: [], scouts: [], players: [], matchups: [] },
+      reviews: [{ ...report, plan, drill: filmDrill(plan), official: null }],
+    },
+  };
+}
+
+describe("personal coaching", () => {
+  it("pairs the chosen game's read, clip and exercise and separates the imported plan", () => {
+    const props = surface();
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    const [lead, report] = html.split("Film report");
+    expect(lead).toContain("Jersey 12");
+    expect(lead).toContain("12:04");
+    expect(lead).toContain("1:22");
+    expect(lead).toContain("1 of 2");
+    expect(lead).toContain("1 unclear, excluded");
+    expect(lead).toContain(topics.onTime.action);
+    expect(lead).toContain(topics.onTime.observed);
+    expect(lead).toContain("Watch 0:37");
+    expect(lead).toContain("Staggered entry");
+    expect(lead).not.toMatch(
+      /puck support|Catch in stride|3 of 5|Official stats/,
+    );
+    expect(report).toContain("puck support");
+    expect(report).toContain("Catch in stride");
+    expect(html).not.toContain("Low outlet");
+    expect(props.report).toHaveBeenCalledWith(recent.id);
+  });
+
+  it("keeps the older denominator and history without borrowing a newer clip, jersey or stats", () => {
+    const props = surface();
+    const html = renderToStaticMarkup(
+      <PlayerReview surface={props} game="old" />,
+    );
+    expect(html).toContain("2 of 3");
+    expect(html).toContain("History and examples");
+    expect(html).not.toMatch(
+      /Watch |Jersey 12|Video estimates|Film report|unclear/,
+    );
+    expect(props.report).toHaveBeenCalledWith("old");
+  });
+
+  it("uses only a comparable example for next game and labels the report separately", () => {
+    const practice: EvidenceGame = {
+      ...recent,
+      id: "practice",
+      session: "practice",
+      clips: [
+        { id: "practice", at: 78, matched: false, angle: "rink", score: 100 },
+      ],
+    };
+    const props = surface([{ ...entry, games: [practice, ...entry.games] }]);
+    const html = renderToStaticMarkup(<Preparation surface={props} />);
+    expect(html).toContain("3 of 5");
+    expect(html).toContain("2 games");
+    expect(html).toContain("Watch 0:37");
+    expect(html).not.toContain("Watch 1:18");
+    expect(html).toContain("Jersey 19");
+    expect(html.split("Film report")[0]).not.toContain("Warm-up");
+    expect(html).toContain("Catch in stride");
+  });
+
+  it("keeps a missed read distinct from the target and avoids duplicate practice links", () => {
+    const props = surface([
+      {
+        ...entry,
+        key: "touch",
+        games: [
+          {
+            ...recent,
+            hits: 0,
+            clips: recent.clips.map((c) => ({ ...c, matched: false })),
+          },
+        ],
+      },
+    ]);
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    expect(html).toContain("0 of 2");
+    expect(html).toContain("Improve");
+    expect(html).toContain("What counts");
+    expect(html.match(/Catch in stride/g)).toHaveLength(1);
+  });
+
+  it("keeps the pair and trio links when the film report and the finding share a title", () => {
+    const props = surface([{ ...entry, key: "support" }]);
+    const review = props.data.reviews?.[0];
+    if (!review) throw Error();
+    Object.assign(review, { defensive: 60, offensive: 30 });
+    review.plan = filmPlan([review]);
+    review.drill = filmDrill(review.plan);
+    expect(review.drill).toEqual(topics.support.drill);
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    const [finding, report] = html.split("Film report");
+    expect(finding).toContain("Low outlet · 3 skaters");
+    expect(report).toContain("Low outlet · 2 skaters");
+  });
+  it("keeps reviewed goalie actions and imported goalie exercises in goal", () => {
+    const props = surface([entry, { ...entry, key: "hold" }], "goalie");
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    expect(html).toContain("In net");
+    expect(html).toContain("Save and recover");
+    expect(html).toContain("Across and set");
+    expect(html).not.toMatch(
+      /Longest|Shifts|Staggered entry|Catch in stride|Official stats/,
+    );
+  });
+
+  it("separates sampled control time from the jersey report and never projects a team share from one second", () => {
+    const props = surface();
+    const e = props.data.evidence;
+    if (!e) throw Error();
+    e.times = [
+      {
+        id: recent.id,
+        home: "Team",
+        away: recent.title,
+        side: "home",
+        practice: false,
+        ...combine(
+          [{ start: 37, end: 38, control: "home", number: 12, visible: [12] }],
+          new Map([[12, self.id]]),
+          false,
+        ),
+      },
+    ];
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    expect(html).toContain("12:04");
+    expect(html).toContain("In reviewed clips");
+    expect(html).toContain("On puck");
+    expect(html).toContain(">1 s<");
+    expect(html).not.toContain("Team share");
+    expect(
+      renderToStaticMarkup(<PlayerReview surface={props} game="old" />),
+    ).not.toContain("On puck");
+  });
+
+  it("keeps the report drill when no reviewed play qualifies", () => {
+    const props = surface([]);
+    for (const page of [
+      <Preparation key="prep" surface={props} />,
+      <PlayerReview key="review" surface={props} />,
+    ]) {
+      const html = renderToStaticMarkup(page);
+      expect(html).toContain("Catch in stride");
+      expect(html).not.toMatch(
+        /History and examples|Watch |No confirmed observations/,
+      );
+    }
+  });
+});

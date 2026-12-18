@@ -14,7 +14,10 @@
   .hone-lesson {
     container: hone-lesson / inline-size;
     inline-size: 100%;
-    gap: calc(var(--space-sm) + 2px);
+  }
+  .hone-titles {
+    font-size: var(--text-lg);
+    line-height: 1.25;
   }
 
   .hone-options :where(.segmented) > .button {
@@ -38,39 +41,49 @@
     visibility: hidden;
   }
 
-  .hone-legend {
+  .hone-legend,
+  .hone-legend > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-xs) var(--space);
+    gap: var(--space-xs) var(--space-sm);
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .hone-legend > span {
+  .hone-legend :where(span:not(.sr-only)) {
     min-inline-size: 0;
     display: inline-flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: var(--space-xs);
   }
   .hone-legend i {
     flex: none;
-    inline-size: 0.75rem;
-    block-size: 0.75rem;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
     border-radius: 50%;
-    background: #4bc6ff;
-    border: 1px solid #0b3546;
+    background: #65d5ff;
+    color: #081b25;
+    border: 1px solid #081b25;
+    font: 750 var(--text-xs) / 1 var(--body);
+  }
+  .hone-legend [data-kind="focus"] {
+    margin-inline: 1px;
     outline: 1px solid var(--ink);
-    margin-inline-start: 1px;
+  }
+  .hone-legend i:where(:empty) {
+    inline-size: 0.8rem;
+    block-size: 0.8rem;
   }
   .hone-legend [data-kind="teammate"] {
-    background: #287294;
+    background: #235f7d;
+    color: white;
     border-color: #7fcbe7;
-    outline: none;
   }
   .hone-legend [data-kind="opponent"] {
-    background: #cedbe2;
+    background: #dce8ed;
     border-radius: 24%;
-    outline: none;
   }
   .hone-legend [data-kind="puck"] {
     background: #040607;
@@ -78,6 +91,13 @@
     outline: 1px solid #040607;
     inline-size: 0.66rem;
     block-size: 0.66rem;
+    margin-inline-end: 1rem;
+  }
+  .hone-legend [data-kind="puck"]::after {
+    content: "";
+    margin-inline-start: 0.7rem;
+    inline-size: 0.85rem;
+    border-block-start: 2px dashed var(--ink);
   }
   .hone-legend [data-kind="facing"] {
     background: var(--ink);
@@ -99,6 +119,7 @@
   }
 
   .hone-controls,
+  .hone-tools,
   .hone-steps {
     display: grid;
     align-items: stretch;
@@ -106,18 +127,33 @@
     gap: var(--space-xs);
   }
   .hone-controls {
-    grid-template-columns: var(--control-height) minmax(0, 1fr) max(
-        var(--control-height),
-        3.6rem
-      ) max(var(--control-height), 3.2rem);
+    grid-template-columns: var(--control-height) minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .hone-time {
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    text-align: end;
+    min-inline-size: 4.5rem;
+    white-space: nowrap;
+  }
+  .hone-tools {
+    grid-template-columns: minmax(0, 1fr) repeat(
+        2,
+        max(var(--control-height), 3.2rem)
+      );
   }
   .hone-steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: 0;
     border: 0;
     margin: 0;
+    gap: 0;
+    border-radius: var(--radius-control);
+    background: var(--raised);
   }
-  .hone-controls .button--quiet,
+  .hone-tools .button--quiet,
   .hone-steps .button {
     min-inline-size: 0;
     padding-inline: var(--space-xs);
@@ -125,10 +161,10 @@
     color: var(--accent);
   }
   .hone-steps .button {
-    background-color: var(--raised);
+    background-color: transparent;
     color: var(--muted);
   }
-  .hone-controls .button[aria-pressed="true"],
+  .hone-tools .button[aria-pressed="true"],
   .hone-steps .button[aria-current] {
     color: var(--accent);
     background: var(--selected);
@@ -136,7 +172,7 @@
   }
 
   .hone-seek {
-    --thumb: 16px;
+    --thumb: 20px;
     position: relative;
     display: grid;
     align-items: center;
@@ -162,6 +198,9 @@
     background: transparent;
     accent-color: var(--accent);
   }
+  .hone-seek input:focus-visible {
+    outline-offset: -2px;
+  }
   .hone-seek input::-webkit-slider-thumb {
     appearance: none;
     block-size: var(--thumb);
@@ -178,15 +217,20 @@
     background: var(--accent);
   }
 
-  @container hone-lesson (inline-size < 15rem) {
-    .hone-controls {
+  @container hone-lesson (inline-size < 16.5rem) {
+    .hone-tools {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .hone-controls .icon-button {
-      inline-size: 100%;
+    .hone-steps {
+      grid-column: 1 / -1;
     }
   }
-  @container hone-lesson (inline-size < 11rem) {
+  @container hone-lesson (inline-size < 12rem) {
+    .hone-time {
+      display: none;
+    }
+  }
+  @container hone-lesson (inline-size < 10rem) {
     .hone-steps {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -240,8 +284,12 @@
   }
   .hone-reference p {
     margin-block-start: var(--space-xs);
+    font-size: var(--text-action);
+    line-height: var(--leading);
   }
   .hone-references summary {
+    min-block-size: var(--control-height);
+    align-content: center;
     color: var(--accent);
   }
   .hone-shortcut,
@@ -253,15 +301,11 @@
     font-size: var(--text-action);
   }
   .hone-watch {
-    background: var(--selected);
-    font-size: var(--text-sm);
-    padding-inline: var(--space-sm);
-    min-block-size: calc(var(--control-height) - var(--space-sm));
-    border-radius: var(--radius-control);
+    font-variant-numeric: tabular-nums;
   }
   @media (hover: hover) {
     .hone-steps .button:hover,
-    .hone-controls .button--quiet:hover {
+    .hone-tools .button--quiet:hover {
       background-color: var(--selected-hover);
       color: var(--accent);
     }
@@ -406,7 +450,7 @@
       background: CanvasText;
     }
     .hone-steps .button[aria-current],
-    .hone-controls .button[aria-pressed="true"] {
+    .hone-tools .button[aria-pressed="true"] {
       outline: 2px solid Highlight;
       outline-offset: -3px;
     }
@@ -425,7 +469,7 @@
     .hone-references details,
     .hone-bars,
     .hone-controls,
-    .hone-steps {
+    .hone-tools {
       display: none;
     }
     .hone-stat strong > [aria-hidden],

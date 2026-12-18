@@ -1,0 +1,297 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import {
+  type Finding,
+  type Metric,
+  topics,
+} from "../../../src/team/coaching/topics";
+import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
+import { groupLabel } from "../../../src/training/practice";
+import { quickSessions } from "../../../src/training/sessions";
+import { fitsSession } from "../../../src/training/summary";
+import { honeEntry, honeHistory } from "./data";
+import { Hub } from "./hub";
+import { Practice } from "./practice";
+import {
+  choices,
+  drillFor,
+  setupCode,
+  suggestedSessions,
+} from "./training-choice";
+
+vi.hoisted(() =>
+  vi.stubGlobal("location", new URL("https://sharpen.example/")),
+);
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useSearch: () => ({}),
+  Link: () => null,
+}));
+vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
+vi.mock("./practice/planner.css?url", () => ({ default: "/planner.css" }));
+vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
+vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+
+const game: HoneGame = {
+  id: "g1",
+  title: "Falcons",
+  opponent: "other",
+  kind: "game",
+  spot: "Line 2 · Left wing",
+  startsAt: 1797321600,
+  endsAt: 1797325200,
+  official: null,
+  unit: [],
+};
+function read(key: Metric): Finding {
+  const score = { hits: 3, seen: 5, unclear: 1 };
+  return {
+    key,
+    ...score,
+    games: [
+      {
+        id: game.id,
+        at: game.startsAt,
+        title: game.title,
+        ...score,
+        clips: [],
+      },
+    ],
+  };
+}
+function state(): HoneData & {
+  next: HoneGame;
+  evidence: NonNullable<HoneData["evidence"]>;
+} {
+  return {
+    team: "t",
+    name: "Club",
+    now: game.endsAt + 1,
+    hone: true,
+    plus: true,
+    next: {
+      ...game,
+      id: "g2",
+      startsAt: game.startsAt + 86400,
+      endsAt: game.endsAt + 86400,
+    },
+    last: { ...game },
+    practice: {
+      plan: null,
+      self: null,
+      favorites: [],
+      priorities: [],
+      revision: 1,
+      shared: [],
+      log: [],
+      roster: [],
+    },
+    evidence: {
+      team: [read("press2")],
+      personal: [read("onTime")],
+      players: [],
+      matchups: [],
+      scouts: [
+        {
+          id: game.opponent,
+          name: game.title,
+          played: 1,
+          last: game.startsAt,
+          findings: [read("scout3")],
+        },
+      ],
+    },
+  };
+}
+const nothing = () => {};
+const noSave = async () => false;
+function render(data: HoneData, staff = false) {
+  return renderToStaticMarkup(
+    <Hub
+      data={{ ...data, csrf: "", guildId: "g" }}
+      busy={false}
+      staff={staff}
+      go={nothing}
+      examples={nothing}
+      send={noSave}
+    />,
+  );
+}
+function exercise(
+  data: HoneData,
+  detail: string,
+  start: "sessions" | "skate" = "sessions",
+) {
+  return renderToStaticMarkup(
+    <Practice
+      state={data.practice}
+      start={start}
+      detail={detail}
+      staff={false}
+      send={noSave}
+      onBack={nothing}
+      busy={false}
+    />,
+  );
+}
+
+describe("Training home", () => {
+  it("keeps training useful without recommending a hidden team finding", () => {
+    const data: HoneData = state();
+    data.plus = false;
+    data.practice.priorities = [6, 7, 1, 2];
+    for (const staff of [true, false]) {
+      expect(choices(data, staff).coach).toBeUndefined();
+      const html = render(data, staff);
+      expect(html).toContain("View all 40");
+      expect(html).toContain("View all 16");
+      expect(html).not.toMatch(
+        /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Game film/,
+      );
+    }
+    data.hone = false;
+    const selection = choices(data, false);
+    expect(selection.lead?.i).toBe(8);
+    expect(suggestedSessions(data, false, selection)[0]?.item.title).toBe(
+      "Basics at the boards",
+    );
+    data.practice.favorites = [14];
+    expect(choices(data, false).lead?.i).toBe(14);
+  });
+
+  it("binds all findings to real setups and keeps personal, team and scout evidence separate", () => {
+    for (const key of Object.keys(topics) as Metric[]) {
+      const drill = drillFor(key);
+      if (!drill) throw Error(key);
+      expect(drill.i).toBe(topics[key].drill);
+      expect(setupCode(drill.x)).toBe(drill.detail);
+    }
+    const data = state();
+    const mine = choices(data, false);
+    expect(mine).toMatchObject({
+      paired: true,
+      coach: {
+        drill: 0,
+        detail: "2s",
+        example: { key: "onTime", subject: { kind: "personal" } },
+      },
+    });
+    expect(choices(data, true).coach?.example?.subject).toMatchObject({
+      kind: "scout",
+      id: game.opponent,
+    });
+    expect(render(data)).toContain(
+      "History and examples · On-time entries · 3 of 5 · 1 game",
+    );
+    expect(render(data, true)).not.toContain("On-time entries");
+    const team = { ...data, evidence: { ...data.evidence, personal: [] } };
+    expect(choices(team, false)).toMatchObject({
+      paired: true,
+      coach: { detail: "3s", example: { subject: { kind: "team" } } },
+    });
+    const post = { ...data, next: null };
+    const example = choices(post, false).coach?.example;
+    if (!example) throw Error();
+    expect(example).toMatchObject({
+      game: game.id,
+      subject: { kind: "personal" },
+    });
+    const visit = honeHistory([], { page: "review", example });
+    expect(honeHistory(visit, 0)[0]?.example).toEqual(example);
+    expect(honeHistory(visit, "back")).toEqual([]);
+  });
+
+  it("uses a goalie and both skaters for a near-post counter and never suggests it in skater scrimmages", () => {
+    const data = state();
+    const goalie = { ...data, next: { ...data.next, spot: "Goalie" } };
+    const selected = choices(goalie, false);
+    expect(selected).toMatchObject({
+      paired: true,
+      coach: {
+        detail: "3g",
+        example: { subject: { kind: "scout", goalie: true } },
+      },
+    });
+    expect(selected.lead?.x.players).toBe("1 goalie + 2 skaters");
+    expect(
+      suggestedSessions(goalie, false, selected).every(
+        ({ item }) => item.setup.goalie,
+      ),
+    ).toBe(true);
+    const scrimmage = {
+      ...goalie,
+      next: { ...goalie.next, kind: "scrimmage" },
+    };
+    expect(choices(scrimmage, false).lead?.i).toBe(0);
+    expect(choices(scrimmage, true).coach?.example?.subject).toEqual({
+      kind: "team",
+    });
+    const spare = { ...data, last: null, next: { ...data.next, role: null } };
+    expect(choices(spare, false).coach).toBeUndefined();
+  });
+
+  it("keeps the saved solo setup and only shows its active drill with matching cues", () => {
+    const data: HoneData = state();
+    data.practice.plan = {
+      people: 1,
+      minutes: 24,
+      goalie: false,
+      small: false,
+      basics: false,
+      drills: [0, 14],
+      participants: [],
+    };
+    const selected = choices(data, false);
+    expect(selected.paired).toBe(false);
+    expect(selected.lead?.x.title).toBe("Carry over the blue line");
+    const html = render(data);
+    expect(html).toContain("Start session");
+    expect(html).toContain("Game prep");
+    expect(html).not.toContain("History and examples");
+    expect(exercise(data, "", "skate")).toContain("Drill 1 of 2 · 1 skater");
+    data.practice.plan.people = 2;
+    expect(choices(data, false).paired).toBe(true);
+    data.practice.plan.small = true;
+    expect(render(data)).not.toContain("Start session");
+  });
+  it("keeps a session bookmark separate from the saved plan and supports every named setup", () => {
+    const data: HoneData = state();
+    data.practice.plan = {
+      people: 1,
+      minutes: 24,
+      goalie: false,
+      small: true,
+      basics: true,
+      drills: [8, 14],
+      participants: [],
+    };
+    const before = structuredClone(data.practice);
+    const suggestions = suggestedSessions(data, false, choices(data, false));
+    expect(suggestions.length).toBeGreaterThan(0);
+    for (const { item } of suggestions) {
+      expect(item.setup.people).toBe(1);
+      expect(item.setup.minutes).toBeLessThanOrEqual(24);
+      expect(
+        item.drills.every(
+          (i) => !!data.practice.plan && fitsSession(i, data.practice.plan),
+        ),
+      ).toBe(true);
+    }
+    for (const [i, session] of quickSessions.entries()) {
+      const detail = String(i);
+      expect(honeEntry({ section: "sessions", detail })).toEqual({
+        page: "sessions",
+        detail,
+      });
+      const view = exercise(data, detail);
+      expect(view).toContain(session.title);
+      expect(view).toContain(
+        groupLabel(session.setup.people, session.setup.goalie),
+      );
+      expect(view).toContain("Start session");
+    }
+    for (const detail of ["", "-1", "01", "100", "1g", "2.0"])
+      expect(exercise(data, detail)).toContain("Practice sessions");
+    expect(data.practice).toEqual(before);
+  });
+});
