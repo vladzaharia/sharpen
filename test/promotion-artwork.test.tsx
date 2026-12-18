@@ -141,6 +141,36 @@ it("keeps a single scan and its adjacent store label within one print target", (
   }
 });
 
+it("keeps a playing captain’s own trip and team roster together with the right app actions", () => {
+  const { svg } = guide("", channels(null, "generic", "both"), "generic");
+  const copy = [...svg.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map(
+    (m) => m[1],
+  );
+  expect(copy).toContain("Game day on your phone");
+  expect(copy).toContain("Playing as a captain or alternate? Keep both apps.");
+  const split = copy.indexOf("Rally");
+  expect(split).toBeGreaterThan(copy.indexOf("Stride"));
+  expect(copy.slice(0, split)).toEqual(
+    expect.arrayContaining([
+      "Players",
+      "Tap Follow trip",
+      "Set travel times in Trip.",
+      "Check your gear and jersey.",
+    ]),
+  );
+  expect(copy.slice(split)).toEqual(
+    expect.arrayContaining([
+      "Captains &amp; alternates",
+      "Tap Follow team",
+      "Check the roster. Ask a sub.",
+      "Mark arrivals in Roll call.",
+      "“In” is a reply. “Here” means marked in Roll call.",
+    ]),
+  );
+  expect(copy.slice(0, split)).not.toContain("Tap Follow team");
+  expect(copy.slice(split)).not.toContain("Tap Follow trip");
+});
+
 it("keeps game-day guide scans and tap targets in the same order when only one app has both links", () => {
   const defaults = channels(null, "generic", "both");
   const general = guide("", defaults, "generic").svg;
@@ -171,11 +201,36 @@ it("keeps game-day guide scans and tap targets in the same order when only one a
     expect(svg).toContain("install TestFlight");
     expect(svg).not.toContain("example.test");
     expect(svg.match(/<image /g)).toHaveLength(2);
+    const codes = [
+      ...svg.matchAll(/<g data-link-index="\d"[^>]*>(.*?)<\/g>/gs),
+    ].map((m) => m[1]);
+    chosen.forEach((link, i) => {
+      expect(codes[i]).toContain(`>${link.label}</text>`);
+      if ("platform" in link)
+        expect(codes[i]).toContain(`>${link.platform}</text>`);
+    });
     expect(
       [...svg.matchAll(/data-link-index="(\d)"/g)].map((m) => m[1]),
     ).toEqual(["0", "1", "2"]);
     for (const color of ["#14d6ff", "#ff5064", "#c9fa3d"])
       expect(svg).toContain(color);
+  }
+});
+
+it("matches setup advice to the phone selected for the download codes", () => {
+  for (const [platform, label, advice, other] of [
+    [
+      "iPhone",
+      "App Store",
+      "Allow Live Activities",
+      "notifications on Android",
+    ],
+    ["Android", "Google Play", "Allow notifications", "Live Activities"],
+  ] as const) {
+    const links = [{ platform, label, url: "https://example.test/app" }];
+    const { svg } = guide("", { player: links, gameday: links }, "stores");
+    expect(svg).toContain(advice);
+    expect(svg).not.toContain(other);
   }
 });
 
