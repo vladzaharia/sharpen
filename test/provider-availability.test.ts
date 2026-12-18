@@ -134,14 +134,16 @@ describe("a provider with credentials", () => {
     expect(page).toContain("Continue with Apple");
     expect(page).toContain("Continue with Google");
     expectLogs(
-      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Provider not found. Make sure to add the provider in your auth config",
       "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Failed to parse state",
     );
-    // The routes answer: they are no longer 404. Until Apple's module lands the library has nothing to start for it; Google's starts.
-    for (const path of ["/auth/apple?next=/apps", "/auth/google?next=/apps"])
-      expect((await call(configured, `${auth}${path}`)).status, path).not.toBe(
-        404,
-      );
+    const apple = await call(configured, `${auth}/auth/apple?next=/apps`);
+    expect(apple.status).toBe(302);
+    expect(new URL(apple.headers.get("location") ?? "").origin).toBe(
+      "https://appleid.apple.com",
+    );
+    expect(
+      (await call(configured, `${auth}/auth/google?next=/apps`)).status,
+    ).not.toBe(404);
     expect(
       (await call(configured, `${auth}/auth/google?next=/apps`)).headers.get(
         "Location",

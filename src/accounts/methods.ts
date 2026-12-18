@@ -1,5 +1,6 @@
 import type { BetterAuthOptions } from "better-auth";
 import type { Env } from "../env";
+import { appleProvider } from "./apple.ts";
 import { googleProvider } from "./google.ts";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes.ts";
 
@@ -173,6 +174,7 @@ export const APPLE_METHOD: SignInMethod = {
     className: "button button--secondary button--provider",
   },
   ready: appleReady,
+  provider: (env) => appleProvider(env),
   // We ask Apple for no name or address, so a row shows the label only.
   identity: () => "",
 };
