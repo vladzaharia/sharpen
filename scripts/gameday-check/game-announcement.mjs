@@ -17,6 +17,7 @@ const edit = async (page, text) => {
  * their real role grants and request ledger with the network blocked. */
 export async function run(h, size) {
   const phone = size[0] === "phone";
+  const multipleServers = size[0] === "tablet";
   const posts = [];
   const saved = new Map();
   const game = h.lineupGame({
@@ -59,6 +60,15 @@ export async function run(h, size) {
     const { page } = t;
     t.dismissed = dismissed;
     await page.clock.install({ time: h.now * 1000 });
+    if (!home && multipleServers) {
+      const servers = [
+        { guildId: h.guildId, name: "Ice Owls", icon: null },
+        { guildId: "100000000000000003", name: "Cedar Club", icon: null },
+      ];
+      await page.route(`${h.origin}/api/apps`, (route) =>
+        route.fulfill({ json: { apps: [{ id: "gameday", servers }] } }),
+      );
+    }
     await page.route(`${h.origin}${endpoint}**`, async (route) => {
       const request = route.request();
       if (request.method() !== "POST") return route.fallback();
@@ -185,6 +195,9 @@ export async function run(h, size) {
   await menu(page, first).waitFor();
   const alternate = await device("Kim Lee", "p2", false);
   const other = alternate.page;
+  await other
+    .locator(multipleServers ? ".gd-server-switch" : ".gd-team-chip")
+    .waitFor();
   const section = other.locator(".game-announcements");
   await section.getByText("Sam Ortiz").waitFor();
   assert.ok(!(await section.textContent()).includes(game.note));
@@ -306,7 +319,7 @@ export async function run(h, size) {
   assert.equal(
     await other
       .locator(
-        '.app-nav, .app-dock, .game-hero, .gd-team-chip, [data-tour="gd-alerts"]',
+        '.app-nav, .app-dock, .game-hero, .gd-team-chip, .gd-server-switch, [data-tour="gd-alerts"]',
       )
       .count(),
     0,
