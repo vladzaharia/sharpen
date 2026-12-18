@@ -4,6 +4,7 @@ import {
   APP_THEME,
 } from "../../src/core/app-names";
 import { type Kit, puck, skate, sweater } from "./artwork-illustrations";
+import { card } from "./cards";
 import {
   type Data,
   destinations,
@@ -46,10 +47,16 @@ function gameDay(data: Data, kit: Kit) {
 }
 
 export function artwork(kind: Artwork, data: Data): string {
+  if (data.links.length < 1 || data.links.length > 2)
+    throw new Error("Choose one or two destinations.");
+  if (kind === "card") {
+    if (data.app === "sharpen") throw new Error("Choose a handout audience.");
+    return card({ ...data, app: data.app });
+  }
   const [width, height] = sheets[kind];
   const { app, links } = data;
   const { name, title } = products[app];
-  const dark = kind === "game-day" || kind === "square" || kind === "card";
+  const dark = kind === "game-day" || kind === "square";
   const kit = {
     accent: APP_MARK_ACCENTS[app === "sharpen" ? "launcher" : app].snow,
     crest: mark(app, true),
@@ -57,18 +64,6 @@ export function artwork(kind: Artwork, data: Data): string {
   const single = links.length === 1;
   let scene: string;
   switch (kind) {
-    case "card":
-      scene =
-        `<g transform="translate(${single ? 312 : 231} 310) scale(${single ? 0.946 : 0.64})">${puck(kit)}</g>` +
-        destinations(
-          links,
-          single ? 790 : 723,
-          single ? 164 : 188,
-          single ? 316 : 270,
-          292,
-          36,
-        );
-      break;
     case "poster":
       scene =
         text(title, 56, 271, 119, 892, "start", true) +
@@ -96,7 +91,7 @@ export function artwork(kind: Artwork, data: Data): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" fill="${dark ? APP_SNOW : APP_THEME}">
     <title>${name} · ${kind === "game-day" ? "Game day" : title}</title>
     <rect width="${width}" height="${height}" fill="${dark ? APP_THEME : "#fff"}"/>
-    ${header(data, dark, kind === "card" ? 42 : 61, kind === "story" ? 279 : 112, width)}
+    ${header(data, dark, 61, kind === "story" ? 279 : 112, width)}
     ${scene}
   </svg>`;
 }

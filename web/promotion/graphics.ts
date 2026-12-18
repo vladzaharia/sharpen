@@ -102,7 +102,13 @@ export function text(
   const em = Array.from(value).reduce(
     (sum, char) =>
       sum +
-      (/[^ -~]|[WMw@]/u.test(char) ? 1 : /[ ilI.]/.test(char) ? 0.32 : 0.62),
+      (/[^ -~]|[WMw@]/u.test(char)
+        ? 1
+        : /[ ilI.]/.test(char)
+          ? 0.32
+          : /[A-Z]/.test(char)
+            ? 0.8
+            : 0.62),
     0,
   );
   const fit =
