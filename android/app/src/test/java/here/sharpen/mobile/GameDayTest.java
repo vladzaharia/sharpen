@@ -150,31 +150,41 @@ public class GameDayTest {
         return GameTarget.trip(routes, snapshot, ID, KEY, task.name(), at(minutes));
     }
 
-    @Test public void captainAndAlternatePlansKeepTeamAndGameContextAcrossEveryStage() throws Exception {
-        Snapshot copy = snapshot(rally, captain(true), at(-120));
+    @Test public void captainsFollowRepliesRollAndTheBenchIndependentlyOfTheDrive() throws Exception {
+        Snapshot copy = snapshot(rally, captain(true).put("pack", at(-260)).put("back", at(450)), at(-120));
         Snapshot restored = DeviceMessage.snapshot(new JSONObject(copy.json()), rally);
         Plan game = restored.plans().get(ID);
-        assertTrue(GameDay.eligible(game, true, at(110)));
-        expect(GameDay.at(game, at(-85)), PACK, Task.TEAM, true, LEAVE, START);
-        expect(GameDay.at(game, at(-70)), LEAVE, Task.TEAM, true, ARRIVE, DRESS);
-        expect(GameDay.at(game, at(-35)), ARRIVE, null, true, DRESS, START);
-        expect(GameDay.at(game, at(-30)), DRESS, Task.ROLL, false, START);
-        expect(GameDay.at(game, at(-8)), START, Task.ROLL, false, END, HOME);
-        expect(GameDay.at(game, at(50)), END, Task.TEAM, false, HEAD_HOME, HOME);
-        expect(GameDay.at(game, at(75)), HEAD_HOME, Task.AFTER, false, HOME);
-        expect(GameDay.at(game, at(122)), HOME, Task.AFTER, false, END);
-        String base = rally.root + "/34?guild=42&team=blue&tab=";
-        assertEquals(base + "game", GameTarget.trip(rally, restored, ID, KEY, "GAME", at(-25)).path());
-        assertEquals(base + "lineup", GameTarget.trip(rally, restored, ID, KEY, "TEAM", at(-85)).path());
-        assertEquals("West", GameTarget.trip(rally, restored, ID, KEY, "MAP", at(-31)).place());
+        assertEquals(at(-180), GameDay.opens(game));
+        assertEquals(at(135), GameDay.ends(game));
+        assertNull(GameDay.at(game, at(-120)));
+        assertTrue(GameDay.eligible(game, true, at(134)));
+        assertFalse(GameDay.eligible(game, true, at(135)));
+        assertEquals(TeamDay.Phase.REPLIES, TeamDay.at(game, at(-120), at(-120)).phase());
+        assertEquals(Task.TEAM, TeamDay.at(game, at(-91), at(-120)).task());
+        assertEquals(Task.ROLL, TeamDay.at(game, at(-90), at(-120)).task());
+        assertEquals(Task.ROLL, TeamDay.at(game, at(-1), at(-120)).task());
+        assertEquals(TeamDay.Phase.BENCH, TeamDay.at(game, at(0), at(-120)).phase());
+        assertEquals(Task.TEAM, TeamDay.at(game, at(50), at(50)).task());
+        assertEquals(Task.AFTER, TeamDay.at(game, at(75), at(75)).task());
+        assertNull(TeamDay.at(game, at(135), at(75)));
+
+        String base = game.path() + "&tab=";
+        assertNull(GameTarget.trip(rally, restored, ID, KEY, "TEAM", at(-181)));
+        assertEquals(base + "lineup", GameTarget.trip(rally, restored, ID, KEY, "TEAM", at(-120)).path());
+        assertEquals(base + "roll", GameTarget.trip(rally, restored, ID, KEY, "GAME", at(-25)).path());
+        assertEquals("", GameTarget.trip(rally, restored, ID, KEY, "MAP", at(-31)).place());
         assertEquals(base + "roll", GameTarget.trip(rally, restored, ID, KEY, "ROLL", at(-20)).path());
-        assertEquals(base + "lineup", GameTarget.trip(rally, restored, ID, KEY, "TEAM", at(50)).path());
-        assertEquals(base + "after", GameTarget.trip(rally, restored, ID, KEY, "AFTER", at(115)).path());
-        assertNull(GameTarget.trip(rally, restored, ID, KEY, "AFTER", at(125)));
+        assertEquals(base + "lineup", GameTarget.trip(rally, restored, ID, KEY, "ROLL", at(50)).path());
+        assertEquals(base + "after", GameTarget.trip(rally, restored, ID, KEY, "TEAM", at(115)).path());
+        assertNull(GameTarget.trip(rally, restored, ID, KEY, "AFTER", at(135)));
         assertNull(GameTarget.trip(rally, restored, ID, HockeyLink.hash("another:" + ID), "TEAM", at(-80)));
         assertNull(GameTarget.trip(routes, restored, ID, KEY, "ROLL", at(-10)));
+        assertEquals(base + "roll", GameTarget.widget(restored, KEY, at(-20)).path());
+        assertNull(GameTarget.widget(restored, KEY, at(75)));
+        assertNull(GameTarget.widget(restored, HockeyLink.hash("another:" + ID), at(-20)));
         Snapshot legacy = snapshot(rally, captain(true).put("captain", false), at(-80));
         assertNull(GameTarget.trip(rally, legacy, ID, KEY, "ROLL", at(-10)));
+        assertNull(GameTarget.widget(legacy, KEY, at(-10)));
         assertThrows(JSONException.class, () -> read(plan().put("captain", true)));
         assertThrows(JSONException.class, () -> snapshot(rally, captain(true).put("id", "game-35"), at(-80)));
         assertThrows(JSONException.class, () -> snapshot(rally, captain(true).put("kind", "event"), at(-80)));
@@ -182,31 +192,97 @@ public class GameDayTest {
                 .put("path", rally.root + "/34?guild=42"), at(-80)));
     }
 
-    @Test public void countsOnlyAppearDuringActiveRollAndExpireWithoutAnUpdatedSnapshot() throws Exception {
-        Plan game = snapshot(rally, captain(true), at(-25)).plans().get(ID);
-        assertEquals(0, GameDay.countsUntil(game, GameDay.at(game, at(-31)), at(-32), at(-31)));
-        GameDay rink = GameDay.at(game, at(-20));
-        assertEquals(at(-20), GameDay.countsUntil(game, rink, at(-25), at(-21)));
-        assertEquals(0, GameDay.countsUntil(game, rink, at(-25), at(-20)));
-        assertEquals(0, GameDay.countsUntil(game, rink, at(-19), at(-20)));
-        assertEquals(at(0), GameDay.countsUntil(game, GameDay.at(game, at(-1)), at(-2), at(-1)));
-        assertEquals(0, GameDay.countsUntil(game, GameDay.at(game, at(1)), at(0), at(1)));
-        assertEquals(at(5), GameDay.countsUntil(game, null, at(0), at(1)));
-        JSONObject practice = captain(false).put("kind", "practice");
-        Snapshot confirmed = snapshot(rally, practice, at(-20));
-        Plan done = confirmed.plans().get(ID);
-        assertEquals(Task.TEAM, GameDay.at(done, at(-20), at(-20)).task(false));
-        assertEquals(Task.ROLL, GameDay.at(done, at(-20), at(-181)).task(false));
-        assertEquals(0, GameDay.countsUntil(done, rink, at(-20), at(-20)));
-        assertEquals(done.path() + "&tab=lineup", GameTarget.trip(rally, confirmed, ID, KEY, "ROLL", at(-19)).path());
+    @Test public void countAndShortageWindowsExpireEvenWhileTheAppIsClosed() throws Exception {
+        Plan game = snapshot(rally, captain(true), at(-120)).plans().get(ID);
+        TeamDay early = TeamDay.at(game, at(-120), at(-120));
+        assertTrue(early.fresh());
+        assertFalse(early.promote());
+        assertEquals(at(-115), early.until());
+        assertFalse(TeamDay.at(game, at(-115), at(-120)).fresh());
+        assertEquals(at(-90), TeamDay.at(game, at(-91), at(-92)).until());
+        TeamDay roll = TeamDay.at(game, at(-17), at(-17));
+        assertTrue(roll.promote());
+        assertEquals(0, roll.shortfall());
+        assertEquals(at(-15), roll.until());
+        TeamDay urgent = TeamDay.at(game, at(-15), at(-17));
+        assertEquals(2, urgent.shortfall());
+        assertEquals(at(-12), urgent.until());
+        TeamDay stale = TeamDay.at(game, at(-12), at(-17));
+        assertFalse(stale.fresh());
+        assertFalse(stale.promote());
+        assertEquals(0, stale.shortfall());
+        assertEquals(Task.ROLL, stale.task());
+        assertEquals(at(0), stale.until());
+        assertFalse(TeamDay.at(game, at(-6), at(-5)).fresh());
+        assertEquals(at(0), TeamDay.at(game, at(-1), at(-2)).until());
+        assertFalse(TeamDay.at(game, at(0), at(-2)).fresh());
+        assertEquals(at(5), TeamDay.freshUntil(at(0), at(1), game.end()));
+        Plan practice = snapshot(rally, captain(true).put("kind", "practice"), at(-10)).plans().get(ID);
+        assertEquals(0, TeamDay.at(practice, at(-10), at(-10)).shortfall());
+        JSONObject noMinimum = captain(true);
+        noMinimum.getJSONObject("roll").remove("short");
+        Plan casual = snapshot(rally, noMinimum, at(-10)).plans().get(ID);
+        assertEquals(0, TeamDay.at(casual, at(-10), at(-10)).shortfall());
     }
 
-    @Test public void anEarlyFinalShowsTheReturnNowOrEndsTheTripIfThereIsNone() throws Exception {
-        Snapshot copy = snapshot(rally, captain(false).put("final", true), at(60));
-        Plan game = DeviceMessage.snapshot(new JSONObject(copy.json()), rally).plans().get(ID);
-        expect(GameDay.at(game, at(61)), HEAD_HOME, Task.AFTER, false, HOME);
-        assertFalse(GameDay.at(game, at(61)).promote(at(61)));
-        assertEquals(game.path() + "&tab=after", GameTarget.trip(rally, copy, ID, KEY, "AFTER", at(61)).path());
+    @Test public void onlyExplicitConfirmationMovesFromRollToTeamBeforePuckDrop() throws Exception {
+        JSONObject data = captain(true);
+        data.getJSONObject("roll").put("arrived", 12).put("short", 0);
+        Plan full = snapshot(rally, data, at(-15)).plans().get(ID);
+        assertEquals(Task.ROLL, TeamDay.at(full, at(-15), at(-15)).task());
+        data.getJSONObject("roll").put("active", false);
+        Plan inactive = snapshot(rally, data, at(-15)).plans().get(ID);
+        assertFalse(TeamDay.at(inactive, at(-15), at(-15)).fresh());
+        assertEquals(Task.ROLL, TeamDay.at(inactive, at(-15), at(-15)).task());
+        data.remove("roll");
+        Plan absent = snapshot(rally, data, at(-15)).plans().get(ID);
+        assertEquals(Task.ROLL, TeamDay.at(absent, at(-15), at(-15)).task());
+        Snapshot checked = snapshot(rally, data.put("teamTask", "bench"), at(-15));
+        TeamDay confirmed = TeamDay.at(checked.plans().get(ID), at(-14), at(-15));
+        assertEquals(TeamDay.Phase.BENCH, confirmed.phase());
+        assertTrue(confirmed.fresh());
+        assertEquals(at(-10), confirmed.until());
+        assertEquals(full.path() + "&tab=lineup", GameTarget.trip(rally, checked, ID, KEY, "ROLL", at(-14)).path());
+        assertEquals(Task.TEAM, TeamDay.at(checked.plans().get(ID), at(-10), at(-15)).task());
+    }
+
+    @Test public void goalieAttendanceAndTeamTasksAreValidatedAndPersistedForRallyOnly() throws Exception {
+        JSONObject data = captain(true);
+        assertEquals(-1, snapshot(rally, data, at(-15)).plans().get(ID).roll().goaliesHere());
+        data.getJSONObject("roll").put("goaliesHere", 1).put("player", "private");
+        Snapshot copy = snapshot(rally, data.put("teamTask", "bench"), at(-15));
+        assertFalse(copy.json().contains("private"));
+        Plan read = DeviceMessage.snapshot(new JSONObject(copy.json()), rally).plans().get(ID);
+        assertEquals(1, read.roll().goaliesHere());
+        assertEquals(DeviceMessage.TeamTask.BENCH, read.teamTask());
+        for (Object value : new Object[]{-1, 2, "1", 0.5}) {
+            data.getJSONObject("roll").put("goaliesHere", value);
+            assertThrows(JSONException.class, () -> snapshot(rally, data, at(-15)));
+        }
+        data.getJSONObject("roll").put("goaliesHere", 1).put("arrived", 0);
+        assertThrows(JSONException.class, () -> snapshot(rally, data, at(-15)));
+        assertThrows(JSONException.class, () -> read(plan().put("teamTask", "bench")));
+        assertThrows(JSONException.class, () -> snapshot(rally, captain(true).put("captain", false)
+                .put("teamTask", "bench"), at(-15)));
+        assertThrows(JSONException.class, () -> snapshot(rally, captain(true).put("teamTask", "other"), at(-15)));
+    }
+
+    @Test public void anEarlyFinalHandsOffToWrapUpWithOrWithoutAReturnTrip() throws Exception {
+        JSONObject data = captain(false).put("final", true).put("back", at(75));
+        for (String task : new String[] {"attendance", "mvp"}) {
+            Snapshot copy = snapshot(rally, data.put("teamTask", task), at(60));
+            Plan game = DeviceMessage.snapshot(new JSONObject(copy.json()), rally).plans().get(ID);
+            TeamDay after = TeamDay.at(game, at(61), at(60));
+            assertEquals(Task.AFTER, after.task());
+            assertTrue(after.fresh());
+            assertEquals(at(65), after.until());
+            assertFalse(after.promote());
+            assertFalse(TeamDay.at(game, at(65), at(60)).fresh());
+            assertEquals(game.path() + "&tab=after", GameTarget.trip(rally, copy, ID, KEY, "TEAM", at(61)).path());
+        }
+        Snapshot done = snapshot(rally, data.put("teamTask", "complete"), at(61));
+        assertFalse(GameDay.eligible(done.plans().get(ID), true, at(61)));
+        assertNull(GameTarget.trip(rally, done, ID, KEY, "AFTER", at(61)));
         expect(GameDay.at(read(plan().put("final", true)), at(61)), HEAD_HOME, Task.SKATES, false, HOME);
         Plan noReturn = read(plan().put("final", true).put("back", at(75)));
         assertFalse(GameDay.eligible(noReturn, false, at(61)));

@@ -79,10 +79,16 @@ public final class GameWidget extends AppWidgetProvider {
         else alarms.set(AlarmManager.ELAPSED_REALTIME, elapsed, timer);
     }
 
-    static long transition(Plan plan, long now) {
+    static long transition(Plan plan, long now, long checked) {
         if (plan == null || !plan.active(now)) return Long.MAX_VALUE;
         long next = plan.end();
-        if (plan.roll() == null) {
+        if (plan.captain()) {
+            TeamDay day = TeamDay.at(plan, now, checked);
+            if (day != null) next = Math.min(next, day.until());
+        } else if (plan.roll() != null) {
+            long cutoff = TeamDay.freshUntil(checked, now, plan.start());
+            if (cutoff > 0) next = cutoff;
+        } else if (BuildConfig.PRODUCT.equals("stride")) {
             if (GameLabels.hasPack(plan) && plan.pack() > now) next = Math.min(next, plan.pack());
             if (plan.leave() > now) next = Math.min(next, plan.leave());
             long directions = plan.start() - DIRECTIONS_WINDOW;
@@ -101,7 +107,7 @@ public final class GameWidget extends AppWidgetProvider {
                 Bundle options = manager.getAppWidgetOptions(id);
                 Plan plan = selected(context, id, sample, options, now);
                 manager.updateAppWidget(id, render(context, id, sample, options, plan, now));
-                next = Math.min(next, transition(plan, now));
+                if (sample != null) next = Math.min(next, transition(plan, now, sample.snapshot().at()));
             }
             // The shared expiration timer already blanks all surfaces at the end of the snapshot.
             schedule(context, sample != null && next < sample.snapshot().expires()
@@ -142,7 +148,9 @@ public final class GameWidget extends AppWidgetProvider {
     private static RemoteViews render(Context context, int id, Sample sample, Bundle options, Plan plan, long now) {
         int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
         Routes routes = new Routes(BuildConfig.PRODUCT);
-        Intent open = GameShortcuts.link(context, routes, plan == null ? "/" : plan.path());
+        Intent open = plan != null && plan.captain() ? GameLookupActivity.team(context,
+                HockeyLink.hash(sample.snapshot().scope() + ":" + plan.id()))
+                : GameShortcuts.link(context, routes, plan == null ? "/" : plan.path());
         RemoteViews widget = new RemoteViews(context.getPackageName(), R.layout.game_widget);
         widget.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, id, open,
                 PendingIntent.FLAG_IMMUTABLE));
@@ -154,7 +162,25 @@ public final class GameWidget extends AppWidgetProvider {
         if (plan != null) {
             date = GameTime.when(plan, plan.start());
             title = plan.title();
-            if (plan.roll() != null) {
+            int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
+            boolean wide = width / context.getResources().getConfiguration().fontScale >= 300;
+            long checked = sample.snapshot().at();
+            if (plan.captain()) {
+                TeamDay day = TeamDay.at(plan, now, checked);
+                if (day != null) {
+                    TeamCard card = TeamCard.render(context, plan, day, checked, now);
+                    if (day.fresh() && available >= 78 && available < 102) {
+                        title = card.title();
+                        detail = card.asOf();
+                    } else {
+                        detail = card.title();
+                        if (wide && !card.detail().isEmpty()) detail += " · " + card.detail();
+                        extra = card.asOf();
+                    }
+                    label = card.action();
+                    action = open;
+                }
+            } else if (plan.roll() != null && TeamDay.freshUntil(checked, now, plan.start()) > 0) {
                 Roll roll = plan.roll();
                 String count = roll.active() ? context.getString(R.string.roll_arrivals, roll.arrived(), roll.expected())
                         : roll.missing() > 0 ? context.getString(R.string.missing_replies, roll.missing())
@@ -173,9 +199,7 @@ public final class GameWidget extends AppWidgetProvider {
                     title = count;
                     detail = updated;
                 }
-            } else {
-                int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
-                boolean wide = width / context.getResources().getConfiguration().fontScale >= 300;
+            } else if (routes.product.equals("stride")) {
                 if (plan.leave() > now) {
                     detail = context.getString(R.string.game_leave, GameTime.timeline(plan, plan.leave()));
                     if (wide && GameLabels.hasPack(plan) && plan.pack() > now) {

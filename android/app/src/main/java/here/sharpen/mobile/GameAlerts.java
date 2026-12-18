@@ -272,13 +272,21 @@ final class GameAlerts {
     }
 
     private void follow(String key, Plan plan, Snapshot snapshot, boolean trip) {
-        GameDay day = trip ? GameDay.at(plan, now, snapshot.at()) : null;
-        if (trip && day == null) {
+        if (trip && now < GameDay.opens(plan)) {
             next = Math.min(next, GameDay.opens(plan));
             return;
         }
+        if (trip && plan.captain()) {
+            TeamDay team = TeamDay.at(plan, now, snapshot.at());
+            if (team == null) return;
+            next = Math.min(next, team.until());
+            keep(FOLLOW, key);
+            notifications.followTeam(key, plan, now, snapshot.at(), until(team.until()), team);
+            return;
+        }
+        GameDay day = trip ? GameDay.at(plan, now) : null;
         long end = trip ? GameDay.ends(plan) : plan.end();
-        long countsUntil = GameDay.countsUntil(plan, day, snapshot.at(), now);
+        long countsUntil = trip ? 0 : TeamDay.freshUntil(snapshot.at(), now, end);
         if (countsUntil > 0) end = Math.min(end, countsUntil);
         next = Math.min(next, Math.min(end, trip ? day.refreshAt(now) : plan.end()));
         keep(FOLLOW, key);
@@ -293,7 +301,7 @@ final class GameAlerts {
                 String field = "alert:" + DUTY + ":" + key;
                 if (ReminderReceiver.UNPIN.equals(intent.getAction())
                         && key.equals(key(sample.snapshot().scope(), following()))) {
-                    // Android also delivers deleteIntent when the system expires a count card.
+                    // Android also delivers deleteIntent when the system expires a timed card.
                     // An earlier swipe and the explicit Unpin action stop the whole trip.
                     if (ticket.isEmpty() || ticket.matches("[0-9]{1,13}") && sample.now() < Long.parseLong(ticket)) {
                         unpin();
