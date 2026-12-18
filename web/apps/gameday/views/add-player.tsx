@@ -15,6 +15,7 @@ import {
 } from "../../../../src/copy";
 import { ApiError, post } from "../../../client";
 import { Button, Form, Notice, Sheet, TextField, toast } from "../../../ui";
+import { useTeamText } from "../../team-text";
 import { todayKey } from "../game-actions";
 
 type Kind = keyof typeof PLAYER_KIND_NAMES;
@@ -83,6 +84,7 @@ export function AddPlayer({
   } | null>(null);
   // One request id for this form; a second tap after a lost answer replays rather than adds twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const sharing = useTeamText();
   const on = (field: string) =>
     failure?.field === field ? failure.message : null;
 
@@ -91,6 +93,7 @@ export function AddPlayer({
       setFailure({ message: CHOOSE_POSITION, field: "position" });
       return;
     }
+    if (!(await sharing.allow(name))) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -210,6 +213,7 @@ export function AddPlayer({
           <Notice tone="error">{failure.message}</Notice>
         )}
       </Form>
+      {sharing.dialog}
     </Sheet>
   );
 }

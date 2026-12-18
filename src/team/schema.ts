@@ -1870,4 +1870,20 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       )`);
     },
   },
+  {
+    name: "team-0055-person-blocks",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS person_blocks (
+          id TEXT PRIMARY KEY,
+          owner TEXT NOT NULL REFERENCES profiles(discord_id) ON DELETE CASCADE,
+          target TEXT NOT NULL REFERENCES profiles(discord_id) ON DELETE CASCADE,
+          source TEXT NOT NULL CHECK(source IN ('player','announcement','ask')),
+          blocked_at INTEGER NOT NULL,
+          CHECK (owner <> target), UNIQUE(owner,target)
+        );
+        CREATE INDEX IF NOT EXISTS person_blocks_target ON person_blocks (target,owner);
+      `);
+    },
+  },
 ];

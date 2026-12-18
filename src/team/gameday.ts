@@ -7,6 +7,7 @@ import {
   gameAnnouncements,
 } from "./announcements";
 import { goaliesIn, lastGoalieOut, seated, shownAnswers } from "./availability";
+import { contactLimits } from "./contact";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
 import { gameDuties } from "./duties";
@@ -1167,6 +1168,7 @@ export function teamAlertViews(sql: Sql, teamId: string, now: number) {
 }
 
 type AnswerViewRow = {
+  set_by: string;
   wait_seq: number | null;
   person_id: string;
   guest: number;
@@ -1227,6 +1229,7 @@ export function gamedaySnapshot(
   links?: GamedayLinks,
   actorId?: string,
 ) {
+  const limited = contactLimits(sql, actorId);
   const game = sql
     .exec<
       Record<string, SqlStorageValue> &
@@ -1275,7 +1278,7 @@ export function gamedaySnapshot(
       id: row.id,
       name: row.name,
       number: row.number,
-      discordId: row.discord_id,
+      discordId: limited.people.has(row.id) ? null : row.discord_id,
       suspended: suspended.has(row.id),
       /** What the rulebook says about this player for this game (18.7); only the team's Captains, Alternates and managers read it. */
       issues: eligibility(sql, gameId, row.id),
@@ -1315,6 +1318,7 @@ export function gamedaySnapshot(
       ({ event, counts }) => ({ ...event, counts }),
     ),
     announcements: gameAnnouncements(sql, game.team_id, game.id, { actorId }),
+    ...(limited.stamp && { audience: limited.stamp }),
     team: team
       ? {
           ...team,
@@ -1340,7 +1344,7 @@ export function gamedaySnapshot(
     source: game.source,
     nudgeable: CALLED_OFF.includes(game.status)
       ? []
-      : nudgeReach(sql, gameId, now),
+      : nudgeReach(sql, gameId, now, actorId),
     restorable: restorable({
       status: game.status,
       source: String(game.source),
@@ -1410,6 +1414,8 @@ export function gamedaySnapshot(
       .toArray()
       .map((row) => ({
         ...answerView(row),
+        ...((limited.people.has(row.person_id) ||
+          limited.people.has(row.set_by)) && { note: "" }),
         ...(row.guest && row.status === "in"
           ? { sub: acceptedSpot(sql, gameId, row.person_id) }
           : {}),
@@ -1516,6 +1522,7 @@ export function gamedayGame(
   zone: string,
   now: number,
   links?: GamedayLinks,
+  audience?: string,
 ):
   | GamedaySnapshot
   | {
@@ -1529,7 +1536,11 @@ export function gamedayGame(
   if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
   if (game.archived_at !== null) return null;
-  if (since !== null && since === game.gameday_revision) {
+  if (
+    since !== null &&
+    since === game.gameday_revision &&
+    audience === contactLimits(sql, caller.discordId).stamp
+  ) {
     const dismissed = dismissedAnnouncements(
       sql,
       game.team_id,

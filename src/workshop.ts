@@ -193,6 +193,7 @@ import {
   verifiedChannels,
 } from "./core/slots";
 import { TeamLogos } from "./core/team-logos";
+import { checkTeamText } from "./core/team-text";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
   DEMO_TOUR,
@@ -350,7 +351,9 @@ import {
   forgetTeamThreads,
 } from "./team/alerts";
 import { dismissAnnouncement } from "./team/announcements";
+import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
+import { contactLimits } from "./team/contact";
 import {
   applyDisciplineAction,
   disciplineView,
@@ -2380,6 +2383,45 @@ export class Workshop extends DurableObject<Env> {
     const personId = personOf(this.ctx.storage.sql, actor.id) ?? null;
     return { discordId: actor.id, personId };
   }
+  /** Both apps share this account's list only inside the current Workshop.
+   * Only the input fingerprint is replayed. Grants and names are always live. */
+  async peopleBlocks(
+    actor: Actor,
+    input?: Record<string, unknown>,
+  ): Promise<{ result: ReturnType<typeof blockList> } | { error: string }> {
+    try {
+      const storage = this.ctx.storage;
+      if (input) {
+        this.pauseRefusal();
+        if (!isMutationId(input.requestId))
+          throw new InputError(REQUEST_OUT_OF_DATE);
+        const digest = sha256Hex(
+          new TextEncoder().encode(JSON.stringify(input)),
+        );
+        const stored = runMutation(
+          storage,
+          "gameday_ops",
+          `people-block:${actor.id}:${input.requestId}`,
+          () => {
+            changeBlock(
+              storage.sql,
+              this.teamGamesWho(actor),
+              input,
+              Math.floor(Date.now() / 1000),
+              quietTimes(this.leagueCore()),
+            );
+            return digest;
+          },
+        );
+        if (stored !== digest) throw new InputError(REQUEST_OUT_OF_DATE);
+        await this.schedule();
+      }
+      return { result: blockList(storage.sql, this.teamGamesWho(actor)) };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
   /** Both apps dismiss the same version for the signed-in account, without writing a game action. */
   async dismissAnnouncement(actor: Actor, input: Record<string, unknown>) {
     try {
@@ -2751,6 +2793,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(REQUEST_HOLLOW_INVALID);
     if (this.stock().some((h) => h.id === hollow && bookable(h)))
       throw new InputError(REQUEST_HOLLOW_AVAILABLE);
+    checkTeamText(note, "note");
     // The timestamp identifies the reviewed request and its notification.
     // Retain it through withdrawal, even when the next note arrives in the same millisecond.
     const last =
@@ -2779,7 +2822,12 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   /** `/api/gameday/game`: a refusal with its code for a missing game or anyone but its team's C/A. */
-  async gamedayGame(actor: Actor, id: string, since: number | null) {
+  async gamedayGame(
+    actor: Actor,
+    id: string,
+    since: number | null,
+    audience?: string,
+  ) {
     const caller = this.gamedayCaller(actor);
     try {
       const game = gamedayGame(
@@ -2790,6 +2838,7 @@ export class Workshop extends DurableObject<Env> {
         this.settings().timeZone,
         Math.floor(Date.now() / 1000),
         this.gamedayLinks(),
+        audience,
       );
       if (!game)
         return {
@@ -2948,6 +2997,20 @@ export class Workshop extends DurableObject<Env> {
         );
       });
       await this.schedule();
+      // An answer-for receipt can predate the viewer's block. Don't return
+      // the player's free text on either a replay or a conflict.
+      const current =
+        "conflict" in result ? result.conflict.current : result.current;
+      if (
+        current &&
+        "note" in current &&
+        "personId" in current &&
+        typeof current.personId === "string" &&
+        contactLimits(this.ctx.storage.sql, actor.id).people.has(
+          current.personId,
+        )
+      )
+        current.note = "";
       return { result };
     } catch (error) {
       if (error instanceof GamedayRefusal)
@@ -3110,6 +3173,7 @@ export class Workshop extends DurableObject<Env> {
               input,
               requestId,
               previous.result,
+              actor.id,
             );
         },
       );
@@ -5074,17 +5138,43 @@ export class Workshop extends DurableObject<Env> {
               Date.now(),
             );
         }
+        const nonce = notice.team
+          ? await postNonce(
+              notice.id,
+              offer ? offerGeneration(this.ctx.storage, notice.id) : 0,
+            )
+          : notice.id.slice(-25);
+        // A player can block a sender while Discord opens the DM channel.
+        // Authorize personal messages again after the last async operation.
+        if (
+          notice.team &&
+          (notice.id.startsWith("sub:") || notice.id.includes(":nudge:"))
+        ) {
+          if (
+            notice.module.noticeReady?.(
+              { storage: this.ctx.storage },
+              notice.id,
+            ) === "drop"
+          ) {
+            drop();
+            continue;
+          }
+          const pending = sql
+            .exec<{ message: string }>(
+              "SELECT message FROM notices WHERE id=? AND user_id=?",
+              notice.id,
+              notice.user_id,
+            )
+            .toArray()[0];
+          if (!pending) continue;
+          notice.message = pending.message;
+        }
         const sent = await discordRequest<{ id?: string; channel_id?: string }>(
           "POST",
           `/channels/${channelId}/messages`,
           {
             ...JSON.parse(notice.message),
-            nonce: notice.team
-              ? await postNonce(
-                  notice.id,
-                  offer ? offerGeneration(this.ctx.storage, notice.id) : 0,
-                )
-              : notice.id.slice(-25),
+            nonce,
             enforce_nonce: true,
           },
           this.env.DISCORD_BOT_TOKEN,

@@ -1,6 +1,7 @@
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
 import { opponentLogoPath } from "../team/card";
+import { cannotContact } from "../team/contact";
 import { ownDiscipline } from "../team/discipline-own";
 import { testDmAvailableAtMs } from "../team/dm-messages";
 import { dutyOptIns } from "../team/duties";
@@ -164,6 +165,7 @@ export function personView(
     timeZone: ctx.zone,
     canMessage:
       personId !== me &&
+      !cannotContact(ctx.sql, me, personId) &&
       ctx.sql
         .exec("SELECT 1 FROM profiles WHERE person_id = ?", personId)
         .toArray().length > 0,

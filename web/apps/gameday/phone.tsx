@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
 import { ApiError, embedded, get, openOutside, post } from "../../client";
 import { Button, Form, TextField, toast } from "../../ui";
+import { BlockButton } from "../people-blocks";
 
 /**
  * How to reach a player, in a player sheet: Call, Text and Discord, then one dim line with the number and the @name.
@@ -155,6 +156,15 @@ export function PhoneRow({
             </Button>
           )}
         </p>
+      )}
+      {!editing && read.discordId && (
+        <BlockButton
+          guild={guild}
+          account={read.discordId}
+          name={read.discordName}
+          target={{ source: "player", team, person: personId }}
+          onBlocked={() => setContact(NONE)}
+        />
       )}
     </div>
   );

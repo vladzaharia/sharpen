@@ -22,6 +22,7 @@ export type GameAnnouncement = {
   version: number;
   /** Only on a viewer's game read. The announcement stays in the list. */
   dismissed?: boolean;
+  canBlock?: true;
 };
 
 type Row = {
@@ -34,6 +35,7 @@ type Row = {
   updated_at: number;
   version: number;
   dismissed: number;
+  sender: string | null;
 };
 
 /** Only the latest writer's current roster name may appear. Never fall back to account details. */
@@ -51,25 +53,32 @@ function author(row: Row, members: Set<string>) {
 const ACTIVE_ANNOUNCEMENTS = `FROM game_announcements a
   JOIN games g ON g.id = a.game_id AND g.team_id = a.team_id AND g.archived_at IS NULL
   JOIN teams t ON t.id = a.team_id AND t.archived_at IS NULL
-  LEFT JOIN announcement_dismissals d ON d.announcement_id = a.id AND d.version = a.version AND d.discord_id = ?`;
-const FOR_GAME = "WHERE a.team_id = ? AND a.game_id = ? AND a.text IS NOT NULL";
+  LEFT JOIN profiles writer ON writer.person_id=a.updated_by
+  LEFT JOIN announcement_dismissals d ON d.announcement_id = a.id AND d.version = a.version AND d.discord_id = ?1`;
+const FOR_GAME = `WHERE a.team_id = ? AND a.game_id = ? AND a.text IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM person_blocks b WHERE
+    (b.owner=?1 AND b.target=writer.discord_id) OR (b.owner=writer.discord_id AND b.target=?1))`;
 
 /** Used only after a current roster or management grant. The game and team must still agree. */
 export function gameAnnouncements(
   sql: Sql,
   teamId: string,
   gameId: string,
-  { id, actorId }: { id?: string; actorId?: string } = {},
+  {
+    id,
+    actorId,
+    writerId,
+  }: { id?: string; actorId?: string; writerId?: string } = {},
 ): GameAnnouncement[] {
   const rows = sql
     .exec<Row>(
       `SELECT a.id, a.game_id, a.text, a.updated_by, p.name, a.created_at, a.updated_at, a.version,
-             d.version IS NOT NULL AS dismissed
+             writer.discord_id AS sender, d.version IS NOT NULL AS dismissed
      ${ACTIVE_ANNOUNCEMENTS}
      LEFT JOIN people p ON p.id = a.updated_by AND p.merged_into IS NULL
      ${FOR_GAME} ${id === undefined ? "" : "AND a.id = ?"}
      ORDER BY a.updated_at DESC, a.change_number DESC, a.id`,
-      actorId ?? null,
+      actorId ?? writerId ?? null,
       teamId,
       gameId,
       ...(id === undefined ? [] : [id]),
@@ -87,6 +96,9 @@ export function gameAnnouncements(
     updatedAt: row.updated_at,
     version: row.version,
     ...(actorId && { dismissed: Boolean(row.dismissed) }),
+    ...(actorId &&
+      row.sender &&
+      actorId !== row.sender && { canBlock: true as const }),
   }));
 }
 
@@ -170,13 +182,22 @@ function message(input: string) {
 /** Game Day has authorized this one team and game. Writes never touch a post, notification or game note. */
 export function changeAnnouncement(
   sql: Sql,
-  actor: { teamId: string; gameId: string; personId: string },
+  actor: {
+    teamId: string;
+    gameId: string;
+    personId: string;
+    discordId?: string;
+  },
   change: Change,
   now: number,
 ) {
   const { teamId, gameId, personId } = actor;
   const { id } = change;
-  const read = () => gameAnnouncements(sql, teamId, gameId, { id })[0];
+  const read = () =>
+    gameAnnouncements(sql, teamId, gameId, {
+      id,
+      writerId: actor.discordId,
+    })[0];
   const before = read();
   const missing = () => new InputError(ANNOUNCEMENT_MISSING);
   if (change.action === "announcement-add") {

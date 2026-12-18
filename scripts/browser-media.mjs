@@ -32,7 +32,13 @@ export async function fixtureMedia(page) {
 
 /** A stylesheet inserted by a late response can hide the entire app and
  * drop keyboard focus, even when the same header is visible again. */
-export async function openWithHeaderFocus(page, url, pattern, content) {
+export async function openWithHeaderFocus(
+  page,
+  url,
+  pattern,
+  content,
+  target = page.getByRole("link", { name: /, Switch apps$/ }),
+) {
   const read = Promise.withResolvers();
   await page.route(
     pattern,
@@ -44,13 +50,12 @@ export async function openWithHeaderFocus(page, url, pattern, content) {
   );
   try {
     await Promise.all([page.waitForRequest(pattern), page.goto(url)]);
-    const switcher = page.getByRole("link", { name: /, Switch apps$/ });
-    await switcher.focus();
+    await target.focus();
     read.resolve();
     await content.waitFor();
     assert.ok(
-      await switcher.evaluate((node) => node === document.activeElement),
-      `Loading ${pattern} took focus from Switch apps`,
+      await target.evaluate((node) => node === document.activeElement),
+      `Loading ${pattern} took focus from the header`,
     );
   } finally {
     read.resolve();

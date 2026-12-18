@@ -1,3 +1,4 @@
+import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
 import { escapeMarkdown } from "../markdown";
 import { registeredAnswers } from "./availability";
@@ -618,6 +619,7 @@ export function applyApprovalAction(
   if (note.length > NOTE_LENGTH)
     throw new InputError(`Keep the note to ${NOTE_LENGTH} characters.`, "note");
   if (before && before.note === note) return { changed: false };
+  checkTeamText(note, "note");
   sql.exec(
     `INSERT INTO league_approvals (team_id, person_id, season_ref, game_id, note, noted_by, noted_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)

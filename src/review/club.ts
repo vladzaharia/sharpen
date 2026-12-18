@@ -22,6 +22,9 @@ export const REVIEW_GUILD = "90000000000000000001";
 export const REVIEW_USER = "90000000000000000002";
 const TEAM_ROLE = "90000000000000000003";
 const CAPTAIN_ROLE = "90000000000000000004";
+// This account exists only inside the sample club, with no sign-in or DM channel.
+export const REVIEW_ALTERNATE = "90000000000000000005";
+const ALTERNATE_ROLE = "90000000000000000006";
 const SEEDED = "review-club";
 const HOLLOW = "radius-1_2";
 
@@ -121,6 +124,7 @@ function addPlayers(sql: SqlStorage, teamId: string, kim: string, now: number) {
   );
   return players.map(([name, number, position, reply]) => {
     const captain = name === reviewActor.name;
+    const alternate = name === "Sam";
     const id = captain ? kim : crypto.randomUUID();
     sql.exec(
       "INSERT INTO people (id,name,number,team_id,origin,created_at) VALUES (?,?,?,?,?,?)",
@@ -128,7 +132,7 @@ function addPlayers(sql: SqlStorage, teamId: string, kim: string, now: number) {
       name,
       number,
       teamId,
-      captain ? "discord" : "manual",
+      captain || alternate ? "discord" : "manual",
       now,
     );
     if (captain) {
@@ -141,6 +145,24 @@ function addPlayers(sql: SqlStorage, teamId: string, kim: string, now: number) {
         HOLLOW,
         now,
         JSON.stringify(reviewActor.roles),
+      );
+    } else if (alternate) {
+      sql.exec(
+        "INSERT INTO members(id,name) VALUES(?,?)",
+        REVIEW_ALTERNATE,
+        name,
+      );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id,roles) VALUES(?,?,?)",
+        REVIEW_ALTERNATE,
+        id,
+        JSON.stringify([TEAM_ROLE, ALTERNATE_ROLE]),
+      );
+      sql.exec(
+        "INSERT INTO dm_channels(user_id,blocked_at,checked_at) VALUES(?,?,?)",
+        REVIEW_ALTERNATE,
+        now,
+        now,
       );
     } else {
       // Hand-added players have neither a contact target nor an account.
@@ -270,10 +292,12 @@ function game(
 
 function gameDay(club: Club, gameId: string, startsAt: number) {
   const { sql, teamId, kim, now, members } = club;
+  const alternate = members.find((m) => m.name === "Sam");
+  if (!alternate) throw new Error("Sample alternate missing.");
   const posted = now - 1800;
   changeAnnouncement(
     sql,
-    { teamId, gameId, personId: kim },
+    { teamId, gameId, personId: alternate.id },
     {
       action: "announcement-add",
       id: crypto.randomUUID(),
@@ -383,6 +407,7 @@ export function seedReviewClub(
     kv.put("settings", {
       ...DEFAULT_SETTINGS,
       captainRoleId: CAPTAIN_ROLE,
+      alternateRoleId: ALTERNATE_ROLE,
       team: { ...DEFAULT_SETTINGS.team, fetchScope: "off" },
     });
     setModule(storage, "stick-puck", false, REVIEW_USER, now);
