@@ -1,29 +1,16 @@
 @layer features {
-  .player-page > .settings {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    min-inline-size: 0;
-    inline-size: 100%;
-    max-inline-size: calc(58rem + 2 * var(--pad));
-    margin-inline: auto;
-    padding-inline: max(var(--pad), env(safe-area-inset-left))
-      max(var(--pad), env(safe-area-inset-right));
-    padding-block: clamp(18px, 2.35dvw, 32px);
-    gap: clamp(16px, 2dvw, 20px);
-  }
   .settings-panel {
     padding: 0;
     background: transparent;
     gap: var(--space-sm);
     min-inline-size: 0;
-    container: settings-panel / inline-size;
+    container-type: inline-size;
   }
   .player-preferences .line-diagram {
     inline-size: 32px;
     color: var(--ink);
   }
-  .settings-duties {
+  .member-preference.settings-duties {
     gap: var(--space-sm);
   }
   .settings-duties .preference-heading > .field {
@@ -36,25 +23,6 @@
   }
   .sub-settings {
     display: contents;
-  }
-  @container preferences (width >= 43rem) {
-    /* Keep the paired headings aligned, including those with actions. */
-    .settings .app-preferences .trip-stack:not(.account-settings),
-    .settings .app-preferences .settings-panel,
-    .settings .app-preferences .settings-duties {
-      gap: 12px;
-    }
-    .settings .app-preferences .trip-stack:not(.account-settings) > h2 {
-      min-block-size: var(--control-height);
-      display: flex;
-      align-items: center;
-    }
-    /* When requests start a row, keep their choices in place as the
-       positions and availability below them appear or disappear. */
-    .sub-settings:nth-child(odd of section, .sub-settings)
-      > section:first-of-type {
-      grid-column: 1 / -1;
-    }
   }
   .settings-panel > .panel-heading {
     min-block-size: var(--control-height);
@@ -70,7 +38,7 @@
   }
   .settings-list {
     margin: 0;
-    padding: 0 max(16px, var(--space));
+    padding: 0 var(--preference-inset);
     border: 0;
     min-inline-size: 0;
     list-style: none;
@@ -79,20 +47,6 @@
   }
   .settings-list > :not(legend) + :not(legend) {
     border-block-start: 1px solid var(--line);
-  }
-  @container settings-panel (width >= 43rem) {
-    .settings-choice {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .settings-choice .settings-pick + .settings-pick {
-      border-block-start: 0;
-      border-inline-start: 1px solid var(--line);
-      padding-inline-start: var(--space);
-    }
-    .settings-choice .settings-pick:not(:last-child) {
-      padding-inline-end: var(--space);
-    }
   }
   @container (width >= 22rem) {
     ul.settings-list {
@@ -148,5 +102,102 @@
   .settings-row:has(:disabled) {
     opacity: 0.56;
     cursor: default;
+  }
+  @container preferences (inline-size >= 42rem) {
+    .member-preference.settings-duties {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 13rem);
+      column-gap: var(--space);
+    }
+    .settings-duties .preference-heading {
+      display: contents;
+    }
+    .settings-duties :where(.preference-heading) > .field {
+      grid-area: 1 / 2 / span 2;
+      align-self: center;
+    }
+    .settings-duties .settings-any {
+      grid-column: 1;
+    }
+    .settings-duties ul {
+      grid-column: 1 / -1;
+    }
+    .sub-settings {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space);
+    }
+    .sub-settings > section + section h2 {
+      font: inherit;
+      font-size: var(--text-lg);
+      font-weight: var(--weight-strong);
+      letter-spacing: normal;
+    }
+    .sub-settings > :where(section + section) > .panel-heading {
+      min-block-size: auto;
+    }
+    .settings-availability {
+      grid-template-columns: minmax(0, 1fr) minmax(11rem, 29%);
+      column-gap: var(--space);
+      align-items: center;
+    }
+    .settings-availability > .panel-heading {
+      justify-content: start;
+    }
+    .settings-availability > .field {
+      grid-area: 1 / 2 / span 2;
+    }
+    .settings-availability > .settings-row {
+      grid-column: 1 / -1;
+    }
+    .settings-pick .settings-grow {
+      grid-template-columns: max-content minmax(0, 1fr);
+      gap: var(--space);
+      align-items: center;
+    }
+    .settings-pick .settings-grow > span {
+      text-align: end;
+      text-wrap: balance;
+    }
+  }
+  @container preferences (inline-size >= 55rem) {
+    .settings-duties ul.settings-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .settings-duties li:nth-child(3) {
+      border-block-start: 0;
+    }
+    .sub-settings ul.settings-list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      column-gap: 24px;
+    }
+    .sub-settings .settings-list li {
+      border: 0;
+    }
+    .settings-choice {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: 0;
+    }
+    .settings-choice .settings-pick {
+      align-items: start;
+      padding: var(--space) var(--preference-inset);
+      gap: 10px;
+    }
+    .settings-choice .settings-pick + .settings-pick {
+      border-block-start: 0;
+      border-inline-start: 1px solid var(--line);
+    }
+    .settings-choice input {
+      order: 0;
+      margin-block-start: 3px;
+    }
+    .settings-pick .settings-grow {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-xs);
+    }
+    .settings-pick .settings-grow > span {
+      text-align: start;
+      text-wrap: pretty;
+    }
   }
 }

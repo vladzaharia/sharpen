@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
+import { settingsIndex } from "../mobile-browser-fixture.mjs";
 import {
   actionDone,
   guildId,
@@ -143,6 +144,31 @@ async function checkSections(page, payload) {
   for (const label of ["App", "Player", "Messages"])
     assert.equal(await button(page, label).count(), 0);
   assert.equal(await dutyTeam(page).count(), payload.teams.length > 1 ? 1 : 0);
+  const headings = page.locator(".app-preferences h2");
+  const nav = await settingsIndex(page);
+  if (nav) {
+    const links = nav.getByRole("button");
+    for (const link of [links.last(), links.first()]) {
+      await link.press("Enter");
+      await page
+        .getByRole("heading", { name: await link.textContent(), exact: true })
+        .and(page.locator(":focus"))
+        .waitFor();
+      await link.and(nav.locator('[aria-current="location"]')).waitFor();
+      assert.ok(
+        await link.evaluate((el) => {
+          const page = el.closest(".app-page").getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return box.top >= page.top && box.bottom <= page.bottom + 1;
+        }),
+        "The active section is visible above the app navigation",
+      );
+    }
+    await page
+      .locator(".app-page")
+      .evaluate((el) => el.scrollTo({ top: 0, behavior: "instant" }));
+    return;
+  }
   const jump = button(page, "Settings sections");
   const menu = page.getByRole("menu", { name: "Settings sections" });
   const choices = menu.getByRole("menuitem");
@@ -151,7 +177,6 @@ async function checkSections(page, payload) {
     await choices.first().and(page.locator(":focus")).waitFor();
   };
   await openSections();
-  const headings = page.locator(".app-preferences h2");
   assert.deepEqual(
     await choices.allTextContents(),
     await headings.allTextContents(),
@@ -179,7 +204,47 @@ async function selectRank(page, position, rank) {
   await page.getByRole("option", { name: rank, exact: true }).click();
 }
 
+async function responsiveSections(browser, origin) {
+  const data = me();
+  data.prefs.subRequests = "off";
+  const { page, context, state } = await open(browser, origin, 820, data);
+  try {
+    await page.goto(`${playerUrl(origin, "/settings")}&tab=subs`);
+    const nav = page.getByRole("navigation", { name: "Settings sections" });
+    const jump = button(page, "Settings sections");
+    const focused = (el) => el.and(page.locator(":focus")).waitFor();
+    // Multiple headings share the last scroll position on a tall tablet.
+    await button(nav, "Jump to Sign-in methods").waitFor();
+    await focused(page.getByRole("heading", { name: "Sub requests" }));
+    await button(nav, "Jump to Sub requests")
+      .and(nav.locator('[aria-current="location"]'))
+      .waitFor();
+    assert.equal(await button(nav, "Jump to Sub positions").count(), 0);
+    await button(nav, "Jump to Trips").focus();
+    await setTextScale(page, 200);
+    await focused(jump);
+    await jump.press("Enter");
+    const menu = page.getByRole("menu", { name: "Settings sections" });
+    await focused(menu.getByRole("menuitem").first());
+    await setTextScale(page, null);
+    await menu.waitFor({ state: "hidden" });
+    await nav.locator("button:focus").waitFor();
+    await page.setViewportSize({ width: 980, height: 420 });
+    const last = nav.getByRole("button").last();
+    await last.click();
+    await focused(page.getByRole("heading", { name: "Sign-in methods" }));
+    await last.and(nav.locator('[aria-current="location"]')).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await jump.waitFor();
+    assert.equal(await nav.count(), 0);
+    assert.equal(state.actions.length, 0);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
+  await responsiveSections(browser, origin);
   await exactRanks(browser, origin, output);
   await emptyPreferences(browser, origin);
   for (const width of widths) {

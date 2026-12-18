@@ -94,7 +94,7 @@ export function SubAvailability({
   return (
     <Panel
       title={SUB_AVAILABLE}
-      className="settings-panel"
+      className="settings-panel settings-availability"
       actions={
         <Switch
           label={SUB_AVAILABLE}

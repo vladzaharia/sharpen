@@ -8,7 +8,7 @@ import {
   IconButton,
   Notice,
   Pending,
-  Sheet,
+  type Sheet,
   toast,
 } from "../../ui";
 import { failureText } from "./bridge";
@@ -27,12 +27,14 @@ import { PlanPicker } from "./timeline";
 import { Trips } from "./trips";
 
 export default function PhoneSettings({
+  Layer,
   phone,
   chosen,
   initial,
   search,
   close,
 }: {
+  Layer: typeof Sheet;
   phone: Phone;
   chosen?: string;
   initial: PreferencePage;
@@ -109,7 +111,8 @@ export default function PhoneSettings({
         ? "Save calendar choices"
         : undefined;
   return (
-    <Sheet
+    <Layer
+      wide={page === "ice"}
       title={menu[page]}
       titleContent={
         page !== initial && (
@@ -269,6 +272,6 @@ export default function PhoneSettings({
           <Notice tone="error">{problem}</Notice>
         )}
       </div>
-    </Sheet>
+    </Layer>
   );
 }

@@ -275,6 +275,16 @@ async function trip(t, platform) {
     sheet(page).getByRole("spinbutton", { name, exact: true });
   await field("Drive to rink").waitFor();
   assert.equal(await drive.count(), 0);
+  const viewport = page.viewportSize();
+  const modal = viewport.width >= 768;
+  assert.equal(
+    await sheet(page).evaluate((el) => el.classList.contains("modal")),
+    modal,
+  );
+  if (modal) {
+    const box = await sheet(page).boundingBox();
+    assert.ok(Math.abs(box.x + box.width / 2 - viewport.width / 2) <= 1);
+  }
   await snap(t, "travel");
   await field("Drive to rink").fill("361");
   await disclosure(page, "At the rink");
@@ -288,6 +298,12 @@ async function trip(t, platform) {
   await field("Drive to rink").fill("25");
   await button(sheet(page), "Increase Drive to rink by 5 min").click();
   assert.equal(await field("Drive to rink").inputValue(), "30");
+  if (viewport.width === 820) {
+    await page.setViewportSize({ width: 540, height: 780 });
+    assert.equal(await field("Drive to rink").inputValue(), "30");
+    await page.setViewportSize(viewport);
+    assert.equal(await field("Drive to rink").inputValue(), "30");
+  }
   await time(page, "Leave", "6:10 PM");
   await disclosure(page, "At the rink");
   await field("Change as skater").fill("25");

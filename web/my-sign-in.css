@@ -3,7 +3,7 @@
 @layer features {
   .staff-records.my-methods {
     --method-label: 4rem;
-    padding-inline: max(16px, var(--space));
+    padding-inline: var(--preference-inset, max(16px, var(--space)));
   }
   .staff-records.my-methods > * {
     flex-wrap: nowrap;

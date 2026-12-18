@@ -1261,6 +1261,81 @@
   .settings-tools :where(.button) > span:where(:not(.sr-only)) {
     display: var(--tool-label, inline);
   }
+
+  .personal-settings,
+  .settings-content,
+  .settings-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(16px, 2dvw, 24px);
+    align-items: start;
+    min-inline-size: 0;
+  }
+  .personal-settings {
+    container: preferences / inline-size;
+  }
+  .player-page > .personal-settings,
+  .app .gd-home:has(> .personal-settings) {
+    --gutter: max(var(--pad), (100% - 62.5rem) / 2);
+    padding-inline: max(var(--gutter), env(safe-area-inset-left))
+      max(var(--gutter), env(safe-area-inset-right));
+    padding-block: clamp(18px, 2.2dvw, 24px);
+  }
+  .personal-index,
+  .personal-title {
+    display: none;
+  }
+  @container preferences (inline-size >= 42rem) {
+    .settings-heading {
+      padding-block-end: 20px;
+      border-block-end: 1px solid var(--line);
+    }
+    .personal-settings .settings-heading h1 {
+      margin-inline-start: 0;
+    }
+    .personal-title {
+      display: block;
+    }
+    .personal-settings .settings-jump {
+      display: none;
+    }
+    .settings-body {
+      grid-template-columns: max(23%, 11rem) minmax(0, 1fr);
+      column-gap: 5%;
+    }
+    .personal-index {
+      position: sticky;
+      inset-block-start: var(--space);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      max-block-size: calc(
+        100dvh -
+        var(--app-header-height) -
+        var(--app-nav-clearance, 0px) -
+        2 *
+        var(--space)
+      );
+      overflow-y: auto;
+      border-inline-start: 1px solid var(--line);
+    }
+    .personal-index .button {
+      padding-inline: var(--space);
+      color: var(--muted);
+      justify-content: start;
+      text-align: start;
+      border-radius: 0 var(--radius-control) var(--radius-control) 0;
+      border-inline-start: 3px solid transparent;
+      outline-offset: -3px;
+    }
+    .personal-index .button:hover {
+      color: var(--ink);
+    }
+    .personal-index .button[aria-current] {
+      border-inline-start-color: currentColor;
+      color: var(--accent);
+      background: var(--surface);
+    }
+  }
   .app-identity {
     flex: none;
   }

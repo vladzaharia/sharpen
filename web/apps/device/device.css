@@ -3,26 +3,14 @@
 @layer features {
   .app-preferences {
     --preference-inset: max(16px, var(--space));
-    container: preferences / inline-size;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20.5rem), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: clamp(16px, 2dvw, 24px);
     inline-size: 100%;
-    max-inline-size: 58rem;
     align-items: start;
-  }
-  .app-preferences > :not(section) {
-    grid-column: 1 / -1;
   }
   .app-preferences h2 {
     scroll-margin-block-start: var(--space);
-  }
-  @container preferences (width >= 43rem) {
-    /* With no device controls, sign-in fits directly under the trip tools. */
-    .trip-settings + .account-settings:has(+ .staff-section) {
-      grid-column: 2;
-      grid-row: span 2;
-    }
   }
   .list-rows > .preference-links {
     column-gap: 12px;
@@ -74,6 +62,12 @@
 
   .phone-sheet.trip-finder {
     block-size: min(100%, 44rem);
+  }
+  .modal.trip-finder {
+    block-size: min(100%, 48rem);
+  }
+  .modal.trip-finder:has(search) {
+    block-size: auto;
   }
   .phone-sheet .layer-body {
     container: trip / inline-size;
@@ -304,6 +298,26 @@
   .trip-fit span {
     font-variant-numeric: tabular-nums;
   }
+  @container trip (inline-size >= 37rem) {
+    .trip-finder .calendar-row {
+      grid-template-columns: 2rem minmax(0, 1fr) 17rem 6rem;
+    }
+    .trip-finder .calendar-action {
+      grid-column: 4;
+    }
+    .trip-finder .calendar-row > .trip-fit {
+      grid-area: 1 / 3;
+      row-gap: var(--space-sm);
+    }
+    .trip-finder .trip-fit > div {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-sm);
+    }
+    .trip-finder .trip-fit strong {
+      grid-column: 1 / -1;
+    }
+  }
   .trip-fit strong,
   .trip-fit b {
     color: var(--ink);
@@ -368,7 +382,33 @@
     color: var(--accent);
   }
   .app-preferences .trip-stack {
-    gap: 12px;
+    row-gap: 12px;
+  }
+  /* Share the same row geometry across short and long settings pages. */
+  @container preferences (inline-size >= 42rem) {
+    .app-preferences {
+      --preference-inset: 20px;
+      row-gap: 24px;
+    }
+    .app-preferences .preference-links > .list-row {
+      min-block-size: calc(var(--control-height) + var(--space-sm));
+      padding-block: var(--space-sm);
+    }
+    .preference-links .list-row__lead > svg {
+      inline-size: 24px;
+      block-size: 24px;
+    }
+  }
+  @container list-rows (inline-size >= 28rem) {
+    .preference-links .list-row__text {
+      grid-template-columns: max-content minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space);
+    }
+    .preference-links .list-row__meta {
+      text-align: end;
+      text-wrap: balance;
+    }
   }
   .trip-tag {
     display: grid;

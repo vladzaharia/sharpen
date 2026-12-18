@@ -1,0 +1,203 @@
+import { ChevronDown } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Menu, MenuItem } from "../../packages/ui/src";
+import { SettingsTools } from "./shell";
+
+export function focusSettingsSection(heading: HTMLHeadingElement) {
+  if (!heading.isConnected) return;
+  heading.tabIndex = -1;
+  heading.scrollIntoView({ block: "start", behavior: "instant" });
+  heading.focus({ preventScroll: true });
+}
+
+// Short landscape windows may have a scrollable index of their own.
+function revealCurrent(nav: HTMLElement) {
+  if (nav.scrollHeight <= nav.clientHeight || nav.matches(":focus-within"))
+    return;
+  const selected = nav.querySelector<HTMLElement>("[aria-current]");
+  if (!selected) return;
+  const bottom = selected.offsetTop + selected.offsetHeight;
+  if (selected.offsetTop < nav.scrollTop) nav.scrollTop = selected.offsetTop;
+  else if (bottom > nav.scrollTop + nav.clientHeight)
+    nav.scrollTop = bottom - nav.clientHeight;
+}
+
+const label = "Settings sections";
+
+/** Both navigation modes follow the sections actually present for this role and device. */
+export function SettingsLayout({ children }: { children: ReactNode }) {
+  const content = useRef<HTMLDivElement>(null);
+  const index = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+  const [sections, setSections] = useState<HTMLHeadingElement[]>([]);
+  const [current, setCurrent] = useState<HTMLHeadingElement>();
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const body = content.current;
+    const nav = index.current;
+    const page = body?.closest<HTMLElement>(".app-page");
+    const menu = trigger.current;
+    if (!body || !page || !nav || !menu) return;
+    let jump: { heading: HTMLHeadingElement; top: number } | undefined;
+    let lastFocus = document.activeElement;
+    // Include invitation links, which focus their heading directly.
+    const focused = () => {
+      lastFocus = document.activeElement;
+      if (lastFocus instanceof HTMLHeadingElement && body.contains(lastFocus)) {
+        jump = {
+          heading: lastFocus,
+          top: lastFocus.getBoundingClientRect().top,
+        };
+        setCurrent(lastFocus);
+      }
+    };
+    let headings: HTMLHeadingElement[] = [];
+    const track = () => {
+      if (!nav.offsetWidth) return;
+      const top = page.scrollTop;
+      // The last few sections can share the same scroll position. Keep the
+      // requested one selected until it moves. Browser scroll anchoring can
+      // adjust scrollTop while late content loads without moving the target.
+      if (
+        jump?.heading.isConnected &&
+        Math.abs(jump.heading.getBoundingClientRect().top - jump.top) <= 1
+      ) {
+        setCurrent(jump.heading);
+        return;
+      }
+      jump = undefined;
+      const edge = page.getBoundingClientRect().top + 64;
+      const atEnd = top > 1 && top + page.clientHeight >= page.scrollHeight - 1;
+      setCurrent(
+        atEnd
+          ? headings.at(-1)
+          : (headings.findLast(
+              (heading) => heading.getBoundingClientRect().top <= edge,
+            ) ?? headings[0]),
+      );
+    };
+    const read = () => {
+      const next = Array.from(
+        body.querySelectorAll<HTMLHeadingElement>(".app-preferences h2"),
+      );
+      if (
+        next.length === headings.length &&
+        next.every((h, i) => h === headings[i])
+      )
+        return;
+      headings = next;
+      setSections(headings);
+      if (!headings.length) setOpen(false);
+      track();
+    };
+    read();
+    const changes = new MutationObserver(read);
+    changes.observe(body, { childList: true, subtree: true });
+    let wide = !!nav.offsetWidth;
+    let frame = 0;
+    const resize = () => {
+      cancelAnimationFrame(frame);
+      // The app bar changes the page height in its own resize callback.
+      // Measure after it settles, without observing that height in turn.
+      frame = requestAnimationFrame(() => {
+        const next = !!nav.offsetWidth;
+        if (next !== wide) {
+          const transfer = next
+            ? lastFocus === menu ||
+              menu.getAttribute("aria-expanded") === "true"
+            : nav.contains(lastFocus);
+          if (next) setOpen(false);
+          wide = next;
+          if (transfer) {
+            if (next)
+              (
+                nav.querySelector<HTMLElement>("[aria-current]") ??
+                nav.querySelector("button")
+              )?.focus();
+            else menu.focus();
+          }
+        }
+        track();
+        revealCurrent(nav);
+      });
+    };
+    const size = new ResizeObserver(resize);
+    size.observe(body);
+    window.addEventListener("resize", resize);
+    document.addEventListener("focusin", focused);
+    page.addEventListener("scroll", track, { passive: true });
+    return () => {
+      changes.disconnect();
+      size.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("focusin", focused);
+      page.removeEventListener("scroll", track);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (current && index.current) revealCurrent(index.current);
+  }, [current]);
+  return (
+    <div className="settings personal-settings">
+      <header className="settings-heading">
+        <h1 aria-label="Settings">
+          <span className="personal-title">Settings</span>
+          <Menu
+            label={label}
+            align="start"
+            open={open}
+            onOpenChange={setOpen}
+            trigger={
+              <button
+                ref={trigger}
+                className="button button--quiet settings-jump"
+                type="button"
+                aria-label={label}
+                title="Jump to section"
+                disabled={!sections.length}
+              >
+                Settings
+                <ChevronDown size={18} aria-hidden />
+              </button>
+            }
+          >
+            {sections.map((heading) => (
+              <MenuItem
+                key={heading.textContent}
+                onClick={() => {
+                  // Let the menu restore the trigger before focusing the destination.
+                  requestAnimationFrame(() => focusSettingsSection(heading));
+                }}
+              >
+                {heading.textContent}
+              </MenuItem>
+            ))}
+          </Menu>
+        </h1>
+        <SettingsTools />
+      </header>
+      <div className="settings-body">
+        <nav ref={index} className="personal-index" aria-label={label}>
+          {sections.map((heading) => (
+            <button
+              key={heading.textContent}
+              type="button"
+              className="button button--quiet"
+              aria-label={`Jump to ${heading.textContent}`}
+              aria-current={heading === current ? "location" : undefined}
+              onClick={() => focusSettingsSection(heading)}
+            >
+              {heading.textContent}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-content" ref={content}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}

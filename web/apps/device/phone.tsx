@@ -7,7 +7,8 @@ import {
   type Plan,
 } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
-import { Button, Notice, Pending, Sheet } from "../../ui";
+import { Button, Modal, Notice, Pending, Sheet } from "../../ui";
+import { tabletMedia } from "../../use-tablet-up";
 import type { Game } from "../gameday/ops";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
@@ -42,15 +43,18 @@ export function PreferenceSheet({
   search?: IceSearch;
   close: () => void;
 }) {
+  // Keep the same layer while it's open so rotating or resizing keeps drafts.
+  const [Layer] = useState(() => (tabletMedia().matches ? Modal : Sheet));
   return (
     <Suspense
       fallback={
-        <Sheet title={menu[page]} onClose={close}>
+        <Layer title={menu[page]} onClose={close} wide={page === "ice"}>
           <Pending />
-        </Sheet>
+        </Layer>
       }
     >
       <PhoneSettings
+        Layer={Layer}
         phone={phone}
         initial={page}
         chosen={chosen}

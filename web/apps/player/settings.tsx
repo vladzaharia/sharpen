@@ -33,7 +33,7 @@ import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
 import { rememberRun, runKey, storedRun } from "../run";
-import { focusSettingsSection, SettingsHeading } from "../shell";
+import { focusSettingsSection, SettingsLayout } from "../settings-layout";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
 import {
@@ -589,8 +589,7 @@ export function SettingsPage() {
   });
   return (
     <PlayerApp title="Settings" fullBleed customHeading>
-      <div className="settings">
-        <SettingsHeading />
+      <SettingsLayout>
         {!teamOn ? (
           <AppPreferences app="player" />
         ) : me.isPending ? (
@@ -620,7 +619,7 @@ export function SettingsPage() {
             </PlayerEmpty>
           </>
         )}
-      </div>
+      </SettingsLayout>
     </PlayerApp>
   );
 }
