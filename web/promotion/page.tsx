@@ -28,6 +28,7 @@ import {
   type Device,
   destinations,
   type Edition,
+  type Product,
   type Selection,
 } from "./links";
 import { messages, promotionTeam } from "./messages";
@@ -123,7 +124,7 @@ function Availability({
                     <td key={app}>
                       {url ? (
                         <ExternalLink
-                          aria-label={`${APP_NAMES[app]} on ${destinations[channel]}`}
+                          aria-label={`Open ${APP_NAMES[app]} on ${destinations[channel]}`}
                           href={url}
                         >
                           Open
@@ -280,6 +281,8 @@ function PrintAndShare({
   const title = [
     team,
     app === "sharpen" ? "Sharpen" : APP_NAMES[app],
+    material === "card" &&
+      (app === "player" ? audiences.players : audiences.captains),
     materials[material],
   ]
     .filter(Boolean)
@@ -339,6 +342,7 @@ function PrintAndShare({
 export default function Promotions() {
   const [material, setMaterial] = useState<Material>("guide");
   const [app, setApp] = useState<Selection>("sharpen");
+  const [cardApp, setCardApp] = useState<Product>("player");
   const [edition, setEdition] = useState<Edition>("generic");
   const [country, setCountry] = useState<Market>("US");
   const [device, setDevice] = useState<Device>("both");
@@ -349,9 +353,9 @@ export default function Promotions() {
     hone: false,
   });
   const [paper, setPaper] = useState<"letter" | "a4">("letter");
-  const [cards, setCards] = useState<"card" | "cards-letter" | "cards-a4">(
-    "cards-letter",
-  );
+  const [cards, setCards] = useState<
+    "card" | "card-bleed" | "cards-letter" | "cards-a4"
+  >("cards-letter");
   const market = edition === "generic" ? null : country;
   const query = useQuery({
     queryKey: ["platform", "promotion", market],
@@ -363,7 +367,7 @@ export default function Promotions() {
     refetchOnWindowFocus: "always",
   });
   const illustrated = material !== "guide" && material !== "discord";
-  const product = illustrated ? app : "sharpen";
+  const product = material === "card" ? cardApp : illustrated ? app : "sharpen";
   const paired = illustrated && product === "sharpen";
   const phone = market && paired && device === "both" ? "iPhone" : device;
   const fallback =
@@ -377,6 +381,8 @@ export default function Promotions() {
   const filename = [
     team,
     product === "sharpen" ? "Sharpen" : APP_NAMES[product],
+    material === "card" &&
+      (cardApp === "player" ? "players" : "captains-and-alternates"),
     material,
     edition,
     market,
@@ -403,13 +409,25 @@ export default function Promotions() {
               value={material}
               onChange={setMaterial}
             />
-            {illustrated && (
+            {material === "card" ? (
               <Choice
-                label="App"
-                options={products}
-                value={app}
-                onChange={setApp}
+                label="Audience"
+                options={{
+                  player: audiences.players,
+                  gameday: audiences.captains,
+                }}
+                value={cardApp}
+                onChange={setCardApp}
               />
+            ) : (
+              illustrated && (
+                <Choice
+                  label="App"
+                  options={products}
+                  value={app}
+                  onChange={setApp}
+                />
+              )
             )}
             <Choice
               label="Links"
@@ -458,6 +476,7 @@ export default function Promotions() {
                   "cards-letter": "Letter · 10 cards",
                   "cards-a4": "A4 · 10 cards",
                   card: "Single card · 3.5 × 2 in",
+                  "card-bleed": "Print shop · ⅛ in bleed",
                 }}
               />
             ) : (

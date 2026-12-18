@@ -3,7 +3,8 @@ export type PrintLayout =
   | "a4"
   | "cards-letter"
   | "cards-a4"
-  | "card";
+  | "card"
+  | "card-bleed";
 type Rect = [number, number, number, number];
 type Placement = { label: string; url: string; box: Rect };
 
@@ -92,17 +93,21 @@ export function pdfPage(
   targets: readonly Placement[],
 ) {
   const sheet = layout.startsWith("cards-");
-  const card = layout === "card";
+  const bleed = layout === "card-bleed" ? 72 / 8 : 0;
+  const card = layout === "card" || bleed > 0;
   const [width, height] = card
-    ? [cardWidth, cardHeight]
+    ? [cardWidth + 2 * bleed, cardHeight + 2 * bleed]
     : layout.endsWith("a4")
       ? [(210 * 72) / 25.4, (297 * 72) / 25.4]
       : [612, 792];
   const cols = sheet ? 2 : 1;
   const rows = sheet ? 5 : 1;
   // Reserve a quarter inch all around posters. Cards always trim to 3½ by 2 inches.
-  const cellWidth = sheet || card ? cardWidth : width - 36;
-  const cellHeight = sheet || card ? cardHeight : height - 36;
+  const cellWidth = sheet ? cardWidth : card ? width : width - 36;
+  const cellHeight = sheet ? cardHeight : card ? height : height - 36;
+  const boxes = bleed
+    ? `/TrimBox [${numbers(bleed, bleed, width - bleed, height - bleed)}] /BleedBox [0 0 ${numbers(width, height)}] `
+    : "";
   const left = (width - cols * cellWidth) / 2;
   const bottom = (height - rows * cellHeight) / 2;
   const scale = Math.min(cellWidth / vw, cellHeight / vh);
@@ -139,7 +144,7 @@ export function pdfPage(
   return file([
     "<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${numbers(width, height)}] /Resources << /XObject << /Art 4 0 R >> >> /Contents 5 0 R /Annots [${refs}] >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${numbers(width, height)}] ${boxes}/Resources << /XObject << /Art 4 0 R >> >> /Contents 5 0 R /Annots [${refs}] >>`,
     stream(
       image.data,
       `/Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate false /Filter /FlateDecode`,

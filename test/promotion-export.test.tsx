@@ -40,6 +40,21 @@ describe("promotion print files", () => {
     }
   });
 
+  it("adds an eighth inch of press bleed outside trim and preserves link registration", async () => {
+    const pdf = await pdfPage(
+      "card-bleed",
+      "Players",
+      image,
+      rectangle("-27.5 -57.5 1125 675"),
+      [link],
+    ).text();
+    expect(pdf).toContain("/MediaBox [0 0 270 162]");
+    expect(pdf).toContain("/TrimBox [9 9 261 153]");
+    expect(pdf).toContain("/BleedBox [0 0 270 162]");
+    expect(pdf).toContain("q 270 0 0 162 0 0 cm /Art Do Q");
+    expect(pdf).toContain("/Rect [33 117 81 141]");
+  });
+
   it.each(["cards-letter", "cards-a4"] as const)(
     "reuses one image and repeats the link for all ten cards on %s",
     async (layout) => {

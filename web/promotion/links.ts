@@ -85,7 +85,7 @@ export function channels(
 }
 
 // Paired artwork is rendered for one phone type at a time. Each QR code
-// stays large enough to scan on a handout card. The guide fits all four.
+// stays large enough to scan. Cards always serve one role. The guide fits all four.
 export function artworkLinks(app: Selection, links: Channels): Link[] {
   if (app !== "sharpen") return links[app];
   return apps.map((product) => {

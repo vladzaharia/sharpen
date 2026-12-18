@@ -1338,9 +1338,28 @@ try {
       await save("Download PNG", "89504e47");
     }
     await choose("Material", "Handout cards");
-    await choose("App", "Rally");
+    assert.equal(
+      await page.getByRole("combobox", { name: "App", exact: true }).count(),
+      0,
+    );
+    assert.match(
+      await preview.getAttribute("alt"),
+      /Stride.*Players.*TestFlight.*Google Play/,
+    );
+    assert.doesNotMatch(await preview.getAttribute("alt"), /Rally/);
+    await choose("Audience", "Captains and alternates");
     await preview.evaluate((image) => image.decode());
+    assert.match(
+      await preview.getAttribute("alt"),
+      /Rally.*Captains and alternates.*TestFlight.*Google Play/,
+    );
+    assert.doesNotMatch(await preview.getAttribute("alt"), /Stride/);
+    await choose("Print size", "Print shop · ⅛ in bleed");
     await noOverflow("handout");
+    await page.screenshot({
+      path: `${output}/handout-${name}.png`,
+      fullPage: true,
+    });
     await choose("Material", "Discord posts");
     await choose("Audience", "Captains and alternates");
     await choose("Post", "Get Rally and check the roster");

@@ -108,7 +108,15 @@ export async function printPDF(
       return { ...link, box: rectangle(marker.getAttribute("data-link-box")) };
     },
   );
-  const width = layout.startsWith("card") ? 1050 : 2550;
+  // The illustration extends past trim. Reveal that edge at the same
+  // 300 dpi instead of stretching the card or moving its QR codes.
+  if (layout === "card-bleed") {
+    const [x, y, w, h] = art.viewBox;
+    const bleed = 300 / 8;
+    art.viewBox = [x - bleed, y - bleed, w + 2 * bleed, h + 2 * bleed];
+    art.root.setAttribute("viewBox", art.viewBox.join(" "));
+  }
+  const width = layout.startsWith("card") ? art.viewBox[2] : 2550;
   return raster(art, width, async (ctx) =>
     pdfPage(
       layout,
