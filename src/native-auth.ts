@@ -107,6 +107,8 @@ export interface NativeIdentity {
   link?: string;
   /** The provider the sheet linked, which the web view's confirmation makes usable. */
   provider?: "apple" | "google";
+  /** The sheet attempt whose link made that provider's row; only that row is confirmed. */
+  sheet?: string;
 }
 
 // Each random code has a separate key. A wrong proof cannot read or

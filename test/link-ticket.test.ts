@@ -12,7 +12,10 @@ import {
   issueSession,
   SESSION_TOKEN_COOKIE,
 } from "../src/accounts/session";
-import { confirmSheetLink } from "../src/accounts/unconfirmed";
+import {
+  confirmSheetLink,
+  purgeUnconfirmed,
+} from "../src/accounts/unconfirmed";
 import { loginSession, randomToken, signIns } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
@@ -203,6 +206,10 @@ async function linking(who: TestSession) {
     providerState: new URL(locationOf(started)).searchParams.get("state") ?? "",
   };
 }
+
+/** The attempt a sheet's link carries. */
+const sheetOf = (sheet: { finishPath: string }) =>
+  new URL(sheet.finishPath, AUTH).searchParams.get("sheet") ?? "";
 
 /** The sheet's path after the provider answers, ending at the app's callback. */
 async function returned(
@@ -725,13 +732,134 @@ describe("a provider linked from an app's sheet", () => {
     expect(await methodAdded(who.accountId)).toBe(1);
   });
 
+  it("confirms only the row its own sheet made, even when a second waiting row exists", async () => {
+    expectLogs(
+      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: unable_to_create_session",
+    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const who = await person();
+    const mine = await linked(who);
+    // The reviewer's case: a ticket thief's row beside the owner's, which the unique index now refuses; lifted here to pin the binding itself.
+    await env.ACCOUNTS.prepare(
+      `DROP INDEX "account_userId_social_providerId_idx"`,
+    ).run();
+    try {
+      await env.ACCOUNTS.batch([
+        env.ACCOUNTS.prepare(
+          `INSERT INTO "account" ("id","accountId","providerId","userId","createdAt","updatedAt") VALUES (?,?,?,?,?,?)`,
+        ).bind(
+          "thief-row",
+          "thief",
+          "google",
+          who.accountId,
+          Date.now(),
+          Date.now(),
+        ),
+        env.ACCOUNTS.prepare(
+          `INSERT INTO "account_link_pending" ("accountRowId","userId","providerId","sheet","expiresAt") VALUES (?,?,?,?,?)`,
+        ).bind(
+          "thief-row",
+          who.accountId,
+          "google",
+          "thief-sheet",
+          Date.now() + 600_000,
+        ),
+      ]);
+      const done = await exchange(mine.sheet, mine.code, who.cookie);
+      expect(done.status).toBe(303);
+      expect(await methodAdded(who.accountId)).toBe(1);
+      const waiting = await env.ACCOUNTS.prepare(
+        `SELECT "accountRowId" FROM "account_link_pending" WHERE "userId" = ?`,
+      )
+        .bind(who.accountId)
+        .all<{ accountRowId: string }>();
+      expect(waiting.results.map((r) => r.accountRowId)).toEqual(["thief-row"]);
+      // The thief's identity stays unusable and is purged with the ten minutes.
+      expect(locationOf(await googleSignIn("thief"))).toMatch(/error=/);
+      expect(await googleSessions(who.accountId)).toBe(0);
+      vi.setSystemTime(Date.now() + 601_000);
+      await purgeUnconfirmed(base, who.accountId);
+      expect(await googleRows(who.accountId)).toBe(1);
+      expect(await shownMethods(who)).toContain("google");
+    } finally {
+      await env.ACCOUNTS.prepare(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "account_userId_social_providerId_idx" ON "account" ("userId", "providerId") WHERE "providerId" IN ('apple', 'google')`,
+      ).run();
+    }
+  });
+
+  it("refuses a second Apple or Google row for one account, also when two links race", async () => {
+    expectLogs(
+      "# SERVER_ERROR: ",
+      "2030-01-01T12:00:00.000Z ERROR [Better Auth]: Error",
+    );
+    const who = await person();
+    const owner = await linking(who);
+    const thief = await linking(who);
+    fakeGoogle(outbound, { sub: "g-owner", code: "code-owner" });
+    const forOwner = outbound.getMockImplementation();
+    fakeGoogle(outbound, { sub: "g-thief", code: "code-thief" });
+    const forThief = outbound.getMockImplementation();
+    // Each token request is answered by the fake whose code it carries.
+    outbound.mockImplementation(async (input, init) => {
+      const request = input instanceof Request ? input : undefined;
+      const raw = String(
+        init?.body ?? (request ? await request.clone().text() : ""),
+      );
+      const answer = raw.includes("code-thief") ? forThief : forOwner;
+      return (await answer?.(input, init)) as Response;
+    });
+    const answers = await Promise.all(
+      [owner, thief].map((sheet) =>
+        sheetGet(
+          `/auth/callback/google?code=code-${sheet === owner ? "owner" : "thief"}&state=${sheet.providerState}`,
+          sheet.held,
+        ),
+      ),
+    );
+    // Neither sheet ends as linked twice; a loser of the race is refused by the database.
+    expect(
+      answers.filter((a) => locationOf(a).startsWith("/auth/linked")).length,
+    ).toBeLessThanOrEqual(1);
+    expect(await googleRows(who.accountId)).toBe(1);
+    // A row written straight to the table is refused by the database itself.
+    await expect(
+      env.ACCOUNTS.prepare(
+        `INSERT INTO "account" ("id","accountId","providerId","userId","createdAt","updatedAt") VALUES (?,?,?,?,?,?)`,
+      )
+        .bind(
+          "second",
+          "second",
+          "google",
+          who.accountId,
+          Date.now(),
+          Date.now(),
+        )
+        .run(),
+    ).rejects.toThrow();
+    // Discord rows are not held to it.
+    await env.ACCOUNTS.prepare(
+      `INSERT INTO "account" ("id","accountId","providerId","userId","createdAt","updatedAt") VALUES (?,?,?,?,?,?)`,
+    )
+      .bind("d1", "d1", "discord", who.accountId, Date.now(), Date.now())
+      .run();
+    expect(await googleRows(who.accountId)).toBe(1);
+  });
+
   it("is not confirmed by an exchange that comes after the ten minutes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const who = await person();
     const mine = await linked(who);
     vi.setSystemTime(Date.now() + 601_000);
     // Whatever the approval's own life, the waiting row confirms only inside its ten minutes.
-    expect(await confirmSheetLink(base, who.accountId, "google")).toBe(false);
+    expect(
+      await confirmSheetLink(
+        base,
+        who.accountId,
+        "google",
+        sheetOf(mine.sheet),
+      ),
+    ).toBe(false);
     expect(await methodAdded(who.accountId)).toBe(0);
     expect((await exchange(mine.sheet, mine.code, who.cookie)).status).toBe(
       400,

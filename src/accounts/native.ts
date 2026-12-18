@@ -268,6 +268,7 @@ export async function nativeFinish(
             kind: "link",
             link: pending.link.key,
             provider: pending.link.method,
+            sheet: pending.attempt,
           }),
         },
         cleared,
@@ -347,7 +348,13 @@ export async function nativeExchange(
     // The identity the sheet linked becomes usable only now, when the asking session is confirmed.
     if (
       (identity.provider !== "apple" && identity.provider !== "google") ||
-      !(await confirmSheetLink(env, identity.accountId, identity.provider))
+      typeof identity.sheet !== "string" ||
+      !(await confirmSheetLink(
+        env,
+        identity.accountId,
+        identity.provider,
+        identity.sheet,
+      ))
     )
       return again();
     return new Response(null, {

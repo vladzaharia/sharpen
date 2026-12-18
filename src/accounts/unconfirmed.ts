@@ -82,14 +82,15 @@ export async function madeBySheet(
   );
 }
 
-/** Makes the waiting row usable and records the added method, once, in one batch. False when nothing was waiting in time: the row was never made, was removed, or has expired. */
+/** Makes the row this sheet's own link made usable and records the added method, once, in one batch. False when that sheet has nothing waiting in time: the row was never made, was removed, has expired, or belongs to another sheet. */
 export async function confirmSheetLink(
   env: Env,
   accountId: string,
   method: "apple" | "google",
+  sheet: string,
 ): Promise<boolean> {
   const now = Date.now();
-  const waiting = `"userId" = ?8 AND "providerId" = ?9 AND "expiresAt" > ?10`;
+  const waiting = `"userId" = ?8 AND "providerId" = ?9 AND "expiresAt" > ?10 AND "sheet" = ?11`;
   const [, confirmed] = await env.ACCOUNTS.batch([
     recordEvent(
       env,
@@ -102,12 +103,12 @@ export async function confirmSheetLink(
       },
       {
         sql: `EXISTS (SELECT 1 FROM "account_link_pending" WHERE ${waiting})`,
-        binds: [accountId, method, now],
+        binds: [accountId, method, now, sheet],
       },
     ),
     env.ACCOUNTS.prepare(
-      `DELETE FROM "account_link_pending" WHERE "userId" = ?1 AND "providerId" = ?2 AND "expiresAt" > ?3`,
-    ).bind(accountId, method, now),
+      `DELETE FROM "account_link_pending" WHERE "userId" = ?1 AND "providerId" = ?2 AND "expiresAt" > ?3 AND "sheet" = ?4`,
+    ).bind(accountId, method, now, sheet),
   ]);
   return confirmed?.meta.changes === 1;
 }

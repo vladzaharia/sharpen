@@ -292,17 +292,29 @@ export function accountsOptions(env: Env, origin: string) {
       account: {
         create: {
           before: linkingAccount,
-          after: async (account) => {
+          after: async (account, ctx: HookContext) => {
             // Apple and Google rows exist only through a link the person asked for, so each one is an added method.
             if (
               account.providerId !== "apple" &&
               account.providerId !== "google"
             )
               return;
+            // A request's row whose origin cannot be read is never left usable: it is removed and the link fails. The server's own writes carry no request.
+            const state = ctx
+              ? await getOAuthState().catch(() => null)
+              : undefined;
+            if (ctx && !state?.link) {
+              // Marked first, so a row that cannot be deleted stays unusable until the purge.
+              await markUnconfirmed(env, account, "unreadable");
+              await env.ACCOUNTS.prepare(`DELETE FROM "account" WHERE "id" = ?`)
+                .bind(account.id)
+                .run()
+                .catch(() => undefined);
+              throw new Error("link state unreadable");
+            }
             // From an app's sheet the row waits for the app's web view, which records the added method when it confirms.
-            const sheet = (await getOAuthState().catch(() => null))?.sheet;
-            if (typeof sheet === "string")
-              return markUnconfirmed(env, account, sheet);
+            if (typeof state?.sheet === "string")
+              return markUnconfirmed(env, account, state.sheet);
             await recordEvent(env, {
               accountId: account.userId,
               actorAccountId: account.userId,
