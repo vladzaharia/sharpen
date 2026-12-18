@@ -75,11 +75,16 @@ export function signInHref(
   return authUrl(location.origin, next);
 }
 
-/** Where a person lands after signing out: the auth host, or the local home page in single-host mode. */
-export function signedOutHref(location: {
-  origin: string;
-  hostname: string;
-}): string {
+/** The operator console shares sign-out but mounts without the app router. */
+export function signedOutHref(
+  location: URL | Location,
+  installed = false,
+): string {
+  if (installed) {
+    const app = legacyAppRole(internalPath(new URL(location.href)));
+    if (app === "player" || app === "gameday")
+      return signInHref(`/apps/${app}`, location);
+  }
   if (hostMode(location.hostname) === "single") return "/";
   return `${originOf(location.origin, "auth")}/`;
 }

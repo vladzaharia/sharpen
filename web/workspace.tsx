@@ -201,7 +201,6 @@ export function SignIn() {
 
 /** Ends the session from any state, including cards that have no server. */
 export function useSignOut() {
-  const routerLocation = useLocation();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   async function signOut() {
@@ -225,12 +224,10 @@ export function useSignOut() {
       clearQueues().catch(() => undefined),
       clearDevice({ signedOut: true }),
     ]);
-    const current = routerLocation.pathname.match(
-      /^\/apps\/(player|gameday)(?:\/|$)/,
-    );
-    if (current && appWindow())
-      location.replace(signInUrl(`/apps/${current[1]}`));
-    else location.assign(signedOutHref(location));
+    const installed = appWindow();
+    const href = signedOutHref(location, installed);
+    if (installed) location.replace(href);
+    else location.assign(href);
   }
   return { pending, signOut: () => void signOut() };
 }
