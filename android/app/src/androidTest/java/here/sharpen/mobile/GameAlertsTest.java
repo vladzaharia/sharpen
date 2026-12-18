@@ -232,6 +232,22 @@ public class GameAlertsTest {
         return n;
     }
 
+    @androidx.annotation.RequiresApi(36)
+    private void tripPromotion(Notification notification) {
+        // An ordinary ongoing update still carries all deadlines and actions when
+        // Live Updates are disabled. Eligibility itself requires a promotion request.
+        boolean allowed = NotificationManagerCompat.from(context).canPostPromotedNotifications();
+        assertEquals(allowed, NotificationCompat.isRequestPromotedOngoing(notification));
+        assertEquals(Notification.ProgressStyle.class.getName(),
+                notification.extras.getString(Notification.EXTRA_TEMPLATE));
+        assertFalse(notification.extras.getBoolean(Notification.EXTRA_COLORIZED));
+        assertEquals(0, notification.flags & Notification.FLAG_GROUP_SUMMARY);
+        assertNull(notification.contentView);
+        assertNull(notification.bigContentView);
+        assertNull(notification.headsUpContentView);
+        if (allowed) assertTrue(NotificationCompat.hasPromotableCharacteristics(notification));
+    }
+
     // Exercise the three-action template independently of the emulator's screen and text settings.
     private Notification packCard(Sample sample, int widthDp, float scale, String task, String map) {
         Configuration display = new Configuration();
@@ -269,7 +285,7 @@ public class GameAlertsTest {
         assertTrue(roll.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Here 8/12"));
         assertTrue(roll.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Short 4"));
         assertTrue(roll.getTimeoutAfter() <= 5 * minute);
-        if (Build.VERSION.SDK_INT >= 36) assertTrue(NotificationCompat.hasPromotableCharacteristics(roll));
+        if (Build.VERSION.SDK_INT >= 36) tripPromotion(roll);
         save(current, START - 10 * minute, null);
         followed("Puck drop ", "As of ", "Roll call", "Unpin");
         save(current.put("roll", counts(12, false)), START - 8 * minute, null);
@@ -341,10 +357,7 @@ public class GameAlertsTest {
         save(current, NOW + 40 * minute, null);
         Notification travel = followed("Arrive by ", "Dressed by ", "Directions", "Unpin");
         if (Build.VERSION.SDK_INT >= 36) {
-            assertEquals(NotificationManagerCompat.from(context).canPostPromotedNotifications(),
-                    NotificationCompat.isRequestPromotedOngoing(travel));
-            assertTrue(NotificationCompat.hasPromotableCharacteristics(travel));
-            assertEquals(Notification.ProgressStyle.class.getName(), travel.extras.getString(Notification.EXTRA_TEMPLATE));
+            tripPromotion(travel);
         } else {
             assertEquals(Notification.BigTextStyle.class.getName(), travel.extras.getString(Notification.EXTRA_TEMPLATE));
             assertEquals(travel.extras.getCharSequence(Notification.EXTRA_TEXT),

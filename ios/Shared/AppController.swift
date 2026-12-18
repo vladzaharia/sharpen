@@ -24,6 +24,7 @@ final class AppController: UIViewController {
     init(start: URL, reauthentication: Bool = false) {
         self.reauthentication = reauthentication
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = AppWebSession.store
         config.applicationNameForUserAgent = product.userAgent
         SignInTap.install(in: config)
         config.limitsNavigationsToAppBoundDomains = true

@@ -28,6 +28,20 @@ final class AuthenticationTests: XCTestCase {
         return values
     }
 
+    #if targetEnvironment(simulator)
+        @MainActor
+        func testSimulatorSignInUsesAPersistentProfileForJustThisProduct() throws {
+            let store = AppWebSession.store
+            let identifier = try XCTUnwrap(store.identifier)
+            XCTAssertTrue(store.isPersistent)
+            XCTAssertTrue(PlanRefresh.cookieStore === store.httpCookieStore)
+            XCTAssertEqual(identifier, AppWebSession.profile(for: product.id))
+            let other = product.id == "stride" ? "rally" : "stride"
+            XCTAssertNotEqual(identifier, AppWebSession.profile(for: other))
+            XCTAssertNotEqual(identifier, WKWebsiteDataStore.default().identifier)
+        }
+    #endif
+
     func testOnlyManualDiscordStartWithProductReturn() throws {
         let next = product.calendar + "?guild=100000000000000002&month=2026-12"
         let url = try entry(next)

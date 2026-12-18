@@ -174,9 +174,14 @@ public class ShellTest {
             assertNull(activity.getIntent().getData());
             assertNull(new SignInStore(activity).read());
         });
+        drainLogin();
+        assertTrue(shell.sessionWrites.isEmpty());
         link(routes.home);
         received(routes.home);
         link(callback);
+        drainLogin();
+        assertEquals(Boolean.TRUE, shell.sessionWrites.poll());
+        assertTrue(shell.sessionWrites.isEmpty());
         scenario.onActivity(activity -> {
             WebView web = activity.findViewById(R.id.web);
             assertEquals(routes.home, web.getUrl());
@@ -315,6 +320,8 @@ public class ShellTest {
             assertTrue(activity.switchingAccount());
         });
         drainLogin();
+        assertEquals(Boolean.TRUE, shell.sessionWrites.poll());
+        assertTrue(shell.sessionWrites.isEmpty());
         assertNull(new SignInStore(shell).read());
     }
 
