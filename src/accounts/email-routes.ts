@@ -13,7 +13,12 @@ import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { bodyText } from "../request-body";
 import { reviewDestination } from "../review/access";
-import { type EmailLinkPage, emailLinkPage, signInPage } from "../web-routes";
+import {
+  type EmailLinkPage,
+  emailLinkPage,
+  signInPage,
+  unknownEmailPage,
+} from "../web-routes";
 import { signInDemo } from "./demo";
 import {
   askToSignIn,
@@ -38,7 +43,7 @@ const EMAIL_COOKIE_CLEAR = `${EMAIL_BROWSER_COOKIE}=; Path=/; Max-Age=0; Secure;
 const emailCookie = (nonce: string) =>
   `${EMAIL_BROWSER_COOKIE}=${nonce}; Path=/; Max-Age=${EMAIL_REQUEST_SECONDS}; Secure; HttpOnly; SameSite=Lax`;
 
-const nonceOf = (request: Request) => {
+export const nonceOf = (request: Request) => {
   const value = uniqueCookie(request, EMAIL_BROWSER_COOKIE);
   return value && NONCE.test(value) ? value : undefined;
 };
@@ -253,8 +258,18 @@ export async function emailLinkRoute(
     const token = url.searchParams.get("token") ?? "";
     const asked = await peekLink(env, token);
     if (!asked) return linkPage(request, { kind: "expired" });
-    if (asked.purpose === "not-linked")
-      return linkPage(request, { kind: "not-linked" });
+    if (asked.purpose === "not-linked") {
+      if (!(await fromBrowser(asked, nonceOf(request))))
+        return linkPage(request, { kind: "not-linked" });
+      return noStore(
+        unknownEmailPage(
+          token,
+          asked.next,
+          url.origin,
+          readTheme(request.headers.get("Cookie")),
+        ),
+      );
+    }
     if (asked.native) return linkPage(request, { kind: "in-app" });
     if (!(await fromBrowser(asked, nonceOf(request))))
       return linkPage(request, { kind: "elsewhere", next: asked.next });

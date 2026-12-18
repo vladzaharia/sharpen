@@ -5,13 +5,14 @@ import { mkdir, readFile } from "node:fs/promises";
 import net from "node:net";
 import { chromium } from "playwright";
 import { hashPassword } from "../src/accounts/password.ts";
+import { linkConfirmPage } from "../src/web-routes.ts";
 import {
   insertUserStatement,
   setCredentialStatements,
 } from "./demo-account.ts";
 import { applyLocal } from "./local-accounts.mjs";
 
-// The two-step email sign-in on a local preview: the address step, the code step, the demo password step, the error states, and the link page in the asking browser and in another one. The preview's send_email binding writes each message to a file and prints its path; the check reads the code and link from there.
+// The two-step email sign-in on a local preview: the address step, the code step, the demo password step, the error states, the link page in the asking browser and in another one, and an unknown address's page up to the hand-off to Discord (Discord itself is faked, and the confirm page is rendered from its template). The preview's send_email binding writes each message to a file and prints its path; the check reads the code and link from there.
 // It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_PREVIEW_URL is only a port to avoid. SHARPEN_SCREENSHOTS is where the screenshots go.
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-review";
 const taken = process.env.SHARPEN_PREVIEW_URL
@@ -54,6 +55,10 @@ const child = spawn(
       DISCORD_BOT_TOKEN: "unused",
       DISCORD_CLIENT_SECRET: "unused",
       PLATFORM_OPERATORS: "1",
+      LEAGUE_LINK_KEY: randomBytes(32).toString("hex"),
+      LEAGUE_LINK_KEYS: "",
+      LEAGUE_URL_SERVERS: "100000000000000001",
+      LEAGUE_URL_DENY: "",
     },
   },
 );
@@ -268,6 +273,108 @@ try {
       (await context.cookies()).some((c) => c.name.includes("session_token")),
       "The link did not sign in",
     );
+    await context.clearCookies();
+
+    // An address on no account: its link offers Discord only in the browser that asked.
+    const unknown = `unknown${width}-${run}@example.com`;
+    await page.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+    await page.getByLabel("Email").fill(unknown);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Code").waitFor();
+    const unknownLink = /(http\S*\/auth\/email\?token=[\w-]+)/.exec(
+      await delivered(unknown, 1),
+    )?.[1];
+    assert.ok(unknownLink, "No link in the not-linked mail");
+    const stranger = await browser.newContext({
+      viewport: { width, height: 844 },
+    });
+    const strangerPage = await stranger.newPage();
+    await strangerPage.goto(unknownLink);
+    assert.equal(
+      await strangerPage
+        .getByRole("button", { name: "Link with Discord" })
+        .count(),
+      0,
+      "Another browser is offered Discord",
+    );
+    await stranger.close();
+    await page.goto(unknownLink);
+    const discordButton = page.getByRole("button", {
+      name: "Link with Discord",
+    });
+    await discordButton.waitFor();
+    assert.ok(
+      (await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      )) <= 0,
+      `The unknown-email page is wider than the viewport at ${width}`,
+    );
+    await shot("unknown");
+    let toDiscord = "";
+    await page.route(
+      (url) => url.pathname === "/auth/email/attach",
+      async (route) => {
+        const sent = await route.fetch({ maxRedirects: 0 });
+        const { location, ...headers } = sent.headers();
+        await route.fulfill({
+          status: 200,
+          headers,
+          contentType: "text/html",
+          body: "Attached",
+        });
+        const onward = await context.request.get(
+          new URL(location, origin).href,
+          { maxRedirects: 0 },
+        );
+        toDiscord = onward.headers().location ?? "";
+      },
+    );
+    await discordButton.click();
+    await page.waitForURL((url) => url.pathname === "/auth/email/attach", {
+      waitUntil: "commit",
+    });
+    for (let tries = 0; !toDiscord && tries < 50; tries++)
+      await page.waitForTimeout(100);
+    assert.ok(
+      toDiscord.startsWith("https://discord.com/"),
+      "Link with Discord did not go to Discord",
+    );
+    assert.ok(
+      (await context.cookies()).some((c) => c.name === "__Host-sharpen_link"),
+      "Link with Discord set no link cookie",
+    );
+    assert.equal(
+      (await context.cookies()).some((c) => c.name.includes("session_token")),
+      false,
+      "Link with Discord signed in",
+    );
+    const confirmed = await linkConfirmPage(
+      unknown,
+      "Skater",
+      "check",
+      NEXT,
+      origin,
+    ).text();
+    await page.route(`${origin}/auth/link`, (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: confirmed }),
+    );
+    await page.goto(`${origin}/auth/link`);
+    await page.getByRole("button", { name: "Link", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Cancel" }).waitFor();
+    const confirmHeights = await page
+      .locator('form[action$="/auth/link"] button')
+      .evaluateAll((nodes) =>
+        nodes.map((n) => Math.round(n.getBoundingClientRect().height)),
+      );
+    assert.equal(new Set(confirmHeights).size, 1, "Unequal confirm buttons");
+    assert.ok(
+      (await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      )) <= 0,
+      `The confirm page is wider than the viewport at ${width}`,
+    );
+    await shot("link-confirm");
+    await page.unroute(`${origin}/auth/link`);
     await context.clearCookies();
 
     // The demo address asks for its password and sends no mail.

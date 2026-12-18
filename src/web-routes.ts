@@ -12,10 +12,14 @@ import {
   EMAIL_INVALID,
   EMAIL_LABEL,
   EMAIL_LIMITED,
+  LINK_CANCEL,
+  LINK_CHOICE,
   LINK_ELSEWHERE,
   LINK_EXPIRED,
   LINK_IN_APP,
+  LINK_WITH_DISCORD,
   linkContinueTitle,
+  linkEmailTitle,
   PASSWORD_LABEL,
   PASSWORD_WRONG,
   SIGN_IN,
@@ -399,6 +403,65 @@ export function emailLinkPage(
     app: app ?? undefined,
     heading: `<h1>${escapeHtml(heading)}</h1>`,
     actions,
+    origin,
+  });
+}
+const authAction = (path: string, origin: string) => {
+  const signIn = publicUrl("/signin", origin);
+  return signIn === "/signin" ? path : new URL(path, signIn).href;
+};
+
+/** The page a not-linked email's link opens in the browser that asked: the one way on is Discord. */
+export function unknownEmailPage(
+  token: string,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  return shell({
+    title: UNKNOWN_EMAIL_HEADING,
+    theme,
+    app: entryApp(next) ?? undefined,
+    heading: `<h1>${UNKNOWN_EMAIL_HEADING}</h1>`,
+    actions: `<form method="post" action="${escapeHtml(authAction("/auth/email/attach", origin))}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" class="${DISCORD_METHOD.button.className}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</button></form>`,
+    origin,
+  });
+}
+
+/** After Discord: the signed-in person decides whether the address joins this account. */
+export function linkConfirmPage(
+  address: string,
+  name: string,
+  csrf: string,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  const title = linkEmailTitle(address, name);
+  return shell({
+    title: escapeHtml(title),
+    theme,
+    app: entryApp(next) ?? undefined,
+    heading: `<h1>${escapeHtml(title)}</h1>`,
+    actions: `<form method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${LINK_CHOICE}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
+    origin,
+  });
+}
+
+/** A link that ended in a refusal: a heading and the one way on. */
+export function linkNoticePage(
+  title: string,
+  next: string,
+  origin: string,
+  status: number,
+  theme?: Theme,
+) {
+  return shell({
+    title: escapeHtml(title),
+    theme,
+    status,
+    heading: `<h1>${escapeHtml(title)}</h1>`,
+    actions: `<a class="button button--primary" href="${escapeHtml(loginReturnUrl(next, origin))}">${CONTINUE}</a>`,
     origin,
   });
 }

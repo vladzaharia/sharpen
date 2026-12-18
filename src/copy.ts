@@ -1691,6 +1691,11 @@ export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
 export const LINK_IN_APP = "Enter the code in the app";
 export const LINK_ELSEWHERE = "Enter the code where you asked";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
+export const LINK_WITH_DISCORD = "Link with Discord";
+export const linkEmailTitle = (address: string, name: string) =>
+  `Link ${address} to ${name}?`;
+export const LINK_CHOICE = "Link";
+export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";
 export const CODE_WRONG = "That code didn’t work.";
