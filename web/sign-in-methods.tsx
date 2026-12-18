@@ -3,9 +3,13 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { MethodRow, PublicAccount } from "../src/accounts/directory";
 import {
+  methodRemoved,
+  REMOVE,
+  REMOVE_METHOD_BODY,
+  removeMethodTitle,
   SIGN_IN_METHODS_HEADING,
   SIGN_OUT_EVERYWHERE,
   SIGN_OUT_EVERYWHERE_BODY,
@@ -17,18 +21,74 @@ import staffStyles from "./staff-profile.css?url";
 import { Button, ConfirmDialog, toast } from "./ui";
 import { useMutationPost } from "./use-write";
 
-/** One row per sign-in method, in the order the server sends them. */
-export function MethodList({ methods }: { methods: MethodRow[] }) {
+/** One row per sign-in method, in the order the server sends them. A row shows its identity only when the server sent one, and `action` adds a control to the row. */
+export function MethodList({
+  methods,
+  action,
+}: {
+  methods: MethodRow[];
+  action?: (method: MethodRow) => ReactNode;
+}) {
   if (!methods.length) return null;
   return (
     <dl className="staff-records staff-facts">
       {methods.map((method) => (
         <div key={`${method.id}:${method.identity}`}>
           <dt>{method.label}</dt>
-          <dd>{method.identity}</dd>
+          {method.identity !== undefined && <dd>{method.identity}</dd>}
+          {action?.(method)}
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Remove on one method row, with its confirmation. */
+function RemoveMethod({
+  method,
+  name,
+  path,
+  csrf,
+  invalidate,
+}: {
+  method: MethodRow;
+  name: string;
+  path: string;
+  csrf: string;
+  invalidate: QueryKey;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const client = useQueryClient();
+  const send = useMutationPost(path, "", csrf);
+  const remove = useMutation({
+    mutationFn: () => send({ method: method.id }, `remove-${method.id}`),
+    onSuccess: async () => {
+      setConfirming(false);
+      toast(methodRemoved(method.label, name));
+      await client.invalidateQueries({ queryKey: invalidate });
+    },
+  });
+  const close = () => {
+    setConfirming(false);
+    remove.reset();
+  };
+  return (
+    <dd>
+      <Button onClick={() => setConfirming(true)}>{REMOVE}</Button>
+      {confirming && (
+        <ConfirmDialog
+          title={removeMethodTitle(method.label, name)}
+          confirm={REMOVE}
+          tone="danger"
+          busy={remove.isPending}
+          error={remove.error}
+          onConfirm={() => remove.mutate()}
+          onClose={close}
+        >
+          <p>{REMOVE_METHOD_BODY}</p>
+        </ConfirmDialog>
+      )}
+    </dd>
   );
 }
 
@@ -41,6 +101,7 @@ export function SignInMethodsSection({
   csrf,
   body,
   invalidate,
+  removePath,
 }: {
   name: string;
   account: PublicAccount;
@@ -51,6 +112,8 @@ export function SignInMethodsSection({
   body: object;
   /** Queries to refresh once the person is signed out. */
   invalidate: QueryKey;
+  /** The remove-method endpoint. Given only where the viewer may remove a method (operators). */
+  removePath?: string;
 }) {
   const [confirming, setConfirming] = useState(false);
   const client = useQueryClient();
@@ -80,7 +143,23 @@ export function SignInMethodsSection({
           {SIGN_OUT_EVERYWHERE}
         </Button>
       </div>
-      <MethodList methods={account.methods} />
+      <MethodList
+        methods={account.methods}
+        action={
+          removePath
+            ? (method) =>
+                method.removable && (
+                  <RemoveMethod
+                    method={method}
+                    name={name}
+                    path={removePath}
+                    csrf={csrf}
+                    invalidate={invalidate}
+                  />
+                )
+            : undefined
+        }
+      />
       {confirming && (
         <ConfirmDialog
           title={signOutEverywhereTitle(name)}

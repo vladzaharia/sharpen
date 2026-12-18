@@ -1696,3 +1696,12 @@ export const ADD_ELSEWHERE = "Enter the code where you added this email";
 export const ADD = "Add";
 export const CHANGE_NEEDS_DISCORD = "Sign in with Discord to change these.";
 export const CANNOT_REMOVE = "This method can’t be removed.";
+
+// Operator remove of a sign-in method (platform account screen).
+export const REMOVE = "Remove";
+export const removeMethodTitle = (label: string, name: string) =>
+  `Remove ${label} from ${name}?`;
+export const REMOVE_METHOD_BODY = "They can no longer sign in with it.";
+export const methodRemoved = (label: string, name: string) =>
+  `${label} removed from ${name}.`;
+export const AUDIT_REMOVED_METHOD = "Removed a sign-in method";

@@ -125,6 +125,15 @@ const audit = [
     accountId: "100000000000000061",
     name: "skater",
   },
+  {
+    id: 5,
+    at: now - 3 * hour,
+    operatorId: "100000000000000900",
+    action: "remove-method",
+    guildId: null,
+    accountId: "100000000000000062",
+    name: "Zamboni driver with a very long display name that keeps going",
+  },
 ];
 const accountsFixture = [
   { discordId: "100000000000000061", name: "skater", avatar: avatarHash },
@@ -133,11 +142,20 @@ const accountsFixture = [
     name: "Zamboni driver with a very long display name that keeps going",
   },
 ];
-const accountDetail = (summary, signedIn) => ({
+// The first account also signs in with an email; operators never see its address.
+const accountDetail = (summary, signedIn, email = false) => ({
   csrf: "csrf-token",
   account: {
     ...summary,
-    methods: [{ id: "discord", label: "Discord", identity: summary.name }],
+    methods: [
+      {
+        id: "discord",
+        label: "Discord",
+        identity: summary.name,
+        removable: false,
+      },
+      ...(email ? [{ id: "email", label: "Email", removable: true }] : []),
+    ],
     signedIn,
   },
 });
@@ -221,6 +239,8 @@ try {
     const accountSignOuts = [];
     let accountGate = Promise.resolve();
     const signedOutAccounts = new Set();
+    const removedMethods = [];
+    const emailRemoved = new Set();
     // The preview signs nobody in, so the page answers 404 there. Serve the app itself instead.
     const shell = await (await fetch(`${origin}/hollows`)).text();
     await page.route(`${origin}/platform**`, (route) =>
@@ -239,6 +259,13 @@ try {
       if (path.startsWith("/api/platform/accounts")) {
         const id = path.split("/")[4];
         const account = accountsFixture.find((item) => item.discordId === id);
+        if (request.method() === "POST" && path.endsWith("/remove")) {
+          assert.equal(request.headers()["x-csrf-token"], "csrf-token");
+          removedMethods.push({ path, body: request.postDataJSON() });
+          await accountGate;
+          emailRemoved.add(id);
+          return route.fulfill({ json: { removed: true } });
+        }
         if (request.method() === "POST") {
           assert.equal(request.headers()["x-csrf-token"], "csrf-token");
           accountSignOuts.push({ path, body: request.postDataJSON() });
@@ -261,7 +288,11 @@ try {
         }
         return account
           ? route.fulfill({
-              json: accountDetail(account, !signedOutAccounts.has(id)),
+              json: accountDetail(
+                account,
+                !signedOutAccounts.has(id),
+                id === accountsFixture[0].discordId && !emailRemoved.has(id),
+              ),
             })
           : route.fulfill({ status: 404, json: { error: "Not found." } });
       }
@@ -1147,6 +1178,61 @@ try {
       await page.goto(`${origin}/platform/accounts/${long.discordId}`);
       await signOut.and(page.locator(":disabled")).waitFor();
       assert.equal(await signOut.textContent(), "Sign out everywhere");
+      // An operator removes an email: no address is shown, Discord has no Remove.
+      await page.goto(`${origin}/platform/accounts/${skater.discordId}`);
+      const methodRows = section.locator("dl > div");
+      await section.getByText("Email", { exact: true }).waitFor();
+      assert.equal(await methodRows.count(), 2);
+      assert.equal(
+        await methodRows.nth(0).getByRole("button").count(),
+        0,
+        "Discord has no Remove",
+      );
+      assert.equal(await section.getByText("@").count(), 0);
+      const removeEmail = methodRows
+        .nth(1)
+        .getByRole("button", { name: "Remove", exact: true });
+      assert.equal(
+        await removeEmail.evaluate((el) => getComputedStyle(el).cursor),
+        "pointer",
+      );
+      await noOverflow("account with email");
+      await shot("email");
+      const removal = page.getByRole("dialog", {
+        name: `Remove Email from ${skater.name}?`,
+      });
+      await removeEmail.click();
+      await removal.getByText("They can no longer sign in with it.").waitFor();
+      assert.deepEqual(
+        (await removal.getByRole("button").allTextContents()).slice(-2),
+        ["Cancel", "Remove"],
+      );
+      await noOverflow("remove confirmation");
+      await shot("email-confirm");
+      await removal.getByRole("button", { name: "Cancel" }).click();
+      await removal.waitFor({ state: "hidden" });
+      assert.deepEqual(removedMethods, []);
+      await removeEmail.click();
+      await removal
+        .getByRole("button", { name: "Remove", exact: true })
+        .click();
+      await page.getByText(`Email removed from ${skater.name}.`).waitFor();
+      await removal.waitFor({ state: "hidden" });
+      assert.equal(removedMethods.length, 1);
+      assert.equal(
+        removedMethods[0].path,
+        `/api/platform/accounts/${skater.discordId}/remove`,
+      );
+      assert.equal(removedMethods[0].body.method, "email");
+      assert.equal(typeof removedMethods[0].body.requestId, "string");
+      await methodRows.nth(1).waitFor({ state: "detached" });
+      assert.equal(await methodRows.count(), 1);
+      await shot("email-removed");
+      for (const toast of await page
+        .getByRole("button", { name: "Dismiss", exact: true })
+        .all())
+        await toast.click();
+      emailRemoved.delete(skater.discordId);
       // No account has this Discord ID.
       await page.goto(`${origin}/platform/accounts/100000000000000099`);
       await page.getByText("No account with this Discord ID.").waitFor();

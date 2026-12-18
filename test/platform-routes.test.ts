@@ -1,4 +1,5 @@
 import {
+  createExecutionContext,
   env,
   runDurableObjectAlarm,
   runInDurableObject,
@@ -227,7 +228,11 @@ describe("platform routes answer only operators", () => {
         await requirePlatformOperator(await request(), withOperators(value)),
       ).toBeNull();
     expect(
-      await platformRoute(await request(), withOperators(admin)),
+      await platformRoute(
+        await request(),
+        withOperators(admin),
+        createExecutionContext(),
+      ),
     ).toBeNull();
   });
 
@@ -341,6 +346,7 @@ describe("an operator's pages and API", () => {
             body: action ? JSON.stringify({ name: "x" }) : undefined,
           }),
           spy,
+          createExecutionContext(),
         );
         expect(response?.status, url).toBe(404);
       }
