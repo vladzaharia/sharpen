@@ -98,7 +98,7 @@
         <item quantity="one">%1$d expected</item>
         <item quantity="other">%1$d expected</item>
     </plurals>
-    <string name="no_goalie_in">No goalie in</string>
+    <string name="no_goalie_confirmed">No goalie confirmed</string>
     <plurals name="goalies_expected">
         <item quantity="one">%1$d goalie expected</item>
         <item quantity="other">%1$d goalies expected</item>
