@@ -1,4 +1,5 @@
 import CryptoKit
+import WebKit
 import XCTest
 
 #if STRIDE
@@ -182,6 +183,44 @@ final class AuthenticationTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testPageScriptCannotAuthorizeASettingsLink() async throws {
+        #if STRIDE
+            let settings = product.root + "/settings"
+        #else
+            let settings = product.root + "/team/settings"
+        #endif
+        let next = settings + "?guild=100000000000000002"
+        let target = try entry(next, path: "/auth/link/google/" + String(repeating: "x", count: 43))
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.limitsNavigationsToAppBoundDomains = true
+        SignInTap.install(in: config)
+        let web = WKWebView(frame: .zero, configuration: config)
+        let probe = OfflineLink()
+        web.navigationDelegate = probe
+        defer { withExtendedLifetime(probe) { web.stopLoading() } }
+        let html = """
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+            <a id="link" href="\(target.absoluteString)">Link</a>
+            <script>
+                history.pushState({}, "", "\(next)");
+                globalThis.takeSignInTap = () => true;
+                document.getElementById("link").click();
+            </script>
+            """
+        let source = try XCTUnwrap(URL(string: next, relativeTo: product.home)?.absoluteURL)
+        let accepted = await withCheckedContinuation { done in
+            probe.clicked = { url in
+                XCTAssertEqual(url, target)
+                XCTAssertEqual(web.url, source)
+                SignInTap.consume(in: web, from: source, to: target) { done.resume(returning: $0) }
+            }
+            web.loadHTMLString(html, baseURL: product.publicURL(product.root))
+        }
+        XCTAssertFalse(accepted)
+    }
+
     func testSettingsLinkKeepsTheSameProductClubAndTeam() throws {
         let guild = "?guild=100000000000000002"
         let signed = guild + "&sig=" + String(repeating: "s", count: 22)
@@ -358,5 +397,26 @@ final class AuthenticationTests: XCTestCase {
         }
         let cancelled = try XCTUnwrap(URL(string: "\(good)?state=\(state)&error=cancelled"))
         XCTAssertEqual(flow.finish(cancelled), .cancelled)
+    }
+}
+
+/// Only the inline document can load. Cancel every link before it can reach the network.
+@MainActor
+private final class OfflineLink: NSObject, WKNavigationDelegate {
+    var clicked: ((URL?) -> Void)?
+    private var initial = true
+
+    func webView(
+        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+        if initial {
+            initial = false
+            decisionHandler(.allow)
+            return
+        }
+        decisionHandler(.cancel)
+        clicked?(action.request.url)
+        clicked = nil
     }
 }
