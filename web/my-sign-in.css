@@ -2,10 +2,11 @@
 
 @layer features {
   .my-methods {
-    --method-label: 5.5rem;
+    --method-label: 4rem;
   }
   .my-methods > * {
     flex-wrap: nowrap;
+    min-block-size: calc(var(--control-height) + 25px);
   }
   .my-methods dt {
     flex: 0 0 var(--method-label);

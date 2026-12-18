@@ -22,6 +22,7 @@ import {
   teamImage,
 } from "./browser-media.mjs";
 import { game } from "./gameday-fixture.mjs";
+import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { checkLeagueControls } from "./office-league-check.mjs";
 import {
@@ -2306,6 +2307,8 @@ try {
         return route.fulfill({ status: 404, json: { error: "Not found." } });
       throw new Error(`Unexpected route ${u.pathname}`);
     });
+    // Every profile shows the sign-in methods panel; it is absent (a demo session) except in its own check.
+    const account = await mockAccount(page, origin, { demo: true });
     async function screenshot(name) {
       assert.equal(
         await page.evaluate(
@@ -2408,6 +2411,18 @@ try {
           );
         assert.equal(await page.getByText("Fog Hawks vs Ice Owls").count(), 0);
         await screenshot("profile-teams-off");
+        if (device === "phone") {
+          account.demo = false;
+          await checkMySignIn(page, account, {
+            surface: "dashboard",
+            open: async () => {
+              await page.goto(`${origin}/${path}?guild=${guildId}`);
+              await page.getByRole("region", { name: "My profile" }).waitFor();
+            },
+          });
+          account.demo = true;
+          await page.setViewportSize({ width, height });
+        }
         teamsOn = true;
         await page.reload();
         await own.waitFor();
