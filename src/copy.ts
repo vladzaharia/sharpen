@@ -1726,6 +1726,7 @@ export const linkProviderTitle = (label: string, name: string) =>
 export const PROVIDER_TAKEN = "This sign-in is on another account";
 export const PROVIDER_ALREADY = "Your account already has this sign-in";
 export const LINK_CHOICE = "Link";
+export const linkPhoneTitle = (label: string) => `Link ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";
