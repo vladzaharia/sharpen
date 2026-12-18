@@ -1,5 +1,5 @@
-import { ACCESS_ERRORS } from "./copy.ts";
-import { DELETE_ACCOUNT, productHead } from "./core/app-head.ts";
+import { ACCESS_ERRORS, REPORT_LABEL } from "./copy.ts";
+import { DELETE_ACCOUNT, productHead, REPORT_ABUSE } from "./core/app-head.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
@@ -336,7 +336,9 @@ export function signedInPage(
     title: `Signed in as ${name}`,
     theme,
     heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
-    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}${signOut(session.csrf)}<a class="button button--quiet" href="${escapeHtml(publicUrl(DELETE_ACCOUNT, origin))}">Delete account</a>`,
+    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}
+      <a class="button button--secondary" href="${escapeHtml(publicUrl(REPORT_ABUSE, origin))}">${REPORT_LABEL}</a>
+      ${signOut(session.csrf)}<a class="button button--quiet" href="${escapeHtml(publicUrl(DELETE_ACCOUNT, origin))}">Delete account</a>`,
     origin,
     server,
     guild,

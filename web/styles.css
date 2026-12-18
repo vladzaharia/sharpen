@@ -1496,16 +1496,26 @@
     margin-block-start: 24px;
     gap: 10px;
   }
-  .deletion-requests {
+  .account-requests {
     list-style: none;
     padding: 0;
     overflow-wrap: anywhere;
   }
-  .deletion-requests > .stack {
+  .account-requests > .stack {
     padding-block: var(--space);
   }
-  .deletion-requests > .stack + .stack {
+  .account-requests > .stack + .stack {
     border-block-start: 1px solid var(--rule);
+  }
+  .account-requests p[dir] {
+    white-space: pre-wrap;
+  }
+  .report-form .actions {
+    column-gap: calc(1.5 * var(--space));
+  }
+  .report-form p {
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   .entry-body .button--discord {
     min-block-size: max(54px, var(--control-height));

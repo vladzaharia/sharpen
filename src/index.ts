@@ -19,9 +19,9 @@ import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
-import { deletionRoute } from "./accounts/deletion";
 import { signInDemo } from "./accounts/demo";
 import { nativeInProgress } from "./accounts/native";
+import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
 import {
   carryRenewals,
@@ -471,8 +471,8 @@ async function route(
     const preview = motionPreviews.get(url.pathname);
     if (preview) return marketingPage(env, url.origin, { preview });
   }
-  const deletion = await deletionRoute(request, env, url);
-  if (deletion) return deletion;
+  const form = await accountRequestRoute(request, env, url);
+  if (form) return form;
   const accountPage =
     hostMode(url.hostname) === "single" && url.pathname === PINNED_ACCOUNT;
   // The script-free form posts only to the page that served it. Keep its

@@ -9,6 +9,7 @@ import {
 import { ChevronLeft, History, LogOut, Server } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { counted, MODULE_NAMES, SLOT_BADGE } from "../src/copy";
+import { DELETION_REQUESTS, USER_REPORTS } from "../src/core/app-head";
 import { APP_NAMES } from "../src/core/app-names";
 import type {
   PlatformAudit,
@@ -318,9 +319,12 @@ function ServerList() {
   return (
     <>
       <PageHeading title="Servers">
+        <a className="button button--secondary" href={appHref(USER_REPORTS)}>
+          Reports
+        </a>
         <a
           className="button button--secondary"
-          href={appHref("/platform/deletions")}
+          href={appHref(DELETION_REQUESTS)}
         >
           Deletion requests
         </a>
