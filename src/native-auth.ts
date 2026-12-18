@@ -52,7 +52,7 @@ export function nativeStart(
     native: { app, state, challenge },
     next,
     via,
-    link: link ? { method: link[1], ticket: link[2] } : null,
+    link: link?.[1] && link[2] ? { method: link[1], ticket: link[2] } : null,
   };
 }
 

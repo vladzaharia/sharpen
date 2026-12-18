@@ -20,16 +20,19 @@ import {
   EMAIL_LIMITED,
   EMAIL_TAKEN,
   LINK_EXPIRED,
+  PROVIDER_ALREADY,
   SIGN_IN,
 } from "../copy";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
+import { nativeAppAt } from "../native-apps";
 import { bodyText, jsonObject } from "../request-body";
 import { shell } from "../web-routes";
 import { hasEmail, type MethodRow, methodRows } from "./directory";
 import { askToAdd, normalEmail, peekLink, takeCode, takeLink } from "./email";
 import { recordEvent } from "./events";
 import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
+import { issueLinkTicket } from "./link-ticket.ts";
 import { ACCOUNT_METHODS, EMAIL_METHOD, readyOAuthMethods } from "./methods";
 import { removeMethod } from "./remove";
 
@@ -134,6 +137,7 @@ const PATHS = [
   "/api/account/email",
   "/api/account/email/verify",
   "/api/account/methods/remove",
+  "/api/account/link-ticket",
 ] as const;
 
 /** A person's own sign-in methods: read them, add an email by code, remove one. Only a session that started with Discord changes them. */
@@ -247,6 +251,32 @@ export async function selfAccountRoute(
     if (added === "taken") return refuse(EMAIL_TAKEN, 409);
     if (added === "already") return refuse(EMAIL_ALREADY, 400);
     return Response.json({ added: true });
+  }
+
+  if (path === "/api/account/link-ticket") {
+    const body = await exactBody(request, ["method"]);
+    const provider = body?.method;
+    if (provider !== "apple" && provider !== "google")
+      return refuse(ACCESS_ERRORS.stale, 400);
+    if (!readyOAuthMethods(env).some((m) => m.id === provider))
+      return refuse("Not found.", 404);
+    // The ticket is for an installed app's sheet, so only an app's own host asks for one.
+    const app = nativeAppAt(url.hostname);
+    if (!app) return refuse("Not found.", 404);
+    const held = await accountOf(env, accountId);
+    if (!held) return refuse("Sign in with Discord.", 401);
+    if (held.accounts.some((a) => a.providerId === provider))
+      return refuse(PROVIDER_ALREADY, 400);
+    const ticket = await issueLinkTicket(env, {
+      accountId,
+      key: session.key,
+      app,
+      method: provider,
+    });
+    return Response.json(
+      { ticket },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   const body = await exactBody(request, ["method"]);

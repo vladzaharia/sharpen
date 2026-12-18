@@ -18,7 +18,8 @@ import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { deletionReturn, type NativeApp, nativeCallback } from "../native-apps";
 import { nativeKey, nativeProof, nativeStart } from "../native-auth";
-import { SIGN_IN_METHODS, signInStarts } from "./methods";
+import { redeemLinkTicket } from "./link-ticket.ts";
+import { readyMethods, SIGN_IN_METHODS, signInStarts } from "./methods";
 import { FINISH_PATH } from "./options";
 import {
   issueSession,
@@ -43,6 +44,8 @@ export interface Pending {
   approved?: string;
   /** Key of the session the sheet held when it started; that session is never approved. */
   before: string | null;
+  /** The account whose web view asked to link a provider, from a spent ticket. */
+  link?: { accountId: string; method: "apple" | "google" };
   expires: number;
 }
 
@@ -56,9 +59,6 @@ export async function nativeStartRoute(
   if (
     request.method !== "GET" ||
     !intent ||
-    // A link requires redemption of the ticket for this app and provider.
-    // Until that handler is available, never open the ordinary chooser.
-    intent.link ||
     request.headers.get("Sec-Fetch-Dest") === "iframe" ||
     request.headers.get("Sec-Purpose")?.includes("prefetch") ||
     // The system browser sheet opens this URL itself. A website's link, redirect or form is cross-site or same-site, and may not sign a visitor out. A client with no Fetch-Metadata is allowed, as for the exchange.
@@ -70,6 +70,17 @@ export async function nativeStartRoute(
   const held = await loginSession(request, env, true).catch(() => undefined);
   if (held === undefined)
     return new Response(ACCESS_ERRORS.session, { status: 503 });
+  // A link spends its ticket, which must be for this app and this provider.
+  let link: Pending["link"];
+  if (intent.link) {
+    const { method, ticket } = intent.link;
+    const spent = readyMethods(env).some((m) => m.id === method)
+      ? await redeemLinkTicket(env, ticket, intent.native.app)
+      : null;
+    if (!spent || spent.method !== method)
+      return new Response("Invalid sign-in", { status: 400 });
+    link = spent;
+  }
   const now = Date.now();
   const pending: Pending = {
     ...intent.native,
@@ -77,6 +88,7 @@ export async function nativeStartRoute(
     started: now,
     attempt: randomToken(),
     before: held?.key ?? null,
+    ...(link ? { link } : {}),
     expires: now + NATIVE_SECONDS * 1000,
   };
   const query = new URLSearchParams({
@@ -84,9 +96,11 @@ export async function nativeStartRoute(
     sheet: pending.attempt,
   });
   // Apps built before `via` existed send none and want the primary method.
-  const via = intent.via ?? SIGN_IN_METHODS[0]?.start;
+  const via = link
+    ? `/auth/link/${link.method}`
+    : (intent.via ?? SIGN_IN_METHODS[0]?.start);
   const location =
-    via && signInStarts(env).has(via)
+    via && (link || signInStarts(env).has(via))
       ? `${via}?${query}`
       : publicUrl(`/signin?${query}`, url.origin);
   return new Response(null, {
@@ -99,7 +113,7 @@ export async function nativeStartRoute(
   });
 }
 
-async function pendingCookie(pending: Pending, env: Env) {
+export async function pendingCookie(pending: Pending, env: Env) {
   const seconds = Math.max(0, Math.ceil((pending.expires - Date.now()) / 1000));
   return `${NATIVE_COOKIE}=${await signCookie(pending, env.SESSION_SECRET)}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`;
 }
