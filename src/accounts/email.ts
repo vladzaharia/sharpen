@@ -1,7 +1,7 @@
 import { constantTimeEqual, generateRandomString } from "better-auth/crypto";
 import { base64url, hex } from "../bytes";
 import type { Env } from "../env";
-import { originOf } from "../hosts";
+import { originOf, ownerOf } from "../hosts";
 import { EMAIL_REQUEST_SECONDS, OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
 import { type Mail, sendMail } from "./mail";
 
@@ -281,12 +281,24 @@ export async function askToSignIn(
   });
   if (!asked) return { limited: true };
   const link = `${originOf(input.origin, "auth")}/auth/email?token=${asked.token}`;
-  const mail: Mail =
-    asked.purpose === "sign-in"
-      ? { kind: "sign-in", code: asked.code, link }
-      : input.native
-        ? { kind: "not-linked-in-app" }
-        : { kind: "not-linked", link };
+  let mail: Mail;
+  if (asked.purpose !== "sign-in") {
+    mail = input.native
+      ? { kind: "not-linked-in-app" }
+      : { kind: "not-linked", link };
+  } else if (input.native) {
+    // A mailed link can explain where to enter the code, but only the
+    // original app window can spend it. Use the destination for copy only.
+    const role = ownerOf(input.next);
+    mail = {
+      kind: "app-sign-in",
+      app: role === "player" || role === "gameday" ? role : null,
+      code: asked.code,
+      link,
+    };
+  } else {
+    mail = { kind: "sign-in", code: asked.code, link };
+  }
   ctx.waitUntil(sendMail(env, address, mail));
   return { id: asked.id };
 }
