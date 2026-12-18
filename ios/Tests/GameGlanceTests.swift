@@ -196,6 +196,7 @@ final class GameGlanceTests: XCTestCase {
             XCTAssertEqual(state.teamStages.map(\.headline), [
                 "8 of 12 here", "1 short to start", "Check arrivals", "Check team", "Review wrap-up",
             ])
+            XCTAssertEqual(state.teamStages[1].chip, "1 short")
             XCTAssertEqual(state.teamStages[1].from, (plan.start - 15 * 60_000).date)
             XCTAssertEqual(state.teamStages[2].from, (checked + 300_000).date)
             XCTAssertEqual(state.teamStages[2].detail, "")
@@ -209,8 +210,8 @@ final class GameGlanceTests: XCTestCase {
             plan.roll = .init(expected: 8, arrived: 8, goalies: 0, missing: 0, active: true, short: 2)
             let all = try XCTUnwrap(plan.activity(checked: checked))
             XCTAssertEqual(all.shortcut, .roll)
-            XCTAssertEqual(all.teamDay?.detail, "No goalie in")
-            XCTAssertEqual(plan.activity(checked: plan.start - 120 * 60_000)?.teamDay?.headline, "No goalie in")
+            XCTAssertEqual(all.teamDay?.detail, "No goalie confirmed")
+            XCTAssertEqual(plan.activity(checked: plan.start - 120 * 60_000)?.teamDay?.headline, "No goalie confirmed")
             let practice = GameActivity.Trip(
                 game: all.game, directions: false, checked: all.checked, start: all.start, end: all.end,
                 zone: all.zone, practice: true, captain: true, roll: all.roll)

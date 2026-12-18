@@ -220,6 +220,7 @@ private struct TeamHeading: View {
 
 private struct TeamFooter: View {
     let context: Context
+    var expanded = false
 
     var body: some View {
         let state = context.trip
@@ -227,7 +228,7 @@ private struct TeamFooter: View {
             TeamClock(state: state) { day in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(day.schedule).font(.subheadline.bold())
-                    if let stamp = day.stamp {
+                    if !expanded, let stamp = day.stamp {
                         Text(stamp).font(.caption).foregroundStyle(.white.opacity(0.78))
                     }
                 }
@@ -404,6 +405,18 @@ struct AdaptiveGameDayActivity: Widget {
     }
 }
 
+/// On a narrow Island two full-width trailing labels collide. Let the OS
+/// display the two product marks alone in that presentation.
+@available(iOS 27.0, *)
+private struct AdaptiveTrailing<Content: View>: View {
+    @Environment(\.isDynamicIslandLimitedInWidth) private var limited
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if !limited { content() }
+    }
+}
+
 struct GameDayActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GameActivity.self) { context in
@@ -440,9 +453,11 @@ struct GameDayActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     if !context.isStale && state.teamDay != nil {
                         TeamClock(state: state) { day in
-                            Text(day.phase.rawValue).font(.subheadline.bold())
+                            Text(day.stamp ?? day.phase.rawValue)
+                                .font(.caption.bold()).monospacedDigit()
                                 .foregroundStyle(accent)
                         }
+                        .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.trailing, 8)
                     } else if !context.isStale {
                         TripClock(state: state) { day in TimeLeft(day: day) }
@@ -463,7 +478,7 @@ struct GameDayActivity: Widget {
                             .accessibilityHidden(false)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(state.spokenSchedule)
-                            TeamFooter(context: context)
+                            TeamFooter(context: context, expanded: true)
                         }
                         .lineLimit(1).minimumScaleFactor(0.72)
                         .padding(.horizontal, 7).padding(.bottom, 3)
@@ -476,21 +491,10 @@ struct GameDayActivity: Widget {
             } compactLeading: {
                 symbol(context)
             } compactTrailing: {
-                if !context.isStale && state.teamDay != nil {
-                    TeamClock(state: state, alignment: .center) { day in
-                        Text(day.chip).font(.caption.bold()).monospacedDigit()
-                    }
-                    .frame(width: 52).lineLimit(1).minimumScaleFactor(0.7)
-                } else if !context.isStale {
-                    TripClock(state: state) { day in
-                        if #available(iOS 18.0, *), day.next.target != .end {
-                            TimeLeft(day: day, compact: true)
-                        } else {
-                            Text(state.time(day.next.time)).font(.caption.bold())
-                        }
-                    }
-                    .frame(width: 52)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                if #available(iOS 27.0, *) {
+                    AdaptiveTrailing { compactDetail(context) }
+                } else {
+                    compactDetail(context)
                 }
             } minimal: {
                 symbol(context)
@@ -501,6 +505,26 @@ struct GameDayActivity: Widget {
     }
 
     @ViewBuilder
+    private func compactDetail(_ context: Context) -> some View {
+        let state = context.trip
+        if !context.isStale && state.teamDay != nil {
+            TeamClock(state: state, alignment: .center) { day in
+                Text(day.chip).font(.caption.bold()).monospacedDigit()
+            }
+            .frame(width: 52).lineLimit(1).minimumScaleFactor(0.7)
+        } else if !context.isStale {
+            TripClock(state: state) { day in
+                if #available(iOS 18.0, *), day.next.target != .end {
+                    TimeLeft(day: day, compact: true)
+                } else {
+                    Text(state.time(day.next.time)).font(.caption.bold())
+                }
+            }
+            .frame(width: 52)
+            .lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+
     private func symbol(_ context: Context) -> some View {
         // When both apps are active the logo may be the only visible content.
         Image(.mark).renderingMode(.original).resizable().scaledToFit()

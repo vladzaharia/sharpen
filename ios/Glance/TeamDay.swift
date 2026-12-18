@@ -49,7 +49,7 @@ struct TeamDay: Equatable, Sendable {
             phase = .after
             switch fresh ? state.teamTask : nil {
             case .attendance: headline = "Confirm attendance"; observed = true
-            case .mvp: headline = "Choose MVP"; observed = true
+            case .mvp: headline = "Choose MVP"; observed = true; compact = "MVP"
             default: headline = "Review wrap-up"
             }
         } else if playing || state.teamTask == .bench {
@@ -70,6 +70,7 @@ struct TeamDay: Equatable, Sendable {
                 let scarce = !state.practice && (roll.short ?? 0) > 0
                 if scarce, date >= state.startWindow, let short = roll.short {
                     headline = "\(short) short to start"
+                    if short < 100 { compact = "\(short) short" }
                     info = "\(arrivals) · \(coverage)"
                 } else {
                     if scarce { next = min(next, state.startWindow) }
@@ -77,7 +78,7 @@ struct TeamDay: Equatable, Sendable {
                     info = coverage
                 }
                 let count = "\(roll.arrived)/\(roll.expected)"
-                if count.count <= 6 { compact = count }
+                if compact == nil && count.count <= 6 { compact = count }
             } else {
                 headline = "Check arrivals"
             }
@@ -89,13 +90,15 @@ struct TeamDay: Equatable, Sendable {
                 let expected = "\(roll.expected) expected"
                 let missing = "\(roll.missing) to reply"
                 if !state.practice && roll.goalies == 0 {
-                    headline = "No goalie in"
+                    headline = "No goalie confirmed"
+                    compact = "No goalie"
                     info = roll.missing > 0 ? "\(expected) · \(missing)" : expected
                 } else {
                     let coverage = roll.missing == 0
                         ? roll.coverage(practice: state.practice, atRink: false)
                         : roll.goalies == 1 ? "1 goalie" : "\(roll.goalies) goalies"
                     headline = roll.missing > 0 ? missing : expected
+                    if roll.missing > 0 && roll.missing < 100 { compact = missing }
                     if state.practice && roll.goalies == 0 {
                         info = roll.missing > 0 ? expected : ""
                     } else {
@@ -116,7 +119,7 @@ struct TeamDay: Equatable, Sendable {
 
 extension GameActivity.Roll {
     fileprivate func coverage(practice: Bool, atRink: Bool) -> String {
-        if goalies == 0 { return practice ? "" : "No goalie in" }
+        if goalies == 0 { return practice ? "" : "No goalie confirmed" }
         guard atRink, let here = goaliesHere, goalies > 0 else {
             return goalies == 1 ? "1 goalie expected" : "\(goalies) goalies expected"
         }
