@@ -104,8 +104,11 @@ export function GameHeader({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const { view, gameId } = useParams({ strict: false });
-  const list = useToday(guild, Boolean(gameId && team));
-  const roster = today ?? list.data;
+  // A disabled query can still hold the roster from before a game refusal.
+  // Only the active game or the parent page can supply a team list.
+  const readGameTeams = Boolean(gameId && team);
+  const list = useToday(guild, readGameTeams);
+  const roster = readGameTeams ? list.data : today;
   const current =
     view === "find-sub"
       ? "subs"
@@ -160,11 +163,13 @@ export function GameHeader({
         )
       }
       context={
-        <TeamSwitch
-          team={team}
-          today={roster}
-          loading={teamLoading || list.isLoading}
-        />
+        (!gameId || team) && (
+          <TeamSwitch
+            team={team}
+            today={roster}
+            loading={teamLoading || list.isLoading}
+          />
+        )
       }
       identity={
         appWindow() ? (

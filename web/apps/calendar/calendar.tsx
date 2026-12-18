@@ -15,7 +15,7 @@ import { CalendarEntry } from "./row";
 import { calendarDate, calendarSearch, calendarSelection } from "./search";
 import {
   type Choices,
-  calendarFilters,
+  calendarListing,
   calendarRows,
   categoriesFor,
   cleared,
@@ -51,26 +51,22 @@ export function Calendar({
 }: CalendarProps) {
   const { ice, teamId } = choices;
   const { day, view } = range;
-  const filters = calendarFilters(search, choices);
-  const { visible, byDay, window } = calendarRows(
-    choices,
-    range,
-    filters,
-    timeZone,
-    now,
-  );
   const requested = calendarSelection(search);
-  const pending = !!busy || !!ice.busy;
-  const incomplete =
-    unavailable ||
-    (typeof ice.unavailable === "function"
-      ? ice.unavailable(window)
-      : ice.unavailable);
+  const { filters, visible, byDay, window, pending, incomplete } =
+    calendarListing(
+      choices,
+      range,
+      requested,
+      timeZone,
+      now,
+      busy,
+      unavailable,
+    );
   // A failed or pending feed cannot tell us which of its filters are still
   // valid. Carry the requested choices through date, view and mode changes.
   const selection =
     pending || incomplete
-      ? { day, view, mode: filters.mode, ...requested }
+      ? { day, view, ...requested }
       : calendarSearch(range, filters);
   const position = useCalendarReturn(guild, teamId, requested, pending);
   const followingToday = useRef(!calendarDate(search.day));
@@ -123,8 +119,8 @@ export function Calendar({
     filters.region;
   const showAll = filters.mode === "mine" && ice.types.length > 0;
   const connected = useIceOnline();
-  // The person opens All events themselves. Their calendar day, view and
-  // rink filters stay in force, and a new selection ends this guide.
+  // The guide follows the chosen dates, view and rink filters. A new
+  // selection ends it.
   const canGuide =
     publicIceGuide &&
     connected &&
