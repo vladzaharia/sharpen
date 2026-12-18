@@ -641,6 +641,9 @@ describe("a paused server", () => {
     platformRemoved: "platform: the directory's write",
     platformSuspend: "platform: an operator must be able to resume",
     platformHone: "platform: an operator can set server access while paused",
+    platformFilmCharges: "platform: read of unresolved holds",
+    platformReconcileFilm:
+      "platform: closes a failed charge without starting work",
     platformRetry: "platform: an operator's action",
     platformForget: "platform: an operator's deletion on request",
     platformLeave: "platform: Remove pauses the server itself",
@@ -730,6 +733,7 @@ describe("a paused server", () => {
                 name === "handleDm" ? dmPress : creation(),
                 moduleState,
                 moduleState,
+                ...(name === "honePanel" ? [moduleState] : []),
               )) ?? null,
             );
           } catch (error) {
@@ -739,6 +743,8 @@ describe("a paused server", () => {
         },
       );
       if (name in QUIET) expect(outcome.text, name).toBe("null");
+      else if (name === "honeLifecycle")
+        expect(outcome.text, name).toBe(JSON.stringify({ state: "missing" }));
       else if (sessionOnly.includes(name))
         expect(outcome.text, name).toContain("Unknown action");
       else expect(outcome.text, name).toContain(SERVER_PAUSED);

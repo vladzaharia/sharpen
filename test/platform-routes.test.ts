@@ -134,6 +134,7 @@ const apiPaths = [
   "/api/platform/servers",
   "/api/platform/audit",
   `/api/platform/servers/${A}`,
+  `/api/platform/servers/${A}/film`,
 ];
 const pagePaths = [
   "/platform/promotion",
@@ -204,6 +205,7 @@ describe("platform routes answer only operators", () => {
         "resume",
         "remove",
         "retry/posts",
+        "film",
         "hone",
       ]) {
         // A valid origin and token do not change the answer; nor does a missing one.

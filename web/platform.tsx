@@ -45,6 +45,7 @@ import { Crest, useChangeMotion } from "./brand";
 import { ApiError, appHref, get, post } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
 import styles from "./platform.css?url";
+import { FilmCharges } from "./platform-film";
 import { PrivateRead } from "./platform-read";
 import { accessLost } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
@@ -367,6 +368,7 @@ function ServerList() {
 }
 
 type Step = "suspend" | "resume" | "remove";
+type ServerAction = Step | "film";
 
 const COPY: Record<Step, { title: string; body: string; confirm: string }> = {
   suspend: {
@@ -499,7 +501,7 @@ function ServerHeader({
   paused: boolean;
   resumed: boolean;
   busy: boolean;
-  choose: (step: Step) => void;
+  choose: (step: ServerAction) => void;
 }) {
   const name = nameOf(server);
   const status = useChangeMotion<HTMLDivElement>(Number(paused), "receipt");
@@ -542,6 +544,9 @@ function ServerHeader({
             {!paused && (
               <RowMenuItem onClick={() => choose("suspend")}>Pause</RowMenuItem>
             )}
+            <RowMenuItem onClick={() => choose("film")}>
+              Analysis charges
+            </RowMenuItem>
             <RowMenuItem destructive onClick={() => choose("remove")}>
               Remove Sharpen
             </RowMenuItem>
@@ -654,7 +659,7 @@ function Summary({
 function DetailView({ detail }: { detail: Detail }) {
   const { server, live, league, csrf } = detail;
   const client = useQueryClient();
-  const [step, setStep] = useState<Step | null>(null);
+  const [step, setStep] = useState<ServerAction | null>(null);
   const writing = useRef(false);
   const summary = live ?? server.summary;
   const paused = live ? live.suspended : server.suspendedAt !== null;
@@ -711,7 +716,7 @@ function DetailView({ detail }: { detail: Detail }) {
   useEffect(() => {
     if (stale) setStep(null);
   }, [stale]);
-  function choose(next: Step | null) {
+  function choose(next: ServerAction | null) {
     clearToasts(receiptScope);
     write.reset();
     setStep(next);
@@ -760,15 +765,20 @@ function DetailView({ detail }: { detail: Detail }) {
       ) : (
         <EmptyReport>Nothing reported yet.</EmptyReport>
       )}
-      {step && !stale && (
-        <ServerConfirmation
-          server={server}
-          action={step}
-          busy={write.isPending}
-          error={write.error}
-          submit={(value) => submit({ action: step, value })}
-          close={() => choose(null)}
-        />
+      {step === "film" ? (
+        <FilmCharges guild={server.id} close={() => choose(null)} />
+      ) : (
+        step &&
+        !stale && (
+          <ServerConfirmation
+            server={server}
+            action={step}
+            busy={write.isPending}
+            error={write.error}
+            submit={(value) => submit({ action: step, value })}
+            close={() => choose(null)}
+          />
+        )
       )}
     </>
   );
@@ -777,6 +787,7 @@ function DetailView({ detail }: { detail: Detail }) {
 const ACTIONS: Record<string, string> = {
   "hone-on": "Turned on Hone",
   "hone-off": "Turned off Hone",
+  "film-reconcile": "Closed an analysis charge",
   suspend: "Paused",
   forget: "Cleared lineup data",
   resume: "Resumed",
