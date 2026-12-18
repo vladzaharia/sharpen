@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { isSnowflake } from "../protocol";
-import { type MethodId, SIGN_IN_METHODS } from "./methods";
+import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
+import { ACCOUNT_METHODS, type MethodId } from "./methods";
 import { avatarHashOf } from "./session";
 
 export const ACCOUNT_SEARCH_LIMIT = 25;
@@ -9,7 +10,9 @@ const QUERY_LIMIT = 100;
 export interface MethodRow {
   id: MethodId;
   label: string;
-  identity: string;
+  /** The linked account's name, or the address, shown to its owner only. */
+  identity?: string;
+  removable: boolean;
 }
 export interface AccountSummary {
   discordId: string;
@@ -30,20 +33,40 @@ interface UserRow {
   discordId: string;
 }
 
-/** The one place a person's sign-in methods are derived. Registry order; a provider the registry does not list is dropped. */
+/** Whether the account holds an email a person verified. A placeholder is never one. */
+export const hasEmail = (user: {
+  email: string;
+  emailVerified: boolean | number;
+}) =>
+  Boolean(user.emailVerified) && !user.email.endsWith(OAUTH_PLACEHOLDER_SUFFIX);
+
+/** The one place a person's sign-in methods are derived. Registry order; a provider the registry does not list is dropped. `self` shows the address; anyone else sees the label only. */
 export function methodRows(
-  user: { name: string },
+  user: { name: string; email: string; emailVerified: boolean | number },
   accounts: { providerId: string; accountId: string }[],
+  viewer: "self" | "other",
 ): MethodRow[] {
-  return SIGN_IN_METHODS.flatMap((method) =>
-    accounts
+  return ACCOUNT_METHODS.flatMap((method): MethodRow[] => {
+    if (method.kind === "email")
+      return hasEmail(user)
+        ? [
+            {
+              id: method.id,
+              label: method.label,
+              ...(viewer === "self" ? { identity: user.email } : {}),
+              removable: method.removable,
+            },
+          ]
+        : [];
+    return accounts
       .filter((account) => account.providerId === method.id)
       .map((account) => ({
         id: method.id,
         label: method.label,
         identity: method.identity(user, account),
-      })),
-  );
+        removable: method.removable,
+      }));
+  });
 }
 
 const summary = (row: UserRow): AccountSummary => {
@@ -59,13 +82,14 @@ const summary = (row: UserRow): AccountSummary => {
 export async function personAccount(
   env: Env,
   discordId: string,
+  viewer: "self" | "other" = "other",
 ): Promise<PersonAccount | null> {
   if (!isSnowflake(discordId)) return null;
   const user = await env.ACCOUNTS.prepare(
-    `SELECT "id","name","image","discordId" FROM "user" WHERE "discordId" = ? AND "kind" = 'person' AND "disabledAt" IS NULL`,
+    `SELECT "id","name","image","discordId","email","emailVerified" FROM "user" WHERE "discordId" = ? AND "kind" = 'person' AND "disabledAt" IS NULL`,
   )
     .bind(discordId)
-    .first<UserRow>();
+    .first<UserRow & { email: string; emailVerified: number }>();
   if (!user) return null;
   const [accounts, live] = await env.ACCOUNTS.batch([
     env.ACCOUNTS.prepare(
@@ -81,6 +105,7 @@ export async function personAccount(
     methods: methodRows(
       user,
       (accounts?.results ?? []) as { providerId: string; accountId: string }[],
+      viewer,
     ),
     signedIn: (live?.results.length ?? 0) > 0,
   };

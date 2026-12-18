@@ -3,7 +3,30 @@ import {
   SIGN_IN_METHODS,
   type SignInMethod,
 } from "./accounts/methods.ts";
-import { ACCESS_ERRORS, REPORT_LABEL } from "./copy.ts";
+import {
+  CODE_EXPIRED,
+  CODE_LABEL,
+  CODE_WRONG,
+  CONTINUE,
+  codeSentTo,
+  EMAIL_INVALID,
+  EMAIL_LABEL,
+  EMAIL_LIMITED,
+  LINK_CANCEL,
+  LINK_CHOICE,
+  LINK_ELSEWHERE,
+  LINK_EXPIRED,
+  LINK_IN_APP,
+  LINK_WITH_DISCORD,
+  linkContinueTitle,
+  linkEmailTitle,
+  PASSWORD_LABEL,
+  PASSWORD_WRONG,
+  REPORT_LABEL,
+  SIGN_IN,
+  UNKNOWN_EMAIL_HEADING,
+  USE_ANOTHER_EMAIL,
+} from "./copy.ts";
 import { DELETE_ACCOUNT, productHead, REPORT_ABUSE } from "./core/app-head.ts";
 import {
   APP_DEFAULT_ACCENTS,
@@ -240,33 +263,83 @@ const methodAction = (
   `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}">${method.button.mark}${label ?? method.button.text}</a>`;
 const discordAction = (next: string, label?: string) =>
   methodAction(DISCORD_METHOD, next, label);
-function demoAccount(
+/** The step after the email field. An error belongs to the step it was answered on. */
+export type SignInStep =
+  | { kind: "email"; error?: "invalid" | "limited" | "expired" }
+  | { kind: "code"; address: string; request: string; error?: "wrong" }
+  | { kind: "password"; address: string; error?: "wrong" | "limited" };
+
+const stepError = (id: string, message: string | undefined) =>
+  message
+    ? `<p class="field-error" id="${id}" role="alert">${message}</p>`
+    : "";
+const STEP_ERRORS = {
+  invalid: EMAIL_INVALID,
+  expired: CODE_EXPIRED,
+  wrong: CODE_WRONG,
+} as const;
+
+/** Every step posts to the auth host's /signin, the one path an installed app's web view allows. */
+function emailForm(
   next: string,
   origin: string | undefined,
-  error: "error" | "limited" | false,
+  step: SignInStep,
   sheet?: string,
 ) {
-  // The Auth host's public landing page is /. Post credentials only to
-  // its explicit sign-in endpoint, independent of the return destination.
   const auth = origin ? publicUrl("/signin", origin) : "/signin";
   const path = sheet ? `/signin?sheet=${encodeURIComponent(sheet)}` : "/signin";
   const action = auth === "/signin" ? path : new URL(path, auth).href;
-  return `<details class="demo-account"${error ? " open" : ""}>
-    <summary id="demo-account"${error ? ' aria-describedby="demo-error" autofocus' : ""}>Demo account</summary>
-    <form class="stack" method="post" action="${escapeHtml(action)}" aria-labelledby="demo-account">
-      <input type="hidden" name="next" value="${escapeHtml(next)}">
-      ${error ? `<p class="field-error" id="demo-error" role="alert">${error === "limited" ? ACCESS_ERRORS.limited : "Incorrect email or password."}</p>` : ""}
+  const hidden = (name: string, value: string) =>
+    `<input type="hidden" name="${name}" value="${escapeHtml(value)}">`;
+  const restart = `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`;
+  const another = `<a class="button button--quiet" href="${escapeHtml(origin ? publicUrl(restart, origin) : restart)}">${USE_ANOTHER_EMAIL}</a>`;
+  const failed = step.error !== undefined;
+  const message =
+    step.error === undefined
+      ? undefined
+      : step.error === "limited"
+        ? EMAIL_LIMITED
+        : step.kind === "password"
+          ? PASSWORD_WRONG
+          : STEP_ERRORS[step.error];
+  const error = (id: string) => stepError(id, message);
+  const form = (body: string, button: string, extra = "") =>
+    `<form class="stack sign-in-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${extra}${body}<button type="submit" class="button button--secondary">${button}</button></form>`;
+  if (step.kind === "code")
+    return (
+      form(
+        `<p class="sign-in-address">${escapeHtml(codeSentTo(step.address))}</p>
       <div class="field">
-        <label for="demo-email">Demo email</label>
-        <input id="demo-email" type="email" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
-      </div>
+        <label for="sign-in-code">${CODE_LABEL}</label>
+        <input id="sign-in-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
+        ${error("sign-in-error")}
+      </div>`,
+        SIGN_IN,
+        `${hidden("step", "code")}${hidden("request", step.request)}${hidden("email", step.address)}`,
+      ) + another
+    );
+  if (step.kind === "password")
+    return (
+      form(
+        `<p class="sign-in-address"><bdi>${escapeHtml(step.address)}</bdi></p>
       <div class="field">
-        <label for="demo-password">Demo password</label>
-        <input id="demo-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
-      </div>
-      <button type="submit" class="button button--secondary">Sign in</button>
-    </form>
-  </details>`;
+        <label for="sign-in-password">${PASSWORD_LABEL}</label>
+        <input id="sign-in-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
+        ${error("sign-in-error")}
+      </div>`,
+        SIGN_IN,
+        `${hidden("step", "password")}${hidden("username", step.address)}`,
+      ) + another
+    );
+  return form(
+    `<div class="field">
+        <label for="sign-in-email">${EMAIL_LABEL}</label>
+        <input id="sign-in-email" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="go"${failed ? ' autofocus aria-describedby="sign-in-error" aria-invalid="true"' : ""} required>
+        ${error("sign-in-error")}
+      </div>`,
+    CONTINUE,
+    hidden("step", "email"),
+  );
 }
 
 /** The one sign-in screen for a signed-out person. `next` is already validated. */
@@ -275,33 +348,142 @@ export function signInPage(
   server?: ServerBrand,
   origin?: string,
   theme?: Theme,
-  demo: boolean | "error" | "limited" = false,
+  step: SignInStep = { kind: "email" },
   userAgent = "",
   sheet?: string,
 ) {
   const app = entryApp(next);
-  const available = demo && (app === "player" || app === "gameday");
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
   return shell({
     title,
     theme,
     app,
+    status:
+      step.error === "limited"
+        ? 429
+        : step.error === "wrong"
+          ? 401
+          : step.error
+            ? 400
+            : 200,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions:
       SIGN_IN_METHODS.filter((method) => canOpenSignIn(userAgent, method.start))
         .map((method) => methodAction(method, next, undefined, sheet))
-        .join("") +
-      (available
-        ? demoAccount(next, origin, demo === true ? false : demo, sheet)
-        : ""),
+        .join("") + emailForm(next, origin, step, sheet),
     // After an unsuccessful POST the destination came from the form body.
     themeAction:
-      available && typeof demo === "string" && origin
-        ? publicUrl(
-            `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`,
-            origin,
-          )
+      step.kind !== "email" || step.error
+        ? origin
+          ? publicUrl(
+              `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`,
+              origin,
+            )
+          : undefined
         : undefined,
+    origin,
+  });
+}
+
+/** The pages a mailed link opens on the auth host. Nothing here loads from another origin or sends a referrer. */
+export type EmailLinkPage =
+  | { kind: "continue"; token: string; next: string }
+  | { kind: "in-app" }
+  | { kind: "elsewhere"; next: string }
+  | { kind: "expired" }
+  | { kind: "not-linked" };
+export function emailLinkPage(
+  page: EmailLinkPage,
+  origin: string,
+  theme?: Theme,
+) {
+  const again = (next?: string) =>
+    `<a class="button button--primary" href="${escapeHtml(publicUrl(`/signin${next ? `?next=${encodeURIComponent(next)}` : ""}`, origin))}">${SIGN_IN}</a>`;
+  const app = page.kind === "continue" ? entryApp(page.next) : null;
+  const heading = {
+    continue: app ? linkContinueTitle(APP_NAMES[app]) : SIGN_IN,
+    "in-app": LINK_IN_APP,
+    elsewhere: LINK_ELSEWHERE,
+    expired: LINK_EXPIRED,
+    "not-linked": UNKNOWN_EMAIL_HEADING,
+  }[page.kind];
+  const signIn = publicUrl("/signin", origin);
+  const linkAction =
+    signIn === "/signin" ? "/auth/email" : new URL("/auth/email", signIn).href;
+  const actions =
+    page.kind === "continue"
+      ? `<form method="post" action="${escapeHtml(linkAction)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><button type="submit" class="button button--primary">${CONTINUE}</button></form>`
+      : page.kind === "elsewhere"
+        ? again(page.next)
+        : page.kind === "expired"
+          ? again()
+          : "";
+  return shell({
+    title: heading,
+    theme,
+    status: page.kind === "expired" ? 400 : 200,
+    app: app ?? undefined,
+    heading: `<h1>${escapeHtml(heading)}</h1>`,
+    actions,
+    origin,
+  });
+}
+const authAction = (path: string, origin: string) => {
+  const signIn = publicUrl("/signin", origin);
+  return signIn === "/signin" ? path : new URL(path, signIn).href;
+};
+
+/** The page a not-linked email's link opens in the browser that asked: the one way on is Discord. */
+export function unknownEmailPage(
+  token: string,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  return shell({
+    title: UNKNOWN_EMAIL_HEADING,
+    theme,
+    app: entryApp(next) ?? undefined,
+    heading: `<h1>${UNKNOWN_EMAIL_HEADING}</h1>`,
+    actions: `<form method="post" action="${escapeHtml(authAction("/auth/email/attach", origin))}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" class="${DISCORD_METHOD.button.className}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</button></form>`,
+    origin,
+  });
+}
+
+/** After Discord: the signed-in person decides whether the address joins this account. */
+export function linkConfirmPage(
+  address: string,
+  name: string,
+  csrf: string,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  const title = linkEmailTitle(address, name);
+  return shell({
+    title: escapeHtml(title),
+    theme,
+    app: entryApp(next) ?? undefined,
+    heading: `<h1>${escapeHtml(title)}</h1>`,
+    actions: `<form method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${LINK_CHOICE}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
+    origin,
+  });
+}
+
+/** A link that ended in a refusal: a heading and the one way on. */
+export function linkNoticePage(
+  title: string,
+  next: string,
+  origin: string,
+  status: number,
+  theme?: Theme,
+) {
+  return shell({
+    title: escapeHtml(title),
+    theme,
+    status,
+    heading: `<h1>${escapeHtml(title)}</h1>`,
+    actions: `<a class="button button--primary" href="${escapeHtml(loginReturnUrl(next, origin))}">${CONTINUE}</a>`,
     origin,
   });
 }

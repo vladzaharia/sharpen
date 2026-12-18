@@ -19,15 +19,12 @@ import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
-import { signInDemo } from "./accounts/demo";
-import {
-  bindNativeSession,
-  nativeInProgress,
-  nativePending,
-} from "./accounts/native";
+import { emailStep } from "./accounts/email-routes";
+import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
+import { selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
@@ -110,7 +107,6 @@ import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
-import { reviewDestination } from "./review/access";
 import { validServerSignature } from "./server-link";
 import { BRAND_CACHE_SECONDS, BRAND_WAIT_MS } from "./server-name";
 import { botLines } from "./stick-puck/adapters/index";
@@ -512,20 +508,8 @@ async function route(
       return invalid();
     }
     const params = new URLSearchParams(body);
-    if (url.pathname === "/signin" && params.has("username")) {
-      const result = await signInDemo(request, env, params);
-      if (result instanceof Response) return result;
-      const page = signInPage(
-        result,
-        undefined,
-        url.origin,
-        readTheme(request.headers.get("Cookie")),
-        "error",
-        request.headers.get("User-Agent") ?? "",
-        (await nativePending(request, env))?.attempt,
-      );
-      return new Response(page.body, { status: 401, headers: page.headers });
-    }
+    if (url.pathname === "/signin" && params.has("step"))
+      return emailStep(request, env, ctx, params);
     if (body.length > 64) return invalid();
     const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
@@ -565,7 +549,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(next)),
+      undefined,
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
     );
@@ -615,7 +599,7 @@ async function route(
       await signedServer(env, next),
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      Boolean(reviewDestination(next)),
+      undefined,
       request.headers.get("User-Agent") ?? "",
     );
   }
@@ -629,6 +613,8 @@ async function route(
     });
   const peopleAccount = await peopleAccountRoute(request, env);
   if (peopleAccount) return peopleAccount;
+  const selfAccount = await selfAccountRoute(request, env, ctx);
+  if (selfAccount) return selfAccount;
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
   const agenda = await agendaRoute(request, env);
@@ -779,7 +765,7 @@ async function route(
       commit: env.COMMIT,
     });
   }
-  const platform = await platformRoute(request, env);
+  const platform = await platformRoute(request, env, ctx);
   if (platform) return platform;
   if (url.pathname.startsWith("/auth/"))
     return (

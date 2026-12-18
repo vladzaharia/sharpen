@@ -1096,13 +1096,24 @@ export class Workshop extends DurableObject<Env> {
     guildId: string;
     detail?: string;
     suspended?: boolean;
+    /** A repeat of the same operator's request writes no second row. */
+    requestId?: string;
   }) {
     this.directoryOnly();
     if (!DIRECTORY_ACTIONS.includes(entry.action))
       throw new InputError("Unknown action.");
     if (!isSnowflake(entry.guildId) || !isSnowflake(entry.operatorId))
       throw new InputError("Choose a Discord server.");
-    return recordOperatorAction(this.ctx.storage, entry, Date.now());
+    const write = () =>
+      recordOperatorAction(this.ctx.storage, entry, Date.now());
+    return entry.requestId === undefined
+      ? write()
+      : runMutation(
+          this.ctx.storage,
+          "mutations",
+          `platform-action:${entry.operatorId}:${entry.action}:${entry.requestId}`,
+          write,
+        );
   }
   /** Directory side: an operator's first use of administrator access on a server. Idempotent. */
   recordOperatorAdmin(operatorId: string, guildId: string) {

@@ -18,6 +18,7 @@ import { defaults, minutes, refreshOptions } from "../src/mobile/planner";
 import type { PlayerHome } from "../src/player/views";
 import { reviewServer, sessionWorkshop } from "../src/review/access";
 import { REVIEW_USER } from "../src/review/club";
+import { fakeMail } from "./fakes/mail";
 import { guildId } from "./helpers";
 import { outbound } from "./setup";
 
@@ -27,7 +28,12 @@ const rally = "https://rally.sharpen.here";
 const SESSION_COOKIE = "__Secure-sharpen.session_token";
 const username = "test@example.invalid";
 const password = crypto.randomUUID();
-const credentials = { username, password, next: "/apps/player" };
+const credentials = {
+  step: "password",
+  username,
+  password,
+  next: "/apps/player",
+};
 const bindings = { ...env } as unknown as Env;
 
 async function send(url: string, init: RequestInit = {}, local = bindings) {
@@ -201,6 +207,7 @@ describe("The isolated mobile demo", () => {
       password: "p".repeat(32),
     });
     const response = await submit({
+      step: "password",
       username: "skater@example.com",
       password: "p".repeat(32),
       next: "/apps/player",
@@ -210,12 +217,19 @@ describe("The isolated mobile demo", () => {
     expect(await count("session")).toBe(0);
   });
 
-  it("is shown only for Stride and Rally, never reflects credentials or follows a supplied return URL", async () => {
-    const entry = `${auth}/?next=/apps/player`;
-    expect(await (await send(entry)).text()).toContain("Demo account");
-    expect(await (await send(`${auth}/?next=/dashboard`)).text()).not.toContain(
-      "Demo account",
-    );
+  it("asks for a password only for Stride and Rally, never reflects a password or follows a supplied return URL", async () => {
+    fakeMail();
+    const ask = async (next: string) =>
+      (
+        await submit(
+          { step: "email", email: username, next },
+          {
+            "CF-Connecting-IP": "203.0.113.50",
+          },
+        )
+      ).text();
+    expect(await ask("/apps/player")).toContain('type="password"');
+    expect(await ask("/dashboard")).not.toContain('type="password"');
     for (const next of [
       "/setup",
       "/apps/sharpening",
@@ -238,7 +252,6 @@ describe("The isolated mobile demo", () => {
     expect(response.headers.has("Set-Cookie")).toBe(false);
     const page = await response.text();
     expect(page).not.toContain(password);
-    expect(page).not.toContain("other@example.invalid");
     const wrong = await submit({
       ...credentials,
       password: crypto.randomUUID(),
@@ -260,7 +273,7 @@ describe("The isolated mobile demo", () => {
     const limited = await submit();
     expect(limited.status).toBe(429);
     expect(limited.headers.has("Set-Cookie")).toBe(false);
-    expect(await limited.text()).toContain("Please wait a minute");
+    expect(await limited.text()).toContain("Wait a few minutes");
     expect(await count("session")).toBe(0);
     vi.setSystemTime(Date.now() + 301_000);
     expect((await submit()).status).toBe(303);

@@ -2,13 +2,18 @@ import type { BetterAuthOptions } from "better-auth";
 import type { Env } from "../env";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes.ts";
 
-export type MethodId = "discord";
+/** A method signed in to through a provider's page. */
+export type OAuthMethodId = "discord";
+export type MethodId = OAuthMethodId | "email";
 export type Providers = NonNullable<BetterAuthOptions["socialProviders"]>;
 
 export interface SignInMethod {
-  id: MethodId;
+  id: OAuthMethodId;
+  kind: "oauth";
   /** The method's name in rows: "Discord". */
   label: string;
+  /** Whether a person can take it off their account. Discord is who they are, so never. */
+  removable: boolean;
   /** GET path on the auth host that starts sign-in; the app sheet may name it as `via`. */
   start: `/auth/${string}`;
   /** The sign-in page button. `mark` is inline SVG markup; `className` the full class list. */
@@ -37,7 +42,9 @@ export const discordReady = (env: Env) =>
 /** The Discord entry, for pages that are about Discord in particular. */
 export const DISCORD_METHOD: SignInMethod = {
   id: "discord",
+  kind: "oauth",
   label: "Discord",
+  removable: false,
   start: "/auth/discord",
   button: {
     text: "Continue with Discord",
@@ -66,8 +73,31 @@ export const DISCORD_METHOD: SignInMethod = {
   identity: (user) => user.name,
 };
 
-/** Every sign-in method, in the order the sign-in page offers them. */
+/** Email has no provider page, button or start: it signs in with a code or link (see `email.ts`). */
+export interface EmailMethod {
+  id: "email";
+  kind: "email";
+  label: string;
+  removable: boolean;
+  ready(env: Env): boolean;
+}
+
+export const EMAIL_METHOD: EmailMethod = {
+  id: "email",
+  kind: "email",
+  label: "Email",
+  removable: true,
+  ready: (env) => Boolean(env.EMAIL),
+};
+
+/** The methods that start from a provider's page, in the order the sign-in page offers them. */
 export const SIGN_IN_METHODS: readonly SignInMethod[] = [DISCORD_METHOD];
+
+/** Every method a person can hold, in the order My Profile lists them. */
+export const ACCOUNT_METHODS: readonly (SignInMethod | EmailMethod)[] = [
+  DISCORD_METHOD,
+  EMAIL_METHOD,
+];
 
 export const methodById = (id: string) =>
   SIGN_IN_METHODS.find((method) => method.id === id);

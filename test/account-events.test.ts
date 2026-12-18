@@ -82,6 +82,7 @@ it("every sign out everywhere is recorded once, by who, where and when, and noth
       actorAccountId: actor.accountId,
       kind: "signed-out-everywhere",
       guildId: G,
+      method: null,
       createdAt: "2030-01-01T12:00:00.000Z",
     },
   ]);

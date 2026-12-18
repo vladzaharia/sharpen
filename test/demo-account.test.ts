@@ -42,7 +42,12 @@ async function signIn(username: string, password: string) {
         "Sec-Fetch-Site": "same-origin",
         "CF-Connecting-IP": `203.0.113.${calls}`,
       },
-      body: new URLSearchParams({ username, password, next: "/apps/player" }),
+      body: new URLSearchParams({
+        step: "password",
+        username,
+        password,
+        next: "/apps/player",
+      }),
     }),
     bindings,
     ctx,

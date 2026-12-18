@@ -1670,3 +1670,68 @@ export const ACCOUNT_ADMIN_ONLY = "Only a server administrator can do this.";
 export const ACCOUNT_NOT_IN_SERVER = "This person isn’t in this server.";
 export const ACCOUNTS_HEADING = "Accounts";
 export const NO_MATCHING_ACCOUNTS = "No matching accounts.";
+
+export const MAIL_SIGN_IN_SUBJECT = "Sign in to Sharpen";
+export const MAIL_SIGN_IN_LINK = "Sign in";
+export const mailSignInText = (code: string, link: string) =>
+  `Your code is ${code}.\n\nOr sign in with this link:\n${link}\n\nThe code and link work once, for 10 minutes, where you asked for them.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_NOT_LINKED_SUBJECT = "This email isn’t on a Sharpen account";
+export const MAIL_ADD_LINK = "Add this email";
+export const mailNotLinkedText = (link: string) =>
+  `Someone asked to sign in to Sharpen with this email. It isn’t on a Sharpen account.\n\nTo add it to yours, open this link and sign in with Discord:\n${link}\n\nThe link works once, for 10 minutes, where you asked for it.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_ADD_SUBJECT = "Add this email to Sharpen";
+export const mailAddText = (code: string, link: string) =>
+  `Your code is ${code}.\n\nOr add it with this link:\n${link}\n\nThe code and link work once, for 10 minutes, while you’re signed in to Sharpen.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_REMOVED_SUBJECT = "Email removed from Sharpen";
+export const MAIL_REMOVED_TEXT =
+  "This email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check My profile.";
+
+export const EMAIL_LABEL = "Email";
+export const CODE_LABEL = "Code";
+export const codeSentTo = (address: string) => `Check ${address} for a code.`;
+export const USE_ANOTHER_EMAIL = "Use another email";
+export const PASSWORD_LABEL = "Password";
+export const PASSWORD_WRONG = "Incorrect email or password.";
+export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
+export const LINK_IN_APP = "Enter the code in the app";
+export const LINK_ELSEWHERE = "Enter the code where you asked";
+export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
+export const LINK_WITH_DISCORD = "Link with Discord";
+export const linkEmailTitle = (address: string, name: string) =>
+  `Link ${address} to ${name}?`;
+export const LINK_CHOICE = "Link";
+export const LINK_CANCEL = "Cancel";
+// Sign-in page, link pages and sign-in methods.
+export const EMAIL_INVALID = "Enter an email address.";
+export const CODE_WRONG = "That code didn’t work.";
+export const CODE_EXPIRED = "That code has expired.";
+export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
+export const LINK_EXPIRED = "This link has expired";
+export const SIGN_IN = "Sign in";
+export const CONTINUE = "Continue";
+export const EMAIL_TAKEN = "This email is on another account";
+export const EMAIL_ALREADY = "Your account already has an email";
+export const addContinue = (address: string) => `Add ${address}`;
+export const ADD_ELSEWHERE = "Enter the code where you added this email";
+export const ADD = "Add";
+export const CHANGE_NEEDS_DISCORD = "Sign in with Discord to change these.";
+export const CANNOT_REMOVE = "This method can’t be removed.";
+
+// Operator remove of a sign-in method (platform account screen).
+export const REMOVE = "Remove";
+export const removeMethodTitle = (label: string, name: string) =>
+  `Remove ${label} from ${name}?`;
+export const REMOVE_METHOD_BODY = "They can no longer sign in with it.";
+export const methodRemoved = (label: string, name: string) =>
+  `${label} removed from ${name}.`;
+export const AUDIT_REMOVED_METHOD = "Removed a sign-in method";
+export const METHODS_WHO_SEES =
+  "Your server’s administrators see which methods you use, not your email address.";
+export const ADD_EMAIL = "Add email";
+export const SEND_CODE = "Send code";
+export const SEND_AGAIN = "Send again";
+export const EMAIL_ADDED = "Email added.";
+export const REMOVE_EMAIL_TITLE = "Remove email?";
+export const removeEmailBody = (address: string) =>
+  `${address} can no longer sign in.`;
+export const EMAIL_REMOVED = "Email removed.";

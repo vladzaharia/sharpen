@@ -97,7 +97,13 @@ export async function activitySignIn(
           const again = await internalAdapter.findAccounts(account.id);
           if (!again.some((a) => a.providerId === "discord")) throw error;
         });
-    const issued = await issueSession(env, origin, account.id, "activity");
+    const issued = await issueSession(
+      env,
+      origin,
+      account.id,
+      "activity",
+      "discord",
+    );
     return Response.json({
       session: issued.signed,
       csrf: issued.session.csrf,

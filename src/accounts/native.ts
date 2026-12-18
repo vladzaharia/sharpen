@@ -220,6 +220,7 @@ export async function nativeFinish(
         accountId: session.accountId,
         issuedAt: new Date().toISOString(),
         next: pending.next,
+        method: session.method,
       }),
     );
     // The system browser keeps no session.
@@ -250,17 +251,25 @@ export async function nativeExchange(
     typeof identity.issuedAt !== "string"
   )
     return again();
-  // A sign out everywhere after the approval ends it too.
+  // A sign out everywhere, or the removal of the method that approved it, ends the approval too.
+  const method =
+    identity.method === "discord" || identity.method === "email"
+      ? identity.method
+      : null;
   const ended = await env.ACCOUNTS.prepare(
-    `SELECT 1 FROM "account_events" WHERE "accountId" = ? AND "createdAt" > ? LIMIT 1`,
+    `SELECT 1 FROM "account_events" WHERE "accountId" = ?1 AND "createdAt" > ?2 AND ("kind" = 'signed-out-everywhere' OR ("kind" = 'method-removed' AND "method" = ?3)) LIMIT 1`,
   )
-    .bind(identity.accountId, identity.issuedAt)
+    .bind(identity.accountId, identity.issuedAt, method ?? "discord")
     .first()
     .catch(() => true);
   if (ended) return again();
-  const issued = await issueSession(env, url.origin, identity.accountId).catch(
-    () => null,
-  );
+  const issued = await issueSession(
+    env,
+    url.origin,
+    identity.accountId,
+    undefined,
+    method ?? undefined,
+  ).catch(() => null);
   if (!issued) return again();
   const headers = new Headers({
     Location: HANDOFF_PATH,

@@ -43,7 +43,14 @@ const account = (signedIn: boolean) => ({
     account: {
       discordId: P,
       name: "skater",
-      methods: [{ id: "discord", label: "Discord", identity: "skater" }],
+      methods: [
+        {
+          id: "discord",
+          label: "Discord",
+          identity: "skater",
+          removable: false,
+        },
+      ],
       signedIn,
     },
   },
@@ -56,14 +63,26 @@ describe("MethodList", () => {
     const out = renderToStaticMarkup(
       <MethodList
         methods={[
-          { id: "discord", label: "Discord", identity: "skater" },
-          { id: "discord", label: "Second", identity: "other" },
+          {
+            id: "discord",
+            label: "Discord",
+            identity: "skater",
+            removable: false,
+          },
+          {
+            id: "discord",
+            label: "Second",
+            identity: "other",
+            removable: false,
+          },
         ]}
       />,
     );
     expect(out.match(/<dt>/g)).toHaveLength(2);
     expect(out.indexOf("Discord")).toBeLessThan(out.indexOf("Second"));
-    expect(out).toContain("<dd>skater</dd>");
+    expect(out).toContain(
+      '<dd class="method-value" title="skater">skater</dd>',
+    );
     expect(out).not.toContain("<svg");
     expect(renderToStaticMarkup(<MethodList methods={[]} />)).toBe("");
   });
@@ -78,7 +97,9 @@ describe("PersonSignIn", () => {
     const out = html();
     expect(out).toContain(`<h2>${SIGN_IN_METHODS_HEADING}</h2>`);
     expect(out).toContain("<dt>Discord</dt>");
-    expect(out).toContain("<dd>skater</dd>");
+    expect(out).toContain(
+      '<dd class="method-value" title="skater">skater</dd>',
+    );
     expect(out).toMatch(
       new RegExp(
         `<div class="preference-heading"><h2>${SIGN_IN_METHODS_HEADING}</h2><button(?![^>]*disabled)[^>]*>${SIGN_OUT_EVERYWHERE}</button></div>`,

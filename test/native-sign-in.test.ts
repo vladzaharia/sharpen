@@ -556,7 +556,7 @@ describe("sign-in from the installed apps", () => {
       expect(page.status).toBe(200);
       const html = await page.text();
       expect(html).toContain("Discord");
-      expect(html).toContain("Demo account");
+      expect(html).toContain('name="email"');
       expect(html).toContain(`&amp;sheet=${attemptOf(sheet)}"`);
       expect(html).toContain(`action="${postTo(sheet)}"`);
     }
@@ -574,7 +574,7 @@ describe("sign-in from the installed apps", () => {
       headers: { Cookie: sheetJar(sheet), ...NAVIGATION },
     });
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("Demo account");
+    expect(await page.text()).toContain('name="email"');
   });
 
   it("starts only from a navigation the browser itself began, and a website's navigation sets no cookie", async () => {
@@ -624,7 +624,12 @@ describe("sign-in from the installed apps", () => {
         ),
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ username, password, next: sheet.next }),
+      body: new URLSearchParams({
+        step: "password",
+        username,
+        password,
+        next: sheet.next,
+      }),
     });
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe(`${origin}/`);
@@ -645,7 +650,12 @@ describe("sign-in from the installed apps", () => {
         Cookie: sheetJar(sheet),
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ username, password, next: sheet.next }),
+      body: new URLSearchParams({
+        step: "password",
+        username,
+        password,
+        next: sheet.next,
+      }),
     });
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe(
@@ -688,7 +698,12 @@ describe("sign-in from the installed apps", () => {
         Cookie: sheetJar(sheet),
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ username, password, next: sheet.next }),
+      body: new URLSearchParams({
+        step: "password",
+        username,
+        password,
+        next: sheet.next,
+      }),
     });
     const finish = await visit(response.headers.get("Location") ?? "", {
       headers: { Cookie: jar(sheetJar(sheet), response), ...NAVIGATION },

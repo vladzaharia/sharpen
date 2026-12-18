@@ -1449,15 +1449,23 @@ try {
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
     // The header theme trigger follows the lockup and precedes sign-in.
     const order = [];
-    for (let index = 0; index < 8; index += 1) {
+    for (let index = 0; index < 10; index += 1) {
       await page.keyboard.press("Tab");
-      order.push(await page.evaluate(() => document.activeElement.textContent));
+      order.push(
+        await page.evaluate(
+          () =>
+            document.activeElement.labels?.[0]?.textContent ??
+            document.activeElement.textContent,
+        ),
+      );
     }
     assert.deepEqual(order, [
       "Skip to content",
       "Sharpen Auth",
       "Theme",
       "Continue with Discord",
+      "Email",
+      "Continue",
       "Guides",
       "Terms",
       "Privacy",

@@ -103,6 +103,8 @@ Use Node 24.22 or newer in the 24.x series (`.nvmrc`), or Node 26.12 or newer in
 
 Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, and `DISCORD_BOT_TOKEN`. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
 
+People sign in with Discord. A person can also add an email address and sign in with a code or link sent to it. Mail goes out through the `EMAIL` binding. Under `cf dev` nothing is sent: each message is written to a local file and its path is printed in the console.
+
 ## Adding a league source
 
 A source is one folder under `src/team/league/sources/<id>/` that implements `LeagueSource` (`src/team/league/source.ts`). Nothing outside that folder names it.

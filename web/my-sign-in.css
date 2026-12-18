@@ -1,0 +1,33 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .my-methods {
+    --method-label: 4rem;
+  }
+  .my-methods > * {
+    flex-wrap: nowrap;
+    min-block-size: calc(var(--control-height) + 25px);
+  }
+  .my-methods dt {
+    flex: 0 0 var(--method-label);
+  }
+  .my-methods .method-value {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .my-methods .method-action {
+    flex: 0 0 auto;
+  }
+  .my-method-add {
+    display: grid;
+    gap: 16px;
+  }
+  .my-method-add .code-field input {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.2em;
+  }
+}

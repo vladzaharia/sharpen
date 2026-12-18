@@ -13,6 +13,7 @@ import type { AccountSummary, PublicAccount } from "../src/accounts/directory";
 import {
   ACCOUNTS_HEADING,
   ALLOW_HONE,
+  AUDIT_REMOVED_METHOD,
   counted,
   MODULE_NAMES,
   NO_MATCHING_ACCOUNTS,
@@ -810,6 +811,7 @@ const ACTIONS: Record<string, string> = {
   "retry-notices": "Retried notices",
   admin: "Used administrator access",
   "sign-out-everywhere": "Signed out everywhere",
+  "remove-method": AUDIT_REMOVED_METHOD,
 };
 
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
@@ -994,6 +996,7 @@ function AccountView({ csrf, account }: AccountRead) {
         name={account.name}
         account={account}
         path={`/api/platform/accounts/${account.discordId}/sign-out`}
+        removePath={`/api/platform/accounts/${account.discordId}/remove`}
         guild=""
         csrf={csrf}
         body={{}}

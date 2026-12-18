@@ -15,7 +15,7 @@ import {
   productionOrigins,
 } from "../hosts";
 import { isSnowflake } from "../protocol";
-import { accountEvents } from "./events";
+import { accountEvents, emailRequests } from "./events";
 import {
   type Audience,
   COOKIE_CACHE_SECONDS,
@@ -23,6 +23,7 @@ import {
   PERSON_SESSION_SECONDS,
   PLACEHOLDER_EMAIL_DOMAIN,
   SESSION_UPDATE_AGE_SECONDS,
+  type SignInMethodUsed,
 } from "./lifetimes";
 import { socialProvidersFor } from "./methods";
 import { hashPassword, verifyPassword } from "./password";
@@ -104,10 +105,19 @@ async function startingSession(
   )
     return false;
   const audience: Audience | null = demo ? "review" : requested;
+  let method: SignInMethodUsed | null;
+  // The library names the route by its pattern, `/callback/:id`.
+  if (ctx.path.startsWith("/callback/") && ctx.params?.id === "discord")
+    method = "discord";
+  else if (ctx.path === "/sign-in/username") method = "password";
+  else if (ctx.path === ISSUE_SESSION_PATH)
+    method = (session.method as SignInMethodUsed | null | undefined) ?? null;
+  else return false;
   return {
     data: {
       ...session,
       audience,
+      method,
       expiresAt: new Date(Date.now() + lifetimeOf(audience) * 1000),
     },
   };
@@ -137,6 +147,16 @@ async function linkingAccount(
     account.userId,
   )) as (User & { kind?: string; discordId?: string | null }) | null;
   return user?.kind === "person" && user.discordId === account.accountId;
+}
+
+/** Discord's profile mapping writes a placeholder address and `emailVerified: false` over the person's own on every sign-in. A callback never changes either. */
+async function updatingUser(
+  data: Partial<User> & Record<string, unknown>,
+  ctx: HookContext,
+) {
+  if (!ctx?.path.startsWith("/callback/")) return;
+  // The runner merges returned data over a copy another hook made, so a key cannot be deleted from it; an undefined value is dropped by the adapter.
+  return { data: { ...data, email: undefined, emailVerified: undefined } };
 }
 
 /** The library renews every session to a person's lifetime; a demo or Activity session never moves past its own end. Never refuses: a refusal answers 401 and clears the cookie. */
@@ -201,6 +221,7 @@ export function accountsOptions(env: Env, origin: string) {
       cookieCache: { enabled: true, maxAge: COOKIE_CACHE_SECONDS },
       additionalFields: {
         audience: { type: "string", required: false, input: false },
+        method: { type: "string", required: false, input: false },
       },
     },
     // A person who signed in once but whose account row was never written is linked on the next sign-in, by the placeholder address only Discord's id can make.
@@ -213,7 +234,10 @@ export function accountsOptions(env: Env, origin: string) {
     },
     databaseHooks: {
       account: { create: { before: linkingAccount } },
-      user: { create: { before: creatingUser } },
+      user: {
+        create: { before: creatingUser },
+        update: { before: updatingUser },
+      },
       session: {
         create: { before: startingSession },
         update: { before: renewingSession },
@@ -255,6 +279,7 @@ export function accountsOptions(env: Env, origin: string) {
       bearer({ requireSignature: true }),
       sharpenSessions(),
       accountEvents(),
+      emailRequests(),
     ],
   } satisfies BetterAuthOptions;
 }

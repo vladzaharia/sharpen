@@ -1,0 +1,332 @@
+import {
+  browserNavigation,
+  checkedReturn,
+  HANDOFF_PATH,
+  handoffApproval,
+  loginSession,
+  uniqueCookie,
+  validOrigin,
+} from "../auth";
+import { base64url } from "../bytes";
+import { readTheme } from "../core/theme";
+import type { Env } from "../env";
+import { publicUrl } from "../hosts";
+import { bodyText } from "../request-body";
+import { reviewDestination } from "../review/access";
+import {
+  type EmailLinkPage,
+  emailLinkPage,
+  signInPage,
+  unknownEmailPage,
+} from "../web-routes";
+import { signInDemo } from "./demo";
+import {
+  askToSignIn,
+  EMAIL_BROWSER_COOKIE,
+  type EmailRequest,
+  fromBrowser,
+  networkOf,
+  normalEmail,
+  peekLink,
+  takeCode,
+  takeLink,
+} from "./email";
+import { EMAIL_REQUEST_SECONDS } from "./lifetimes";
+import { nativeInProgress } from "./native";
+import { FINISH_PATH } from "./options";
+import { issueSession, startedClears } from "./session";
+import { isDemoUsername } from "./username";
+
+const NONCE = /^[A-Za-z0-9_-]{43}$/;
+const REQUEST_ID = /^[0-9a-f-]{36}$/;
+const CODE = /^[0-9]{6}$/;
+const EMAIL_COOKIE_CLEAR = `${EMAIL_BROWSER_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+const emailCookie = (nonce: string) =>
+  `${EMAIL_BROWSER_COOKIE}=${nonce}; Path=/; Max-Age=${EMAIL_REQUEST_SECONDS}; Secure; HttpOnly; SameSite=Lax`;
+
+export const nonceOf = (request: Request) => {
+  const value = uniqueCookie(request, EMAIL_BROWSER_COOKIE);
+  return value && NONCE.test(value) ? value : undefined;
+};
+
+function page(
+  request: Request,
+  next: string,
+  step: Parameters<typeof signInPage>[4],
+  extra: string[] = [],
+) {
+  const url = new URL(request.url);
+  const result = signInPage(
+    next,
+    undefined,
+    url.origin,
+    readTheme(request.headers.get("Cookie")),
+    step,
+  );
+  const response = new Response(result.body, {
+    status: result.status,
+    headers: result.headers,
+  });
+  for (const value of extra) response.headers.append("Set-Cookie", value);
+  return response;
+}
+
+/** The person's own sign-in is never replaced: a browser that already holds a session goes back to the sign-in page, unless an app's sheet is signing in. */
+async function heldSession(request: Request, env: Env) {
+  const held = await loginSession(request, env, true);
+  const sheet = await nativeInProgress(request, env, held);
+  return { sheet, held: Boolean(!sheet && held) };
+}
+
+const backToSignIn = (url: URL) =>
+  new Response(null, {
+    status: 303,
+    headers: {
+      Location: publicUrl("/signin", url.origin),
+      "Cache-Control": "no-store",
+    },
+  });
+
+/** The same ending for a code and a link: a new session, never one the browser held. */
+async function signedIn(
+  request: Request,
+  env: Env,
+  asked: EmailRequest,
+  sheet: boolean,
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  const issued = await issueSession(
+    env,
+    url.origin,
+    asked.accountId ?? "",
+    undefined,
+    "email",
+  ).catch(() => null);
+  if (!asked.accountId || !issued) return null;
+  const headers = new Headers({
+    Location: sheet ? FINISH_PATH : HANDOFF_PATH,
+    "Cache-Control": "no-store",
+  });
+  for (const value of [
+    ...issued.setCookie,
+    ...startedClears(request.url),
+    EMAIL_COOKIE_CLEAR,
+  ])
+    headers.append("Set-Cookie", value);
+  if (!sheet)
+    headers.append(
+      "Set-Cookie",
+      await handoffApproval(
+        env,
+        issued.session,
+        checkedReturn(asked.next) ?? "/go",
+        true,
+      ),
+    );
+  return new Response(null, { status: 303, headers });
+}
+
+async function demoAddress(env: Env, address: string) {
+  return Boolean(
+    await env.ACCOUNTS.prepare(
+      `SELECT 1 FROM "user" WHERE "kind" = 'demo' AND "disabledAt" IS NULL AND "username" = ?1`,
+    )
+      .bind(address)
+      .first(),
+  );
+}
+
+const LOOKUP_WINDOW_MS = 10 * 60_000;
+const LOOKUP_MAX = 20;
+
+/** Counts one demo-address lookup against the visitor's address, in the library's rate-limit table: the same 20 in 10 minutes the email step gives. */
+async function lookupAllowed(env: Env, ip: string) {
+  const now = Date.now();
+  const row = await env.ACCOUNTS.prepare(
+    `INSERT INTO "rateLimit" ("id","key","count","lastRequest") VALUES (?1, ?2, 1, ?3)
+     ON CONFLICT ("key") DO UPDATE SET
+       "count" = CASE WHEN ?3 - "lastRequest" > ?4 THEN 1 ELSE "count" + 1 END,
+       "lastRequest" = ?3
+     RETURNING "count"`,
+  )
+    .bind(
+      crypto.randomUUID(),
+      `demo-lookup\0${networkOf(ip)}`,
+      now,
+      LOOKUP_WINDOW_MS,
+    )
+    .first<{ count: number }>();
+  return (row?.count ?? 1) <= LOOKUP_MAX;
+}
+
+async function askStep(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  params: URLSearchParams,
+  next: string,
+) {
+  const url = new URL(request.url);
+  const typed = (params.get("email") ?? "").trim().toLowerCase();
+  // A demo address has no mailbox: it goes straight to its password.
+  if (reviewDestination(next) && isDemoUsername(typed)) {
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    if (!(await lookupAllowed(env, ip)))
+      return page(request, next, { kind: "email", error: "limited" });
+    if (await demoAddress(env, typed))
+      return page(request, next, { kind: "password", address: typed });
+  }
+  const address = normalEmail(typed);
+  if (!address) return page(request, next, { kind: "email", error: "invalid" });
+  const held = await loginSession(request, env, true);
+  const native = Boolean(await nativeInProgress(request, env, held));
+  const browser =
+    nonceOf(request) ?? base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const asked = await askToSignIn(env, ctx, {
+    address,
+    ip: request.headers.get("CF-Connecting-IP") ?? "unknown",
+    browser,
+    native,
+    next,
+    origin: url.origin,
+  });
+  if ("limited" in asked)
+    return page(request, next, { kind: "email", error: "limited" });
+  return page(request, next, { kind: "code", address, request: asked.id }, [
+    emailCookie(browser),
+  ]);
+}
+
+async function codeStep(
+  request: Request,
+  env: Env,
+  params: URLSearchParams,
+  next: string,
+) {
+  const id = params.get("request");
+  const code = params.get("code")?.trim() ?? "";
+  const address = normalEmail(params.get("email"));
+  if (!id || !REQUEST_ID.test(id) || !address)
+    return new Response(null, { status: 400 });
+  const { sheet, held } = await heldSession(request, env);
+  if (held) return backToSignIn(new URL(request.url));
+  const again = (error: "wrong") =>
+    page(request, next, { kind: "code", address, request: id, error });
+  if (!CODE.test(code)) return again("wrong");
+  const taken = await takeCode(env, {
+    id,
+    code,
+    // A browser without the cookie cannot spend a code, and is told the same as a wrong one.
+    bound: { browser: nonceOf(request) ?? "A".repeat(43) },
+  });
+  if ("error" in taken)
+    return taken.error === "wrong"
+      ? again("wrong")
+      : page(request, next, { kind: "email", error: "expired" }, [
+          EMAIL_COOKIE_CLEAR,
+        ]);
+  return (
+    (await signedIn(request, env, taken.request, Boolean(sheet))) ??
+    page(request, next, { kind: "email", error: "expired" })
+  );
+}
+
+/** Every sign-in step of the one email field posts here. The caller has already checked the origin and the form. */
+export async function emailStep(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  params: URLSearchParams,
+): Promise<Response> {
+  const step = params.get("step");
+  const next = checkedReturn(params.get("next"));
+  const invalid = () => new Response(null, { status: 400 });
+  if (!next) return invalid();
+  if (step === "email")
+    return params.size === 3
+      ? askStep(request, env, ctx, params, next)
+      : invalid();
+  if (step === "code")
+    return params.size === 5 ? codeStep(request, env, params, next) : invalid();
+  if (step === "password" && params.size === 4) {
+    const result = await signInDemo(request, env, params);
+    if (result instanceof Response) return result;
+    return page(request, result, {
+      kind: "password",
+      address: params.get("username") ?? "",
+      error: "wrong",
+    });
+  }
+  return invalid();
+}
+
+const noStore = (response: Response) => {
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+};
+const linkPage = (request: Request, view: EmailLinkPage) => {
+  const url = new URL(request.url);
+  return noStore(
+    emailLinkPage(view, url.origin, readTheme(request.headers.get("Cookie"))),
+  );
+};
+
+/** The page a mailed link opens, and the one tap that spends it. A GET never signs anyone in. */
+export async function emailLinkRoute(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET") {
+    if (!browserNavigation(request))
+      return noStore(new Response(null, { status: 400 }));
+    const token = url.searchParams.get("token") ?? "";
+    const asked = await peekLink(env, token);
+    if (!asked) return linkPage(request, { kind: "expired" });
+    if (asked.purpose === "not-linked") {
+      if (!(await fromBrowser(asked, nonceOf(request))))
+        return linkPage(request, { kind: "not-linked" });
+      return noStore(
+        unknownEmailPage(
+          token,
+          asked.next,
+          url.origin,
+          readTheme(request.headers.get("Cookie")),
+        ),
+      );
+    }
+    if (asked.native) return linkPage(request, { kind: "in-app" });
+    if (!(await fromBrowser(asked, nonceOf(request))))
+      return linkPage(request, { kind: "elsewhere", next: asked.next });
+    return linkPage(request, { kind: "continue", token, next: asked.next });
+  }
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  if (
+    !validOrigin(request, env) ||
+    request.headers.get("Origin") !== url.origin
+  )
+    return new Response(null, { status: 403 });
+  if (
+    request.headers.get("Content-Type")?.split(";")[0]?.trim() !==
+    "application/x-www-form-urlencoded"
+  )
+    return new Response(null, { status: 400 });
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(await bodyText(request, 256));
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  const token = params.get("token");
+  if (params.size !== 1 || !token) return new Response(null, { status: 400 });
+  const { sheet, held } = await heldSession(request, env);
+  if (held) return backToSignIn(url);
+  const expired = () => linkPage(request, { kind: "expired" });
+  const asked = await peekLink(env, token);
+  const browser = nonceOf(request);
+  if (!asked || asked.native || asked.purpose !== "sign-in" || !browser)
+    return expired();
+  const taken = await takeLink(env, { token, bound: { browser } });
+  if (!taken) return expired();
+  return (await signedIn(request, env, taken, Boolean(sheet))) ?? expired();
+}
