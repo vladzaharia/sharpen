@@ -1,8 +1,16 @@
 import { contrastingInk, isColor } from "../../packages/ui/src/palette.ts";
 import { ownerOf } from "../hosts.ts";
 import type { PlayerIdentity } from "../player/registration.ts";
-import { type AppId, interfaceMarkPath, type Product } from "./app-names.ts";
+import {
+  APP_SNOW,
+  APP_THEME,
+  type AppId,
+  interfaceMarkPath,
+  type Product,
+} from "./app-names.ts";
+import { cleanMark } from "./clean-mark.ts";
 import { type JerseyHint, type JerseyPair, jerseyColors } from "./jerseys.ts";
+import { readable } from "./team-theme.ts";
 
 export function entryApp(path: string): AppId | undefined {
   const role = ownerOf(path);
@@ -44,12 +52,21 @@ export function sweaterStyle(pair?: JerseyPair) {
 export function sweaterFor({ app, guild, identity, jersey }: SweaterProps) {
   const custom = sweaterStyle(jersey);
   const number = identity?.number;
-  if (!number || !/^\d{1,2}$/.test(number))
+  if (!number || !/^\d{1,2}$/.test(number)) {
+    const ink = custom?.color === "#000" ? APP_THEME : APP_SNOW;
     return {
       side: "front",
       kit: custom ? "team" : "dark",
-      mark: interfaceMarkPath(app, custom?.color === "#000" ? "ink" : "snow"),
+      mark:
+        custom && jersey
+          ? cleanMark(
+              app ?? "launcher",
+              ink,
+              readable(jersey.secondary, jersey.primary, ink, 3.1),
+            )
+          : interfaceMarkPath(app, "snow"),
     } as const;
+  }
 
   const colours = ["light", "dark", "alternate"] as const;
   const kit = guild ? colours[Number(guild.slice(-6)) % 3] : undefined;
