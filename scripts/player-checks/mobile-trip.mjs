@@ -152,6 +152,10 @@ async function open({ browser, origin, output }, width, platform) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
+  page.on("console", (entry) => {
+    if (entry.type() === "error" && entry.text().includes("same key"))
+      errors.push(entry.text());
+  });
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, { openSkaters: true });
   const agenda = sample();
@@ -181,6 +185,23 @@ async function findIce(page) {
   await sheet(page).getByLabel("Return another day").check();
   await sheet(page).getByLabel("Return date").fill("2026-12-13");
   await sheet(page).getByLabel("Home by").fill("00:00");
+  // Desktop WebKit keeps border-box even with the native appearance.
+  // On iPhone that appearance forces content-box and overlaps the next time.
+  const fields = await sheet(page)
+    .locator('input:is([type="date"], [type="time"])')
+    .evaluateAll((inputs) =>
+      inputs.map((input) => ({
+        name: input.name,
+        appearance: getComputedStyle(input).appearance,
+        width: input.offsetWidth,
+        available: input.closest(".field").clientWidth,
+      })),
+    );
+  assert.equal(fields.length, 4);
+  for (const field of fields) {
+    assert.equal(field.appearance, "none", field.name);
+    assert.ok(field.width <= field.available + 1, field.name);
+  }
 }
 async function trip(t, platform) {
   const { page } = t;
@@ -211,6 +232,11 @@ async function trip(t, platform) {
     assert.equal((await command(page, "clock")).scope, t.agenda.scope);
     return;
   }
+  // A new trip starts with its own schedule and alerts collapsed.
+  await sheet(page).getByRole("combobox").click();
+  await page.getByRole("option", { name: /Purple Team practice/ }).click();
+  await time(page, "Leave", "6:00 PM");
+  assert.equal(await sheet(page).locator("details[open]").count(), 0);
   await openSetting(page, "Notifications");
   await toggle(page, "Add my duties to Reminders").click();
   assert.equal((await command(page, "reminders")).enabled, true);
