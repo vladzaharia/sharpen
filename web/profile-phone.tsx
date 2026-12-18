@@ -35,7 +35,7 @@ function showPhone(stored: string | null) {
 const phoneValid = (value: string) =>
   value.startsWith("+")
     ? /^\+[1-9]\d{7,14}$/.test(value)
-    : /^\(\d{3}\) \d{3}-\d{4}$/.test(value);
+    : /^\([2-9]\d{2}\) \d{3}-\d{4}$/.test(value);
 
 /** Mount only inside the open, authorized editor. The subject's own clear also records a refusal. */
 export function PhoneEditor({
@@ -58,6 +58,8 @@ export function PhoneEditor({
   const audience = useId();
   const saved = showPhone(phone);
   const [value, setValue] = useState(saved);
+  const [touched, setTouched] = useState(false);
+  const invalid = touched && value !== saved && value && !phoneValid(value);
   const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -94,7 +96,16 @@ export function PhoneEditor({
           <Notice>{PHONE_REFUSED}</Notice>
         ) : (
           <>
-            <Field label={PHONE} error={auth ? undefined : error?.message}>
+            <Field
+              label={PHONE}
+              error={
+                invalid
+                  ? "Enter 10 digits or include + and the country code."
+                  : auth
+                    ? undefined
+                    : error?.message
+              }
+            >
               <input
                 type="tel"
                 inputMode="tel"
@@ -102,6 +113,7 @@ export function PhoneEditor({
                 aria-describedby={audience}
                 value={value}
                 disabled={busy}
+                onBlur={() => setTouched(true)}
                 onChange={(event) => {
                   setError(undefined);
                   setValue(formatPhone(event.target.value));

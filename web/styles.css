@@ -1178,6 +1178,28 @@
       animation: sharpen-open-shade var(--motion-veil);
     }
   }
+  .sheet-back-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+  }
+  .sheet-back-title .icon-button {
+    background: transparent;
+    color: var(--ink);
+  }
+  .sheet-back-title .display {
+    min-inline-size: 0;
+    font-size: var(--text-xl);
+  }
+  @container layer-screen (max-width: 16rem) {
+    .sheet-back-title {
+      align-items: start;
+    }
+    .sheet-back-title .display {
+      font-size: var(--text-lg);
+    }
+  }
   .settings-heading,
   .settings-tools {
     display: flex;
@@ -1192,6 +1214,19 @@
     container: settings-heading / inline-size;
     justify-content: space-between;
   }
+  .settings-heading h1 {
+    display: flex;
+    margin-inline-start: calc(-1 * var(--space-sm));
+  }
+  .settings-heading .settings-jump {
+    padding: 0 var(--space-sm);
+    gap: var(--space-xs);
+    font: inherit;
+    letter-spacing: inherit;
+  }
+  .settings-jump > svg {
+    color: var(--muted);
+  }
   .settings-tools {
     border: 0;
     max-inline-size: 100%;
@@ -1199,26 +1234,106 @@
   .settings-tools :where(.button) > svg {
     color: var(--accent);
   }
-  .settings-theme {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    color: var(--muted);
-  }
-  @container settings-heading (width < 36rem) {
-    .settings-theme {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+  /* Keep names on the controls whenever the heading and shortcuts fit. */
+  @container settings-heading (width < 24rem) {
+    .settings-tools {
+      --tool-pad: 12px;
     }
   }
-  @container settings-heading (width < 21rem) {
-    .settings-tools:has(> :nth-child(2)) {
-      flex-basis: 100%;
+  @container settings-heading (width < 33rem) {
+    .settings-tools:has(a) {
+      --tool-label: none;
+      --tool-width: var(--control-height);
+      --tool-pad: 0;
     }
-    .settings-tools > .button {
-      flex: 1 1 auto;
+  }
+  @container settings-heading (width < 22.1rem) {
+    .settings-tools {
+      --tool-label: none;
+      --tool-width: var(--control-height);
+      --tool-pad: 0;
+    }
+  }
+  .settings-tools .button {
+    inline-size: var(--tool-width, auto);
+    padding-inline: var(--tool-pad, var(--space));
+  }
+  .settings-tools :where(.button) > span:where(:not(.sr-only)) {
+    display: var(--tool-label, inline);
+  }
+
+  .personal-settings,
+  .settings-content,
+  .settings-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(16px, 2dvw, 24px);
+    align-items: start;
+    min-inline-size: 0;
+  }
+  .personal-settings {
+    container: preferences / inline-size;
+  }
+  .player-page > .personal-settings,
+  .app .gd-home:has(> .personal-settings) {
+    --gutter: max(var(--pad), (100% - 62.5rem) / 2);
+    padding-inline: max(var(--gutter), env(safe-area-inset-left))
+      max(var(--gutter), env(safe-area-inset-right));
+    padding-block: clamp(18px, 2.2dvw, 24px);
+  }
+  .personal-index,
+  .personal-title {
+    display: none;
+  }
+  @container preferences (inline-size >= 42rem) {
+    .settings-heading {
+      padding-block-end: 20px;
+      border-block-end: 1px solid var(--line);
+    }
+    .personal-settings .settings-heading h1 {
+      margin-inline-start: 0;
+    }
+    .personal-title {
+      display: block;
+    }
+    .personal-settings .settings-jump {
+      display: none;
+    }
+    .settings-body {
+      grid-template-columns: max(23%, 11rem) minmax(0, 1fr);
+      column-gap: 5%;
+    }
+    .personal-index {
+      position: sticky;
+      inset-block-start: var(--space);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      max-block-size: calc(
+        100dvh -
+        var(--app-header-height) -
+        var(--app-nav-clearance, 0px) -
+        2 *
+        var(--space)
+      );
+      overflow-y: auto;
+      border-inline-start: 1px solid var(--line);
+    }
+    .personal-index .button {
+      padding-inline: var(--space);
+      color: var(--muted);
+      justify-content: start;
+      text-align: start;
+      border-radius: 0 var(--radius-control) var(--radius-control) 0;
+      border-inline-start: 3px solid transparent;
+      outline-offset: -3px;
+    }
+    .personal-index .button:hover {
+      color: var(--ink);
+    }
+    .personal-index .button[aria-current] {
+      border-inline-start-color: currentColor;
+      color: var(--accent);
+      background: var(--surface);
     }
   }
   .app-identity {

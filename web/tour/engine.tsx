@@ -512,6 +512,18 @@ export default function TourEngine({
       const fieldTop =
         caption?.height && caption.bottom <= rect.top ? caption.top : rect.top;
       const frame = clearOf(layer.current.getBoundingClientRect(), !!host);
+      // Rotation can move the same anchor into another column, outside
+      // the scroll area. Leave intentional scrolling alone.
+      if (
+        previous &&
+        previous.frame.width !== Math.round(frame.width) &&
+        (rect.top < frame.top || rect.bottom > frame.top + frame.height)
+      ) {
+        previous = null;
+        reveal(anchor);
+        watching.schedule();
+        return;
+      }
       const next = {
         frame: round(frame),
         dialog: host && round(host.getBoundingClientRect()),

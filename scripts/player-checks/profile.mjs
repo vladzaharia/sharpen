@@ -517,7 +517,6 @@ export default async function ({ browser, origin, output }) {
     .getByRole("link", { name: "Settings" })
     .click();
   await page.waitForURL(/\/apps\/player\/settings/);
-  await page.getByRole("button", { name: "Player", exact: true }).click();
   await page.getByRole("button", { name: "Edit positions" }).waitFor();
   await assertStyleOrder(page, "profile-form");
   await page.goBack();

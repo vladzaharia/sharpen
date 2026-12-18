@@ -51,7 +51,7 @@ export function Drive({
       )
         setProblem(
           result.error === "denied"
-            ? "Location access is off. Enter the drive time or allow location access in Settings."
+            ? "Location access is off. Enter minutes or allow location in your device’s settings."
             : "Apple Maps couldn’t estimate this drive. Try again or enter the time.",
         );
       return;

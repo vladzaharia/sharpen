@@ -1,9 +1,11 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import { checkRange, type Preferences } from "../../../src/mobile/planner";
-import { Button, Switch, toast } from "../../ui";
+import { Button, Notice, Switch } from "../../ui";
+import type { Feature } from "./bridge";
 import type { Phone } from "./context";
 import { menu, type useCommand } from "./phone";
+import { planLabel } from "./timeline";
 
 const optionsByPage = {
   calendar: ["calendar"],
@@ -51,8 +53,15 @@ export function PhoneOptions({
   filters: () => void;
 }) {
   const id = useId();
+  const [checkedTrip, setCheckedTrip] = useState<string>();
   const { status, supports, settings } = phone;
-  const { run, pending } = command;
+  const { run, pending, failedAction, problem } = command;
+  const feedback = (action: Feature, hint?: string) => (
+    <div className="trip-stack" id={id + action}>
+      {hint && <small>{hint}</small>}
+      {failedAction === action && <Notice tone="error">{problem}</Notice>}
+    </div>
+  );
   const player = agenda.app === "player";
   const prompts = {
     calendar: [
@@ -80,19 +89,19 @@ export function PhoneOptions({
   } as const;
 
   async function check(enabled: boolean) {
+    setCheckedTrip(undefined);
     // A disabled check with no ranges forgets the chosen calendars.
     const result = await run("conflicts", {
       enabled,
       ranges: enabled && plan ? [checkRange(plan, agenda.entries)] : [],
     });
     if (!result?.ok || !save({ ...settings, check: enabled })) return;
-    if (enabled && plan && result.busy)
-      toast(
-        result.busy.includes(plan.id)
-          ? "Your calendar is busy during this trip."
-          : "No calendar conflict for this trip.",
-        "neutral",
-      );
+    if (enabled && plan && result.busy) {
+      const outcome = result.busy.includes(plan.id)
+        ? "Calendar conflict"
+        : "No conflict";
+      setCheckedTrip(`${outcome} · ${planLabel(plan)}`);
+    }
   }
 
   return (
@@ -109,7 +118,7 @@ export function PhoneOptions({
                 disabled={blocked}
                 onCheckedChange={(enabled) => void run(action, { enabled })}
               />
-              <small id={id + action}>{prompts[action][1]}</small>
+              {feedback(action, prompts[action][1])}
               {action === "calendar" && (
                 <div className="trip-option-action">
                   <Button
@@ -137,13 +146,20 @@ export function PhoneOptions({
             pending={pending === "conflicts"}
             onCheckedChange={(enabled) => void check(enabled)}
           />
-          <small id={`${id}conflicts`}>
-            Check busy times before you reply or find ice. Your calendar details
-            stay on this phone.
-          </small>
+          {feedback(
+            "conflicts",
+            "Check busy times before you reply or find ice. Your calendar details stay on this phone.",
+          )}
+          {settings.check && checkedTrip && (
+            <small role="status">{checkedTrip}</small>
+          )}
           {settings.check && (
             <div>
-              <Button disabled={blocked} onClick={() => void check(true)}>
+              <Button
+                aria-describedby={`${id}conflicts`}
+                disabled={blocked}
+                onClick={() => void check(true)}
+              >
                 Choose calendars
               </Button>
             </div>
@@ -152,9 +168,16 @@ export function PhoneOptions({
       )}
       {page === "device" && supports("widget") && (
         <div className="trip-stack">
-          <Button disabled={blocked} onClick={() => void run("widget", {})}>
+          <Button
+            aria-describedby={
+              failedAction === "widget" ? `${id}widget` : undefined
+            }
+            disabled={blocked}
+            onClick={() => void run("widget", {})}
+          >
             Add widget
           </Button>
+          {failedAction === "widget" && feedback("widget")}
         </div>
       )}
     </div>

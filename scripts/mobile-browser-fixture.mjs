@@ -28,6 +28,23 @@ export const userAgent = (product, platform) =>
 export const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
 
+// These fixtures use phone, tablet and desktop viewports at the default text size.
+export async function settingsIndex(page) {
+  const wide = page.viewportSize().width >= 768;
+  const name = "Settings sections";
+  const nav = page.getByRole("navigation", { name });
+  assert.equal(await button(page, name).isVisible(), !wide);
+  assert.equal(await nav.isVisible(), wide);
+  if (!wide) return null;
+  const links = nav.getByRole("button");
+  await links.first().waitFor();
+  assert.deepEqual(
+    await links.allTextContents(),
+    await page.locator(".app-preferences h2").allTextContents(),
+  );
+  return nav;
+}
+
 // The installed apps have no app chooser. Account actions must remain
 // reachable in Settings, including when a phone has no calendar access.
 export async function accountControls(page, shot) {
@@ -69,6 +86,26 @@ export async function accountControls(page, shot) {
   await button(picker, "Cancel").click();
   await picker.waitFor({ state: "hidden" });
   await general.getByText("App color", { exact: true }).waitFor();
+  const nav = await settingsIndex(page);
+  if (nav) {
+    await button(nav, "Jump to Account").click();
+    await button(nav, "Jump to Account")
+      .and(nav.locator('[aria-current="location"]'))
+      .waitFor();
+  } else {
+    await button(page, "Settings sections").click();
+    const menu = page.getByRole("menu", { name: "Settings sections" });
+    await menu.waitFor();
+    assert.deepEqual(
+      await menu.getByRole("menuitem").allTextContents(),
+      await page.locator(".app-preferences h2").allTextContents(),
+    );
+    await menu.getByRole("menuitem", { name: "Account", exact: true }).click();
+  }
+  await page
+    .getByRole("heading", { name: "Account", exact: true })
+    .and(page.locator(":focus"))
+    .waitFor();
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [
     ["Report a user or content", "/signin?report=abuse"],
@@ -131,12 +168,7 @@ async function linkControls(page, shot) {
   const methods = page.locator(".my-methods");
   let count = 0;
   for (const name of ["Apple", "Google"]) {
-    const action = button(
-      methods
-        .locator(":scope > div")
-        .filter({ has: page.getByText(name, { exact: true }) }),
-      "Link",
-    );
+    const action = button(methods, `Link ${name}`);
     await action.click();
     const modal = page.getByRole("dialog", { name: `Link ${name}?` });
     if (name === "Apple") await button(modal, "Retry").click();
@@ -230,7 +262,7 @@ async function signInControls(page, shot) {
       return row.scrollWidth <= row.clientWidth + 1 && el.clientWidth > 0;
     }),
   );
-  const unlink = button(page, "Remove");
+  const unlink = button(page, "Remove email");
   await unlink.scrollIntoViewIfNeeded();
   await shot("sign-in-methods");
   await unlink.click();
@@ -364,6 +396,9 @@ export async function installPhone(
         const data = { v: 1, id, ok: true };
         if (action === "sync" && window.syncResult) {
           Object.assign(data, window.syncResult);
+        } else if (action === window.deniedFeature) {
+          data.ok = false;
+          data.error = "denied";
         } else if (action === "conflicts" && window.conflictError) {
           data.ok = false;
           data.error = window.conflictError;

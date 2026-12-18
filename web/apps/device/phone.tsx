@@ -7,7 +7,8 @@ import {
   type Plan,
 } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
-import { Button, Notice, Pending, Sheet } from "../../ui";
+import { Button, Modal, Notice, Pending, Sheet } from "../../ui";
+import { tabletMedia } from "../../use-tablet-up";
 import type { Game } from "../gameday/ops";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
@@ -42,15 +43,18 @@ export function PreferenceSheet({
   search?: IceSearch;
   close: () => void;
 }) {
+  // Keep the same layer while it's open so rotating or resizing keeps drafts.
+  const [Layer] = useState(() => (tabletMedia().matches ? Modal : Sheet));
   return (
     <Suspense
       fallback={
-        <Sheet title={menu[page]} onClose={close}>
+        <Layer title={menu[page]} onClose={close} wide={page === "ice"}>
           <Pending />
-        </Sheet>
+        </Layer>
       }
     >
       <PhoneSettings
+        Layer={Layer}
         phone={phone}
         initial={page}
         chosen={chosen}
@@ -92,7 +96,12 @@ export function FindIceButton({ search }: { search: IceSearch }) {
 export function useCommand(phone: Phone) {
   const [pending, setPending] = useState<Feature>();
   const lock = useRef(false);
-  const [problem, setProblem] = useState("");
+  const [failure, setFailure] = useState<{
+    message: string;
+    action?: Feature;
+  }>();
+  const setProblem = (message: string, action?: Feature) =>
+    setFailure(message ? { message, action } : undefined);
   async function run(
     command: Feature,
     options: Parameters<Phone["request"]>[1],
@@ -104,7 +113,7 @@ export function useCommand(phone: Phone) {
     try {
       const response = await phone.request(command, options);
       if (!response.ok) {
-        setProblem(failureText(response.error));
+        setProblem(failureText(response.error, command), command);
         if (response.error === "stale") phone.refresh();
       }
       return response;
@@ -113,7 +122,13 @@ export function useCommand(phone: Phone) {
       lock.current = false;
     }
   }
-  return { pending, problem, setProblem, run };
+  return {
+    pending,
+    problem: failure?.message,
+    failedAction: failure?.action,
+    setProblem,
+    run,
+  };
 }
 
 function PrivateClash({ phone, plan }: { phone: Phone; plan: Plan }) {

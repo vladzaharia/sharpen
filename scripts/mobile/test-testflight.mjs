@@ -150,7 +150,9 @@ for (const app of ["Stride", "Rally"]) {
     assert.ok(text.startsWith(`${app} 1.0.0 (1002)`));
     assert.ok(
       text.includes(
-        app === "Stride" ? "Settings → App" : "Settings. In Calendar sync",
+        app === "Stride"
+          ? "Settings. In Travel times"
+          : "Settings. In Calendar sync",
       ),
     );
     assert.doesNotMatch(text, /Calendar → Phone/);
@@ -270,7 +272,7 @@ test("Play instructions fit each listing and use the controls in the installed a
     assert.ok(
       text.includes(
         app === "Stride"
-          ? "Settings → App → Travel times"
+          ? "Settings → Travel times"
           : "Settings → Calendar sync",
       ),
     );
@@ -325,7 +327,7 @@ test("Android notes feature both products and the installation link", () => {
     "Rally",
     "F-Droid",
     "1003",
-    "Settings → App → Travel times",
+    "Settings → Travel times",
     "Settings → Calendar sync",
   ])
     assert.ok(notes.includes(part));

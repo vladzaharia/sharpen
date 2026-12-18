@@ -53,6 +53,7 @@ export function ThemeButton({
     <>
       <Button
         {...trigger}
+        title={settings ? `Theme · ${THEMES[choice]}` : undefined}
         aria-describedby={settings ? selection : undefined}
         variant={settings ? "secondary" : "quiet"}
         className={settings ? undefined : "theme-trigger"}
@@ -60,7 +61,7 @@ export function ThemeButton({
         <Palette size={18} aria-hidden />
         <span>Theme</span>
         {settings && (
-          <span id={selection} className="settings-theme">
+          <span id={selection} className="sr-only">
             {THEMES[choice]}
           </span>
         )}
