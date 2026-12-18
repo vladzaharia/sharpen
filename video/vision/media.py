@@ -329,7 +329,11 @@ def _frames(proc: subprocess.Popen[bytes], src: Source) -> Iterator[tuple[int, I
                     emitted += 1
                     frame = np.frombuffer(pixels[:size], dtype=np.uint8)
                     del pixels[:size]
+                    # The consumer runs inference while this generator is suspended.
+                    # Its cost belongs to the runner's overall processing window.
+                    handed_off = time.monotonic()
                     yield pts, frame.reshape(src.height, src.width, 3)
+                    deadline += time.monotonic() - handed_off
     if not emitted or src.end_pts is None or pixels or pending or proc.wait(timeout=10):
         raise VisionError("decode_failed", src.index)
 

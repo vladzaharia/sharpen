@@ -105,6 +105,25 @@ class VisionTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {"HONE_YOLOX_PATH": ""}))
         self.enterContext(patch("socket.socket", side_effect=AssertionError("network")))
 
+    def test_decoder_budget_excludes_time_with_the_detector(self) -> None:
+        src = probe(0, self.source)
+        with patch("vision.media.time") as clock:
+            clock.monotonic.return_value = 0
+            stamps = []
+            for pts, _ in decode(src):
+                # Advance the fake clock only while the detector owns a frame.
+                clock.monotonic.return_value += 10
+                stamps.append(pts)
+        self.assertEqual(len(stamps), 16)
+        self.assertEqual(stamps, sorted(set(stamps)))
+
+    def test_decoder_budget_still_caps_active_io(self) -> None:
+        src = probe(0, self.source)
+        with patch("vision.media.time") as clock:
+            clock.monotonic.side_effect = [0, 61 + 2 * src.duration_ms / 1000]
+            with self.assertRaisesRegex(VisionError, "time_limit"):
+                list(decode(src))
+
     def test_timed_stills_readable_jersey_and_private_muted_clip(self) -> None:
         result = process([self.source], self.out, {**self.options, "expectedSide": "home"})
         serialized = json.dumps(result, allow_nan=False)
