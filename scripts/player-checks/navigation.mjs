@@ -253,7 +253,9 @@ async function pendingTabs(browser, origin) {
       "Calendar",
       ".player-games__team",
     ],
-    ["/schedule", "", "Games", '.calendar-events[aria-busy="false"]'],
+    // Request public listings explicitly. An implicit opening mode waits for
+    // the personal schedule before deciding whether the week is empty.
+    ["/schedule", "&mode=all", "Games", '.calendar-events[aria-busy="false"]'],
   ]) {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },

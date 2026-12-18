@@ -28,6 +28,12 @@ export function deploymentSecrets(
     "LEAGUE_LINK_KEYS",
     "LEAGUE_URL_SERVERS",
     "LEAGUE_URL_DENY",
+    "APPLE_CLIENT_ID",
+    "APPLE_TEAM_ID",
+    "APPLE_KEY_ID",
+    "APPLE_PRIVATE_KEY",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
   ]) {
     if (env[name] !== undefined || !deployed.has(name))
       secrets[name] = env[name] ?? "";

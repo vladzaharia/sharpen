@@ -46,7 +46,7 @@ export function calendarFilters(
   options: Choices,
 ): CalendarFilters {
   const selection = calendarSelection(search);
-  const { teams, teamId, ice, items } = options;
+  const { teams, teamId, ice } = options;
   const available = categoriesFor(options);
   const types = available.filter((type) =>
     selection.types?.split(",").includes(type),
@@ -66,12 +66,7 @@ export function calendarFilters(
         )
         .map((rink) => rink.rinkId)
     : [];
-  const discover =
-    seesIce &&
-    (types.some(isIce) ||
-      region ||
-      rinks.length ||
-      (!teams.length && !items.length && !ice.items.some((item) => item.mine)));
+  const discover = seesIce && (types.some(isIce) || region || rinks.length);
   return {
     mode:
       selection.mode === "all" || (!selection.mode && discover)
@@ -184,4 +179,39 @@ export function calendarRows(
       visible.push({ item, day });
   }
   return { byDay, visible, window };
+}
+
+/** Only the visible dates decide the opening mode. The month grid also
+ * contains plans outside the agenda, and a failed read is not an empty one. */
+export function calendarListing(
+  options: Choices,
+  range: CalendarRange,
+  requested: Search,
+  timeZone: string,
+  now: number,
+  busy = false,
+  unavailable = false,
+) {
+  const { ice } = options;
+  const pending = busy || !!ice.busy;
+  function list(filters: CalendarFilters) {
+    const rows = calendarRows(options, range, filters, timeZone, now);
+    const incomplete =
+      unavailable ||
+      (typeof ice.unavailable === "function"
+        ? ice.unavailable(rows.window)
+        : ice.unavailable);
+    return { ...rows, filters, pending, incomplete };
+  }
+  const plans = list(calendarFilters(requested, options));
+  if (
+    !requested.mode &&
+    plans.filters.mode === "mine" &&
+    plans.window.types.length &&
+    !pending &&
+    !plans.incomplete &&
+    !plans.visible.length
+  )
+    return list({ ...plans.filters, mode: "all" });
+  return plans;
 }

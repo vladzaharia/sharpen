@@ -7,12 +7,69 @@ import {
 } from "./lifetimes";
 import { sendMail } from "./mail";
 import type { MethodId } from "./methods";
+import { CONFIRMED_ACCOUNT, purgeUnconfirmed } from "./unconfirmed.ts";
 
 interface Held {
   name: string;
   email: string;
   emailVerified: number;
   discordId: string | null;
+}
+
+/** Takes Apple or Google off an account: the row, the sessions it started and one event stand or fall together. No mail: nothing is held to write to. */
+async function removeProvider(
+  env: Env,
+  target: { accountId: string },
+  method: "apple" | "google",
+  actor: { accountId: string; guildId: string | null },
+): Promise<{ removed: true } | { error: "last" | "absent" }> {
+  await purgeUnconfirmed(env, target.accountId);
+  const [held, accounts] = await env.ACCOUNTS.batch<
+    Held | { providerId: string; accountId: string }
+  >([
+    env.ACCOUNTS.prepare(
+      `SELECT "name","email","emailVerified","discordId" FROM "user" WHERE "id" = ?`,
+    ).bind(target.accountId),
+    env.ACCOUNTS.prepare(
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ? AND ${CONFIRMED_ACCOUNT}`,
+    ).bind(target.accountId),
+  ]);
+  const user = held?.results[0] as Held | undefined;
+  const rows = user
+    ? methodRows(
+        user,
+        (accounts?.results ?? []) as {
+          providerId: string;
+          accountId: string;
+        }[],
+        "other",
+      )
+    : [];
+  if (!rows.some((row) => row.id === method)) return { error: "absent" };
+  if (rows.length <= 1) return { error: "last" };
+  await env.ACCOUNTS.batch([
+    recordEvent(
+      env,
+      {
+        accountId: target.accountId,
+        actorAccountId: actor.accountId,
+        kind: "method-removed",
+        guildId: actor.guildId,
+        method,
+      },
+      {
+        sql: `EXISTS (SELECT 1 FROM "account" WHERE "userId" = ?8 AND "providerId" = ?9 AND ${CONFIRMED_ACCOUNT})`,
+        binds: [target.accountId, method],
+      },
+    ),
+    env.ACCOUNTS.prepare(
+      `DELETE FROM "account" WHERE "userId" = ? AND "providerId" = ?`,
+    ).bind(target.accountId, method),
+    env.ACCOUNTS.prepare(
+      `DELETE FROM "session" WHERE "userId" = ? AND "method" = ?`,
+    ).bind(target.accountId, method),
+  ]);
+  return { removed: true };
 }
 
 /** Takes a sign-in method off an account. Refuses Discord and the last method. Removing an email restores the placeholder, ends the sessions the email started, voids its requests, records once and mails the old address. A retry finds the method gone and changes nothing. */
@@ -24,6 +81,9 @@ export async function removeMethod(
   actor: { accountId: string; guildId: string | null },
 ): Promise<{ removed: true } | { error: "discord" | "last" | "absent" }> {
   if (method === "discord") return { error: "discord" };
+  if (method === "apple" || method === "google")
+    return removeProvider(env, target, method, actor);
+  await purgeUnconfirmed(env, target.accountId);
   const [held, accounts] = await env.ACCOUNTS.batch<
     Held | { providerId: string; accountId: string }
   >([
@@ -31,7 +91,7 @@ export async function removeMethod(
       `SELECT "name","email","emailVerified","discordId" FROM "user" WHERE "id" = ?`,
     ).bind(target.accountId),
     env.ACCOUNTS.prepare(
-      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ?`,
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ? AND ${CONFIRMED_ACCOUNT}`,
     ).bind(target.accountId),
   ]);
   const user = held?.results[0] as Held | undefined;

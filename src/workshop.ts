@@ -7980,6 +7980,12 @@ export class Workshop extends DurableObject<Env> {
   takeNativeApproval(key: string) {
     return this.nativeDirectory(key).takeNative(key);
   }
+  saveLinkTicket(key: string, value: string, expiresAt: number) {
+    this.nativeDirectory(key).saveLink(key, value, expiresAt);
+  }
+  takeLinkTicket(key: string) {
+    return this.nativeDirectory(key).takeLink(key);
+  }
   claimSignInHandoff(key: string, expires: number) {
     return new SignIns(this.ctx.storage.sql).claimHandoff(key, expires);
   }

@@ -182,6 +182,21 @@ export async function run(h, size) {
     await noOverflow(t, "Calendar at double text size");
     await shot(t, "calendar-double-text");
     await setTextScale(page, null);
+  } else if (size[0] === "tablet") {
+    await setTextScale(page, 75);
+    const date = await page
+      .locator(".calendar-days button:visible")
+      .first()
+      .boundingBox();
+    assert.ok(
+      date.width >= 44 && date.height >= 44,
+      "Day targets at smaller text sizes",
+    );
+    const mine = await button(page, "My plans").boundingBox();
+    const all = await button(page, "All events").boundingBox();
+    assert.equal(mine.y, all.y, "Calendar choices stay on one line");
+    await noOverflow(t, "Calendar with smaller text");
+    await setTextScale(page, null);
   }
   await gathering.getByRole("link", { name: "After Northshore" }).click();
   await page.locator(".gd-information").waitFor();
@@ -265,6 +280,14 @@ export async function run(h, size) {
   assert.equal(await pick.count(), 1);
   assert.deepEqual(t.errors, []);
   if (size[0] !== "phone") {
+    await page.goto(`${url("/team/calendar")}&team=t2&day=2026-12-14`);
+    await ready(page);
+    await row(page, "ice-drop-in-2026-12-16").waitFor();
+    assert.equal(params(page).mode, "all");
+    await button(page, "My plans").click();
+    await page.getByText("No plans.", { exact: true }).waitFor();
+    assert.equal(params(page).mode, "mine");
+    assert.deepEqual(t.errors, []);
     await t.context.close();
     return;
   }

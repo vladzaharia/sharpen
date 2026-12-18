@@ -11,6 +11,7 @@ const suites = [
   "apps-browser-check",
   "hosts-browser-check",
   "email-sign-in-browser-check",
+  "sign-in-methods-browser-check",
   "gameday-browser-check",
   "rules-browser-check",
   "tour-browser-check",

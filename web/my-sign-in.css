@@ -22,6 +22,20 @@
   .my-methods .method-action {
     flex: 0 0 auto;
   }
+  /* Large text can leave no room for an address beside its action. */
+  @container staff-list (inline-size < 14rem) {
+    .my-methods > div {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-xs);
+    }
+    .my-methods .method-value {
+      text-align: start;
+    }
+    .my-methods .method-action .button {
+      inline-size: 100%;
+    }
+  }
   .my-method-add {
     display: grid;
     gap: 16px;

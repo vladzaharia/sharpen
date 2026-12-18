@@ -52,7 +52,7 @@ export function nativeStart(
     native: { app, state, challenge },
     next,
     via,
-    link: link ? { method: link[1], ticket: link[2] } : null,
+    link: link?.[1] && link[2] ? { method: link[1], ticket: link[2] } : null,
   };
 }
 
@@ -100,7 +100,15 @@ export interface NativeIdentity {
   issuedAt: string;
   next: string;
   /** How the approving session started; an approval sealed before this field existed has none. */
-  method?: "discord" | "email" | "password" | null;
+  method?: "discord" | "apple" | "google" | "email" | "password" | null;
+  /** Marks an approval of a provider link, which mints no session. It must carry `link`. */
+  kind?: "link";
+  /** Key of the web view session that asked to link a provider; only that session may redeem this approval, which then mints none. */
+  link?: string;
+  /** The provider the sheet linked, which the web view's confirmation makes usable. */
+  provider?: "apple" | "google";
+  /** The sheet attempt whose link made that provider's row; only that row is confirmed. */
+  sheet?: string;
 }
 
 // Each random code has a separate key. A wrong proof cannot read or

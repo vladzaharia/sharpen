@@ -20,18 +20,23 @@ import {
   EMAIL_LIMITED,
   EMAIL_TAKEN,
   LINK_EXPIRED,
+  PROVIDER_ALREADY,
   SIGN_IN,
 } from "../copy";
+import { nativeClient } from "../core/native-client.ts";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
+import { nativeAppAt } from "../native-apps";
 import { bodyText, jsonObject } from "../request-body";
 import { shell } from "../web-routes";
 import { hasEmail, type MethodRow, methodRows } from "./directory";
 import { askToAdd, normalEmail, peekLink, takeCode, takeLink } from "./email";
 import { recordEvent } from "./events";
 import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
-import { ACCOUNT_METHODS, EMAIL_METHOD } from "./methods";
+import { issueLinkTicket } from "./link-ticket.ts";
+import { ACCOUNT_METHODS, EMAIL_METHOD, readyOAuthMethods } from "./methods";
 import { removeMethod } from "./remove";
+import { CONFIRMED_ACCOUNT, purgeUnconfirmed } from "./unconfirmed.ts";
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -74,12 +79,13 @@ interface Held {
 }
 
 async function accountOf(env: Env, accountId: string) {
+  await purgeUnconfirmed(env, accountId);
   const [user, accounts] = await env.ACCOUNTS.batch([
     env.ACCOUNTS.prepare(
       `SELECT "name","email","emailVerified" FROM "user" WHERE "id" = ?`,
     ).bind(accountId),
     env.ACCOUNTS.prepare(
-      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ?`,
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ? AND ${CONFIRMED_ACCOUNT}`,
     ).bind(accountId),
   ]);
   const held = user?.results[0] as Held | undefined;
@@ -134,6 +140,7 @@ const PATHS = [
   "/api/account/email",
   "/api/account/email/verify",
   "/api/account/methods/remove",
+  "/api/account/link-ticket",
 ] as const;
 
 /** A person's own sign-in methods: read them, add an email by code, remove one. Only a session that started with Discord changes them. */
@@ -171,6 +178,15 @@ export async function selfAccountRoute(
     );
     const listed: (MethodRow & { action: "add" | "remove" | null })[] =
       rows.map((row) => ({ ...row, action: row.removable ? "remove" : null }));
+    // A ready provider the person has not linked yet is offered to add.
+    for (const method of readyOAuthMethods(env))
+      if (!listed.some((row) => row.id === method.id))
+        listed.push({
+          id: method.id,
+          label: method.label,
+          removable: method.removable,
+          action: "add",
+        });
     if (EMAIL_METHOD.ready(env) && !hasEmail(held.user))
       listed.push({
         id: EMAIL_METHOD.id,
@@ -178,6 +194,8 @@ export async function selfAccountRoute(
         removable: EMAIL_METHOD.removable,
         action: "add",
       });
+    const order = (id: string) => ACCOUNT_METHODS.findIndex((m) => m.id === id);
+    listed.sort((a, b) => order(a.id) - order(b.id));
     return Response.json(
       {
         csrf: session.csrf,
@@ -236,6 +254,34 @@ export async function selfAccountRoute(
     if (added === "taken") return refuse(EMAIL_TAKEN, 409);
     if (added === "already") return refuse(EMAIL_ALREADY, 400);
     return Response.json({ added: true });
+  }
+
+  if (path === "/api/account/link-ticket") {
+    const body = await exactBody(request, ["method"]);
+    const provider = body?.method;
+    if (provider !== "apple" && provider !== "google")
+      return refuse(ACCESS_ERRORS.stale, 400);
+    if (!readyOAuthMethods(env).some((m) => m.id === provider))
+      return refuse("Not found.", 404);
+    // The ticket is for an installed app's sheet, so only that app's own web view, on its own host, asks for one.
+    const app = nativeAppAt(url.hostname);
+    const agent = nativeClient(request.headers.get("User-Agent") ?? "");
+    if (!app || agent?.product.toLowerCase() !== app)
+      return refuse("Not found.", 404);
+    const held = await accountOf(env, accountId);
+    if (!held) return refuse("Sign in with Discord.", 401);
+    if (held.accounts.some((a) => a.providerId === provider))
+      return refuse(PROVIDER_ALREADY, 400);
+    const ticket = await issueLinkTicket(env, {
+      accountId,
+      key: session.key,
+      app,
+      method: provider,
+    });
+    return Response.json(
+      { ticket },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   const body = await exactBody(request, ["method"]);

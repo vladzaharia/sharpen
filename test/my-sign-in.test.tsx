@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ADD_EMAIL,
   CHANGE_NEEDS_DISCORD,
+  LINK_CHOICE,
   METHODS_WHO_SEES,
   REMOVE,
   SIGN_IN_METHODS_HEADING,
@@ -143,6 +144,52 @@ describe("MySignInMethods", () => {
       expect(buttonOf(out, label)).toContain("disabled");
       expect(out).toContain(CHANGE_NEEDS_DISCORD);
       expect(out).not.toContain(METHODS_WHO_SEES);
+    }
+  });
+
+  it("links Apple and Google with a plain form post and removes them with a confirmation", () => {
+    vi.stubGlobal("location", {
+      origin: "https://sharpen.example",
+      href: "https://sharpen.example/apps/player/profile?tab=account",
+    });
+    for (const [id, label] of [
+      ["apple", "Apple"],
+      ["google", "Google"],
+    ] as const) {
+      read = data([discord, { id, label, removable: true, action: "add" }]);
+      const out = html();
+      expect(out).toContain(
+        `<form action="https://sharpen.example/auth/link/${id}" method="post">`,
+      );
+      expect(out).toContain('<input type="hidden" name="csrf" value="c"/>');
+      expect(out).toContain(
+        '<input type="hidden" name="next" value="/apps/player/profile?tab=account"/>',
+      );
+      expect(buttonOf(out, LINK_CHOICE)).toContain('type="submit"');
+      // On its own host the post goes to the auth host, with the internal path to return to.
+      vi.stubGlobal("location", {
+        origin: "https://player.sharpen.here",
+        href: "https://player.sharpen.here/profile",
+      });
+      const hosted = html();
+      expect(hosted).toContain(
+        `<form action="https://auth.sharpen.here/auth/link/${id}" method="post">`,
+      );
+      expect(hosted).toContain('name="next" value="/profile"');
+      vi.stubGlobal("location", {
+        origin: "https://sharpen.example",
+        href: "https://sharpen.example/apps/player/profile?tab=account",
+      });
+      expect(out).not.toContain(ADD_EMAIL);
+      read = data([discord, { id, label, removable: true, action: "remove" }]);
+      const linked = html();
+      expect(buttonOf(linked, REMOVE)).not.toContain("disabled");
+      expect(linked).not.toContain("<form");
+      read = data(
+        [discord, { id, label, removable: true, action: "add" }],
+        false,
+      );
+      expect(buttonOf(html(), LINK_CHOICE)).toContain("disabled");
     }
   });
 

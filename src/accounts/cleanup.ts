@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { EMAIL_REQUEST_KEEP_MS } from "./email";
+import { purgeStatements } from "./unconfirmed.ts";
 
 /** The longest rate-limit window in `options.ts`, with room to spare: a row older than this no longer counts for anything. */
 const RATE_LIMIT_KEEP_MS = 600_000;
@@ -26,6 +27,7 @@ export async function clearEnded(env: Env, now = Date.now()): Promise<void> {
     env.ACCOUNTS.prepare(
       'UPDATE "email_requests" SET "address" = NULL WHERE "expiresAt" < ? AND "address" IS NOT NULL',
     ).bind(iso),
+    ...purgeStatements(env, now),
   ]);
 }
 

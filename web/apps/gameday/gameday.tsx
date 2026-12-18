@@ -199,7 +199,11 @@ function TeamView({ view }: { view: string }) {
       teamLoading={list.isLoading || waiting}
       today={today}
     >
-      <Page title={calendar || view === "subs" ? undefined : title}>
+      <Page
+        title={
+          calendar || view === "subs" || view === "settings" ? undefined : title
+        }
+      >
         {children}
       </Page>
     </HomeFrame>
