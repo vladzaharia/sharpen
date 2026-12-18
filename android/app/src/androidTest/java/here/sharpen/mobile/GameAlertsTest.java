@@ -7,6 +7,7 @@ import android.Manifest;
 import android.app.Notification;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -54,8 +55,14 @@ public class GameAlertsTest {
         }
         store = new PlanStore(context);
         store.clear();
+        alerts = observe(context);
+        alerts.clear();
+        assertTrue(alerts.enable(SCOPE, true));
+    }
+
+    private GameAlerts observe(Context display) {
         // Observe every real system call without racing NotificationManager's asynchronous queue.
-        alerts = new GameAlerts(context, new GameNotifications(context) {
+        return new GameAlerts(context, new GameNotifications(display) {
             @Override void publish(String key, int kind, Notification notification) {
                 super.publish(key, kind, notification);
                 issued.put(kind + ":" + key, notification);
@@ -66,8 +73,6 @@ public class GameAlertsTest {
                 issued.remove(kind + ":" + key);
             }
         });
-        alerts.clear();
-        assertTrue(alerts.enable(SCOPE, true));
     }
 
     @After public void close() {
@@ -227,6 +232,16 @@ public class GameAlertsTest {
         return n;
     }
 
+    // Exercise the three-action template independently of the emulator's screen and text settings.
+    private Notification packCard(Sample sample, int widthDp, float scale, String task, String map) {
+        Configuration display = new Configuration();
+        display.screenWidthDp = widthDp;
+        display.fontScale = scale;
+        alerts = observe(context.createConfigurationContext(display));
+        alerts.refresh(sample, null, null);
+        return followed("Pack at ", "Puck drop ", task, map, "Unpin");
+    }
+
     private JSONObject captain() throws JSONException {
         long minute = DeviceMessage.MINUTE;
         return game().put("path", routes.root + "/22?guild=42&team=blue").put("captain", true)
@@ -243,9 +258,10 @@ public class GameAlertsTest {
         JSONObject current = captain();
         Sample early = save(current, NOW, null);
         assertTrue(alerts.follow(early, GAME, true));
-        alerts.refresh(early, null, null);
+        packCard(early, 320, 1f, "Team", "Map");
+        packCard(early, 412, 1.3f, "Team", "Map");
+        packCard(early, 412, 1f, "Team", "Directions");
         assertEquals(GAME, new GameAlerts(context).followedTrip());
-        followed("Pack at ", "Puck drop ", "Team", "Directions", "Unpin");
         save(current, NOW + 40 * minute, null);
         followed("Arrive by ", "Dressed by ", "Directions", "Unpin");
         save(current, NOW + 60 * minute, null);
@@ -316,8 +332,9 @@ public class GameAlertsTest {
                 .put("back", START + 140 * minute);
         Sample first = save(current, NOW, null);
         assertTrue(alerts.follow(first, GAME, true));
-        alerts.refresh(first, null, null);
-        Notification before = followed("Pack at ", "Puck drop ", "Pack my bag", "Directions", "Unpin");
+        packCard(first, 320, 1f, "My bag", "Map");
+        packCard(first, 412, 1.3f, "My bag", "Map");
+        Notification before = packCard(first, 412, 1f, "Pack my bag", "Directions");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(before));
         save(current, NOW + 25 * minute, null);
         followed("Leave by ", "Arrive ", "Pack my bag", "Directions", "Unpin");
