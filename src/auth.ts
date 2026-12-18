@@ -211,6 +211,19 @@ export class SignIns {
       .toArray()[0];
     return row && row.expires_at > Date.now() ? row.value : null;
   }
+  saveLink(key: string, value: string, expiresAt: number) {
+    this.put(`link:${key}`, value, expiresAt);
+  }
+  takeLink(key: string) {
+    // One statement spends the ticket exactly once, even for two taps at the same moment.
+    const row = this.sql
+      .exec<{ value: string; expires_at: number }>(
+        "DELETE FROM sign_ins WHERE key=? RETURNING value, expires_at",
+        `link:${key}`,
+      )
+      .toArray()[0];
+    return row && row.expires_at > Date.now() ? row.value : null;
+  }
   claimHandoff(session: string, expires: number) {
     const key = `handoff:${session}`;
     if (expires <= Date.now() || this.row(key)) return false;
@@ -552,10 +565,11 @@ export const accessUnavailable = (
 
 export async function apiSession(request: Request, env: Env) {
   try {
-    return (
-      (await loginSession(request, env)) ??
-      Response.json({ error: "Sign in with Discord." }, { status: 401 })
-    );
+    const session = await loginSession(request, env);
+    // A link-only session is for finishing its link, never for an API.
+    return session && session.audience !== "link"
+      ? session
+      : Response.json({ error: "Sign in with Discord." }, { status: 401 });
   } catch {
     return accessUnavailable("session");
   }
@@ -577,6 +591,8 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
     );
   const session = await apiSession(request, env);
   if (session instanceof Response) return session;
+  if (session.audience === "link")
+    return Response.json({ error: "Sign in with Discord." }, { status: 401 });
   try {
     // A revoked membership must also disappear from this session's cached server list.
     const actor =

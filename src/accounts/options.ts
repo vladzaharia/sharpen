@@ -94,10 +94,15 @@ async function startingSession(
     | null;
   if (!user || user.disabledAt) return false;
   const requested = session.audience ?? null;
-  if (requested !== null && requested !== "activity" && requested !== "review")
+  if (
+    requested !== null &&
+    requested !== "activity" &&
+    requested !== "review" &&
+    requested !== "link"
+  )
     return false;
   const demo = user.kind === "demo";
-  if (demo && requested === "activity") return false;
+  if (demo && (requested === "activity" || requested === "link")) return false;
   if (
     !demo &&
     (user.kind !== "person" ||
@@ -212,7 +217,8 @@ async function renewingSession(
     return { data: rest };
   }
   const audience = current.audience ?? null;
-  if (audience !== "activity" && audience !== "review") return;
+  if (audience !== "activity" && audience !== "review" && audience !== "link")
+    return;
   const end =
     new Date(current.createdAt).getTime() + lifetimeOf(audience) * 1000;
   return {

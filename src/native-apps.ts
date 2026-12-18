@@ -1,6 +1,6 @@
 import { DELETE_ACCOUNT } from "./core/app-head";
 import { nativeClient } from "./core/native-client";
-import { originOf, ownerOf, publicUrl } from "./hosts";
+import { hostRole, originOf, ownerOf, publicUrl } from "./hosts";
 import certificates from "./native-certificates.json" with { type: "json" };
 import { CANONICAL_ORIGIN } from "./origin";
 
@@ -21,6 +21,16 @@ const products = {
 export type NativeApp = keyof typeof products;
 export function nativeApp(value: string | null): value is NativeApp {
   return value === "stride" || value === "rally";
+}
+
+/** The app whose web view is served on a host: the player host is Stride's, the game day host is Rally's. */
+export function nativeAppAt(hostname: string): NativeApp | null {
+  const role = hostRole(hostname);
+  return (
+    (Object.keys(products) as NativeApp[]).find(
+      (app) => products[app].role === role,
+    ) ?? null
+  );
 }
 
 export function nativeDestination(app: NativeApp, path: string | null) {

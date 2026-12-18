@@ -29,7 +29,7 @@ export interface SignedIn {
 }
 export type LoginSession = Omit<SignedIn, "key" | "accountId">;
 
-const SESSION_TOKEN_COOKIE = "__Secure-sharpen.session_token";
+export const SESSION_TOKEN_COOKIE = "__Secure-sharpen.session_token";
 const SESSION_DATA_COOKIE = "__Secure-sharpen.session_data";
 /** The cookies the hand-rolled sessions used; never read, cleared whenever a session starts or ends. */
 const LEGACY_COOKIES = ["sharpen_session", "__Secure-sharpen_session"];
@@ -96,7 +96,12 @@ async function shape(
   env: Env,
 ): Promise<SignedIn | null> {
   const audience = session.audience ?? null;
-  if (audience !== null && audience !== "activity" && audience !== "review")
+  if (
+    audience !== null &&
+    audience !== "activity" &&
+    audience !== "review" &&
+    audience !== "link"
+  )
     return null;
   if (user.disabledAt) return null;
   const demo = user.kind === "demo";
@@ -151,6 +156,10 @@ export function startedClears(url: string): string[] {
       : []),
   ];
 }
+
+/** The only paths a link-only session is ever read on: the link's own start, the library's link callback and where it ends. */
+const LINK_PATHS =
+  /^\/auth\/(?:link\/(?:apple|google)|linked|callback\/(?:apple|google)|finish)$/;
 
 const bearerOf = (request: Request) =>
   request.headers.get("Authorization")?.match(/^Bearer (\S+)$/)?.[1];
@@ -254,6 +263,9 @@ export async function readSession(
   }
   const audience = found.session.audience ?? null;
   if (bearer ? audience !== "activity" : audience === "activity") return null;
+  // A link-only session is read nowhere else, so it can do nothing but finish its link.
+  if (audience === "link" && (bearer || !LINK_PATHS.test(url.pathname)))
+    return null;
   if (audience === "review" && !reviewRequest(request)) return null;
   const shaped = await shape(found.session, found.user, env);
   // A read that is refused renews nothing.

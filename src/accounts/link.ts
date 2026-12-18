@@ -6,6 +6,7 @@ import {
   handoffApproval,
   loginSession,
   readCookie,
+  revokeSession,
   secretMatches,
   signCookie,
   uniqueCookie,
@@ -31,9 +32,10 @@ import { fromBrowser, peekLink, peekRequest, takeRequest } from "./email";
 import { nonceOf } from "./email-routes";
 import { accounts } from "./index.ts";
 import { APPLE_METHOD, GOOGLE_METHOD, readyMethods } from "./methods.ts";
-import { nativePending } from "./native";
-import { accountOrigins, FINISH_PATH } from "./options";
+import { finishPath, nativePending, pendingCookie } from "./native";
+import { accountOrigins } from "./options";
 import { addEmail } from "./self-routes";
+import { issueSession, SESSION_TOKEN_COOKIE, startedClears } from "./session";
 
 export const LINK_COOKIE = "__Host-sharpen_link";
 /** An email attach names its request; an Apple or Google attach holds no identity at all, only that this browser asked. */
@@ -145,9 +147,9 @@ async function onward(
   next: string,
   extra: string[] = [],
 ) {
-  const sheet = Boolean(await nativePending(request, env));
+  const sheet = await nativePending(request, env);
   const headers = new Headers({
-    Location: sheet ? FINISH_PATH : HANDOFF_PATH,
+    Location: sheet ? finishPath(sheet.attempt) : HANDOFF_PATH,
     "Cache-Control": "no-store",
   });
   headers.append("Set-Cookie", LINK_CLEAR);
@@ -180,15 +182,20 @@ export async function startProviderLink(
   env: Env,
   method: "apple" | "google",
   next: string,
+  sheet?: string,
 ): Promise<Response> {
   if (!readyMethods(env).some((m) => m.id === method)) return expired(request);
   const auth = originOf(new URL(request.url).origin, "auth");
+  // An app's sheet ends where it can finish the app's sign-in.
+  const end = sheet
+    ? `${LINKED_PATH}?sheet=${encodeURIComponent(sheet)}`
+    : LINKED_PATH;
   const started = await accounts(env, auth)
     .api.linkSocialAccount({
       body: {
         provider: method,
-        callbackURL: LINKED_PATH,
-        errorCallbackURL: LINKED_PATH,
+        callbackURL: end,
+        errorCallbackURL: end,
         disableRedirect: true,
       },
       headers: request.headers,
@@ -214,12 +221,84 @@ export async function startProviderLink(
   return response;
 }
 
+const heldProvider = (env: Env, accountId: string, method: string) =>
+  env.ACCOUNTS.prepare(
+    `SELECT 1 AS held FROM "account" WHERE "userId" = ? AND "providerId" = ?`,
+  )
+    .bind(accountId, method)
+    .first();
+
+/** The sheet an app opened with a spent link ticket reaches here once. It starts a link-only session for the ticket's account and sends it to the provider; nothing else in the sheet can name another account. */
+async function sheetLink(
+  request: Request,
+  env: Env,
+  method: "apple" | "google",
+): Promise<Response> {
+  const url = new URL(request.url);
+  if (!browserNavigation(request))
+    return noStore(new Response(null, { status: 400 }));
+  const pending = await nativePending(request, env);
+  const next = checkedReturn(url.searchParams.get("next"));
+  if (
+    !pending?.link ||
+    pending.link.method !== method ||
+    pending.approved ||
+    pending.expires <= Date.now() ||
+    !next ||
+    pending.next !== next ||
+    url.searchParams.size !== 2
+  )
+    return expired(request);
+  if (!readyMethods(env).some((m) => m.id === method))
+    return new Response(null, { status: 404 });
+  if (await heldProvider(env, pending.link.accountId, method))
+    return noStore(
+      linkNoticePage(
+        PROVIDER_ALREADY,
+        next,
+        url.origin,
+        400,
+        readTheme(request.headers.get("Cookie")),
+      ),
+    );
+  const issued = await issueSession(
+    env,
+    url.origin,
+    pending.link.accountId,
+    "link",
+    "discord",
+  ).catch(() => null);
+  const own = issued?.setCookie
+    .map((c) => c.split(";")[0] ?? "")
+    .find((c) => c.startsWith(`${SESSION_TOKEN_COOKIE}=`));
+  if (!issued || !own) return expired(request);
+  // Only the new session goes to the library, never one the sheet already held.
+  const headers = new Headers(request.headers);
+  headers.set("Cookie", own);
+  const response = await startProviderLink(
+    new Request(request, { headers }),
+    env,
+    method,
+    next,
+    pending.attempt,
+  );
+  for (const value of [...issued.setCookie, ...startedClears(request.url)])
+    response.headers.append("Set-Cookie", value);
+  // The sheet's one link session is the only one its sign-in may approve, and only once.
+  response.headers.append(
+    "Set-Cookie",
+    await pendingCookie({ ...pending, approved: issued.session.key }, env),
+  );
+  return response;
+}
+
 /** My Profile's Link on the web: a form post from any of the site's hosts, in the Discord-started session that owns the token. Nothing but the session's own account is ever sent to the provider. */
 export async function linkStartRoute(
   request: Request,
   env: Env,
   method: "apple" | "google",
 ): Promise<Response> {
+  if (request.method === "GET") return sheetLink(request, env, method);
   if (request.method !== "POST") return new Response(null, { status: 405 });
   const url = new URL(request.url);
   const site = request.headers.get("Sec-Fetch-Site");
@@ -247,12 +326,7 @@ export async function linkStartRoute(
   if (!readyMethods(env).some((m) => m.id === method))
     return new Response(null, { status: 404 });
   const next = checkedReturn(params.get("next")) ?? "/go";
-  const held = await env.ACCOUNTS.prepare(
-    `SELECT 1 AS held FROM "account" WHERE "userId" = ? AND "providerId" = ?`,
-  )
-    .bind(session.accountId, method)
-    .first();
-  if (held)
+  if (await heldProvider(env, session.accountId, method))
     return noStore(
       linkNoticePage(
         PROVIDER_ALREADY,
@@ -362,6 +436,41 @@ export async function linkedRoute(
     response.headers.append("Set-Cookie", LINK_CLEAR);
     return response;
   };
+  if (session?.audience === "link") {
+    // An app's sheet: the link session belongs to the one sign-in that started it, and ends with it.
+    const sheet = await nativePending(request, env);
+    const mine =
+      sheet?.link &&
+      sheet.approved === session.key &&
+      sheet.link.accountId === session.accountId;
+    const ended = async (response: Response) => {
+      for (const value of await revokeSession(session, request, env))
+        response.headers.append("Set-Cookie", value);
+      return refuse(response);
+    };
+    if (!sheet || !mine)
+      return ended(await accessPage(request, env, "expired", 400, next));
+    if (error === "account_already_linked_to_different_user")
+      return ended(
+        linkNoticePage(
+          PROVIDER_TAKEN,
+          next,
+          url.origin,
+          409,
+          readTheme(request.headers.get("Cookie")),
+        ),
+      );
+    if (error)
+      return ended(
+        new Response(null, {
+          status: 303,
+          headers: {
+            Location: `${finishPath(sheet.attempt)}&error=${error === "access_denied" ? "access_denied" : "failed"}`,
+          },
+        }),
+      );
+    return onward(request, env, session, next);
+  }
   if (error === "account_already_linked_to_different_user")
     return refuse(
       linkNoticePage(

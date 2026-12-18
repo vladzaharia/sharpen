@@ -28,6 +28,7 @@ import {
   SEND_CODE,
   SIGN_IN_METHODS_HEADING,
 } from "../src/copy";
+import { nativeClient } from "../src/core/native-client";
 import { internalPath, originOf } from "../src/hosts";
 import { get, post } from "./client";
 import styles from "./my-sign-in.css?url";
@@ -133,7 +134,7 @@ export function Panel({ data }: { data: OwnMethods }) {
 const isProvider = (method: OwnMethod) =>
   method.id === "apple" || method.id === "google";
 
-/** Link on the web is a plain form post to the auth host: the provider's page cannot open in a dialog. */
+/** On the web, Link is a plain form post to the auth host: the provider's page cannot open in a dialog. In Stride and Rally it first asks for a one-use ticket, then follows it as a link the app hands to the system browser. */
 function LinkProvider({
   method,
   csrf,
@@ -144,17 +145,37 @@ function LinkProvider({
   disabled: boolean;
 }) {
   const here = new URL(location.href);
+  const next = internalPath(here) + here.search;
+  const auth = originOf(location.origin, "auth");
+  const inApp = nativeClient(navigator.userAgent) !== null;
+  const start = useMutation({
+    mutationFn: async () => {
+      const { ticket } = await post<{ ticket: string }>(
+        "/api/account/link-ticket",
+        "",
+        csrf,
+        { method: method.id },
+      );
+      const link = document.createElement("a");
+      link.href = `${auth}/auth/link/${method.id}/${ticket}?${new URLSearchParams({ next })}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    },
+  });
+  if (inApp)
+    return (
+      <Button
+        disabled={disabled || start.isPending}
+        onClick={() => start.mutate()}
+      >
+        {LINK_CHOICE}
+      </Button>
+    );
   return (
-    <form
-      method="post"
-      action={`${originOf(location.origin, "auth")}/auth/link/${method.id}`}
-    >
+    <form method="post" action={`${auth}/auth/link/${method.id}`}>
       <input type="hidden" name="csrf" value={csrf} />
-      <input
-        type="hidden"
-        name="next"
-        value={internalPath(here) + here.search}
-      />
+      <input type="hidden" name="next" value={next} />
       <Button type="submit" disabled={disabled}>
         {LINK_CHOICE}
       </Button>
