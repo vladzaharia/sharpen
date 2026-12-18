@@ -10,10 +10,16 @@ import { ACCESS_ERRORS } from "../copy";
 import type { Env } from "../env";
 import { hostMode, hostRole } from "../hosts";
 import { bodyText } from "../request-body";
-import { discordCallback, discordReady, startDiscord } from "./discord";
+import {
+  discordCallback,
+  discordReady,
+  providerCallback,
+  startProvider,
+} from "./discord";
 import { emailLinkRoute } from "./email-routes";
 import { finishSignIn } from "./finish";
-import { attachRoute, linkRoute } from "./link";
+import { attachRoute, linkedRoute, linkRoute, linkStartRoute } from "./link";
+import { readyMethods } from "./methods";
 import { nativeExchange, nativeStartRoute } from "./native";
 import { addEmailLink } from "./self-routes";
 import { doubledSessions, isDoubled, renewedCookies } from "./session";
@@ -101,20 +107,60 @@ export async function accountsRoute(
         return new Response("Not found", { status: 404 });
       return url.pathname === "/auth/finish"
         ? finishSignIn(request, env)
-        : startDiscord(
+        : startProvider(
             request,
             env,
+            "discord",
             signInDestination(url.searchParams),
             url.searchParams.get("interactive") === "1",
           );
     }
+    case "/auth/apple":
+    case "/auth/google":
+    case "/auth/callback/apple":
+    case "/auth/callback/google": {
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      const method = url.pathname.endsWith("apple") ? "apple" : "google";
+      // A provider with no credentials has no routes at all.
+      if (!readyMethods(env).some((m) => m.id === method))
+        return new Response("Not found", { status: 404 });
+      if (url.pathname.startsWith("/auth/callback/"))
+        return providerCallback(request, env);
+      if (request.method !== "GET")
+        return new Response("Not found", { status: 404 });
+      return startProvider(
+        request,
+        env,
+        method,
+        signInDestination(url.searchParams),
+        true,
+      );
+    }
+    case "/auth/link/apple":
+    case "/auth/link/google":
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      return linkStartRoute(
+        request,
+        env,
+        url.pathname.endsWith("apple") ? "apple" : "google",
+      );
     case "/auth/email/attach":
+    case "/auth/linked":
     case "/auth/link":
       if (
         hostMode(url.hostname) !== "single" &&
         hostRole(url.hostname) !== "auth"
       )
         return new Response("Not found", { status: 404 });
+      if (url.pathname === "/auth/linked") return linkedRoute(request, env);
       return url.pathname === "/auth/link"
         ? linkRoute(request, env)
         : attachRoute(request, env);

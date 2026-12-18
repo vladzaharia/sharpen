@@ -552,6 +552,7 @@ async function route(
       undefined,
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
+      env,
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -601,6 +602,8 @@ async function route(
       readTheme(request.headers.get("Cookie")),
       undefined,
       request.headers.get("User-Agent") ?? "",
+      undefined,
+      env,
     );
   }
   const installResponse = await appInstallRoute(request, env);

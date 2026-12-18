@@ -168,6 +168,12 @@ jobs:
           LEAGUE_LINK_KEYS: ${{ secrets.LEAGUE_LINK_KEYS }}
           LEAGUE_URL_SERVERS: ${{ secrets.LEAGUE_URL_SERVERS }}
           LEAGUE_URL_DENY: ${{ secrets.LEAGUE_URL_DENY }}
+          APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           # An unset optional secret arrives as an empty string; the deploy script would send it and clear the Worker's value.
           [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
@@ -176,6 +182,12 @@ jobs:
           [ -n "$LEAGUE_LINK_KEYS" ] || unset LEAGUE_LINK_KEYS
           [ -n "$LEAGUE_URL_SERVERS" ] || unset LEAGUE_URL_SERVERS
           [ -n "$LEAGUE_URL_DENY" ] || unset LEAGUE_URL_DENY
+          [ -n "$APPLE_CLIENT_ID" ] || unset APPLE_CLIENT_ID
+          [ -n "$APPLE_TEAM_ID" ] || unset APPLE_TEAM_ID
+          [ -n "$APPLE_KEY_ID" ] || unset APPLE_KEY_ID
+          [ -n "$APPLE_PRIVATE_KEY" ] || unset APPLE_PRIVATE_KEY
+          [ -n "$GOOGLE_CLIENT_ID" ] || unset GOOGLE_CLIENT_ID
+          [ -n "$GOOGLE_CLIENT_SECRET" ] || unset GOOGLE_CLIENT_SECRET
           : "${CLOUDFLARE_API_TOKEN:?Missing production Cloudflare token}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Missing production Cloudflare account ID}"
           PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --upload-only

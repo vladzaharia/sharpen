@@ -1648,10 +1648,65 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .entry-body .button--discord {
+  .entry-body :is(.button--discord, .button--provider) {
     min-block-size: max(54px, var(--control-height));
     font-size: var(--text-md);
     gap: 12px;
+  }
+  /* Google and Apple share one row under Discord. */
+  .provider-row {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .provider-row--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    container: providers / inline-size;
+  }
+  .provider-row > .button {
+    min-inline-size: 0;
+    inline-size: 100%;
+    white-space: nowrap;
+    padding-inline: 12px;
+  }
+  .provider-short {
+    display: none;
+  }
+  /* Where "Continue with" no longer fits beside the mark, the name stands alone. */
+  @container providers (inline-size < 30rem) {
+    .provider-full {
+      display: none;
+    }
+    .provider-short {
+      display: inline;
+    }
+  }
+  .sign-in-or {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .sign-in-or::before,
+  .sign-in-or::after {
+    content: "";
+    flex: 1 1 0;
+    border-block-start: 1px solid var(--rule);
+  }
+  /* An address stays on one line and shortens with an ellipsis. */
+  .address-line {
+    display: flex;
+    min-inline-size: 0;
+    contain: inline-size;
+    white-space: pre;
+  }
+  .address-line > bdi {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .entry-footer {
     border-block-start: 1px solid var(--rule);

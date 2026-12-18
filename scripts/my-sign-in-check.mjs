@@ -23,6 +23,7 @@ export async function mockAccount(page, origin, initial = {}) {
     canChange: true,
     demo: false,
     hold: null,
+    providers: [],
     writes: [],
     ...initial,
   };
@@ -52,6 +53,12 @@ export async function mockAccount(page, origin, initial = {}) {
                   removable: true,
                   action: state.email ? "remove" : "add",
                 },
+                ...["apple", "google"].map((id) => ({
+                  id,
+                  label: id === "apple" ? "Apple" : "Google",
+                  removable: true,
+                  action: state.providers.includes(id) ? "remove" : "add",
+                })),
               ],
         },
       });
@@ -75,6 +82,10 @@ export async function mockAccount(page, origin, initial = {}) {
       return route.fulfill({ json: { added: true } });
     }
     if (path === "/api/account/methods/remove") {
+      if (state.providers.includes(body.method)) {
+        state.providers = state.providers.filter((id) => id !== body.method);
+        return route.fulfill({ json: { removed: true } });
+      }
       assert.deepEqual(body, { method: "email" });
       state.email = null;
       return route.fulfill({ json: { removed: true } });
@@ -116,7 +127,13 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const fresh = async (changes = {}, wait = true) => {
       Object.assign(
         state,
-        { email: null, canChange: true, demo: false, hold: null },
+        {
+          email: null,
+          canChange: true,
+          demo: false,
+          hold: null,
+          providers: [],
+        },
         changes,
       );
       state.writes.length = 0;
@@ -143,10 +160,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await fresh();
     await panel().getByText(WHO, { exact: true }).waitFor();
     const initial = await rows();
-    assert.equal(initial.length, 2);
-    assert.equal(
-      initial[0],
-      initial[1],
+    assert.equal(initial.length, 4);
+    assert.ok(
+      initial.every((height) => height === initial[0]),
       `${surface} ${width}: row heights ${initial}`,
     );
     const add = panel().getByRole("button", { name: "Add email", exact: true });
@@ -183,6 +199,95 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const box = await dialog.boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= width + 0.5);
     await shot("code");
+
+    // The address notice: one, one line, informational; a long address shortens and nothing moves.
+    const noticeAt = async (value) => {
+      const notices = dialog.locator(".notice");
+      assert.equal(await notices.count(), 1, `${surface} ${width}: one notice`);
+      const notice = notices.first();
+      await notice.locator("bdi").waitFor();
+      const found = await notice.evaluate((node) => {
+        const style = getComputedStyle(node);
+        const bdi = node.querySelector("bdi");
+        const tops = [...node.querySelectorAll(".address-line > *")].map((el) =>
+          Math.round(el.getBoundingClientRect().top),
+        );
+        return {
+          role: node.getAttribute("role"),
+          neutral: node.classList.contains("notice--neutral"),
+          filled: !/rgba\(.*,\s*0\)$|transparent/.test(style.backgroundColor),
+          rule: style.borderInlineStartWidth,
+          oneLine: new Set(tops).size === 1,
+          title: bdi.getAttribute("title"),
+          cut: bdi.scrollWidth > bdi.clientWidth,
+          text: node.textContent,
+          height: node.getBoundingClientRect().height,
+        };
+      });
+      const where = `${surface} ${width}`;
+      assert.equal(found.role, "status", `${where}: notice is a status`);
+      assert.ok(
+        found.neutral && found.filled && found.rule === "3px",
+        `${where}: informational styling`,
+      );
+      assert.ok(found.oneLine, `${where}: notice on one line`);
+      assert.equal(found.title, value, `${where}: full address in the title`);
+      assert.equal(
+        found.text,
+        `Check ${value} for a code.`,
+        `${where}: notice text`,
+      );
+      const dialogBox = await dialog.boundingBox();
+      const field = await code.boundingBox();
+      return {
+        found,
+        offset: field.y - dialogBox.y,
+        left: field.x - dialogBox.x,
+        size: dialogBox.height,
+      };
+    };
+    const shortNotice = await noticeAt("skater@example.com");
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await add.click();
+    const longAddress = `${"long".repeat(15)}@example.com`;
+    await address.fill(longAddress);
+    await send.click();
+    await dialog.getByText(`Check ${longAddress} for a code.`).waitFor();
+    const longNotice = await noticeAt(longAddress);
+    assert.equal(
+      longNotice.found.height,
+      shortNotice.found.height,
+      `${surface} ${width}: notice height changed with a long address`,
+    );
+    assert.equal(
+      longNotice.offset,
+      shortNotice.offset,
+      `${surface} ${width}: Code field moved with a long address`,
+    );
+    assert.equal(
+      longNotice.left,
+      shortNotice.left,
+      `${surface} ${width}: Code field moved sideways`,
+    );
+    assert.equal(
+      longNotice.size,
+      shortNotice.size,
+      `${surface} ${width}: dialog height changed`,
+    );
+    await shot("code-long");
+    if (width === 390)
+      assert.ok(
+        longNotice.found.cut,
+        "The long address is cut with an ellipsis",
+      );
+
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await add.click();
+    await address.fill("skater@example.com");
+    await send.click();
+    await dialog.getByText("Check skater@example.com for a code.").waitFor();
     const submit = dialog.getByRole("button", { name: "Add", exact: true });
     for (const [value, message, name] of [
       ["000000", "That code didn’t work.", "code-wrong"],
@@ -299,6 +404,44 @@ export async function checkMySignIn(page, state, { surface, open }) {
       `${surface} ${width}: rows moved after removing`,
     );
     await shot("removed");
+
+    // Apple and Google link with a plain form post to the auth host and remove with a confirmation.
+    await fresh({ providers: [] });
+    for (const id of ["apple", "google"]) {
+      const form = panel().locator(`form[action$="/auth/link/${id}"]`);
+      assert.equal(await form.getAttribute("method"), "post");
+      assert.deepEqual(
+        await form
+          .locator("input")
+          .evaluateAll((nodes) => nodes.map((n) => n.name)),
+        ["csrf", "next"],
+      );
+      assert.ok(
+        await form
+          .getByRole("button", { name: "Link", exact: true })
+          .isEnabled(),
+      );
+    }
+    await panel().scrollIntoViewIfNeeded();
+    await shot("providers-add");
+    await fresh({ providers: ["apple", "google"] });
+    assert.deepEqual(await rows(), initial);
+    assert.equal(await panel().locator("form").count(), 0);
+    await panel().scrollIntoViewIfNeeded();
+    await shot("providers-linked");
+    await panel()
+      .getByRole("button", { name: "Remove", exact: true })
+      .first()
+      .click();
+    const gone = page.getByRole("dialog", { name: "Remove Apple?" });
+    await gone.waitFor();
+    await shot("providers-remove-confirm");
+    const providerWrites = state.writes.length;
+    await gone.getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByText("Apple removed.", { exact: true }).waitFor();
+    assert.deepEqual(state.writes.slice(providerWrites), [
+      { path: "/api/account/methods/remove", body: { method: "apple" } },
+    ]);
 
     // A long address stays on one line beside a Remove button that does not move.
     assert.equal(LONG.length, 40);

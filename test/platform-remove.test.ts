@@ -167,7 +167,9 @@ describe("operator remove", () => {
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: CANNOT_REMOVE });
     }
-    expect((await remove(op, P, { method: "apple" })).status).toBe(400);
+    // Apple is a registry id the person does not hold: nothing to take off.
+    expect((await remove(op, P, { method: "apple" })).status).toBe(200);
+    expect((await remove(op, P, { method: "other" })).status).toBe(400);
     expect((await remove(op, P, {})).status).toBe(403);
     expect((await remove(op, P, { method: "email", extra: 1 })).status).toBe(
       403,
