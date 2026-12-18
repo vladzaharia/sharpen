@@ -1665,3 +1665,18 @@ export const ACCOUNT_ADMIN_ONLY = "Only a server administrator can do this.";
 export const ACCOUNT_NOT_IN_SERVER = "This person isn’t in this server.";
 export const ACCOUNTS_HEADING = "Accounts";
 export const NO_MATCHING_ACCOUNTS = "No matching accounts.";
+
+export const MAIL_SIGN_IN_SUBJECT = "Sign in to Sharpen";
+export const MAIL_SIGN_IN_LINK = "Sign in";
+export const mailSignInText = (code: string, link: string) =>
+  `Your code is ${code}.\n\nOr sign in with this link:\n${link}\n\nThe code and link work once, for 10 minutes, where you asked for them.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_NOT_LINKED_SUBJECT = "This email isn’t on a Sharpen account";
+export const MAIL_ADD_LINK = "Add this email";
+export const mailNotLinkedText = (link: string) =>
+  `Someone asked to sign in to Sharpen with this email. It isn’t on a Sharpen account.\n\nTo add it to yours, open this link and sign in with Discord:\n${link}\n\nThe link works once, for 10 minutes, where you asked for it.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_ADD_SUBJECT = "Add this email to Sharpen";
+export const mailAddText = (code: string, link: string) =>
+  `Your code is ${code}.\n\nOr add it with this link:\n${link}\n\nThe code and link work once, for 10 minutes, while you’re signed in to Sharpen.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_REMOVED_SUBJECT = "Email removed from Sharpen";
+export const MAIL_REMOVED_TEXT =
+  "This email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check My profile.";

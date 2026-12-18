@@ -74,6 +74,10 @@ export default defineConfig({
       DISCORD_BOT_TOKEN: bindings.secret(),
       // The web sign-in callback exchanges the code with this. The Activity exchange needs no secret.
       DISCORD_CLIENT_SECRET: bindings.secret(),
+      // Sign-in and verification mail, from signin@ only.
+      EMAIL: bindings.sendEmail({
+        allowedSenderAddresses: ["signin@sharpen.here"],
+      }),
       // Accounts, sessions and sign-in rate limits.
       ACCOUNTS: bindings.d1({ name: "sharpen-accounts" }),
       SESSION_SECRET: bindings.secret(),

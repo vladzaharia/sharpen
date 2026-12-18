@@ -18,6 +18,8 @@ let expectedLogs: string[] = [];
 export function expectLogs(...events: string[]) {
   expectedLogs = events;
 }
+/** The error and warning lines logged so far in the running test. */
+export const loggedLines = () => [...logged];
 const eventOf = (line: string) => {
   try {
     const { event, input } = JSON.parse(line) as {
@@ -85,6 +87,12 @@ beforeEach(async () => {
     for (const message of await discordRequestMessages(...args)) check(message);
     return outbound(...args);
   });
+  // A send no test expects fails, like an unexpected network request.
+  vi.spyOn(env.EMAIL, "send").mockRejectedValue(
+    Object.assign(new Error("Unexpected email send in test"), {
+      code: "E_UNEXPECTED_TEST_SEND",
+    }),
+  );
   logged.length = 0;
   expectedLogs = [];
   for (const level of ["error", "warn"] as const)
