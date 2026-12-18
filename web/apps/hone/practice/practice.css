@@ -1,0 +1,162 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-practice {
+    container: practice / inline-size;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    grid-auto-rows: max-content;
+  }
+  .hone-practice:focus {
+    outline: none;
+  }
+  .hone-practice .hp-heading,
+  .hone-practice .hp-actions,
+  .hone-practice .hp-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--control-gap);
+    min-inline-size: 0;
+  }
+  .hone-practice .hp-heading > h1 {
+    flex: 1 1 min(6em, 55%);
+    min-inline-size: 0;
+  }
+  .hone-practice .hp-heading > .icon-button {
+    margin-inline-start: calc(-1 * var(--space-sm));
+  }
+  .hone-practice .hp-line {
+    justify-content: space-between;
+    min-block-size: 1.75rem;
+  }
+  .hone-practice .hp-line:has(> h2) {
+    min-block-size: var(--control-height);
+  }
+  .hone-practice .hp-line > *,
+  .hone-practice .hp-actions > * {
+    min-inline-size: 0;
+  }
+  .hone-practice .hp-actions > .button {
+    flex: 1 1 8rem;
+  }
+  .hone-practice
+    :is(.hp-columns, .hp-history, .hp-stack, .hp-rule, .hp-fields) {
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+  .hone-practice .hp-columns {
+    align-items: start;
+    gap: calc(1.5 * var(--space));
+  }
+  .hone-practice .hp-fields:not([hidden]) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+    align-items: end;
+    gap: var(--space-sm);
+  }
+  .hone-practice .hp-fields[hidden] {
+    display: none;
+  }
+  .hone-practice .hp-fields .button[aria-expanded="true"] > svg {
+    transform: rotate(180deg);
+  }
+  .hone-practice .hp-rule,
+  .hone-practice .hp-compare {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+    gap: var(--space-sm);
+  }
+  .hone-practice .hp-compare > summary {
+    color: var(--accent);
+    min-block-size: var(--control-height);
+    font-weight: var(--weight-strong);
+  }
+  .hone-practice .hp-steps {
+    display: grid;
+    gap: var(--space-sm);
+    margin: 0;
+    padding-inline-start: 1.5rem;
+  }
+  .hone-practice .hp-steps > li::marker {
+    font-weight: var(--weight-strong);
+    color: var(--accent);
+  }
+  .hone-practice .hp-meta {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--body-weight);
+  }
+  .hone-practice .hp-warning {
+    color: var(--warning);
+    font-size: var(--text-action);
+  }
+  .hone-practice .list-rows:has(.list-row + .list-row),
+  .hone-practice .hp-history {
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .hone-practice .list-row {
+    padding: var(--space) var(--space-sm) var(--space) var(--space);
+  }
+  .hone-practice .list-row .button {
+    font-size: var(--text-sm);
+    padding-inline: var(--space-sm);
+    color: var(--accent);
+  }
+  .hone-practice .list-row__last > .button {
+    inline-size: 5rem;
+  }
+  .hone-practice .list-row__text {
+    gap: var(--space-xs);
+  }
+  .hone-practice .hp-history {
+    gap: 0;
+  }
+  .hone-practice .hp-history > * {
+    padding: var(--space);
+  }
+  .hone-practice .hp-history > * + * {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-practice .hp-history summary {
+    font-weight: var(--weight-strong);
+    min-block-size: var(--control-height);
+  }
+  .hone-practice .hp-history .list-row {
+    padding-inline: 0;
+  }
+  .hone-practice .hp-countdown {
+    color: var(--accent);
+    font-size: calc(1.75 * var(--text-display));
+    line-height: var(--leading-tight);
+    font-weight: var(--weight-strong);
+    text-align: center;
+  }
+  @container practice (inline-size >= 48rem) {
+    .hone-practice .hp-columns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .hone-practice .hp-library {
+      grid-template-columns: minmax(18rem, 1fr) minmax(0, 1.6fr);
+    }
+    .hone-practice .hp-history {
+      max-inline-size: 52rem;
+    }
+  }
+  @container practice (inline-size < 24rem) {
+    .hone-practice .list-row {
+      padding-inline: var(--space-sm) var(--space-xs);
+    }
+    .hone-practice .hp-fields :is(.button, .select-trigger) {
+      padding-inline: var(--space-sm);
+      gap: var(--space-xs);
+      font-size: var(--text-action);
+    }
+    .hone-practice .hp-heading > .button:not(.icon-button) {
+      margin-inline-start: auto;
+    }
+  }
+}

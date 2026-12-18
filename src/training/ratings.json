@@ -1,0 +1,352 @@
+{
+  "d0": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d1": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d2": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d3": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d4": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d5": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d6": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d7": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d8": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d9": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d10": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": false
+  },
+  "d11": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": false
+  },
+  "d12": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d13": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": false
+  },
+  "d14": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d15": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d16": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d17": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d18": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d19": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d20": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d21": {
+    "intensity": 3,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d22": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d23": {
+    "intensity": 3,
+    "difficulty": 1,
+    "basic": false
+  },
+  "d24": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d25": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d26": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d27": {
+    "intensity": 2,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d28": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d29": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d30": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d31": {
+    "intensity": 2,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d32": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d33": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d34": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d35": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d36": {
+    "intensity": 2,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d37": {
+    "intensity": 1,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d38": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d39": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "s0": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": false
+  },
+  "s1": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "s2": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "s3": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "s4": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": false
+  },
+  "s5": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "s6": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "s7": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "c0": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c1": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c3": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c4": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c5": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "c7": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "g6": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "g7": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "h7": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "c24": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c25": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c26": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c27": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": false
+  },
+  "c32": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "c34": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "c36": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c37": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "c38": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "c39": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": false
+  },
+  "t1": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "t27": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "t38": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  }
+}
