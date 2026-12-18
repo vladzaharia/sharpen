@@ -1,0 +1,233 @@
+import { expect, it } from "vitest";
+import { artwork } from "../web/promotion/artwork";
+import { text } from "../web/promotion/graphics";
+import { guide } from "../web/promotion/guide";
+import { channels } from "../web/promotion/links";
+
+const links = [
+  { label: "Stride", platform: "iPhone", url: "https://example.test/player" },
+  { label: "Rally", platform: "Android", url: "https://example.test/captain" },
+] as const;
+
+it("keeps every printable and share format self-contained with distinct link boxes in sheet coordinates", () => {
+  for (const [kind, w, h] of [
+    ["poster", 1020, 1320],
+    ["game-day", 1020, 1320],
+    ["square", 1080, 1080],
+    ["story", 1080, 1920],
+  ] as const) {
+    const svg = artwork(kind, { app: "sharpen", team: "", links });
+    expect(svg).toContain(`viewBox="0 0 ${w} ${h}"`);
+    expect(svg).not.toMatch(/<use|<script|https:\/\/|example\.test/);
+    expect(svg.match(/<image /g)).toHaveLength(kind === "game-day" ? 2 : 1);
+    expect(svg).toContain('href="data:image/webp;base64,');
+    expect(svg).toContain('url("data:font/woff2;base64,');
+    expect(svg).toContain("Stride · iPhone");
+    expect(svg).toContain("Rally · Android");
+    expect(svg).toContain("Captains &amp; alternates");
+    const areas = [
+      ...svg.matchAll(
+        /data-link-index="(\d)" data-link-box="([\d ]+)">([\s\S]*?)<\/g>/g,
+      ),
+    ];
+    expect(areas.map((match) => match[1])).toEqual(["0", "1"]);
+    let edge = 0;
+    for (const [, , box, drawing = ""] of areas) {
+      const [x = -1, y = -1, width = 0, height = 0] = (box ?? "")
+        .split(" ")
+        .map(Number);
+      expect(x).toBeGreaterThan(edge);
+      expect(y).toBeGreaterThan(0);
+      const code = drawing.match(
+        /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/,
+      );
+      expect(code).toBeTruthy();
+      const [, left = -1, top = -1, side = 0, tall = 0] = (code ?? []).map(
+        Number,
+      );
+      expect(side).toBeGreaterThan(0);
+      expect(side).toEqual(tall);
+      expect(left).toBeGreaterThanOrEqual(x);
+      expect(top).toBeGreaterThanOrEqual(y);
+      expect(left + side).toBeLessThanOrEqual(x + width);
+      const labels = [...drawing.matchAll(/<text x="(\d+)" y="(\d+)"/g)];
+      expect(labels.length).toBeGreaterThan(0);
+      for (const [, cx, cy] of labels) {
+        expect(Number(cx)).toBe(left + side / 2);
+        expect(Number(cy)).toBeGreaterThan(top + side);
+        expect(Number(cy)).toBeLessThan(y + height);
+      }
+      edge = x + width;
+      expect(edge).toBeLessThan(w);
+      expect(y + height).toBeLessThan(h);
+    }
+  }
+});
+
+it("only prints role-specific handouts, with the correct brand and task", () => {
+  expect(() => artwork("card", { app: "sharpen", team: "", links })).toThrow(
+    "audience",
+  );
+  const target = { label: "Web guide", url: "https://example.org/guide" };
+  for (const [app, role, name, accent, task, other] of [
+    ["player", "Players", "Stride", "#14d6ff", "When do I leave?", "Rally"],
+    [
+      "gameday",
+      "Captains &amp; alternates",
+      "Rally",
+      "#ff5064",
+      "Who’s in?",
+      "Stride",
+    ],
+  ] as const) {
+    for (const items of [
+      [target],
+      [
+        { ...target, label: "TestFlight" },
+        { ...target, label: "Android download" },
+      ],
+    ]) {
+      const svg = artwork("card", { app, team: "", links: items });
+      expect(svg).toContain('viewBox="0 0 1050 600"');
+      expect(svg).toContain(name);
+      expect(svg).toContain(role);
+      expect(svg).toContain(task);
+      expect(svg).toContain(accent);
+      expect(svg).not.toContain(other);
+      expect(svg.match(/data-link-box=/g)).toHaveLength(items.length);
+      for (const { label } of items) expect(svg).toContain(label);
+      const custom = artwork("card", { app, team: "KHL LTP", links: items });
+      expect(custom).toContain("KHL LTP");
+      expect(custom).toContain(task);
+    }
+    for (const bad of [[], [target, target, target]])
+      expect(() => artwork("card", { app, team: "", links: bad })).toThrow();
+  }
+});
+
+it("keeps game-day guide scans and tap targets in the same order when only one app has both links", () => {
+  const defaults = channels(null, "generic", "both");
+  const general = guide("", defaults, "generic").svg;
+  expect(general).toContain("Scan a code to open the guide");
+  expect(general).not.toMatch(
+    /TestFlight|Google Play|invited Google account|test your game day/i,
+  );
+  for (const app of ["player", "gameday"] as const) {
+    const downloads = {
+      ...defaults,
+      [app]: [
+        {
+          label: "TestFlight",
+          platform: "iPhone",
+          url: "https://example.test/flight",
+        },
+        {
+          label: "Play closed test",
+          platform: "Android",
+          url: "https://example.test/beta",
+        },
+      ],
+    };
+    const { links: chosen, svg } = guide("Ice & Co", downloads, "closed");
+    expect(chosen).toEqual([...downloads.player, ...downloads.gameday]);
+    expect(svg).toContain("Ice &amp; Co");
+    expect(svg).toContain("invited Google account");
+    expect(svg).toContain("install TestFlight");
+    expect(svg).not.toContain("example.test");
+    expect(svg.match(/<image /g)).toHaveLength(2);
+    expect(
+      [...svg.matchAll(/data-link-index="(\d)"/g)].map((m) => m[1]),
+    ).toEqual(["0", "1", "2"]);
+    for (const color of ["#14d6ff", "#ff5064", "#c9fa3d"])
+      expect(svg).toContain(color);
+  }
+});
+
+it("only asks invited testers to report their build, including iPhone-only packs", () => {
+  const links = [
+    {
+      label: "TestFlight",
+      platform: "iPhone",
+      url: "https://example.test/flight",
+    },
+  ] as const;
+  const phones = { player: [...links], gameday: [...links] };
+  const current = guide("", phones, "available").svg;
+  expect(current).toContain("install TestFlight");
+  expect(current).not.toMatch(/Test your game day|app, build|invited Google/);
+  for (const edition of ["internal", "closed"] as const) {
+    const invited = guide("", phones, edition).svg;
+    expect(invited).toContain("app, build and phone model");
+    expect(invited).not.toMatch(/invited Google|Unpin/);
+  }
+});
+
+it("uses the requested product, role and channel without inventing any other availability", () => {
+  for (const [app, name, action] of [
+    ["player", "Stride", "Check your jersey"],
+    ["gameday", "Rally", "Take roll call"],
+  ] as const) {
+    const svg = artwork("game-day", {
+      app,
+      team: "Ice Club",
+      links: [{ label: "Web guide", url: "https://example.test/guide" }],
+    });
+    expect(svg).toContain(`>${name}</text>`);
+    expect(svg).toContain(action);
+    const card = artwork("card", {
+      app,
+      team: "Ice Club",
+      links: [{ label: "TestFlight", url: "https://example.test/test" }],
+    });
+    expect(card).toContain(
+      app === "player" ? "Players" : "Captains &amp; alternates",
+    );
+    expect(card).toContain("Ice Club");
+    expect(svg).toContain("Ice Club");
+    expect(svg).toContain("Web guide");
+    expect(svg.match(/data-link-box=/g)).toHaveLength(1);
+    expect(svg).not.toMatch(/Google Play|App Store|TestFlight|iPhone|Android/);
+  }
+});
+
+it("treats club and channel names as XML text, even in downloaded files", () => {
+  const svg = artwork("card", {
+    app: "player",
+    team: 'A & B\u0001\ud800</text><script>"x"</script>',
+    links: [
+      { label: '<image href="x"/>', url: "https://example.test/?a=1&b=2" },
+    ],
+  });
+  expect(svg.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain(
+    "A &amp; B&lt;/text&gt;",
+  );
+  expect(svg).toContain("&lt;image href=&quot;x&quot;/&gt;");
+  expect(svg).not.toMatch(/<script|<image href="x"|\ud800/);
+  expect(svg).not.toContain("\u0001");
+});
+
+it("fits upper-case team names in the narrow masthead", () => {
+  const team = "NORTH SHORE HOCKEY CLUB";
+  const name = text(team, 955, 105, 34, 416, "end");
+  expect(name).toContain('textLength="416"');
+  expect(name).toContain(team);
+});
+
+it("wraps a full-length code and international club names without losing text", () => {
+  for (const team of [
+    "W".repeat(40),
+    "Club de hockey des Étoiles de Québec",
+    "北のアイスホッケークラブ札幌チーム".repeat(2),
+    `${"Z".repeat(19)}e\u0301${"A".repeat(18)}`,
+  ]) {
+    const svg = artwork("poster", { app: "sharpen", team, links });
+    const lines = [
+      ...svg.matchAll(/<text [^>]*text-anchor="end"[^>]*>([^<]*)<\/text>/g),
+    ].map((match) => match[1]);
+    expect(lines).toHaveLength(2);
+    expect(lines.join("").replaceAll(" ", "")).toEqual(
+      team.replaceAll(" ", ""),
+    );
+    expect(lines[1]).not.toMatch(/^\p{Mark}/u);
+  }
+});

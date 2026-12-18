@@ -7,6 +7,8 @@ import type { BookId } from "./team/rules/books/books";
 
 /** The captain app's label on Discord links and in the tour. */
 export const GAME_DAY = APP_NAMES.gameday;
+/** The named tester group in TestFlight and Google Play. */
+export const MOBILE_TEST_GROUP = "KHL LTP";
 export const REPORT_LABEL = "Report a user or content";
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) =>

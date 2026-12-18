@@ -8,6 +8,7 @@ import {
 } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { endSession } from "../src/accounts/session";
+import { DOWNLOADS_URL, TESTFLIGHT } from "../src/core/downloads";
 import {
   listServers,
   markRemoved,
@@ -129,11 +130,17 @@ const post = (
   });
 
 const apiPaths = [
+  "/api/platform/promotion?country=US",
   "/api/platform/servers",
   "/api/platform/audit",
   `/api/platform/servers/${A}`,
 ];
-const pagePaths = ["/platform", "/platform/audit", `/platform/servers/${A}`];
+const pagePaths = [
+  "/platform/promotion",
+  "/platform",
+  "/platform/audit",
+  `/platform/servers/${A}`,
+];
 
 describe("platform routes answer only operators", () => {
   const visitors = async () =>
@@ -299,6 +306,150 @@ describe("platform routes answer only operators", () => {
       (await get("/api/nothing-here", headers)).status,
     );
     expect((await get("/platform", headers)).status).toBe(404);
+  });
+});
+
+describe("promotion downloads", () => {
+  const path = "/api/platform/promotion";
+  it("opens the generic edition without a store request and refuses arbitrary markets", async () => {
+    const headers = await asOperator();
+    expect((await get("/platform/promotion", headers)).status).toBe(200);
+    const response = await get(path, headers);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toBeNull();
+    expect(
+      (await get(`${path}?country=https://example.org`, headers)).status,
+    ).toBe(400);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("checks each product in the selected market without sharing the operator session", async () => {
+    const headers = await asOperator();
+    outbound.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      const player =
+        url.href.includes("stride") ||
+        url.href === TESTFLIGHT.player ||
+        url.searchParams.get("id") === "6847098988";
+      const name = player ? "Stride" : "Rally";
+      const bundle = `here.sharpen.${name.toLowerCase()}`;
+      if (url.hostname === "itunes.apple.com")
+        return Response.json({
+          resultCount: 1,
+          results: [
+            {
+              bundleId: bundle,
+              trackId: Number(url.searchParams.get("id")),
+              trackViewUrl: "https://example.org/untrusted",
+            },
+          ],
+        });
+      if (url.hostname === "testflight.apple.com")
+        return new Response(
+          `Join the ${name} by Sharpen beta <a href="${url.href.replace("https:", "itms-beta:")}">View</a>` +
+            (player ? "" : "This beta is full."),
+        );
+      if (url.hostname === "play.google.com")
+        return new Response(
+          `<script type="application/ld+json">${JSON.stringify({
+            "@type": "SoftwareApplication",
+            url: url.href,
+            offers: [
+              {
+                "@type": "Offer",
+                availability: "https://schema.org/InStock",
+                priceCurrency: player ? "CAD" : "USD",
+              },
+            ],
+          })}</script>`,
+        );
+      return Response.json({
+        packageName: bundle,
+        channel: "direct",
+        versionCode: 1,
+      });
+    });
+    const response = await get(`${path}?country=CA`, headers);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toMatchObject({
+      player: {
+        appStore: "https://apps.apple.com/ca/app/id6847098988",
+        googlePlay:
+          "https://play.google.com/store/apps/details?id=here.sharpen.stride",
+        testFlight: TESTFLIGHT.player,
+        android: `${DOWNLOADS_URL}#stride`,
+        internal:
+          "https://play.google.com/apps/internaltest/4700007948421674674",
+        closed: "https://play.google.com/apps/testing/here.sharpen.stride",
+      },
+      gameday: {
+        appStore: "https://apps.apple.com/ca/app/id6847099349",
+        googlePlay: false,
+        testFlight: false,
+        android: `${DOWNLOADS_URL}#rally`,
+        internal:
+          "https://play.google.com/apps/internaltest/4701435343227317213",
+        closed: "https://play.google.com/apps/testing/here.sharpen.rally",
+      },
+    });
+    expect(outbound).toHaveBeenCalledTimes(8);
+    for (const [input, init] of outbound.mock.calls) {
+      const url = new URL(String(input));
+      if (url.hostname === "itunes.apple.com")
+        expect(url.searchParams.get("country")).toBe("ca");
+      if (url.hostname === "play.google.com")
+        expect(url.searchParams.get("gl")).toBe("CA");
+      expect(init?.headers).toEqual({ "Accept-Language": "en-US" });
+      expect(init?.redirect).toBe("manual");
+    }
+  });
+
+  it("rejects unrelated results and separates missing listings from inconclusive checks", async () => {
+    const headers = await asOperator();
+    outbound.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "itunes.apple.com")
+        return Response.json({
+          resultCount: 1,
+          results: [
+            { bundleId: "other", trackId: Number(url.searchParams.get("id")) },
+          ],
+        });
+      if (url.href === TESTFLIGHT.player)
+        return new Response(
+          "Join the Rally by Sharpen beta " +
+            TESTFLIGHT.gameday.replace("https:", "itms-beta:"),
+        );
+      if (url.href === TESTFLIGHT.gameday)
+        return new Response(null, { status: 404 });
+      if (url.hostname === "play.google.com") {
+        if (url.href.includes("stride"))
+          return new Response("Consent required");
+        return new Response(null, { status: 503 });
+      }
+      if (url.href.includes("rally")) throw new Error("Timed out");
+      return Response.json({
+        packageName: "here.sharpen.rally",
+        channel: "direct",
+        versionCode: 1,
+      });
+    });
+    expect(
+      await (await get(`${path}?country=US`, headers)).json(),
+    ).toMatchObject({
+      player: {
+        appStore: false,
+        googlePlay: null,
+        testFlight: false,
+        android: false,
+      },
+      gameday: {
+        appStore: false,
+        googlePlay: null,
+        testFlight: false,
+        android: null,
+      },
+    });
   });
 });
 

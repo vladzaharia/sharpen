@@ -47,6 +47,13 @@ export default defineConfig(({ command }) => ({
             },
             { name: "base-ui", test: /node_modules[\\/]@base-ui[\\/]/ },
             { name: "tanstack", test: /node_modules[\\/]@tanstack[\\/]/ },
+            // Keep the offline print images cacheable across changes to copy
+            // and layout. Only the lazy Promotions page imports these files.
+            {
+              test: /web[\\/]promotion[\\/]media[\\/]/,
+              name: (id) =>
+                `promotion-${id.split(/[\\/]/).pop()?.split(".")[0]}`,
+            },
           ],
         },
       },
