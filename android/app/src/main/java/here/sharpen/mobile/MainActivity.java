@@ -438,8 +438,14 @@ public class MainActivity extends ComponentActivity {
         }
         signingOut = false;
         // A user who reaches the sign-in screen must not be able to go Back to a former account.
-        if (!inApp) web.clearHistory();
-        if (signingIn && inApp) {
+        if (!inApp) {
+            web.clearHistory();
+            // Email and review forms stay in WebView. They can return to the app
+            // before the confirmation page finishes, without a browser callback.
+            if (Routes.is(page, Routes.AUTH, "/signin") || Routes.is(page, Routes.AUTH, "/auth/continue")) {
+                signingIn = true;
+            }
+        } else if (signingIn) {
             signingIn = false;
             SignInStore.SERIAL.execute(this::flushWebSession);
             web.clearHistory();

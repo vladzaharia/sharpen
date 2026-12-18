@@ -306,6 +306,35 @@ public class ShellTest {
         assertTrue(prefs.getAll().isEmpty());
     }
 
+    @Test public void inAppSignInPersistsOnceAndClearsTheFormFromBackHistory() throws Exception {
+        // The confirmation may redirect before WebView finishes loading that page.
+        for (boolean showsConfirmation : new boolean[]{true, false}) {
+            String form = Routes.publicUrl(Routes.AUTH, "/signin");
+            scenario.onActivity(activity -> activity.<WebView>findViewById(R.id.web).loadUrl(form));
+            received(form);
+            if (showsConfirmation) {
+                String onward = Routes.publicUrl(Routes.AUTH, "/auth/continue");
+                scenario.onActivity(activity -> activity.<WebView>findViewById(R.id.web).loadUrl(onward));
+                received(onward);
+            }
+            drainLogin();
+            assertTrue(shell.sessionWrites.isEmpty());
+
+            scenario.onActivity(activity -> activity.<WebView>findViewById(R.id.web).loadUrl(routes.home));
+            received(routes.home);
+            drainLogin();
+            assertEquals(Boolean.TRUE, shell.sessionWrites.poll());
+            scenario.onActivity(activity -> {
+                WebView web = activity.findViewById(R.id.web);
+                assertFalse(web.canGoBack());
+                web.reload();
+            });
+            received(routes.home);
+            drainLogin();
+            assertTrue(shell.sessionWrites.isEmpty());
+        }
+    }
+
     @Test public void accountFormRequiresTheServerReturnBeforeRetiringBrowserState() throws Exception {
         String form = Routes.publicUrl(Routes.AUTH, "/auth/logout");
         String home = Routes.publicUrl(Routes.AUTH, "/");
