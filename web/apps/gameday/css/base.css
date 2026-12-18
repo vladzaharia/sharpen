@@ -444,7 +444,8 @@
   .gd-aside:empty {
     display: none;
   }
-  .gd-home:not(:has(.rule-lookup)),
+  /* Rulebook and Settings set their own widths, even when the build groups selectors. */
+  .gd-home:not(:has(.rule-lookup, .personal-settings)),
   .gd-work:not(:has(.gd-frame[data-aside], .gd-games-panel[data-empty])),
   .gd-work:has(.gd-aside:empty) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
