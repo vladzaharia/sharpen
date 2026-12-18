@@ -6,6 +6,9 @@ on:
       worker-artifact-id:
         description: The checked Worker from this push run
         value: ${{ jobs.build.outputs.worker-artifact-id }}
+      film-artifact-id:
+        description: The matching film processor tested on a separate runner
+        value: ${{ jobs.build.outputs.film-artifact-id }}
 permissions: {}
 concurrency:
   # A new push to a pull request cancels its older run. Runs for main (called from Deploy) never cancel each other.
@@ -67,6 +70,7 @@ jobs:
       contents: read
     outputs:
       worker-artifact-id: ${{ steps.worker.outputs.artifact-id }}
+      film-artifact-id: ${{ steps.film.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,6 +81,17 @@ jobs:
           SHARPEN_COMMIT: ${{ github.sha }}
       - name: Validate the build as a deployment, without credentials
         run: npx cf deploy --prebuilt --dry-run
+      - name: Pack the local image referenced by the validated Worker
+        run: bash scripts/ci/film-image.sh save
+      - id: film
+        name: Save the film processor for testing and deployment
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: film-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sharpen-film
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
       - id: worker
         name: Save the validated Worker for Deploy
         if: github.event_name == 'push'
@@ -88,7 +103,7 @@ jobs:
           if-no-files-found: error
 
   video:
-    needs: changes
+    needs: [changes, build]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -98,12 +113,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the film processor
-        run: docker build --platform linux/amd64 -f video/Dockerfile -t sharpen-hone:test .
-      - name: Exercise the processor with no external network or provider credentials
-        run: |
-          docker run --rm --network none -v "$PWD/video/tests:/app/video/tests:ro" \
-            -e HONE_YOLOX_PATH= sharpen-hone:test python3 -B -m unittest discover -s tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.film-artifact-id }}
+          path: ${{ runner.temp }}/sharpen-film
+      - name: Exercise the exact processor with no external network or provider credentials
+        run: bash scripts/ci/film-image.sh test
 
   test:
     name: test (${{ matrix.mode }}, ${{ matrix.shard }})
