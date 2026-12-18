@@ -126,6 +126,13 @@ describe("Personal trip times", () => {
     expect(follow(end + 50 * minutes - 1)).toBe(true);
     expect(follow(end + 50 * minutes)).toBe(false);
     expect(follow(end, current, { ...plan, back: undefined })).toBe(false);
+    for (const back of [undefined, end]) {
+      const finished = { ...plan, final: true, back };
+      expect(follow(start, current, finished)).toBe(false);
+      expect(
+        upcoming({ ...snapshot, at: start, plans: [finished] }, true),
+      ).toEqual([]);
+    }
     expect(follow(end, current, { ...plan, kind: "practice" })).toBe(true);
     expect(follow(end, phone("gameDay"))).toBe(false);
     const past = { ...snapshot, at: end };

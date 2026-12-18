@@ -11,7 +11,10 @@ import type { Phone } from "./context";
 const personalTrip = (plan: Plan) =>
   plan.confirmed && (plan.kind === "game" || plan.kind === "practice");
 
-const tripEnd = (plan: Plan) => Math.max(plan.end, plan.back ?? plan.end);
+const tripEnd = (plan: Plan) =>
+  plan.final && (plan.back ?? plan.end) <= plan.end
+    ? 0
+    : Math.max(plan.end, plan.back ?? plan.end);
 
 export function upcoming({ plans, at, expires }: Snapshot, gameDay = false) {
   return plans.filter(
