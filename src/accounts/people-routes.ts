@@ -114,7 +114,7 @@ export async function peopleAccountRoute(
   const last =
     account.signedIn &&
     (await env.ACCOUNTS.prepare(
-      `SELECT "createdAt" FROM "account_events" WHERE "actorAccountId" = ?1 AND "accountId" = ?2 AND "createdAt" > ?3 ORDER BY "createdAt" DESC LIMIT 1`,
+      `SELECT "createdAt" FROM "account_events" WHERE "actorAccountId" = ?1 AND "accountId" = ?2 AND "createdAt" > ?3 AND "kind" = 'signed-out-everywhere' ORDER BY "createdAt" DESC LIMIT 1`,
     )
       .bind(
         auth.session.accountId,
