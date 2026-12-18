@@ -57,11 +57,11 @@ const views = {
   gameday: {
     game: "your team’s game",
     tasks: [
+      "Need a goalie? Ask a sub",
       "Check who hasn’t replied",
-      "No goalie in? Ask a sub",
       "Mark arrivals in Roll call",
-      "Check who’s here",
-      "Confirm roll call",
+      "Check the minimum to start",
+      "Already confirmed? Tap Team",
       "Review the lineup if available",
       "Confirm attendance if asked",
       "Choose MVP if needed",

@@ -64,6 +64,11 @@ describe("Club posts to copy into Discord", () => {
     expect(copy.lineup).toContain("If your team uses lineups");
     expect(copy["roll-call"]).toContain("goalie is under **Expected**");
     expect(copy["roll-call"]).toContain("**Mark here**");
+    expect(copy["roll-call"]).toContain("Check their spot and eligibility");
+    expect(copy["roll-call"]).toMatch(/Confirm roll call.*After puck drop/);
+    expect(copy["short-bench"]).toMatch(/Find goalie.*No goalie.*Goalie out/);
+    expect(copy["wrap-up"]).toContain("**Confirm attendance** if asked");
+    expect(copy["rally-trip"]).toMatch(/already confirmed.*Team.*Wrap-up/);
     expect(copy["roll-call"]).toContain(
       "delay report leaves the player unmarked",
     );

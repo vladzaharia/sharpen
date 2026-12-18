@@ -23,7 +23,8 @@ import { installAdvice } from "./messages";
 
 const title = "Game day on your phone";
 export const follow = { player: "Follow trip", gameday: "Follow team" };
-export const rollCall = "“In” is a reply. “Here” means marked in Roll call.";
+export const rollCall =
+  "“In” is a reply. “Here” means someone marked your arrival.";
 const roles = {
   player: {
     tasks: ["Set travel times in Trip.", "Check your gear and jersey."],

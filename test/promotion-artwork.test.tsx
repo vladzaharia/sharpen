@@ -164,7 +164,7 @@ it("keeps a playing captain’s own trip and team roster together with the right
       "Tap Follow team",
       "Check the roster. Ask a sub.",
       "Mark arrivals in Roll call.",
-      "“In” is a reply. “Here” means marked in Roll call.",
+      "“In” is a reply. “Here” means someone marked your arrival.",
     ]),
   );
   expect(copy.slice(0, split)).not.toContain("Tap Follow team");

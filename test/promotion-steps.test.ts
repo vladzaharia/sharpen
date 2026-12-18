@@ -30,19 +30,19 @@ it("pairs eight real game-day screens with one role and phone, including a publi
         expect(copy).toContain("Log a skate for a saved pair");
         expect(copy.join(" ")).not.toMatch(/Rally|Follow team|Roll call/);
       } else {
-        const first = copy.indexOf("Check who hasn’t replied");
+        const first = copy.indexOf("Need a goalie? Ask a sub");
         expect(copy.slice(first, first + 8)).toEqual([
+          "Need a goalie? Ask a sub",
           "Check who hasn’t replied",
-          "No goalie in? Ask a sub",
           "Mark arrivals in Roll call",
-          "Check who’s here",
-          "Confirm roll call",
+          "Check the minimum to start",
+          "Already confirmed? Tap Team",
           "Review the lineup if available",
           "Confirm attendance if asked",
           "Choose MVP if needed",
         ]);
         expect(copy).toContain(
-          "“In” is a reply. “Here” means marked in Roll call.",
+          "“In” is a reply. “Here” means someone marked your arrival.",
         );
         expect(copy.join(" ")).not.toMatch(
           /Stride|trip|directions|gear|home|jersey/i,
