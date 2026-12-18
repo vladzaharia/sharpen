@@ -10,6 +10,7 @@ const suites = [
   "brand-kit-check",
   "apps-browser-check",
   "hosts-browser-check",
+  "email-sign-in-browser-check",
   "gameday-browser-check",
   "rules-browser-check",
   "tour-browser-check",

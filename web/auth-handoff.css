@@ -1,38 +1,26 @@
-/* Keep the heading, Discord and disclosure still as the form opens.
+/* Keep the heading and Discord still between the steps of the email field.
    In portrait the wardrobe shares the available height with the form. */
-.entry-body:has(.demo-account) {
+.entry-body:has(.sign-in-form) {
   margin-block: max(0px, 50svh - 30rem) auto;
 }
 @media (width < 56rem) and (height > 32rem) {
-  .access-surface:has(.demo-account) .sweater {
+  .access-surface:has(.sign-in-form) .sweater {
     block-size: clamp(144px, 29svh, 380px);
   }
 }
 @media (width >= 56rem) {
-  .access-surface:has(.demo-account) .wardrobe {
+  .access-surface:has(.sign-in-form) .wardrobe {
     position: sticky;
     inset-block-start: 0;
     max-block-size: 100dvh;
   }
-  .entry-body:has(.demo-account) {
+  .entry-body:has(.sign-in-form) {
     margin-block-start: max(0px, 50svh - 19rem);
   }
 }
-.demo-account > summary {
-  text-align: center;
+.sign-in-address {
   color: var(--muted);
-  font-size: var(--text-action);
-  border-radius: var(--radius-control);
-}
-.demo-account > summary[aria-describedby] {
-  scroll-margin-block-end: 4em;
-}
-.demo-account[open] > summary,
-.demo-account > summary:is(:hover, :focus-visible) {
-  color: var(--ink);
-}
-.demo-account > form {
-  margin-block-start: var(--space-sm);
+  overflow-wrap: anywhere;
 }
 
 /* Two views of one garment occupy the same space even at high text zoom. */
@@ -161,4 +149,7 @@
       opacity: 1;
     }
   }
+}
+.access-actions > form > .button {
+  inline-size: 100%;
 }

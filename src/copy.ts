@@ -1680,3 +1680,21 @@ export const mailAddText = (code: string, link: string) =>
 export const MAIL_REMOVED_SUBJECT = "Email removed from Sharpen";
 export const MAIL_REMOVED_TEXT =
   "This email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check My profile.";
+
+export const EMAIL_LABEL = "Email";
+export const CONTINUE = "Continue";
+export const CODE_LABEL = "Code";
+export const codeSentTo = (address: string) => `Check ${address} for a code.`;
+export const SIGN_IN = "Sign in";
+export const USE_ANOTHER_EMAIL = "Use another email";
+export const PASSWORD_LABEL = "Password";
+export const EMAIL_INVALID = "Enter an email address.";
+export const CODE_WRONG = "That code didn’t work.";
+export const CODE_EXPIRED = "That code has expired.";
+export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
+export const PASSWORD_WRONG = "Incorrect email or password.";
+export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
+export const LINK_IN_APP = "Enter the code in the app";
+export const LINK_ELSEWHERE = "Enter the code where you asked";
+export const LINK_EXPIRED = "This link has expired";
+export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";

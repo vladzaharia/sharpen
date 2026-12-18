@@ -25,7 +25,13 @@ export async function signInDemo(
   const next = reviewDestination(checkedReturn(form.get("next")));
   const username = form.get("username");
   const password = form.get("password");
-  if (!next || form.size !== 3 || username === null || password === null)
+  if (
+    !next ||
+    form.get("step") !== "password" ||
+    form.size !== 4 ||
+    username === null ||
+    password === null
+  )
     return new Response(null, { status: 400 });
   const url = new URL(request.url);
   // An app's sheet signs in again whatever it already holds; its old session is never approved.
@@ -59,7 +65,7 @@ export async function signInDemo(
       undefined,
       url.origin,
       readTheme(request.headers.get("Cookie")),
-      "limited",
+      { kind: "password", address: username, error: "limited" },
     );
     return new Response(page.body, { status: 429, headers: page.headers });
   }

@@ -743,7 +743,10 @@ describe("a server named by the link", () => {
     expect(html).toContain("<h1>Sign in</h1>");
     const plain = await (await visit(`${origin}/signin`)).text();
     expect(
-      html.replaceAll(guild, "").replaceAll(encodeURIComponent(`?guild=`), ""),
+      html
+        .replaceAll(guild, "")
+        .replaceAll(encodeURIComponent(`?guild=`), "")
+        .replaceAll("?guild=", ""),
     ).toBe(plain.replaceAll(encodeURIComponent(`?guild=`), ""));
   });
   it("ignores a hostile guild on the sign-in screen", async () => {
@@ -791,7 +794,10 @@ describe("the server named by a signed link", () => {
   };
   // The hrefs echo the query; only the server and signature the person sent may differ.
   const plain = (html: string, id: string) =>
-    html.replaceAll(id, "ID").replace(/%26sig%3D[A-Za-z0-9_-]*/g, "");
+    html
+      .replaceAll(id, "ID")
+      .replace(/%26sig%3D[A-Za-z0-9_-]*/g, "")
+      .replace(/&(?:amp|#38);sig=[A-Za-z0-9_-]*/g, "");
   const brand = async (id: string, name: string, picture: string | null) => {
     await namespace().getByName(id).bootstrap(id, { name, icon: picture });
   };
