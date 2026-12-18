@@ -1,12 +1,16 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
-import { type Audience, lifetimeOf } from "./lifetimes";
+import { type Audience, lifetimeOf, type SignInMethodUsed } from "./lifetimes";
 
 export const ISSUE_SESSION_PATH = "/sharpen/issue-session";
 
 function issueInput(body: unknown) {
-  const input = body as { accountId?: unknown; audience?: unknown } | null;
+  const input = body as {
+    accountId?: unknown;
+    audience?: unknown;
+    method?: unknown;
+  } | null;
   if (
     !input ||
     typeof input.accountId !== "string" ||
@@ -14,12 +18,16 @@ function issueInput(body: unknown) {
     input.accountId.length > 64 ||
     (input.audience !== undefined &&
       input.audience !== "activity" &&
-      input.audience !== "review")
+      input.audience !== "review") ||
+    (input.method !== undefined &&
+      input.method !== "discord" &&
+      input.method !== "email")
   )
     return null;
   return {
     accountId: input.accountId,
     audience: input.audience as Audience | undefined,
+    method: input.method as "discord" | "email" | undefined,
   };
 }
 
@@ -84,7 +92,11 @@ export const sharpenSessions = () =>
           metadata: {
             SERVER_ONLY: true,
             $Infer: {
-              body: {} as { accountId: string; audience?: Audience },
+              body: {} as {
+                accountId: string;
+                audience?: Audience;
+                method?: SignInMethodUsed;
+              },
             },
           },
         },
@@ -94,7 +106,7 @@ export const sharpenSessions = () =>
           const session = await ctx.context.internalAdapter.createSession(
             input.accountId,
             false,
-            { audience: input.audience ?? null },
+            { audience: input.audience ?? null, method: input.method ?? null },
           );
           const user =
             session &&

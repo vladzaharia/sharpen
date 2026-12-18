@@ -6,6 +6,12 @@ export const ACTIVITY_SESSION_SECONDS = 3_600;
 export const SESSION_UPDATE_AGE_SECONDS = 86_400;
 export const COOKIE_CACHE_SECONDS = 30;
 export const PLACEHOLDER_EMAIL_DOMAIN = "discord.placeholder.invalid";
+export const EMAIL_REQUEST_SECONDS = 600;
+/** Every placeholder domain ends so; such an address is never mailed. */
+export const OAUTH_PLACEHOLDER_SUFFIX = ".placeholder.invalid";
+
+/** How a session started. Plan 4 adds "apple" and "google". */
+export type SignInMethodUsed = "discord" | "email" | "password";
 
 /** How long a session of this audience lasts, in seconds. A person has no audience. */
 export function lifetimeOf(audience: Audience | null | undefined): number {

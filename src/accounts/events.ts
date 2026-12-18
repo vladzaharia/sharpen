@@ -2,7 +2,10 @@ import type { BetterAuthPlugin } from "better-auth";
 import type { Env } from "../env";
 
 export const ACCOUNT_EVENTS_TABLE = "account_events";
-export type AccountEventKind = "signed-out-everywhere";
+export type AccountEventKind =
+  | "signed-out-everywhere"
+  | "method-added"
+  | "method-removed";
 
 /** Declares the `account_events` table so the schema test covers it. The table is written by `signOutEverywhere` only. */
 export const accountEvents = () =>
@@ -20,6 +23,7 @@ export const accountEvents = () =>
           actorAccountId: { type: "string", required: true },
           kind: { type: "string", required: true },
           guildId: { type: "string", required: false },
+          method: { type: "string", required: false },
           createdAt: { type: "date", required: true },
         },
         indexes: [
@@ -27,6 +31,48 @@ export const accountEvents = () =>
             fields: ["accountId", "createdAt"],
             name: "account_events_accountId_createdAt_idx",
           },
+        ],
+      },
+    },
+  }) satisfies BetterAuthPlugin;
+
+/** Declares the `email_requests` table so the schema test covers it. Rows are written by the email sign-in code only. */
+export const emailRequests = () =>
+  ({
+    id: "sharpen-email-requests",
+    schema: {
+      emailRequest: {
+        modelName: "email_requests",
+        fields: {
+          purpose: { type: "string", required: true },
+          addressKey: { type: "string", required: true },
+          address: { type: "string", required: false },
+          accountId: {
+            type: "string",
+            required: false,
+            references: { model: "user", field: "id", onDelete: "cascade" },
+          },
+          ipKey: { type: "string", required: true },
+          browserKey: { type: "string", required: false },
+          codeHash: { type: "string", required: true },
+          linkHash: { type: "string", required: true, unique: true },
+          native: { type: "boolean", required: true },
+          next: { type: "string", required: true },
+          attempts: { type: "number", required: true },
+          createdAt: { type: "date", required: true },
+          expiresAt: { type: "date", required: true },
+          usedAt: { type: "date", required: false },
+        },
+        indexes: [
+          {
+            fields: ["addressKey", "createdAt"],
+            name: "email_requests_addressKey_createdAt_idx",
+          },
+          {
+            fields: ["ipKey", "createdAt"],
+            name: "email_requests_ipKey_createdAt_idx",
+          },
+          { fields: ["createdAt"], name: "email_requests_createdAt_idx" },
         ],
       },
     },

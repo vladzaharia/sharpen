@@ -5,7 +5,7 @@ import { isSnowflake } from "../protocol";
 import { reviewRequest } from "../review/access";
 import { REVIEW_USER, reviewActor } from "../review/club";
 import { accounts } from "./index";
-import { type Audience, lifetimeOf } from "./lifetimes";
+import { type Audience, lifetimeOf, type SignInMethodUsed } from "./lifetimes";
 
 /** The session every call site reads. `src/auth.ts` re-exports this shape. */
 export interface SignedIn {
@@ -23,6 +23,8 @@ export interface SignedIn {
   key: string;
   /** Better Auth user.id. */
   accountId: string;
+  /** How the session started; null for a session from before the method was recorded. */
+  method: SignInMethodUsed | null;
 }
 export type LoginSession = Omit<SignedIn, "key" | "accountId">;
 
@@ -66,6 +68,7 @@ interface StoredSession {
   createdAt: Date | string;
   expiresAt: Date | string;
   audience?: string | null;
+  method?: string | null;
 }
 interface StoredUser {
   id: string;
@@ -111,8 +114,14 @@ async function shape(
     ...(audience ? { audience } : {}),
     key: await sessionKey(session.token),
     accountId: user.id,
+    method: methodOf(session.method),
   };
 }
+
+const methodOf = (value: string | null | undefined): SignInMethodUsed | null =>
+  value === "discord" || value === "email" || value === "password"
+    ? value
+    : null;
 
 const clearing = (name: string, domain?: string) =>
   `${name}=; ${domain ? `Domain=${domain}; ` : ""}Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
@@ -259,6 +268,7 @@ export async function issueSession(
   origin: string,
   accountId: string,
   audience?: Audience,
+  method?: SignInMethodUsed,
 ): Promise<{
   token: string;
   signed: string;
@@ -267,7 +277,11 @@ export async function issueSession(
 }> {
   const auth = accounts(env, origin);
   const { headers, response } = await auth.api.issueSession({
-    body: { accountId, ...(audience ? { audience } : {}) },
+    body: {
+      accountId,
+      ...(audience ? { audience } : {}),
+      ...(method ? { method } : {}),
+    },
     returnHeaders: true,
   });
   const setCookie = headers.getSetCookie();
