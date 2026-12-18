@@ -183,14 +183,19 @@ public class ShellTest {
     }
 
     private Intent launchTab() throws Exception {
+        return launchTab(routes.root);
+    }
+
+    private Intent launchTab(String next) throws Exception {
         scenario.onActivity(activity -> {
             shell.authTab = true;
             activity.signIn(Routes.https(
-                    Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(routes.root)),
+                    Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(next)),
                     Routes.https(Routes.publicUrl(Routes.AUTH, "/")));
         });
         Intent tab = shell.tabs.poll(15, TimeUnit.SECONDS);
         assertNotNull(tab);
+        assertEquals(next, tab.getData().getQueryParameter("next"));
         assertEquals("test.browser", tab.getPackage());
         assertTrue(tab.getBooleanExtra(AuthTabIntent.EXTRA_LAUNCH_AUTH_TAB, false));
         assertEquals(routes.host, tab.getStringExtra(AuthTabIntent.EXTRA_HTTPS_REDIRECT_HOST));
@@ -270,12 +275,13 @@ public class ShellTest {
 
     @Test public void switchingAccountsRequestsAnIsolatedTabUntilTheServerVerifiesAccess() throws Exception {
         scenario.onActivity(MainActivity::signedOut);
-        Intent tab = launchTab();
+        String next = routes.root + "?guild=100000000000000002";
+        Intent tab = launchTab(next);
         assertTrue(tab.getBooleanExtra(CustomTabsIntent.EXTRA_ENABLE_EPHEMERAL_BROWSING, false));
         String state = tab.getData().getQueryParameter("state");
         scenario.recreate();
         scenario.onActivity(activity -> shell = (Shell) activity);
-        received(routes.home);
+        received(Routes.publicUrl(routes.host, next));
         assertTrue(shell.switchingAccount());
         Uri redirect = Uri.parse(Routes.publicUrl(routes.host, Routes.CALLBACK)
                 + "?code=abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE&state=" + state);
