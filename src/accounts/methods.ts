@@ -99,6 +99,10 @@ export const ACCOUNT_METHODS: readonly (SignInMethod | EmailMethod)[] = [
   EMAIL_METHOD,
 ];
 
+/** Methods that can authorize an app session, including email but never a demo password. */
+export const accountMethodId = (value: unknown) =>
+  ACCOUNT_METHODS.find((method) => method.id === value)?.id;
+
 export const methodById = (id: string) =>
   SIGN_IN_METHODS.find((method) => method.id === id);
 

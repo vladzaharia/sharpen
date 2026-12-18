@@ -29,7 +29,14 @@ export async function finishSignIn(
   const url = new URL(request.url);
   // An app's sheet finishes with its own approval, whatever method signed in.
   const session = await loginSession(request, env, true);
-  // An unknown email waits on Discord: its confirmation comes before anything else.
+  const native = await nativeFinish(request, env, session);
+  if (native) return native;
+  // A stale sheet never becomes a normal web sign-in, even after a second sheet opens.
+  if (url.searchParams.has("sheet"))
+    return accessPage(request, env, "expired", 400);
+  const login = await readLogin(request, env);
+  if (login?.sheet) return accessPage(request, env, "expired", 400);
+  // Only an ordinary web login can confirm an email attachment. A previous browser tab must not intercept an app's return.
   if (
     session?.method === "discord" &&
     !session.audience &&
@@ -40,13 +47,6 @@ export async function finishSignIn(
     return cleared(
       new Response(null, { status: 302, headers: { Location: "/auth/link" } }),
     );
-  const native = await nativeFinish(request, env, session);
-  if (native) return native;
-  // A stale sheet never becomes a normal web sign-in, even after a second sheet opens.
-  if (url.searchParams.has("sheet"))
-    return accessPage(request, env, "expired", 400);
-  const login = await readLogin(request, env);
-  if (login?.sheet) return accessPage(request, env, "expired", 400);
   const error = url.searchParams.get("error");
   if (error) {
     const [kind, status] =
