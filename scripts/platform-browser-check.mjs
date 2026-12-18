@@ -1456,7 +1456,7 @@ try {
         decodeURIComponent(image.src.split(",", 2)[1]),
       );
       assert.equal(svg.match(/data-link-index=/g)?.length, 1);
-      assert.match(svg, /Follow trip/);
+      assert.match(svg, /Rally/.test(alt) ? /Follow team/ : /Follow trip/);
       await noOverflow("game-day steps");
     };
     await checkSteps(/Rally.*Captains and alternates.*iPhone.*TestFlight/);
@@ -1480,7 +1480,7 @@ try {
     await choose("Phone", "Both");
     await choose("Material", "Discord posts");
     await choose("Audience", "Captains and alternates");
-    await choose("Post", "Get Rally and check the roster");
+    await choose("Post", "Check the roster in Rally");
     const post = page.getByLabel("Discord message");
     assert.match(await post.inputValue(), /Google Play/);
     await choose("Links", "KHL LTP internal test");

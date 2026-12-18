@@ -328,7 +328,10 @@ test("Rally testers can verify the correct team, count age and wrap-up without m
   const notes = whatToTest("Rally", "1.0.0", "1004");
   for (const part of [
     "captain or alternate",
-    "Follow trip",
+    "Follow team",
+    "Follow trip in Stride",
+    "goalie",
+    "MVP",
     "Roll call",
     "five minutes",
     "Team",
@@ -337,7 +340,10 @@ test("Rally testers can verify the correct team, count age and wrap-up without m
     "Leave attendance unchanged",
   ])
     assert.ok(notes.includes(part));
-  assert.match(playNotes("Rally"), /Follow trip.*Wrap-up.*Unpin/);
+  assert.match(playNotes("Rally"), /Follow team.*Wrap-up.*Unpin/);
+  assert.doesNotMatch(playNotes("Rally"), /Follow trip|Directions/);
+  assert.ok(notes.indexOf("Follow team") < notes.indexOf("Settings → Theme"));
+  assert.match(androidNotes("1006"), /Rally[\s\S]+Follow team/);
 });
 
 test("Android notes feature both products and the installation link", () => {

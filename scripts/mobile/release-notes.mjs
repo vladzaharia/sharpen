@@ -9,7 +9,7 @@ const tests = {
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "As a captain or alternate, tap Follow trip. Check Roll call at the rink and Wrap-up afterward. Unpin. Refresh twice in Settings → Calendar sync and check for duplicates.",
+    play: "Tap Follow team as a captain or alternate. Compare replies with arrivals in Roll call. Open Wrap-up after play. Unpin. Check for duplicates in Settings → Calendar sync.",
   },
 };
 
@@ -29,33 +29,34 @@ export function whatToTest(app, version, code) {
   if (app === "Stride")
     return `${app} ${version} (${code})
 
-${appearance}
-
-Follow a game from packing to the drive home
+Follow your trip from packing to the drive home
 
 1. Open a game or practice you’re in. Tap Follow trip. On iOS 26 or later you can choose it ahead of time. Look for the Live Activity closer to your trip.
-2. Lock your phone. Compare the next time with Trip. The Lock Screen should keep your team, jersey and room private.
+2. Lock your phone. Check the Stride logo, next time and whole minutes left against Trip. The Lock Screen should keep your team, jersey and room private. If you also use Rally, follow the same game there. Stride should keep showing your trip.
 3. Try Pack my bag and Directions before leaving. At the rink, open Rink details. Check that each shortcut uses this game, even if you have two that day.
 4. After puck drop, look for the scheduled end. After the game, check when to head home. If you have skates saved, open Skate log. Nothing should be logged automatically.
 5. Tap Stop following. Reopen Stride and check that the activity stays gone.
 
-Also try a schedule change
+Check your travel times
 
 Open Settings. ${plan}
+
+${appearance}
 
 Sign in from a game link with Discord. If offered, try your linked email with its six-digit code or use Apple or Google. ${end}
 
 Send TestFlight feedback with the step, device, iOS version, expected and displayed time, and whether the phone was locked. Leave out codes, links, names and team details.`;
   return `${app} ${version} (${code})
 
+Follow your team as a captain or alternate
+
+1. Open your team’s next game and tap Follow team. On iOS 26 or later you can set this up early. Look for Rally on the Lock Screen within three hours of puck drop. If you play too, tap Follow trip in Stride. Only Stride should show your drive.
+2. Before leaving, compare the expected players, missing replies and goalie coverage with Team. Check that player names stay off the Lock Screen.
+3. Within 90 minutes of puck drop, tap Roll call. Compare the arrival count and its time. A goalie who’s In can still be unmarked. After five minutes without a fresh update, counts should disappear. Leave attendance unchanged for this test.
+4. If another captain confirms roll call, look for the handoff to Team. Check the published lineup if there is one. After play, open Wrap-up. Check whether attendance or MVP still needs attention. No need to save changes.
+5. Tap Stop following while the activity is visible. Reopen Rally and check it stays gone. If Stride is following your trip, it should still be there.
+
 ${appearance}
-
-Follow a game as a captain or alternate
-
-1. Open your team’s next game. Tap Follow trip. On iOS 26 or later you can choose it in advance. Look for the Live Activity closer to the game.
-2. Lock the phone. Check the next deadline against Trip. Try Team before you leave and Directions when it’s time to go.
-3. At the rink, compare the arrival count and its time with roll call. After five minutes without an update the old count should disappear. Open Roll call and check the game. Leave attendance unchanged.
-4. After puck drop, open Team. After the game, tap Wrap-up. Check the planned return time. Stop following and confirm the activity disappears.
 
 Also try sign-in and Calendar
 
@@ -66,9 +67,9 @@ Send TestFlight feedback with the step, sign-in method, device, iOS or iPadOS ve
 }
 
 export function playNotes(app) {
-  return `In Settings → Theme, try Team light with a Team dark app icon. Check your home screen. Try Enamel, Clean or Cut Steel with App color.
+  return `${checks(app).play}
 
-${checks(app).play}
+In Settings → Theme, try Team light with a Team dark app icon. Check your home screen. Try Enamel, Clean or Cut Steel with App color.
 
 Start with Discord. Try linked email, Apple or Google if offered. Report the step, phone and Android version. Leave out names and codes.`;
 }
@@ -88,9 +89,10 @@ Pride is always available. Each new edition unlocks two weeks before its event a
 
 ## Rally
 
-• Captains and alternates can use Follow trip. Check the next deadline, open Roll call at the rink and review Wrap-up afterward.
+• Captains and alternates can tap Follow team. Check replies and goalie coverage before the game. Compare arrivals in Roll call at the rink. After play, open Wrap-up for attendance or MVP.
+• Playing too? Follow the same game in Stride for your trip. Tap Unpin on Rally and check that Stride stays visible.
 • Sign in from a team link and return to your team.
-• In Settings → Calendar sync, check the next game. Sign out to clear the roll call notification.
+• In Settings → Calendar sync, check the next game. Sign out to clear the team notification.
 
 ## Both apps
 
