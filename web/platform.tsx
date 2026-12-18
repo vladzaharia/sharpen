@@ -18,6 +18,7 @@ import {
   NO_MATCHING_ACCOUNTS,
   SLOT_BADGE,
 } from "../src/copy";
+import { DELETION_REQUESTS, USER_REPORTS } from "../src/core/app-head";
 import { APP_NAMES } from "../src/core/app-names";
 import type {
   PlatformAudit,
@@ -354,7 +355,17 @@ function ServerList() {
   const query = useInfiniteQuery(serversQuery());
   return (
     <>
-      <PageHeading title="Servers" />
+      <PageHeading title="Servers">
+        <a className="button button--secondary" href={appHref(USER_REPORTS)}>
+          Reports
+        </a>
+        <a
+          className="button button--secondary"
+          href={appHref(DELETION_REQUESTS)}
+        >
+          Deletion requests
+        </a>
+      </PageHeading>
       <PrivateRead query={query}>
         {({ pages }) => (
           <>

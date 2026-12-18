@@ -12,6 +12,11 @@ import { startupImages } from "./app-startup.ts";
 export const PINNED_HOME = "/apps/home";
 // A signed-in visit to /signin on a shared host follows the app routing rule.
 export const PINNED_ACCOUNT = "/account";
+// Both installed apps accept account forms only on the existing Auth page.
+export const DELETE_ACCOUNT = "/signin?delete=account";
+export const DELETION_REQUESTS = "/platform/deletions";
+export const REPORT_ABUSE = "/signin?report=abuse";
+export const USER_REPORTS = "/platform/reports";
 export const PRODUCT_NAMES = {
   ...APP_NAMES,
   launcher: "Sharpen Home",

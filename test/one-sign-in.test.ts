@@ -113,6 +113,19 @@ const sessionOf = (response: Response) =>
     .join("=") ?? "";
 
 describe("one sign-in on every host", () => {
+  it("returns a browser directly to the account deletion page after Discord", async () => {
+    const { callback, done } = await signIn(
+      "auth.sharpen.here",
+      "/signin?delete=account",
+    );
+    const address = "https://auth.sharpen.here/?delete=account";
+    expect(done.headers.get("Location")).toBe(address);
+    const page = await visit(address, {
+      headers: { Cookie: jarOf(callback, done) },
+    });
+    expect(await page.text()).toContain("Request deletion");
+  });
+
   it("sets one Domain cookie at the callback", async () => {
     const { start, login, callback, done, callbackOrigin } = await signIn(
       "sharpen.here",
