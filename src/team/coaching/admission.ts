@@ -1,0 +1,508 @@
+import { gameDateTime } from "../../core/game-clock";
+import { isMutationId } from "../../core/ledger";
+import { InputError } from "../../errors";
+import { DEFAULT_TIMEZONE } from "../../zones";
+import { gamePeople } from "../gameday";
+import type { GameRow } from "../games";
+import {
+  type BudgetQuote,
+  type BudgetRequest,
+  bindDuplicate,
+  holdBudget,
+  priorAlias,
+  quoteBudget,
+} from "./budget";
+import { expectVideo } from "./evidence";
+import { resolvedOpponent } from "./identity";
+import {
+  allocation,
+  liveBarnAccess,
+  mediaPermission,
+  type Runtime,
+} from "./resources";
+import type { Side } from "./topics";
+import { checkedBytes, SOURCE_LIMIT } from "./uploads";
+import type {
+  Assignment,
+  JerseyColors,
+  Recording,
+  RunRequest,
+  VideoDispatch,
+} from "./video-api";
+import { type CoachingActor, gameTitle } from "./view";
+
+type Sql = Pick<SqlStorage, "exec">;
+type TeamRef = { id: string; name: string };
+type Fixture = {
+  id?: string;
+  key?: string;
+  startsAt: number;
+  endsAt: number;
+  kind: string;
+  home: TeamRef;
+  away: TeamRef;
+  side: Side | null;
+};
+const int = (n: number, min: number, max: number) =>
+  Number.isSafeInteger(n) && n >= min && n <= max;
+const color = (hex: string) =>
+  typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex);
+
+function label(value: string) {
+  expectVideo(
+    typeof value === "string" &&
+      value.trim().length > 0 &&
+      value.length <= 120 &&
+      !/[\p{Cc}\p{Cf}]/u.test(value),
+  );
+  return value.trim().replace(/\s+/g, " ");
+}
+
+function scoutClub(input: string, teams: TeamRef[], team: string): TeamRef {
+  const exact = teams.find((t) => t.id === input);
+  if (exact) return exact;
+  const name = label(input);
+  expectVideo(
+    !name.startsWith("[") && name.toLowerCase() !== team.toLowerCase(),
+    "Use team film for your own games.",
+  );
+  const names = teams.filter(
+    (t) => t.name.toLowerCase() === name.toLowerCase(),
+  );
+  expectVideo(names.length <= 1, "Choose the club from the schedule.");
+  return names[0] ?? { id: JSON.stringify(["name", name.toLowerCase()]), name };
+}
+
+function event(
+  sql: Sql,
+  a: CoachingActor,
+  request: RunRequest,
+  teams: TeamRef[],
+): Fixture {
+  const team = sql
+    .exec<{ name: string }>(
+      "SELECT name FROM teams WHERE id=? AND archived_at IS NULL",
+      a.teamId,
+    )
+    .one();
+  if (request.level === "own") {
+    expectVideo(typeof request.gameId === "string" && !request.fixture);
+    const g = sql
+      .exec<GameRow>(
+        `SELECT * FROM games WHERE team_id=? AND id=? AND archived_at IS NULL AND status IN ('final','scheduled')`,
+        a.teamId,
+        request.gameId,
+      )
+      .toArray()[0];
+    expectVideo(g, "Choose a completed game or practice.");
+    const competitive = g.kind === "game" || g.kind === "playoff";
+    const expected = request.assignment.expectedSide;
+    const side: Side = competitive
+      ? g.home === 1
+        ? "home"
+        : g.home === 0
+          ? "away"
+          : expected
+      : "home";
+    expectVideo(
+      expected === side,
+      "Check your team’s home or away assignment.",
+    );
+    const us = { id: JSON.stringify(["local", a.teamId]), name: team.name };
+    const them = {
+      id: competitive ? resolvedOpponent(sql, g) : "",
+      name: gameTitle(g),
+    };
+    expectVideo(
+      !competitive || !!them.id,
+      "Check the opponent on the game schedule.",
+    );
+    return {
+      id: g.id,
+      startsAt: g.starts_at,
+      endsAt: g.ends_at,
+      kind: g.kind,
+      home: side === "home" ? us : them,
+      away: side === "home" ? them : us,
+      side,
+    };
+  }
+  const f = request.fixture;
+  expectVideo(
+    f &&
+      !request.gameId &&
+      int(f.minutes, 1, 180) &&
+      Number.isSafeInteger(f.startsAt) &&
+      typeof f.home === "string" &&
+      typeof f.away === "string",
+  );
+  const home = scoutClub(f.home, teams, team.name),
+    away = scoutClub(f.away, teams, team.name);
+  expectVideo(home.id !== away.id, "Choose two different teams.");
+  return {
+    key: f.key,
+    startsAt: f.startsAt,
+    endsAt: f.startsAt + 60 * f.minutes,
+    kind: "game",
+    home,
+    away,
+    side: null,
+  };
+}
+
+function colors(values: JerseyColors | undefined) {
+  expectVideo(values, "Confirm both jersey colors.");
+  function kit(side: Side) {
+    const c = values?.[side];
+    expectVideo(
+      c && color(c.primary) && color(c.secondary),
+      "Check both jersey colors.",
+    );
+    return {
+      primary: c.primary.toLowerCase(),
+      secondary: c.secondary.toLowerCase(),
+    };
+  }
+  const home = kit("home"),
+    away = kit("away");
+  expectVideo(
+    home.primary !== away.primary || home.secondary !== away.secondary,
+    "The jerseys need a distinguishing color.",
+  );
+  return { home, away };
+}
+
+function assignment(
+  sql: Sql,
+  a: CoachingActor,
+  game: Fixture,
+  input: Assignment,
+): Assignment {
+  const competitive = game.kind === "game" || game.kind === "playoff";
+  const expectedSide = input.expectedSide;
+  expectVideo(
+    Array.isArray(input.numbers) &&
+      input.numbers.length <= 50 &&
+      (game.id || !input.numbers.length),
+  );
+  const eligible = new Set(
+    game.id ? gamePeople(sql, { team_id: a.teamId, id: game.id }) : [],
+  );
+  const prior = game.id
+    ? sql
+        .exec<{ person_id: string; number: number; goalie: number }>(
+          `SELECT person_id,json_extract(report,'$.number') number,json_extract(report,'$.role')='goalie' goalie FROM game_film WHERE game_id=?`,
+          game.id,
+        )
+        .toArray()
+    : [];
+  const used = new Set<number>();
+  const numbers = input.numbers.map((n) => {
+    expectVideo(
+      n &&
+        int(n.number, 0, 99) &&
+        !used.has(n.number) &&
+        eligible.delete(n.personId) &&
+        prior.every((p) =>
+          p.person_id === n.personId
+            ? p.number === n.number && !!p.goalie === n.goalie
+            : p.number !== n.number,
+        ) &&
+        typeof n.goalie === "boolean" &&
+        !(n.goalie && game.kind === "scrimmage"),
+      "Confirm one player and role for each jersey.",
+    );
+    used.add(n.number);
+    return { number: n.number, personId: n.personId, goalie: n.goalie };
+  });
+  return {
+    expectedSide,
+    numbers,
+    ...(competitive && { colors: colors(input.colors) }),
+  };
+}
+
+function recordingRequest(r: Recording | undefined, env: Runtime) {
+  if (!r) return;
+  expectVideo(liveBarnAccess(env), "LiveBarn is unavailable.");
+  expectVideo(r.view === "auto" || r.view === "pano");
+  return { venue: label(r.venue), surface: label(r.surface), view: r.view };
+}
+
+export function blocks(start: number, end: number) {
+  return Math.ceil(end / 1800) - Math.floor(start / 1800);
+}
+function fixtureId(sql: Sql, a: CoachingActor, g: Fixture) {
+  // A league merge reparents the game reference while preserving the original
+  // receipt. Never mint a second authorization for the surviving schedule id.
+  if (g.id) {
+    const existing = sql
+      .exec<{ fixture: string }>(
+        `SELECT fixture FROM hone_jobs WHERE team_id=? AND game_id=?
+      AND state IN ('complete','reserved','running','uncertain')
+      ORDER BY (state='uncertain') DESC,created DESC LIMIT 1`,
+        a.teamId,
+        g.id,
+      )
+      .toArray()[0];
+    if (existing) return existing.fixture;
+  }
+  if (!g.id) {
+    const prior = sql
+      .exec<{ fixture: string }>(
+        `SELECT fixture FROM hone_jobs WHERE team_id=?1 AND game_id IS NULL
+      AND state IN('complete','reserved','running','uncertain')
+      AND ((?2 IS NOT NULL AND json_extract(request,'$.fixture.key')=?2)
+        OR (starts_at=?3 AND ((home_ref=?4 AND away_ref=?5) OR (home_ref=?5 AND away_ref=?4))))
+      ORDER BY (state='uncertain') DESC,created DESC LIMIT 1`,
+        a.teamId,
+        g.key ?? null,
+        g.startsAt,
+        g.home.id,
+        g.away.id,
+      )
+      .toArray()[0];
+    if (prior) return prior.fixture;
+  }
+  // Level and requesting side never identify a distinct recording.
+  const base = JSON.stringify(
+    g.id
+      ? ["game", g.id]
+      : g.key
+        ? ["league", g.key]
+        : ["scout", g.startsAt, ...[g.home.id, g.away.id].sort()],
+  );
+  const revisions = sql
+    .exec<{ n: number }>(
+      `SELECT count(DISTINCT fixture) n FROM hone_jobs WHERE team_id=? AND state='withdrawn' AND json_extract(fixture,'$[0]')=?`,
+      a.teamId,
+      base,
+    )
+    .one().n;
+  return JSON.stringify([base, revisions]);
+}
+
+type Decision = { quote: BudgetQuote; dispatch?: VideoDispatch };
+/** The caller pairs admission and the hold in a single transaction. */
+export function admit(
+  sql: Sql,
+  a: CoachingActor,
+  env: Runtime,
+  raw: unknown,
+  teams: TeamRef[],
+  commit: boolean,
+  ceiling?: unknown,
+): Decision {
+  mediaPermission(sql, a);
+  const input = raw as RunRequest;
+  expectVideo(
+    input &&
+      isMutationId(input.id) &&
+      ["own", "medium", "deep"].includes(input.level) &&
+      input.assignment &&
+      ["home", "away"].includes(input.assignment.expectedSide) &&
+      Array.isArray(input.feeds) &&
+      input.feeds.length <= 12,
+  );
+  const config = allocation(env, a.guildId, a.teamId, a.now);
+  expectVideo(config, "Video processing is unavailable.");
+  const game = event(sql, a, input, teams);
+  const seconds = game.endsAt - game.startsAt;
+  expectVideo(
+    int(seconds, 1, 180 * 60) &&
+      game.endsAt <= a.now &&
+      game.startsAt >= a.now - 180 * 86400,
+    "Choose a completed game from the last 180 days.",
+  );
+  const fixture = fixtureId(sql, a, game);
+  const scope = assignment(sql, a, game, input.assignment);
+  const key = { teamId: a.teamId, jobId: input.id };
+  const alias = priorAlias(sql, key, fixture, input.level);
+  if (alias) return { quote: alias };
+  const old = sql
+    .exec<{
+      id: string;
+      fixture: string;
+      level: string;
+      state: string;
+      request: string;
+      updated: number;
+      quote: string;
+      cache: number;
+    }>(
+      `SELECT id,fixture,level,state,request,updated,
+     coalesce((SELECT actual FROM hone_budget_jobs b WHERE b.job_id=j.id AND b.team_id=j.team_id),quote) quote,
+     cache FROM hone_jobs j WHERE team_id=?1 AND (id=?2 OR
+     (fixture=?3 AND state IN('complete','reserved','running','uncertain'))) ORDER BY (id=?2) DESC, (level='deep') DESC,created DESC LIMIT 1`,
+      a.teamId,
+      input.id,
+      fixture,
+    )
+    .toArray()[0];
+  if (old) {
+    expectVideo(
+      old.fixture === fixture && (!game.id || old.level === "own"),
+      "That request belongs to another game.",
+    );
+    if (
+      old.id === input.id ||
+      !(old.level === "medium" && input.level === "deep")
+    ) {
+      if (["failed", "cancelled", "withdrawn"].includes(old.state))
+        throw new InputError("Start a new review.");
+      if (commit && old.id !== input.id)
+        return { quote: bindDuplicate(sql, key, old.id, input.level) };
+      return {
+        quote: { ...(JSON.parse(old.quote) as BudgetQuote), duplicate: true },
+      };
+    }
+    expectVideo(
+      old.state === "complete" &&
+        old.cache === 1 &&
+        old.updated > a.now - 6 * 86400,
+      "No additional clips are available for this game.",
+    );
+    const before = JSON.parse(old.request) as RunRequest;
+    // Avoid relabelling the cached packet on an upgrade.
+    expectVideo(
+      JSON.stringify(before.assignment.colors) ===
+        JSON.stringify(scope.colors) &&
+        before.assignment.expectedSide === scope.expectedSide &&
+        before.fixture?.startsAt === game.startsAt &&
+        before.fixture?.minutes === (game.endsAt - game.startsAt) / 60 &&
+        before.fixture?.home === game.home.id &&
+        before.fixture.away === game.away.id,
+      "Use the original home and away assignments.",
+    );
+  }
+  const recording = old ? undefined : recordingRequest(input.recording, env);
+  const downloads = recording ? blocks(game.startsAt, game.endsAt) : 0;
+  const ids = new Set<string>();
+  let size = 0,
+    duration = recording ? seconds : 0;
+  const feeds = (old ? [] : input.feeds).map((f) => {
+    expectVideo(
+      f &&
+        isMutationId(f.id) &&
+        !ids.has(f.id) &&
+        int(f.offset, -1800, seconds) &&
+        int(f.seconds, 1, 14400) &&
+        f.offset + f.seconds <= seconds + 1800,
+    );
+    expectVideo(
+      f.angle === "rink" ||
+        (f.angle === "goalie" && game.kind !== "scrimmage" && !!game.id),
+      "Use a rink view for this game.",
+    );
+    ids.add(f.id);
+    duration += f.seconds;
+    size += checkedBytes(sql, a, f.id, input.level);
+    return { id: f.id, offset: f.offset, seconds: f.seconds, angle: f.angle };
+  });
+  expectVideo(
+    (duration > 0 || old) &&
+      duration <= 14400 &&
+      size <= SOURCE_LIMIT &&
+      downloads + feeds.length <= 12,
+    "Choose up to four hours of footage.",
+  );
+  const level = input.level;
+  const date = gameDateTime(a.now, DEFAULT_TIMEZONE);
+  const remaining = Math.max(
+    1,
+    Math.ceil(
+      ((date.daysInMonth - date.day + 1) / 7) * (level === "own" ? 1 : 3.5),
+    ),
+  );
+  const request: RunRequest = {
+    id: input.id,
+    level,
+    feeds,
+    recording,
+    assignment: scope,
+    ...(game.id
+      ? { gameId: game.id }
+      : {
+          fixture: {
+            ...(game.key && { key: game.key }),
+            home: game.home.id,
+            away: game.away.id,
+            startsAt: game.startsAt,
+            minutes: seconds / 60,
+          },
+        }),
+  };
+  // Sum the actual feed lengths, including partial blocks. The ledger's
+  // duration is in ceil minutes. Every downloaded block counts separately.
+  const billing: BudgetRequest = {
+    teamId: a.teamId,
+    jobId: input.id,
+    fixtureId: fixture,
+    level,
+    downloads,
+    minutes: Math.max(1, Math.ceil(duration / 60)),
+    feeds: 1,
+    gamesRemaining: remaining,
+  };
+  const quote = (commit ? holdBudget : quoteBudget)(
+    sql,
+    billing,
+    a.now,
+    config,
+  );
+  expectVideo(quote.clips > 0, "No review fits the remaining budget.");
+  if (!commit || quote.duplicate || quote.state !== "held") return { quote };
+  expectVideo(
+    typeof ceiling === "number" &&
+      Number.isSafeInteger(ceiling) &&
+      quote.totalMicros <= ceiling,
+    "The cost changed. Check the new estimate.",
+  );
+  const { teamId, guildId } = a;
+  const dispatch: VideoDispatch = {
+    teamId,
+    guildId,
+    id: input.id,
+    kind: game.kind,
+    startsAt: game.startsAt,
+    endsAt: game.endsAt,
+    level,
+    request,
+    quote,
+    ...(old && { previous: old.id }),
+  };
+  sql.exec(
+    `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
+    home_ref,away_ref,home_name,away_name,our_side,request,quote)
+    VALUES(?,?,?,?,?,?,?,'reserved',?,?,?,?,?,?,?,?,?,?,?)`,
+    input.id,
+    teamId,
+    game.id ?? null,
+    fixture,
+    level,
+    game.kind,
+    a.userId,
+    a.now,
+    a.now,
+    game.startsAt,
+    game.endsAt,
+    game.home.id,
+    game.away.id,
+    game.home.name,
+    game.away.name,
+    game.side,
+    JSON.stringify({ ...request, assignment: { ...scope, numbers: [] } }),
+    JSON.stringify(quote),
+  );
+  for (const { number, personId, goalie } of scope.numbers)
+    sql.exec(
+      "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES(?,?,?,?)",
+      input.id,
+      personId,
+      number,
+      Number(goalie),
+    );
+  for (const f of feeds)
+    sql.exec("UPDATE hone_uploads SET job=? WHERE id=?", input.id, f.id);
+  return { dispatch, quote };
+}

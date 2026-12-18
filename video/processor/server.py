@@ -5,18 +5,23 @@ from __future__ import annotations
 import hmac
 import json
 import re
+import secrets
 import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Condition, Thread
+from time import monotonic
 
+from livebarn import Quote
 from reviewer.contract import Record
 from vision.media import MAX_BYTES
 
 from .cache import CACHE_BYTES
 from .contract import NAME, JobError, decode
 from .job import execute
+
+RECORDING_TIMEOUT = 180
 
 
 class Server(ThreadingHTTPServer):
@@ -28,9 +33,13 @@ class Server(ThreadingHTTPServer):
         self.authorization = b"Bearer " + token.encode("ascii")
         self.root = root.resolve()
         (self.root / "raw").mkdir(mode=0o700)
-        self.lock = Lock()
+        self.lock = Condition()
         self.status: Record = {"state": "empty"}
         self.worker: Thread | None = None
+        self._closing = False
+        self._key: str | None = None
+        self._allow: bool | None = None
+        self._deadline = 0.0
         self.slots: set[str] = set()
         self.staging = self.size = 0
         super().__init__(address, Handler)
@@ -40,9 +49,60 @@ class Server(ThreadingHTTPServer):
         pass
 
     def server_close(self) -> None:
+        with self.lock:
+            self._closing = True
+            self.lock.notify_all()
         super().server_close()
         if self.worker:
             self.worker.join()
+
+    def request_recording(self, quote: Quote) -> bool:
+        key = secrets.token_urlsafe(32)
+        pending = {
+            "state": "recording",
+            "venue": str(quote.venue_id),
+            "surface": str(quote.surface_id),
+            "view": quote.view,
+            "blocks": [block.start_ms // 1000 for block in quote.blocks],
+            "key": key,
+        }
+        with self.lock:
+            if self._closing or self._key is not None:
+                return False
+            self._key = key
+            self._deadline = monotonic() + RECORDING_TIMEOUT
+            self.status = pending
+            self.lock.notify_all()
+            # Waiting releases the lock for status reads and the runner's decision.
+            self.lock.wait_for(
+                lambda: self._allow is not None or self._closing, timeout=RECORDING_TIMEOUT
+            )
+            if self._allow is None:
+                # Retire the unanswered key before the job starts deleting its inputs.
+                self._key = None
+                self.status = {"state": "running"}
+            return self._allow is True
+
+    def authorize(self, body: Record) -> int:
+        key, allow = body.get("key"), body.get("allow")
+        if set(body) != {"key", "allow"} or not isinstance(key, str) or type(allow) is not bool:
+            return 400
+        with self.lock:
+            if self._key is None or not key.isascii() or not hmac.compare_digest(key, self._key):
+                return 409
+            # Keep the receipt through completion in case the first response was lost.
+            if self._allow is not None:
+                return 204 if self._allow is allow else 409
+            if self._closing or monotonic() >= self._deadline:
+                return 409
+            self._allow = allow
+            self.status = {"state": "running"}
+            self.lock.notify_all()
+            return 204
+
+    def downloaded(self, downloads: int) -> None:
+        with self.lock:
+            self.status = {"state": "running", "downloads": downloads}
 
     def put(self, name: str, size: int, body: BufferedIOBase) -> int:
         with self.lock:
@@ -83,9 +143,10 @@ class Server(ThreadingHTTPServer):
 
     def start(self, job: Record) -> int:
         def process() -> None:
-            result = execute(self.root, job)
+            result = execute(self.root, job, self)
             with self.lock:
                 self.status = result
+                self.lock.notify_all()
 
         with self.lock:
             if self.staging:
@@ -167,22 +228,27 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(self.server.put(name, size, self.rfile))
 
     def do_POST(self) -> None:
-        if self.path != "/run":
+        if self.path not in ("/run", "/authorize"):
             self._reply(404)
             return
         size = self._length()
         if not size:
             return
-        if size > 65536:
+        if size > (512 if self.path == "/authorize" else 65536):
             self._reply(413)
             return
         body = self.rfile.read(size)
         try:
-            job = decode(body)
+            data = decode(body)
         except JobError:
             self._reply(400)
             return
-        self._reply(self.server.start(job) if len(body) == size else 400)
+        if len(body) != size:
+            self._reply(400)
+        elif self.path == "/authorize":
+            self._reply(self.server.authorize(data))
+        else:
+            self._reply(self.server.start(data))
 
     def do_GET(self) -> None:
         with self.server.lock:

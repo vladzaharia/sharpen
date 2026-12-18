@@ -12,7 +12,7 @@ import vision
 from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
 from processor.job import execute
 from reviewer.contract import Record
-from test_processor import FEED, START, Offline, request, synthetic
+from test_processor import FEED, START, Local, Offline, request, synthetic
 from vision.media import probe
 
 
@@ -33,6 +33,22 @@ def recording(**overrides: object) -> Record:
 def quoted(job: Record, remaining: int = 120, blocks: tuple[Block, ...] = ()) -> Quote:
     start, end = job["startsAt"] * 1000, job["endsAt"] * 1000
     return Quote(42, 56, "pano", blocks or plan_blocks(start, end), remaining, start, end)
+
+
+def pending(api: Local) -> Record:
+    with api.server.lock:
+        api.server.lock.wait_for(lambda: api.server.status["state"] != "running")
+    # Validate fields directly. A random key can contain any of Local.status's sentinel words.
+    code, body = api.call("GET", "/status")
+    status: Record = json.loads(body)
+    assert code == 200 and set(status) == {"state", "venue", "surface", "view", "blocks", "key"}
+    assert status["state"] == "recording", status
+    return status
+
+
+def authorize(api: Local, key: str, allow: bool) -> int:
+    body = json.dumps({"key": key, "allow": allow}).encode()
+    return api.call("POST", "/authorize", body)[0]
 
 
 class ChargeTests(Offline):
@@ -160,6 +176,7 @@ class ChargeTests(Offline):
         with self.service() as api, patch("vision.process", side_effect=scan):
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             self.assertEqual(api.run(job), 202)
+            self.assertEqual(authorize(api, pending(api)["key"], True), 204)
             state = api.finish()
             self.assertEqual(state["error"], "vision_failed", state)
             self.assertEqual(state["downloads"], 2)
@@ -188,6 +205,7 @@ class ChargeTests(Offline):
         adapter.download.side_effect = download
         with self.service() as api:
             self.assertEqual(api.run(job), 202)
+            self.assertEqual(authorize(api, pending(api)["key"], True), 204)
             state = api.finish()
             self.assertEqual(state["state"], "complete", state)
             self.assertEqual(state["downloads"], 1)
@@ -230,6 +248,7 @@ class ChargeTests(Offline):
             adapter.download.side_effect = error
             with self.service() as api:
                 self.assertEqual(api.run(job), 202)
+                self.assertEqual(authorize(api, pending(api)["key"], True), 204)
                 result = api.finish()
                 self.assertEqual(result["downloads"], minutes // 30)
                 self.assertEqual(result["uncertain"], unknown or minutes == 12)

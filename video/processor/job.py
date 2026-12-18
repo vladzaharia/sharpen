@@ -15,7 +15,7 @@ from reviewer.frames import eligible
 
 from . import cache
 from .contract import REVIEW_FIELDS, VISION_FIELDS, JobError, require, validate
-from .media import Usage, acquire
+from .media import RecordingGate, Usage, acquire
 from .report import coverage, publish, within
 
 
@@ -25,11 +25,12 @@ def _candidates(
     raw: Path,
     work: Path,
     usage: Usage,
+    gate: RecordingGate | None,
 ) -> tuple[Record, list[Record]]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
         return cache.unpack(raw / "cache", work, job, scope)
-    inputs = acquire(job, raw, usage)
+    inputs = acquire(job, raw, usage, gate)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
     if scope.level == "medium":
         options["maxClips"] += cache.EXTRA
@@ -39,12 +40,12 @@ def _candidates(
     return coverage(proposal["coverage"], job), proposal["clips"]
 
 
-def _run(root: Path, job: Record, usage: Usage) -> Record:
+def _run(root: Path, job: Record, usage: Usage, gate: RecordingGate | None) -> Record:
     scope = validate(job)
     raw, work, out = root / "raw", root / "work", root / "out"
     work.mkdir()
     out.mkdir()
-    report, candidates = _candidates(job, scope, raw, work, usage)
+    report, candidates = _candidates(job, scope, raw, work, usage, gate)
     shutil.rmtree(raw)
     seen = set()
     for clip in candidates:
@@ -84,10 +85,10 @@ def _run(root: Path, job: Record, usage: Usage) -> Record:
     }
 
 
-def execute(root: Path, job: Record) -> Record:
+def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Record:
     usage = Usage()
     try:
-        return _run(root, job, usage)
+        return _run(root, job, usage, gate)
     except (JobError, LiveBarnError, reviewer.ReviewError, vision.VisionError) as failure:
         code = failure.code
     except Exception:  # noqa: BLE001 - seal third-party errors at the HTTP boundary

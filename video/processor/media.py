@@ -7,8 +7,9 @@ import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
-from livebarn import Block, LiveBarn, LiveBarnError, Recording, plan_blocks
+from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.signin import sign_in
 from reviewer.contract import Record, integer
 from vision.media import MAX_BYTES, MAX_PIXELS, probe
@@ -26,6 +27,12 @@ _LOCAL = [
     "-use_absolute_path",
     "0",
 ]
+
+
+class RecordingGate(Protocol):
+    def request_recording(self, quote: Quote) -> bool: ...
+
+    def downloaded(self, downloads: int) -> None: ...
 
 
 @dataclass(slots=True)
@@ -208,7 +215,9 @@ def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
     require(cursor == end, "incomplete")
 
 
-def _download(job: Record, raw: Path, available: int, usage: Usage) -> tuple[Recording, ...]:
+def _download(
+    job: Record, raw: Path, available: int, usage: Usage, gate: RecordingGate | None
+) -> tuple[Recording, ...]:
     recording = job["recording"]
     start, end = job["startsAt"] * 1000, job["endsAt"] * 1000
     limit = job["downloads"]
@@ -227,7 +236,10 @@ def _download(job: Record, raw: Path, available: int, usage: Usage) -> tuple[Rec
     )
     require(quote.affordable and quote.required_minutes <= limit * 30, "insufficient_allowance")
     require((quote.game_start_ms, quote.game_end_ms) == (start, end), "invalid_interval")
+    require(quote.view == recording["view"], "invalid_location")
     _validate_blocks(quote.blocks, start, end)
+    if gate is None or gate.request_recording(quote) is not True:
+        raise JobError("recording_conflict")
     usage.uncertain = True
     try:
         files = client.download(quote, raw, max_minutes=limit * 30, max_bytes=available)
@@ -241,10 +253,11 @@ def _download(job: Record, raw: Path, available: int, usage: Usage) -> tuple[Rec
         and sum(f.path.stat().st_size for f in files) <= available,
         "incomplete",
     )
+    gate.downloaded(usage.downloads)
     return files
 
 
-def acquire(job: Record, raw: Path, usage: Usage) -> list[Record]:
+def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) -> list[Record]:
     """ffprobe each local upload before requesting even a recording quote."""
     feeds = job["feeds"]
     require(set(raw.iterdir()) == {raw / str(i) for i in range(len(feeds))}, "invalid_input")
@@ -262,7 +275,7 @@ def acquire(job: Record, raw: Path, usage: Usage) -> list[Record]:
         inputs.append(source)
     require(available >= 0 and duration <= job["footageMinutes"] * 60_000, "input_limit")
     if job.get("recording"):
-        files = _download(job, raw, available, usage)
+        files = _download(job, raw, available, usage, gate)
         for i, item in enumerate(files):
             target = raw / f"rink-{i}.mp4"
             inputs.append(_trim(item, target, job["startsAt"] * 1000, available))
