@@ -11,6 +11,7 @@ import {
   interfaceMarkPath,
 } from "../src/core/app-names";
 import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
+import { playerPaths } from "../src/core/player-paths";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import docs from "../web/generated/docs.json";
@@ -21,8 +22,6 @@ import { outbound } from "./setup";
 const origin = "https://sharpen.example";
 const pages = docs.pages as Record<string, string>;
 const paths = Object.keys(pages);
-const interactiveGuide = (path: string) =>
-  path.startsWith("/docs/development/") || path === "/docs/training";
 
 // Served from public/, so a file listed here is a served file.
 const images = new Set(
@@ -64,6 +63,37 @@ const fetchPage = async (path: string, base = origin) => {
 };
 
 describe("the guides under /docs", () => {
+  it("keeps the drill library and team film out of public guides and search", () => {
+    expect(paths).not.toContain("/docs/training");
+    const privateText =
+      /\bHone\s*(?:\+|plus\b|&plus;|&#(?:43|x2b);)|\bLiveBarn\b|\/docs\/training\b|\bOn-ice drills\b|#(?:training|film-reports|game-film)\b/i;
+    for (const [path, page] of Object.entries(pages)) {
+      expect(page, path).not.toMatch(privateText);
+    }
+    expect(JSON.stringify(docs.index)).not.toMatch(privateText);
+    expect(studies).not.toMatch(privateText);
+  });
+
+  it("takes old drill bookmarks to Stride without forwarding query parameters", async () => {
+    for (const host of [origin, "https://sharpen.here"]) {
+      const page = new URL(publicUrl("/docs/training", host), host);
+      const app = new URL(
+        publicUrl(`${playerPaths.hone}?section=library`, host),
+        host,
+      );
+      for (const suffix of ["", "/?team=other&section=video"]) {
+        const { response, html } = await fetchPage(
+          page.pathname + suffix,
+          page.origin,
+        );
+        expect(response.status).toBe(302);
+        expect(response.headers.get("Location")).toBe(app.href);
+        expect(html).toBe("");
+      }
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
   it("sends each role to its own TestFlight app and the shared Android downloads", () => {
     const html = pages["/docs/start/apps"] ?? "";
     expect(html).toContain(`href="${TESTFLIGHT.player}">Stride</a>`);
@@ -137,7 +167,6 @@ describe("the guides under /docs", () => {
   it("serves every page with its own hash policy and no leftover token", async () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");
-    expect(paths).toContain("/docs/training");
     expect(paths).toContain("/docs/development/sharpen-ui");
     const hashes = docs.csp as Record<
       string,
@@ -190,7 +219,7 @@ describe("the guides under /docs", () => {
         ),
       ];
       const admitted = policy.match(/'sha384-[^']+'/g) ?? [];
-      if (interactiveGuide(path)) {
+      if (path.startsWith("/docs/development/")) {
         expect(external).toHaveLength(2);
         for (const [index, [tag, src, integrity]] of external.entries()) {
           expect(tag).toMatch(/^<script defer /);
@@ -220,7 +249,9 @@ describe("the guides under /docs", () => {
       expect(response.headers.get("Referrer-Policy"), path).toBe("no-referrer");
     }
     expect(runtimes.size).toBe(1);
-    expect(articles.size).toBe(paths.filter(interactiveGuide).length);
+    expect(articles.size).toBe(
+      paths.filter((path) => path.startsWith("/docs/development/")).length,
+    );
     expect(
       new Set(paths.map((path) => hashes[path]?.style)).size,
     ).toBeGreaterThan(1);
@@ -537,7 +568,6 @@ describe("the guides under /docs", () => {
       /^(?:Hone |Hone A way to build a lineup that )?learns from previous games,? (?:and )?league records(?: when the team has a league)?[.!?]?$/i;
     const labels = [
       /\bAllow Hone\b/g,
-      /\bHone\+(?!\w)/g,
       /\bthe Hone switch\b/g,
       /\bHone or Traditional\b/g,
       /\bswitch labelled Hone\b/g,
@@ -587,6 +617,7 @@ describe("the guides under /docs", () => {
       "<p>Hone sorts players by points.</p>",
       "<p>Hone grades every skater.</p>",
       "<p>Hone+ grades every skater.</p>",
+      "<p>Turn on Allow Hone. Hone+ is off by default.</p>",
       "<p>Turn on Allow Hone. It sorts players by points.</p>",
       "<p>Hone builds lines. It uses goals and assists.</p>",
       '<meta name="description" content="Hone grades every skater.">',
@@ -598,7 +629,6 @@ describe("the guides under /docs", () => {
       "<p>Hone learns from previous games and league records.</p>",
       "<p>Turn on the Hone switch, or choose Hone or Traditional.</p>",
       "<p>Set to Hone. Next, pick the date.</p>",
-      "<p>Turn on Allow Hone. Hone+ is off by default.</p>",
     ])
       expect(problems(good), good).toHaveLength(0);
     let named = 0;

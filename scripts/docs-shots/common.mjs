@@ -124,6 +124,14 @@ export async function capture(page, name, options = {}) {
     throw new Error(`${name}: choose a separate filename for the guide`);
   await settle(page);
   if (
+    /\bHone\s*(?:\+|plus\b)|\bLiveBarn\b/i.test(
+      (await page.locator("body").textContent()) ?? "",
+    )
+  )
+    throw new Error(
+      `${name}: private team options must stay out of public images`,
+    );
+  if (
     name !== "player-announcement-phone" &&
     (await page.locator(".game-notice").isVisible())
   )

@@ -60,6 +60,9 @@ describe("static and access pages", () => {
   it("shares one header and footer across the static pages and sign-in", async () => {
     const signIn = await signInPage().text();
     for (const html of [terms, privacy, bot, emojis, signIn]) {
+      expect(html).not.toMatch(
+        /\bHone\s*(?:\+|plus\b|&plus;|&#(?:43|x2b);)|\bLiveBarn\b/i,
+      );
       const entry = html === signIn;
       const header = entry ? "site-top" : "app-header";
       const mark = entry ? "auth" : "launcher";

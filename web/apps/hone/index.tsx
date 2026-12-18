@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { useLocation, useSearch } from "@tanstack/react-router";
 import {
   lazy,
   type ReactNode,
@@ -35,7 +35,8 @@ type Props = {
 };
 
 export function Hone(props: Props) {
-  const entry = honeEntry(useSearch({ strict: false }));
+  const hash = useLocation({ select: (l) => l.hash });
+  const entry = honeEntry(useSearch({ strict: false }), hash);
   return (
     <Workspace
       key={JSON.stringify([props.team, props.guild, props.staff, entry])}
