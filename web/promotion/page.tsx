@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Download, RefreshCw } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { MOBILE_TEST_GROUP } from "../../src/copy";
 import { APP_NAMES } from "../../src/core/app-names";
 import { CANONICAL_ORIGIN } from "../../src/origin";
 import type { Market, Promotion } from "../../src/promotion";
@@ -47,8 +48,8 @@ const editions: Record<Edition, string> = {
   generic: "General guides",
   available: "Available downloads",
   stores: "Public stores only",
-  internal: "KHL LTP internal test",
-  closed: "KHL LTP closed test",
+  internal: `${MOBILE_TEST_GROUP} internal test`,
+  closed: `${MOBILE_TEST_GROUP} closed test`,
 };
 const products: Record<Selection, string> = {
   sharpen: "Both apps",
@@ -376,7 +377,7 @@ export default function Promotions() {
   const paired = illustrated && product === "sharpen";
   const phone = market && paired && device === "both" ? "iPhone" : device;
   const fallback =
-    edition === "internal" || edition === "closed" ? "KHL LTP" : "";
+    edition === "internal" || edition === "closed" ? MOBILE_TEST_GROUP : "";
   const team = name.trim() ? promotionTeam(name) : fallback;
   const invalid = !!name.trim() && !team;
   const links = useMemo(
