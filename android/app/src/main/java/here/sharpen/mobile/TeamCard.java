@@ -31,7 +31,7 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
                     String expected = words.getQuantityString(R.plurals.team_expected, roll.expected(), roll.expected());
                     String missing = words.getQuantityString(R.plurals.to_reply, roll.missing(), roll.missing());
                     if (game && roll.goalies() == 0) {
-                        title = context.getString(R.string.no_goalie_in);
+                        title = context.getString(R.string.no_goalie_confirmed);
                         detail = roll.missing() > 0 ? expected + " · " + missing : expected;
                     } else {
                         title = roll.missing() > 0 ? missing : expected;
@@ -50,7 +50,7 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
                     Roll roll = plan.roll();
                     String here = words.getQuantityString(R.plurals.team_here, roll.arrived(), roll.arrived(), roll.expected());
                     String goalies = roll.goalies() > 0 ? coverage(words, roll)
-                            : game ? context.getString(R.string.no_goalie_in) : "";
+                            : game ? context.getString(R.string.no_goalie_confirmed) : "";
                     if (day.shortfall() > 0) {
                         title = words.getQuantityString(R.plurals.short_to_start, day.shortfall(), day.shortfall());
                         detail = here + " · " + goalies;
