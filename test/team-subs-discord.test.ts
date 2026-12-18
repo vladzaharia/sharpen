@@ -282,7 +282,66 @@ describe("Find sub", () => {
     expect(shown).toContain("Can't");
     expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-accept`);
     expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-decline`);
+    expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-block`);
     expectRich(JSON.parse(shown));
+  });
+
+  it("a private block retires this turn, advances to the next sub and only its owner can undo", async () => {
+    const askId = await started("ask-order");
+    const first = SUBS[0].discord;
+    const second = SUBS[1].discord;
+    const before = await dmFor(first);
+    expect(before?.ready).toBe("send");
+    expect(text(await dm("sub-block", askId, second))).not.toContain(
+      "Sender blocked",
+    );
+    const request = nextId();
+    const result = await dm("sub-block", askId, first, request);
+    expect(result).toMatchObject({ type: 7 });
+    expect(text(result)).toContain("Sender blocked");
+    expect(text(result)).not.toContain(userId);
+    expect(await dm("sub-block", askId, first, request)).toEqual(result);
+    const id = text(result).match(/:([a-f0-9-]+):sub-unblock/)?.[1] ?? "";
+    expect(id).toHaveLength(36);
+    expect(await dmFor(first)).toBeUndefined();
+    expect(await dmFor(second)).toMatchObject({ ready: "send" });
+    expect(
+      await inServer((_, core) => subNoticeReady(core, before?.id ?? "")),
+    ).toBe("drop");
+    expect(text(await dm("sub-accept", askId, first))).not.toContain(
+      "You're in",
+    );
+    expect(text(await dm("sub-unblock", id, second))).not.toContain(
+      "Sender unblocked",
+    );
+    expect(text(await dm("sub-unblock", id, first))).toContain(
+      "Sender unblocked",
+    );
+    expect(text(await dm("sub-accept", askId, first))).not.toContain(
+      "You're in",
+    );
+    expect(text(await dm("sub-accept", askId, second))).toContain("You're in");
+    expect(await seats()).toMatchObject([{ person_id: "s2" }]);
+  });
+
+  it("keeps an accepted seat when blocking from the other app", async () => {
+    const askId = await started();
+    await dm("sub-accept", askId, SUBS[0].discord);
+    const sub = { ...player, id: SUBS[0].discord, roles: [] };
+    const choice = {
+      action: "block",
+      source: "ask",
+      askId,
+      requestId: crypto.randomUUID(),
+    };
+    expect(await workshop().peopleBlocks(player, choice)).toHaveProperty(
+      "error",
+    );
+    expect(await workshop().peopleBlocks(sub, choice)).toMatchObject({
+      result: { players: [], blocked: [{ name: "Sub request sender" }] },
+    });
+    expect(await seats()).toMatchObject([{ person_id: "s1" }]);
+    expect(text(await dm("sub-accept", askId, sub.id))).toContain("You're in");
   });
 
   it("two taps of Ask all with the same delivery start one ask", async () => {

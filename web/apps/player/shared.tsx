@@ -86,6 +86,7 @@ import { calendarTime } from "../calendar/dates";
 import { IceRow } from "../calendar/ice-pick";
 import { CalendarRow, CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
+import { BlockButton } from "../people-blocks";
 import {
   type ActionName,
   type Actions,
@@ -1675,6 +1676,19 @@ export function SubReply({
           Can't play
         </Button>
       </div>
+      <BlockButton
+        guild={guild}
+        target={{ source: "ask", askId: ask.askId }}
+        onBlocked={() => {
+          if (!showGame && isCurrent())
+            void navigate({
+              to: back.to,
+              params: back.params,
+              search: back.search,
+              replace: true,
+            });
+        }}
+      />
     </div>
   );
 }

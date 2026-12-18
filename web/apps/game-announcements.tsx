@@ -25,6 +25,7 @@ import {
   unreadAnnouncements,
 } from "./announcement-notices";
 import { calendarDay, calendarTime } from "./calendar/dates";
+import { BlockButton } from "./people-blocks";
 
 type Clock = { now: number; timeZone: string };
 
@@ -286,7 +287,20 @@ export function GameAnnouncements({
         <ul>
           {(more ? notes.slice(0, 1) : notes).map((note) => (
             <li key={note.id}>
-              <AnnouncementText announcement={note} {...clock} />
+              <div className="game-announcement__details">
+                <AnnouncementText announcement={note} {...clock} />
+                {reader && note.canBlock && (
+                  <BlockButton
+                    guild={reader.guild}
+                    name={note.by}
+                    target={{
+                      source: "announcement",
+                      announcementId: note.id,
+                      version: note.version,
+                    }}
+                  />
+                )}
+              </div>
               {options?.(note)}
             </li>
           ))}

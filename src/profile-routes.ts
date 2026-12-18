@@ -466,6 +466,7 @@ export async function profileRoute(
         auth.actor,
         url.searchParams.get("id") ?? "",
         url.searchParams.get("since") && Number.isInteger(since) ? since : null,
+        url.searchParams.get("audience") ?? undefined,
       );
       if (read.code) return gamedayRefusal(read.error, read.code);
       return Response.json({

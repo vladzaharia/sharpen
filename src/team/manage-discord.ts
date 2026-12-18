@@ -77,6 +77,7 @@ import {
   rowName,
   teamMemberIds,
 } from "./card";
+import { contactLimits } from "./contact";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { DUTIES, type Duty, gameDuties } from "./duties";
@@ -356,8 +357,12 @@ const isOpen = (game: CardGame, now: number) =>
 /** The players a nudge can reach: not the Captain or Alternate who is sending it. */
 const reachableFor = (context: TeamContext, game: CardGame) => {
   const self = standing(context, context.actor)?.personId;
+  const limited = contactLimits(
+    context.core.storage.sql,
+    context.actor.id,
+  ).people;
   return nudgeable(context.core.storage.sql, game.id, game.team_id)
-    .filter((id) => id !== self)
+    .filter((id) => id !== self && !limited.has(id))
     .slice(0, MAX_OPTIONS);
 };
 

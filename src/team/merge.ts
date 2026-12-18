@@ -72,6 +72,13 @@ const ROWS: Spec[] = [
   { table: "availability", column: "person_id", key: ["game_id"] },
   { table: "availability_log", column: "person_id", key: ["id"] },
   { table: "nudges", column: "person_id", key: ["game_id", "at"] },
+  // A queued manual nudge must still have the same sender at delivery.
+  {
+    table: "nudges",
+    column: "by",
+    key: ["game_id", "person_id", "at"],
+    remap: true,
+  },
   {
     table: "roster_slots",
     column: "person_id",

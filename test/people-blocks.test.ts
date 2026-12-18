@@ -1,0 +1,287 @@
+import { evictDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import type { Actor } from "../src/settings";
+import { applyMergeAction } from "../src/team/merge";
+import { noticeReady, nudgeNoticeId, queueNudge } from "../src/team/nudges";
+import {
+  inServer,
+  now,
+  people,
+  seedGameExtras,
+  setupGameExtras,
+  write,
+} from "./game-extras-fixture";
+import { namespace, nextId, workshop } from "./helpers";
+
+setupGameExtras();
+const block = (person = "cap") => ({
+  action: "block",
+  source: "player",
+  team: "t1",
+  person,
+  requestId: crypto.randomUUID(),
+});
+const undo = (id: string) => ({
+  action: "unblock",
+  id,
+  requestId: crypto.randomUUID(),
+});
+const list = async (actor: Actor, input?: Record<string, unknown>) => {
+  const outcome = await workshop().peopleBlocks(actor, input);
+  if ("error" in outcome) throw new Error(outcome.error);
+  return outcome.result;
+};
+const announce = (text: string) => ({
+  action: "announcement-add",
+  team: "t1",
+  gameId: "g1",
+  text,
+  requestId: crypto.randomUUID(),
+});
+const board = (actor: Actor, since: number | null = null, audience?: string) =>
+  workshop()
+    .gamedayGame(actor, "g1", since, audience)
+    .then((r) => r.game);
+
+describe("Private contact controls", () => {
+  it("limits choices to linked teammates and authorizes each action against live roles", async () => {
+    const { player } = people;
+    const before = await list(player);
+    expect(before.players.map((p) => p.personId).sort()).toEqual([
+      "alt",
+      "both",
+      "cap",
+    ]);
+    expect(JSON.stringify(before)).not.toContain(people.cap.id);
+    const revoked = { ...player, roles: [] };
+    for (const person of ["rival", "player", "mgr", "sub", "absent"])
+      expect(
+        await workshop().peopleBlocks(player, block(person)),
+      ).toHaveProperty("error");
+    expect(await workshop().peopleBlocks(revoked, block())).toHaveProperty(
+      "error",
+    );
+    expect(
+      await workshop().peopleBlocks(player, { ...block(), team: "t2" }),
+    ).toHaveProperty("error");
+    const saved = await list(player, {
+      ...block(),
+      owner: people.both.id,
+      target: people.alt.id,
+    });
+    expect(saved.blocked).toMatchObject([{ name: "Kim", personId: "cap" }]);
+    expect((await list(people.both)).blocked).toEqual([]);
+    expect((await list(people.cap)).blocked).toEqual([]);
+    const id = saved.blocked[0]?.id ?? "";
+    expect(await workshop().peopleBlocks(people.both, undo(id))).toHaveProperty(
+      "error",
+    );
+    expect(await list(revoked)).toEqual({
+      blocked: [{ name: "Former teammate", at: now, id }],
+      players: [],
+    });
+    expect((await list(revoked, undo(id))).blocked).toEqual([]);
+  });
+  it("keeps a single private choice across retries, restart, a second club and a fresh choice", async () => {
+    const body = block();
+    const save = () => list(people.player, body);
+    const [a, b, c] = await Promise.all([
+      save(),
+      save(),
+      list(people.player, block()),
+    ]);
+    expect(a.blocked).toHaveLength(1);
+    expect(a).toEqual(b);
+    expect(b).toEqual(c);
+    const request = undo(a.blocked[0]?.id ?? "");
+    await evictDurableObject(workshop());
+    expect(await save()).toEqual(a);
+    const server = nextId();
+    await seedGameExtras(server);
+    expect(
+      await namespace().getByName(server).peopleBlocks(people.player),
+    ).toMatchObject({ result: { blocked: [] } });
+    expect(
+      await workshop().peopleBlocks(people.player, { ...body, person: "alt" }),
+    ).toHaveProperty("error");
+    expect((await list(people.player, request)).blocked).toEqual([]);
+    expect((await save()).blocked).toEqual([]);
+    const again = await list(people.player, block());
+    expect(again.blocked[0]?.id).not.toEqual(request.id);
+    expect(await list(people.player, request)).toEqual(again);
+    expect(
+      await workshop().peopleBlocks(people.player, undo(request.id)),
+    ).toHaveProperty("error");
+    expect((await list(people.both, body)).blocked).toHaveLength(1);
+  });
+  it("filters the actual announcement writer on both apps, rejects stale writer proofs and reloads unchanged games", async () => {
+    const first = announce("Private directions");
+    await write(people.cap, first);
+    const from = (version: number) => ({
+      action: "block",
+      source: "announcement",
+      announcementId: first.requestId,
+      version,
+      requestId: crypto.randomUUID(),
+    });
+    expect(await workshop().peopleBlocks(people.rival, from(1))).toHaveProperty(
+      "error",
+    );
+    expect(await workshop().peopleBlocks(people.cap, from(1))).toHaveProperty(
+      "error",
+    );
+    const edit = {
+      ...announce("Sam's directions"),
+      action: "announcement-edit",
+      announcementId: first.requestId,
+      expectedVersion: 1,
+    };
+    await write(people.alt, edit);
+    expect(
+      await workshop().peopleBlocks(people.player, from(1)),
+    ).toHaveProperty("error");
+    await write(people.cap, announce("Official meeting point"));
+    const before = await board(people.cap);
+    if (!before || "unchanged" in before) throw new Error("Missing game");
+    expect(before.announcements).toMatchObject([
+      { by: "Kim" },
+      { by: "Sam", canBlock: true },
+    ]);
+    const { blocked } = await list(people.cap, from(2));
+    expect(blocked).toMatchObject([{ personId: "alt" }]);
+    const after = await board(people.cap, before.revision);
+    if (!after || "unchanged" in after) throw new Error("Stale audience");
+    expect(after.announcements).toMatchObject([{ by: "Kim" }]);
+    expect(after.audience).toMatch(/^[a-f0-9]{32}$/);
+    expect(
+      await board(people.cap, before.revision, after.audience),
+    ).toMatchObject({ unchanged: true });
+    expect(
+      await board(people.alt, before.revision, after.audience),
+    ).toMatchObject({ announcements: [{ by: "Sam" }] });
+    expect(
+      await workshop().player(people.cap, "game", { id: "g1" }),
+    ).toMatchObject({ hero: { announcements: [{ by: "Kim" }] } });
+    expect(await workshop().gamedayToday(people.cap)).toMatchObject({
+      view: { games: [{ announcements: [{ by: "Kim" }] }] },
+    });
+    expect(await workshop().gamedayHome(people.cap, "t1")).toMatchObject({
+      view: { today: { announcements: [{ by: "Kim" }] } },
+    });
+    expect(
+      JSON.stringify(
+        await write(people.cap, { ...edit, requestId: crypto.randomUUID() }),
+      ),
+    ).not.toContain("Sam's directions");
+    expect(
+      await workshop().dismissAnnouncement(people.cap, {
+        gameId: "g1",
+        team: "t1",
+        announcementId: first.requestId,
+        expectedVersion: 2,
+      }),
+    ).toEqual({ result: { dismissed: false } });
+    expect(
+      await workshop().player(people.player, "game", { id: "g1" }),
+    ).toMatchObject({
+      hero: { announcements: [{ by: "Kim" }, { by: "Sam" }] },
+    });
+    await list(people.cap, undo(blocked[0]?.id ?? ""));
+    expect(
+      await board(people.cap, before.revision, after.audience),
+    ).toMatchObject({ announcements: [{ by: "Kim" }, { by: "Sam" }] });
+  });
+  it("keeps roster and reply status but hides voluntary contact and notes, including replayed conflicts", async () => {
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO person_phones(person_id,phone,set_by,set_at) VALUES ('player','+14155550132','player',0)",
+      );
+      sql.exec(
+        "INSERT INTO availability(game_id,person_id,status,note,source,set_by,set_at,first_set_at) VALUES ('g1','player','maybe','Personal reason','web','player',0,0)",
+      );
+    });
+    const read = () =>
+      workshop().playerPhone(people.cap, { team: "t1", person: "player" });
+    expect(await read()).toMatchObject({
+      phone: "+14155550132",
+      discordId: people.player.id,
+    });
+    const body = {
+      opId: crypto.randomUUID(),
+      action: "availability-for",
+      gameId: "g1",
+      personId: "player",
+      status: "in",
+      expectedVersion: 6,
+    };
+    const note = () => workshop().submitGameday(people.cap, body);
+    expect(JSON.stringify(await note())).toContain("Personal reason");
+    await list(people.player, block());
+    expect(await read()).toMatchObject({ phone: null, discordId: null });
+    expect(JSON.stringify(await note())).not.toContain("Personal reason");
+    expect(await board(people.cap)).toMatchObject({
+      people: expect.arrayContaining([
+        expect.objectContaining({ id: "player", name: "Bo", discordId: null }),
+      ]),
+      answers: [{ personId: "player", status: "maybe", note: "" }],
+    });
+    expect(await board(people.alt)).toMatchObject({
+      answers: [{ personId: "player", note: "Personal reason" }],
+    });
+    expect(
+      await workshop().playerPhone(people.alt, {
+        team: "t1",
+        person: "player",
+      }),
+    ).toMatchObject({ phone: "+14155550132" });
+  });
+  it("rechecks personal nudges at dispatch, including after a move, without losing unrelated nudges", async () => {
+    const send = (sender: string, ids: string[]) =>
+      inServer((_, storage) =>
+        queueNudge({ storage } as Core, "g3", sender, ids, now),
+      );
+    const ready = (id: string) =>
+      inServer((_, storage) =>
+        noticeReady(
+          { storage } as Core,
+          nudgeNoticeId("g3", now + 86400, id),
+          now * 1000,
+        ),
+      );
+    expect(await send("cap", ["player", "both"])).toMatchObject({ queued: 2 });
+    expect(await ready(people.player.id)).toBe("send");
+    await list(people.player, block());
+    expect(await ready(people.player.id)).toBe("drop");
+    expect(await ready(people.both.id)).toBe("send");
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people(id,name) VALUES('league','Kim')");
+      applyMergeAction(
+        {
+          sql,
+          who: {
+            actorId: people.mgr.id,
+            access: { manager: true },
+            rank: () => null,
+          },
+          now: now + 1,
+        },
+        {
+          action: "player-merge",
+          personId: "league",
+          discordId: people.cap.id,
+        },
+      );
+    });
+    expect(await ready(people.player.id)).toBe("drop");
+    expect(await ready(people.both.id)).toBe("send");
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at=starts_at+3600,moved_at=? WHERE id='g3'",
+        now + 1,
+      );
+    });
+    expect(await send("league", ["player"])).toMatchObject({ queued: 0 });
+    expect(await send("alt", ["player"])).toMatchObject({ queued: 1 });
+  });
+});

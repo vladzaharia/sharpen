@@ -29,6 +29,7 @@ import { serverNowMs, useSessionClock } from "../../session-clock";
 import { Segmented } from "../../team/segmented";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { BlockedPeopleButton } from "../people-blocks";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
 import {
@@ -355,6 +356,7 @@ function Messages({
         {prefs.subRequests !== "off" && (
           <SubPositionsSection held={prefs.subPositions} />
         )}
+        <BlockedPeopleButton guild={data.guildId} />
       </div>
       {subsFirst && <Reminders data={data} />}
     </div>

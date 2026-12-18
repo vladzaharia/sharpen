@@ -602,6 +602,35 @@ describe("delivery", () => {
     );
   const sends = () => calls.filter((c) => c.url.endsWith("/messages"));
 
+  it("honors a new block while a personal nudge is waiting for its DM channel", async () => {
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
+    await seed();
+    const g = await game(nowSeconds() + 3 * 3600);
+    const requested: string[] = [];
+    await runInDurableObject(workshop(), async (instance, state) => {
+      const core = { storage: state.storage } as Core;
+      expect(queueNudge(core, g, pc.id, [pa.id])).toHaveProperty("queued", 1);
+      outbound.mockImplementation(async (url) => {
+        requested.push(String(url));
+        if (String(url).endsWith("/users/@me/channels")) {
+          state.storage.sql.exec(
+            "INSERT INTO person_blocks VALUES(?,?,?,'player',?)",
+            crypto.randomUUID(),
+            pa.discord,
+            pc.discord,
+            nowSeconds(),
+          );
+        }
+        return Response.json({ id: nextId() });
+      });
+      await (
+        instance as unknown as { deliverNotices(): Promise<void> }
+      ).deliverNotices();
+    });
+    expect(requested).toEqual([expect.stringMatching(/users\/@me\/channels$/)]);
+    expect(await notices()).toEqual([]);
+  });
+
   it("delivers a due nudge through the alarm, once, even after a restart", async () => {
     vi.setSystemTime(new Date("2030-01-01T17:00:00Z")); // nine in the morning in Los Angeles, a game at noon
     await seed();

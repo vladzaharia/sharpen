@@ -351,7 +351,9 @@ function nudge(
     )
     .toArray()[0]?.person_id;
   // The sender is never one of the people nudged.
-  const targets = nudgeReach(sql, game.id, now).filter((id) => id !== self);
+  const targets = nudgeReach(sql, game.id, now, caller.discordId).filter(
+    (id) => id !== self,
+  );
   const result = targets.length
     ? queueNudge(caller.core, game.id, self ?? caller.discordId, targets, now)
     : { queued: 0, at: now, quiet: false };

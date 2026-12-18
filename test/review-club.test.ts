@@ -8,6 +8,7 @@ import type {
 } from "../src/player/views";
 import {
   reviewActor as kim,
+  REVIEW_ALTERNATE,
   REVIEW_GUILD,
   REVIEW_USER,
   seedReviewClub,
@@ -41,7 +42,7 @@ describe("Isolated review club", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
-  it("opens only the two member apps with one captain, manual teammates and no delivery targets", async () => {
+  it("opens only the two member apps with one captain, an alternate and no delivery targets", async () => {
     const { server, teamId, id, hero, home } = await open();
     const { apps } = await server.apps(kim);
     expect(apps.map((app) => app.id)).toEqual(["player", "gameday"]);
@@ -109,8 +110,13 @@ describe("Isolated review club", () => {
         "usage_log",
       ])
         expect(sql.exec(`SELECT 1 FROM ${table}`).toArray(), table).toEqual([]);
-      expect(sql.exec("SELECT discord_id FROM profiles").toArray()).toEqual([
+      expect(
+        sql
+          .exec("SELECT discord_id FROM profiles ORDER BY discord_id")
+          .toArray(),
+      ).toEqual([
         { discord_id: REVIEW_USER },
+        { discord_id: REVIEW_ALTERNATE },
       ]);
       const session = JSON.parse(
         sql.exec<{ config: string }>("SELECT config FROM sessions").one()
@@ -120,6 +126,7 @@ describe("Isolated review club", () => {
       for (const value of [
         kim.server.id,
         kim.id,
+        REVIEW_ALTERNATE,
         ...kim.roles,
         session.channelId,
         session.creatorId,

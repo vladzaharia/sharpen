@@ -55,6 +55,7 @@ import {
   plainClick,
   useAppDirectory,
 } from "./directory";
+import { BlockedPeople } from "./people-blocks";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
@@ -87,7 +88,7 @@ export type HeaderTeam = {
 type Interface = AppId | "launcher";
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    appChooser?: "apps" | "server" | "tours";
+    appChooser?: "apps" | "server" | "tours" | "blocks";
     headerMenu?: { label: string; owner: string };
   }
 }
@@ -237,6 +238,7 @@ function AppChooser({
   serverOpen,
   chooseServer,
   chooseTours,
+  chooseBlocks,
   toursOpen,
   dismiss,
 }: {
@@ -246,6 +248,7 @@ function AppChooser({
   serverOpen: boolean;
   chooseServer: () => void;
   chooseTours: () => void;
+  chooseBlocks?: () => void;
   toursOpen: boolean;
   dismiss: () => void;
 }) {
@@ -355,6 +358,16 @@ function AppChooser({
       <div className="choice-utilities">
         <MyAppsLink guild={selected} chooser />
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
+        {club && selected === guild && chooseBlocks && (
+          <Button
+            className="choice-blocks"
+            variant="quiet"
+            aria-haspopup="dialog"
+            onClick={chooseBlocks}
+          >
+            Blocked people
+          </Button>
+        )}
         {updater && (
           <a className="native-update" href={updater} onClick={dismiss}>
             <RefreshCw size={16} aria-hidden /> Check for updates
@@ -380,7 +393,9 @@ function AppChooser({
 }
 
 function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
-  const { guild } = useWorkspace();
+  const { guild, enabledModules } = useWorkspace();
+  const personal =
+    (app === "player" || app === "gameday") && enabledModules.includes("team");
   const search = useSearch({ strict: false });
   const anchor = useRef<HTMLAnchorElement>(null);
   const router = useRouter();
@@ -401,7 +416,7 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
     hadChooser.current = !!layer;
   }, [layer]);
   // Leave the task URL and its filters untouched. Back dismisses one chooser at a time.
-  const show = (next: "apps" | "server" | "tours") =>
+  const show = (next: "apps" | "server" | "tours" | "blocks") =>
     void router.navigate({
       to: ".",
       search: true,
@@ -434,18 +449,23 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
         <AppMark app={app} />
         <ChevronDown size={15} aria-hidden />
       </Link>
-      {layer && (
-        <AppChooser
-          key={guild}
-          app={app}
-          theme={theme}
-          anchor={anchor}
-          serverOpen={layer === "server"}
-          chooseServer={() => show("server")}
-          chooseTours={() => show("tours")}
-          toursOpen={layer === "tours"}
-          dismiss={dismiss}
-        />
+      {layer === "blocks" && personal ? (
+        <BlockedPeople key={guild} guild={guild} onClose={dismiss} />
+      ) : (
+        layer && (
+          <AppChooser
+            key={guild}
+            app={app}
+            theme={theme}
+            anchor={anchor}
+            serverOpen={layer === "server"}
+            chooseServer={() => show("server")}
+            chooseTours={() => show("tours")}
+            chooseBlocks={personal ? () => show("blocks") : undefined}
+            toursOpen={layer === "tours"}
+            dismiss={dismiss}
+          />
+        )
       )}
     </div>
   );

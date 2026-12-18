@@ -236,7 +236,9 @@ export function useGameRead(
         // The Home cache lacks the extra fields in a direct game read.
         values: {
           id,
-          ...(asked && !asked.fromHome ? { since: asked.revision } : {}),
+          ...(asked && !asked.fromHome
+            ? { since: asked.revision, audience: asked.audience }
+            : {}),
         },
         signal,
       });

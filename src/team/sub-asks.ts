@@ -3,6 +3,7 @@ import { enqueueNotice } from "../core/delivery";
 import { richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { type Answerer, answer, answersOpen } from "./availability";
+import { cannotContact } from "./contact";
 import { tableExists } from "./games";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
@@ -174,7 +175,12 @@ function askable(
       personId,
     )
     .toArray()[0]?.discord_id;
-  if (!discord || dmBlocked(sql, personId)) return null;
+  if (
+    !discord ||
+    dmBlocked(sql, personId) ||
+    cannotContact(sql, ask.started_by, personId)
+  )
+    return null;
   const prefs = playerPrefs(sql, personId);
   if (prefs.subRequests === "off") return null;
   const listed =
@@ -285,6 +291,41 @@ function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
   if (!left) endAsk(sql, ask.id, "ended", now);
 }
 
+/** Retire unanswered invitations in both directions. A person who already
+ * accepted keeps the game. A one-at-a-time round continues without them. */
+export function stopPersonalAsks(
+  sql: Sql,
+  me: string,
+  person: string,
+  now: number,
+  quiet: Quiet | undefined,
+) {
+  const rows = sql
+    .exec<{ ask_id: string; person_id: string; discord_id: string }>(
+      `
+    SELECT p.ask_id,p.person_id,r.discord_id FROM sub_ask_people p
+    JOIN sub_asks a ON a.id=p.ask_id JOIN profiles r ON r.person_id=p.person_id
+    WHERE a.state='asking' AND p.state IN ('waiting','asked','expired')
+      AND ((a.started_by=?1 AND p.person_id=?2) OR (a.started_by=?2 AND p.person_id=?1))`,
+      me,
+      person,
+    )
+    .toArray();
+  for (const row of rows) {
+    sql.exec(
+      "DELETE FROM notices WHERE id=?",
+      noticePrefix(row.ask_id) + row.discord_id,
+    );
+    sql.exec(
+      "UPDATE sub_ask_people SET state='expired',asked_at=NULL,until=NULL WHERE ask_id=? AND person_id=?",
+      row.ask_id,
+      row.person_id,
+    );
+    const ask = askRow(sql, row.ask_id);
+    if (quiet && ask) advanceAsk(sql, ask, now, quiet);
+  }
+}
+
 /**
  * Starts asking `personIds` for one open spot: everyone at once, or one at a
  * time in the order given. Captains and Alternates only; anyone already being
@@ -351,6 +392,9 @@ export function startAsk(
   );
   let asking = ids.filter((personId) => !busy.has(personId));
   if (!asking.length) throw new InputError("Already asking them.", "personIds");
+  asking = asking.filter((id) => !cannotContact(sql, who.personId, id));
+  if (!asking.length)
+    throw new InputError("Nobody available for this game.", "personIds");
   // This is one round. A captain's delayed tap can lose recipients, never
   // gain new ones or silently turn into an ordinary ask.
   if (input.availableOnly) {
@@ -420,6 +464,7 @@ export function replyAsk(
     .toArray()[0];
   if (!ask || !person) throw new InputError("This request is out of date.");
   if (person.state === "accepted") return { state: "subbing" };
+  if (cannotContact(sql, ask.started_by, personId)) return { state: "closed" };
   if (ask.state === "filled" || person.state === "taken")
     return { state: "taken" };
   // A decline stands: only someone asked, or whose turn ran out, may answer.

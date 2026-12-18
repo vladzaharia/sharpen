@@ -85,7 +85,13 @@ function read(context: TeamContext, id = context.target.subject) {
   const now = Math.floor(Date.now() / 1000);
   const extras = playerGameExtras(
     sql,
-    { personId: seat.personId, rank: seat.who.rank, now, zone },
+    {
+      personId: seat.personId,
+      actorId: actor.id,
+      rank: seat.who.rank,
+      now,
+      zone,
+    },
     id,
   );
   if (!extras) return;
