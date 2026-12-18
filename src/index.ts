@@ -83,8 +83,6 @@ import { isTheme, readTheme, themeCookie } from "./core/theme";
 import { verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
-import { docsHashes, docsHtml, docsResource, docsSitemap } from "./docs";
-import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
@@ -437,7 +435,10 @@ async function route(
     return signInHandoff(request, env);
   if (request.method === "GET") {
     const path = internalPath(url);
-    if (path === "/docs/sitemap.xml") return docsSitemap();
+    // Keep the generated guides and gallery out of Worker startup. Only
+    // their own routes need to load these multi-megabyte modules.
+    if (path === "/docs/sitemap.xml")
+      return (await import("./docs")).docsSitemap();
     if (path === "/docs/robots.txt")
       return new Response(
         `User-agent: *\nAllow: /\n\nSitemap: ${publicUrl("/docs/sitemap.xml", CANONICAL_ORIGIN)}\n`,
@@ -446,6 +447,7 @@ async function route(
     if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")
       return env.ASSETS.fetch(request);
     if (ownerOf(path) === "docs") {
+      const { docsHashes, docsHtml, docsResource } = await import("./docs");
       const resource = await docsResource(path, url.origin, env.ASSETS);
       if (resource) return resource;
       const trimmed = path.replace(/\/+$/, "");
@@ -710,9 +712,12 @@ async function route(
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
       });
-    if (url.pathname === "/api/emojis")
+    if (url.pathname === "/api/emojis") {
+      const { emojiCatalogue } = await import("./emoji-gallery");
       return Response.json({ emojis: await emojiCatalogue(env) });
-    if (url.pathname.startsWith("/emojis/")) return emojiFile(request, env);
+    }
+    if (url.pathname.startsWith("/emojis/"))
+      return (await import("./emoji-gallery")).emojiFile(request, env);
   }
   if (
     (url.pathname === "/terms" || url.pathname === "/privacy") &&
