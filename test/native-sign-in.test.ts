@@ -305,9 +305,43 @@ describe("sign-in from the installed apps", () => {
     expect((await exchange(fields)).status).toBe(400);
   });
 
-  it("goes straight to Discord only for a known start and otherwise shows the sign-in page with both methods", async () => {
+  it("an approval older than a sign out everywhere is refused", async () => {
+    const sheet = await startSheet("stride", { via: "/auth/discord" });
+    const { finish } = await discordInSheet(sheet, {
+      id: "100000000000000041",
+    });
+    const account = (await personId("100000000000000041")) as string;
+    vi.setSystemTime(Date.now() + 1000);
+    await env.ACCOUNTS.prepare(
+      `INSERT INTO "account_events" ("id","accountId","actorAccountId","kind","guildId","createdAt") VALUES (?1,?2,?2,'signed-out-everywhere',NULL,?3)`,
+    )
+      .bind(crypto.randomUUID(), account, new Date().toISOString())
+      .run();
+    const exchanged = await exchange({
+      app: "stride",
+      state: sheet.state,
+      code: params(finish).get("code") ?? "",
+      code_verifier: sheet.code_verifier,
+    });
+    expect(exchanged.status).toBe(400);
+    expect(await count("session WHERE userId = ?", account)).toBe(0);
+  });
+
+  it("goes straight to Discord for no start or a known one and otherwise shows the sign-in page with both methods", async () => {
+    for (const extra of [{} as Fields, { via: "/auth/discord" }]) {
+      const sheet = await startSheet("stride", extra);
+      expect(sheet.result.status).toBe(302);
+      const target = new URL(
+        sheet.result.headers.get("Location") ?? "",
+        origin,
+      );
+      expect(target.pathname).toBe("/auth/discord");
+      expect(target.searchParams.get("next")).toBe(sheet.next);
+      expect(sheet.result.headers.get("Set-Cookie")).toMatch(
+        /^__Host-sharpen_native=.*Path=\/; Max-Age=600; Secure; HttpOnly; SameSite=Lax/,
+      );
+    }
     for (const extra of [
-      {} as Fields,
       { via: "/auth/elsewhere" },
       { via: "/auth/continue" },
     ]) {
@@ -334,7 +368,11 @@ describe("sign-in from the installed apps", () => {
 
   it("shows every method even when the sheet already holds a session", async () => {
     const held = await signedIn({ id: "100000000000000077", name: "Other" });
-    const sheet = await startSheet("stride", {}, held.cookie);
+    const sheet = await startSheet(
+      "stride",
+      { via: "/auth/elsewhere" },
+      held.cookie,
+    );
     const target = new URL(sheet.result.headers.get("Location") ?? "", origin);
     const page = await visit(target.pathname + target.search, {
       headers: { Cookie: sheetJar(sheet), ...NAVIGATION },

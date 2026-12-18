@@ -637,6 +637,7 @@ describe("an operator's writes", () => {
         operatorId: operator,
         action: "suspend",
         guildId: B,
+        accountId: null,
         name: "Harbor Hockey",
       },
     ]);
