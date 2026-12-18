@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 import { MODULE_NAMES } from "../src/copy.ts";
-import { assertLayerFits, fixtureMedia, serverIcon } from "./browser-media.mjs";
+import {
+  assertLayerFits,
+  avatarHash,
+  fixtureMedia,
+  serverIcon,
+} from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -111,7 +116,31 @@ const audit = [
     guildId: "100000000000000003",
     name: "Old Rink",
   },
+  {
+    id: 1,
+    at: now - 2 * hour,
+    operatorId: "100000000000000900",
+    action: "sign-out-everywhere",
+    guildId: null,
+    accountId: "100000000000000061",
+    name: "skater",
+  },
 ];
+const accountsFixture = [
+  { discordId: "100000000000000061", name: "skater", avatar: avatarHash },
+  {
+    discordId: "100000000000000062",
+    name: "Zamboni driver with a very long display name that keeps going",
+  },
+];
+const accountDetail = (summary, signedIn) => ({
+  csrf: "csrf-token",
+  account: {
+    ...summary,
+    methods: [{ id: "discord", label: "Discord", identity: summary.name }],
+    signedIn,
+  },
+});
 const detail = (server, patch = {}) => ({
   csrf: "csrf-token",
   server,
@@ -124,7 +153,11 @@ const detail = (server, patch = {}) => ({
 for (const [platform, unknown] of [
   ["/platform", "/nothing-here"],
   ["/platform/audit", "/nothing-here"],
+  ["/platform/accounts", "/nothing-here"],
+  ["/platform/accounts/100000000000000061", "/nothing-here"],
   ["/api/platform/servers", "/api/nothing-here"],
+  ["/api/platform/accounts", "/api/nothing-here"],
+  ["/api/platform/accounts/100000000000000061", "/api/nothing-here"],
 ]) {
   const [a, b] = await Promise.all([
     fetch(`${origin}${platform}`, { redirect: "manual" }),
@@ -184,6 +217,10 @@ try {
     let busy;
     let failed;
     let unavailable = false;
+    const accountQueries = [];
+    const accountSignOuts = [];
+    let accountGate = Promise.resolve();
+    const signedOutAccounts = new Set();
     // The preview signs nobody in, so the page answers 404 there. Serve the app itself instead.
     const shell = await (await fetch(`${origin}/hollows`)).text();
     await page.route(`${origin}/platform**`, (route) =>
@@ -199,6 +236,35 @@ try {
           status: refusal,
           json: { error: "Access changed." },
         });
+      if (path.startsWith("/api/platform/accounts")) {
+        const id = path.split("/")[4];
+        const account = accountsFixture.find((item) => item.discordId === id);
+        if (request.method() === "POST") {
+          assert.equal(request.headers()["x-csrf-token"], "csrf-token");
+          accountSignOuts.push({ path, body: request.postDataJSON() });
+          await accountGate;
+          signedOutAccounts.add(id);
+          return route.fulfill({ json: { signedOut: true } });
+        }
+        if (!id) {
+          const q = new URL(request.url()).searchParams.get("q") ?? "";
+          accountQueries.push(q);
+          const hits = accountsFixture.filter(
+            (item) =>
+              !q ||
+              item.discordId === q ||
+              item.name.toLowerCase().startsWith(q.toLowerCase()),
+          );
+          return route.fulfill({
+            json: { csrf: "csrf-token", accounts: hits },
+          });
+        }
+        return account
+          ? route.fulfill({
+              json: accountDetail(account, !signedOutAccounts.has(id)),
+            })
+          : route.fulfill({ status: 404, json: { error: "Not found." } });
+      }
       if (request.method() === "POST") {
         assert.equal(request.headers()["x-csrf-token"], "csrf-token");
         writes.push({ path, body: request.postDataJSON() });
@@ -342,7 +408,7 @@ try {
       .getByRole("button", { name: "Sign out", exact: true })
       .waitFor();
     const nav = header.getByRole("navigation", { name: "Pages" });
-    assert.equal(await nav.getByRole("link").count(), 2);
+    assert.equal(await nav.getByRole("link").count(), 3);
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
     assert.equal(
       await nav
@@ -746,6 +812,16 @@ try {
     await auditRows.getByText("Remove failed").waitFor();
     await search.fill(audit[0].operatorId);
     assert.equal(await auditRows.count(), 1);
+    await search.fill("skater");
+    assert.equal(await auditRows.count(), 2);
+    await search.fill("100000000000000061");
+    assert.equal(await auditRows.count(), 1);
+    await auditRows.getByText("Signed out everywhere").waitFor();
+    assert.equal(
+      await auditRows.getByRole("link").getAttribute("href"),
+      "/platform/accounts/100000000000000061",
+    );
+    await search.fill("");
     await search.fill("Nonexistent");
     await button("Clear search").click();
     assert.equal(await auditRows.count(), audit.length);
@@ -872,6 +948,217 @@ try {
         await dialog.waitFor({ state: "hidden" });
         await page.setViewportSize({ width, height });
       }
+    }
+
+    // Accounts: find anyone by name, open them, sign them out everywhere.
+    {
+      const [skater, long] = accountsFixture;
+      const shot = (label) =>
+        page.screenshot({ path: `${output}/accounts-${label}-${name}.png` });
+      await page.goto(`${origin}/platform/accounts`);
+      const people = page
+        .getByRole("list", { name: "Accounts" })
+        .getByRole("listitem");
+      await people.first().waitFor();
+      assert.equal(await people.count(), accountsFixture.length);
+      assert.equal(await nav.getByRole("link").count(), 3);
+      for (const link of await nav.getByRole("link").all())
+        assert.equal(await link.locator("svg").count(), 1);
+      assert.equal(
+        await nav
+          .getByRole("link", { name: "Accounts" })
+          .getAttribute("aria-current"),
+        "page",
+      );
+      assert.equal(
+        await nav
+          .getByRole("link", { name: "Servers" })
+          .getAttribute("aria-current"),
+        null,
+      );
+      assert.equal(
+        await page.getByRole("heading", { level: 1 }).textContent(),
+        "Accounts",
+      );
+      await people.getByText(skater.discordId).waitFor();
+      assert.ok(
+        (await people.first().locator("img").getAttribute("src")).includes(
+          `/avatars/${skater.discordId}/${avatarHash}.png`,
+        ),
+      );
+      assert.equal(await people.locator(".badge").count(), 0);
+      assert.equal(accountQueries[0], "", "no query lists the newest");
+      await noOverflow("accounts");
+      await shot("list");
+      const field = page.getByRole("searchbox", { name: "Name or Discord ID" });
+      assert.equal(
+        (await field.boundingBox()).height,
+        (
+          await page
+            .getByRole("button", { name: "Sign out", exact: true })
+            .boundingBox()
+        ).height,
+        `${name}: the search keeps the control height`,
+      );
+      // Typing waits 250 ms, then searches once.
+      const before = accountQueries.length;
+      await field.pressSequentially("ska", { delay: 20 });
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll('[aria-label="Accounts"] li').length === 1,
+      );
+      assert.deepEqual(accountQueries.slice(before), ["ska"]);
+      await shot("search");
+      await field.fill(skater.discordId);
+      await people.getByText(skater.name, { exact: true }).waitFor();
+      await field.fill("nobody");
+      await page.getByText("No matching accounts.").waitFor();
+      assert.equal(await people.count(), 0);
+      await noOverflow("no accounts match");
+      await shot("empty");
+      await button("Clear search").click();
+      await people.nth(1).waitFor();
+      assert.equal(await field.inputValue(), "");
+      assert.equal(page.url(), `${origin}/platform/accounts`);
+
+      // An account that is signed in.
+      await people.getByText(long.name).click();
+      await page
+        .getByRole("heading", { level: 1 })
+        .getByText(long.name)
+        .waitFor();
+      await page.getByText("Discord ID").waitFor();
+      await page.getByText(long.discordId, { exact: true }).waitFor();
+      assert.equal(
+        await nav
+          .getByRole("link", { name: "Accounts" })
+          .getAttribute("aria-current"),
+        "page",
+      );
+      const section = page.locator("section.staff-section", {
+        has: page.getByRole("heading", {
+          name: "Sign-in methods",
+          exact: true,
+        }),
+      });
+      await section.getByText("Discord", { exact: true }).waitFor();
+      const signOut = section.getByRole("button", {
+        name: "Sign out everywhere",
+        exact: true,
+      });
+      assert.ok(await signOut.isEnabled());
+      assert.equal(
+        await signOut.evaluate((el) => getComputedStyle(el).cursor),
+        "pointer",
+      );
+      assert.equal(
+        (await signOut.boundingBox()).height,
+        (
+          await page
+            .getByRole("button", { name: "Sign out", exact: true })
+            .boundingBox()
+        ).height,
+      );
+      assert.equal(await section.locator(".badge, svg").count(), 0);
+      assert.equal(
+        await page.getByText(/Remove|Link|Apple|Google|email|demo/i).count(),
+        0,
+      );
+      // The button shares the heading's row where there is room, and the
+      // methods sit one section gap below the row either way.
+      const [title, buttonBox, rowBox, methods] = await Promise.all([
+        section.getByRole("heading", { level: 2 }).boundingBox(),
+        signOut.boundingBox(),
+        section.locator(".preference-heading").boundingBox(),
+        section.locator("dl").boundingBox(),
+      ]);
+      assert.ok(title.height >= buttonBox.height - 1);
+      if (width >= 820)
+        assert.ok(
+          Math.abs(
+            title.y + title.height / 2 - (buttonBox.y + buttonBox.height / 2),
+          ) < 4,
+          `${name}: the button shares the heading's row`,
+        );
+      const gap = await section.evaluate((el) =>
+        Number.parseFloat(getComputedStyle(el).rowGap),
+      );
+      assert.ok(
+        Math.abs(methods.y - (rowBox.y + rowBox.height) - gap) < 1,
+        `${name}: the methods keep the section gap`,
+      );
+      await noOverflow("account");
+      await shot("detail");
+      const confirmation = page.getByRole("dialog", {
+        name: `Sign ${long.name} out everywhere?`,
+      });
+      await signOut.click();
+      await confirmation.waitFor();
+      await confirmation
+        .getByText("They'll need to sign in again on every device.")
+        .waitFor();
+      assert.deepEqual(
+        (await confirmation.getByRole("button").allTextContents()).slice(-2),
+        ["Cancel", "Sign out everywhere"],
+      );
+      await noOverflow("confirmation");
+      await shot("confirm");
+      await confirmation.getByRole("button", { name: "Cancel" }).click();
+      await confirmation.waitFor({ state: "hidden" });
+      assert.deepEqual(accountSignOuts, []);
+      await signOut.click();
+      const confirmButton = confirmation.getByRole("button", {
+        name: "Sign out everywhere",
+        exact: true,
+      });
+      let release = () => undefined;
+      accountGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      await confirmButton.click();
+      // While the request is in flight both buttons are disabled and a second click sends nothing.
+      await confirmButton.and(page.locator(":disabled")).waitFor();
+      await confirmation
+        .getByRole("button", { name: "Cancel" })
+        .and(page.locator(":disabled"))
+        .waitFor();
+      await confirmButton.click({ force: true });
+      assert.equal(accountSignOuts.length, 1);
+      release();
+      await page.getByText(`${long.name} is signed out everywhere.`).waitFor();
+      await confirmation.waitFor({ state: "hidden" });
+      assert.equal(accountSignOuts.length, 1);
+      assert.equal(
+        accountSignOuts[0].path,
+        `/api/platform/accounts/${long.discordId}/sign-out`,
+      );
+      assert.deepEqual(Object.keys(accountSignOuts[0].body), ["requestId"]);
+      assert.equal(typeof accountSignOuts[0].body.requestId, "string");
+      await signOut.and(page.locator(":disabled")).waitFor();
+      assert.equal(await signOut.textContent(), "Sign out everywhere");
+      await noOverflow("signed out");
+      await shot("done");
+      for (const toast of await page
+        .getByRole("button", { name: "Dismiss", exact: true })
+        .all())
+        await toast.click();
+
+      // An account that is not signed in keeps its label and looks disabled.
+      await page.goto(`${origin}/platform/accounts/${long.discordId}`);
+      await signOut.and(page.locator(":disabled")).waitFor();
+      assert.equal(await signOut.textContent(), "Sign out everywhere");
+      // No account has this Discord ID.
+      await page.goto(`${origin}/platform/accounts/100000000000000099`);
+      await page.getByText("No account with this Discord ID.").waitFor();
+      assert.equal(
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "Accounts", exact: true })
+          .getAttribute("href"),
+        "/platform/accounts",
+      );
+      await noOverflow("no account");
+      await shot("missing");
     }
     assert.deepEqual(outside, [], "Platform never reads staff or player data");
     await page.route(`${origin}/api/session`, (route) =>

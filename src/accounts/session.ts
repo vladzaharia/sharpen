@@ -34,6 +34,10 @@ const AVATAR =
   /^https:\/\/cdn\.discordapp\.com\/avatars\/\d{17,20}\/((?:a_)?[a-f\d]{32})\.(?:png|gif)$/;
 const encoder = new TextEncoder();
 
+/** The avatar hash in a Discord CDN image address, if it is one. */
+export const avatarHashOf = (image: string | null | undefined) =>
+  image?.match(AVATAR)?.[1];
+
 export async function sessionKey(token: string): Promise<string> {
   return hex(
     new Uint8Array(
@@ -97,7 +101,7 @@ async function shape(
     return null;
   const expires = endOf(session, audience);
   if (!Number.isFinite(expires) || Date.now() >= expires) return null;
-  const avatar = demo ? undefined : user.image?.match(AVATAR)?.[1];
+  const avatar = demo ? undefined : avatarHashOf(user.image);
   return {
     id: demo ? REVIEW_USER : (user.discordId as string),
     name: demo ? reviewActor.name : user.name,

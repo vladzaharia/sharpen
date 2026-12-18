@@ -31,14 +31,7 @@ export async function readLogin(request: Request, env: Env) {
   return login && { ...login, next: safeReturnPath(login.next) };
 }
 
-/** Whether the secrets a Discord sign-in needs are all present. */
-export const discordReady = (env: Env) =>
-  Boolean(
-    env.SESSION_SECRET &&
-      env.SESSION_SECRET.length >= 32 &&
-      env.DISCORD_APPLICATION_ID &&
-      env.DISCORD_CLIENT_SECRET,
-  );
+export { discordReady } from "./methods";
 
 /** Starts Discord sign-in through the library and sends the browser to Discord. A silent attempt asks for nothing on screen; an interactive one asks for consent. */
 export async function startDiscord(
