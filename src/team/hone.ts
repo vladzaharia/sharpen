@@ -14,7 +14,7 @@ export const serverHoneEnabled = (sql: Sql) =>
  * Rally polls by game revision, even for a game without a draft. Only rebuild
  * upcoming drafts. Published lines and a captain's pending edits stay intact.
  */
-function refreshHone(sql: Sql, now: number, teamId?: string) {
+export function refreshHone(sql: Sql, now: number, teamId?: string) {
   const affected =
     teamId === undefined
       ? "team_id NOT IN (SELECT team_id FROM team_hone WHERE enabled = 0)"
@@ -34,7 +34,7 @@ function refreshHone(sql: Sql, now: number, teamId?: string) {
       ...ids,
     )
     .toArray())
-    adoptMethod(sql, game_id, now);
+    adoptMethod(sql, game_id, now, teamId !== undefined);
 }
 
 /** The platform operator's decision never overwrites an individual team's settings. */
@@ -104,5 +104,5 @@ export function setTeamHone(
     by,
     now * 1000,
   );
-  if (!plus) refreshHone(sql, now, teamId);
+  refreshHone(sql, now, teamId);
 }

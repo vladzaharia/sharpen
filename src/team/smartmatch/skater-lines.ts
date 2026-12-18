@@ -1,6 +1,6 @@
 import { fnv1a, lineupPool } from "../lineup";
 import { isSkaterSlot, slotLine } from "../lineup-slots";
-import type { SmartInput } from "./engine";
+import { type DraftInput, draftPairs } from "./build";
 import { pairKey } from "./rating";
 
 type Slot = { slot: string; position: "G" | "X"; personId: string | null };
@@ -11,8 +11,8 @@ type Line = { number: number; fixed: string[]; free: string[]; size: number };
  * Each line has up to five interchangeable places. Spread a short bench evenly,
  * keeping the captain's locks and leaving a vacated lock open.
  */
-export function buildSkaterLines(input: SmartInput) {
-  const { template, levels, pairs } = input;
+export function buildSkaterLines(input: DraftInput) {
+  const { template, levels } = input;
   const { locks: held, pool, goalies, skaters } = lineupPool(input);
   const locks = new Map(held.map(({ slot, personId }) => [slot, personId]));
   const locked = [...locks.keys()].filter(isSkaterSlot);
@@ -73,6 +73,7 @@ export function buildSkaterLines(input: SmartInput) {
     at += places;
   }
   if (input.method === "smartmatch" && count > 1) {
+    const pairs = draftPairs(input, false) ?? {};
     const score = (line: Line) => {
       const ids = [...line.fixed, ...line.free];
       const sum = ids.reduce((n, id) => n + band(id), 0);

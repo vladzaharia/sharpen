@@ -46,6 +46,7 @@ import {
 
 const CALLED_OFF = ["cancelled", "postponed"];
 
+import { filmView } from "./film";
 import { leagueLinked } from "./league/active";
 import { isSkaterSlot } from "./lineup-slots";
 import type { Rank } from "./ranks";
@@ -57,7 +58,7 @@ import {
   stagedChanges,
 } from "./roster";
 import { gameSettings } from "./settings";
-import { lineupOptions, wireOptions } from "./smartmatch/method";
+import { lineupSettings, wireOptions } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
 import { type GameLine, gameLines } from "./stats";
 import { acceptedSpot } from "./sub-seat";
@@ -1290,7 +1291,8 @@ export function gamedaySnapshot(
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
-  const options = wireOptions(lineupOptions(sql, game.team_id));
+  const settings = lineupSettings(sql, game.team_id);
+  const options = wireOptions(settings.options);
   const playing = roster ? null : seated(sql, gameId);
   // A previous game's lineup retains its original format after a team changes settings.
   if (
@@ -1374,6 +1376,7 @@ export function gamedaySnapshot(
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     ...options,
+    ...(settings.honePlusEnabled && { film: filmView(sql, game, now, ids) }),
     leagueLinked: leagueLinked(sql, game.team_id),
     /** The opponent's players to look out for, up to three; empty when there is nothing to show. */
     watch: watchOf(sql, game),

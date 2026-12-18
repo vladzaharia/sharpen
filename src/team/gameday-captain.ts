@@ -6,6 +6,7 @@ import {
 } from "./discipline";
 import { decideWarning, warningById } from "./discipline-warning";
 import { applyApprovalAction } from "./eligibility";
+import { saveFilm } from "./film";
 import {
   GamedayRefusal,
   gamedayTeam,
@@ -45,6 +46,7 @@ import { servedCount } from "./standing";
  * a manager or administrator acting for the team gets what a Captain gets there and no more (`captainWho`).
  */
 export const CAPTAIN_ACTIONS = [
+  "film-save",
   "post-retry",
   "league-decide",
   "susp-game-mark",
@@ -404,6 +406,17 @@ export function applyCaptainOp(
   payload: Record<string, unknown>,
 ): OpResult {
   switch (payload.action) {
+    case "film-save": {
+      const game = ownGame(caller, payload.gameId);
+      const sql = caller.core.storage.sql;
+      refusing(() => saveFilm(sql, game, payload, caller.discordId, now));
+      return {
+        saved: true,
+        changed: true,
+        current: { gameId: game.id },
+        revision: revisionOf(sql, game.id),
+      };
+    }
     case "post-retry":
       return retry(caller, now, payload);
     case "league-decide":
