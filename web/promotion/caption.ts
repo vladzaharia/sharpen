@@ -20,17 +20,16 @@ export function caption(
   const copy = {
     player:
       kind === "story"
-        ? `When do I leave? Open ${game} in the Stride app. Set your travel times in Trip to see when to head out.`
-        : `Dark or light? In Stride, check your jersey and locker room for ${game}.`,
+        ? `When do I leave? Once you’re in for ${game}, open Trip in the Stride app. Set Travel times, then tap Follow trip to see when to pack and leave.`
+        : `Dark or light? Open ${game} in Stride to check your jersey and locker room.`,
     gameday:
       kind === "story"
-        ? `Who’s in? Check replies for ${game} in Rally, then take roll call at the rink.`
-        : `Need a goalie? Captains and alternates can use Rally to ask subs for ${game} until 30 minutes before puck drop.`,
-    sharpen: [
-      club ? `Game day for ${club}` : "Game day",
-      "Players, check your jersey and locker room in Stride.",
-      "Captains and alternates, check replies and find a sub in Rally.",
-    ].join("\n"),
+        ? `Who’s in? Captains and alternates, open ${game} in the Rally app and tap Follow team. Check replies and goalie coverage. At the rink, mark arrivals in Roll call.`
+        : `Need a goalie? Captains and alternates, open ${game} in Rally. Tap Find goalie on the Goalie out alert. Check the names and tap Start asking. Requests close 30 minutes before puck drop.`,
+    sharpen:
+      kind === "story"
+        ? `Playing and captaining? Stride for your trip. Rally for your team.\n\nOpen ${game} in both apps. Tap Follow trip in Stride to see when to leave and Follow team in Rally to check replies and arrivals.`
+        : `When’s puck drop? Check the time, rink and jersey for ${game} in Stride. Captains and alternates can check replies and goalie coverage in Rally.`,
   };
   const selected = app === "sharpen" ? apps : [app];
   const links = selected.flatMap((product) => channels[product]);
