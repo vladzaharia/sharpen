@@ -18,7 +18,7 @@ import {
 } from "./discord";
 import { emailLinkRoute } from "./email-routes";
 import { finishSignIn } from "./finish";
-import { attachRoute, linkedRoute, linkRoute } from "./link";
+import { attachRoute, linkedRoute, linkRoute, linkStartRoute } from "./link";
 import { readyMethods } from "./methods";
 import { nativeExchange, nativeStartRoute } from "./native";
 import { addEmailLink } from "./self-routes";
@@ -140,6 +140,18 @@ export async function accountsRoute(
         true,
       );
     }
+    case "/auth/link/apple":
+    case "/auth/link/google":
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      return linkStartRoute(
+        request,
+        env,
+        url.pathname.endsWith("apple") ? "apple" : "google",
+      );
     case "/auth/email/attach":
     case "/auth/linked":
     case "/auth/link":

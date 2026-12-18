@@ -24,6 +24,7 @@ export async function mockAccount(page, origin, initial = {}) {
     canChange: true,
     demo: false,
     hold: null,
+    providers: [],
     writes: [],
     ...initial,
   };
@@ -53,6 +54,12 @@ export async function mockAccount(page, origin, initial = {}) {
                   removable: true,
                   action: state.email ? "remove" : "add",
                 },
+                ...["apple", "google"].map((id) => ({
+                  id,
+                  label: id === "apple" ? "Apple" : "Google",
+                  removable: true,
+                  action: state.providers.includes(id) ? "remove" : "add",
+                })),
               ],
         },
       });
@@ -76,6 +83,10 @@ export async function mockAccount(page, origin, initial = {}) {
       return route.fulfill({ json: { added: true } });
     }
     if (path === "/api/account/methods/remove") {
+      if (state.providers.includes(body.method)) {
+        state.providers = state.providers.filter((id) => id !== body.method);
+        return route.fulfill({ json: { removed: true } });
+      }
       assert.deepEqual(body, { method: "email" });
       state.email = null;
       return route.fulfill({ json: { removed: true } });
@@ -117,7 +128,13 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const fresh = async (changes = {}, wait = true) => {
       Object.assign(
         state,
-        { email: null, canChange: true, demo: false, hold: null },
+        {
+          email: null,
+          canChange: true,
+          demo: false,
+          hold: null,
+          providers: [],
+        },
         changes,
       );
       state.writes.length = 0;
@@ -144,10 +161,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await fresh();
     await panel().getByText(WHO, { exact: true }).waitFor();
     const initial = await rows();
-    assert.equal(initial.length, 2);
-    assert.equal(
-      initial[0],
-      initial[1],
+    assert.equal(initial.length, 4);
+    assert.ok(
+      initial.every((height) => height === initial[0]),
       `${surface} ${width}: row heights ${initial}`,
     );
     const add = panel().getByRole("button", { name: "Add email", exact: true });
@@ -300,6 +316,44 @@ export async function checkMySignIn(page, state, { surface, open }) {
       `${surface} ${width}: rows moved after removing`,
     );
     await shot("removed");
+
+    // Apple and Google link with a plain form post to the auth host and remove with a confirmation.
+    await fresh({ providers: [] });
+    for (const id of ["apple", "google"]) {
+      const form = panel().locator(`form[action$="/auth/link/${id}"]`);
+      assert.equal(await form.getAttribute("method"), "post");
+      assert.deepEqual(
+        await form
+          .locator("input")
+          .evaluateAll((nodes) => nodes.map((n) => n.name)),
+        ["csrf", "next"],
+      );
+      assert.ok(
+        await form
+          .getByRole("button", { name: "Link", exact: true })
+          .isEnabled(),
+      );
+    }
+    await panel().scrollIntoViewIfNeeded();
+    await shot("providers-add");
+    await fresh({ providers: ["apple", "google"] });
+    assert.deepEqual(await rows(), initial);
+    assert.equal(await panel().locator("form").count(), 0);
+    await panel().scrollIntoViewIfNeeded();
+    await shot("providers-linked");
+    await panel()
+      .getByRole("button", { name: "Remove", exact: true })
+      .first()
+      .click();
+    const gone = page.getByRole("dialog", { name: "Remove Apple?" });
+    await gone.waitFor();
+    await shot("providers-remove-confirm");
+    const providerWrites = state.writes.length;
+    await gone.getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByText("Apple removed.", { exact: true }).waitFor();
+    assert.deepEqual(state.writes.slice(providerWrites), [
+      { path: "/api/account/methods/remove", body: { method: "apple" } },
+    ]);
 
     // A long address stays on one line beside a Remove button that does not move.
     assert.equal(LONG.length, 40);

@@ -11,7 +11,12 @@ import {
   uniqueCookie,
   validOrigin,
 } from "../auth";
-import { EMAIL_ALREADY, EMAIL_TAKEN, PROVIDER_TAKEN } from "../copy";
+import {
+  EMAIL_ALREADY,
+  EMAIL_TAKEN,
+  PROVIDER_ALREADY,
+  PROVIDER_TAKEN,
+} from "../copy";
 import { readTheme } from "../core/theme";
 import type { Env } from "../env";
 import { originOf } from "../hosts";
@@ -27,7 +32,7 @@ import { nonceOf } from "./email-routes";
 import { accounts } from "./index.ts";
 import { APPLE_METHOD, GOOGLE_METHOD, readyMethods } from "./methods.ts";
 import { nativePending } from "./native";
-import { FINISH_PATH } from "./options";
+import { accountOrigins, FINISH_PATH } from "./options";
 import { addEmail } from "./self-routes";
 
 export const LINK_COOKIE = "__Host-sharpen_link";
@@ -207,6 +212,57 @@ export async function startProviderLink(
     await providerLinkCookie(env, method, next),
   );
   return response;
+}
+
+/** My Profile's Link on the web: a form post from any of the site's hosts, in the Discord-started session that owns the token. Nothing but the session's own account is ever sent to the provider. */
+export async function linkStartRoute(
+  request: Request,
+  env: Env,
+  method: "apple" | "google",
+): Promise<Response> {
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  const url = new URL(request.url);
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (
+    !accountOrigins(url.origin).includes(request.headers.get("Origin") ?? "") ||
+    (site && site !== "same-origin" && site !== "same-site") ||
+    request.headers.get("Content-Type")?.split(";")[0]?.trim() !== FORM
+  )
+    return new Response(null, { status: 403 });
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(await bodyText(request, 1024));
+  } catch {
+    return new Response(null, { status: 403 });
+  }
+  const session = await loginSession(request, env, true).catch(() => null);
+  if (!session || session.audience) return new Response(null, { status: 401 });
+  const csrf = params.get("csrf");
+  if (
+    !csrf ||
+    !(await secretMatches(csrf, session.csrf)) ||
+    session.method !== "discord"
+  )
+    return new Response(null, { status: 403 });
+  if (!readyMethods(env).some((m) => m.id === method))
+    return new Response(null, { status: 404 });
+  const next = checkedReturn(params.get("next")) ?? "/go";
+  const held = await env.ACCOUNTS.prepare(
+    `SELECT 1 AS held FROM "account" WHERE "userId" = ? AND "providerId" = ?`,
+  )
+    .bind(session.accountId, method)
+    .first();
+  if (held)
+    return noStore(
+      linkNoticePage(
+        PROVIDER_ALREADY,
+        next,
+        url.origin,
+        400,
+        readTheme(request.headers.get("Cookie")),
+      ),
+    );
+  return startProviderLink(request, env, method, next);
 }
 
 /** The confirmation after Discord: Link attaches the address or sends the person to Apple or Google, only for the Discord-started session in the browser that asked. */

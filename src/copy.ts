@@ -1704,6 +1704,7 @@ export const providerNotLinked = (label: string) =>
 export const linkProviderTitle = (label: string, name: string) =>
   `Link ${label} to ${name}?`;
 export const PROVIDER_TAKEN = "This sign-in is on another account";
+export const PROVIDER_ALREADY = "Your account already has this sign-in";
 export const LINK_CHOICE = "Link";
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
@@ -1740,3 +1741,7 @@ export const REMOVE_EMAIL_TITLE = "Remove email?";
 export const removeEmailBody = (address: string) =>
   `${address} can no longer sign in.`;
 export const EMAIL_REMOVED = "Email removed.";
+export const removeProviderTitle = (label: string) => `Remove ${label}?`;
+export const removeProviderBody = (label: string) =>
+  `${label} can no longer sign in.`;
+export const providerRemoved = (label: string) => `${label} removed.`;

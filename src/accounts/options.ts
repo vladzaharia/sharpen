@@ -173,6 +173,10 @@ async function linkingAccount(
       | { userId?: string }
       | undefined;
     if (!link || link.userId !== account.userId) return false;
+    // One of each provider per account, however the callback was reached.
+    const held = await ctx.context.internalAdapter.findAccounts(account.userId);
+    if (held.some(({ providerId }) => providerId === account.providerId))
+      return false;
   }
   return { data: { ...account, ...TOKEN_FIELDS } };
 }
