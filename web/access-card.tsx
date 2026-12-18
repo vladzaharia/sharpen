@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { DELETE_ACCOUNT } from "../src/core/app-head";
+import { REPORT_LABEL } from "../src/copy";
+import { DELETE_ACCOUNT, REPORT_ABUSE } from "../src/core/app-head";
 import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
 import { appHref } from "./client";
@@ -37,6 +38,12 @@ export function AccessCard({
             {children}
             {onSignOut && (
               <>
+                <a
+                  className="button button--secondary"
+                  href={appHref(REPORT_ABUSE)}
+                >
+                  {REPORT_LABEL}
+                </a>
                 <Button
                   onClick={onSignOut}
                   disabled={signingOut}

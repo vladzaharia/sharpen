@@ -113,7 +113,9 @@
     line-height: var(--leading-tight);
     font-size: clamp(1.5rem, 1.4rem + 0.55cqi, 1.875rem);
   }
-  .staff-profile :is(.staff-section, .profile-rulings) > h2 {
+  .staff-profile
+    :is(.staff-section, .profile-rulings, .preference-heading)
+    > h2 {
     display: flex;
     align-items: center;
     min-block-size: var(--control-height);

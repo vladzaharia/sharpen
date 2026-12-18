@@ -18,14 +18,17 @@ import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { deletionReturn, type NativeApp, nativeCallback } from "../native-apps";
 import { nativeKey, nativeProof, nativeStart } from "../native-auth";
+import { SIGN_IN_METHODS } from "./methods";
 import { issueSession, type SignedIn } from "./session";
 
 const NATIVE_COOKIE = "__Host-sharpen_native";
 const NATIVE_SECONDS = 600;
 const NATIVE_CLEAR = `${NATIVE_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 
-/** The sign-in starts a shell may name with `via`. Anything else opens the sign-in page with every method. */
-export const SIGN_IN_STARTS: ReadonlySet<string> = new Set(["/auth/discord"]);
+/** The sign-in starts a shell may name with `via`. No start means the primary method; anything else opens the sign-in page with every method. */
+export const SIGN_IN_STARTS: ReadonlySet<string> = new Set(
+  SIGN_IN_METHODS.map((method) => method.start),
+);
 
 export interface Pending {
   app: NativeApp;
@@ -68,9 +71,11 @@ export async function nativeStartRoute(
     expires: now + NATIVE_SECONDS * 1000,
   };
   const query = new URLSearchParams({ next: intent.next });
+  // Apps built before `via` existed send none and want the primary method.
+  const via = intent.via ?? SIGN_IN_METHODS[0]?.start;
   const location =
-    intent.via && SIGN_IN_STARTS.has(intent.via)
-      ? `${intent.via}?${query}`
+    via && SIGN_IN_STARTS.has(via)
+      ? `${via}?${query}`
       : publicUrl(`/signin?${query}`, url.origin);
   return new Response(null, {
     status: 302,
@@ -138,7 +143,11 @@ export async function nativeFinish(
     );
     await signIns(env, proof.row).saveNativeApproval(
       proof.row,
-      await proof.seal({ accountId: session.accountId, next: pending.next }),
+      await proof.seal({
+        accountId: session.accountId,
+        issuedAt: new Date().toISOString(),
+        next: pending.next,
+      }),
     );
     // The system browser keeps no session.
     return end({ code }, await revokeSession(session, request, env));
@@ -163,7 +172,19 @@ export async function nativeExchange(
   } catch {
     return new Response(ACCESS_ERRORS.session, { status: 503 });
   }
-  if (typeof identity?.accountId !== "string") return again();
+  if (
+    typeof identity?.accountId !== "string" ||
+    typeof identity.issuedAt !== "string"
+  )
+    return again();
+  // A sign out everywhere after the approval ends it too.
+  const ended = await env.ACCOUNTS.prepare(
+    `SELECT 1 FROM "account_events" WHERE "accountId" = ? AND "createdAt" > ? LIMIT 1`,
+  )
+    .bind(identity.accountId, identity.issuedAt)
+    .first()
+    .catch(() => true);
+  if (ended) return again();
   const issued = await issueSession(env, url.origin, identity.accountId).catch(
     () => null,
   );

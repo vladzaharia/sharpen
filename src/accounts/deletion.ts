@@ -1,63 +1,25 @@
-import { loginSession, secretMatches, validOrigin } from "../auth";
+import { loginSession, secretMatches } from "../auth";
 import { base64url } from "../bytes";
-import {
-  DELETE_ACCOUNT,
-  DELETION_REQUESTS,
-  PINNED_ACCOUNT,
-} from "../core/app-head";
-import { readTheme } from "../core/theme";
+import { DELETE_ACCOUNT, DELETION_REQUESTS } from "../core/app-head";
 import type { Env } from "../env";
-import { authUrl, hostMode, internalPath, publicUrl } from "../hosts";
+import { authUrl, publicUrl } from "../hosts";
 import { deletionReturn } from "../native-apps";
 import { requirePlatformOperator } from "../platform-routes";
-import { bodyText } from "../request-body";
-import { escapeHtml, shell } from "../web-routes";
-import { DEFAULT_TIMEZONE } from "../zones";
+import { escapeHtml } from "../web-routes";
+import {
+  accountUrl,
+  again,
+  csrf,
+  date,
+  inboxPage,
+  link,
+  page,
+  post,
+  redirect,
+} from "./forms";
 
 const timeline =
   "We process requests within 45 days, or one month where the GDPR applies.";
-const date = (ms: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    dateStyle: "long",
-    timeZone: DEFAULT_TIMEZONE,
-  }).format(ms);
-const csrf = (token: string) =>
-  `<input type="hidden" name="csrf" value="${escapeHtml(token)}">`;
-const link = (url: string, label: string, variant = "quiet") =>
-  `<a class="button button--${variant}" href="${escapeHtml(url)}">${label}</a>`;
-
-function page(request: Request, title: string, actions: string, status = 200) {
-  return shell({
-    title,
-    actions,
-    status,
-    customize: false,
-    origin: new URL(request.url).origin,
-    theme: readTheme(request.headers.get("Cookie")),
-  });
-}
-
-const again = (request: Request, route: string) =>
-  page(
-    request,
-    "Check your sign-in",
-    link(publicUrl(route, new URL(request.url).origin), "Try again", "primary"),
-    403,
-  );
-const redirect = (to: string) =>
-  new Response(null, { status: 303, headers: { Location: to } });
-
-async function post(request: Request, env: Env, origin: string) {
-  if (
-    !validOrigin(request, env) ||
-    request.headers.get("Origin") !== origin ||
-    request.headers.get("Content-Type")?.split(";")[0]?.trim() !==
-      "application/x-www-form-urlencoded"
-  )
-    return null;
-  const text = await bodyText(request, 512).catch(() => null);
-  return text ? new URLSearchParams(text) : null;
-}
 
 const lookup = `<details class="request-check">
   <summary>Check a request</summary>
@@ -90,7 +52,11 @@ async function status(request: Request, env: Env, code: string, back: string) {
       );
 }
 
-async function personal(request: Request, env: Env, origin: string) {
+export async function deleteAccount(
+  request: Request,
+  env: Env,
+  origin: string,
+) {
   const url = publicUrl(DELETE_ACCOUNT, origin);
   const write = request.method === "POST";
   const form = write ? await post(request, env, origin) : null;
@@ -123,12 +89,7 @@ async function personal(request: Request, env: Env, origin: string) {
       .run();
     return redirect(url);
   }
-  const account = publicUrl(
-    hostMode(new URL(origin).hostname) === "single"
-      ? PINNED_ACCOUNT
-      : "/signin",
-    origin,
-  );
+  const account = accountUrl(origin);
   if (session?.audience === "review")
     return page(
       request,
@@ -185,9 +146,8 @@ type Pending = {
   requested_at: number;
   removed: number;
 };
-const pageSize = 12;
 
-async function operators(request: Request, env: Env, url: URL) {
+export async function deletionRequests(request: Request, env: Env, url: URL) {
   const operator = await requirePlatformOperator(request, env);
   if (!operator) return null;
   const inbox = publicUrl(DELETION_REQUESTS, url.origin);
@@ -218,20 +178,14 @@ async function operators(request: Request, env: Env, url: URL) {
       );
     return redirect(inbox);
   }
-  const number = url.searchParams.get("page") ?? "1";
-  if (!/^[1-9]\d{0,5}$/.test(number))
-    return new Response(null, { status: 400 });
-  const current = Number(number);
-  const { results } = await env.ACCOUNTS.prepare(`
+  return inboxPage<Pending>(request, url, inbox, {
+    title: "Deletion requests",
+    empty: "No pending requests.",
+    items: env.ACCOUNTS.prepare(`
     SELECT d.id, d.account_id, d.discord_id, d.requested_at, u.id IS NULL AS removed
     FROM account_deletions d LEFT JOIN "user" u ON u.id = d.account_id
-    WHERE d.fulfilled_at IS NULL ORDER BY d.requested_at, d.id LIMIT ? OFFSET ?`)
-    .bind(pageSize + 1, pageSize * (current - 1))
-    .all<Pending>();
-  const rows = results
-    .slice(0, pageSize)
-    .map(
-      (row) => `<li class="stack">
+    WHERE d.fulfilled_at IS NULL ORDER BY d.requested_at, d.id LIMIT ? OFFSET ?`),
+    render: (row) => `<li class="stack">
       <strong>${date(row.requested_at)}</strong>
       <span>Account ID ${escapeHtml(row.account_id)}</span>
       <span>Discord ID ${escapeHtml(row.discord_id)}</span>
@@ -248,31 +202,5 @@ async function operators(request: Request, env: Env, url: URL) {
           : "<span>Account still exists</span>"
       }
     </li>`,
-    )
-    .join("");
-  return page(
-    request,
-    "Deletion requests",
-    `
-    ${rows ? `<ul class="deletion-requests">${rows}</ul>` : "<p>No pending requests.</p>"}
-    ${current > 1 ? link(`${inbox}?page=${current - 1}`, "Previous", "secondary") : ""}
-    ${results.length > pageSize ? link(`${inbox}?page=${current + 1}`, "Next", "secondary") : ""}
-    ${link(publicUrl("/platform", url.origin), "Back to servers")}`,
-  );
-}
-
-export async function deletionRoute(request: Request, env: Env, url: URL) {
-  if (request.method !== "GET" && request.method !== "POST") return null;
-  const path = internalPath(url);
-  if (
-    path === DELETION_REQUESTS &&
-    new URL(publicUrl(path, url.origin), url).origin === url.origin
-  )
-    return operators(request, env, url);
-  if (
-    path + url.search === DELETE_ACCOUNT &&
-    new URL(publicUrl(DELETE_ACCOUNT, url.origin), url).origin === url.origin
-  )
-    return personal(request, env, url.origin);
-  return null;
+  });
 }

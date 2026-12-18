@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   type UseQueryResult,
   useInfiniteQuery,
   useIsFetching,
@@ -6,9 +7,17 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronLeft, History, LogOut, Server } from "lucide-react";
+import { ChevronLeft, History, LogOut, Server, Users } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { counted, MODULE_NAMES, SLOT_BADGE } from "../src/copy";
+import type { AccountSummary, PublicAccount } from "../src/accounts/directory";
+import {
+  ACCOUNTS_HEADING,
+  counted,
+  MODULE_NAMES,
+  NO_MATCHING_ACCOUNTS,
+  SLOT_BADGE,
+} from "../src/copy";
+import { DELETION_REQUESTS, USER_REPORTS } from "../src/core/app-head";
 import { APP_NAMES } from "../src/core/app-names";
 import type {
   PlatformAudit,
@@ -23,7 +32,9 @@ import { FilterBar, ListRow, RowList } from "./list";
 import styles from "./platform.css?url";
 import { accessLost } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
+import { SignInMethodsSection } from "./sign-in-methods";
 import {
+  Avatar,
   Badge,
   Button,
   ConfirmDialog,
@@ -88,6 +99,31 @@ const detailQuery = (id: string) => ({
   queryFn: ({ signal }: { signal: AbortSignal }) =>
     get<Detail>(`/api/platform/servers/${id}`, { signal }),
 });
+
+type Accounts = { csrf: string; accounts: AccountSummary[] };
+type AccountRead = { csrf: string; account: PublicAccount };
+
+const accountsQuery = (q: string) => ({
+  refetchOnWindowFocus: "always" as const,
+  queryKey: ["platform", "accounts", "list", q],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    get<Accounts>(
+      q
+        ? `/api/platform/accounts?q=${encodeURIComponent(q)}`
+        : "/api/platform/accounts",
+      { signal },
+    ),
+  placeholderData: keepPreviousData,
+});
+const accountQuery = (id: string) => ({
+  refetchOnWindowFocus: "always" as const,
+  queryKey: ["platform", "accounts", "detail", id],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    get<AccountRead>(`/api/platform/accounts/${id}`, { signal }),
+});
+const accountHref = (id: string) => appHref(`/platform/accounts/${id}`);
+const avatarSrc = (id: string, hash?: string) =>
+  hash ? `/avatars/${id}/${hash}.png` : undefined;
 
 const nameOf = (server: Pick<PlatformServer, "id" | "name">) =>
   server.name ?? server.id;
@@ -318,9 +354,12 @@ function ServerList() {
   return (
     <>
       <PageHeading title="Servers">
+        <a className="button button--secondary" href={appHref(USER_REPORTS)}>
+          Reports
+        </a>
         <a
           className="button button--secondary"
-          href={appHref("/platform/deletions")}
+          href={appHref(DELETION_REQUESTS)}
         >
           Deletion requests
         </a>
@@ -742,6 +781,7 @@ const ACTIONS: Record<string, string> = {
   "retry-posts": "Retried posts",
   "retry-notices": "Retried notices",
   admin: "Used administrator access",
+  "sign-out-everywhere": "Signed out everywhere",
 };
 
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
@@ -754,6 +794,7 @@ function AuditRows({ audit }: { audit: PlatformAudit[] }) {
     [
       entry.name,
       entry.guildId,
+      entry.accountId,
       entry.operatorId,
       actionLabel(entry.action),
     ].some((field) => field && normalize(field).includes(term)),
@@ -778,7 +819,9 @@ function AuditRows({ audit }: { audit: PlatformAudit[] }) {
                 className="list-row--wrap platform-event"
                 name={
                   <>
-                    <span>{entry.name ?? entry.guildId}</span>
+                    <span>
+                      {entry.name ?? entry.accountId ?? entry.guildId}
+                    </span>
                     {entry.action === "remove-failed" ? (
                       <Badge tone="error">{action}</Badge>
                     ) : (
@@ -792,7 +835,17 @@ function AuditRows({ audit }: { audit: PlatformAudit[] }) {
                     <span>Operator {entry.operatorId}</span>
                   </>
                 }
-                open={<a href={serverHref(entry.guildId)}>{null}</a>}
+                open={
+                  <a
+                    href={
+                      entry.accountId
+                        ? accountHref(entry.accountId)
+                        : serverHref(entry.guildId ?? "")
+                    }
+                  >
+                    {null}
+                  </a>
+                }
               />
             );
           })}
@@ -820,10 +873,148 @@ function AuditList() {
   );
 }
 
+function AccountRows({
+  accounts,
+  searching,
+  clear,
+}: {
+  accounts: AccountSummary[];
+  searching: boolean;
+  clear: () => void;
+}) {
+  if (!accounts.length)
+    return searching ? (
+      <Empty action={<Button onClick={clear}>Clear search</Button>}>
+        {NO_MATCHING_ACCOUNTS}
+      </Empty>
+    ) : (
+      <EmptyReport>No accounts yet.</EmptyReport>
+    );
+  return (
+    <RowList label={ACCOUNTS_HEADING} cells={{ lead: true, last: true }}>
+      {accounts.map((account) => (
+        <ListRow
+          key={account.discordId}
+          name={account.name}
+          meta={account.discordId}
+          lead={
+            <Avatar
+              name={account.name}
+              size={32}
+              src={avatarSrc(account.discordId, account.avatar)}
+            />
+          }
+          open={<a href={accountHref(account.discordId)}>{null}</a>}
+        />
+      ))}
+    </RowList>
+  );
+}
+
+function AccountList() {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  const term = text.trim().slice(0, 100);
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(term), 250);
+    return () => clearTimeout(timer);
+  }, [term]);
+  const query = useQuery(accountsQuery(q));
+  return (
+    <>
+      <PageHeading title={ACCOUNTS_HEADING} />
+      <FilterBar
+        search={{
+          value: text,
+          onChange: setText,
+          placeholder: "Name or Discord ID",
+        }}
+      />
+      <PrivateRead query={query}>
+        {({ accounts }) => (
+          <AccountRows
+            accounts={accounts}
+            searching={q !== ""}
+            clear={() => {
+              setText("");
+              setQ("");
+            }}
+          />
+        )}
+      </PrivateRead>
+    </>
+  );
+}
+
+function AccountView({ csrf, account }: AccountRead) {
+  return (
+    <div className="staff-profile platform-account" data-compact>
+      <PageHeading
+        title={account.name}
+        leading={
+          <Avatar
+            name={account.name}
+            size={40}
+            src={avatarSrc(account.discordId, account.avatar)}
+          />
+        }
+      />
+      <div className="record-list">
+        <Row label="Discord ID">{account.discordId}</Row>
+      </div>
+      <SignInMethodsSection
+        name={account.name}
+        account={account}
+        path={`/api/platform/accounts/${account.discordId}/sign-out`}
+        guild=""
+        csrf={csrf}
+        body={{}}
+        invalidate={["platform", "accounts"]}
+      />
+    </div>
+  );
+}
+
+function AccountDetail({ id }: { id: string }) {
+  const query = useQuery(accountQuery(id));
+  if (
+    query.isError &&
+    query.error instanceof ApiError &&
+    query.error.status === 404
+  )
+    return (
+      <>
+        <PageHeading title="Account" />
+        <Empty
+          action={
+            <a
+              className="button button--primary"
+              href={appHref("/platform/accounts")}
+            >
+              {ACCOUNTS_HEADING}
+            </a>
+          }
+        >
+          No account with this Discord ID.
+        </Empty>
+      </>
+    );
+  return (
+    <>
+      {!query.isSuccess && <PageHeading title="Account" />}
+      <PrivateRead query={query}>
+        {(read) => <AccountView key={read.csrf} {...read} />}
+      </PrivateRead>
+    </>
+  );
+}
+
 export function PlatformApp() {
   const path = location.pathname.replace(/\/$/, "");
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
   const audit = path === "/platform/audit";
+  const account = /^\/platform\/accounts\/(\d{17,20})$/.exec(path)?.[1];
+  const accounts = path === "/platform/accounts" || account !== undefined;
   const { pending: leaving, signOut } = useSignOut();
   const client = useQueryClient();
   useEffect(() => {
@@ -850,9 +1041,15 @@ export function PlatformApp() {
         <AppNav label="Pages">
           <a
             href={appHref("/platform")}
-            aria-current={!audit ? "page" : undefined}
+            aria-current={!audit && !accounts ? "page" : undefined}
           >
             <Server size={18} aria-hidden /> Servers
+          </a>
+          <a
+            href={appHref("/platform/accounts")}
+            aria-current={accounts ? "page" : undefined}
+          >
+            <Users size={18} aria-hidden /> {ACCOUNTS_HEADING}
           </a>
           <a
             href={appHref("/platform/audit")}
@@ -875,6 +1072,10 @@ export function PlatformApp() {
       <main id="main" className="app-content" tabIndex={-1}>
         {detail ? (
           <ServerDetail id={detail} />
+        ) : account ? (
+          <AccountDetail id={account} />
+        ) : path === "/platform/accounts" ? (
+          <AccountList />
         ) : audit ? (
           <AuditList />
         ) : (
