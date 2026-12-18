@@ -12,6 +12,7 @@ struct GameActivity: ActivityAttributes, Sendable {
         let goalies: Int
         let active: Bool
         let short: Int?
+        var goaliesHere: Int?
     }
 
     struct Trip: Codable, Hashable, Sendable {
@@ -32,6 +33,8 @@ struct GameActivity: ActivityAttributes, Sendable {
         var validUntil: Date?
         var hasSkates: Bool?
         var captain: Bool?
+        var teamTask: TeamTask?
+        var hasLineup: Bool?
         var final: Bool?
         var rinkChanged: Bool?
         var roll: Roll?
@@ -120,6 +123,12 @@ struct GlanceCard: Codable, Sendable {
         if let followed, followed.state.tripEnd > now { candidates.append(followed) }
         for game in candidates where team == nil || game.teamID == team {
             let state = game.state
+            if state.captain == true {
+                let dates = [state.countdown, state.rollCall, state.startWindow, state.start, state.end,
+                             state.checked.addingTimeInterval(300), state.tripEnd]
+                for date in dates where date > now && date < expires { transitions.insert(date) }
+                continue
+            }
             let review: Date? = state.roll == nil ? nil : state.start.addingTimeInterval(-3600)
             var moments: [Date?] = [
                 review, state.roll.map { _ in state.rollExpiry }, state.pack, state.leave, state.arrive,

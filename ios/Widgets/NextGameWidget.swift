@@ -72,7 +72,17 @@ private struct GameWidgetView: View {
                 let state = game.state
                 switch family {
                 case .accessoryInline, .accessoryRectangular:
-                    if state.roll == nil || state.captain == true, entry.date >= state.countdown,
+                    if entry.date >= state.countdown, let day = TeamDay(state, at: entry.date) {
+                        if family == .accessoryInline {
+                            Text(day.headline)
+                        } else {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(day.headline).font(.headline)
+                                Text(day.detail.isEmpty ? day.schedule : day.detail).font(.caption)
+                                if let stamp = day.stamp { Text(stamp).font(.caption2) }
+                            }
+                        }
+                    } else if state.roll == nil, entry.date >= state.countdown,
                         let day = GameDay(state, at: entry.date)
                     {
                         let label = day.next.target.label(practice: state.practice)
@@ -161,17 +171,16 @@ private struct GameWidgetView: View {
                 }
             }
         #else
-            if let roll = state.roll {
-                if state.currentRoll(at: entry.date) != nil {
-                    Text("\(roll.arrived) of \(roll.expected) here").font(.headline)
-                } else if roll.missing > 0 && entry.date < state.start.addingTimeInterval(-3600) {
-                    Text("\(roll.missing) to reply").font(.headline)
-                } else {
-                    Text("\(roll.expected) expected").font(.headline)
+            if let day = TeamDay(state, at: entry.date) {
+                Text(day.headline).font(.headline)
+                if !day.detail.isEmpty && family != .accessoryRectangular {
+                    Text(day.detail).font(.caption).lineLimit(2)
                 }
-                if family != .accessoryRectangular {
-                    Text(roll.goalies == 1 ? "1 goalie" : "\(roll.goalies) goalies").font(.subheadline)
+                if let stamp = day.stamp {
+                    Text(stamp).font(.caption).foregroundStyle(.secondary)
                 }
+            } else if let roll = state.currentRoll(at: entry.date) {
+                Text("\(roll.arrived) of \(roll.expected) here").font(.headline)
                 Text("As of \(state.time(state.checked))").font(.caption).foregroundStyle(.secondary)
             }
         #endif

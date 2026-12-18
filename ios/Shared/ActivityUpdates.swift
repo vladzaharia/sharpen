@@ -14,6 +14,7 @@ struct TripRegistration: Encodable, Sendable {
     let until: Int64
     let venue: String
     let token: String
+    let teamView: Bool?
 
     init?(schedule: PhoneSchedule, key: String, activity: String, token: Data, now: Int64) {
         guard let plan = schedule.plans.first(where: { schedule.key($0.id) == key }),
@@ -21,6 +22,7 @@ struct TripRegistration: Encodable, Sendable {
             (16...256).contains(token.count)
         else { return nil }
         scope = schedule.scope
+        teamView = state.captain == true ? true : nil
         self.activity = activity
         self.plan = plan.id
         start = plan.start / 1000
@@ -106,7 +108,7 @@ enum ActivityUpdates {
             let body = try? JSONEncoder().encode(registration)
         else { return }
         let fingerprint =
-            "\(registration.token)-\(registration.start)-\(registration.end)-\(registration.until)-\(registration.venue)"
+            "\(registration.token)-\(registration.start)-\(registration.end)-\(registration.until)-\(registration.teamView == true)-\(registration.venue)"
         guard version != fingerprint else { return }
         version = fingerprint
         last = (id, refresh)

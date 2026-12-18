@@ -146,6 +146,7 @@ struct PhonePlan: Codable, Sendable {
         let missing: Int
         let active: Bool
         var short: Int?
+        var goaliesHere: Int?
     }
 
     let id: String
@@ -177,6 +178,7 @@ struct PhonePlan: Codable, Sendable {
     var published: Int64?
     var roll: Roll?
     var captain: Bool?
+    var teamTask: TeamTask?
     var final: Bool?
 
     var timeZone: TimeZone { TimeZone(identifier: zone) ?? .gmt }
@@ -217,13 +219,13 @@ struct PhonePlan: Codable, Sendable {
                 dutyIds.allSatisfy({ $0.isToken() })
             else { throw DeviceFailure.failed }
         }
-        if let roll,
-            ![roll.arrived, roll.expected, roll.goalies, roll.missing, roll.short ?? 0].allSatisfy({
+        if let roll {
+            guard [roll.arrived, roll.expected, roll.goalies, roll.missing, roll.short ?? 0].allSatisfy({
                 (0...10000).contains($0)
-            })
-        {
-            throw DeviceFailure.failed
+            }), (roll.goaliesHere ?? 0) >= 0, (roll.goaliesHere ?? 0) <= min(roll.arrived, roll.goalies)
+            else { throw DeviceFailure.failed }
         }
+        if teamTask != nil && captain != true { throw DeviceFailure.failed }
     }
 
     func time(_ instant: Int64, day: Bool = false) -> String {

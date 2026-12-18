@@ -471,6 +471,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if GameGlances.available {
             result.features?.append("follow")
             result.features?.append("gameDay")
+            #if RALLY
+                result.features?.append("teamFollow")
+            #endif
             if #available(iOS 26.0, *) { result.features?.append("scheduleFollow") }
         }
         if HockeySearch.available { result.features?.append("search") }

@@ -73,7 +73,7 @@ struct GameDay: Equatable, Sendable {
     let counter: ClosedRange<Date>
 
     init?(_ state: GameActivity.Trip, at date: Date) {
-        guard date < state.tripEnd, date < (state.validUntil ?? .distantFuture) else { return nil }
+        guard state.captain != true, date < state.visibleUntil else { return nil }
 
         // Walking backwards keeps the later action when two times tie.
         // A zero-minute drive or a missing prep time never adds a stage.
@@ -117,15 +117,6 @@ struct GameDay: Equatable, Sendable {
             shortcut = .game
             return
         }
-        if state.captain == true {
-            switch first.target {
-            case .pack, .end: shortcut = .team
-            case .leave, .arrive: shortcut = state.directions ? .directions : .team
-            case .dress, .start: shortcut = state.roll?.active == true ? .roll : .team
-            case .headHome, .home: shortcut = .wrap
-            }
-            return
-        }
         switch first.target {
         case .pack:
             shortcut = .bag
@@ -142,20 +133,24 @@ struct GameDay: Equatable, Sendable {
 }
 
 extension GameActivity.Trip {
-    var rollExpiry: Date { min(checked.addingTimeInterval(300), end) }
+    var rollExpiry: Date { min(checked.addingTimeInterval(300), captain == true ? start : end) }
 
     func currentRoll(at date: Date) -> GameActivity.Roll? {
         guard final != true, roll?.active == true, date >= checked, date < rollExpiry else { return nil }
         return roll
     }
 
-    var tripEnd: Date { max(end, back ?? end) }
+    var tripEnd: Date {
+        if captain == true { return teamTask == .complete ? checked : end.addingTimeInterval(3600) }
+        return max(end, back ?? end)
+    }
 
     var isLegacyRoll: Bool { roll != nil && captain != true }
 
     /// Keep a pending start away from the departure and duty alerts.
     var countdown: Date {
         let before = start.addingTimeInterval(-3 * 3600)
+        if captain == true { return before }
         let prep = (pack ?? leave ?? start).addingTimeInterval(-15 * 60)
         return max(min(before, prep), start.addingTimeInterval(-7 * 3600))
     }

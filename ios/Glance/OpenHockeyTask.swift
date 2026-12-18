@@ -19,9 +19,9 @@ struct OpenTripShortcut: LiveActivityIntent {
             guard let card = PhoneStore.current.card(at: now),
                 let live = GameGlances.liveTrip(key: key),
                 let plan = card.schedule.plans.first(where: { card.schedule.key($0.id) == key }),
-                let day = card.schedule.currentTrip(key: key, now: card.time(at: now), live: live)?.gameDay
+                let action = card.schedule.currentTrip(key: key, now: card.time(at: now), live: live)?.shortcut
             else { throw GameLookupError.empty }
-            if day.shortcut == .directions,
+            if action == .directions,
                 await RinkSelections.shared.open(plan, scope: card.schedule.scope)
             {
                 return .result()
@@ -32,7 +32,7 @@ struct OpenTripShortcut: LiveActivityIntent {
             guard let latest = PhoneStore.current.card(at: device),
                 let active = GameGlances.liveTrip(key: key),
                 let url = latest.schedule.tripRoute(
-                    key: key, shortcut: day.shortcut,
+                    key: key, shortcut: action,
                     now: latest.time(at: device), live: active)
             else { throw GameLookupError.empty }
             SceneDelegate.open(url)
