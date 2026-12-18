@@ -71,6 +71,7 @@ import {
   stepOf,
 } from "./core/module-registry";
 import { stepEntries } from "./core/onboarding";
+import { playerPaths } from "./core/player-paths";
 import {
   isSectionId,
   SECTION_REGISTRY,
@@ -295,6 +296,12 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   if (!role) return new Response("Not found", { status: 404 });
   if (request.method !== "GET") return null;
   const path = internalPath(url);
+  // Old bookmarks carry the drill and setup in the fragment. Never pass
+  // arbitrary query parameters from the public guide into the app.
+  if (/^\/docs\/training\/*$/.test(path)) {
+    const target = publicUrl(`${playerPaths.hone}?section=library`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 302);
+  }
   if (/^\/docs\/reference\/words\/*$/.test(path)) {
     const target = publicUrl(`/docs${url.search}`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 301);

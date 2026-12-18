@@ -52,10 +52,9 @@ it("links both apps to public deletion information, requires sign-in and never s
   const disclosure = await policy.text();
   expect(disclosure).toContain(`href="${direct}">Request account deletion`);
   expect(disclosure).toContain('id="delete-data"');
+  expect(disclosure).toContain("matches your jersey number to your account");
   expect(disclosure).toContain("time on ice, shifts");
-  expect(disclosure).toContain(
-    "Players can see their own feedback in Discord.",
-  );
+  expect(disclosure).toContain("without receiving the link to your account");
   expect(disclosure).toContain("approximate location inferred");
   expect(disclosure).toContain(
     "mailto:support@sharpen.here?subject=Privacy%20request",

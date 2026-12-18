@@ -38,14 +38,10 @@ import { downloadLinks, platformMark } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icePlayback, renderIceScene, sceneStyles } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
-import { trainingClient } from "./training/build.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(DIR, "../..");
 const PAGES = join(DIR, "pages");
-const trainingPath = "/docs/training";
-const interactive = (page) =>
-  page.group === "development" || page.path === trainingPath;
 const PUBLIC = join(ROOT, "public");
 const EMOJI = join(ROOT, "assets/emojis");
 
@@ -143,11 +139,7 @@ async function renderer() {
   const outfile = join(stage, "frame.mjs");
   try {
     await build({
-      stdin: {
-        contents:
-          'export * from "./frame"; export { staticDrills } from "./training/static";',
-        resolveDir: DIR,
-      },
+      entryPoints: [join(DIR, "frame.tsx")],
       outfile,
       bundle: true,
       alias: { "@sharpen/ui": ui.directory },
@@ -160,15 +152,8 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { directory, frame, replay, symbols, messageExamples, staticDrills } =
-  await renderer();
-const {
-  pages: examples,
-  files,
-  archive,
-  starter,
-  article: training,
-} = await buildDevelopment(ui, trainingClient);
+const { directory, frame, replay, symbols, messageExamples } = await renderer();
+const { pages: examples, files, archive, starter } = await buildDevelopment(ui);
 const tags = {
   path: KIT_SHEET,
   src: "/assets/stride-tags.pdf",
@@ -184,17 +169,7 @@ const resources = new Set([
   ...Object.keys(files),
 ]);
 const pages = [
-  ...walk(PAGES)
-    .map(readPage)
-    .map((page) =>
-      page.path === trainingPath
-        ? {
-            ...page,
-            ...training,
-            body: page.body.replace("{{drills}}", staticDrills),
-          }
-        : page,
-    ),
+  ...walk(PAGES).map(readPage),
   ...examples.map((page) => ({
     ...page,
     file: join(DIR, "development/build.mjs"),
@@ -522,7 +497,7 @@ const hash = (body) =>
 
 function exampleScript(page, { src, integrity }) {
   if (
-    !interactive(page) ||
+    page.group !== "development" ||
     !/^\/assets\/[a-z0-9-]+-[a-f0-9]{8}\.js$/.test(src) ||
     integrity !==
       `sha384-${createHash("sha384")
@@ -540,13 +515,13 @@ const built = {};
 const index = [];
 const csp = {};
 for (const page of pages) {
-  const live = interactive(page),
+  const dev = page.group === "development",
     home = page.group === "home";
   const scripts = page.scripts ?? [];
-  if (scripts.length !== (live ? 2 : 0))
+  if (scripts.length !== (dev ? 2 : 0))
     fail(page.file, "unexpected example scripts");
   const shown = new Set();
-  const { html: withEmoji, used } = live
+  const { html: withEmoji, used } = dev
     ? { html: page.body, used: new Set() }
     : expandEmoji(page.file, messageExamples(page.body));
   function draw(name) {
@@ -557,7 +532,7 @@ for (const page of pages) {
   }
   // Keep example source and server-rendered React untouched. Only extract the headings.
   let body, toc;
-  if (live) {
+  if (dev) {
     body = page.body;
     toc = [
       ...body.matchAll(/<h2\b[^>]*\sid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g),
@@ -581,7 +556,7 @@ for (const page of pages) {
     page,
     groups: navigation,
     toc,
-    hasShots: !live && body.includes('class="zoom"'),
+    hasShots: !dev && body.includes('class="zoom"'),
   })
     .replace("{{slot:body}}", () => body)
     .replace("{{slot:pager}}", () => pagerHtml);
@@ -598,7 +573,7 @@ for (const page of pages) {
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
     style: compact(
       [
-        live ? guideStyles(page.styles) : articleStyles.toString(),
+        dev ? guideStyles(page.styles) : articleStyles.toString(),
         css,
         body.includes('class="dc') && discord,
         body.includes('class="download-links"') && downloads,

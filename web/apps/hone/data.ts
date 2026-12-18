@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { HoneData } from "../../../src/team/coaching/view";
+import { catalogEntry, summaries } from "../../../src/training/summary";
 import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
 
@@ -21,7 +22,10 @@ export type Screen =
 
 type Visit = { page: Screen; game?: string; player?: string; detail?: string };
 
-export function honeEntry({ section, game, player, detail }: Search): Visit {
+export function honeEntry(
+  { section, game, player, detail }: Search,
+  hash = "",
+): Visit {
   switch (section) {
     case "review":
     case "players":
@@ -30,7 +34,15 @@ export function honeEntry({ section, game, player, detail }: Search): Visit {
     case "scouting":
     case "matchups":
       return { page: section, game };
-    case "library":
+    case "library": {
+      // Bookmarks shared before the library moved to Stride carry a setup.
+      const route = /^#?([a-z0-9-]+)(?:\/([1-3][sg]))?$/.exec(hash);
+      if (!route) return { page: section };
+      const page = summaries.findIndex(
+        (_, i) => catalogEntry(i).id === route[1],
+      );
+      return page < 0 ? { page: section } : { page, detail: route[2] };
+    }
     case "prep":
     case "plan":
     case "basics":
