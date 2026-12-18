@@ -152,9 +152,10 @@ public class ShellTest {
     }
 
     @Test public void onlyOneBrowserReturnCanPostAndItNeverEntersTheIntentHistory() throws Exception {
-        String path = routes.root + "?guild=123";
+        String path = routes.root + "?guild=100000000000000002";
         scenario.onActivity(activity -> activity.signIn(Routes.https(
-                Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(path))));
+                Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(path)),
+                Routes.https(Routes.publicUrl(Routes.AUTH, "/"))));
         Map<String, String> start = Routes.query(Routes.https(shell.browsers.poll(15, TimeUnit.SECONDS)));
         assertEquals(path, start.get("next"));
         assertEquals(routes.product, start.get("app"));
@@ -185,7 +186,8 @@ public class ShellTest {
         scenario.onActivity(activity -> {
             shell.authTab = true;
             activity.signIn(Routes.https(
-                    Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(routes.root)));
+                    Routes.publicUrl(Routes.AUTH, "/auth/discord") + "?next=" + Routes.encode(routes.root)),
+                    Routes.https(Routes.publicUrl(Routes.AUTH, "/")));
         });
         Intent tab = shell.tabs.poll(15, TimeUnit.SECONDS);
         assertNotNull(tab);
@@ -249,7 +251,24 @@ public class ShellTest {
         assertTrue(prefs.getAll().isEmpty());
     }
 
-    @Test public void switchingAccountsRequestsAnIsolatedTabUntilTheExchangeSucceeds() throws Exception {
+    @Test public void accountFormRequiresTheServerReturnBeforeRetiringBrowserState() throws Exception {
+        String form = Routes.publicUrl(Routes.AUTH, "/auth/logout");
+        String home = Routes.publicUrl(Routes.AUTH, "/");
+        scenario.onActivity(activity -> {
+            WebView web = activity.findViewById(R.id.web);
+            activity.verifiedSession();
+            activity.started(form);
+            activity.loaded(web, form);
+            assertFalse(activity.switchingAccount());
+            activity.started(form);
+            activity.loaded(web, home);
+            assertTrue(activity.switchingAccount());
+        });
+        drainLogin();
+        assertNull(new SignInStore(shell).read());
+    }
+
+    @Test public void switchingAccountsRequestsAnIsolatedTabUntilTheServerVerifiesAccess() throws Exception {
         scenario.onActivity(MainActivity::signedOut);
         Intent tab = launchTab();
         assertTrue(tab.getBooleanExtra(CustomTabsIntent.EXTRA_ENABLE_EPHEMERAL_BROWSING, false));
@@ -265,6 +284,8 @@ public class ShellTest {
         assertEquals("POST", shell.exchangeMethod);
         link(routes.home);
         received(routes.home);
+        assertTrue(shell.switchingAccount());
+        scenario.onActivity(MainActivity::verifiedSession);
         assertFalse(shell.switchingAccount());
         assertNull(new SignInStore(shell).read());
     }

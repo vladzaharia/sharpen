@@ -30,7 +30,8 @@ final class AuthenticationTests: XCTestCase {
     func testOnlyManualDiscordStartWithProductReturn() throws {
         let next = product.calendar + "?guild=100000000000000002&month=2026-12"
         let url = try entry(next)
-        XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .signIn(next: next, via: "/auth/discord"))
+        XCTAssertEqual(
+            product.navigation(to: url, method: "GET", tapped: true), .signIn(next: next, via: "/auth/discord"))
         XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: false), .reject)
         XCTAssertEqual(product.navigation(to: url, method: "POST", tapped: true), .reject)
         XCTAssertEqual(
@@ -55,7 +56,8 @@ final class AuthenticationTests: XCTestCase {
     func testAnyTappedAuthStartOpensTheSheet() throws {
         for path in ["/auth/discord", "/auth/elsewhere"] {
             let url = try entry(product.root, path: path)
-            XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .signIn(next: product.root, via: path))
+            XCTAssertEqual(
+                product.navigation(to: url, method: "GET", tapped: true), .signIn(next: product.root, via: path))
             XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: false), .reject)
         }
         let tap = { (url: URL) in self.product.navigation(to: url, method: "GET", tapped: true) }
@@ -78,6 +80,150 @@ final class AuthenticationTests: XCTestCase {
     func testStartCarriesVia() throws {
         let flow = try XCTUnwrap(Authentication(product: product, next: product.root, via: "/auth/discord"))
         XCTAssertEqual(try fields(in: flow.start)["via"], "/auth/discord")
+    }
+
+    func testEveryMethodKeepsTheClubAndRequiresAnExchangeCode() throws {
+        let source = try XCTUnwrap(URL(string: "https://\(product.auth)/?next=\(product.root)"))
+        let next = product.calendar + "?guild=100000000000000002&team=t1"
+        for method in ["discord", "apple", "google"] {
+            let via = "/auth/" + method
+            let link = try entry(next, path: via)
+            XCTAssertEqual(
+                product.navigation(to: link, method: "GET", tapped: true, source: source),
+                .signIn(next: next, via: via))
+            XCTAssertEqual(
+                product.navigation(to: link, method: "GET", tapped: true, source: product.home), .reject)
+            let flow = try XCTUnwrap(Authentication(product: product, next: next, via: via))
+            let request = try fields(in: flow.start)
+            XCTAssertEqual(request["next"], next)
+            XCTAssertEqual(request["via"], via)
+            let state = try XCTUnwrap(request["state"])
+            let callback = product.publicURL(Authentication.callbackPath).appending(queryItems: [
+                .init(name: "state", value: state)
+            ])
+            XCTAssertEqual(
+                flow.finish(callback.appending(queryItems: [.init(name: "linked", value: "1")])), .failed)
+            let cancelled = callback.appending(queryItems: [.init(name: "error", value: "cancelled")])
+            XCTAssertEqual(flow.finish(cancelled), .cancelled)
+            let returned = callback.appending(queryItems: [
+                .init(name: "code", value: String(repeating: "A", count: 43))
+            ])
+            guard case .exchange(let post) = flow.finish(returned) else { return XCTFail("Missing exchange") }
+            XCTAssertEqual(post.httpMethod, "POST")
+            XCTAssertEqual(post.url?.path, Authentication.exchangePath)
+        }
+        XCTAssertEqual(
+            product.navigation(to: try entry(next, path: "/signin"), method: "POST", tapped: false), .page)
+    }
+
+    func testAccountLinkAlsoRequiresASealedExchange() throws {
+        let scope = "?guild=100000000000000002"
+        let next = product.root + scope
+        let account = try XCTUnwrap(URL(string: "https://\(product.auth)/" + scope))
+        let ticket = String(repeating: "Ab_", count: 14) + "-"
+        for method in ["apple", "google"] {
+            let via = "/auth/link/" + method + "/" + ticket
+            let target = try entry(next, path: via)
+            XCTAssertEqual(
+                product.navigation(to: target, method: "GET", tapped: true, source: account),
+                .signIn(next: next, via: via))
+            for path in ["/", product.root] {
+                let source = try XCTUnwrap(URL(string: "https://\(product.host)\(path)" + scope))
+                XCTAssertEqual(
+                    product.navigation(to: target, method: "GET", tapped: true, source: source),
+                    .signIn(next: next, via: via))
+            }
+            XCTAssertEqual(product.navigation(to: target, method: "GET", tapped: false, source: account), .reject)
+            XCTAssertEqual(product.navigation(to: target, method: "POST", tapped: true, source: account), .reject)
+            let start = ContinuousClock.now
+            let flow = try XCTUnwrap(Authentication(product: product, next: next, via: via, now: start))
+            let request = try fields(in: flow.start)
+            XCTAssertEqual(request["via"], via)
+            XCTAssertEqual(request["next"], next)
+            let state = try XCTUnwrap(request["state"])
+            let base = product.publicURL(Authentication.callbackPath).absoluteString + "?state=" + state
+            let success = try XCTUnwrap(URL(string: base + "&code=" + String(repeating: "J", count: 43)))
+            guard case .exchange(let post) = flow.finish(success) else { return XCTFail("Missing link exchange") }
+            XCTAssertEqual(post.httpMethod, "POST")
+            XCTAssertEqual(post.url?.path, Authentication.exchangePath)
+            XCTAssertFalse(String(decoding: try XCTUnwrap(post.httpBody), as: UTF8.self).contains(ticket))
+            XCTAssertEqual(flow.finish(success, now: start.advanced(by: .seconds(600))), .failed)
+            XCTAssertEqual(flow.finish(try XCTUnwrap(URL(string: base + "&error=cancelled"))), .cancelled)
+            for query in ["&linked=0", "&linked=1&linked=1", "&linked=1", "&linked=1&next=/", "&linked=%31"] {
+                XCTAssertEqual(flow.finish(try XCTUnwrap(URL(string: base + query))), .failed)
+            }
+            let newer = try XCTUnwrap(Authentication(product: product, next: next, via: via))
+            XCTAssertEqual(newer.finish(success), .failed)
+        }
+    }
+
+    func testEmailAndDemoUseTheWebFormAndMagicLinksStayInTheBrowser() throws {
+        let source = try XCTUnwrap(URL(string: "https://\(product.auth)/?next=" + product.root))
+        let form = try XCTUnwrap(URL(string: "https://\(product.auth)/signin"))
+        for current in [source, form] {
+            XCTAssertEqual(product.navigation(to: form, method: "POST", tapped: false, source: current), .page)
+            let discord = try entry(product.root)
+            XCTAssertEqual(product.navigation(to: discord, method: "GET", tapped: false, source: current), .reject)
+            XCTAssertEqual(
+                product.navigation(to: discord, method: "GET", tapped: true, source: current),
+                .signIn(next: product.root, via: "/auth/discord"))
+            for path in ["/auth/email", "/auth/email/add", "/auth/email/attach"] {
+                let magic = try XCTUnwrap(
+                    URL(string: "https://\(product.auth)\(path)?token=" + String(repeating: "a", count: 43)))
+                XCTAssertEqual(
+                    product.navigation(to: magic, method: "GET", tapped: true, source: current), .reject)
+                XCTAssertEqual(
+                    product.navigation(to: magic, method: "POST", tapped: false, source: current), .reject)
+                XCTAssertEqual(
+                    product.navigation(
+                        to: try entry(product.root, path: path), method: "GET", tapped: true, source: current),
+                    .reject)
+            }
+        }
+    }
+
+    func testLinkTicketsNeverBecomeGeneralNavigationOrLoseTheirClub() throws {
+        let scope = "?guild=100000000000000002"
+        let account = try XCTUnwrap(URL(string: "https://\(product.auth)/"))
+        let scoped = try XCTUnwrap(URL(string: account.absoluteString + scope))
+        let ticket = String(repeating: "a", count: 43)
+        let via = "/auth/link/apple/" + ticket
+        let target = try entry(product.root + scope, path: via)
+        let tap = { (url: URL, source: URL?) in
+            self.product.navigation(to: url, method: "GET", tapped: true, source: source)
+        }
+        XCTAssertEqual(tap(try entry(product.root, path: via), account), .signIn(next: product.root, via: via))
+        for invalid in [
+            nil, account, product.home, URL(string: account.absoluteString + "?guild=100000000000000003"),
+            URL(string: scoped.absoluteString + "&next=/"), URL(string: scoped.absoluteString + "#sign-in"),
+        ] {
+            XCTAssertEqual(tap(target, invalid), .reject)
+        }
+        for invalid in [
+            "/auth/link", "/auth/link-ticket", "/auth/linked", "/auth/link/discord/" + ticket,
+            "/auth/link/email/" + ticket, "/auth/link/sample/" + ticket, via + "x", String(via.dropLast()),
+            via + "/more",
+            "/auth/link/google/../" + ticket, "/auth/elsewhere/" + ticket,
+        ] {
+            XCTAssertEqual(tap(try entry(product.root, path: invalid), account), .reject)
+            XCTAssertNil(Authentication(product: product, next: product.root, via: invalid))
+        }
+        let other = try XCTUnwrap(URL(string: "https://other.invalid" + via + "?next=" + product.root))
+        XCTAssertEqual(tap(other, account), .reject)
+        XCTAssertEqual(tap(try entry("/go" + scope, path: via), scoped), .reject)
+        let profile = try XCTUnwrap(URL(string: "https://\(product.host)/profile" + scope))
+        let legacy = try entry("/profile" + scope, path: via)
+        #if STRIDE
+            let canonical = product.root + "/profile" + scope
+            XCTAssertEqual(product.destination("/profile" + scope), canonical)
+            XCTAssertEqual(tap(legacy, profile), .signIn(next: canonical, via: via))
+            XCTAssertEqual(tap(try entry(canonical, path: via), profile), .signIn(next: canonical, via: via))
+            XCTAssertNil(product.destination(canonical + "&id=other"))
+        #else
+            XCTAssertNil(product.destination("/profile" + scope))
+            XCTAssertEqual(tap(legacy, profile), .reject)
+        #endif
+        XCTAssertNil(product.destination("/profile?id=other"))
     }
 
     func testExpiredLauncherSessionReturnsOnlyToThisProduct() throws {
