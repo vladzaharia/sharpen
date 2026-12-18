@@ -118,7 +118,7 @@ function sweater(props: SweaterProps, turning: boolean) {
   </svg>${turning ? `<svg class="sweater sweater-edge" viewBox="0 0 448 480" aria-hidden="true"><use href="${SWEATER}#edge"/></svg>` : ""}</div>`;
 }
 
-function shell({
+export function shell({
   title,
   actions,
   status = 200,

@@ -30,13 +30,23 @@ it("methods come from one function and a demo account is never found", async () 
     accountId: p.accountId,
     password: "x",
   });
-  const rows = [{ id: "discord", label: "Discord", identity: "skater" }];
+  const rows = [
+    { id: "discord", label: "Discord", identity: "skater", removable: false },
+  ];
   expect((await personAccount(env as Env, P))?.methods).toEqual(rows);
   expect(
-    methodRows({ name: "skater" }, [
-      { providerId: "credential", accountId: "x" },
-      { providerId: "discord", accountId: P },
-    ]),
+    methodRows(
+      {
+        name: "skater",
+        email: `${P}@discord.placeholder.invalid`,
+        emailVerified: 0,
+      },
+      [
+        { providerId: "credential", accountId: "x" },
+        { providerId: "discord", accountId: P },
+      ],
+      "other",
+    ),
   ).toEqual(rows);
   await signedIn({ id: "demo-1" }, { audience: "review" });
   expect(await searchAccounts(env as Env, "")).toEqual([

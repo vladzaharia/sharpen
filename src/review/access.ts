@@ -13,6 +13,7 @@ export function reviewDestination(checked: string | null) {
 
 // Only opt in routes whose reads and writes stay inside the isolated Workshop.
 const reviewRoutes = new Set([
+  "/api/account/methods",
   "/api/apps",
   "/api/profile-servers",
   "/api/servers",

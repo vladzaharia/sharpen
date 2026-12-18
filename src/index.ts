@@ -23,6 +23,7 @@ import { signInDemo } from "./accounts/demo";
 import { nativeInProgress } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountsRoute } from "./accounts/routes";
+import { selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
@@ -615,6 +616,8 @@ async function route(
     });
   const peopleAccount = await peopleAccountRoute(request, env);
   if (peopleAccount) return peopleAccount;
+  const selfAccount = await selfAccountRoute(request, env, ctx);
+  if (selfAccount) return selfAccount;
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
   const agenda = await agendaRoute(request, env);
