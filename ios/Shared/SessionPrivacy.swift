@@ -1,6 +1,27 @@
 import Foundation
 import WebKit
 
+/// Foreground navigation, reauthentication and background updates use one
+/// persistent store. A signed phone already isolates each app's default store.
+@MainActor
+enum AppWebSession {
+    #if targetEnvironment(simulator)
+        // On Simulator, the default cookie file can live outside both app
+        // containers. Keep profiles stable across relaunches and updates.
+        static let store = WKWebsiteDataStore(forIdentifier: profile(for: Product.current.id))
+
+        static func profile(for product: String) -> UUID {
+            switch product {
+            case "stride": UUID(uuidString: "4E2659F1-C449-48B9-91B7-BB8AFBA1650C")!
+            case "rally": UUID(uuidString: "9FE8CEBB-7A27-4907-84AA-B8E3561F6693")!
+            default: preconditionFailure("Unknown simulator product")
+            }
+        }
+    #else
+        static let store = WKWebsiteDataStore.default()
+    #endif
+}
+
 enum SessionCookie {
     private static let retired = ["__Secure-sharpen_session", "sharpen_session"]
     private static let signed = "__Secure-sharpen.session_token"

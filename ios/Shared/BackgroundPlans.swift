@@ -111,7 +111,7 @@ enum BackgroundPlans {
         else { return false }
         try? schedule()
         do {
-            let cookieStore = WKWebsiteDataStore.default().httpCookieStore
+            let cookieStore = AppWebSession.store.httpCookieStore
             let cookies = await SessionCookie.read(cookieStore, for: PlanRefresh.url)
             let request = try refresh.request(cookies: cookies, now: Date())
             try Task.checkCancellation()
