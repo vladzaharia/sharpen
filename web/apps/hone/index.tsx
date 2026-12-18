@@ -16,7 +16,6 @@ import { endpoint, post, request } from "../../client";
 import { Failure, Pending } from "../../ui";
 import { type HubData, honeEntry, honeHistory, honeQuery } from "./data";
 import { Hub } from "./hub";
-import styles from "./hub.css?url";
 
 const Practice = lazy(async () => ({
   default: (await import("./practice")).Practice,
@@ -179,7 +178,6 @@ function Workspace({
   };
   return (
     <div ref={pane} className="hone-root">
-      <link rel="stylesheet" href={styles} precedence="hone-hub" />
       <Suspense fallback={<Pending />}>{screen()}</Suspense>
     </div>
   );

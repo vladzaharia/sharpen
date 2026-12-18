@@ -11,7 +11,6 @@ import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
 import { clock, honeQuery, type Screen } from "./data";
-import styles from "./entry.css?url";
 import { HoneMark } from "./mark";
 
 export function HoneLink({
@@ -139,7 +138,6 @@ export function HoneFooter({
         next ? "prep" : staff && finding ? "team" : staff ? "players" : "review"
       }
     >
-      <link rel="stylesheet" href={styles} precedence="hone-entry" />
       <span className="hone-footer-title">
         <HoneMark plus size={26} />
         {label}

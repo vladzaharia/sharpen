@@ -3,7 +3,6 @@ import { Button, ConfirmDialog } from "../../../packages/ui/src";
 import { plural } from "../../team/format";
 import type { Game } from "../gameday/ops";
 import { HoneLink } from "./entry";
-import styles from "./entry.css?url";
 
 export function DraftCheck({
   game,
@@ -27,7 +26,6 @@ export function DraftCheck({
     to = pair && name(pair.to);
   return (
     <details className="hone-draft-check">
-      <link rel="stylesheet" href={styles} precedence="hone-entry" />
       <summary>
         Draft check · {plural(d.skaters, "skater")} ·{" "}
         {plural(d.goalies, "goalie")}

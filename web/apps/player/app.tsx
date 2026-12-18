@@ -24,6 +24,7 @@ import { playerPaths } from "../../routes";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { HoneNav } from "../hone/mark";
+import { HoneStyles } from "../hone/styles";
 import { ServerChoice } from "../server-choice";
 import {
   AccountLink,
@@ -284,6 +285,7 @@ export function PlayerApp({
       }
     >
       <link rel="stylesheet" href={styles} precedence="player" />
+      {teamOn && <HoneStyles open={page === playerPaths.hone} />}
       <AppPage
         className={fullBleed ? "player-page" : "player-page app-content"}
       >

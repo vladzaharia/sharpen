@@ -42,6 +42,7 @@ import {
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
+import { HoneStyles } from "../hone/styles";
 import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
@@ -143,6 +144,7 @@ export function GameDay() {
       {sheets.map((href) => (
         <link key={href} rel="stylesheet" href={href} precedence="gameday" />
       ))}
+      <HoneStyles open={view === "hone"} />
       {view === "calendar" && <CalendarStyles />}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />

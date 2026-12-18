@@ -1,5 +1,3 @@
-import styles from "./mark.css?url";
-
 export type HoneTier = "training" | "plus";
 export const honeTitle = (tier?: HoneTier) =>
   tier === "training" ? "Training" : tier === "plus" ? "Hone+" : "Hone";
@@ -40,7 +38,6 @@ export function HoneMark({
 export function HoneNav({ tier }: { tier?: HoneTier }) {
   return (
     <>
-      <link rel="stylesheet" href={styles} precedence="hone-mark" />
       <HoneMark plus={tier === "plus"} />
       <span>{honeTitle(tier)}</span>
     </>
