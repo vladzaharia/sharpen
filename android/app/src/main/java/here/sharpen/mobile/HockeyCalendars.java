@@ -10,7 +10,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.OperationApplicationException;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.RemoteException;
@@ -18,6 +17,7 @@ import android.provider.CalendarContract;
 import android.provider.CalendarContract.Calendars;
 import android.provider.CalendarContract.Events;
 import android.provider.CalendarContract.Reminders;
+import androidx.core.content.PermissionChecker;
 import here.sharpen.mobile.DeviceMessage.Plan;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -40,14 +40,15 @@ final class HockeyCalendars {
         preferences = context.getSharedPreferences("calendar", Context.MODE_PRIVATE);
     }
 
+    // The provider can reject an operation even when the runtime permission is granted.
     boolean readable() {
-        return context.checkSelfPermission(Manifest.permission.READ_CALENDAR)
-                == PackageManager.PERMISSION_GRANTED;
+        return PermissionChecker.checkSelfPermission(context, Manifest.permission.READ_CALENDAR)
+                == PermissionChecker.PERMISSION_GRANTED;
     }
 
     boolean writable() {
-        return readable() && context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR)
-                == PackageManager.PERMISSION_GRANTED;
+        return readable() && PermissionChecker.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR)
+                == PermissionChecker.PERMISSION_GRANTED;
     }
 
     static Intent insert(Plan plan) {
@@ -72,6 +73,7 @@ final class HockeyCalendars {
     }
 
     private List<Destination> calendars(boolean writing) {
+        if (writing ? !writable() : !readable()) throw new SecurityException("Calendar access denied");
         List<Destination> result = new ArrayList<>();
         String[] projection = {Calendars._ID, Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE,
                 Calendars.NAME, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ALLOWED_REMINDERS,
