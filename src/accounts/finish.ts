@@ -6,13 +6,17 @@ import {
   LOGIN_CLEAR,
   loginSession,
 } from "../auth";
+import { readTheme } from "../core/theme";
 import type { Env } from "../env";
 import { loginReturnUrl } from "../hosts";
+import { unknownProviderPage } from "../web-routes";
 import { readLogin } from "./discord";
-import { readLink } from "./link";
+import { providerLinkCookie, readLink } from "./link.ts";
+import { APPLE_METHOD, GOOGLE_METHOD } from "./methods.ts";
 import { nativeFinish } from "./native";
 
 /** The library's own codes for a state that is gone, replayed or past its time: the attempt cannot be finished, only started again. */
+const UNKNOWN = ["signup_disabled", "account_not_linked"];
 const EXPIRED = ["state_mismatch", "state_not_found", "state_invalid"];
 
 function cleared(response: Response) {
@@ -48,6 +52,27 @@ export async function finishSignIn(
   const login = await readLogin(request, env);
   if (login?.sheet) return accessPage(request, env, "expired", 400);
   const error = url.searchParams.get("error");
+  // An Apple or Google identity no account holds creates nothing; Discord is the one way on.
+  if (
+    error &&
+    UNKNOWN.includes(error) &&
+    (login?.method === "apple" || login?.method === "google") &&
+    browserNavigation(request)
+  ) {
+    const page = unknownProviderPage(
+      (login.method === "apple" ? APPLE_METHOD : GOOGLE_METHOD).label,
+      login.next,
+      url.origin,
+      readTheme(request.headers.get("Cookie")),
+    );
+    page.headers.set("Cache-Control", "no-store");
+    page.headers.append("Set-Cookie", LOGIN_CLEAR);
+    page.headers.append(
+      "Set-Cookie",
+      await providerLinkCookie(env, login.method, login.next),
+    );
+    return page;
+  }
   if (error) {
     const [kind, status] =
       error === "access_denied"

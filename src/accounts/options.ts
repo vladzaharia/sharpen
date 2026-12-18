@@ -17,7 +17,7 @@ import {
 } from "../hosts";
 import { isSnowflake } from "../protocol";
 import { appleSignIn } from "./apple";
-import { accountEvents, emailRequests } from "./events";
+import { accountEvents, emailRequests, recordEvent } from "./events";
 import {
   type Audience,
   COOKIE_CACHE_SECONDS,
@@ -272,7 +272,24 @@ export function accountsOptions(env: Env, origin: string) {
     },
     databaseHooks: {
       account: {
-        create: { before: linkingAccount },
+        create: {
+          before: linkingAccount,
+          after: async (account) => {
+            // Apple and Google rows exist only through a link the person asked for, so each one is an added method.
+            if (
+              account.providerId !== "apple" &&
+              account.providerId !== "google"
+            )
+              return;
+            await recordEvent(env, {
+              accountId: account.userId,
+              actorAccountId: account.userId,
+              kind: "method-added",
+              guildId: null,
+              method: account.providerId,
+            }).run();
+          },
+        },
         update: { before: updatingAccount },
       },
       user: {

@@ -1699,6 +1699,11 @@ export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
   `Link ${address} to ${name}?`;
+export const providerNotLinked = (label: string) =>
+  `This ${label} account isn’t linked`;
+export const linkProviderTitle = (label: string, name: string) =>
+  `Link ${label} to ${name}?`;
+export const PROVIDER_TAKEN = "This sign-in is on another account";
 export const LINK_CHOICE = "Link";
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.

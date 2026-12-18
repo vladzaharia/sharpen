@@ -18,7 +18,7 @@ import {
 } from "./discord";
 import { emailLinkRoute } from "./email-routes";
 import { finishSignIn } from "./finish";
-import { attachRoute, linkRoute } from "./link";
+import { attachRoute, linkedRoute, linkRoute } from "./link";
 import { readyMethods } from "./methods";
 import { nativeExchange, nativeStartRoute } from "./native";
 import { addEmailLink } from "./self-routes";
@@ -141,12 +141,14 @@ export async function accountsRoute(
       );
     }
     case "/auth/email/attach":
+    case "/auth/linked":
     case "/auth/link":
       if (
         hostMode(url.hostname) !== "single" &&
         hostRole(url.hostname) !== "auth"
       )
         return new Response("Not found", { status: 404 });
+      if (url.pathname === "/auth/linked") return linkedRoute(request, env);
       return url.pathname === "/auth/link"
         ? linkRoute(request, env)
         : attachRoute(request, env);

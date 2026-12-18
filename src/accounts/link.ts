@@ -1,4 +1,5 @@
 import {
+  accessPage,
   browserNavigation,
   checkedReturn,
   HANDOFF_PATH,
@@ -10,27 +11,39 @@ import {
   uniqueCookie,
   validOrigin,
 } from "../auth";
-import { EMAIL_ALREADY, EMAIL_TAKEN } from "../copy";
+import { EMAIL_ALREADY, EMAIL_TAKEN, PROVIDER_TAKEN } from "../copy";
 import { readTheme } from "../core/theme";
 import type { Env } from "../env";
+import { originOf } from "../hosts";
 import { bodyText } from "../request-body";
-import { emailLinkPage, linkConfirmPage, linkNoticePage } from "../web-routes";
+import {
+  emailLinkPage,
+  linkConfirmPage,
+  linkNoticePage,
+  linkProviderPage,
+} from "../web-routes";
 import { fromBrowser, peekLink, peekRequest, takeRequest } from "./email";
 import { nonceOf } from "./email-routes";
+import { accounts } from "./index.ts";
+import { APPLE_METHOD, GOOGLE_METHOD, readyMethods } from "./methods.ts";
 import { nativePending } from "./native";
 import { FINISH_PATH } from "./options";
 import { addEmail } from "./self-routes";
 
 export const LINK_COOKIE = "__Host-sharpen_link";
+/** An email attach names its request; an Apple or Google attach holds no identity at all, only that this browser asked. */
 export interface PendingLink {
-  method: "email";
-  request: string;
+  method: "email" | "apple" | "google";
+  request?: string;
   next: string;
   expires: number;
 }
 export const LINK_CLEAR = `${LINK_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 
 const FORM = "application/x-www-form-urlencoded";
+const LINK_SECONDS = 600;
+/** Where the library's link callback ends, on the auth host. */
+export const LINKED_PATH = "/auth/linked";
 
 /** The attach this browser started and has not ended, or null for a missing, forged or expired cookie. */
 export async function readLink(
@@ -41,9 +54,10 @@ export async function readLink(
     uniqueCookie(request, LINK_COOKIE),
     env.SESSION_SECRET,
   );
-  return link?.method === "email" && typeof link.request === "string"
-    ? link
-    : null;
+  if (!link) return null;
+  if (link.method === "email")
+    return typeof link.request === "string" ? link : null;
+  return link.method === "apple" || link.method === "google" ? link : null;
 }
 
 const noStore = (response: Response) => {
@@ -141,7 +155,61 @@ async function onward(
   return new Response(null, { status: 303, headers });
 }
 
-/** The confirmation after Discord: Link attaches the address, only for the Discord-started session in the browser that asked. */
+/** The cookie that remembers this browser asked to attach an Apple or Google sign-in, for ten minutes. It names the provider and where to go next, nothing else. */
+export async function providerLinkCookie(
+  env: Env,
+  method: "apple" | "google",
+  next: string,
+) {
+  const pending: PendingLink = {
+    method,
+    next,
+    expires: Date.now() + LINK_SECONDS * 1000,
+  };
+  return `${LINK_COOKIE}=${await signCookie(pending, env.SESSION_SECRET)}; Path=/; Max-Age=${LINK_SECONDS}; Secure; HttpOnly; SameSite=Lax`;
+}
+
+/** Sends a Discord-started session on to Apple or Google to link that identity to its own account. Used after the unknown sign-in's Link and by My Profile. */
+export async function startProviderLink(
+  request: Request,
+  env: Env,
+  method: "apple" | "google",
+  next: string,
+): Promise<Response> {
+  if (!readyMethods(env).some((m) => m.id === method)) return expired(request);
+  const auth = originOf(new URL(request.url).origin, "auth");
+  const started = await accounts(env, auth)
+    .api.linkSocialAccount({
+      body: {
+        provider: method,
+        callbackURL: LINKED_PATH,
+        errorCallbackURL: LINKED_PATH,
+        disableRedirect: true,
+      },
+      headers: request.headers,
+      asResponse: true,
+    })
+    .catch(() => null);
+  const target = started?.ok
+    ? ((await started.json().catch(() => null)) as { url?: unknown } | null)
+        ?.url
+    : null;
+  if (!started || typeof target !== "string")
+    return accessPage(request, env, "setup", 502, next);
+  const response = new Response(null, {
+    status: 303,
+    headers: { Location: target, "Cache-Control": "no-store" },
+  });
+  for (const value of started.headers.getSetCookie())
+    response.headers.append("Set-Cookie", value);
+  response.headers.append(
+    "Set-Cookie",
+    await providerLinkCookie(env, method, next),
+  );
+  return response;
+}
+
+/** The confirmation after Discord: Link attaches the address or sends the person to Apple or Google, only for the Discord-started session in the browser that asked. */
 export async function linkRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method !== "GET" && request.method !== "POST")
@@ -161,21 +229,32 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
   } else if (!browserNavigation(request))
     return noStore(new Response(null, { status: 400 }));
   const link = await readLink(request, env);
-  const browser = nonceOf(request);
-  const asked =
-    link && browser
-      ? await peekRequest(env, { id: link.request, browser })
-      : null;
-  if (
-    !session ||
-    session.audience ||
-    session.method !== "discord" ||
-    !link ||
-    !asked?.address
-  )
+  if (!session || session.audience || session.method !== "discord" || !link)
     return expired(request);
   const next = checkedReturn(link.next) ?? "/go";
   const theme = readTheme(request.headers.get("Cookie"));
+  if (link.method !== "email") {
+    if (!post)
+      return noStore(
+        linkProviderPage(
+          link.method === "apple" ? APPLE_METHOD.label : GOOGLE_METHOD.label,
+          session.name,
+          session.csrf,
+          next,
+          url.origin,
+          theme,
+        ),
+      );
+    if (params?.get("choice") === "cancel")
+      return onward(request, env, session, next);
+    return startProviderLink(request, env, link.method, next);
+  }
+  const browser = nonceOf(request);
+  const asked =
+    link.request && browser
+      ? await peekRequest(env, { id: link.request, browser })
+      : null;
+  if (!asked?.address) return expired(request);
   if (!post)
     return noStore(
       linkConfirmPage(
@@ -190,7 +269,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
   if (params?.get("choice") === "cancel")
     return onward(request, env, session, next);
   const taken = await takeRequest(env, {
-    id: link.request,
+    id: asked.id,
     browser: browser ?? "",
     purpose: "not-linked",
   });
@@ -208,4 +287,38 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
   );
   response.headers.append("Set-Cookie", LINK_CLEAR);
   return response;
+}
+
+/** Where the library's link callback ends, whether it linked or not. The pending cookie is spent either way. */
+export async function linkedRoute(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== "GET" || !browserNavigation(request))
+    return noStore(new Response(null, { status: 405 }));
+  const url = new URL(request.url);
+  const error = url.searchParams.get("error");
+  const link = await readLink(request, env);
+  const session = await loginSession(request, env, true).catch(() => null);
+  const next = checkedReturn(link?.next ?? null) ?? "/go";
+  const refuse = (response: Response) => {
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.append("Set-Cookie", LINK_CLEAR);
+    return response;
+  };
+  if (error === "account_already_linked_to_different_user")
+    return refuse(
+      linkNoticePage(
+        PROVIDER_TAKEN,
+        next,
+        url.origin,
+        409,
+        readTheme(request.headers.get("Cookie")),
+      ),
+    );
+  if (error === "access_denied")
+    return refuse(await accessPage(request, env, "cancelled", 400, next));
+  if (error || !session || session.audience || session.method !== "discord")
+    return refuse(await accessPage(request, env, "expired", 400, next));
+  return onward(request, env, session, next);
 }

@@ -23,6 +23,8 @@ const RETRY_ERRORS = [
 
 export type Login = {
   silent: boolean;
+  /** The provider this attempt started with. */
+  method?: OAuthMethodId;
   next: string;
   expires: number;
   sheet?: string;
@@ -103,6 +105,7 @@ export async function startProvider(
   const login = await signCookie(
     {
       silent: method === "discord" && !interactive,
+      method,
       next,
       expires: Date.now() + LOGIN_SECONDS * 1000,
       ...(pending
