@@ -16,7 +16,7 @@ export function decide(
     if (live === sha || status === "identical") {
       // The Worker can report the new commit before cf finishes publishing
       // its containers. A rerun must finish the entire deployment.
-      if (attempt > 1)
+      if (attempt > 1 && head === sha)
         return {
           action: "deploy",
           reason: `Retrying the complete deployment of \`${short(sha)}\`.`,

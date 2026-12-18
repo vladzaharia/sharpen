@@ -80,7 +80,6 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/sharpen-release"
           cp scripts/{deploy.mjs,deploy-secrets.ts,deploy-accounts.ts} "$RUNNER_TEMP/sharpen-release/"
-          cp scripts/ci/worker-images.sh "$RUNNER_TEMP/sharpen-release/"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.commit.outputs.sha != github.sha
         with:
@@ -124,9 +123,10 @@ jobs:
         if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
         env:
           ARTIFACT_ID: ${{ needs.checks.outputs.worker-artifact-id }}
+          FILM_ID: ${{ needs.checks.outputs.film-artifact-id }}
         run: |
-          if ! [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
-            echo "::error::Check did not provide a validated Worker artifact for this push."
+          if ! [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$FILM_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Check did not provide both validated artifacts for this push."
             exit 1
           fi
       - name: Install the selected commit's dependencies
@@ -137,7 +137,16 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.checks.outputs.worker-artifact-id }}
-          path: .cloudflare/output
+          path: .cloudflare/output/v1
+      - name: Download the tested processor from this run
+        if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.checks.outputs.film-artifact-id }}
+          path: ${{ runner.temp }}/sharpen-film
+      - name: Restore and verify the Worker’s local Docker image before upload
+        if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
+        run: bash scripts/ci/film-image.sh restore
       - name: Build the selected commit for a manual deploy
         if: steps.current.outputs.action == 'deploy' && github.event_name == 'workflow_dispatch'
         run: PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --build-only
@@ -145,19 +154,12 @@ jobs:
         if: steps.current.outputs.action == 'deploy'
         env:
           SHA: ${{ steps.commit.outputs.sha }}
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if ! jq -e --arg sha "$SHA" '.env.COMMIT == {type: "text", value: $sha}' \
             .cloudflare/output/v1/workers/default/worker.config.json >/dev/null; then
             echo "::error::The Worker does not report the selected commit $SHA."
             exit 1
-          fi
-          # Manual deploys built the images on this runner. Pushes need the checked tags from the build job.
-          if [ "$EVENT" = push ]; then
-            bash "$RUNNER_TEMP/sharpen-release/worker-images.sh" restore
-          else
-            bash "$RUNNER_TEMP/sharpen-release/worker-images.sh" verify
           fi
           PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --carry-only
           npx cf deploy --prebuilt --dry-run

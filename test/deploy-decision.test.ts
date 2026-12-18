@@ -30,5 +30,6 @@ describe("deploy decision", () => {
 
   it("never replays a partial upload over a newer deployment", () => {
     expect(decide(c, b, "behind", c, 2).action).toBe("skip");
+    expect(decide(b, b, "identical", c, 2).action).toBe("verify");
   });
 });
