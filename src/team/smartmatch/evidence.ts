@@ -20,12 +20,38 @@ type Sql = Pick<SqlStorage, "exec">;
 
 const DAY = 86400;
 
+// The training walk and the draft projection must agree on who actually
+// played. A resolved dispute retains its original disagreement label.
+export const finishedGame = `g.status='final' AND g.kind IN ('game','playoff')
+  AND g.archived_at IS NULL AND g.ends_at>g.starts_at
+  AND NOT EXISTS (SELECT 1 FROM league_review m WHERE m.kind='sheet' AND m.subject=g.id AND m.decision IS NULL)`;
+export const attendanceAgrees = `(a.status IS NULL OR a.status IN ('here','late'))
+  AND (a.disagreement IS NULL OR a.resolved_at IS NOT NULL)`;
+export const linkedStats = `JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
+  LEFT JOIN player_league_links p ON p.provider=g.provider AND p.league_ref=g.league_ref
+    AND p.player_ref=s.player_ref
+  JOIN people who ON who.id=coalesce(s.person_id,p.person_id) AND who.merged_into IS NULL
+    AND p.conflict IS NULL AND (p.person_id IS NULL OR s.person_id IS NULL OR p.person_id=s.person_id)`;
+
+type Totals = {
+  goals: number | null;
+  assists: number | null;
+  pim: number | null;
+};
+export function completeTotals<T extends Totals>(
+  row: T,
+): row is T & { goals: number; assists: number; pim: number } {
+  return [row.goals, row.assists, row.pim].every(
+    (n) => n !== null && Number.isSafeInteger(n) && n >= 0,
+  );
+}
+
 export type TeamEvidence = {
   /** One row per person per counted game, for the rating. */
   rows: GameEvidence[];
   /** One entry per game with a published lineup, for the pair scores. */
   games: PairGame[];
-  /** The day of the team's latest finished game: ages count from here, never from a clock. */
+  /** The latest day with usable evidence. An empty sheet cannot age other ratings. */
   latestDay: number | undefined;
   /** Whom a stored row may name: the team's players and anyone seated in a game still to come. */
   members: Set<string>;
@@ -44,15 +70,12 @@ type GameRow = {
   game_ref: string | null;
   starts_at: number;
 };
-type StatRow = {
+type StatRow = Totals & {
   game_id: string;
   league_team_ref: string;
   player_ref: string;
-  person_id: string | null;
+  person_id: string;
   goalie: number;
-  goals: number | null;
-  assists: number | null;
-  pim: number | null;
 };
 type GoalRow = {
   game_id: string;
@@ -62,33 +85,45 @@ type GoalRow = {
   assist2_ref: string | null;
   strength: string;
 };
-type Seat = { unit: string; type: Role | "G" | null; personId: string };
+type Seat = { unit: string; type: Role | "G" | "out" | null; personId: string };
 
 const situation = (strength: string): GoalCredit["situation"] =>
   strength === "EN" ? "EN" : strength === "PP" ? "PP" : "EV";
 
 /** A published slot name as a unit (a line or a pair) and the role it plays. */
-function seatOf(slot: string): Omit<Seat, "personId"> | null {
+export function seatOf(slot: string): Omit<Seat, "personId"> {
   // A numbered line tells us who played together, without suggesting a role.
-  if (isSkaterSlot(slot)) return { unit: `L${slotLine(slot)}`, type: null };
-  const line = /^L(\d+)[CW]/.exec(slot);
+  if (isSkaterSlot(slot) && /^L[1-4]S/.test(slot))
+    return { unit: `L${slotLine(slot)}`, type: null };
+  const line = /^L([1-4])(?:C|W[12])$/.exec(slot);
   if (line) return { unit: `L${line[1]}`, type: "F" };
-  const pair = /^P(\d+)[LR]$/.exec(slot);
+  const pair = /^P([1-3])[LR]$/.exec(slot);
   if (pair) return { unit: `P${pair[1]}`, type: "D" };
-  return /^G\d+$/.test(slot) ? { unit: slot, type: "G" } : null;
+  return /^G[1-9]\d*$/.test(slot)
+    ? { unit: slot, type: "G" }
+    : { unit: slot, type: "out" };
 }
 
 function seatsOf(json: string | null): Seat[] {
   if (!json) return [];
   const out: Seat[] = [];
-  for (const entry of JSON.parse(json) as {
-    slot: string;
-    personId: string | null;
-  }[]) {
-    const seat = entry.personId ? seatOf(entry.slot) : null;
-    if (entry.personId && seat) out.push({ ...seat, personId: entry.personId });
+  const entries = JSON.parse(json);
+  if (!Array.isArray(entries)) return [];
+  for (const entry of entries) {
+    if (typeof entry?.personId === "string" && entry.personId)
+      out.push({ ...seatOf(entry.slot), personId: entry.personId });
   }
   return out;
+}
+
+function repeated(ids: string[]) {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) duplicates.add(id);
+    seen.add(id);
+  }
+  return duplicates;
 }
 
 export function readEvidence(
@@ -96,9 +131,10 @@ export function readEvidence(
   teamId: string,
   excluded: ReadonlySet<string>,
 ): TeamEvidence {
+  const FINAL = `g.team_id=? AND ${finishedGame}`;
   const games = sql
     .exec<GameRow>(
-      "SELECT id, team_id, provider, league_ref, season_ref, game_ref, starts_at FROM games WHERE team_id = ? AND status IN ('final','forfeit') AND kind IN ('game','playoff') ORDER BY starts_at, id",
+      `SELECT id, team_id, provider, league_ref, season_ref, game_ref, starts_at FROM games g WHERE ${FINAL} ORDER BY starts_at, id`,
       teamId,
     )
     .toArray();
@@ -136,11 +172,13 @@ export function readEvidence(
         key,
         sql
           .exec<{ ref: string }>(
-            "SELECT league_team_ref AS ref FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? AND conflict IS NULL ORDER BY season_ref = ? DESC, confirmed_at DESC LIMIT 1",
+            `SELECT min(league_team_ref) AS ref FROM team_league_links
+             WHERE team_id=? AND provider=? AND league_ref=? AND conflict IS NULL AND (?4 IS NULL OR season_ref=?4)
+             HAVING count(DISTINCT league_team_ref)=1`,
             teamId,
             game.provider,
             game.league_ref,
-            game.season_ref ?? "",
+            game.season_ref,
           )
           .toArray()[0]?.ref ?? null,
       );
@@ -149,8 +187,6 @@ export function readEvidence(
 
   // One read of each table for the whole team, grouped by game here: a recompute costs the same few queries
   // however many games the team has played.
-  const FINAL =
-    "g.team_id = ? AND g.status IN ('final','forfeit') AND g.kind IN ('game','playoff')";
   const byGame = <T extends { game_id: string }>(found: T[]) => {
     const grouped = new Map<string, T[]>();
     for (const row of found) {
@@ -163,8 +199,8 @@ export function readEvidence(
   const statsOf = byGame(
     sql
       .exec<StatRow>(
-        `SELECT g.id AS game_id, s.league_team_ref, s.player_ref, s.person_id, s.goalie, s.goals, s.assists, s.pim
-         FROM games g JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
+        `SELECT g.id AS game_id, s.league_team_ref, s.player_ref, who.id person_id, s.goalie, s.goals, s.assists, s.pim
+         FROM games g ${linkedStats}
          WHERE ${FINAL}
            AND (s.league_team_ref IN (SELECT l.league_team_ref FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.conflict IS NULL)
              OR (g.provider IS NULL AND s.league_team_ref = g.team_id))
@@ -184,21 +220,22 @@ export function readEvidence(
       )
       .toArray(),
   );
-  const statusOf = new Map<string, Map<string, string | null>>();
+  const absent = new Map<string, Set<string>>();
   for (const row of sql
-    .exec<{ game_id: string; person_id: string; status: string | null }>(
-      `SELECT a.game_id, a.person_id, a.status FROM attendance a JOIN games g ON g.id = a.game_id WHERE ${FINAL}`,
+    .exec<{ game_id: string; person_id: string }>(
+      `SELECT a.game_id,a.person_id FROM attendance a JOIN games g ON g.id=a.game_id
+       WHERE ${FINAL} AND NOT (${attendanceAgrees})`,
       teamId,
     )
     .toArray()) {
-    const marks = statusOf.get(row.game_id) ?? new Map();
-    marks.set(row.person_id, row.status);
-    statusOf.set(row.game_id, marks);
+    const players = absent.get(row.game_id) ?? new Set<string>();
+    players.add(row.person_id);
+    absent.set(row.game_id, players);
   }
   const publishedOf = new Map(
     sql
       .exec<{ game_id: string; published_slots: string | null }>(
-        `SELECT r.game_id, r.published_slots FROM rosters r JOIN games g ON g.id = r.game_id WHERE ${FINAL}`,
+        `SELECT r.game_id, r.published_slots FROM rosters r JOIN games g ON g.id = r.game_id WHERE ${FINAL} AND r.state='published' AND json_valid(r.published_slots)`,
         teamId,
       )
       .toArray()
@@ -210,46 +247,42 @@ export function readEvidence(
   let latestDay: number | undefined;
   for (const game of games) {
     const day = Math.floor(game.starts_at / DAY);
-    latestDay = Math.max(latestDay ?? day, day);
     const ours = ourSide(game);
     const stats = ours
       ? (statsOf.get(game.id) ?? []).filter((r) => r.league_team_ref === ours)
       : [];
     const goalRows = ours ? (goalsOf.get(game.id) ?? []) : [];
     const ourGoals = goalRows.filter((g) => g.league_team_ref === ours);
-    const status = statusOf.get(game.id) ?? new Map<string, string | null>();
+    const missing = absent.get(game.id);
     const seats = seatsOf(publishedOf.get(game.id) ?? null);
-    // A hand-made game's lines name their person; a league game's go through the player links.
-    const named = new Map(
-      stats.flatMap((r) => (r.person_id ? [[r.player_ref, r.person_id]] : [])),
-    );
-    const personOf = (ref: string | null) =>
-      ref
-        ? (named.get(ref) ??
-          (game.provider && game.league_ref
-            ? links.get(`${game.provider}\u0000${game.league_ref}\u0000${ref}`)
-            : undefined))
-        : undefined;
-    const onSheet = new Set<string>();
-    for (const stat of stats) {
-      const person = personOf(stat.player_ref);
-      if (person) onSheet.add(person);
-    }
-    // A marked player attended when here or late; an unmarked one when the sheet has them.
-    const attended = (personId: string) => {
-      if (excluded.has(personId)) return false;
-      const mark = status.get(personId);
-      return mark === undefined || mark === null
-        ? onSheet.has(personId)
-        : mark === "here" || mark === "late";
-    };
+    // A second sheet identity or published assignment is ambiguous even if
+    // one of the two looks like a skater. Never use a goalie as a linemate.
+    const duplicates = repeated(stats.map((s) => s.person_id));
+    const assignedTwice = repeated(seats.map((s) => s.personId));
     const seatOfPerson = new Map(seats.map((seat) => [seat.personId, seat]));
+    const eligible = stats
+      .filter((stat) => {
+        const id = stat.person_id;
+        const role = seatOfPerson.get(id)?.type;
+        return (
+          !excluded.has(id) &&
+          !duplicates.has(id) &&
+          !assignedTwice.has(id) &&
+          stat.goalie === 0 &&
+          !missing?.has(id) &&
+          role !== "G" &&
+          role !== "out"
+        );
+      })
+      .filter(completeTotals);
+    if (!eligible.length) continue;
+    latestDay = Math.max(latestDay ?? day, day);
+    const attended = new Set(eligible.map((s) => s.person_id));
 
-    for (const stat of stats) {
-      const personId = personOf(stat.player_ref);
-      if (!personId || stat.goalie === 1 || !attended(personId)) continue;
+    for (const stat of eligible) {
+      const personId = stat.person_id;
       const seat = seatOfPerson.get(personId);
-      if (seat?.type === "G") continue;
+      if (seat?.type === "G" || seat?.type === "out") continue;
       const role: Role =
         seat?.type ?? (firstChoice.get(personId) === "D" ? "D" : "F");
       const mates = seat
@@ -258,7 +291,7 @@ export function readEvidence(
               (s) =>
                 s.unit === seat.unit &&
                 s.personId !== personId &&
-                attended(s.personId),
+                attended.has(s.personId),
             )
             .map((s) => s.personId)
         : [];
@@ -280,10 +313,17 @@ export function readEvidence(
         personId,
         role,
         day,
-        pim: stat.pim ?? 0,
-        credits,
-        goals: stat.goals ?? 0,
-        assists: stat.assists ?? 0,
+        pim: stat.pim,
+        // Detail and totals can arrive in separate sheet updates. Until
+        // they reconcile, use the complete totals for this player.
+        credits:
+          credits &&
+          credits.filter((c) => c.as === "G").length === stat.goals &&
+          credits.length === stat.goals + stat.assists
+            ? credits
+            : null,
+        goals: stat.goals,
+        assists: stat.assists,
         mates,
       });
     }
@@ -294,11 +334,11 @@ export function readEvidence(
       { type: Role; members: { personId: string; present: boolean }[] }
     >();
     for (const seat of seats) {
-      if (seat.type === "G" || seat.type === null) continue;
+      if (seat.type !== "F" && seat.type !== "D") continue;
       const unit = units.get(seat.unit) ?? { type: seat.type, members: [] };
       unit.members.push({
         personId: seat.personId,
-        present: attended(seat.personId),
+        present: attended.has(seat.personId),
       });
       units.set(seat.unit, unit);
     }
@@ -307,16 +347,8 @@ export function readEvidence(
       gameId: game.id,
       day,
       units: [...units.values()],
-      goals: ourGoals.map((goal) => ({
-        emptyNet: goal.strength === "EN",
-        credited: [
-          ...new Set(
-            [goal.scorer_ref, goal.assist1_ref, goal.assist2_ref]
-              .map(personOf)
-              .filter((id): id is string => !!id),
-          ),
-        ],
-      })),
+      // Shared official credits do not measure a pair's chance share.
+      goals: [],
     });
   }
 

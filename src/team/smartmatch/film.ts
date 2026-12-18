@@ -1,4 +1,3 @@
-import { lineupSettings } from "./method";
 import { pairKey } from "./rating";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -15,14 +14,9 @@ const MIN_SECONDS = 180;
 const MIN_WINS = 2;
 const BONUS_CAP = 0.06;
 
-export function usesFilm(sql: Sql, teamId: string) {
-  const { honePlusEnabled, options } = lineupSettings(sql, teamId);
-  return honePlusEnabled && options.method === "smartmatch";
-}
-
 /** Resolve numbers within a single reviewed game. Take the smaller reciprocal
  * overlap and discard ambiguous jerseys, goalies and excluded players. */
-export function filmOverlaps(sql: Sql, teamId: string) {
+export function filmOverlaps(sql: Sql, teamId: string, gameId?: string) {
   return sql
     .exec<Overlap>(
       `WITH reports AS (
@@ -31,8 +25,11 @@ export function filmOverlaps(sql: Sql, teamId: string) {
          json_extract(f.report,'$.number') AS jersey,
          count(*) OVER (PARTITION BY f.game_id,json_extract(f.report,'$.number')) AS owners
        FROM games g JOIN game_film f ON f.game_id = g.id
-       WHERE g.team_id = ? AND ((g.status='final' AND g.kind IN ('game','playoff')) OR (g.kind='scrimmage' AND g.status IN ('scheduled','final')))
+       WHERE g.team_id = ?1 AND ((g.status='final' AND g.kind IN ('game','playoff')) OR (g.kind='scrimmage' AND g.status IN ('scheduled','final')))
          AND g.archived_at IS NULL AND g.ends_at > g.starts_at AND json_valid(f.report)
+         AND (?2 IS NULL OR g.ends_at <= (
+           SELECT starts_at FROM games WHERE id=?2 AND team_id=?1 AND archived_at IS NULL AND status='scheduled'
+         ))
      ), sightings AS (
        SELECT r.game_id,r.person_id,r.jersey,r.ends_at,r.won,r.scrimmage, json_extract(p.value,'$.number') AS partner,
          json_extract(p.value,'$.seconds') AS seconds
@@ -48,6 +45,7 @@ export function filmOverlaps(sql: Sql, teamId: string) {
      GROUP BY l.game_id,l.person_id,r.person_id HAVING count(*) = 1
      ORDER BY l.game_id,l.person_id,r.person_id`,
       teamId,
+      gameId ?? null,
       MIN_SECONDS,
     )
     .toArray();
@@ -62,14 +60,6 @@ export function withFilm(
   wanted: ReadonlySet<string>,
   positional: boolean,
 ) {
-  const draft = sql
-    .exec<{ starts_at: number }>(
-      "SELECT starts_at FROM games WHERE team_id = ? AND id = ?",
-      teamId,
-      gameId,
-    )
-    .toArray()[0];
-  if (!draft) return base;
   const totals = new Map<
     string,
     {
@@ -81,11 +71,12 @@ export function withFilm(
       seconds: number;
     }
   >();
-  for (const { a, b, end, won, scrimmage, seconds } of filmOverlaps(
+  for (const { a, b, won, scrimmage, seconds } of filmOverlaps(
     sql,
     teamId,
+    gameId,
   )) {
-    if (end > draft.starts_at || !wanted.has(a) || !wanted.has(b)) continue;
+    if (!wanted.has(a) || !wanted.has(b)) continue;
     const key = pairKey("F", a, b);
     const pair = totals.get(key) ?? {
       a,

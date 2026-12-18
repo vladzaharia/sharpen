@@ -1,6 +1,8 @@
 import { fnv1a, lineupPool } from "../lineup";
 import { isSkaterSlot, slotLine } from "../lineup-slots";
-import { type DraftInput, draftPairs } from "./build";
+import { type DraftInput, draftHistory } from "./build";
+import { levelFor } from "./engine";
+import { improveDraft } from "./ranking";
 import { pairKey } from "./rating";
 
 type Slot = { slot: string; position: "G" | "X"; personId: string | null };
@@ -42,11 +44,7 @@ export function buildSkaterLines(input: DraftInput) {
 
   // Use both sets of evidence without looking at anyone's ranked preferences.
   // Prefer the better-supported band when a skater has played in both roles.
-  const band = (id: string) => {
-    const { F, D } = levels[id] ?? {};
-    const level = F && D ? (F.u <= D.u ? F : D) : (F ?? D);
-    return level && Number.isFinite(level.u) ? level.band : 0;
-  };
+  const band = (id: string) => levelFor(levels, id, "X").band;
   const previous = new Map(input.players.map((p) => [p.personId, p.previous]));
   const lastLine = (id: string) => slotLine(previous.get(id) ?? "");
   // Under Hone the first group in the search has no fixed line number.
@@ -72,8 +70,12 @@ export function buildSkaterLines(input: DraftInput) {
     line.free = dressed.slice(at, at + places);
     at += places;
   }
-  if (input.method === "smartmatch" && count > 1) {
-    const pairs = draftPairs(input, false) ?? {};
+  const history =
+    input.method === "smartmatch" && count > 1
+      ? draftHistory(input, false)
+      : null;
+  if (history) {
+    const pairs = history.pairs ?? {};
     const score = (line: Line) => {
       const ids = [...line.fixed, ...line.free];
       const sum = ids.reduce((n, id) => n + band(id), 0);
@@ -156,6 +158,17 @@ export function buildSkaterLines(input: DraftInput) {
       personId:
         (locks.has(slot) ? locks.get(slot) : goalies.shift()?.personId) ?? null,
     });
+  }
+  if (history?.projection) {
+    const ranked = slots.map((s) => ({ ...s, locked: locks.has(s.slot) }));
+    improveDraft(
+      ranked,
+      history.projection,
+      levels,
+      history.historicalPairs ?? {},
+    );
+    for (const [i, s] of slots.entries())
+      s.personId = ranked[i]?.personId ?? null;
   }
   const seated = new Set(slots.map((s) => s.personId));
   return {

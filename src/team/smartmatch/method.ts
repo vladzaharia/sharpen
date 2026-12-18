@@ -61,6 +61,12 @@ export function lineupSettings(sql: Sql, teamId: string) {
   };
 }
 
+/** Omit the default from the ordinary team snapshot. */
+export function honeTier(settings: ReturnType<typeof lineupSettings>) {
+  if (!settings.options.honeEnabled) return { hone: "training" as const };
+  return settings.honePlusEnabled ? { hone: "plus" as const } : {};
+}
+
 /** The effective options are the only ones used for building or displaying a lineup. */
 export const lineupOptions = (sql: Sql, teamId: string) =>
   lineupSettings(sql, teamId).options;

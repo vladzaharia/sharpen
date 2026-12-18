@@ -7,8 +7,8 @@ import {
 } from "../lineup";
 
 /**
- * The engine behind `buildSmartLineup` (build.ts). Only tests import this file:
- * its result carries aggregate numbers derived from bands.
+ * The engine behind `buildSmartLineup` (build.ts). Only tests inspect the
+ * aggregate numbers derived from bands. Ranking reuses its balance rules.
  *
  * Stage 2 of automatic lineups: it regroups the people stage 1 placed in
  * unlocked skater slots, only among slots of the same position. It never
@@ -85,9 +85,24 @@ function classOfSlot(slot: string): number {
 
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function levelOf(input: SmartInput, id: string, kind: Kind): Level {
-  const entry = Object.hasOwn(input.levels, id) ? input.levels[id] : undefined;
-  return entry?.[kind] ?? NO_STATS;
+export function levelFor(
+  levels: SmartInput["levels"],
+  id: string,
+  kind: Kind | "X",
+): Level {
+  const entry = Object.hasOwn(levels, id) ? levels[id] : undefined;
+  if (kind !== "X") return entry?.[kind] ?? NO_STATS;
+  const { F, D } = entry ?? {};
+  const level = F && D ? (F.u <= D.u ? F : D) : (F ?? D);
+  return level && Number.isFinite(level.u) ? level : NO_STATS;
+}
+
+export function strengthOf(level: Level, cut: number): Strength {
+  return level.band - level.u > cut ? 0 : level.band + level.u < cut ? 2 : 1;
+}
+
+export function strengthTarget(kind: Kind, n: number): number {
+  return kind === "F" ? (n === 3 ? 2 : n === 2 ? 1 : 0) : n === 2 ? 1 : 0;
 }
 
 function pairScore(input: SmartInput, kind: Kind, a: string, b: string) {
@@ -176,7 +191,7 @@ function arrangeGroup(
   ];
   const N = everyone.length;
   const people: Person[] = everyone.map((p) => {
-    const level = levelOf(input, p.id, kind);
+    const level = levelFor(input.levels, p.id, kind);
     const prev = previous.get(p.id);
     return {
       id: p.id,
@@ -190,12 +205,10 @@ function arrangeGroup(
       previousClass: prev === undefined ? -1 : classOfSlot(prev),
     };
   });
-  const levels = everyone.map((p) => levelOf(input, p.id, kind));
+  const levels = everyone.map((p) => levelFor(input.levels, p.id, kind));
 
   // Targets and eligibility (SmartMatch) or tiers (Traditional).
-  const target: number[] = size.map((n) =>
-    kind === "F" ? (n === 3 ? 2 : n === 2 ? 1 : 0) : n === 2 ? 1 : 0,
-  );
+  const target = size.map((n) => strengthTarget(kind, n));
   const sortedBands = people.map((p) => p.band).sort((a, b) => b - a);
   if (traditional) {
     people.forEach((p, i) => {
@@ -212,8 +225,7 @@ function arrangeGroup(
       const lower = sortedBands[S] ?? upper;
       const cut = (upper + lower) / 2;
       people.forEach((p, i) => {
-        const u = (levels[i] as Level).u;
-        p.strength = p.band - u > cut ? 0 : p.band + u < cut ? 2 : 1;
+        p.strength = strengthOf(levels[i] as Level, cut);
       });
     }
   }
