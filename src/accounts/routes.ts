@@ -13,6 +13,7 @@ import { bodyText } from "../request-body";
 import { discordCallback, discordReady, startDiscord } from "./discord";
 import { finishSignIn } from "./finish";
 import { nativeExchange, nativeStartRoute } from "./native";
+import { addEmailLink } from "./self-routes";
 import { doubledSessions, isDoubled, renewedCookies } from "./session";
 
 async function formLogout(request: Request, env: Env): Promise<Response> {
@@ -66,6 +67,13 @@ export async function accountsRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   switch (url.pathname) {
+    case "/auth/email/add":
+      if (
+        hostMode(url.hostname) !== "single" &&
+        hostRole(url.hostname) !== "auth"
+      )
+        return new Response("Not found", { status: 404 });
+      return addEmailLink(request, env);
     case "/auth/logout":
       return request.method === "POST" ? formLogout(request, env) : null;
     case "/auth/discord":

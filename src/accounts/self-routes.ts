@@ -1,0 +1,369 @@
+import {
+  apiSession,
+  loginSession,
+  secretMatches,
+  validJsonWrite,
+  validOrigin,
+} from "../auth";
+import {
+  ACCESS_ERRORS,
+  ADD,
+  ADD_ELSEWHERE,
+  addContinue,
+  CANNOT_REMOVE,
+  CHANGE_NEEDS_DISCORD,
+  CODE_EXPIRED,
+  CODE_WRONG,
+  CONTINUE,
+  EMAIL_ALREADY,
+  EMAIL_INVALID,
+  EMAIL_LIMITED,
+  EMAIL_TAKEN,
+  LINK_EXPIRED,
+  SIGN_IN,
+} from "../copy";
+import type { Env } from "../env";
+import { publicUrl } from "../hosts";
+import { bodyText, jsonObject } from "../request-body";
+import { shell } from "../web-routes";
+import { hasEmail, type MethodRow, methodRows } from "./directory";
+import { askToAdd, normalEmail, peekLink, takeCode, takeLink } from "./email";
+import { recordEvent } from "./events";
+import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
+import { ACCOUNT_METHODS, EMAIL_METHOD } from "./methods";
+import { removeMethod } from "./remove";
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const BODY_LIMIT = 4096;
+const FORM_LIMIT = 8192;
+const PROFILE = "/apps/player/profile";
+
+const refuse = (error: string, status: number) =>
+  Response.json(
+    { error },
+    { status, headers: { "Cache-Control": "no-store" } },
+  );
+
+/** The values of an exact set of keys, plus an optional `requestId` of at most 64 characters; null for any other shape. */
+async function exactBody(
+  request: Request,
+  keys: readonly string[],
+): Promise<Record<string, unknown> | null> {
+  try {
+    const body = await jsonObject(request, BODY_LIMIT);
+    if (
+      Object.keys(body).some(
+        (key) => key !== "requestId" && !keys.includes(key),
+      ) ||
+      keys.some((key) => !(key in body)) ||
+      (body.requestId !== undefined &&
+        (typeof body.requestId !== "string" || body.requestId.length > 64))
+    )
+      return null;
+    return body;
+  } catch {
+    return null;
+  }
+}
+
+interface Held {
+  name: string;
+  email: string;
+  emailVerified: number;
+}
+
+async function accountOf(env: Env, accountId: string) {
+  const [user, accounts] = await env.ACCOUNTS.batch([
+    env.ACCOUNTS.prepare(
+      `SELECT "name","email","emailVerified" FROM "user" WHERE "id" = ?`,
+    ).bind(accountId),
+    env.ACCOUNTS.prepare(
+      `SELECT "providerId","accountId" FROM "account" WHERE "userId" = ?`,
+    ).bind(accountId),
+  ]);
+  const held = user?.results[0] as Held | undefined;
+  return held
+    ? {
+        user: held,
+        accounts: (accounts?.results ?? []) as {
+          providerId: string;
+          accountId: string;
+        }[],
+      }
+    : null;
+}
+
+/** Puts a verified address on an account that has only its placeholder. One batch: the event and the update stand or fall together, and an address another account holds rolls both back. */
+async function addEmail(
+  env: Env,
+  accountId: string,
+  address: string,
+): Promise<"added" | "already" | "taken"> {
+  const placeholder = `"kind" = 'person' AND "email" LIKE '%${OAUTH_PLACEHOLDER_SUFFIX}'`;
+  try {
+    const [, updated] = await env.ACCOUNTS.batch([
+      recordEvent(
+        env,
+        {
+          accountId,
+          actorAccountId: accountId,
+          kind: "method-added",
+          guildId: null,
+          method: "email",
+        },
+        {
+          sql: `EXISTS (SELECT 1 FROM "user" WHERE "id" = ?8 AND ${placeholder})`,
+          binds: [accountId],
+        },
+      ),
+      env.ACCOUNTS.prepare(
+        `UPDATE "user" SET "email" = ?2, "emailVerified" = 1, "updatedAt" = ?3 WHERE "id" = ?1 AND ${placeholder}`,
+      ).bind(accountId, address, new Date().toISOString()),
+    ]);
+    return updated?.meta.changes === 1 ? "added" : "already";
+  } catch (error) {
+    if (/UNIQUE/i.test(error instanceof Error ? error.message : String(error)))
+      return "taken";
+    throw error;
+  }
+}
+
+const PATHS = [
+  "/api/account/methods",
+  "/api/account/email",
+  "/api/account/email/verify",
+  "/api/account/methods/remove",
+] as const;
+
+/** A person's own sign-in methods: read them, add an email by code, remove one. Only a session that started with Discord changes them. */
+export async function selfAccountRoute(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (
+    url.pathname !== "/api/account" &&
+    !url.pathname.startsWith("/api/account/")
+  )
+    return null;
+  const path = PATHS.find((candidate) => candidate === url.pathname);
+  const write = path !== undefined && path !== "/api/account/methods";
+  if (!path || request.method !== (write ? "POST" : "GET"))
+    return refuse("Not found.", 404);
+  if (request.headers.has("Authorization"))
+    return refuse("Sign in with Discord.", 401);
+  const session = await apiSession(request, env);
+  if (session instanceof Response) return session;
+  if (session.audience === "activity" || (write && session.audience))
+    return refuse("Sign in with Discord.", 401);
+  if (!write) {
+    if (session.audience)
+      return Response.json(
+        { csrf: session.csrf, methods: [], canChange: false },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    const held = await accountOf(env, session.accountId);
+    if (!held) return refuse("Sign in with Discord.", 401);
+    const rows = methodRows(held.user, held.accounts, "self").filter((row) =>
+      ACCOUNT_METHODS.find((m) => m.id === row.id)?.ready(env),
+    );
+    const listed: (MethodRow & { action: "add" | "remove" | null })[] =
+      rows.map((row) => ({ ...row, action: row.removable ? "remove" : null }));
+    if (EMAIL_METHOD.ready(env) && !hasEmail(held.user))
+      listed.push({
+        id: EMAIL_METHOD.id,
+        label: EMAIL_METHOD.label,
+        removable: EMAIL_METHOD.removable,
+        action: "add",
+      });
+    return Response.json(
+      {
+        csrf: session.csrf,
+        methods: listed,
+        canChange: session.method === "discord",
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  if (!(await validJsonWrite(request, env, session.csrf)))
+    return refuse(ACCESS_ERRORS.stale, 403);
+  if (session.method !== "discord") return refuse(CHANGE_NEEDS_DISCORD, 403);
+  const accountId = session.accountId;
+
+  if (path === "/api/account/email") {
+    const body = await exactBody(request, ["address"]);
+    if (!body) return refuse(ACCESS_ERRORS.stale, 400);
+    const address = normalEmail(body.address);
+    if (!address) return refuse(EMAIL_INVALID, 400);
+    const held = await accountOf(env, accountId);
+    if (!held) return refuse("Sign in with Discord.", 401);
+    if (hasEmail(held.user)) return refuse(EMAIL_ALREADY, 400);
+    const asked = await askToAdd(env, ctx, {
+      address,
+      ip: request.headers.get("CF-Connecting-IP") ?? "unknown",
+      accountId,
+      origin: url.origin,
+    });
+    if ("limited" in asked)
+      return Response.json(
+        { error: EMAIL_LIMITED },
+        { status: 429, headers: { "Retry-After": "60" } },
+      );
+    return Response.json({ request: asked.id });
+  }
+
+  if (path === "/api/account/email/verify") {
+    const body = await exactBody(request, ["request", "code"]);
+    if (
+      !body ||
+      typeof body.request !== "string" ||
+      body.request.length > 64 ||
+      typeof body.code !== "string" ||
+      body.code.length > 16
+    )
+      return refuse(ACCESS_ERRORS.stale, 400);
+    const taken = await takeCode(env, {
+      id: body.request,
+      code: body.code,
+      bound: { accountId },
+    });
+    if ("error" in taken)
+      return refuse(taken.error === "wrong" ? CODE_WRONG : CODE_EXPIRED, 400);
+    if (!taken.request.address) return refuse(CODE_EXPIRED, 400);
+    const added = await addEmail(env, accountId, taken.request.address);
+    if (added === "taken") return refuse(EMAIL_TAKEN, 409);
+    if (added === "already") return refuse(EMAIL_ALREADY, 400);
+    return Response.json({ added: true });
+  }
+
+  const body = await exactBody(request, ["method"]);
+  const method = ACCOUNT_METHODS.find((m) => m.id === body?.method);
+  if (!body || !method) return refuse(ACCESS_ERRORS.stale, 400);
+  const removed = await removeMethod(env, ctx, { accountId }, method.id, {
+    accountId,
+    guildId: null,
+  });
+  // A retry that finds the method gone answers as the first call did.
+  if ("error" in removed && removed.error !== "absent")
+    return refuse(CANNOT_REMOVE, 400);
+  return Response.json({ removed: true });
+}
+
+const PAGE_HEADERS = {
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+} as const;
+
+/** A link page: no cache, no referrer, nothing external. */
+function page(
+  origin: string,
+  title: string,
+  actions: string,
+  status = 200,
+): Response {
+  const response = shell({
+    title: escapeHtml(title),
+    actions,
+    status,
+    origin,
+    brand: "auth",
+  });
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(PAGE_HEADERS))
+    headers.set(name, value);
+  return new Response(response.body, { status, headers });
+}
+
+const button = (href: string, label: string) =>
+  `<a class="button button--primary" href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
+
+/** The mailed add link: opening it spends nothing; its button, pressed in the Discord-started session that asked, adds the address. */
+export async function addEmailLink(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const session = await loginSession(request, env, true).catch(() => null);
+  const mine = Boolean(
+    session && !session.audience && session.method === "discord",
+  );
+  const profile = publicUrl(PROFILE, url.origin);
+  if (request.method === "GET") {
+    const found = await peekLink(env, url.searchParams.get("token") ?? "");
+    if (found?.purpose !== "add" || !found.address)
+      return page(
+        url.origin,
+        LINK_EXPIRED,
+        button(publicUrl("/signin", url.origin), SIGN_IN),
+        400,
+      );
+    if (!session || !mine || session.accountId !== found.accountId)
+      return page(url.origin, ADD_ELSEWHERE, "", 200);
+    const token = escapeHtml(url.searchParams.get("token") ?? "");
+    return page(
+      url.origin,
+      addContinue(found.address),
+      `<form method="post" action="${escapeHtml(url.pathname)}"><input type="hidden" name="token" value="${token}"><input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}"><button class="button button--primary" type="submit">${escapeHtml(ADD)}</button></form>`,
+    );
+  }
+  if (request.method !== "POST")
+    return new Response("Not found", { status: 404 });
+  const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
+  if (
+    !validOrigin(request, env) ||
+    request.headers
+      .get("Content-Type")
+      ?.split(";", 1)[0]
+      ?.trim()
+      .toLowerCase() !== "application/x-www-form-urlencoded"
+  )
+    return invalid();
+  let form: FormData;
+  try {
+    form = await new Response(await bodyText(request, FORM_LIMIT), {
+      headers: request.headers,
+    }).formData();
+  } catch {
+    return invalid();
+  }
+  const token = form.get("token");
+  const csrf = form.get("csrf");
+  if (
+    !session ||
+    typeof token !== "string" ||
+    typeof csrf !== "string" ||
+    !(await secretMatches(csrf, session.csrf))
+  )
+    return invalid();
+  if (!mine) return page(url.origin, ADD_ELSEWHERE, "", 200);
+  const taken = await takeLink(env, {
+    token,
+    bound: { accountId: session.accountId },
+  });
+  if (!taken?.address) {
+    // A link another account asked for is not expired; it is not this one's.
+    const other = await peekLink(env, token);
+    return other
+      ? page(url.origin, ADD_ELSEWHERE, "", 200)
+      : page(
+          url.origin,
+          LINK_EXPIRED,
+          button(publicUrl("/signin", url.origin), SIGN_IN),
+          400,
+        );
+  }
+  const added = await addEmail(env, session.accountId, taken.address);
+  if (added === "added")
+    return new Response(null, {
+      status: 303,
+      headers: { ...PAGE_HEADERS, Location: profile },
+    });
+  return page(
+    url.origin,
+    added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY,
+    button(profile, CONTINUE),
+    added === "taken" ? 409 : 400,
+  );
+}

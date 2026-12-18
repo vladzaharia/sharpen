@@ -86,7 +86,14 @@ describe("administrator reach", () => {
       account: {
         discordId: PA,
         name: "skater",
-        methods: [{ id: "discord", label: "Discord", identity: "skater" }],
+        methods: [
+          {
+            id: "discord",
+            label: "Discord",
+            identity: "skater",
+            removable: false,
+          },
+        ],
         signedIn: true,
       },
     });

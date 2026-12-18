@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth";
 import type { Env } from "../env";
+import type { MethodId } from "./methods";
 
 export const ACCOUNT_EVENTS_TABLE = "account_events";
 export type AccountEventKind =
@@ -102,4 +103,31 @@ export async function signOutEverywhere(
     ),
   ]);
   return { ended: ended?.meta.changes ?? 0 };
+}
+
+/** One `account_events` row, as a statement for a batch. Never holds an address. `only` makes it conditional (its SQL may use `?8` and up), so a repeated change records once. */
+export function recordEvent(
+  env: Env,
+  e: {
+    accountId: string;
+    actorAccountId: string;
+    kind: AccountEventKind;
+    guildId: string | null;
+    method: MethodId | null;
+  },
+  only?: { sql: string; binds: unknown[] },
+): D1PreparedStatement {
+  return env.ACCOUNTS.prepare(
+    `INSERT INTO "${ACCOUNT_EVENTS_TABLE}" ("id","accountId","actorAccountId","kind","guildId","method","createdAt")
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7${only ? ` WHERE ${only.sql}` : ""}`,
+  ).bind(
+    crypto.randomUUID(),
+    e.accountId,
+    e.actorAccountId,
+    e.kind,
+    e.guildId,
+    e.method,
+    new Date().toISOString(),
+    ...(only?.binds ?? []),
+  );
 }

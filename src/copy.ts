@@ -1680,3 +1680,19 @@ export const mailAddText = (code: string, link: string) =>
 export const MAIL_REMOVED_SUBJECT = "Email removed from Sharpen";
 export const MAIL_REMOVED_TEXT =
   "This email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check My profile.";
+
+// My profile: sign-in methods. T4's block may define the shared names below (EMAIL_INVALID to EMAIL_ALREADY); keep one copy of each when merging.
+export const EMAIL_INVALID = "Enter an email address.";
+export const CODE_WRONG = "That code didn’t work.";
+export const CODE_EXPIRED = "That code has expired.";
+export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
+export const LINK_EXPIRED = "This link has expired";
+export const SIGN_IN = "Sign in";
+export const CONTINUE = "Continue";
+export const EMAIL_TAKEN = "This email is on another account";
+export const EMAIL_ALREADY = "Your account already has an email";
+export const addContinue = (address: string) => `Add ${address}`;
+export const ADD_ELSEWHERE = "Enter the code where you added this email";
+export const ADD = "Add";
+export const CHANGE_NEEDS_DISCORD = "Sign in with Discord to change these.";
+export const CANNOT_REMOVE = "This method can’t be removed.";
