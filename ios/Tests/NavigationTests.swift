@@ -25,7 +25,7 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(bundle.object(forInfoDictionaryKey: "CFBundleDevelopmentRegion") as? String, "en")
         XCTAssertEqual(bundle.bundleIdentifier, "here.sharpen.\(product.id)")
         XCTAssertTrue(product.host.hasPrefix(product.id + "."))
-        XCTAssertEqual(product.userAgent, "SharpenNative/1 iOS \(product.name)")
+        XCTAssertEqual(product.userAgent, "SharpenAuth/2 SharpenNative/1 iOS \(product.name)")
         let hosts = bundle.object(forInfoDictionaryKey: "WKAppBoundDomains") as? [String]
         XCTAssertEqual(hosts, [product.host, product.auth, product.launcher])
         XCTAssertNil(bundle.object(forInfoDictionaryKey: "CFBundleURLTypes"))

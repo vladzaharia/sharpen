@@ -12,6 +12,7 @@ import {
   APP_THEME,
   interfaceMarkPath,
 } from "./core/app-names.ts";
+import { canOpenSignIn } from "./core/native-client.ts";
 import {
   entryApp,
   SWEATER,
@@ -230,19 +231,26 @@ const signOut = (token?: string) =>
     ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button class="button button--quiet" type="submit">${icon("logout")}Sign out</button></form>`
     : "";
 // Each available sign-in method supplies its own action. The surrounding page only arranges them.
-const methodAction = (method: SignInMethod, next: string, label?: string) =>
-  `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}">${method.button.mark}${label ?? method.button.text}</a>`;
+const methodAction = (
+  method: SignInMethod,
+  next: string,
+  label?: string,
+  sheet?: string,
+) =>
+  `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}">${method.button.mark}${label ?? method.button.text}</a>`;
 const discordAction = (next: string, label?: string) =>
   methodAction(DISCORD_METHOD, next, label);
 function demoAccount(
   next: string,
   origin: string | undefined,
   error: "error" | "limited" | false,
+  sheet?: string,
 ) {
   // The Auth host's public landing page is /. Post credentials only to
   // its explicit sign-in endpoint, independent of the return destination.
   const auth = origin ? publicUrl("/signin", origin) : "/signin";
-  const action = auth === "/signin" ? auth : new URL("/signin", auth).href;
+  const path = sheet ? `/signin?sheet=${encodeURIComponent(sheet)}` : "/signin";
+  const action = auth === "/signin" ? path : new URL(path, auth).href;
   return `<details class="demo-account"${error ? " open" : ""}>
     <summary id="demo-account"${error ? ' aria-describedby="demo-error" autofocus' : ""}>Demo account</summary>
     <form class="stack" method="post" action="${escapeHtml(action)}" aria-labelledby="demo-account">
@@ -268,6 +276,8 @@ export function signInPage(
   origin?: string,
   theme?: Theme,
   demo: boolean | "error" | "limited" = false,
+  userAgent = "",
+  sheet?: string,
 ) {
   const app = entryApp(next);
   const available = demo && (app === "player" || app === "gameday");
@@ -278,14 +288,19 @@ export function signInPage(
     app,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions:
-      SIGN_IN_METHODS.map((method) => methodAction(method, next)).join("") +
+      SIGN_IN_METHODS.filter((method) => canOpenSignIn(userAgent, method.start))
+        .map((method) => methodAction(method, next, undefined, sheet))
+        .join("") +
       (available
-        ? demoAccount(next, origin, demo === true ? false : demo)
+        ? demoAccount(next, origin, demo === true ? false : demo, sheet)
         : ""),
     // After an unsuccessful POST the destination came from the form body.
     themeAction:
       available && typeof demo === "string" && origin
-        ? publicUrl(`/signin?next=${encodeURIComponent(next)}`, origin)
+        ? publicUrl(
+            `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`,
+            origin,
+          )
         : undefined,
     origin,
   });

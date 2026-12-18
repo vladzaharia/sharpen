@@ -55,7 +55,7 @@ public final class OfflineRunner extends AndroidJUnitRunner {
                 @Override public ActivityResultContract<Intent, ?> getContract() {
                     return new ActivityResultContracts.StartActivityForResult();
                 }
-            }, "test.browser", url, switchingAccount());
+            }, "test.browser", url, switchingAccount() || Routes.linking(Routes.query(Routes.https(url)).get("via")));
             return true;
         }
 

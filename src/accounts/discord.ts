@@ -9,7 +9,7 @@ import {
 import type { Env } from "../env";
 import { originOf } from "../hosts";
 import { accounts } from "./index";
-import { FINISH_PATH } from "./options";
+import { finishPath, nativePending } from "./native";
 import { startedClears } from "./session";
 
 const LOGIN_SECONDS = 600;
@@ -20,7 +20,13 @@ const RETRY_ERRORS = [
   "interaction_required",
 ];
 
-export type Login = { silent: boolean; next: string; expires: number };
+export type Login = {
+  silent: boolean;
+  next: string;
+  expires: number;
+  sheet?: string;
+  state?: string;
+};
 
 /** Reads the login cookie this attempt set, or null when it is missing, forged or expired. */
 export async function readLogin(request: Request, env: Env) {
@@ -40,7 +46,16 @@ export async function startDiscord(
   next: string,
   interactive: boolean,
 ): Promise<Response> {
-  const auth = originOf(new URL(request.url).origin, "auth");
+  const url = new URL(request.url);
+  const pending = await nativePending(request, env, url);
+  if (
+    url.searchParams.has("sheet") &&
+    (!pending || pending.approved || pending.next !== next)
+  )
+    return accessPage(request, env, "expired", 400);
+  // Better Auth round-trips this path inside its provider state.
+  const finish = finishPath(pending?.attempt);
+  const auth = originOf(url.origin, "auth");
   const headers = new Headers({
     "Content-Type": "application/json",
     Origin: auth,
@@ -54,8 +69,8 @@ export async function startDiscord(
         headers,
         body: JSON.stringify({
           provider: "discord",
-          callbackURL: FINISH_PATH,
-          errorCallbackURL: FINISH_PATH,
+          callbackURL: finish,
+          errorCallbackURL: finish,
           disableRedirect: true,
           additionalParams: interactive ? { prompt: "consent" } : undefined,
         }),
@@ -75,7 +90,17 @@ export async function startDiscord(
   for (const value of started.headers.getSetCookie())
     response.headers.append("Set-Cookie", value);
   const login = await signCookie(
-    { silent: !interactive, next, expires: Date.now() + LOGIN_SECONDS * 1000 },
+    {
+      silent: !interactive,
+      next,
+      expires: Date.now() + LOGIN_SECONDS * 1000,
+      ...(pending
+        ? {
+            sheet: pending.attempt,
+            state: new URL(target).searchParams.get("state"),
+          }
+        : {}),
+    },
     env.SESSION_SECRET,
   );
   response.headers.append(
@@ -93,10 +118,17 @@ export async function discordCallback(
   const url = new URL(request.url);
   if (RETRY_ERRORS.includes(url.searchParams.get("error") ?? "")) {
     const login = await readLogin(request, env);
-    if (login?.silent) {
+    if (
+      login?.silent &&
+      (!login.sheet ||
+        (login.state &&
+          url.searchParams.getAll("state").length === 1 &&
+          url.searchParams.get("state") === login.state))
+    ) {
       const retry = new URL("/auth/discord", url.origin);
       retry.searchParams.set("interactive", "1");
       retry.searchParams.set("next", login.next);
+      if (login.sheet) retry.searchParams.set("sheet", login.sheet);
       return Response.redirect(retry.toString(), 302);
     }
   }

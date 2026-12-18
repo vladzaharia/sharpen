@@ -30,11 +30,11 @@ extension Product {
         let path = parts.percentEncodedPath
         if path == "/" || path.isEmpty || path == root { return true }
         #if STRIDE
-            if path == "/profile" {
+            if path == "/profile" || path == root + "/profile" {
                 return !(parts.queryItems ?? []).contains { $0.name == "id" }
             }
             if [
-                calendar, root + "/games", root + "/profile", root + "/rules",
+                calendar, root + "/games", root + "/rules",
                 root + "/sharpening", root + "/settings",
             ].contains(path) {
                 return true
@@ -82,8 +82,10 @@ extension Product {
             value.utf8.allSatisfy({ (33...126).contains($0) }),
             var parts = URLComponents(string: value)
         else { return nil }
-        if parts.percentEncodedPath == "/go" { parts.path = root }
-        if parts.percentEncodedPath == "/apps" {
+        #if STRIDE
+            if parts.percentEncodedPath == "/profile" { parts.path = root + "/profile" }
+        #endif
+        if ["/apps", "/go"].contains(parts.percentEncodedPath) {
             // A session can expire on My apps. Return to this product with
             // the same server, without passing the chooser's query options.
             let items = parts.queryItems ?? []
@@ -92,9 +94,7 @@ extension Product {
             parts.path = root
             parts.queryItems = scope.isEmpty ? nil : scope
         }
-        guard
-            parts.percentEncodedPath.hasPrefix(root)
-                || (parts.percentEncodedPath == "/profile" && id == "stride"),
+        guard parts.percentEncodedPath.hasPrefix(root),
             let next = parts.string, next.utf8.count <= 300
         else { return nil }
         parts.scheme = "https"
@@ -103,15 +103,40 @@ extension Product {
         return next
     }
 
+    /// Account is shared across apps. Its ticket may return to this product
+    /// and server only. A Stride profile may return only to that same profile.
+    func linkDestination(from source: URL) -> String? {
+        guard let parts = URLComponents(url: source, resolvingAgainstBaseURL: false),
+            parts.port == nil, parts.fragment == nil
+        else { return nil }
+        let items = parts.queryItems ?? []
+        guard validScope(items) else { return nil }
+        if (source.secureHost == auth && parts.percentEncodedPath == "/")
+            || (source.secureHost == host && ["/", root].contains(parts.percentEncodedPath))
+        {
+            guard items.allSatisfy({ $0.name == "guild" }) else { return nil }
+            return root + (items.first?.value.map { "?guild=" + $0 } ?? "")
+        }
+        #if STRIDE
+            if accepts(source), ["/profile", root + "/profile"].contains(parts.percentEncodedPath),
+                items.allSatisfy({ ["guild", "sig"].contains($0.name) })
+            {
+                return root + "/profile" + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
+            }
+        #endif
+        return nil
+    }
+
     /// Sensitive endpoints are never general destinations. A one-time
     /// exchange requires a pending, app-created POST in the main frame.
     func navigation(
-        to url: URL, method: String, tapped: Bool, exchanging: Bool = false
+        to url: URL, method: String, tapped: Bool, exchanging: Bool = false, source: URL? = nil
     ) -> Navigation {
         let get = method == "GET"
         let host = url.secureHost
         if host == self.host || host == auth || host == launcher,
-            url.path(percentEncoded: true) == "/auth/logout" {
+            url.path(percentEncoded: true) == "/auth/logout"
+        {
             return method == "POST" && url.query == nil && url.fragment == nil ? .page : .reject
         }
         if host == self.host { return get && accepts(url) ? .page : .reject }
@@ -129,19 +154,26 @@ extension Product {
                 return get ? .page : .reject
             case Authentication.exchangePath:
                 return exchanging && method == "POST" && parts.query == nil ? .page : .reject
-            case let path where path.hasPrefix("/auth/") && !path.hasPrefix("/auth/native/")
-                && !path.hasPrefix("/auth/callback/") && !path.hasPrefix("/auth/finish/")
-                && !["/auth/finish", "/auth/callback"].contains(path):
-                guard get, tapped, let items = parts.queryItems, items.count == 1,
+            default:
+                let path = parts.percentEncodedPath
+                guard get, tapped, parts.port == nil, let purpose = Authentication.Purpose(via: path),
+                    parts.percentEncodedQuery?.hasPrefix("next=") == true,
+                    let items = parts.queryItems, items.count == 1,
                     items[0].name == "next", let value = items[0].value,
                     let next = destination(value)
                 else { return .reject }
+                if purpose == .link {
+                    guard let source, next == linkDestination(from: source),
+                        value == next || (id == "stride" && next == root + value)
+                    else { return .reject }
+                } else if let source, source.secureHost != auth || !["/", "/signin"].contains(source.path) {
+                    return .reject
+                }
                 return .signIn(next: next, via: path)
-            default:
-                return .reject
             }
         }
-        guard get, tapped else { return .reject }
+        let path = url.path(percentEncoded: false)
+        guard get, tapped, !path.hasPrefix("/auth/link/"), !path.hasPrefix("/auth/email") else { return .reject }
         if host != nil { return .external }
         // Account support and explicit player contact actions use system apps.
         if url.absoluteString == "mailto:\(support)" { return .external }

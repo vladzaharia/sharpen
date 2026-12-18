@@ -1,6 +1,7 @@
 package here.sharpen.mobile;
 
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -29,7 +30,6 @@ import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import java.net.URI;
-import java.util.Map;
 import java.nio.charset.StandardCharsets;
 
 /** Each product owns one browsing history and its own private cookie and web storage. */
@@ -52,6 +52,9 @@ public class MainActivity extends ComponentActivity {
     private final ActivityResultLauncher<Intent> authTab = AuthTabIntent.registerActivityResultLauncher(
             this, result -> authResult(result.resultCode, result.resultUri));
     private String tabAttempt;
+    private String linkPage;
+    private boolean signingOut;
+    private int accountVersion;
     private boolean launching;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
@@ -175,8 +178,8 @@ public class MainActivity extends ComponentActivity {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())
                 || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         URI uri = Routes.https(intent.getDataString());
-        int pending = ++navigation;
         if (routes.app(uri)) {
+            int pending = ++navigation;
             if (GameTarget.marked(routes, uri)) {
                 PlanStore.SERIAL.execute(() -> {
                     PlanStore.Sample copy = new PlanStore(this).read();
@@ -204,9 +207,10 @@ public class MainActivity extends ComponentActivity {
             return true;
         }
         if (!Routes.is(uri, routes.host, Routes.CALLBACK)) return false;
+        int version = accountVersion;
         SignInStore.SERIAL.execute(() -> {
             SignIn.Return result = auth.finish(uri, System.currentTimeMillis());
-            runOnUiThread(() -> complete(result));
+            runOnUiThread(() -> complete(result, version));
         });
         return true;
     }
@@ -215,58 +219,83 @@ public class MainActivity extends ComponentActivity {
         String attempt = tabAttempt;
         if (attempt == null) return;
         tabAttempt = null;
+        int version = accountVersion;
         URI uri = code == AuthTabIntent.RESULT_OK && redirect != null ? Routes.https(redirect.toString()) : null;
         SignInStore.SERIAL.execute(() -> {
             SignIn.Return result = auth.tab(attempt, uri, code == AuthTabIntent.RESULT_CANCELED,
                     System.currentTimeMillis());
-            runOnUiThread(() -> complete(result));
+            runOnUiThread(() -> complete(result, version));
         });
     }
 
-    private void complete(SignIn.Return result) {
-        if (isFinishing() || isDestroyed()) return;
-        if (result.result() != SignIn.Result.IGNORED) tabAttempt = null;
+    private void complete(SignIn.Return result, int version) {
+        if (version != accountVersion || isFinishing() || isDestroyed()) return;
+        String source = linkPage;
+        if (result.result() != SignIn.Result.IGNORED) {
+            tabAttempt = null;
+            linkPage = null;
+        }
         switch (result.result()) {
             case ACCEPTED -> {
+                if (source != null && web != null && !source.equals(web.getUrl())) return;
                 prepare();
                 signingIn = true;
                 document = Routes.publicUrl(Routes.AUTH, Routes.EXCHANGE);
                 web.postUrl(document,
                         result.form().getBytes(StandardCharsets.UTF_8));
             }
-            case FAILED -> problem(R.string.sign_in_failed);
+            case FAILED -> problem(source == null ? R.string.sign_in_failed : R.string.link_failed);
             case CANCELLED, IGNORED -> {
                 if (web == null && recovery.getVisibility() != View.VISIBLE) open(destination);
             }
         }
     }
 
-    /** Called only on the Auth page's sign-in link, never for subframes or network requests. */
-    void signIn(URI link) {
-        Map<String, String> fields = Routes.query(link);
-        if (fields == null || !routes.validNext(fields.get("next"))) return;
-        if (launching || tabAttempt != null) return;
+    /** Only called for a main-frame GET tap. The issuing document stays in memory. */
+    void signIn(URI link, URI source) {
+        String next = routes.browserDestination(link, source);
+        if (next == null || launching || tabAttempt != null || signingOut) return;
+        boolean linking = Routes.linking(Routes.signInStart(link));
+        int page = navigation;
         launching = true;
         SignInStore.SERIAL.execute(() -> {
-            String start = auth.start(link, System.currentTimeMillis());
+            String start = auth.start(link, source, System.currentTimeMillis());
             runOnUiThread(() -> {
                 launching = false;
-                if (isFinishing() || isDestroyed()) return;
-                if (start == null) problem(R.string.sign_in_failed);
-                else if (!browse(start)) {
+                if (isFinishing() || isDestroyed() || navigation != page
+                        || linking && (web == null || !source.toString().equals(web.getUrl()))) {
+                    if (start != null) abandonStart(start);
+                    return;
+                }
+                destination = Routes.publicUrl(routes.host, next);
+                linkPage = linking ? source.toString() : null;
+                if (start == null) {
+                    linkPage = null;
+                    problem(linking ? R.string.link_failed : R.string.sign_in_failed);
+                } else if (!browse(start)) {
                     tabAttempt = null;
-                    SignInStore.SERIAL.execute(auth::cancel);
-                    problem(R.string.browser_needed);
+                    linkPage = null;
+                    abandonStart(start);
+                    if (linking) offerWebAccount();
+                    else problem(R.string.browser_needed);
                 }
             });
         });
+    }
+
+    private void abandonStart(String start) {
+        // A recreated activity may already have started a different sign-in.
+        String attempt = SignIn.attempt(start);
+        SignInStore.SERIAL.execute(() -> auth.abandon(attempt, System.currentTimeMillis()));
     }
 
     void signedOut() {
         browserMode.edit().putBoolean("switch", true).apply();
         SignInStore.SERIAL.execute(auth::cancel);
         runOnUiThread(() -> {
+            accountVersion++;
             tabAttempt = null;
+            linkPage = null;
             signingIn = false;
             navigation++;
             destination = routes.home;
@@ -279,11 +308,21 @@ public class MainActivity extends ComponentActivity {
         return browserMode.getBoolean("switch", false);
     }
 
+    /** A product URL alone is not evidence of a successful account switch. */
+    void verifiedSession() {
+        if (!signingOut && web != null && routes.app(Routes.https(web.getUrl())) && switchingAccount()) {
+            browserMode.edit().remove("switch").apply();
+        }
+    }
+
     boolean browse(String start) {
         try {
             String browser = CustomTabsClient.getPackageName(this, null);
-            boolean isolated = switchingAccount() && browser != null
-                    && CustomTabsClient.isEphemeralBrowsingSupported(this, browser);
+            boolean switching = switchingAccount();
+            SignIn.Browser mode = SignIn.browser(linkPage != null, switching, browser != null
+                    && (linkPage != null || switching) && CustomTabsClient.isEphemeralBrowsingSupported(this, browser));
+            if (mode == SignIn.Browser.WEB_ACCOUNT) return false;
+            boolean isolated = mode == SignIn.Browser.PRIVATE;
             if (browser != null && CustomTabsClient.isAuthTabSupported(this, browser)) {
                 launchAuthTab(authTab, browser, start, isolated);
                 return true;
@@ -299,11 +338,27 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
+    /** Never fall back to a regular browser with a link ticket in its history. */
+    private void offerWebAccount() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.manage_in_browser)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.open_account, (dialog, which) -> {
+                    try {
+                        Uri account = Uri.parse(Routes.publicUrl(Routes.AUTH, "/"));
+                        startActivity(new Intent(Intent.ACTION_VIEW, account).addCategory(Intent.CATEGORY_BROWSABLE));
+                    } catch (ActivityNotFoundException | SecurityException unavailable) {
+                        Toast.makeText(this, R.string.no_handler, Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
     void launchAuthTab(ActivityResultLauncher<Intent> launcher, String browser, String start, boolean isolated) {
         AuthTabIntent tab = new AuthTabIntent.Builder().setEphemeralBrowsingEnabled(isolated).build();
         tab.intent.setPackage(browser);
         // Save only an attempt fingerprint, never the verifier, code, form or callback URI.
-        tabAttempt = SignIn.challenge(Routes.query(Routes.https(start)).get("state"));
+        tabAttempt = SignIn.attempt(start);
         tab.launch(launcher, Uri.parse(start), routes.host, Routes.CALLBACK);
     }
 
@@ -353,6 +408,8 @@ public class MainActivity extends ComponentActivity {
 
     void started(String url) {
         navigation++;
+        URI uri = Routes.https(url);
+        signingOut = Routes.logout(uri) || signingOut && Routes.accountHome(uri);
         document = url;
         device.started(url);
     }
@@ -365,12 +422,18 @@ public class MainActivity extends ComponentActivity {
 
     void loaded(WebView current, String url) {
         if (web != current || recovery.getVisibility() == View.VISIBLE || !routes.page(Routes.https(url))) return;
-        boolean inApp = routes.app(Routes.https(url));
+        URI page = Routes.https(url);
+        boolean inApp = routes.app(page);
+        // The Account form confirms sign-out with a 303 to the bare auth root.
+        if (signingOut && Routes.accountHome(page)) {
+            signedOut();
+            device.signedOut();
+        }
+        signingOut = false;
         // A user who reaches the sign-in screen must not be able to go Back to a former account.
         if (!inApp) web.clearHistory();
         if (signingIn && inApp) {
             signingIn = false;
-            browserMode.edit().remove("switch").apply();
             web.clearHistory();
         }
         visited(url);
@@ -385,6 +448,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     void problem(int message, String failed) {
+        signingOut = false;
         boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
         if (app) destination = failed;
         frame.removeCallbacks(timeout);

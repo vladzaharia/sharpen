@@ -1,6 +1,7 @@
 import { base64url, hex } from "../bytes";
 import type { Env } from "../env";
 import { cookieDomain } from "../hosts";
+import { deviceAppAt } from "../mobile/model";
 import { isSnowflake } from "../protocol";
 import { reviewRequest } from "../review/access";
 import { REVIEW_USER, reviewActor } from "../review/club";
@@ -209,7 +210,13 @@ export async function readSession(
   if (!headers) return null;
   const bearer = headers.has("Authorization");
   const database = fresh || !["GET", "HEAD"].includes(request.method);
-  const auth = accounts(env, new URL(request.url).origin);
+  const url = new URL(request.url);
+  // Background jobs use a copy of the app's cookie. Only a foreground request
+  // can save a renewal. A background POST must still check the database.
+  const background =
+    request.method === "POST" && deviceAppAt(url.pathname) !== null;
+  const mayRenew = !bearer && !background;
+  const auth = accounts(env, url.origin);
   // With `deferSessionRefresh`, a GET read never writes; only a POST renews.
   const get = (method: "GET" | "POST", query: Record<string, boolean>) =>
     auth.api
@@ -218,16 +225,14 @@ export async function readSession(
       .catch(() => null);
   let result = await get("GET", {
     ...(database ? { disableCookieCache: true } : {}),
-    // An Activity session never renews.
-    ...(bearer ? { disableRefresh: true } : {}),
+    ...(!mayRenew ? { disableRefresh: true } : {}),
   });
   const due = result?.response as { needsRefresh?: boolean } | null;
   // Only a person's browser session renews; a demo or Activity session never moves.
-  if (!bearer && due?.needsRefresh && !result?.response?.session.audience)
+  if (mayRenew && due?.needsRefresh && !result?.response?.session.audience)
     result = await get("POST", { disableCookieCache: true });
   if (!result) return null;
-  // Only a browser's cookie is renewed; a bearer never turns into a cookie.
-  const set = bearer ? [] : result.headers.getSetCookie();
+  const set = mayRenew ? result.headers.getSetCookie() : [];
   const found = result.response;
   if (!found) {
     // What the library sends for a session that is gone clears the stale cookie.
