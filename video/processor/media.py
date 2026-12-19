@@ -266,10 +266,15 @@ def _encode_cut(
             "-bufsize",
             str(int(rate * burst)),
         ]
-    # Let x264 use B frames at steady cadence. On a variable clock, encode in
-    # presentation order so the final packet can retain its actual duration.
+    # Use a frame-sized encoder tick for steady cuts. With a much finer
+    # container tick, FFmpeg 5 can report N/A durations on reordered packets,
+    # including a newly encoded tail. The muxer still uses the original clock.
+    steady = _steady(pts, stop, source.frame_ticks)
+    encoder_tick = source.time_base * (source.frame_ticks if steady else 1)
+    # Keep variable timestamps in presentation order so the last packet
+    # can retain its exact duration.
     timing = []
-    if not _steady(pts, stop, source.frame_ticks):
+    if not steady:
         timing = [
             "-bf",
             "0",
@@ -282,7 +287,7 @@ def _encode_cut(
         "-fps_mode",
         "passthrough",
         "-enc_time_base",
-        str(source.time_base),
+        str(encoder_tick),
         "-c:v",
         "libx264",
         "-preset",

@@ -225,10 +225,21 @@ class RecordingBoundaries(unittest.TestCase):
             "0",
             "-threads:v",
             "1",
+            # FFmpeg 5 applies setts on the muxer's clock and its default
+            # frame sync rewrites the last sample duration. Keep both clocks
+            # in tenths so the fixture has exactly the intended 1.1 s hold.
+            "-fps_mode",
+            "passthrough",
+            "-video_track_timescale",
+            "10",
             "-bsf:v",
             "setts=duration='if(eq(N,29),11,DURATION)'",
             str(self.source),
         )
+        opened = probe(0, {"path": str(self.source), "angle": "rink", "offset": 0})
+        video = media._video(opened)
+        self.assertEqual(len(video.pts), 30)
+        self.assertEqual((video.duration - video.pts[-1]) * opened.time_base, Fraction(11, 10))
         block = Block(START, START + 4000, 0, 4000)
         self.verify(block)
         with self.assertRaisesRegex(JobError, "incomplete"):

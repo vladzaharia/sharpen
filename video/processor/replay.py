@@ -90,8 +90,10 @@ def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int
             "-1",
             "-map_chapters",
             "-1",
+            # Older segment muxers replace an empty compressor name with
+            # the library name. Keep only the generic codec label.
             "-metadata:s:v",
-            "encoder=",
+            "encoder=H.264",
             "-fflags",
             "+bitexact",
             "-vf",
