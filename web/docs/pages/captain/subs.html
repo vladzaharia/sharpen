@@ -1,7 +1,7 @@
 <!--
 title: Subs, waitlist and duties
 description: Find a goalie or skater, place a guest in the lineup, manage the waitlist and assign duties.
-aliases: find a goalie, find a sub, place a guest
+aliases: find a goalie, find a sub, place a guest, Ask all, Ask in order, available subs, move in, assign a duty
 group: captain
 order: 3
 -->
@@ -13,10 +13,10 @@ order: 3
 <ol class="steps">
 <li><h3>Choose the open spot</h3><p>From <strong>Goalie out</strong>, choose <strong>Find goalie</strong>. For a skater, open the empty spot in <strong>Lineup</strong> and choose <strong>Find sub</strong>. With team lineups or position matching off, choose <strong>Options → Find skater</strong>.</p></li>
 <li><h3 id="choose-how-to-ask">Check the cutoff</h3><p>A 9:30 PM game gives you until 9 PM. Choose <strong>Ask all</strong> to invite everyone eligible at once, or <strong>Ask in order</strong> to give Remy a turn before Cole.</p></li>
-<li><h3>Start asking</h3><p>Check the names and select <strong>Start asking</strong>. Return through <strong>View ask</strong> to check replies or <strong>Stop asking</strong> if you fill the spot another way.</p></li>
+<li><h3>Start asking</h3><p>Check the names and choose <strong>Start asking</strong>. To invite only players who shared availability, choose <strong>Ask all</strong> and look for a button such as <strong>Ask 1 available sub</strong>. Return through <strong>View ask</strong> to check replies, or choose <strong>Stop asking</strong> if you fill the spot another way.</p></li>
 </ol>
 <div class="pair">
-<figure class="shot phone"><img src="/docs/img/captain-find-sub-phone.webp" alt="Find goalie with Ask all selected. Remy and Cole can both answer before 9 PM."></figure>
+<figure class="shot phone"><img src="/docs/img/captain-find-sub-phone.webp" alt="Ask all can reach Remy and Cole. Remy is available until 10 PM. Ask 1 available sub invites only Remy."></figure>
 <figure class="shot"><img src="/docs/img/captain-find-sub-desktop.webp" alt="Ask in order shows Remy first and Cole second, with eight minutes left until the cutoff."></figure>
 </div>
 <p>In <a href="/docs/captain/discord#find-sub-in-discord">Manage game in Discord</a>, choose <strong>Game</strong>, then <strong>Find goalie</strong> or <strong>Find sub</strong>. Use <strong>Cancel ask</strong> to stop.</p>
@@ -49,8 +49,8 @@ order: 3
 <h2>Who gets asked</h2>
 <p>Rally starts with players still waiting for this game who are no longer on the team. It then checks <strong>Team subs</strong> for the position and finally the <strong>Server list</strong>. For a waiting team member, use <a href="#the-waitlist">Move in</a>.</p>
 <p id="check-who-is-listed">Players on either team are excluded from guest requests. A name on the list doesn’t guarantee delivery. <strong>Requests off</strong>, a missing Discord account, blocked messages or an existing In or Maybe can rule someone out. <strong>Clash</strong> warns of an overlap and still allows an invitation.</p>
-<p>Players choose <strong>Sub requests</strong> separately from reminders. <strong>Off</strong> stops requests, <strong>My teams</strong> allows requests from teams that list them as a sub, and <strong>Any team</strong> includes the server list.</p>
-<p><strong>Available until</strong> means the player is open to games that start before that time. When only some players are available, use <strong>Ask all</strong> in Rally and choose the button showing how many available subs you can ask. Discord offers the same choice under <strong>Find sub</strong> and <strong>Find goalie</strong>. The spot stays open until someone accepts.</p>
+<p>Players choose <a href="/docs/player/team#who-may-ask-me-to-sub">who can ask them to sub</a> separately from reminders. <strong>Off</strong> stops requests, <strong>My teams</strong> allows requests from teams that list them as a sub, and <strong>Any team</strong> includes the server list. Check <strong>Sub positions</strong> with a player who wants to cover a different position.</p>
+<p><strong>Available until</strong> refers to puck drop. A 9:30 PM start fits Remy’s 10 PM cutoff even though the game ends later. A player can still decline. Check for an acceptance before counting them in.</p>
 <table>
 <caption>How long Ask in order waits before trying the next person</caption>
 <thead><tr><th>Time before the game</th><th>Wait per turn</th></tr></thead>
@@ -61,6 +61,7 @@ order: 3
 </tbody>
 </table>
 <p>An earlier invitee can still claim the open spot during a later turn. A decline stands. Quiet hours pause requests unless the game starts less than three hours after quiet hours end. The 30-minute cutoff applies to both ways of asking.</p>
+<p>With eight minutes left before the cutoff, the first turn could take all eight. Choose <strong>Ask all</strong> to reach both goalies in time.</p>
 
 <h2>The sub list</h2>
 <p>Use <strong>Subs → Add sub</strong>. Search by <strong>Name or number</strong>, choose a player and position, then choose <strong>Add sub</strong>. You can’t add someone who’s on the team or already listed.</p>
@@ -74,7 +75,7 @@ order: 3
 <h2 id="the-waitlist">The waitlist</h2>
 <p>The waitlist belongs to one game. Skaters and goalies who answer In beyond their limit wait in reply order. When a spot opens, the first eligible player moves up and gets a message. Lowering a limit leaves players who are already in where they are.</p>
 <p>Open <strong>Lineup → Waitlist</strong> or <strong>Replies → Waitlist</strong> to check places and reply times. In Discord use <strong>Waitlist and duties</strong> in Manage game.</p>
-<figure class="shot phone"><img src="/docs/img/captain-waitlist-phone.webp" alt="Three skaters are waiting. Lu is first with Move in and Down available."></figure>
+<figure class="shot phone"><img src="/docs/img/captain-waitlist-phone.webp" alt="Lu, Jo and Tay in waitlist order with their reply times. Lu can move in or down. Jo can move in, up or down."></figure>
 <dl class="defs">
 <div><dt>Move in</dt><dd>Bring the player in now and send the moved-up message. If you’ll exceed the limit, review the warning before choosing <strong>Move in anyway</strong>.</dd></div>
 <div><dt>Up or Down</dt><dd>Change the order without sending a message.</dd></div>

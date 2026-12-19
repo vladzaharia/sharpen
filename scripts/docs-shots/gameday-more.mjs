@@ -34,6 +34,7 @@ const candidates = subs
     source: "team",
     off: false,
     clash: false,
+    ...(personId === "s1" && { availableUntil: pinned + 72 * 60 }),
   }));
 const data = (s, find) => ({
   version: 4,

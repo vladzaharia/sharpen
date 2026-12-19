@@ -24,6 +24,7 @@
     const normalize = (value) =>
       value
         .toLowerCase()
+        .replace(/[’']/g, "")
         .replace(/[\s\p{Dash_Punctuation}]+/gu, " ")
         .trim();
     // A result is a real link to the documented API. Start with the rendered

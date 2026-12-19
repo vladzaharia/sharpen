@@ -273,12 +273,57 @@
       ]
     ]
   },
+  "cantPost": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "## {{e:warning}} Could not post · vs Northshore",
+      "The Who's in card could not be posted in the team channel"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:sync}} Retry",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
   "fallback": {
     "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "## {{e:warning}} Goalie out · vs Northshore",
       "{{e:goalie_start}} {{e:number_31}} Dee dropped out · 6:30 PM"
+    ],
+    "rows": [
+      [
+        {
+          "label": "I'm on it",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "claimed": {
+    "accent": 14388796,
+    "sent": "Dec 17, 6:31 PM",
+    "lines": [
+      "## {{e:warning}} Goalie out · vs Northshore",
+      "{{e:goalie_start}} {{e:number_31}} Dee dropped out · 6:30 PM",
+      "Kim ({{e:rank_c}} Captain) is on it · 6:31 PM"
     ],
     "rows": [
       [
@@ -506,6 +551,25 @@
         {
           "label": "{{e:league}} Open season",
           "style": 5
+        }
+      ]
+    ]
+  },
+  "testDm": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:30 PM",
+    "lines": ["## Test DM", "DMs from your teams reach you here"],
+    "rows": [
+      [
+        {
+          "label": "{{e:game}} My games",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:reminder}} Reminders",
+          "style": 2
         }
       ]
     ]
@@ -809,13 +873,26 @@
       ]
     ]
   },
+  "phoneCleared": {
+    "accent": 2662524,
+    "sent": "Dec 17, 6:31 PM",
+    "lines": ["## Number cleared", "Nobody can add one for you."],
+    "rows": [
+      [
+        {
+          "label": "Add my number",
+          "style": 2
+        }
+      ]
+    ]
+  },
   "isThisYou": {
     "accent": 2662524,
     "sent": "Dec 9, 3:00 PM",
     "lines": [
       "## {{e:link_suggested}} Is this you?",
       "{{e:team}} Ice Owls roster · {{e:number_07}} Sam",
-      "{{e:league}} Kraken Hockey League"
+      "{{e:league}} Lakeside Hockey League"
     ],
     "rows": [
       [

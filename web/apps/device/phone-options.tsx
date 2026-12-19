@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { nativeClient } from "../../../src/core/native-client";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import { checkRange, type Preferences } from "../../../src/mobile/planner";
 import { Button, Notice, Switch } from "../../ui";
@@ -84,7 +85,9 @@ export function PhoneOptions({
     ],
     search: [
       "Search for rinks and rules",
-      "Find rinks and rulebook entries in phone search.",
+      nativeClient(navigator.userAgent)?.platform === "iOS"
+        ? "Spotlight can show rinks, team event locations and rules."
+        : "Find rinks and rulebook entries in phone search.",
     ],
   } as const;
 
