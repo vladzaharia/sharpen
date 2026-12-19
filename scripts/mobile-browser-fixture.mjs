@@ -128,6 +128,22 @@ export async function accountControls(page, shot) {
   }
   await signInControls(page, shot);
   await linkControls(page, shot);
+  await button(page, "Phone features").click();
+  const features = page.getByRole("dialog", { name: "Phone features" });
+  const search = features.getByRole("switch", {
+    name: "Search for rinks and rules",
+  });
+  await search.waitFor();
+  const apple = await page.evaluate(() =>
+    navigator.userAgent.includes(" iOS "),
+  );
+  assert.match(
+    await features.textContent(),
+    apple ? /Spotlight.*team event locations/ : /rinks and rulebook entries/,
+  );
+  await shot("phone-features");
+  await page.keyboard.press("Escape");
+  await features.waitFor({ state: "hidden" });
   const blocks = `${origin}/api/people/blocks**`;
   const api = (route) =>
     route.fulfill({
