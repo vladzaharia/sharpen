@@ -78,10 +78,10 @@ export function setTeamHone(
       .toArray().length
   )
     throw new InputError("Team not found.");
-  const { serverHoneEnabled, options, honePlusEnabled } = lineupSettings(
-    sql,
-    teamId,
-  );
+  const { serverHoneEnabled, options, honePlusEnabled, honePlusGranted } =
+    lineupSettings(sql, teamId);
+  if (action === "hone-plus" && !honePlusGranted)
+    throw new InputError("This option is unavailable.");
   if (!serverHoneEnabled) throw new InputError("Hone is off for this server.");
   const plus = action === "hone-plus";
   if (plus && !options.honeEnabled)

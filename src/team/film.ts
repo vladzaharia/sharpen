@@ -1,6 +1,7 @@
 import { fixtureSide, type JerseyColors } from "../core/jerseys";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
+import { supersedeScrimmageLinks } from "./coaching/scrimmage-conflicts";
 import { validFilmDetail } from "./film-detail";
 import { filmPlan } from "./film-plan";
 import type { Film, Review } from "./film-types";
@@ -57,7 +58,8 @@ function parseFilm(value: unknown, date: string, kind: string): Film {
   const url = plain(r.url, 160);
   requireFilm(
     !url ||
-      (r.role === "skater" &&
+      (kind === "scrimmage" &&
+        r.role === "skater" &&
         url === `https://skyblue-hockey.pages.dev/${date}/${number}/`),
   );
   const seconds = count(r.seconds, 21600, 1);
@@ -118,7 +120,7 @@ export function saveFilm(
   now: number,
 ) {
   if (!lineupSettings(sql, game.team_id).honePlusEnabled)
-    throw new InputError("Hone+ is off for this team.");
+    throw new InputError("Game film is unavailable.");
   if (game.gameday_revision !== payload.revision || game.id !== payload.gameId)
     throw new InputError("This game changed. Reload and try again.");
   requireFilm(
@@ -143,6 +145,8 @@ export function saveFilm(
     jerseys.add(report.number);
     return { personId: entry.personId, report };
   });
+  // Retire links covered by a previous import even when the replacement is empty.
+  if (kind === "scrimmage") supersedeScrimmageLinks(sql, game.team_id, game.id);
   sql.exec("DELETE FROM game_film WHERE game_id=?", game.id);
   sql.exec("DELETE FROM film_notes WHERE game_id=?", game.id);
   for (const row of rows)
@@ -152,6 +156,8 @@ export function saveFilm(
       row.personId,
       JSON.stringify(row.report),
     );
+  if (kind === "scrimmage" && rows.length)
+    supersedeScrimmageLinks(sql, game.team_id, game.id);
   // A later reviewed import can disprove a previous video assignment.
   // Withhold both numbers if a player was relabelled, including a role change.
   sql.exec(
@@ -219,9 +225,35 @@ export function playerFilm(
   personId: string,
   now: number,
 ): Review[] {
-  return lineupSettings(sql, teamId).honePlusEnabled
-    ? history(sql, teamId, now, personId)
-    : [];
+  if (!lineupSettings(sql, teamId).honePlusEnabled) return [];
+  const current = history(sql, teamId, now, personId);
+  const archived = sql
+    .exec<{
+      gameId: string;
+      report: string;
+      startsAt: number;
+      archiveRevision: number;
+    }>(
+      `SELECT game_id gameId,report,starts_at startsAt,revision archiveRevision FROM confirmed_scrimmage_film
+     WHERE team_id=? AND person_id=? AND ends_at<=? ORDER BY starts_at DESC LIMIT 10`,
+      teamId,
+      personId,
+      now,
+    )
+    .toArray()
+    .map(
+      ({ report, ...entry }): Review => ({
+        ...JSON.parse(report),
+        ...entry,
+        personId,
+        kind: "scrimmage",
+      }),
+    );
+  if (!archived.length) return current;
+  const seen = { skater: 0, goalie: 0 };
+  return [...current, ...archived]
+    .sort((a, b) => b.startsAt - a.startsAt || a.gameId.localeCompare(b.gameId))
+    .filter((r) => ++seen[r.role] <= 10);
 }
 
 export function filmView(

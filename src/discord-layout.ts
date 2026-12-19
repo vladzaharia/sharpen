@@ -279,7 +279,12 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("link_unlinked", ["not-me", "unlink"]),
   ...anyOf("link_suggested", ["ask-access"]),
   ...anyOf("stats", ["stats", "season", "game-stats", "leaders", "film"]),
-  ...anyOf("history", ["train-log", "group-log"]),
+  ...anyOf("history", [
+    "train-log",
+    "group-log",
+    "train-scrimmages",
+    "group-scrimmages",
+  ]),
   ...anyOf("people", ["train-players", "group-players"]),
   ...anyOf("complete", ["train-complete", "group-complete"]),
   ...anyOf("game_day", ["train-prep", "group-prep"]),
@@ -301,8 +306,8 @@ const teamAction =
     const emoji = TEAM_ACTION[rest[at] ?? ""];
     return typeof emoji === "function" ? emoji(rest.slice(at + 1)) : emoji;
   };
-// Link buttons carry no custom id, so their emoji comes from where they lead: Discord, or the first Sharpen page
-// that matches. A link to any other site is the league's.
+// Link buttons carry no custom id. Rink footage and shift charts have
+// their own destinations even when the session has no league game.
 const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/dashboard/, "dashboard"],
   [/^\/teams/, "team"],
@@ -321,6 +326,12 @@ export const linkEmoji = (url: string): EmojiName => {
     return "league";
   }
   if (parsed.hostname === "discord.com") return "servers";
+  if (
+    parsed.origin === "https://www.youtube.com" &&
+    parsed.pathname === "/watch"
+  )
+    return "rink";
+  if (parsed.origin === "https://skyblue-hockey.pages.dev") return "stats";
   return (
     LINK_DESTINATION.find(([pattern]) =>
       pattern.test(internalPath(parsed)),

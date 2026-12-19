@@ -166,7 +166,9 @@ function reviewed(sql: SqlStorage, day: number) {
   }
 }
 const enable = (sql: SqlStorage) =>
-  sql.exec("INSERT INTO team_hone(team_id,plus_enabled) VALUES('t',1)");
+  sql.exec(
+    "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
+  );
 
 describe("Workshop draft evidence", () => {
   it("uses role-specific sheet totals, honors corrections and compares without writing or identifying anyone", () =>

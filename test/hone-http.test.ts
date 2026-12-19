@@ -9,6 +9,7 @@ import type { Env } from "../src/env";
 import { clipPath } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -92,7 +93,7 @@ async function setup() {
 const enable = () =>
   db((sql) => {
     sql.exec(
-      "INSERT INTO team_hone(team_id,enabled,plus_enabled) VALUES('t',1,1)",
+      "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES('t',1,1,1)",
     );
   });
 
@@ -164,6 +165,65 @@ describe("Coaching on the authenticated team routes", () => {
         })
       ).status,
     ).toBe(400);
+  });
+
+  it("keeps the scrimmage archive exclusive and rechecks every roster link against the current C/A seat", async () => {
+    const { call, as } = await setup();
+    const date = "2025-01-12";
+    await enable();
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES ('t',?,?)",
+        date,
+        JSON.stringify(scrimmageFixture(date)),
+      );
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+    });
+    as(member, alternate);
+    for (const path of [rally, player]) {
+      const state = await (await call(path)).json();
+      expect(state).toMatchObject({ hone: true, plus: false });
+      expect(state).not.toHaveProperty("scrimmages");
+    }
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=1 WHERE team_id='t'");
+    });
+    const before = await (await call(rally)).json<{
+      scrimmages: { version: string };
+    }>();
+    expect(before.scrimmages).toMatchObject({
+      roster: [{ id: "p" }],
+      sessions: [{ date, links: [] }],
+    });
+    const next = () => ({
+      requestId: crypto.randomUUID(),
+      action: "scrimmage-link",
+      person: "p",
+      number: 0,
+      dates: [date],
+      version: before.scrimmages.version,
+    });
+    expect((await call(player, next())).status).toBe(400);
+    as(member);
+    expect((await call(rally, next())).status).toBe(403);
+    as(member, alternate);
+    const save = next();
+    const requests = await Promise.all([call(rally, save), call(rally, save)]);
+    expect(requests.map((r) => r.status)).toEqual([200, 200]);
+    const after = await (await call(player)).json<{
+      scrimmages: { sessions: object[] };
+    }>();
+    expect(after.scrimmages).toMatchObject({
+      sessions: [{ date, myNumber: 0 }],
+    });
+    expect(after.scrimmages).not.toHaveProperty("roster");
+    expect(after.scrimmages.sessions[0]).not.toHaveProperty("links");
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+    });
+    const replay = await (await call(rally, save)).json();
+    expect(replay).not.toHaveProperty("scrimmages");
+    expect(replay).not.toHaveProperty("reviews");
   });
 
   it("splits Front Office controls from Rally and refuses discovery and paid work without the grants", async () => {

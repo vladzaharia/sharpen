@@ -20,6 +20,8 @@ import {
   goalieCounters,
   roleOf,
 } from "./reads";
+import type { ScrimmageHistory } from "./scrimmage-types";
+import { scrimmageHistory } from "./scrimmages";
 import { type Finding, isRisk, topics } from "./topics";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -53,6 +55,7 @@ export type HoneData = {
   last: HoneGame | null;
   draft?: DraftInsights | null;
   evidence?: Evidence;
+  scrimmages?: ScrimmageHistory;
   reviews?: Recap[];
   reviewVersions?: Record<string, string>;
   notes?: { game: string; title: string; at: number; note: string }[];
@@ -184,9 +187,11 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
   const people = a.staff
     ? sql
         .exec<{ person_id: string }>(
-          `SELECT DISTINCT f.person_id FROM game_film f JOIN games g ON f.game_id=g.id
-    JOIN people p ON p.id=f.person_id AND p.merged_into IS NULL WHERE g.team_id=? AND g.archived_at IS NULL AND g.starts_at<=?
-    ORDER BY g.starts_at DESC LIMIT 50`,
+          `SELECT person_id FROM (
+      SELECT f.person_id,g.starts_at FROM game_film f JOIN games g ON f.game_id=g.id
+      JOIN people p ON p.id=f.person_id AND p.merged_into IS NULL WHERE g.team_id=?1 AND g.archived_at IS NULL AND g.starts_at<=?2
+      UNION ALL SELECT person_id,starts_at FROM confirmed_scrimmage_film WHERE team_id=?1 AND ends_at<=?2
+    ) GROUP BY person_id ORDER BY max(starts_at) DESC,person_id LIMIT 50`,
           a.teamId,
           a.now,
         )
@@ -232,7 +237,11 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
         return {
           ...r,
           name,
-          title: game ? gameTitle(game) : "Game",
+          title: game
+            ? gameTitle(game)
+            : r.kind === "scrimmage"
+              ? "Scrimmage"
+              : "Game",
           plan,
           drill: filmDrill(plan),
           official: line && line.goalie === (r.role === "goalie") ? line : null,
@@ -318,6 +327,8 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
   if (a.staff && options.honeEnabled && next)
     data.draft = draftInsights(sql, a.teamId, next.id, a.now);
   if (plus) {
+    const archive = scrimmageHistory(sql, a);
+    if (archive) data.scrimmages = archive;
     data.evidence = report;
     data.reviews = reviews;
     if (report && !a.staff && a.personId)

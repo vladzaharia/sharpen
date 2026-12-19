@@ -1,0 +1,19 @@
+@layer features {
+  .hs-jersey-trigger {
+    justify-self: start;
+  }
+  .hs-jersey-form {
+    display: grid;
+    gap: var(--space);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hs-jersey-form .ui-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+    column-gap: var(--space-sm);
+  }
+  .hs-jersey-form > .ui-binary {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+  }
+}

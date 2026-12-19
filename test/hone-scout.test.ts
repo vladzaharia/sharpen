@@ -96,7 +96,7 @@ function setup(sql: SqlStorage) {
     team,
   );
   sql.exec(
-    "INSERT INTO team_hone(team_id,plus_enabled) VALUES(?,1),('other',1)",
+    "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES(?,1,1),('other',1,1)",
     team,
   );
   sql.exec(

@@ -118,10 +118,19 @@ async function enter(t, options) {
   const sections = await hub.locator(".hone-grid h2").allTextContents();
   assert.equal(
     sections[0],
-    plus ? (staff ? "Team review" : "Personal coaching") : "Drills",
+    plus
+      ? staff
+        ? "Team review"
+        : options.archive
+          ? "Scrimmages"
+          : "Personal coaching"
+      : "Drills",
   );
   if (plus && t.size[0] === "phone") {
-    const action = button(page, staff ? "Game film" : "My review");
+    const action = button(
+      page,
+      staff ? "Game film" : options.archive ? "View all 2" : "My review",
+    );
     const box = await action.boundingBox();
     const bar = await page.locator(".app-nav").boundingBox();
     assert.ok(
@@ -352,6 +361,84 @@ async function finalReview(t, traffic) {
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+async function scrimmages(t, traffic, { staff }) {
+  const { page } = t;
+  const screen = staff ? "rally" : "stride";
+  await capture(t, `${screen}-archive-home`);
+  const archive = button(page, staff ? "Scrimmages" : "View all 2");
+  if (!staff) {
+    await page.getByRole("button", { name: /Jan 5 · vs Visitors/ }).click();
+    await heading(page, "Scrimmages");
+    assert.equal(
+      await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),
+      "2025-01-05",
+    );
+    await button(page, "Back").click();
+  }
+  await archive.click();
+  await heading(page, "Scrimmages");
+  const date = page.getByRole("combobox", { name: "Scrimmage date" });
+  const jersey = page.getByRole("combobox", { name: "Jersey" });
+  assert.equal(await date.inputValue(), "2025-01-12");
+  assert.equal(await jersey.inputValue(), "");
+  const timestamp = async (/** @type {string} */ name) =>
+    page.getByRole("link", { name, exact: true }).getAttribute("href");
+  assert.equal(
+    await timestamp("Follow from faceoff"),
+    "https://www.youtube.com/watch?v=test-video1&t=12s",
+  );
+  assert.equal(
+    await timestamp("Rink at goal 1"),
+    "https://www.youtube.com/watch?v=test-video2&t=50s",
+  );
+  await capture(t, `${screen}-archive`);
+  await jersey.selectOption("0");
+  await heading(page, "Shifts");
+  assert.equal(
+    await timestamp("Follow at shift 2"),
+    "https://www.youtube.com/watch?v=test-video1&t=222s",
+  );
+  await page.getByText("Compare dates", { exact: true }).click();
+  await date.selectOption("2025-01-05");
+  assert.equal(await jersey.inputValue(), "0");
+  await capture(t, `${screen}-jersey`);
+  const trigger = button(page, "Link player to #0");
+  if (staff) {
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Jersey #0" });
+    const save = button(page, "Link jersey");
+    assert.ok(await save.isDisabled());
+    await dialog
+      .getByRole("combobox", { name: "Player" })
+      .selectOption("skater");
+    await capture(t, "rally-archive-link");
+    await dialog.getByRole("checkbox", { name: /^Add #0/ }).check();
+    await save.click();
+    await button(page, "Unlink Test skater from #0").waitFor();
+    const request = traffic.writes[0];
+    assert.ok(request?.action === "scrimmage-link");
+    assert.deepEqual(request.dates, ["2025-01-05"]);
+    assert.equal(request.version, "a".repeat(24));
+    assert.equal(request.person, "skater");
+  } else {
+    assert.equal(await trigger.count(), 0);
+  }
+  assert.equal(traffic.writes.length, staff ? 1 : 0);
+  assert.deepEqual(traffic.clips, []);
+  await button(page, "Back").click();
+  await archive.waitFor();
+  const deep = new URL(page.url());
+  deep.searchParams.set("section", "scrimmages");
+  deep.searchParams.set("game", "2025-01-05");
+  deep.searchParams.set("detail", "8");
+  await page.goto(deep.href);
+  await heading(page, "Shifts");
+  assert.equal(await date.inputValue(), "2025-01-05");
+  assert.equal(await jersey.inputValue(), "8");
+  assert.deepEqual(t.errors, []);
+}
+
+/** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
 async function gated(t, traffic, { staff, tier }) {
   const { page } = t;
   const entry = new URL(page.url());
@@ -362,6 +449,12 @@ async function gated(t, traffic, { staff, tier }) {
     await page.getByRole("heading", { name: /^(Scouting|Game film)$/ }).count(),
     0,
   );
+  if (!tier || tier === "training") {
+    entry.searchParams.set("section", "scrimmages");
+    await page.goto(entry.href);
+    await heading(page, "Training");
+    assert.equal(await button(page, "Scrimmages").count(), 0);
+  }
   if (!staff) {
     const reads = traffic.reads;
     entry.searchParams.set("team", "outside");
@@ -402,6 +495,8 @@ try {
     "Use a local preview.",
   );
   for (const size of sizes) {
+    for (const staff of [false, true])
+      await check(size, { archive: true, staff, tier: "plus" }, scrimmages);
     await check(
       size,
       { tier: "plus", theme: size[0] === "tablet" ? "team" : "app" },

@@ -32,9 +32,10 @@ export function lineupSettings(sql: Sql, teamId: string) {
       server_hone: number | null;
       team_hone: number | null;
       plus_enabled: number | null;
+      plus_granted: number | null;
     }>(
       `SELECT m.method, m.lineup_enabled, m.match_positions, s.enabled AS server_hone,
-        h.enabled AS team_hone, h.plus_enabled
+        h.enabled AS team_hone, h.plus_enabled, h.plus_granted
        FROM (SELECT ? AS team_id) t
        LEFT JOIN server_hone s ON s.id = 1
        LEFT JOIN team_hone h ON h.team_id = t.team_id
@@ -52,7 +53,9 @@ export function lineupSettings(sql: Sql, teamId: string) {
   return {
     saved,
     serverHoneEnabled,
-    honePlusEnabled: honeEnabled && row.plus_enabled === 1,
+    honePlusGranted: row.plus_granted === 1,
+    honePlusEnabled:
+      honeEnabled && row.plus_granted === 1 && row.plus_enabled === 1,
     options: {
       ...saved,
       honeEnabled,

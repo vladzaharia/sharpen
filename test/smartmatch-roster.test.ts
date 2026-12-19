@@ -659,6 +659,36 @@ describe("choosing a method", () => {
 });
 
 describe("Hone access", () => {
+  async function granted() {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_granted) VALUES ('t1',1),('t2',1)",
+      );
+    });
+  }
+  it("keeps other clubs out even with a saved selection or a stale administrator", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t1',1,1),('t2',1,0)",
+      );
+      sql.exec(
+        "INSERT INTO team_audit(team_id,subject,after,actor_id,at) VALUES('t2','hone-plus','true','system',1)",
+      );
+    });
+    expect(await page()).toMatchObject({ honePlusEnabled: true });
+    expect(await page("t2")).not.toHaveProperty("honePlusEnabled");
+    expect(await page("t2")).toMatchObject({ honeEnabled: true, history: [] });
+    for (const enabled of [true, false])
+      expect(await set("hone-plus", enabled, "t2")).toHaveProperty("error");
+    await inServer((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t1'");
+    });
+    await evictDurableObject(workshop());
+    expect(await page()).not.toHaveProperty("honePlusEnabled");
+    expect(await set("hone-plus", true)).toHaveProperty("error");
+  });
   const set = (
     action: "hone" | "hone-plus",
     enabled: unknown,
@@ -670,7 +700,7 @@ describe("Hone access", () => {
     workshop().platformHone(enabled, "100000000000000900");
 
   it("shares raw colors and the scheduled side only with an enabled film review", async () => {
-    await seed();
+    await granted();
     const id = await game();
     const jerseyColors = {
       home: { primary: "#123664", secondary: "#ff941a" },
@@ -708,7 +738,7 @@ describe("Hone access", () => {
     expect(await film()).not.toHaveProperty("jerseyColors");
   });
   it("confirms one skater per jersey, replays safely and keeps reports scoped through restart", async () => {
-    await seed();
+    await granted();
     const id = await game("t1", nowSeconds() - DAY);
     const next = await game();
     await inServer((sql) => {
@@ -817,7 +847,7 @@ describe("Hone access", () => {
   });
 
   it("reserves access switches for server administrators on the dashboard and validates their target", async () => {
-    await seed();
+    await granted();
     expect(await page()).toMatchObject({
       serverHoneEnabled: true,
       honeEnabled: true,
@@ -848,7 +878,7 @@ describe("Hone access", () => {
   });
 
   it("saves Hone+ independently without changing a draft or how lineups are built", async () => {
-    await seed();
+    await granted();
     const id = await game();
     await team(id);
     const before = await roster(id);
@@ -879,7 +909,7 @@ describe("Hone access", () => {
   });
 
   it("applies the server ceiling to every team, preserves separate choices and refuses stale method writes", async () => {
-    await seed();
+    await granted();
     const g = await game();
     const other = await game("t2");
     await ok(setMethod(alt, "traditional", g));
@@ -945,7 +975,7 @@ describe("Hone access", () => {
   });
 
   it("applies a server change made during a Teams outage when the module recovers", async () => {
-    await seed();
+    await granted();
     const g = await game();
     await team(g);
     await inServer((_, core) =>
@@ -965,7 +995,7 @@ describe("Hone access", () => {
   });
 
   it("updates drafts and Rally revisions, retaining locks, publications and the preference through format edits", async () => {
-    await seed();
+    await granted();
     const g = await game();
     const upcoming = await game();
     const empty = await game();

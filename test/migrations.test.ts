@@ -70,7 +70,10 @@ describe("migrations", () => {
       const sql = state.storage.sql;
       sql.exec("INSERT INTO members (id, name) VALUES ('keep-me', 'Kept')");
       // Undo dependent tables in child-first order before simulating a pre-profile server.
+      sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
       for (const table of [
+        "hone_scrimmage_links",
+        "hone_scrimmages",
         "hone_skaters",
         "hone_skates",
         "hone_practice",

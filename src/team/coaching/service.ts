@@ -8,6 +8,8 @@ import { premiumFactor } from "./factors";
 import { linkedFixture } from "./identity";
 import { applyPractice } from "./practice";
 import { chooseFactors, preferences } from "./preferences";
+import { supersedeScrimmageLinks } from "./scrimmage-conflicts";
+import { disputeScrimmage, linkScrimmage } from "./scrimmages";
 import { type CoachingActor, honeView } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -55,6 +57,7 @@ export function challenge(sql: Sql, a: CoachingActor, game: unknown) {
     !lineupSettings(sql, a.teamId).honePlusEnabled
   )
     throw new InputError("That review is unavailable.");
+  if (game.startsWith("scrimmage-")) return disputeScrimmage(sql, a, game);
   const rows = sql
     .exec(
       `UPDATE hone_numbers SET disputed=1 WHERE person_id=? AND job IN
@@ -66,6 +69,7 @@ export function challenge(sql: Sql, a: CoachingActor, game: unknown) {
     .toArray();
   // An imported aggregate has no track to relabel. Withdraw its contribution
   // immediately. A replacement must pass the usual reviewed-import validation.
+  supersedeScrimmageLinks(sql, a.teamId, game, a.personId);
   const removed = sql
     .exec(
       `DELETE FROM game_film WHERE person_id=? AND game_id=? AND EXISTS
@@ -119,6 +123,8 @@ export function coachingPanel(
           body.disabled,
         );
         refreshHone(sql, a.now, a.teamId);
+      } else if (body.action === "scrimmage-link") {
+        linkScrimmage(sql, a, body);
       } else if (body.action === "practice") {
         const priorities = honeView(sql, a).practice.priorities;
         applyPractice(sql, { ...a, priorities }, body.revision, body.change);

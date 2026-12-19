@@ -583,7 +583,9 @@ describe("Hone+ identities", () => {
   const join = { action: "player-join", keepId: "pa", dropId: "px" };
   function film(sql: Sql) {
     seed(sql);
-    sql.exec("INSERT INTO team_hone(team_id,plus_enabled) VALUES ('blue',1)");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('blue',1,1)",
+    );
     sql.exec(
       "UPDATE games SET kind='practice',starts_at=?,ends_at=?",
       NOW - 3600,

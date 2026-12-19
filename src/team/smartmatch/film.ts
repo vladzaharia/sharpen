@@ -6,7 +6,7 @@ type Overlap = {
   a: string;
   b: string;
   end: number;
-  won: number;
+  won: number | null;
   scrimmage: number;
   seconds: number;
 };
@@ -32,6 +32,12 @@ export function filmOverlaps(sql: Sql, teamId: string, gameId?: string) {
          AND (?2 IS NULL OR g.ends_at <= (
            SELECT starts_at FROM games WHERE id=?2 AND team_id=?1 AND archived_at IS NULL AND status='scheduled'
          ))
+       UNION ALL
+       SELECT game_id,person_id,report,ends_at,1,NULL,json_extract(report,'$.number'),1
+       FROM confirmed_scrimmage_film
+       WHERE team_id=?1 AND ends_at>starts_at AND (?2 IS NULL OR ends_at<=(
+         SELECT starts_at FROM games WHERE id=?2 AND team_id=?1 AND archived_at IS NULL AND status='scheduled'
+       ))
      ), sightings AS (
        SELECT r.game_id,r.person_id,r.jersey,r.ends_at,r.won,r.scrimmage, json_extract(p.value,'$.number') AS partner,
          json_extract(p.value,'$.seconds') AS seconds

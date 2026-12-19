@@ -18,6 +18,7 @@ export type Film = {
 };
 export type Review = Film & {
   kind?: string;
+  archiveRevision?: number;
   personId: string;
   gameId: string;
   startsAt: number;

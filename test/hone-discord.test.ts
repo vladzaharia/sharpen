@@ -1,10 +1,12 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TEAMS_OFF } from "../src/copy";
-import { messageSize } from "../src/discord-layout";
+import { linkEmoji, messageSize } from "../src/discord-layout";
 import { internalPath } from "../src/hosts";
+import { parseLocalTime } from "../src/local-time";
 import type { Interaction, Message, ModalComponent } from "../src/protocol";
 import { practiceState } from "../src/team/coaching/practice";
+import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { parseTeamId } from "../src/team/discord";
 import { leagueSources } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
@@ -115,8 +117,13 @@ function view(response: object) {
   const items = controls as Control[];
   if (type !== 9) {
     expect([4, 7]).toContain(type);
-    const chart = items.some((n) => n.label === "Shift chart");
-    expect(data.flags).toBe(chart ? 32836 : 32832);
+    const filmLink = items.some(
+      (n) =>
+        n.label === "Shift chart" ||
+        n.label === "Follow camera" ||
+        n.label === "Rink camera",
+    );
+    expect(data.flags).toBe(filmLink ? 32836 : 32832);
     expect(data.allowed_mentions).toEqual({ parse: [] });
     expect(messageSize(data).components).toBeLessThanOrEqual(40);
     expect(messageSize(data).text).toBeLessThanOrEqual(4000);
@@ -770,9 +777,14 @@ function games(sql: SqlStorage) {
     "UPDATE games SET goals_for=4,goals_against=3,result_source='league' WHERE id='past'",
   );
 }
-function film(sql: SqlStorage) {
+function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
   games(sql);
-  sql.exec("INSERT INTO team_hone(team_id,plus_enabled) VALUES(?,1)", team);
+  if (kind === "scrimmage")
+    sql.exec("UPDATE games SET kind='scrimmage' WHERE id='past'");
+  sql.exec(
+    "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES(?,1,1)",
+    team,
+  );
   for (const [person, number, focus] of [
     ["p0", 1, "My cue"],
     ["p1", 2, "Private partner cue"],
@@ -795,8 +807,9 @@ function film(sql: SqlStorage) {
     );
   sql.exec(
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
-    VALUES('session',?,'past','past','own','game','staff','complete',0,0,?,?,?,'Blue Team','Wolves','home','{}','{}',1)`,
+    VALUES('session',?,'past','past','own',?,'staff','complete',0,0,?,?,?,'Blue Team','Wolves','home','{}','{}',1)`,
     team,
+    kind,
     current() - 86400,
     JSON.stringify(["local", team]),
     JSON.stringify(["name", "wolves"]),
@@ -820,7 +833,7 @@ describe("Review and game prep", () => {
     await seed();
     const chart = "https://skyblue-hockey.pages.dev/2030-01-01/1/";
     await db((sql) => {
-      film(sql);
+      film(sql, "scrimmage");
       sql.exec(
         "UPDATE game_film SET report=json_patch(report,?) WHERE person_id='p0'",
         JSON.stringify({
@@ -892,7 +905,7 @@ describe("Review and game prep", () => {
   it("keeps a measured zero, omits missing zones and rejects a chart for another jersey", async () => {
     await seed();
     await db((sql) => {
-      film(sql);
+      film(sql, "scrimmage");
       sql.exec(`UPDATE game_film SET report=json_set(report,
         '$.shifts',1,'$.longest',100,
         '$.offensive',0)
@@ -1098,8 +1111,8 @@ describe("Review and game prep", () => {
     const chart = "https://skyblue-hockey.pages.dev/2029-12-31/1/";
     await db((sql) => {
       film(sql);
-      sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
-      SELECT 'previous',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-31',local_time,'Bears',source,status,0,0 FROM games WHERE id='past'`);
+      sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,kind,source,status,created_at,updated_at)
+      SELECT 'previous',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-31',local_time,'Bears','scrimmage',source,status,0,0 FROM games WHERE id='past'`);
       sql.exec(
         `INSERT INTO game_film(game_id,person_id,report) SELECT 'previous',person_id,json_set(report,'$.url',?) FROM game_film WHERE game_id='past' AND person_id='p0'`,
         chart,
@@ -1237,5 +1250,382 @@ describe("Review and game prep", () => {
     expect((await click(`${personal}-prep`)).text).not.toContain(
       "Opponent record",
     );
+  });
+});
+
+function scrimmageReport(date: string): ScrimmageReport {
+  const startsAt = parseLocalTime(`${date} 17:02`);
+  return {
+    date,
+    startsAt,
+    endsAt: startsAt + 1020,
+    rink: "Rink 2",
+    opponent: "Visitors",
+    offensive: 41,
+    video: {
+      follow: { id: "test_follow", start: 83.85 },
+      rink: { id: "test_rink_1", start: -2.25 },
+    },
+    goals: [
+      { at: 40, forTeam: true },
+      {
+        at: 192,
+        watchAt: 181.55,
+        forTeam: false,
+        onIce: [41, 1],
+        unmatched: 1,
+      },
+    ],
+    skaters: [41, 1].map((number) => ({
+      number,
+      role: "skater",
+      url: `https://skyblue-hockey.pages.dev/${date}/${number}/`,
+      seconds: 137,
+      shifts: 3,
+      longest: 54,
+      shiftStarts: [0, 169, 966],
+      shiftSeconds: [46, 37, 54],
+      goalsFor: 1,
+      goalsAgainst: 1,
+      partners: [{ number: number === 1 ? 41 : 1, seconds: 137 }],
+    })),
+  };
+}
+
+function insertScrimmage(sql: SqlStorage, report: ScrimmageReport) {
+  sql.exec(
+    "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES(?,?,?)",
+    team,
+    report.date,
+    JSON.stringify(report),
+  );
+}
+
+describe("Private scrimmages in Discord", () => {
+  const recent = "2024-01-14";
+  const earlier = "2024-01-07";
+  const dates = "Choose a scrimmage",
+    jerseys = "Choose a jersey",
+    goals = "Choose a goal",
+    shifts = "Choose a shift";
+
+  it("opens the latest session, then keeps the date and number on both timed cameras and signed app paths", async () => {
+    await seed();
+    await db(film);
+    expect((await click(personal)).has("Scrimmages")).toBe(false);
+    await db((sql) => {
+      insertScrimmage(sql, scrimmageReport(earlier));
+      insertScrimmage(sql, scrimmageReport(recent));
+    });
+    for (const [scope, member, path, label] of [
+      [personal, me, "/apps/player/hone", "Full review"],
+      [staff, alternate, "/apps/gameday/team/hone", "Review jerseys"],
+    ] as const) {
+      const home = await click(scope, member);
+      const archive = await click(home.id("Scrimmages"), member, undefined, 0);
+      expect(archive.type).toBe(4);
+      expect(archive.control(dates).options?.map((o) => o.value)).toEqual([
+        recent,
+        earlier,
+      ]);
+      expect(archive.text.replaceAll("\u00a0", " ")).toContain(
+        "Rink 2 · 5:02 PM to 5:19 PM Pacific",
+      );
+      expect(archive.text).toContain(
+        "41% of skater time in the offensive zone",
+      );
+      expect(archive.text).toContain("1 for · 1 against");
+      expect(archive.url("Follow camera").href).toBe(
+        "https://www.youtube.com/watch?v=test_follow&t=83s",
+      );
+      expect(archive.url("Rink camera").href).toBe(
+        "https://www.youtube.com/watch?v=test_rink_1&t=0s",
+      );
+      expect(linkEmoji(archive.url("Follow camera").href)).toBe("rink");
+      const old = await choose(archive, dates, member, earlier);
+      expect(old.type).toBe(7);
+      expect(old.text).toContain("Sun Jan 7, 2024");
+      expect(old.control(jerseys).options?.map((o) => o.value)).toEqual([
+        "1",
+        "41",
+      ]);
+      const first = await choose(old, goals, member);
+      expect(first.text).toContain("Goal for · 1–0");
+      expect(first.text).not.toContain("**On ice**");
+      expect(first.url("Follow camera").search).toBe("?v=test_follow&t=123s");
+      const against = await choose(
+        old,
+        goals,
+        member,
+        old.control(goals).options?.[1]?.value,
+      );
+      expect(against.text).toContain("Goal against · 1–1");
+      expect(against.text).toContain("3:12 from faceoff");
+      expect(against.text).toContain("**On ice** · #41 · #1 · 1 unidentified");
+      expect(against.text).not.toMatch(/scored|assisted|Player [12]/);
+      expect(against.url("Follow camera").search).toBe("?v=test_follow&t=265s");
+      expect(against.url("Rink camera").search).toBe("?v=test_rink_1&t=179s");
+      const faceoff = await click(against.id("Opening faceoff"), member);
+      expect(faceoff.text).toBe(old.text);
+      const jersey = await choose(faceoff, jerseys, member, "41");
+      expect(jersey.text).toContain("Skater #41");
+      expect(jersey.text).toContain("2:17 on ice · 3 shifts");
+      expect(jersey.text).toContain("Goals while on ice");
+      expect(jersey.text).toContain("Shift 1 · 0:00 from faceoff");
+      const shifted = await choose(
+        jersey,
+        shifts,
+        member,
+        jersey.control(shifts).options?.[1]?.value,
+      );
+      expect(shifted.text).toContain("Shift 2 · 2:49 from faceoff");
+      expect(shifted.text).toContain("0:37 on ice");
+      expect(shifted.url("Follow camera").search).toBe("?v=test_follow&t=252s");
+      expect(shifted.url("Rink camera").search).toBe("?v=test_rink_1&t=166s");
+      expect(shifted.url("Shift chart").pathname).toBe(`/${earlier}/41/`);
+      expect(linkEmoji(shifted.url("Shift chart").href)).toBe("stats");
+      const url = shifted.url(label);
+      expect(internalPath(url)).toBe(path);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        guild: guildId,
+        sig: expect.any(String),
+        team,
+        section: "scrimmages",
+        game: earlier,
+        detail: "41",
+      });
+      expect(JSON.stringify(shifted.data)).not.toMatch(
+        /Player [12]|My cue|Private partner|personId|scrimmage-link|Goalie/,
+      );
+      const back = await click(shifted.id("Back to scrimmage"), member);
+      expect(back.text).toBe(old.text);
+      const training = await click(
+        back.id(scope === staff ? "Group ice" : "Training"),
+        member,
+      );
+      expect(training.text).toBe(home.text);
+    }
+    expect(
+      await db((sql) =>
+        sql.exec("SELECT * FROM hone_scrimmage_links").toArray(),
+      ),
+    ).toEqual([]);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("identifies only the confirmed date for staff and the wearer, even across eviction and a change of rank", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      for (const date of [earlier, recent])
+        insertScrimmage(sql, scrimmageReport(date));
+      sql.exec(
+        "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES(?,?,1,'p1')",
+        team,
+        recent,
+      );
+    });
+    const mine = await click(`${personal}-scrimmages`);
+    const unlinked = await choose(mine, jerseys, me, "1");
+    // The roster says #1 for p0, but this session confirms p1.
+    expect(JSON.stringify(unlinked.data)).not.toMatch(
+      /Player [12]|Your jersey|Confirmed for|Review jerseys|personId/,
+    );
+    const own = await choose(mine, jerseys, peer, "1");
+    expect(own.text).toContain("Your jersey");
+    const group = await click(`${staff}-scrimmages`, captain);
+    const linked = await choose(group, jerseys, alternate, "1");
+    expect(linked.text).toContain("Confirmed for Player 2");
+    expect(JSON.stringify(linked.data)).not.toMatch(
+      /"p1"|scrimmage-link|personId|version|Player 1/,
+    );
+    const old = await choose(linked, "Compare dates", captain, earlier);
+    expect(old.text).not.toContain("Confirmed for");
+    expect(old.url("Review jerseys").searchParams.get("game")).toBe(earlier);
+    expect(old.url("Review jerseys").searchParams.get("detail")).toBe("1");
+    await evictDurableObject(workshop());
+    for (const member of [me, actor(userId, [role], "8"), actor(userId, [])]) {
+      const refused = await choose(linked, shifts, member);
+      expect(refused.text).toContain("Training unavailable");
+      expect(refused.items.some((item) => item.url)).toBe(false);
+    }
+    expect((await choose(linked, shifts, alternate)).text).toContain(
+      "Confirmed for Player 2",
+    );
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_scrimmage_links");
+    });
+    expect((await choose(linked, shifts, captain)).text).not.toContain(
+      "Player 2",
+    );
+    expect((await choose(own, shifts, peer)).text).not.toContain("Your jersey");
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the archive, grant and all switches on every retained control", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      for (const date of [earlier, recent])
+        insertScrimmage(sql, scrimmageReport(date));
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES('other','p0','test',0)",
+      );
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('other',1,0)",
+      );
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) SELECT 'other',local_date,report FROM hone_scrimmages",
+      );
+    });
+    const hub = await click(personal);
+    const archive = await click(hub.id("Scrimmages"));
+    const jersey = await choose(archive, jerseys);
+    const goal = await choose(archive, goals);
+    const group = await click(`${staff}-scrimmages`, captain);
+    const request = press(
+      jersey.id(shifts),
+      me,
+      jersey.control(shifts).options?.[0]?.value,
+    );
+    expect((await handle(request)).has("Follow camera")).toBe(true);
+    const refused = (page: Page) => {
+      expect(page.text).toContain("Scrimmage unavailable");
+      expect(JSON.stringify(page.data)).not.toMatch(
+        /youtube|hockey\.pages|Rink 2|Player [12]|section=scrimmages/,
+      );
+    };
+    expect((await click("tm:me:other:train")).has("Scrimmages")).toBe(false);
+    refused(await click(archive.id(jerseys).replace(team, "other"), me, "1"));
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id=?", team);
+    });
+    await evictDurableObject(workshop());
+    refused(await handle(request));
+    refused(await click(hub.id("Scrimmages")));
+    refused(await choose(archive, dates));
+    refused(await choose(archive, goals));
+    refused(await choose(group, jerseys, captain));
+    refused(await choose(jersey, "Compare dates"));
+    refused(await click(goal.id("Opening faceoff")));
+    refused(await click(jersey.id("Back to scrimmage")));
+    for (const change of [
+      "UPDATE team_hone SET plus_granted=1,plus_enabled=0 WHERE team_id=?",
+      "UPDATE team_hone SET plus_enabled=1,enabled=0 WHERE team_id=?",
+    ]) {
+      await db((sql) => {
+        sql.exec(change, team);
+      });
+      refused(await choose(jersey, shifts));
+      expect((await click(staff, captain)).has("Scrimmages")).toBe(false);
+    }
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=1");
+      sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
+    });
+    refused(await choose(archive, jerseys));
+    await db((sql) => {
+      sql.exec("UPDATE server_hone SET enabled=1");
+      sql.exec("DELETE FROM hone_scrimmages WHERE local_date=?", recent);
+    });
+    refused(await choose(archive, jerseys));
+    const remaining = await click(hub.id("Scrimmages"));
+    expect(remaining.text).toContain("Sun Jan 7, 2024");
+    expect(remaining.has(dates)).toBe(false);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("pages jerseys, shifts and goals without truncating jersey zero or redirecting stale events", async () => {
+    await seed();
+    const report = scrimmageReport(recent);
+    const template = report.skaters[0];
+    if (!template) throw Error("Missing test skater");
+    report.skaters = Array.from({ length: 26 }, (_, number) => ({
+      ...template,
+      number,
+      url: "",
+      partners: [],
+      seconds: 520,
+      shifts: 26,
+      longest: 20,
+      shiftStarts: Array.from({ length: 26 }, (_, i) => i * 40),
+      shiftSeconds: Array(26).fill(20),
+    }));
+    report.goals = Array.from({ length: 26 }, (_, i) => ({
+      at: i * 40 + 5,
+      forTeam: i % 2 === 0,
+    }));
+    await db((sql) => {
+      film(sql);
+      insertScrimmage(sql, report);
+    });
+    const archive = await click(`${personal}-scrimmages`);
+    const late = await click(archive.id("Later goals"));
+    expect(late.text).toContain("Goal against · 13–13");
+    expect(late.url("Follow camera").searchParams.get("t")).toBe("1088s");
+    expect((await click(late.id("Earlier goals"))).text).toContain(
+      "Goal for · 1–0",
+    );
+    const high = await click(archive.id("Higher numbers"));
+    expect(high.text).toContain("Skater #25");
+    const zero = await click(high.id("Lower numbers"));
+    expect(zero.url("Full review").searchParams.get("detail")).toBe("0");
+    const last = await click(zero.id("Later shifts"));
+    expect(last.text).toContain("Shift 26 · 16:40 from faceoff");
+    expect(last.url("Follow camera").searchParams.get("t")).toBe("1083s");
+    expect((await click(last.id("Earlier shifts"))).text).toContain(
+      "Shift 1 · 0:00",
+    );
+    await db((sql) => {
+      sql.exec(`UPDATE hone_scrimmages SET report=json_set(report,
+        '$.skaters[0].shiftStarts[25]',999,'$.goals[25].at',1004)`);
+    });
+    for (const id of [zero.id("Later shifts"), archive.id("Later goals")]) {
+      expect((await click(id)).text).toContain("Scrimmage unavailable");
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("omits unsafe cameras and mismatched reports and refuses malformed selectors", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      const report = scrimmageReport(recent);
+      report.video.follow.id = "bad&list=xx";
+      report.video.rink.id = "bad.invalid";
+      report.goals = [];
+      for (const p of report.skaters) {
+        p.url =
+          p.number === 1
+            ? p.url.replace(recent, earlier)
+            : "https://bad.invalid/path";
+        p.goalsFor = p.goalsAgainst = 0;
+      }
+      insertScrimmage(sql, report);
+    });
+    const archive = await click(`${personal}-scrimmages`);
+    expect(archive.has(goals)).toBe(false);
+    for (const page of [
+      archive,
+      await choose(archive, jerseys),
+      await choose(archive, jerseys, me, "41"),
+    ]) {
+      expect(JSON.stringify(page.data)).not.toMatch(
+        /youtube|bad\.invalid|Shift chart|camera|hockey\.pages/,
+      );
+    }
+    for (const value of [
+      undefined,
+      "01",
+      "-1",
+      "1.0",
+      "2",
+      "https://bad.invalid/",
+    ]) {
+      const rejected = await click(archive.id(jerseys), me, value);
+      expect(rejected.text).toContain("Scrimmage unavailable");
+      expect(rejected.has("Full review")).toBe(false);
+    }
+    expect(outbound).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,152 @@
+import { ArrowUpRight } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  ActionLink,
+  Disclosure,
+  ListRow,
+  Meter,
+  RowList,
+} from "../../../../packages/ui/src";
+import type {
+  Scrimmage,
+  ScrimmageSkater,
+} from "../../../../src/team/coaching/scrimmage-types";
+import { filmFacts } from "../../../../src/team/film-facts";
+import { GameFigures } from "../../../brand/game-figures";
+import { dayLabel, plural } from "../../../team/format";
+
+const sessionLabel = (session: Scrimmage) =>
+  `${dayLabel(session.startsAt)}, ${session.date.slice(0, 4)}`;
+
+export type Selection = {
+  session: Scrimmage;
+  skater: ScrimmageSkater;
+};
+
+export function JerseyList({
+  rows,
+  current,
+  choose,
+  busy,
+}: {
+  rows: Selection[];
+  current?: Selection;
+  choose: (row: Selection) => void;
+  busy: boolean;
+}) {
+  return (
+    <RowList
+      label={current ? `Jersey #${current.skater.number} by date` : "Skaters"}
+      cells={{ last: true }}
+    >
+      {rows.map((row) => {
+        const { session, skater } = row;
+        const selected = current?.session.date === session.date;
+        const name = current
+          ? sessionLabel(session)
+          : `Jersey #${skater.number}${session.myNumber === skater.number ? " · you" : ""}`;
+        return (
+          <ListRow
+            key={current ? session.date : skater.number}
+            aria-current={selected ? "date" : undefined}
+            name={name}
+            meta={`${filmFacts(skater).ice} on ice · ${plural(skater.shifts, "shift")}`}
+            open={
+              selected ? undefined : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => choose(row)}
+                />
+              )
+            }
+          />
+        );
+      })}
+    </RowList>
+  );
+}
+
+export function JerseySummary({
+  session,
+  skater,
+  children,
+}: Selection & { children?: ReactNode }) {
+  const { ice, average, longest, source } = filmFacts(skater);
+  return (
+    <section className="hsc-stack">
+      <div className="hsc-line">
+        <h2>Video estimates</h2>
+        {source?.endsWith(`/${session.date}/${skater.number}/`) && (
+          <ActionLink href={source} target="_blank" rel="noopener noreferrer">
+            Open report <ArrowUpRight size={16} aria-hidden />
+          </ActionLink>
+        )}
+      </div>
+      <GameFigures
+        items={[
+          { label: "Ice time", value: ice },
+          {
+            label: skater.shifts === 1 ? "Shift" : "Shifts",
+            value: skater.shifts,
+          },
+          ...(average ? [{ label: "Average", value: average }] : []),
+          ...(longest && skater.shifts > 1
+            ? [{ label: "Longest", value: longest }]
+            : []),
+        ]}
+      />
+      <div className="hsc-line">
+        <p className="hsc-meta">
+          On-ice goals · {skater.goalsFor} for · {skater.goalsAgainst} against
+        </p>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export function JerseyDetails({ skater }: { skater: ScrimmageSkater }) {
+  const { zones, overlaps, ice } = filmFacts(skater);
+  const shared = overlaps.map(({ number, time, percent }) => (
+    <Meter key={number} label={`#${number}`} value={percent} valueText={time} />
+  ));
+  return (
+    <>
+      {(zones.length > 0 || skater.located !== undefined) && (
+        <section className="hsc-stack">
+          <div className="hsc-line">
+            <h2>Zone time</h2>
+            <span className="hsc-meta">
+              {skater.located === undefined
+                ? "Located time only"
+                : `${skater.located}% of ice time located`}
+            </span>
+          </div>
+          <GameFigures
+            items={zones.map(({ label, percent }) => ({
+              label,
+              value: `${percent}%`,
+            }))}
+          />
+        </section>
+      )}
+      {shared.length > 0 && (
+        <section className="hsc-stack">
+          <div className="hsc-line">
+            <h2>Shared ice</h2>
+            <span className="hsc-meta">Share of {ice} on ice</span>
+          </div>
+          {shared.slice(0, 3)}
+          {shared.length > 3 && (
+            <Disclosure
+              summary={`${shared.length - 3} more ${shared.length === 4 ? "jersey" : "jerseys"}`}
+            >
+              <div className="hsc-stack">{shared.slice(3)}</div>
+            </Disclosure>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

@@ -11,6 +11,7 @@ import { checkReviewJerseys, withdrawSkates } from "./coaching/people";
 import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
+import { refreshHone } from "./hone";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
 import { onMerged, onUnmerged } from "./smartmatch/store";
@@ -202,6 +203,8 @@ const ROWS: Spec[] = [
 export const MERGED_COLUMNS = [
   ...ROWS.map((s) => `${s.table}.${s.column}`),
   "rosters.published_slots",
+  // Cleared on account changes. A new jersey association requires a fresh review.
+  "hone_scrimmage_links.person_id",
   // withdrawSkates removes both sides of a share, including its participant list.
   "hone_skates.owner_person",
   "hone_skaters.person_id",
@@ -890,8 +893,9 @@ function mergePeople(
     : null;
   if (exists(sql, "person_phone_meta") && exists(sql, "person_phones"))
     settlePhones(sql, from, personId, dropped);
-  if (exists(sql, "hone_skates"))
-    withdrawSkates(sql, from, personId, discordId);
+  const scrimmageTeams = exists(sql, "hone_skates")
+    ? withdrawSkates(sql, from, personId, discordId)
+    : [];
   for (const s of ROWS)
     if (!s.external && exists(sql, s.table))
       moveRows(sql, s, from, personId, moved, dropped, fromWins);
@@ -923,6 +927,7 @@ function mergePeople(
   onMerged(sql, from, personId, now);
   for (const row of recountMoved(sql, from, personId, now))
     dropped.push({ table: "discipline_events", row });
+  for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);
   const id = crypto.randomUUID();
   const prior: Fields = {
     name: player.name,
@@ -976,7 +981,9 @@ export function unlinkAccount(
   if (!merge) throw new InputError("That account is not merged.");
   const from = merge.from_person;
   const to = merge.to_person;
-  if (exists(sql, "hone_skates")) withdrawSkates(sql, from, to, discordId);
+  const scrimmageTeams = exists(sql, "hone_skates")
+    ? withdrawSkates(sql, from, to, discordId)
+    : [];
   const lost: Record<string, number> = {};
   const miss = (table: string, count = 1) => {
     const kind = KIND_OF[table];
@@ -1116,6 +1123,7 @@ export function unlinkAccount(
   repointProfile(sql, discordId, from);
   onUnmerged(sql, to, from, now);
   recountMoved(sql, from, to, now, set);
+  for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);
   sql.exec(
     "UPDATE player_merges SET undone_at = ? WHERE id = ?",
     now,
