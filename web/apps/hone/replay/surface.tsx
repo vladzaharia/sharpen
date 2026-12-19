@@ -51,7 +51,11 @@ export type ReplaySurfaceHandle = {
   reset(): void;
 };
 
-export type ReplayFocus = { seconds: number; marks: readonly Mark[] };
+export type ReplayFocus = {
+  seconds: number;
+  marks: readonly Mark[];
+  framing?: "net";
+};
 type Settings = {
   lens?: ReplayLens;
   pano?: boolean;
@@ -125,6 +129,7 @@ export function labels(
   radius: number,
   feet: Point[],
   footprint: Point = [radius * 0.6, radius * 0.3],
+  net = false,
 ) {
   const result: { number: number; at: Point; label: Point }[] = [];
   for (const [i, mark] of marks.entries()) {
@@ -134,18 +139,16 @@ export function labels(
     let label: Point | undefined;
     // The body occupies the ice above the measured contact. Prefer the
     // outside edge of the pair and leave that lane empty on small screens.
-    const side = at[0] < width / 2 ? -1 : 1;
-    for (let distance = 2.5; distance <= 6 && !label; distance++) {
-      for (const step of [
-        2 * side,
-        -2 * side,
-        3 * side,
-        -3 * side,
-        4,
-        -1,
-        1,
-        0,
-      ]) {
+    const left = net ? i === 0 : at[0] < width / 2;
+    const side = left ? -1 : 1;
+    // Keep net labels over the glass, away from skaters on either side.
+    // Pano needs the side offsets to separate adjacent references at scale.
+    const high = net && view;
+    const directions = [2 * side, -2 * side, 3 * side, -3 * side, 4, -1, 1, 0];
+    if (high) directions.unshift(side * 0.5, 0, side);
+    const start = high ? Math.max(3, Math.min(5, height / (6 * radius))) : 2.5;
+    for (let distance = start; distance <= 6 && !label; distance++) {
+      for (const step of directions) {
         const angle = (step * Math.PI) / 4;
         const x = at[0] + radius * distance * Math.sin(angle);
         const y = at[1] - radius * distance * Math.cos(angle);
@@ -199,6 +202,7 @@ function observations(
   accent: string,
   font: string,
   density: number,
+  net: boolean,
   following?: ReplaySpot,
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
@@ -248,10 +252,16 @@ function observations(
   }
   if (marks.length) {
     const radius = 11 * density;
-    const pins = labels(marks, view, width, height, radius, feet, [
-      rx + unit * 1.75,
-      ry + unit * 1.75,
-    ]);
+    const pins = labels(
+      marks,
+      view,
+      width,
+      height,
+      radius,
+      feet,
+      [rx + unit * 1.75, ry + unit * 1.75],
+      net,
+    );
     ctx.lineCap = "round";
     ctx.fillStyle = "black";
     ctx.textAlign = "center";
@@ -410,6 +420,7 @@ export function mountSurface(
     const marks = current.plain
       ? []
       : pausedMarks(settings.focus, seconds, video.paused);
+    const net = settings.focus?.framing === "net";
     if (marks.length) follow();
     view =
       lens && !pano && current.auto
@@ -417,7 +428,7 @@ export function mountSurface(
         : null;
     if (!video.paused) selected = false;
     if (view && !manual && selected && marks.length)
-      view = focusCamera(view, marks);
+      view = focusCamera(view, marks, net);
     const ratio = video.videoWidth / video.videoHeight / (16 / 9);
     const w = view ? 1 : Math.min(1, ratio),
       h = view ? 1 : Math.min(1, 1 / ratio);
@@ -449,6 +460,7 @@ export function mountSurface(
         accent,
         font,
         density,
+        net,
         following?.spot,
       );
     if (
@@ -718,6 +730,7 @@ export function mountSurface(
       const selectionChanged = !!settings.onViewChange !== !!next.onViewChange;
       const focusChanged =
         settings.focus?.seconds !== next.focus?.seconds ||
+        settings.focus?.framing !== next.focus?.framing ||
         settings.focus?.marks.length !== next.focus?.marks.length ||
         settings.focus?.marks.some(
           ({ x, y }, i) =>

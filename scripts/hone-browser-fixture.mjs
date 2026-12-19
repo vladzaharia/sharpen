@@ -145,6 +145,7 @@ function fixture(team, staff) {
               id: `team-${i}`,
               reel: gameId,
               replay: { start: c.at - 4, end: c.at + 4 },
+              ...(i === 0 && { sequence: { before: 34, after: 40 } }),
             })),
           },
           earlier,

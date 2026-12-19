@@ -264,6 +264,7 @@ function Workspace({
       return (
         <Replays
           data={data}
+          staff={staff}
           scrimmage={page === "scrimmages"}
           initialGame={game}
           at={at ?? 0}

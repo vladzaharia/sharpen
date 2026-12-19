@@ -230,40 +230,52 @@ function Player({
 
   return (
     <div className="hr-stack hr-clips">
-      <div className="hr-step">
-        <IconButton
-          label="Previous clip"
-          disabled={!current}
-          onClick={() => pick(current - 1)}
-        >
-          <ChevronLeft size={18} aria-hidden />
-        </IconButton>
-        <div aria-live="polite" aria-atomic="true">
-          <span className="hr-meta">
-            Clip {current + 1} of {list.length}
-          </span>
+      {list.length === 1 ? (
+        <div className="hr-spread">
           <strong>{title}</strong>
+          <span className="hr-meta">{markerLabel(item)}</span>
         </div>
-        <IconButton
-          label="Next clip"
-          disabled={last}
-          onClick={() => pick(current + 1)}
-        >
-          <ChevronRight size={18} aria-hidden />
-        </IconButton>
-      </div>
+      ) : (
+        <div className="hr-step">
+          <IconButton
+            label="Previous clip"
+            disabled={!current}
+            onClick={() => pick(current - 1)}
+          >
+            <ChevronLeft size={18} aria-hidden />
+          </IconButton>
+          <div aria-live="polite" aria-atomic="true">
+            <span className="hr-meta">
+              Clip {current + 1} of {list.length}
+            </span>
+            <strong>{title}</strong>
+          </div>
+          <IconButton
+            label="Next clip"
+            disabled={last}
+            onClick={() => pick(current + 1)}
+          >
+            <ChevronRight size={18} aria-hidden />
+          </IconButton>
+        </div>
+      )}
       {item.replay ? (
         <Replay
           key={item.id}
           id={item.id}
           at={item.replay.start}
           clip={item.replay}
+          review={{
+            key: finding.key,
+            decision: item.at,
+            sequence: item.sequence,
+          }}
           fallback={original}
         />
       ) : (
         original
       )}
-      {list.length > 1 ? (
+      {list.length > 1 && (
         <Field label="Jump to clip">
           <Options
             value={item.id}
@@ -274,8 +286,6 @@ function Player({
             }))}
           />
         </Field>
-      ) : (
-        <span className="hr-meta">{markerLabel(item)}</span>
       )}
     </div>
   );

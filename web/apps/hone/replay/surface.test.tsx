@@ -5,7 +5,7 @@ import type {
   ReplaySpot,
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
-import { camera } from "./lens";
+import { camera, focusCamera } from "./lens";
 import { freezeStep } from "./player";
 import {
   contact,
@@ -196,6 +196,46 @@ describe("visible observations", () => {
     expect(pausedMarks(focus, focus.seconds, false)).toEqual([]);
     expect(pausedMarks(undefined, focus.seconds, true)).toEqual([]);
   });
+
+  it.each([284, 354, 718, 1024])(
+    "keeps net labels above the crossbar at %i px without hiding skaters",
+    (width) => {
+      const h = (width * 9) / 16;
+      const marks = [
+        { x: 3225, y: 869 },
+        { x: 3285, y: 892 },
+      ];
+      const manual = camera([-1.099, 19.888, 0.726], [62, 10, 23]);
+      if (!manual) throw Error("Expected a covered angle");
+      // A manual pan can put the bar near the top. Labels must still fit.
+      const moved = labels(marks, manual, width, h, 11, [], undefined, true);
+      expect(moved).toHaveLength(2);
+      for (const pin of moved) expect(pin.label[1]).toBeGreaterThan(13);
+      const angle = focusCamera(manual, marks, true);
+      expect(angle).not.toBeNull();
+      const pins = labels(marks, angle, width, h, 11, [], undefined, true);
+      expect(pins).toHaveLength(2);
+      for (const pin of pins) {
+        expect(pin.label[1]).toBeGreaterThan(13);
+        expect(pin.at[1] - pin.label[1]).toBeGreaterThan(27);
+        expect(Math.abs(pin.at[0] - pin.label[0])).toBeLessThan(24);
+      }
+      expect(pins[0]?.label[0]).toBeLessThan(pins[1]?.label[0] ?? 0);
+      const wide = labels(
+        marks,
+        null,
+        width,
+        width / 2,
+        11,
+        [],
+        undefined,
+        true,
+      );
+      expect(wide).toHaveLength(2);
+      expect(wide[0]?.label[0]).toBeLessThan(wide[1]?.label[0] ?? 0);
+      for (const pin of wide) expect(pin.label[1]).toBeCloseTo(pin.at[1]);
+    },
+  );
 
   it("keeps one-based list positions while skipping hidden marks and separating nearby labels", () => {
     const marks = [

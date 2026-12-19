@@ -509,7 +509,22 @@ describe("Historical scrimmages", () => {
     await film().put(`${prefix}plays.json`, JSON.stringify([play]));
     expect(await json(plays())).toEqual([play]);
     await missing(replay(past, "&part=0&plays=1"));
+    const close = {
+      ...play.steps[0],
+      framing: "net",
+      marks: [
+        { x: 598, y: 899, name: "Left post" },
+        { x: 658, y: 876, name: "Right post" },
+      ],
+    };
+    const framed = { ...play, steps: [close] };
+    await film().put(`${prefix}plays.json`, JSON.stringify([framed]));
+    expect(await json(plays())).toEqual([framed]);
     for (const invalid of [
+      { ...play, steps: [{ ...close, framing: "track" }] },
+      { ...play, steps: [{ ...close, marks: close.marks.slice(1) }] },
+      { ...play, steps: [{ ...close, marks: [...close.marks].reverse() }] },
+      { ...play, steps: [{ ...close, extra: true }] },
       { ...play, end: 431 },
       { ...play, focus: "https://example.invalid" },
       { ...play, steps: [{ ...play.steps[0], seconds: 5 }] },

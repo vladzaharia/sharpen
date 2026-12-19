@@ -184,8 +184,20 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   assert.equal(await clock(page).count(), 0);
 }
 
-/** @param {Page} page @param {Traffic} traffic */
-async function scoutReplay(page, traffic) {
+/** @param {Page} page @param {string} name @param {number} at @param {"green"|"blue"} color */
+async function freeze(page, name, at, color) {
+  const controls = page.getByRole("group", { name: "Freeze frames" });
+  const stop = button(controls, name);
+  await stop.click();
+  await frame(page, color);
+  assert.equal(await clock(page).inputValue(), String(at));
+  assert.equal(await stop.getAttribute("aria-current"), "step");
+  assert.equal(await controls.locator('[aria-current="step"]').count(), 1);
+  await button(page.locator(".rp-screen"), "Play").waitFor();
+}
+
+/** @param {Page} page @param {Traffic} traffic @param {()=>Promise<void>} [capture] */
+async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await button(page, "Scouting").click();
   await button(page, "Ice Hogs vs Blue Team").click();
@@ -201,9 +213,36 @@ async function scoutReplay(page, traffic) {
   await frame(page, "blue");
   assert.deepEqual(await bounds(), [160, 170]);
   paired(traffic.replays.slice(start), 160, 8);
+  await freeze(page, "After 2:47", 167, "green");
+  await page.getByText("Is the middle open?", { exact: true }).waitFor();
+  assert.equal(await button(page, "Next clip").count(), 0);
+  assert.equal(await button(page, "Previous clip").count(), 0);
+  const panels = await page.locator(".hr-film").evaluate((root) => {
+    const lesson = root.querySelector(".hr-teaching")?.getBoundingClientRect();
+    const history = root.querySelector(".hr-games")?.getBoundingClientRect();
+    const screen = root.querySelector(".rp-screen")?.getBoundingClientRect();
+    if (!lesson || !history || !screen) return;
+    return {
+      stacked: lesson.bottom <= history.top + 1,
+      lesson: lesson.width,
+      history: history.width,
+      replay: screen.width,
+      available: root.clientWidth,
+    };
+  });
+  assert.ok(panels);
+  if (panels.available < 850) assert.ok(panels.stacked, JSON.stringify(panels));
+  if (!panels.stacked)
+    assert.ok(panels.replay > panels.lesson, JSON.stringify(panels));
+  await capture?.();
   await button(page, "Watch in context").click();
   assert.deepEqual(await bounds(), [100, 230]);
+  await freeze(page, "Decision 2:44", 164, "blue");
   await slider.fill("102");
+  assert.equal(
+    await page.locator('.rp-stops [aria-current="step"]').count(),
+    0,
+  );
   await frame(page, "blue");
   await slider.fill("226");
   await frame(page, "green");
@@ -229,8 +268,8 @@ async function scoutReplay(page, traffic) {
   }
 }
 
-/** @param {Harness} t @param {Traffic} traffic @param {import("./hone-browser-fixture.mjs").Scenario} [options] */
-export async function checkGameReplay(t, traffic, { staff } = {}) {
+/** @param {Harness} t @param {Traffic} traffic @param {import("./hone-browser-fixture.mjs").Scenario} [options] @param {(t:Harness, name: string)=>Promise<void>} [capture] */
+export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await openReplay(t, traffic, "Game replays", gameId, 0);
   assert.equal(await clock(t.page).getAttribute("max"), "3600");
   if (!staff && t.size[0] === "phone") {
@@ -255,9 +294,18 @@ export async function checkGameReplay(t, traffic, { staff } = {}) {
   await button(page, "Outlet support").first().click();
   await frame(page, "blue");
   assert.equal(await clock(page).inputValue(), "33");
-  await button(page, "Freeze at 0:37").click();
-  await frame(page, "green");
-  assert.equal(await clock(page).inputValue(), "37");
+  await freeze(page, "Before 0:34", 34, "blue");
+  await page
+    .getByText("Where is the nearest opponent’s stick?", { exact: true })
+    .waitFor();
+  await freeze(page, "After 0:40", 40, "blue");
+  await freeze(page, "Decision 0:37", 37, "green");
+  await page
+    .getByText("Is the passing lane clear before the first pass?", {
+      exact: true,
+    })
+    .waitFor();
+  await capture?.(t, staff ? "rally-frames" : "stride-frames");
   await button(page, "Low outlet").click();
   await page
     .getByRole("heading", { name: "Low outlet", exact: true })
@@ -267,6 +315,10 @@ export async function checkGameReplay(t, traffic, { staff } = {}) {
   assert.equal(await clock(page).inputValue(), "37");
   await button(page, "Next moment").click();
   await frame(page, "green");
+  assert.equal(
+    await page.getByRole("group", { name: "Freeze frames" }).count(),
+    0,
+  );
   await button(page, "Freeze at 1:32").click();
   await frame(page, "blue");
   await button(page, "All moments").click();
@@ -274,7 +326,12 @@ export async function checkGameReplay(t, traffic, { staff } = {}) {
   assert.equal(await clock(page).inputValue(), "92");
   await button(t.page, "Back").click();
   await button(t.page, "Game replays").waitFor();
-  if (staff) await scoutReplay(t.page, traffic);
+  if (staff)
+    await scoutReplay(
+      t.page,
+      traffic,
+      capture && (() => capture(t, "scout-frames")),
+    );
   assert.deepEqual(traffic.clips, []);
   assert.deepEqual(traffic.writes, []);
 }

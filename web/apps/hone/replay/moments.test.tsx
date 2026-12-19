@@ -1,9 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Evidence } from "../../../../src/team/coaching/evidence";
-import { type Metric, topics } from "../../../../src/team/coaching/topics";
+import {
+  type Metric,
+  teaching,
+  topics,
+} from "../../../../src/team/coaching/topics";
 import { honeHistory } from "../data";
 import { Decision, type Moment, moments } from "./moments";
+import { questions, ReviewStops, reviewStops } from "./stops";
 
 vi.hoisted(() =>
   vi.stubGlobal("location", new URL("https://sharpen.example/")),
@@ -112,6 +117,54 @@ describe("Game review", () => {
       ),
     ).toEqual([]);
   });
+  it("keeps bench advice separate from one player's game-specific goalie cues", () => {
+    const recap = {
+      gameId: movie.game,
+      role: "goalie" as const,
+      personId: "in-net",
+    };
+    const replay = {
+      plus: true,
+      evidence: { ...evidence, personal: [] },
+      reviews: [recap],
+    };
+    const getScout = (data: Parameters<typeof moments>[0], staff: boolean) =>
+      moments(data, movie, staff).find((j) => j.moment?.key === "scout2")
+        ?.moment;
+    const goalie = getScout(replay, false);
+    const bench = getScout(replay, true);
+    if (!goalie || !bench) throw Error();
+    expect(bench.goalie).toBe(false);
+    expect(goalie.goalie).toBe(true);
+    expect(getScout({ ...replay, evidence }, false)?.goalie).toBe(false);
+    expect(
+      getScout({ ...replay, reviews: [{ ...recap, gameId: "other" }] }, false)
+        ?.goalie,
+    ).toBe(false);
+    expect(
+      getScout(
+        { ...replay, reviews: [recap, { ...recap, personId: "someone-else" }] },
+        false,
+      )?.goalie,
+    ).toBe(false);
+    const render = (moment: Moment) =>
+      renderToStaticMarkup(
+        <Decision
+          moment={moment}
+          back={vi.fn()}
+          watch={vi.fn()}
+          practice={vi.fn()}
+        />,
+      );
+    expect(render(bench)).toContain("How to counter");
+    expect(render(goalie)).toContain("In net");
+    const noCounter = render({ ...goalie, key: "scout4" });
+    expect(noCounter).toContain("For our skaters");
+    expect(noCounter).not.toMatch(/How to counter|In net|Catch in stride/);
+    const otherLook = render({ ...goalie, matched: false });
+    expect(otherLook).toContain(questions.scout2[1]);
+    expect(otherLook).not.toMatch(/For our skaters|In net|How to counter/);
+  });
   it("re-resolves the correct game and camera instant when returning from a drill", () => {
     const mark = { game: "game-a", at: 35.7, read: "c/onTime" };
     const stack = honeHistory([{ page: "replays" }], {
@@ -165,13 +218,118 @@ describe("Game review", () => {
         expect(markup).toContain("Freeze at 0:35");
         expect(markup).toContain("1 of 2 reviewed plays · 2 unclear, excluded");
         expect(markup).toContain(
-          t.kind === "scout" ? "How to counter" : "Next time",
+          t.kind === "scout"
+            ? matched
+              ? "How to counter"
+              : "What changed?"
+            : "Next time",
         );
         if (matched) expect(markup).toContain(t.observed);
-        else if (t.kind !== "scout") expect(markup).not.toContain(t.observed);
+        else {
+          expect(markup).not.toContain(t.observed);
+          if (t.kind === "scout") {
+            expect(markup).not.toContain("How to counter");
+            expect(markup).not.toContain(t.action);
+            expect(markup).toContain(questions[key][1]);
+          }
+        }
         expect(markup).not.toMatch(
           /https?:\/\/(?!www.w3.org)|undefined|<p><\/p>/,
         );
       }
+  });
+});
+
+describe("Cited views", () => {
+  const reel = {
+    key: "support" as const,
+    start: 33,
+    end: 40,
+    decision: 35.78,
+    sequence: { before: 35.75, after: 35.95 },
+  };
+  const spans = [{ start: 33, end: 40 }];
+  it("shows three actual times without making the closest view an observation", () => {
+    const stops = reviewStops(reel, spans);
+    expect(stops?.times).toEqual([35.75, 35.78, 35.95]);
+    if (!stops) throw new Error();
+    for (const [i, current] of [
+      35.75,
+      35.78,
+      35.95,
+      35.8,
+      undefined,
+    ].entries()) {
+      const html = renderToStaticMarkup(
+        <ReviewStops stops={stops} current={current} freeze={() => {}} />,
+      );
+      expect(html.match(/aria-current="step"/g)?.length ?? 0).toBe(
+        i < 3 ? 1 : 0,
+      );
+      expect(html).toContain("0:35.75");
+      expect(html).toContain("0:35.78");
+      expect(html).toContain("0:35.95");
+      expect(html).toContain(questions.support[i < 3 ? i : 1]);
+    }
+  });
+  it("hides partial and gapped footage even in the extended player", () => {
+    expect(
+      reviewStops({ ...reel, sequence: undefined }, spans),
+    ).toBeUndefined();
+    expect(
+      reviewStops(reel, [
+        { start: 33, end: 35.8 },
+        { start: 35.9, end: 40 },
+      ]),
+    ).toBeUndefined();
+    for (const [before, after] of [
+      [32, 37],
+      [35, NaN],
+      [35, 35.78],
+      [35.78, 37],
+      [36, 37],
+      [35, 40],
+      [35, Infinity],
+    ] as const) {
+      expect(
+        reviewStops({ ...reel, sequence: { before, after } }, [
+          { start: 0, end: 99 },
+        ]),
+      ).toBeUndefined();
+    }
+  });
+  it("only carries times from the visible marker on the selected replay", () => {
+    const c = { ...clip, sequence: { before: 33, after: 39 } };
+    const report = {
+      ...evidence,
+      personal: [{ ...finding("touch"), games: [{ ...row, clips: [c] }] }],
+    };
+    const visible = moments({ plus: true, evidence: report }, movie);
+    expect(visible[0]?.moment?.sequence).toEqual(c.sequence);
+    for (const jump of visible.slice(1))
+      expect(jump.moment?.sequence).toBeUndefined();
+    expect(
+      moments({ plus: true, evidence: report }, { ...movie, id: "other" }),
+    ).toEqual([]);
+  });
+  it("distinguishes a measured outcome from tactical advice", () => {
+    for (const key of [
+      "hold",
+      "retrieval",
+      "finish",
+      "press1",
+      "press2",
+      "offside",
+      "ownClear",
+    ] as const) {
+      expect([teaching(key, true), teaching(key, false)]).toEqual([
+        "Review",
+        "Review",
+      ]);
+    }
+    for (const key of Object.keys(topics) as Metric[]) {
+      expect(new Set(questions[key]).size).toEqual(3);
+      expect(questions[key].every((q) => q.endsWith("?"))).toBe(true);
+    }
   });
 });

@@ -368,7 +368,7 @@ describe("coaching review", () => {
     d.evidence?.matchups[0]?.units.pop();
     expect(resolve(d, subject).findings).toBeUndefined();
   });
-  it("puts dated examples ahead of the drill, names the sample and defers every media request", () => {
+  it("leads with the teaching example on stacked screens, names the sample and defers every media request", () => {
     const surface = {
       ...props(),
       practice: vi.fn(),
@@ -399,8 +399,9 @@ describe("coaching review", () => {
       expect(html).toContain(topics[key].denom);
       expect(html).not.toContain(`${topics[key].denom} · 5`);
       expect(html).toContain("1 unclear, excluded");
-      expect(html.indexOf("Recent games")).toBeLessThan(
-        html.indexOf("Teaching example"),
+      expect(html.indexOf("Teaching example")).toBeGreaterThan(0);
+      expect(html.indexOf("Teaching example")).toBeLessThan(
+        html.indexOf("Recent games"),
       );
       expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
       expect(html).not.toMatch(/not-a-url|<video|<iframe/);
