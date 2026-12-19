@@ -33,6 +33,15 @@ type Read = { finding: Finding; subject: Subject; game?: string };
 type Open = Surface["open"];
 type Practice = Surface["practice"];
 
+export function FindingTitle({ finding }: { finding: Finding }) {
+  return (
+    <div className="hr-spread hr-title">
+      <h2>{topics[finding.key].name}</h2>
+      <strong className="hr-count">{count(finding)}</strong>
+    </div>
+  );
+}
+
 export function Drill({
   drill,
   practice,
@@ -109,7 +118,13 @@ export function ReadRows({
             }
             meta={
               <>
-                {!bench && <span className="hr-meta">{topic.denom}</span>}
+                {!bench && (
+                  <span className="hr-meta">
+                    {topic.denom}
+                    {finding.unclear > 0 &&
+                      ` · ${finding.unclear} unclear, excluded`}
+                  </span>
+                )}
                 {mode === "before" && (
                   <span className="hr-body">{topic.observed}</span>
                 )}
@@ -156,7 +171,7 @@ export function Findings({
 }) {
   if (!findings.length) return null;
   return (
-    <section className="hr-stack">
+    <section className="hr-tight">
       <h2>{title}</h2>
       <ReadRows
         items={findings.map((finding) => ({ finding, subject, game }))}
@@ -207,18 +222,17 @@ export function Film({
   return (
     <div className="hr-film" ref={root}>
       <Panel className="hr-finding">
-        <div className="hr-spread">
-          <span className="hr-meta">
+        <div className="hr-tight">
+          <FindingTitle finding={finding} />
+          <p className="hr-meta">
             {title} · {scope}
-          </span>
-          <strong className="hr-count">{count(finding)}</strong>
+          </p>
         </div>
-        <h2>{topic.name}</h2>
         <div className="hr-tight">
           <h3>What counts</h3>
           <p>{topic.observed}</p>
           <p className="hr-meta">
-            Reviewed {topic.denom} · {finding.seen}
+            Reviewed {topic.denom}
             {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
           </p>
         </div>
@@ -228,7 +242,7 @@ export function Film({
         </div>
       </Panel>
       <section
-        className="hr-stack hr-teaching"
+        className="hr-tight hr-teaching"
         onFocusCapture={pauseFilm}
         onPointerDownCapture={pauseFilm}
       >
@@ -248,8 +262,10 @@ export function Film({
           ) : (
             <Empty>Teaching example unavailable</Empty>
           )}
-          {topic.more && <p className="hr-meta">{topic.more}</p>}
-          {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
+          <div className="hr-tight hr-transfer">
+            {topic.more && <p className="hr-meta">{topic.more}</p>}
+            {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
+          </div>
           <Drill practice={practice} drill={drill} setup={setup} />
           <details className="hr-references" onToggle={stopPlayback}>
             <summary>Videos and guides</summary>

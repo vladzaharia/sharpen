@@ -230,7 +230,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
       </div>
       <div className="hr-stack hs-related">
         {selected.length > 0 && (
-          <section className="hr-stack">
+          <section className="hr-tight">
             <h2>Game notes</h2>
             <RowList label="Game notes">
               {selected.map((row) => (

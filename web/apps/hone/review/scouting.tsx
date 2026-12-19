@@ -8,7 +8,6 @@ import {
 import {
   comparisonGames,
   goalieCounters,
-  sampleLabel,
 } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
@@ -18,6 +17,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
 import { dayLabel, plural } from "../../../team/format";
+import { sampleScope } from "../card";
 import { DrillPreview } from "../lesson/preview";
 import { drillFor } from "../training-choice";
 import { Control } from "./control";
@@ -84,12 +84,12 @@ export function DrillLink({
 }
 
 export function Sample({ finding, game }: Pick<Read, "finding" | "game">) {
+  const scope = sampleScope(finding, !game);
   return (
     <p className="hr-meta">
       <strong className="hr-count">{count(finding)}</strong> ·{" "}
       {topics[finding.key].denom}
-      {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
-      {!game && ` · ${sampleLabel(finding)}`}
+      {scope && <span className="hr-meta">{scope}</span>}
     </p>
   );
 }
@@ -146,9 +146,8 @@ export function Plays({
               </div>
               <div className="hs-replies">
                 <div className="hs-answer">
-                  <p>
-                    <strong>{role(key)}</strong> · {topic.action}
-                  </p>
+                  <strong>{role(key)}</strong>
+                  <p>{topic.action}</p>
                   {scouting && topic.more && (
                     <p className="hr-meta">{topic.more}</p>
                   )}
@@ -157,9 +156,8 @@ export function Plays({
                 {keeper && (
                   <>
                     <div className="hs-answer">
-                      <p>
-                        <strong>Goalie</strong> · {keeper.action}
-                      </p>
+                      <strong>Goalie</strong>
+                      <p>{keeper.action}</p>
                     </div>
                     <DrillLink surface={surface} metric={key} goalie />
                   </>
@@ -186,7 +184,7 @@ function RecentGames({
   );
   if (!games.length) return null;
   return (
-    <section className="hr-stack">
+    <section className="hr-tight">
       <h2>Recent games</h2>
       <RowList label="Recent games" cells={{ last: true }}>
         {games.map((g) => (
@@ -222,7 +220,7 @@ export function Scouting({ surface }: { surface: Surface }) {
     <div className="hr-grid">
       <div className="hr-stack">
         {next && opponent && first && (
-          <section className="hr-stack">
+          <section className="hr-tight">
             <h2>Upcoming opponent</h2>
             <Panel>
               <div className="hr-spread">
@@ -249,7 +247,7 @@ export function Scouting({ surface }: { surface: Surface }) {
           </section>
         )}
         {others.length > 0 && (
-          <section className="hr-stack">
+          <section className="hr-tight">
             <h2>Opponents</h2>
             <RowList label="Opponents" cells={{ last: true }}>
               {others.map((s) => (
@@ -295,12 +293,14 @@ export function Opponent({ surface, id }: { surface: Surface; id: string }) {
           </Button>
         )}
       </div>
-      <h2>How to counter</h2>
-      <Plays
-        surface={surface}
-        label="Scouting"
-        items={side.findings.map((finding) => ({ finding, subject }))}
-      />
+      <section className="hr-tight">
+        <h2>How to counter</h2>
+        <Plays
+          surface={surface}
+          label="Scouting"
+          items={side.findings.map((finding) => ({ finding, subject }))}
+        />
+      </section>
       <RecentGames surface={surface} side={side} />
     </>
   );

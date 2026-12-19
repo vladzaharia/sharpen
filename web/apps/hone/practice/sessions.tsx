@@ -38,7 +38,7 @@ export function SessionLibrary({
     return include && x ? [{ i, x, title, drills, setup }] : [];
   });
   return (
-    <section className="hp-stack">
+    <section className="hp-stack hp-sessions">
       <div className="hp-line">
         <h2 aria-live="polite">{plural(matches.length, "session")}</h2>
         <SelectField

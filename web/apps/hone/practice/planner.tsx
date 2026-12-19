@@ -68,6 +68,7 @@ export function SessionDrills({
         return (
           <ListRow
             key={i}
+            className={edit && x && !problem ? "hp-rated" : undefined}
             lead={x && !problem && <DrillPreview x={x} className="hp-map" />}
             name={x?.title ?? "Drill unavailable"}
             open={
@@ -78,17 +79,19 @@ export function SessionDrills({
             meta={
               x && (
                 <>
-                  <strong>{x.minutes} min</strong> ·{" "}
-                  {problem ? (
-                    <span className="hp-warning">{problem}</span>
-                  ) : (
-                    x.gear
-                  )}
-                  {!problem &&
-                    x.selectedGoalie &&
-                    x.selectedCount > 1 &&
-                    !x.roles.length &&
-                    " · Goalie only"}
+                  <span className="hp-drill-meta">
+                    <strong>{x.minutes} min</strong> ·{" "}
+                    {problem ? (
+                      <span className="hp-warning">{problem}</span>
+                    ) : (
+                      x.gear
+                    )}
+                    {!problem &&
+                      x.selectedGoalie &&
+                      x.selectedCount > 1 &&
+                      !x.roles.length &&
+                      " · Goalie only"}
+                  </span>
                   {edit && !problem && <DrillStats i={i} x={x} />}
                 </>
               )

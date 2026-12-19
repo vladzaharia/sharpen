@@ -105,34 +105,36 @@ export function Uniforms({
       )}
       {(!game || side) && (
         <>
-          {(["home", "away"] as const).map((s) => {
-            const name = game
-              ? s === side
-                ? team
-                : game.opponent || "Opponent"
-              : d[s].trim();
-            const label = s === "home" ? "Home" : "Away";
-            return (
-              <fieldset key={s} className="hv-kit">
-                <legend>
-                  {label}
-                  {name && ` · ${name}`}
-                </legend>
-                <div className="hv-pair">
-                  <Color
-                    label="Primary"
-                    value={d.colors[s].primary}
-                    set={(v) => change(s, "primary", v)}
-                  />
-                  <Color
-                    label="Secondary"
-                    value={d.colors[s].secondary}
-                    set={(v) => change(s, "secondary", v)}
-                  />
-                </div>
-              </fieldset>
-            );
-          })}
+          <div className="hv-kits">
+            {(["home", "away"] as const).map((s) => {
+              const name = game
+                ? s === side
+                  ? team
+                  : game.opponent || "Opponent"
+                : d[s].trim();
+              const label = s === "home" ? "Home" : "Away";
+              return (
+                <fieldset key={s} className="hv-kit">
+                  <legend>
+                    {label}
+                    {name && ` · ${name}`}
+                  </legend>
+                  <div className="hv-pair">
+                    <Color
+                      label="Primary"
+                      value={d.colors[s].primary}
+                      set={(v) => change(s, "primary", v)}
+                    />
+                    <Color
+                      label="Secondary"
+                      value={d.colors[s].secondary}
+                      set={(v) => change(s, "secondary", v)}
+                    />
+                  </div>
+                </fieldset>
+              );
+            })}
+          </div>
           <Checkbox
             label="Confirm sides and colors worn in this game"
             required
@@ -191,7 +193,7 @@ export function PlayerLinks({
             ),
           );
         return (
-          <div className="hv-stack" key={p.personId}>
+          <div className="hv-stack hv-entry" key={p.personId}>
             <div className="hv-player">
               <SelectField
                 label={`Player ${i + 1}`}

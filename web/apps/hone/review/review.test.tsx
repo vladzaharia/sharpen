@@ -393,7 +393,11 @@ describe("coaching review", () => {
       );
       expect(html).toContain(key === "onTime" ? ">Repeat<" : ">Counter<");
       expect(html).toContain(">Avoid<");
+      expect(html).toContain(`<h2>${topics[key].name}</h2>`);
+      expect(html).toContain("3 of 5");
+      expect(html.indexOf("3 of 5")).toBeLessThan(html.indexOf("What counts"));
       expect(html).toContain(topics[key].denom);
+      expect(html).not.toContain(`${topics[key].denom} · 5`);
       expect(html).toContain("1 unclear, excluded");
       expect(html.indexOf("Teaching example")).toBeLessThan(
         html.indexOf("Recent games"),

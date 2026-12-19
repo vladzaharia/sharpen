@@ -4,7 +4,13 @@
     gap: clamp(var(--space), 3cqi, 2.5rem);
   }
   .hone-practice
-    :is(.hp-setup, .hp-time, .hp-order, .hp-launch, .hp-names > .hp-stack) {
+    :is(
+      .hp-setup,
+      .hp-time,
+      .hp-launch,
+      .hp-names > .hp-stack,
+      .hp-drill-list > section
+    ) {
     gap: var(--space-sm);
   }
   .hp-size,
@@ -28,6 +34,7 @@
     padding-inline: var(--space-sm);
   }
   .hp-log details > .button {
+    padding-inline: var(--space-sm);
     margin-inline-start: calc(-1 * var(--space-sm));
   }
   .hp-setup .segmented > .button,
@@ -69,16 +76,9 @@
   .hp-time {
     padding-block-end: var(--space-sm);
   }
-  .hone-practice .hp-sequence .list-row {
-    padding-block: var(--space-sm);
-  }
   .hp-summary > strong {
     font-size: var(--text-lg);
     color: var(--accent);
-  }
-  .hp-sequence .list-row__meta > strong {
-    color: var(--ink);
-    white-space: nowrap;
   }
   .hp-sequence .list-row__lead {
     inline-size: clamp(4rem, 19cqi, 6.75rem);
@@ -89,18 +89,18 @@
     background: var(--ground);
   }
   .hone-practice .hp-sequence .list-row__last > .button {
-    inline-size: 4.5rem;
+    inline-size: min(4.5rem, 44cqi);
   }
   .hone-practice .hp-sequence .button:disabled {
     color: var(--muted);
   }
+  .hone-practice .hp-heading:has(> .button:not(.icon-button)),
   .hone-practice .hp-log,
   .hone-practice .hp-shared {
     max-inline-size: 52rem;
   }
   .hp-totals {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding-block: var(--space-sm);
   }
   .hp-totals > .ui-metric:last-child strong {
     color: var(--accent);
@@ -172,25 +172,9 @@
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
     }
   }
-  @container list-rows (inline-size < 24rem) {
-    .hp-sequence:has(.list-row__last) .list-row__text {
-      display: contents;
-    }
-    .hp-sequence:has(.list-row__last) .list-row__meta {
-      grid-column: 1 / -1;
-    }
-    .hp-sequence:has(.list-row__last) .list-row__open {
-      grid-column: 2;
-      grid-row: 1;
-    }
-  }
   @container list-rows (inline-size < 16rem) {
     .hp-sequence .list-row__lead {
       inline-size: 3.25rem;
-    }
-    .hp-sequence:has(.list-row__last) .list-row__open {
-      grid-column: 1 / -1;
-      grid-row: 2;
     }
   }
 }

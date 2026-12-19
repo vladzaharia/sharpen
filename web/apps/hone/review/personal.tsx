@@ -30,10 +30,9 @@ import {
 import { dayLabel, plural, stamp } from "../../../team/format";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
-import { Drill, Examples, Findings } from "./findings";
+import { Drill, Examples, Findings, FindingTitle } from "./findings";
 import { IceDetails, IceHistory, Measured } from "./measurements";
 import {
-  count,
   counter,
   type DateRow,
   firstShift,
@@ -195,10 +194,7 @@ function Coaching({
   return (
     <Panel className="hr-lead">
       <div className="hr-tight">
-        <div className="hr-spread">
-          <h2>{topic.name}</h2>
-          <strong className="hr-count">{count(focus)}</strong>
-        </div>
+        <FindingTitle finding={focus} />
         <p className="hr-meta">
           Reviewed {topic.denom}
           {!game && ` · ${sampleLabel(focus)}`}
@@ -357,7 +353,7 @@ export function Preparation({ surface }: { surface: Surface }) {
           review={review}
         />
         {game.unit.length > 1 && (
-          <section className="hr-stack">
+          <section className="hr-tight">
             <h2>Your unit</h2>
             <Panel className="hr-unit">
               {game.unit.map((p) => (
@@ -512,10 +508,15 @@ export function PlayerReview({
           change={(game) => select({ name: "review", player, game })}
         />
       </header>
+      {(review || official) && (
+        <div className="hr-grid hr-overview">
+          {review && facts && (
+            <Measured key={review.gameId} review={review} facts={facts} />
+          )}
+          <Official line={official ?? null} />
+        </div>
+      )}
       <div className="hr-stack">
-        {review && facts && (
-          <Measured key={review.gameId} review={review} facts={facts} />
-        )}
         <Coaching
           surface={surface}
           subject={subject}
@@ -523,10 +524,13 @@ export function PlayerReview({
           review={review}
           game={date.id}
         />
-        {onReport && <Button onClick={onReport}>Report a wrong jersey</Button>}
+        {onReport && (
+          <Button variant="quiet" onClick={onReport}>
+            Report a wrong jersey
+          </Button>
+        )}
       </div>
       <div className="hr-stack">
-        <Official line={official ?? null} />
         {review && facts && (
           <IceDetails key={review.gameId} review={review} facts={facts} />
         )}

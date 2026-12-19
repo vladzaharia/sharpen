@@ -10,19 +10,49 @@
     border-block-start: 1px solid var(--line);
   }
   .hone-usage {
+    gap: var(--space-sm);
     font-variant-numeric: tabular-nums;
+  }
+  .hone-usage > .spread {
+    flex-wrap: nowrap;
+  }
+  .hone-usage .ui-descriptions {
+    column-gap: var(--space-sm);
+  }
+  .hone-usage .ui-pair {
+    align-items: baseline;
+  }
+  .hone-usage .ui-pair dt {
+    font-size: var(--text-sm);
   }
   .hone-usage > section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
+    margin-block-start: var(--space-sm);
     padding-block-start: var(--space);
     border-block-start: 1px solid var(--line);
   }
-  @container descriptions (width > 17rem) {
+  .hone-usage .list-row {
+    padding-inline: 0;
+  }
+  @container list-rows (min-width: 18rem) {
+    .hone-usage .list-rows > ul {
+      grid-template-columns: var(--list-cols);
+    }
+    .hone-usage .list-row__end {
+      display: contents;
+    }
+  }
+  @container descriptions (width < 21rem) {
+    .hone-usage .ui-pair {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0;
+    }
+  }
+  @container descriptions (width >= 21rem) {
     .hone-usage .ui-pair dd {
       text-align: end;
-      text-wrap: balance;
     }
   }
 }

@@ -1,5 +1,24 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
+  .hv-review-games .ui-pair + .ui-pair {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+  }
+  .hv-review-games dt {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .hv-review-games dd {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    color: var(--dim);
+  }
+  .hv-review-total {
+    display: grid;
+    gap: var(--space-xs);
+    font-variant-numeric: tabular-nums;
+    text-wrap: balance;
+  }
   .hone-video {
     justify-self: stretch;
     container: hone-video / inline-size;
@@ -18,19 +37,36 @@
     min-inline-size: 0;
     gap: var(--space);
   }
-  .hone-video .hv-grid,
   .hone-video .hv-history {
     gap: calc(1.5 * var(--space));
   }
   .hone-video .hv-grid > * {
     min-inline-size: 0;
   }
+  .hone-video .hv-fixtures {
+    container: hv-fixtures / inline-size;
+  }
+  .hone-video .hv-fixtures .hv-stack {
+    gap: calc(var(--space-sm) + var(--space-xs));
+  }
+  .hone-video .hv-kits {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: var(--space) calc(1.5 * var(--space));
+  }
+  .hone-video .hv-kit legend {
+    padding-inline: 0;
+    margin-block-end: var(--space-xs);
+  }
+  .hone-video .hv-entry + .hv-entry {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
   .hone-video .hv-pair {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.75rem), 1fr));
     gap: var(--space-sm);
   }
   .hone-video .hv-player {
-    grid-template-columns: minmax(0, 1fr) minmax(5em, 25%);
     gap: var(--space-sm);
   }
   .hone-video .hv-line {
@@ -49,24 +85,71 @@
   .hone-video .hv-line > .field {
     flex: 1 1 6em;
   }
+  .hone-video .ui-file-input .hv-line {
+    align-items: end;
+  }
+  @container hv-fixtures (min-width: 16rem) {
+    .hone-video .hv-player {
+      grid-template-columns: minmax(0, 1fr) minmax(5em, 25%);
+    }
+  }
+  @container hv-fixtures (min-width: 18rem) {
+    .hone-video .ui-file-input > .field {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--space-sm);
+    }
+    .hone-video .ui-file-input > .field > .field-error {
+      grid-column: 1 / -1;
+    }
+  }
+  @container hv-fixtures (min-width: 38rem) {
+    .hone-video .hv-entry {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+    }
+    .hone-video .hv-entry:has(.ui-segments) .hv-player {
+      padding-block-end: var(--space-xs);
+    }
+  }
   .hone-video .hv-line > h1 {
     flex: 1 1 4em;
   }
   .hone-video .hv-line > .icon-button:first-child {
     margin-inline-start: calc(-1 * var(--space-sm));
   }
-  .hone-video .hv-usage .ui-pair {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-sm);
-    justify-content: space-between;
+  .hone-video .hv-usage,
+  .hone-video .hv-history > section {
+    gap: var(--space-sm);
   }
   .hone-video .hv-usage .ui-pair dt {
-    flex: 1 1 55%;
+    font-size: var(--text-sm);
+  }
+  @container descriptions (min-width: 14rem) {
+    .hone-video .hv-usage .ui-pair {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+    }
+  }
+  @container hone-video (min-width: 21.5rem) {
+    .hv-usage .ui-descriptions {
+      grid-template-columns: auto auto auto;
+      justify-content: space-between;
+      gap: var(--space-xs) var(--space-sm);
+    }
+    .hone-video .hv-usage .ui-pair:not(:only-child) {
+      grid-column: auto;
+      grid-row: span 2;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: subgrid;
+    }
   }
   .hone-video .hv-rule {
     border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
+    padding-block-start: calc(var(--space-sm) + var(--space-xs));
+  }
+  .hone-video .hv-rule:has(> :is(.hv-line, .ui-binary):first-child) {
+    padding-block-start: var(--space-xs);
   }
   .hone-video .hv-meta,
   .hone-video .hv-kit legend {
@@ -79,6 +162,17 @@
   .hone-video .hv-job .list-row__meta {
     display: grid;
     gap: var(--space-xs);
+  }
+  .hone-video .hv-job-info {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space);
+  }
+  .hone-video .hv-history .list-row {
+    padding-inline: 0;
+  }
+  .hone-video .hv-history .list-row__end {
+    justify-content: space-between;
   }
   .hone-video .hv-running {
     display: inline-flex;

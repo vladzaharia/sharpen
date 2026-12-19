@@ -8,7 +8,6 @@ import {
   count,
   forGame,
   roleOf,
-  sampleLabel,
 } from "../../../src/team/coaching/reads";
 import { sampleTime } from "../../../src/team/coaching/time";
 import { topics } from "../../../src/team/coaching/topics";
@@ -16,7 +15,7 @@ import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
-import { rallyReview } from "./card";
+import { rallyReview, sampleScope } from "./card";
 import { honeQuery, iceTime, type Screen } from "./data";
 import { HoneMark } from "./mark";
 
@@ -119,18 +118,15 @@ export function HoneFooter({
     : review?.section === "team" && times?.side
       ? times.clock[times.side]
       : 0;
-  const meta = next
-    ? [!staff && next.spot]
-    : [
-        film && iceTime(film),
-        film?.role === "skater" && plural(film.shifts, "shift"),
-        control > 0 && `${sampleTime(control)} on puck in clips`,
-      ];
-  if (finding) {
-    meta.push(topics[finding.key].name, count(finding));
-    if (next && finding.games.length) meta.push(sampleLabel(finding));
-    if (finding.unclear) meta.push(`${finding.unclear} unclear, excluded`);
-  }
+  const context = next
+    ? !staff && next.spot
+    : film &&
+      [iceTime(film), film.role === "skater" && plural(film.shifts, "shift")]
+        .filter(Boolean)
+        .join(" · ");
+  const sample = finding && sampleScope(finding, !!next);
+  const puck =
+    !next && control > 0 && `${sampleTime(control)} on puck in clips`;
   const section = next ? "prep" : (review?.section ?? "review");
   const label = {
     prep: staff ? "Opponent brief" : "Game prep",
@@ -148,16 +144,27 @@ export function HoneFooter({
       section={section}
     >
       <span className="hone-footer-title">
-        <HoneMark plus size={26} />
-        {label}
+        <span>
+          <span className="hone-footer-label">
+            <HoneMark plus size={26} />
+            {label}
+          </span>
+          {context && <span className="hone-footer-context">{context}</span>}
+        </span>
         <ArrowUpRight size={18} aria-hidden />
       </span>
-      {meta.some(Boolean) && (
+      {cue && <span className="hone-footer-cue">{cue}</span>}
+      {(finding || puck) && (
         <span className="hone-footer-stats">
-          {meta.filter(Boolean).join(" · ")}
+          {finding && (
+            <span>
+              {topics[finding.key].name} · <strong>{count(finding)}</strong>
+            </span>
+          )}
+          {sample && <span>{sample}</span>}
+          {puck && <span>{puck}</span>}
         </span>
       )}
-      {cue && <span className="hone-footer-cue">{cue}</span>}
     </HoneLink>
   );
 }

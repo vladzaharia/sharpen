@@ -5,7 +5,7 @@
     display: grid;
     grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
-    gap: calc(1.5 * var(--space));
+    gap: var(--space);
     overflow-wrap: anywhere;
   }
   .hone-heading,
@@ -23,6 +23,11 @@
     flex: 1 1 auto;
     margin: 0;
   }
+  .hone-heading > h2:where(:has(.hone-mark)) {
+    flex-basis: 9rem;
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+  }
   .hone-heading > .button--quiet {
     padding-inline-end: 0;
   }
@@ -31,22 +36,21 @@
     display: grid;
     min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr);
-    gap: calc(1.5 * var(--space));
+    gap: var(--space);
     align-items: start;
+  }
+  .hone-hub .list-row__meta {
+    text-wrap: balance;
   }
   .hone-stack {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
+    gap: var(--space-xs);
   }
   .hone-stack > h2 {
     display: flex;
     align-items: center;
     min-block-size: var(--control-height);
-  }
-  .hone-stack .panel {
-    display: grid;
-    gap: var(--space-md);
   }
   .hone-stack :is(h2, h3, p) {
     margin: 0;
@@ -62,7 +66,7 @@
   .hone-feature {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
+    gap: var(--space-sm);
     align-items: center;
   }
   .hone-feature :is(h2, p) {
@@ -94,12 +98,11 @@
     display: flex;
     inline-size: 100%;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     color: var(--ink);
     border-block-start: 1px solid var(--line);
     border-radius: 0;
-    padding: var(--space-sm) 0;
+    padding: var(--space-sm) 0 0;
     block-size: auto;
     text-align: start;
     white-space: normal;
@@ -109,26 +112,29 @@
     color: var(--accent);
   }
   .hone-observed > span {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-xs) var(--space-sm);
+    display: grid;
+    gap: var(--space-xs);
     font-size: var(--text-action);
     line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .hone-observed strong {
+    margin-inline-start: auto;
+    font-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-observed .hone-meta {
+    font-weight: var(--weight-regular);
   }
   .hone-focus {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
   }
-  .hone-focus .hone-stats {
-    margin-block-start: 0;
-  }
-  .hone-focus .hone-ratings {
-    justify-content: space-between;
-  }
   .hone-rink-map {
     block-size: auto;
+    max-inline-size: 21rem;
     border-radius: var(--radius);
     align-self: center;
     justify-self: center;
@@ -148,6 +154,9 @@
   .hone-picks .list-row__lead {
     inline-size: clamp(4rem, 23cqi, 7rem);
   }
+  .hone-hub .hone-picks .list-row__lead {
+    inline-size: clamp(4rem, 22cqi, 5rem);
+  }
   .hone-picks .list-row__lead svg {
     block-size: auto;
     border-radius: var(--space-sm);
@@ -161,9 +170,6 @@
     background: var(--selected);
   }
   @container list-rows (inline-size < 18rem) {
-    .hone-picks .list-row {
-      padding-block: var(--space-sm);
-    }
     .hone-picks .list-row__lead {
       display: none;
     }
@@ -171,9 +177,25 @@
       grid-column: 1 / 3;
     }
   }
-  @container hone-hub (inline-size >= 19rem) and (inline-size < 37rem) {
+  @container hone-hub (inline-size < 15rem) {
+    .hone-feature .hone-observed {
+      flex-wrap: wrap;
+    }
+    .hone-observed > span {
+      flex-basis: 100%;
+    }
+    .hone-observed strong {
+      margin-inline-start: 0;
+    }
+  }
+  @container hone-hub (inline-size < 17rem) {
+    .hone-rink-map {
+      max-inline-size: min(55%, 10rem);
+    }
+  }
+  @container hone-hub (17rem <= inline-size < 37rem) {
     .hone-feature {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) min(38cqi, 10rem);
       gap: var(--space-sm) var(--space);
     }
     .hone-focus,
@@ -183,7 +205,7 @@
   }
   @container hone-hub (inline-size >= 37rem) {
     .hone-feature {
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-columns: min(38%, 21rem) minmax(0, 1fr);
       gap: var(--space-sm) calc(1.5 * var(--space));
     }
     .hone-rink-map {
@@ -211,18 +233,15 @@
     display: contents;
   }
   @container hone-hub (min-width: 46rem) {
-    .hone-grid[data-coaching="true"] .hone-column {
-      grid-column: 2;
-      grid-row: 1 / 3;
-    }
-    .hone-grid[data-coaching="false"] > section:nth-child(2) {
-      grid-column: 2;
-      grid-row: 1 / 3;
-    }
     .hone-grid {
-      grid-template-rows: max-content minmax(max-content, 1fr);
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: clamp(calc(1.5 * var(--space)), 4cqi, 3.25rem);
+    }
+  }
+  @container hone-hub (inline-size >= 68rem) {
+    .hone-grid:has(> :nth-child(3):last-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: calc(2 * var(--space));
     }
   }
 }
