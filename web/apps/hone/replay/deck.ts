@@ -48,6 +48,19 @@ type Slot = {
 };
 
 const endOf = (part: ReplayPart) => part.start + part.seconds;
+
+// Our replays have microsecond timestamps or 30 Hz frame boundaries. After
+// subtracting a segment start, truncation in the decoder can land just before
+// the chosen picture. Nudge only those boundaries, never the displayed clock.
+function decoderTime({ offset, part }: Slot, end: number) {
+  if (offset === 0) return 0;
+  const onBoundary = (rate: number) =>
+    Math.abs(Math.round(offset * rate) / rate - offset) < 1e-10;
+  if (!onBoundary(1e6) && !onBoundary(30)) return offset;
+  const inside = offset + 0.5e-6;
+  return inside < part.seconds && part.start + inside < end ? inside : offset;
+}
+
 const hasFrameCallback = (video: HTMLVideoElement) =>
   typeof video.requestVideoFrameCallback === "function";
 
@@ -253,9 +266,15 @@ export class Deck {
     }
     const slot = this.current;
     slot.leading = leading;
-    slot.offset = this.seconds - part.start;
-    if (slot.ready && Math.abs(slot.video.currentTime - slot.offset) < 1e-6) {
-      this.paint(slot, slot.video.currentTime);
+    const local = at - part.start;
+    const same = slot.offset === local;
+    slot.offset = local;
+    if (
+      slot.ready &&
+      (slot.video.currentTime === decoderTime(slot, this.end) ||
+        (same && Math.abs(slot.video.currentTime - local) < 1e-6))
+    ) {
+      this.paint(slot, local);
     } else {
       this.options.clear();
       slot.ready = false;
@@ -268,7 +287,8 @@ export class Deck {
 
   redraw() {
     const slot = this.current;
-    if (slot?.ready && !this.ended) this.paint(slot, slot.video.currentTime);
+    if (slot?.ready && !this.ended)
+      this.paint(slot, this.seconds - slot.part.start);
   }
 
   dispose() {
@@ -454,9 +474,10 @@ export class Deck {
     if (!slot.prepared || video.readyState < 1) return;
     if (Number.isFinite(video.duration) && video.duration < offset)
       return this.fail(video.error);
-    if (video.currentTime !== offset) {
+    const target = decoderTime(slot, this.end);
+    if (video.currentTime !== target) {
       cancelFrame(slot);
-      video.currentTime = offset;
+      video.currentTime = target;
     }
     // A paused native decoder can present its only frame before the map
     // arrives. Probe that picture instead of waiting for another callback.
@@ -536,11 +557,12 @@ export class Deck {
       if (slot.probe !== undefined) cancelAnimationFrame(slot.probe);
       slot.probe = undefined;
       slot.primed = true;
-      slot.exposure = time;
       const first = !slot.ready;
+      const local = first && time < slot.offset + 1e-6 ? slot.offset : time;
+      slot.exposure = native ? time : local;
       slot.ready = true;
       if (slot !== this.current) return;
-      this.paint(slot, first ? Math.max(slot.offset, time) : time);
+      this.paint(slot, local);
       if (slot !== this.current || !this.playing) return;
       if (first && !hasFrameCallback(video)) this.resume(slot);
       else this.watch(slot);

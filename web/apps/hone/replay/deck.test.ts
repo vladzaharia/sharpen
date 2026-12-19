@@ -492,6 +492,56 @@ describe("private replay deck", () => {
     deck.dispose();
   });
 
+  it.each([244.7, 242 + 16 / 30, 247 + 1 / 30])(
+    "keeps the teaching picture when a decoder truncates a local seek at %s",
+    async (at) => {
+      const { deck, frame, last, video } = setup(undefined, {
+        ...index,
+        lens: undefined,
+        parts: [{ index: 12, start: 240, seconds: 20 }],
+      });
+      deck.seek(at);
+      await flush();
+      const v = video(0);
+      v.metadata();
+      const target = (Math.round(at * 30) - 240 * 30) / 30;
+      // Chromium truncates seeks to microseconds and rounds packet times.
+      // WebKit can compare a truncated seek against the rational packet.
+      expect(Math.floor(v.currentTime * 1e6)).toBeGreaterThanOrEqual(
+        Math.round(target * 1e6),
+      );
+      v.currentTime = Math.floor(v.currentTime * 1e7) / 1e7;
+      expect(v.currentTime).toBeGreaterThanOrEqual(target);
+      expect(v.currentTime).toBeLessThan(target + 1e-6);
+      v.present(target);
+      deck.redraw();
+      deck.seek(at);
+      expect(frame).toHaveBeenCalledTimes(3);
+      for (const call of frame.mock.calls) expect(call[1]).toBe(at);
+      expect(last()?.seconds).toBe(at);
+      deck.dispose();
+    },
+  );
+
+  it.each([
+    [11.5, 11.50000025],
+    [11.49999975, 12],
+    [12.24999975, 12.25],
+  ])(
+    "keeps a seek at %s inside the requested picture and cue",
+    async (at, end) => {
+      const { deck, frame, video } = setup();
+      deck.cue(at, end);
+      await flush();
+      const v = video(0);
+      v.metadata();
+      expect(v.currentTime).toBe(at - 10.25);
+      v.present();
+      expect(frame.mock.lastCall?.[1]).toBe(at);
+      deck.dispose();
+    },
+  );
+
   it("scrubs within a part even when no second picture is decoded", async () => {
     const { deck, frame, video, paint, frames, last } = setup();
     deck.seek(11.05);
@@ -660,7 +710,7 @@ describe("cookie-authenticated range playback", () => {
     });
     map.resolve(response(4, true));
     await flush();
-    expect(v.currentTime).toBe(1.25);
+    expect(v.currentTime).toBe(1.25 + 0.5e-6);
     expect(v.play).toHaveBeenCalledOnce();
     v.present();
     paint();
