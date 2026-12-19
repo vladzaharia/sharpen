@@ -1484,9 +1484,25 @@ try {
       path: `${output}/steps-players-${name}.png`,
       fullPage: true,
     });
+    await choose("Material", "Playing and captaining");
+    const paired = page.getByRole("img", {
+      name: /North Shore.*Playing and captaining/,
+    });
+    await paired.evaluate((image) => image.decode());
+    assert.match(await paired.getAttribute("alt"), /Stride guide.*Rally guide/);
     await choose("Links", "Available downloads");
-    await choose("Material", "Game-day guide");
     await choose("Phone", "Both");
+    await page.getByRole("table", { name: "Download availability" }).waitFor();
+    await paired.evaluate((image) => image.decode());
+    assert.match(
+      await paired.getAttribute("alt"),
+      /Stride · iPhone · TestFlight.*Stride · Android · Google Play.*Rally · iPhone · TestFlight.*Rally · Android · Google Play/,
+    );
+    await noOverflow("paired guide");
+    await page.screenshot({
+      path: `${output}/paired-${name}.png`,
+      fullPage: true,
+    });
     await choose("Material", "Discord posts");
     await choose("Audience", "Captains and alternates");
     await choose("Post", "Check the roster in Rally");
