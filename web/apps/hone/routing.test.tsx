@@ -2,7 +2,8 @@ import { StrictMode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { PracticeState } from "../../../src/team/coaching/practice-api";
-import { groupLabel } from "../../../src/training/practice";
+import { drills, groupFit, groupLabel } from "../../../src/training/practice";
+import { drillDestination } from "./bookmark";
 import { honeEntry, honeHistory } from "./data";
 import { Practice } from "./practice";
 import type { Desk } from "./video/api";
@@ -25,6 +26,46 @@ vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 describe("Hone navigation", () => {
+  it("sends only catalog positions and valid groups through sign-in", () => {
+    expect(drillDestination("#catch-release/2s")).toBe(
+      "/apps/player/hone?section=6&detail=2s",
+    );
+    expect(drillDestination("catch-release")).toBe(
+      "/apps/player/hone?section=6",
+    );
+    for (const bad of [
+      "#catch-release/1g",
+      "#unknown/1s",
+      "catch-release/2s?team=other",
+      "catch-release/2s&section=video",
+      "#https://example.org",
+      "#catch-release%2F1s",
+      "",
+    ]) {
+      expect(drillDestination(bad)).toBe("/apps/player/hone?section=library");
+    }
+  });
+
+  it("opens the same setup before and after signing in across the whole library", () => {
+    for (const [page, drill] of drills.entries()) {
+      for (const goalie of [false, true]) {
+        for (const count of [1, 2, 3]) {
+          const detail = `${count}${goalie ? "g" : "s"}`;
+          const hash = `${drill.id}/${detail}`;
+          const choice = groupFit(drill, page, count, goalie)
+            ? { page, detail }
+            : { page: "library" };
+          const next = new URL(drillDestination(hash), "https://app.example");
+          expect(honeEntry({ section: "library" }, hash), hash).toEqual(choice);
+          expect(
+            honeEntry(Object.fromEntries(next.searchParams)),
+            hash,
+          ).toEqual(choice);
+        }
+      }
+    }
+  });
+
   it("opens a bookmarked setup in the library only", () => {
     const entry = { section: "library" };
     expect(honeEntry(entry, "catch-release/1s")).toEqual({

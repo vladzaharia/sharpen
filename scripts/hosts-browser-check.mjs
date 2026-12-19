@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import net from "node:net";
 import { chromium } from "playwright";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
+import { playerPaths } from "../src/core/player-paths.ts";
 import {
   legacyAppOrigin,
   loginReturnUrl,
@@ -271,10 +272,24 @@ try {
   );
 
   // An unsigned visit returns through auth to the same app, page and server.
-  for (const [role, path, legacy] of [
+  for (const [role, path, legacy, bookmark] of [
     ["gameday", "/"],
     ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`],
     ["player", `/apps/player/profile?guild=${guild}`],
+    // Old bookmarks reach Stride via the docs host. Only a known drill and
+    // setup can cross sign-in. Neither the old query nor arbitrary fragments do.
+    [
+      "player",
+      `${playerPaths.hone}?section=6&detail=2s`,
+      false,
+      "/training?team=another#catch-release/2s",
+    ],
+    [
+      "player",
+      `${playerPaths.hone}?section=library`,
+      false,
+      "/training#unknown/1s",
+    ],
     ["admin", `/profile?guild=${guild}&id=100000000000000041`],
     ["admin", `/rules?guild=${guild}`],
     ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`, true],
@@ -287,8 +302,12 @@ try {
     const destination = legacy
       ? legacyAppOrigin(at(role), role) + path
       : at(role, path);
-    await visit.goto(destination, { waitUntil: "commit" });
+    await visit.goto(bookmark ? at("docs", bookmark) : destination, {
+      waitUntil: "commit",
+    });
     await visit.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+    if (bookmark)
+      assert.equal(new URL(visit.url()).searchParams.get("next"), path);
     assert.equal(
       await visit.locator(".sweater-stitches image").getAttribute("href"),
       interfaceMarkPath(role === "admin" ? "dashboard" : role, "snow"),

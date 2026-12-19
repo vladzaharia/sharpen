@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { HoneData, Recap } from "../../../src/team/coaching/view";
-import { catalogEntry, summaries } from "../../../src/training/summary";
 import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
+import { drillBookmark } from "./bookmark";
 import type { FilmExample } from "./review/model";
 
 export type Screen =
@@ -45,15 +45,8 @@ export function honeEntry(
       return { page: section, game };
     case "sessions":
       return { page: section, detail };
-    case "library": {
-      // Bookmarks shared before the library moved to Stride carry a setup.
-      const route = /^#?([a-z0-9-]+)(?:\/([1-3][sg]))?$/.exec(hash);
-      if (!route) return { page: section };
-      const page = summaries.findIndex(
-        (_, i) => catalogEntry(i).id === route[1],
-      );
-      return page < 0 ? { page: section } : { page, detail: route[2] };
-    }
+    case "library":
+      return drillBookmark(hash) ?? { page: section };
     case "prep":
     case "plan":
     case "basics":
