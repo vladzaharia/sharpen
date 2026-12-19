@@ -247,44 +247,42 @@ export async function checkLocker(page, reduce) {
   assert.equal(await bench.locator(".sweater-slot").count(), 3);
   assert.equal(await page.locator(".replay-hero").isDisabled(), reduce);
   if (!reduce) {
-    const results = await bench.evaluate(async (figure) => {
-      const answer = document.querySelector("#top .answer-control");
-      const top = answer.offsetTop;
-      const frames = () =>
-        new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(done)),
-        );
-      const value = () =>
-        Number(figure.querySelector(".arena-digit").textContent);
+    const answer = page.locator("#top .answer-control").first();
+    const top = await answer.evaluate((el) => el.offsetTop);
+    const { seats, lift, initial } = await bench.evaluate(async (figure) => {
+      // Pause through the player. Its visibility observer can resume tracks
+      // paused individually just as the first intersection arrives.
       document.querySelector(".replay-hero").click();
+      document.querySelector("#bench [data-pause]").click();
       const motions = figure.getAnimations({ subtree: true });
-      const seats = motions
-        .filter((a) => a.animationName === "sit-down")
-        .map((a) => a.effect.getTiming().delay)
-        .sort((a, b) => a - b);
-      const counts = [value()];
-      let stable = true;
-      for (const time of seats) {
-        for (const a of motions) {
-          a.pause();
-          a.currentTime = time + 1;
-        }
-        await frames();
-        stable &&= answer.offsetTop === top;
-        counts.push(value());
-      }
-      for (const a of motions) a.finish();
-      await frames();
+      await Promise.all(motions.map((a) => a.ready));
       return {
-        counts,
-        stable,
+        initial: figure.querySelector(".arena-digit").textContent,
+        seats: motions
+          .filter((a) => a.animationName === "sit-down")
+          .map((a) => a.effect.getTiming().delay)
+          .sort((a, b) => a - b),
         lift: motions.some((a) => a.animationName === "locker-lift-rack"),
       };
     });
-    assert.deepEqual(results, {
-      counts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-      stable: true,
-      lift: true,
+    assert.equal(initial, "0");
+    assert.equal(lift, true);
+    assert.equal(seats.length, 11);
+    for (const [i, time] of seats.entries()) {
+      await bench.evaluate((figure, delay) => {
+        for (const a of figure.getAnimations({ subtree: true }))
+          a.currentTime = delay + 1;
+      }, time);
+      // animationstart updates the board independently of the paint loop.
+      const arrived = bench.and(page.locator(`[data-arrivals="${i + 1}"]`));
+      assert.equal(
+        await arrived.locator(".arena-digit").textContent(),
+        String(i + 1),
+      );
+      assert.equal(await answer.evaluate((el) => el.offsetTop), top);
+    }
+    await bench.evaluate((figure) => {
+      for (const a of figure.getAnimations({ subtree: true })) a.finish();
     });
   }
   assert.equal(await bench.locator(".arena-digit").textContent(), "11");
