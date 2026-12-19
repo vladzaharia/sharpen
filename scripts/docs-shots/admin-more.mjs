@@ -157,6 +157,7 @@ const settings = [
   ["sharpening", "sharpening?part=booking", "Bookings"],
   ["posts", "sharpening?part=posts", "Session posts", "phone"],
   ["equipment", "sharpening?part=equipment", "Equipment", "desktop"],
+  ["offers", "offers", "Offers", "desktop"],
   ["defaults", "teams?part=defaults", "Team defaults", "desktop"],
   ["messages", "teams?part=messages", "Messages", "desktop"],
   ["rulebooks", "teams?part=rulebooks", "Rulebooks", "phone"],
@@ -174,7 +175,15 @@ const settings = [
     await pageTitle(p, title).waitFor();
     if (section === "teams") await button(p, "League for Ice Owls").waitFor();
   },
-  photo: (_, kind) => (kind === "desktop" ? { fit: true } : {}),
+  photo: (_, kind) => {
+    if (
+      ["time", "teams", "sharpening", "posts", "equipment", "offers"].includes(
+        section,
+      )
+    )
+      return { selector: ".settings-main", fit: true };
+    return kind === "desktop" ? { fit: true } : {};
+  },
 }));
 
 const summer = {
@@ -306,6 +315,8 @@ const screens = [
   {
     name: "team-messages",
     path: `/teams/${team.id}`,
+    setup: (p, kind) =>
+      kind === "phone" && p.setViewportSize({ width: 414, height: 1040 }),
     act: async (p) => {
       await button(p, "Messages").click();
       await button(p, "Edit").click();
@@ -386,6 +397,13 @@ const screens = [
         r.fulfill({ json: rulesView }),
       ),
     ready: (p) => p.locator(".rule-library .rule-book").first().waitFor(),
+    act: async (p) => {
+      const search = p.getByLabel("Search rules");
+      await search.fill("elect captain");
+      await search.blur();
+      await button(p, "Edit Captains and Alternates").waitFor();
+    },
+    photo: { selector: ".office-rules", fit: true },
   },
   {
     name: "rules-edit",

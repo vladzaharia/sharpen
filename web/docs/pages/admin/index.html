@@ -1,11 +1,11 @@
 <!--
 title: Run your server
 description: Check server activity, fix missed updates, manage access and download sharpening reports in Front Office.
-aliases: Front Office, Managers and administrators, dashboard
+aliases: Front Office, Managers and administrators, dashboard, Promotions, handout cards, posters
 group: admin
 order: 0
 -->
-<p><a href="{{signin}}">Sign in with Discord</a>, choose your server and open <strong>Front Office</strong>. If you only schedule sharpening, you’ll go straight to <strong>Sessions</strong>.</p>
+<p><a href="{{signin}}">Sign in</a> with the Discord account you use for the server or a <a href="/docs/start/apps#sign-in-methods">linked method</a>. Choose your server and open <strong>Front Office</strong>. If you only schedule sharpening, you’ll go straight to <strong>Sessions</strong>.</p>
 
 <h2 id="your-day-at-a-glance">Check your server</h2>
 <p>On <strong>Home</strong>, open a count to see the records behind it. <strong>Registered profiles</strong> opens People with the Registered filter on. <strong>Sharpenings</strong> counts completed work. <strong>Failed sync</strong> opens sources whose latest update failed.</p>
@@ -24,11 +24,12 @@ order: 0
 <div><dt>Ice times</dt><dd>Choose an area, follow rinks and schedule weekly posts.</dd></div>
 </dl>
 <figure class="shot phone"><img src="/docs/img/admin-menu-phone.webp" alt="The Server menu opens Settings, People and Sync history above the Discord choices for Roles, Channels and Time zone."></figure>
+<p>After a role change, open the three dots beside the server name and choose <strong>Refresh</strong>. In the browser, this <strong>Staff actions</strong> menu also has <strong>My profile</strong> and <strong>Sign out</strong>.</p>
 
 <h2>Who can open each page</h2>
 <dl id="who-can-open-it" tabindex="-1" class="defs">
 <div id="only-an-administrator-can-change" tabindex="-1"><dt>Administrator</dt><dd>Discord’s Administrator or Manage Server permission, or an administrator role, gives full access. Only administrators can turn modules on or off, set the server time zone and change a player’s team rank or a team’s message settings.</dd></div>
-<div><dt>Manager</dt><dd>Run <a href="/docs/admin/teams">teams and rosters</a>, <a href="/docs/admin/games">games and league updates</a>. Set <a href="/docs/admin/messages">message defaults</a> and schedule sharpening. Players and League appear when your server uses those features.</dd></div>
+<div><dt>Manager</dt><dd>Run <a href="/docs/admin/teams">teams and rosters</a>, <a href="/docs/admin/games">games and league updates</a>. Set <a href="/docs/admin/messages">message defaults</a> and schedule sharpening. <strong>Players</strong> and <strong>League sync</strong> appear when your server uses those features.</dd></div>
 <div><dt>Sharpener</dt><dd>Open <a href="/docs/player/sharpeners">Grind</a> to record work. Use Front Office for reservations, people, hollows, requests and labels.</dd></div>
 <div><dt>Organizer</dt><dd>Use <a href="/docs/admin/sharpening">Sessions</a> to schedule and import. A scheduling role alone shows the form and a count of scheduled sessions.</dd></div>
 </dl>
@@ -70,6 +71,23 @@ order: 0
 </ol>
 <figure class="shot"><img src="/docs/img/admin-tour-step-desktop.webp" alt="The first step highlights Add team and points out the role and channel links."></figure>
 <p id="leave-a-tour-or-start-it-again" tabindex="-1">After <strong>Not now</strong> or <strong>Close tour</strong>, reopen <strong>Tours</strong> to start again.</p>
+
+<h2 id="promotions">Prepare handouts and Discord posts</h2>
+<p>Only platform operators can open <strong>Promotions</strong> in the platform menu. If you run a server, ask an operator for the files. Include the team name, audience and which phones your team uses.</p>
+<ol class="steps">
+<li>Choose <strong>Handout cards</strong> under <strong>Material</strong>. Pick <strong>Players</strong> for Stride or <strong>Captains and alternates</strong> for Rally. A captain who also plays can use both cards.</li>
+<li>Enter the team name if you want it on the cards. Keep <strong>General guides</strong> for a QR code that stays useful when download options change.</li>
+<li>Choose <strong>Letter</strong> or <strong>A4</strong> for ten cards per page, or <strong>Print shop</strong> for a card with bleed. Choose <strong>Download PDF</strong> and scan a sample before printing the full set.</li>
+</ol>
+<figure class="shot"><img src="/docs/img/admin-promotion-desktop.webp" alt="Promotions previews a Rally card for Ice Owls captains and alternates. The QR code opens the web guide. Letter prints ten cards."></figure>
+<p>Choose <strong>Game-day guide</strong> for a PDF covering both apps. For the locker room, choose <strong>App poster</strong> or <strong>Game-day poster</strong>. Choose <strong>Game-day steps</strong> for one role and phone, or <strong>Playing and captaining</strong> to show a player’s trip in Stride alongside the team in Rally.</p>
+<p>For social media, select <strong>Square post</strong> or <strong>Story</strong>. Choose <strong>Download PNG</strong> and <strong>Copy caption</strong> to save the image and text separately.</p>
+<h3>Check the download links</h3>
+<p>For direct links, choose <strong>Available downloads</strong>, the country and phone. Each app uses the App Store or Google Play first, then TestFlight or a direct Android download where available. Choose <strong>Public stores only</strong> to exclude those alternatives. Keep test editions for invited testers.</p>
+<p>Choose <strong>Refresh links</strong> and check each destination with <strong>Open</strong>. <strong>Unknown</strong> means the check was inconclusive. If no matching link is confirmed for an app, its code opens the web guide. Check the preview before sharing.</p>
+<h3>Share a Discord post</h3>
+<p>Choose <strong>Discord posts</strong>, then <strong>Audience</strong> and <strong>Post</strong>. Check the links, choose <strong>Copy post</strong> and paste it into the right Discord channel. You can also download all posts for that audience as a text file. Nothing is sent automatically.</p>
+<figure class="shot"><img src="/docs/img/admin-promotion-post-desktop.webp" alt="Share Stride includes a game-day question and links to the guide and web app. Copy post copies just this message."></figure>
 
 <h2>Where to go next</h2>
 <p>For a new server, choose <a href="/docs/admin/settings#roles">roles</a> and <a href="/docs/admin/settings#channels">channels</a> first. Then <a href="/docs/admin/teams">add a team</a>, <a href="/docs/admin/games">enter a game</a> or <a href="/docs/admin/sharpening#schedule-a-session">schedule a sharpening session</a>.</p>

@@ -4,7 +4,7 @@ description: Set up teams, assign ranks, add players and import positions. Choos
 group: admin
 order: 1
 -->
-<p>In Front Office, open <strong>Teams</strong>. Choose <strong>Team list</strong> to manage teams or <strong>Players</strong> to work on the roster. For a member’s profile, open <strong>Server</strong>, then <a href="#people">People</a>.</p>
+<p>As a manager or administrator, open <strong>Teams</strong> in Front Office. Choose <strong>Team list</strong> to manage teams or <strong>Players</strong> to work on the roster. For a member’s profile, open <strong>Server</strong>, then <a href="#people">People</a>.</p>
 
 <h2>Add or accept a team</h2>
 <p id="accept-suggestions" tabindex="-1">Check the team list before adding a team. Choose <strong>Review</strong> beside a suggestion. Check the Discord role and channel before you choose <strong>Accept</strong>. For <strong>No access</strong>, restore access in Discord first.</p>
@@ -33,20 +33,22 @@ order: 1
 <h3>Jersey colors</h3>
 <p>In <strong>Edit team</strong>, choose <strong>Add jersey colors</strong>. Pick a primary and secondary color for <strong>Home</strong> and <strong>Away</strong> or type their six-digit hex values. Check both <a href="/docs/start/apps#change-the-colors">team themes</a> in the preview.</p>
 <p>Under <strong>Sign-in jersey</strong>, keep <strong>App colors</strong> or show a team jersey to anyone with a server sign-in link. <strong>Random</strong> picks a jersey each visit. <strong>Next game</strong> follows the next scheduled home or away game and picks at random if the side is unknown. Choose <strong>Save team</strong>.</p>
+<figure class="shot"><img src="/docs/img/admin-jersey-desktop.webp" alt="The home jersey is navy and gold. The away jersey is white and navy. The preview shows Team light and Team dark, with Next game selected for sign-in."></figure>
+<p>To keep the team themes and stop showing the jerseys at sign-in, choose <strong>App colors</strong>. To clear both jerseys, choose <strong>Remove</strong> beside <strong>Jersey colors</strong> and save the team.</p>
 
 <h2>A team’s page</h2>
-<p>Open a team and choose <strong>Members</strong>, <strong>Discipline</strong> or <strong>Messages</strong>. Choose a name to open the member’s profile.</p>
+<p>Open a team and choose <strong>Members</strong>, <strong>Discipline</strong> or <strong>Messages</strong>. Choose a member with a linked Discord account to open their profile.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls have 13 members. Kim is Captain and Nik is Alternate. The lineup calls for three forward lines and three defense pairs."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-team-phone.webp" alt="Team actions includes Edit team, Edit roles, Edit channel and History."></figure>
 </div>
 
 <h3>Lineup method</h3>
-<p>Turn off <strong>Team lineups</strong> to use replies and roll call only. Confirming withdraws published lineups for upcoming games. Turn lineups back on to build drafts from current replies.</p>
+<p>Open <strong>Members</strong> and find <strong>Lineup</strong> beside or below the roster. To use replies and roll call only, switch off <strong>Team lineups</strong>. Choose <strong>Turn off lineups</strong> to withdraw published lines for every upcoming game. Turn lineups back on to build drafts from current replies.</p>
+<figure class="shot"><img src="/docs/img/admin-lineups-off-desktop.webp" alt="Turn off lineups withdraws published lines for all upcoming games. Keep lineups leaves them in place."></figure>
 <p>For a team still trying out positions, leave lineups on and turn off <strong>Match positions</strong>. Players skate in numbered lines of up to five, with separate goalie spots. Captains and Alternates can also <a href="/docs/captain/lineups#team-lineups">change these choices in Rally</a>.</p>
-<p>Server administrators can turn off <strong>Allow Hone</strong> for one team. A platform administrator can turn it off for the whole server. While it’s off, upcoming drafts use <strong>Traditional</strong> and the method picker disappears. Locked spots and published lineups stay in place.</p>
-<p>With access on, managers and administrators can choose <strong>Hone</strong> or <strong>Traditional</strong> under <strong>Lineup method</strong>. Hone learns from previous games and league records. Traditional puts the strongest line first. Turning access back on restores the team’s choice.</p>
-<p>Open <strong>Ranking sources</strong> to turn individual sources on or off. Your locked spots and published lineups stay in place.</p>
+<p>When the team has a choice of methods, managers and administrators can choose <strong>Hone</strong> or <strong>Traditional</strong> under <strong>Lineup method</strong>. Hone learns from previous games and league records. Traditional puts the strongest line first.</p>
+<p>Server administrators can open <strong>Ranking sources</strong> and change individual sources. To leave only Traditional for this team, turn off <strong>Allow Hone</strong>. A platform operator controls access for the whole server. While access is off, the method picker disappears. Locked spots and published lineups stay in place. Turning access back on restores the team’s choice.</p>
 
 <h3>Ranks</h3>
 <p>See the <a href="/docs/discord/players#account">roster link request</a> a player receives.</p>
@@ -55,6 +57,7 @@ order: 1
 <li><p id="open-the-menu" tabindex="-1">In <strong>Members</strong>, open <strong>Change rank</strong> on the player’s row. Choose <strong id="pick-a-rank">Captain</strong>, <strong>Alternate</strong> or <strong>Player</strong> from the other available ranks.</p></li>
 <li>To undo a manual rank, choose <strong>Use roles</strong> for a Discord team member or <strong>Use roster rank</strong> to return to Player access through the roster.</li>
 </ol>
+<figure class="shot"><img src="/docs/img/admin-team-ranks-desktop.webp" alt="Rae is a Player. An administrator can choose Captain or Alternate from the menu beside Rae’s name."></figure>
 <p><strong>No Discord account</strong> identifies an unlinked player. A missing team role can appear under the name too. When a player with a manual rank leaves, look for <strong>Not on team</strong> and use <strong>Clear rank</strong>.</p>
 <p id="history" tabindex="-1">Under <strong>Team actions</strong>, choose <strong>History</strong> to see who changed ranks, roles, channels or the lineup method. For team-specific reminders, an administrator can edit <a id="messages" href="/docs/admin/messages">Messages</a>.</p>
 
@@ -78,7 +81,7 @@ order: 1
 <p>Open <strong>Rules</strong> to browse by federation, book and topic. Try <strong>Search rules</strong> or limit results by <strong>Topic</strong>. Use <strong>Version</strong> when several are available. For no matches, choose <strong>Clear</strong>.</p>
 <p>Follow a citation to the source. <strong>Edited</strong> marks a local change. <strong>League decides</strong> means the league settles the question case by case.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-rules-desktop.webp" alt="An administrator sees New version above the league guidelines. The Captains topic lists four rules with citations and Edit buttons."></figure>
+<figure class="shot"><img src="/docs/img/admin-rules-desktop.webp" alt="Searching for elect captain finds Captains and Alternates. An administrator sees Edit beside the rule and New version above it."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-rules-phone.webp" alt="Search rules and Topic appear above the books. Captains and Alternates links to page 5 of the league guidelines."></figure>
 </div>
 
@@ -152,8 +155,14 @@ order: 1
 </div>
 
 <h2>People</h2>
-<p>Open <strong>Server</strong>, then <strong>People</strong>. Search by name, number or team, or select <strong>Registered</strong> to see members with profiles. Sharpeners and administrators can use <strong>Sync members</strong> to refresh the Discord list. Each row shows the preferred hollow or, if none is set, the current one.</p>
+<p>Open <strong>Server</strong>, then <strong>People</strong>. If you only have the Sharpener role, look under <strong>Sharpening</strong>. Search by name, number or team, or select <strong>Registered</strong> to see members with profiles.</p>
+<p>With Sharpening on, Sharpeners and administrators can use <strong>Sync members</strong> to refresh the Discord list. A registered player’s row shows their preferred hollow or, if none is set, the hollow on their skates.</p>
 <figure class="shot"><img src="/docs/img/admin-people-desktop.webp" alt="The server directory shows 13 members and a Sync members button. Each row has a jersey, name, team and hollow."></figure>
-<p>Open the person and choose <strong>Edit profile</strong>. Use <strong>Players</strong> for roster membership changes.</p>
+<p>Sharpeners and administrators can open a person and choose <strong>Edit</strong> or <strong>Set up profile</strong>. With Sharpening on, use <strong>Set hollow</strong> or <strong>Change hollow</strong> to update their preference. For roster changes, use <strong>Players</strong>.</p>
 <h3>Phone numbers</h3>
-<p>With Teams on, managers can edit <strong>Phone</strong> when the player allows it. This is the only field a manager without sharpening access can edit on someone else’s profile. The player’s Captains, Alternates and managers can see the number. If the player has asked you to leave it off file, they must add it themselves.</p>
+<p>With Teams on, managers can choose <strong>Edit phone</strong>. Enter ten digits or include + and the country code, then save. The player’s Captains, Alternates and managers can see the number. This is the only field a manager without sharpening access can edit on another member’s profile.</p>
+<p>Use <strong>Clear</strong> to remove an old number. If the player cleared it themselves or asked you to leave it off file, only the player can add it again.</p>
+<h3>Sign a member out of a lost device</h3>
+<p>As a server administrator, open the member’s profile. Under <strong>Sign-in methods</strong>, check which methods are linked. Only the member can see their email address or <a href="/docs/start/apps#sign-in-methods">change linked methods</a>.</p>
+<p>Check the player’s name and jersey. Choose <strong>Sign out everywhere</strong> and confirm. The player will need to sign in again on every device. Their profile, roster spot and linked methods stay in place.</p>
+<figure class="shot"><img src="/docs/img/admin-person-sign-in-desktop.webp" alt="Kim’s profile lists Discord and Email without showing an address. Sign out everywhere appears beside Sign-in methods."></figure>

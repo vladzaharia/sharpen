@@ -1,6 +1,13 @@
 import { mockTours } from "../tours/harness.mjs";
-import { button, capturePages, dialog, openMenu, text } from "./admin.mjs";
-import { linkedRink, season, team } from "./admin-mock.mjs";
+import {
+  button,
+  capturePages,
+  dialog,
+  item,
+  openMenu,
+  text,
+} from "./admin.mjs";
+import { linkedRink, season, shift, team } from "./admin-mock.mjs";
 import { origin } from "./common.mjs";
 
 const player = (personId, name, number, skaterGames, over = {}) => ({
@@ -49,7 +56,209 @@ const tour = {
   setup: (p) => mockTours(p, origin, ["teams-manage"]),
   ready: (p) => dialog(p, "Manage teams").waitFor(),
 };
+const promotion = {
+  path: "/platform/promotion",
+  role: "operator",
+  setup: async (p) => {
+    // Use the local app shell and the guide-only edition. Never load a live
+    // operator account, tester link or store listing into a public guide.
+    const shell = await (await fetch(`${origin}/hollows`)).text();
+    await p.route(`${origin}/platform/promotion`, (r) =>
+      r.fulfill({ contentType: "text/html", body: shell }),
+    );
+    await p.route(`${origin}/api/platform/promotion`, (r) =>
+      r.fulfill({ contentType: "application/json", body: "null" }),
+    );
+    await p.setViewportSize({ width: 1280, height: 1300 });
+  },
+  ready: async (p) => {
+    await p.getByLabel("Team on materials (optional)").fill(team.name);
+  },
+  photo: async (p) => {
+    const main = await p.locator("main").boundingBox();
+    const panel = await p.locator(".promotion").boundingBox();
+    return { clip: { ...main, height: panel.y + panel.height - main.y + 24 } };
+  },
+};
+async function choose(p, label, option) {
+  await p.getByRole("combobox", { name: label, exact: true }).click();
+  await p.getByRole("option", { name: option, exact: true }).click();
+}
 const screens = [
+  {
+    name: "complete",
+    path: "/sessions",
+    role: "sharpener",
+    act: async (p) => {
+      await text(p, shift.description).click();
+      await button(p, "Complete").first().click();
+      const sheet = dialog(p, "Complete sharpening");
+      await sheet.getByText("Kim", { exact: true }).waitFor();
+      await choose(p, "Actual hollow", '5/8"');
+      const passes = sheet.getByRole("spinbutton", {
+        name: "Passes per blade",
+      });
+      await passes.fill("13");
+      await passes.blur();
+      await sheet.getByText("26 cycles").waitFor();
+    },
+    photo: { selector: "[role=dialog]", pad: 0 },
+  },
+  {
+    name: "session-import",
+    path: "/sessions",
+    act: async (p) => {
+      await button(p, "Import").click();
+      const list = p.locator("textarea[name=schedule]");
+      await list.fill(
+        [
+          "2026-12-22 | 18:00 | Winter skills | 8",
+          "2026-12-28 | 19:30 | Before practice | 6",
+        ].join("\n"),
+      );
+      await list.blur();
+      await dialog(p, "Import schedule").getByText("2 sessions").waitFor();
+    },
+    photo: { selector: "[role=dialog]", pad: 0 },
+  },
+  {
+    name: "availability",
+    path: "/hollows",
+    role: "sharpener",
+    act: async (p) => {
+      await button(p, "Manage availability").click();
+      await text(p, "Common hollows").waitFor();
+    },
+    photo: { selector: "[role=dialog]", pad: 0 },
+  },
+  {
+    name: "change-area",
+    path: "/settings/ice-times?part=rinks",
+    act: async (p) => {
+      await choose(p, "Area", "Vancouver");
+      await button(p, "Save").click();
+      await button(p, "Change area").waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
+  {
+    name: "message-plan",
+    path: `/teams/${team.id}`,
+    setup: (p) => p.setViewportSize({ width: 1280, height: 1450 }),
+    act: async (p) => {
+      await button(p, "Messages").click();
+      await button(p, "Use defaults").waitFor();
+      await p.getByRole("link", { name: "Open in Discord" }).waitFor();
+    },
+    photo: { selector: ".team-messages", pad: 0 },
+  },
+  {
+    name: "game-edit",
+    path: "/games/g-next",
+    role: "manager",
+    act: async (p) => {
+      await button(p, "Edit").click();
+      await p.getByLabel("Locker room").waitFor();
+    },
+    photo: { selector: "[role=dialog]", pad: 0 },
+  },
+  {
+    name: "team-ranks",
+    path: `/teams/${team.id}`,
+    act: (p) => openMenu(p, "Change rank: Rae", "Alternate"),
+    photo: async (p) => {
+      const row = (name) =>
+        p
+          .locator(".team-line")
+          .filter({ has: text(p, name) })
+          .boundingBox();
+      const first = await row("Rae");
+      const last = await row("Nik");
+      return { clip: { ...first, height: last.y + last.height - first.y } };
+    },
+  },
+  {
+    name: "lineups-off",
+    path: `/teams/${team.id}`,
+    role: "manager",
+    act: async (p) => {
+      await p.getByRole("switch", { name: "Team lineups" }).click();
+      await button(p, "Keep lineups").waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
+  {
+    name: "upload",
+    path: `/teams/${team.id}`,
+    role: "manager",
+    act: async (p) => {
+      await openMenu(p, "Team actions", "Upload");
+      await item(p, "Upload").click();
+      await button(p, "Schedule").click();
+      await p.locator('#league-upload input[type="file"]').setInputFiles({
+        name: "Ice Owls schedule.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(
+          "Date,Time,Opponent,Rink\n2026-12-17,21:30,Northshore,Kirkland",
+        ),
+      });
+    },
+    photo: { selector: "[role=dialog]", pad: 0 },
+  },
+  {
+    name: "person-sign-in",
+    path: "/profiles",
+    act: async (p) => {
+      await text(p, "Kim").click();
+      await button(p, "Sign out everywhere").waitFor();
+    },
+    photo: { full: true },
+  },
+  {
+    ...promotion,
+    name: "promotion",
+    act: async (p) => {
+      await choose(p, "Material", "Handout cards");
+      await choose(p, "Audience", "Captains and alternates");
+      await p
+        .getByRole("img", {
+          name: /Ice Owls.*Rally.*Captains and alternates.*guide/i,
+        })
+        .waitFor();
+    },
+  },
+  {
+    ...promotion,
+    name: "promotion-post",
+    act: async (p) => {
+      await choose(p, "Material", "Discord posts");
+      await button(p, "Copy post").waitFor();
+    },
+  },
+  {
+    name: "jersey",
+    path: "/teams",
+    role: "manager",
+    setup: (p) => p.setViewportSize({ width: 1280, height: 1500 }),
+    act: async (p) => {
+      await openMenu(p, "Actions for Ice Owls", "Edit team");
+      await item(p, "Edit team").click();
+      await button(p, "Add jersey colors").click();
+      for (const [name, value] of [
+        ["Home primary", "#123e64"],
+        ["Home secondary", "#f8b340"],
+        ["Away primary", "#f6fbfe"],
+        ["Away secondary", "#123e64"],
+      ])
+        await p.getByRole("textbox", { name, exact: true }).fill(value);
+      await p.getByRole("radio", { name: "Next game" }).check();
+      await text(
+        p,
+        "Anyone with a server sign-in link can see these colors.",
+      ).waitFor();
+    },
+    photo: { selector: ".jersey-editor" },
+  },
   { ...tour, name: "tour-offer", photo: { fit: true } },
   {
     ...tour,
@@ -93,7 +302,11 @@ const screens = [
       await button(p, "Edit result").waitFor();
       await openMenu(p, "Game actions", "Check again");
     },
-    photo: { full: true },
+    photo: async (p) => {
+      const hero = await p.locator(".game-hero").boundingBox();
+      const menu = await p.getByRole("menu").boundingBox();
+      return { clip: { ...hero, height: menu.y + menu.height - hero.y + 12 } };
+    },
   },
 ];
 export const run = (kinds) =>
