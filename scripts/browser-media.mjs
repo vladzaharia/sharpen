@@ -13,13 +13,17 @@ export const teamImage = fileURLToPath(
   new URL("../test/fixtures/media/team.png", import.meta.url),
 );
 
-/** A returning player has already closed the current icon offer. Release-day
- * visits are exercised by the app and tour content checks. */
+/** A returning player has already closed the current native icon offer. */
 export function seenEditions(page) {
   return page.addInitScript(() => {
     // The offline replay checks navigate through about:blank between games.
-    if (window !== top || !/^https?:$/.test(location.protocol)) return;
-    for (const app of ["player", "gameday", "sharpening", "dashboard"]) {
+    if (
+      window !== top ||
+      !/^https?:$/.test(location.protocol) ||
+      !navigator.userAgent.includes("SharpenNative/")
+    )
+      return;
+    for (const app of ["player", "gameday"]) {
       const key = `sharpen.icon-release.${app}`;
       if (localStorage.getItem(key) === null)
         localStorage.setItem(key, String(Date.now()));

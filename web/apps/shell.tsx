@@ -432,10 +432,6 @@ function AppSwitcher({
       resetScroll: false,
       hashScrollIntoView: false,
     });
-  const unlock =
-    !embedded && allowIconOffer ? (
-      <IconUnlock key={app} anchor={anchor} theme={theme} enabled={!layer} />
-    ) : null;
   if ((app === "player" || app === "gameday") && appWindow())
     return (
       <div className="app-switcher">
@@ -452,7 +448,14 @@ function AppSwitcher({
         >
           <AppMark app={app} />
         </Link>
-        {unlock}
+        {!embedded && allowIconOffer && theme.canChangeIcon && (
+          <IconUnlock
+            key={app}
+            anchor={anchor}
+            theme={theme}
+            enabled={!layer}
+          />
+        )}
       </div>
     );
   return (
@@ -476,7 +479,6 @@ function AppSwitcher({
         <AppMark app={app} />
         <ChevronDown size={15} aria-hidden />
       </Link>
-      {unlock}
       {layer && (
         <AppChooser
           key={guild}
@@ -606,7 +608,6 @@ export function AccountSettings() {
 
 export function AppHeader({
   app,
-  allowIconOffer = true,
   title: fallback,
   team: selected,
   themeTeams,
@@ -619,7 +620,6 @@ export function AppHeader({
   identity,
 }: {
   app: AppId;
-  allowIconOffer?: boolean;
   title?: string;
   team?: HeaderTeam;
   themeTeams?: readonly TeamColor[];
@@ -685,11 +685,7 @@ export function AppHeader({
           <ChevronLeft size={20} aria-hidden />
         </Link>
       )}
-      <AppSwitcher
-        app={app}
-        theme={theme}
-        allowIconOffer={!!grant && allowIconOffer}
-      />
+      <AppSwitcher app={app} theme={theme} allowIconOffer={!!grant} />
       {target?.slot && !chooser && (
         <Portal container={target.slot}>
           <GeneralTools app={app} theme={theme} />

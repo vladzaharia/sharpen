@@ -180,7 +180,7 @@ try {
         1,
         `Unequal control heights ${heights}`,
       );
-      return page.locator("h1").boundingBox();
+      return page.getByRole("heading", { level: 1 }).boundingBox();
     };
 
     /** The address notice: one, one line, informational, and the field below it stays put. */

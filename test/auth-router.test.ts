@@ -555,24 +555,22 @@ describe("script-free theme picker", () => {
       expect(response.headers.has("Set-Cookie")).toBe(false);
     }
   });
-  it("chooses an icon independently of the page in the script-free account picker", async () => {
+  it("keeps the account favicon fixed even with a legacy icon cookie", async () => {
     const response = await save("icon=pride");
-    expect(response.status).toBe(303);
-    expect(response.headers.get("Set-Cookie")).toBe(
-      "sharpen_icon=pride; Domain=sharpen.here; Path=/; Max-Age=31536000; Secure; SameSite=Lax",
-    );
+    expect(response.status).toBe(400);
+    expect(response.headers.has("Set-Cookie")).toBe(false);
     const html = await (
       await SELF.fetch(url, {
         headers: { Cookie: "sharpen_theme=team-light; sharpen_icon=pride" },
       })
     ).text();
     expect(html).toContain('data-theme="team-light" data-scheme="light"');
-    expect(html).toContain('name="icon" value="pride" aria-pressed="true"');
+    expect(html).not.toMatch(/App icon|name="icon"|\/editions\/pride/);
     expect(html).toContain(
       'name="theme" value="team-light" aria-pressed="true"',
     );
     expect(html).toContain(
-      'type="image/svg+xml" sizes="any" href="/app-icons/auth/editions/pride.svg"',
+      'type="image/svg+xml" sizes="any" href="/app-icons/auth/favicon.svg"',
     );
     expect(html).toContain(`<img src="${interfaceMark("auth", "team-light")}"`);
     expect(html).toContain('<image href="/app-icons/gameday/snow.svg"');

@@ -12,6 +12,12 @@ import {
 import { productPalette } from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import {
+  assertPickerInsets,
+  installPhone,
+  phoneAgenda,
+  userAgent,
+} from "./mobile-browser-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import {
   mePayload,
@@ -1168,6 +1174,7 @@ async function checkThemePicker(page, trigger, resumed, size) {
   await button.focus();
   await page.keyboard.press("Enter");
   await focus(choice("App color"));
+  await assertPickerInsets(dialog);
   assert.deepEqual(
     await dialog.locator(".theme-form label").allTextContents(),
     [
@@ -1256,64 +1263,63 @@ async function checkThemeAccess() {
   const button = pickerTrigger(page);
   const done = dialog.getByRole("button", { name: "Done" });
   const choice = (name) => dialog.getByRole("radio", { name });
-  await page.goto(task);
+  await page
+    .context()
+    .addCookies([{ url: origin, name: "sharpen_icon", value: "pride" }]);
   await page.clock.setFixedTime(Date.UTC(2028, 0, 1));
-  await page.reload();
+  await page.goto(task);
   const mark = () => trigger.locator(".app-header-mark").getAttribute("src");
   const tab = () =>
     page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute("href");
-  const dark = iconImage("player", iconColors("player", "team-dark", team));
   const light = productPalette("player", "team-light", team);
   const original = await mark();
-  const originalTab = await tab();
+  const originalTab = "/app-icons/player/favicon.svg";
+  assert.equal(await tab(), originalTab);
+  assert.equal(
+    await page.evaluate(() =>
+      localStorage.getItem("sharpen.icon-release.player"),
+    ),
+    null,
+  );
   const lightMark = interfaceMark("player", "team-light", team);
   const teamMark = interfaceMark("player", "team", team);
   assert.equal(original, interfaceMarkPath("player", "snow"));
   await trigger.click();
   await button.click();
+  assert.equal(await choice("App icon").count(), 0);
+  await choice("Team dark").check();
+  assert.equal(await mark(), interfaceMark("player", "team-dark", team));
+  assert.equal(await tab(), originalTab);
   await choice("Team light").check();
   await themeFill(page, light["--primary"]);
   assert.equal(await page.locator("html").getAttribute("data-scheme"), "light");
   assert.equal(await mark(), lightMark);
   assert.equal(await tab(), originalTab);
-  await choice("App icon").check();
-  await choice("Team dark").check();
-  assert.equal(await mark(), lightMark);
-  assert.equal(await tab(), dark);
-  await themeFill(page, light["--primary"]);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await button.and(page.locator(":focus")).waitFor();
   assert.equal(await mark(), original);
   assert.equal(await tab(), originalTab);
   assert.equal(await page.locator("html").getAttribute("data-scheme"), null);
   await button.click();
-  await choice("Team light").check();
-  await choice("App icon").check();
   for (const value of editionNames) {
-    const name = EDITIONS[value].label;
-    await choice(name).check();
-    assert.equal(await mark(), lightMark);
-    assert.equal(await tab(), iconImage("player", iconColors("player", value)));
+    await choice(EDITIONS[value].label).check();
+    assert.equal(await mark(), interfaceMark("player", value, team));
+    assert.equal(await tab(), originalTab);
     await trigger.locator(".app-header-mark").evaluate((img) => img.decode());
-    await themeFill(page, light["--primary"]);
+    await themeFill(page, productPalette("player", value, team)["--primary"]);
   }
-  await choice("Team dark").check();
+  await choice("Team light").check();
   await done.click();
   await chooser.waitFor({ state: "detached" });
   await page.reload();
   await themeFill(page, light["--primary"]);
   assert.equal(await mark(), lightMark);
-  assert.equal(await tab(), dark);
+  assert.equal(await tab(), originalTab);
   await trigger.click();
   await button.click();
   await choice("Team color").check();
   assert.equal(await mark(), teamMark);
-  assert.equal(await tab(), dark);
-  await choice("App icon").check();
-  await choice("App color").check();
-  assert.equal(await mark(), teamMark);
   assert.equal(await tab(), originalTab);
-  await choice("Theme").check();
   await themeFill(page, "#123664");
   assert.deepEqual(
     await done.evaluate((el) => {
@@ -1440,19 +1446,22 @@ async function checkThemeAccess() {
   await page.close();
 }
 
-/** Account pages have no client script. A deliberate submit, never
- * opening, focus, Escape or Close, is the only thing that can save. */
 async function checkUnlock() {
   const page = await browser.newPage({
+    userAgent: userAgent("Stride", "iOS"),
     viewport: { width: 390, height: 844 },
     reducedMotion: "reduce",
   });
   page.on("pageerror", (error) => failures.push(error.message));
   await fixtureMedia(page);
   await mockPlayer(page, origin, { apps: cases.several.apps });
-  const mark = page
-    .getByRole("link", { name: "Stride, Switch apps" })
-    .locator(".app-header-mark");
+  await installPhone(
+    page,
+    origin,
+    "iOS",
+    phoneAgenda("player", first, PINNED_NOW, mePayload().teams, []),
+  );
+  const mark = page.locator(".app-switcher .app-header-mark");
   const unlock = (id) =>
     page.getByRole("dialog", {
       name: `${EDITIONS[id].label} icon`,
@@ -1485,7 +1494,12 @@ async function checkUnlock() {
   await notice.getByRole("button", { name: "Use icon" }).click();
   await notice.waitFor({ state: "hidden" });
   await released("all-star");
+  assert.deepEqual(await page.evaluate(() => window.iconCalls), ["AllStar"]);
   const checkSelection = async () => {
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("sharpen.icon.player")),
+      "all-star",
+    );
     assert.equal(
       await mark.getAttribute("src"),
       interfaceMarkPath("player", "snow"),
@@ -1494,7 +1508,7 @@ async function checkUnlock() {
       await page
         .locator('link[rel=icon][type="image/svg+xml"]')
         .getAttribute("href"),
-      selected,
+      "/app-icons/player/favicon.svg",
     );
   };
   await checkSelection();
@@ -1516,6 +1530,8 @@ async function checkUnlock() {
   await page.close();
 }
 
+/** Account pages have no client script. A deliberate submit, never
+ * opening, focus, Escape or Close, is the only thing that can save. */
 async function checkAuthTheme() {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -1568,23 +1584,20 @@ async function checkAuthTheme() {
   assert.equal(await login.getAttribute("href"), destination);
   await enter("Pride");
   await page.screenshot({ path: `${output}/theme-sign-in.png` });
-  await dialog.getByRole("radio", { name: "Theme", exact: true }).focus();
-  await page.keyboard.press("ArrowRight");
-  assert.ok(
-    await dialog
-      .getByRole("radio", { name: "App icon", exact: true })
-      .isChecked(),
+  assert.equal(
+    await dialog.getByRole("radio", { name: "App icon" }).count(),
+    0,
   );
-  await choice("Team color")
-    .locator("img")
-    .evaluate((img) => img.decode());
-  await page.screenshot({ path: `${output}/icon-sign-in.png` });
-  await choice("Team dark").click();
-  await trigger.and(page.locator(":focus")).waitFor();
+  assert.equal(
+    await page
+      .locator('link[rel=icon][type="image/svg+xml"]')
+      .getAttribute("href"),
+    "/app-icons/auth/favicon.svg",
+  );
   const cookies = await page.context().cookies();
   assert.equal(
-    cookies.find((c) => c.name === "sharpen_icon")?.value,
-    "team-dark",
+    cookies.some((c) => c.name === "sharpen_icon"),
+    false,
   );
   assert.equal(cookies.find((c) => c.name === "sharpen_theme")?.value, "pride");
   assert.equal(

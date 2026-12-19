@@ -146,8 +146,7 @@ export function syncProductHead(path: string) {
   for (const link of document.head.querySelectorAll<HTMLLinkElement>(
     'link[rel="icon"],link[rel="apple-touch-icon"]',
   )) {
-    if (!link.href.startsWith("data:") && !link.href.includes("/editions/"))
-      link.href = `${icons}/${link.href.split("/").at(-1)}`;
+    link.href = `${icons}/${link.href.split("/").at(-1)}`;
   }
   for (const link of document.head.querySelectorAll<HTMLLinkElement>(
     'link[rel="apple-touch-startup-image"]',

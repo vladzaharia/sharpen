@@ -302,15 +302,13 @@ try {
       exact: true,
     });
     await page.goto(`${origin}/sessions`);
-    // On release day the tour waits until the non-modal icon offer closes.
+    // Release-day icon offers belong only to installed mobile apps.
     const release = page.getByRole("dialog", {
       name: `${EDITIONS["new-year"].label} icon`,
       exact: true,
     });
-    await release.waitFor();
-    assert.equal(await offer.count(), 0, "one offer at a time");
-    await release.getByRole("button", { name: "Dismiss" }).click();
     await offer.waitFor();
+    assert.equal(await release.count(), 0);
     assert.equal(await teamsOffer.count(), 0);
     assert.equal(await offer.getAttribute("data-anchor"), "sessions-schedule");
     assert.deepEqual(writes, []);

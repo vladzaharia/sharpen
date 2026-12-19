@@ -10,7 +10,6 @@ import {
   iconPacks,
   interfaceMark,
   launcherIcon,
-  tabIcon,
 } from "../src/core/app-icons";
 import {
   APP_MARK_ACCENTS,
@@ -22,7 +21,6 @@ import {
   nextUnlock,
   prideStripe,
 } from "../src/core/editions";
-import { nativeClient } from "../src/core/native-client";
 import { entryApp } from "../src/core/sweater";
 import {
   isTheme,
@@ -37,38 +35,66 @@ import {
 import { internalPath } from "../src/hosts";
 import { installed, send } from "./apps/device/bridge";
 
-// Embedded browsers can reject cookies or silently ignore writes. Keep
-// only the named choices in that window, including across route changes.
-type Choices = Record<Preference, Theme>;
-type Draft = Partial<Choices> & { pack?: IconPack };
-const packKey = (app: Product) => `sharpen.icon-pack.${app}`;
-function packFor(app: Product): IconPack {
+type Choices = Record<Preference, Theme> & { pack: IconPack };
+type Draft = Partial<Choices>;
+
+// The theme travels between product hosts. An installed app's launcher
+// choices belong to that product on that device.
+let temporaryTheme: Theme | undefined;
+function currentTheme(): Theme {
+  if (temporaryTheme) return temporaryTheme;
   try {
-    const value = localStorage.getItem(packKey(app));
-    if (value && Object.hasOwn(iconPacks, value)) return value as IconPack;
-  } catch {}
-  return "enamel";
-}
-const temporary: Partial<Choices> = {};
-function readPreference(key: Preference): Theme {
-  if (temporary[key]) return temporary[key];
-  try {
-    return readTheme(document.cookie, key);
+    return readTheme(document.cookie);
   } catch {
     return "app";
   }
 }
-function preferences(): Choices {
-  return { theme: readPreference("theme"), icon: readPreference("icon") };
-}
-function savePreference(key: Preference, choice: Theme) {
-  delete temporary[key];
+function saveTheme(choice: Theme) {
+  temporaryTheme = undefined;
   try {
     // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
-    document.cookie = themeCookie(choice, new URL(location.href), key);
-    if (readTheme(document.cookie, key) === choice) return;
+    document.cookie = themeCookie(choice, new URL(location.href));
+    if (currentTheme() === choice) return;
   } catch {}
-  temporary[key] = choice;
+  temporaryTheme = choice;
+}
+
+const iconKey = (app: Product) => `sharpen.icon.${app}`;
+const packKey = (app: Product) => `sharpen.icon-pack.${app}`;
+const temporary = new Map<string, string>();
+function deviceChoice(key: string) {
+  if (temporary.has(key)) return temporary.get(key);
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function saveDeviceChoice(key: string, choice: string) {
+  try {
+    localStorage.setItem(key, choice);
+    temporary.delete(key);
+  } catch {
+    temporary.set(key, choice);
+  }
+}
+function preferences(device?: Product): Choices {
+  const theme = currentTheme();
+  if (!device) return { theme, icon: "app", pack: "enamel" };
+  let icon = deviceChoice(iconKey(device));
+  if (icon == null) {
+    // Retain the selection on phones that predate per-app storage.
+    try {
+      icon = readTheme(document.cookie, "icon");
+    } catch {}
+  }
+  const pack = deviceChoice(packKey(device));
+  return {
+    theme,
+    icon: isTheme(icon) ? icon : "app",
+    pack:
+      pack && Object.hasOwn(iconPacks, pack) ? (pack as IconPack) : "enamel",
+  };
 }
 
 // Marks also appear outside the active header, in sheets and other portals.
@@ -91,13 +117,13 @@ export function useInterfaceMark(app: Product = "launcher") {
 }
 
 let previous: string[] = [];
-function applyPalette(app: Product, choices: Choices, team?: TeamPalette) {
+function applyPalette(app: Product, choice: Theme, team?: TeamPalette) {
   const root = document.documentElement;
-  const colors = productPalette(app, choices.theme, team);
-  const light = choices.theme === "team-light" && !!colors["--ground"];
+  const colors = productPalette(app, choice, team);
+  const light = choice === "team-light" && !!colors["--ground"];
   root.dataset.product = app;
-  root.dataset.theme = choices.theme;
-  if (choices.theme === "pride")
+  root.dataset.theme = choice;
+  if (choice === "pride")
     root.style.setProperty("--pride-marker", `url("${prideStripe}")`);
   else root.style.removeProperty("--pride-marker");
   if (colors["--ground"]) root.dataset.scheme = light ? "light" : "dark";
@@ -115,27 +141,20 @@ function applyPalette(app: Product, choices: Choices, team?: TeamPalette) {
 
   let changed = false;
   for (const id of Object.keys(APP_MARK_ACCENTS) as Product[]) {
-    const src = interfaceMark(id, choices.theme, team);
+    const src = interfaceMark(id, choice, team);
     if (marks.get(id) !== src) {
       marks.set(id, src);
       changed = true;
     }
   }
   if (changed) for (const listener of listeners) listener();
-  const tab = document.querySelector<HTMLLinkElement>(
-    'link[rel="icon"][type="image/svg+xml"]',
-  );
-  if (tab) {
-    const href = tabIcon(app, choices.icon, team);
-    if (tab.getAttribute("href") !== href) tab.setAttribute("href", href);
-  }
 }
 
 /** Clear team colors before a new workspace is checked. */
 export function resetTheme() {
   const url = new URL(location.href);
   const app = entryApp(internalPath(url) + url.search) ?? "launcher";
-  applyPalette(app, preferences());
+  applyPalette(app, currentTheme());
 }
 
 export type ProductTheme = ReturnType<typeof useProductTheme>;
@@ -170,36 +189,34 @@ function useEditions() {
 
 export function useProductTheme(app: Product, activeTeam?: TeamPalette) {
   const releases = useEditions();
-  const native =
-    typeof navigator !== "undefined" && !!nativeClient(navigator.userAgent);
-  const [canChangeIcon, setCanChangeIcon] = useState(!native);
+  const device =
+    (app === "player" || app === "gameday") && installed(app) ? app : undefined;
+  const [iconApp, setIconApp] = useState<Product>();
+  const canChangeIcon = !!device && iconApp === device;
   useEffect(() => {
-    if (!native || (app !== "player" && app !== "gameday") || !installed(app))
-      return;
+    if (!device) return;
     let current = true;
     void send({ action: "icon" }).then((reply) => {
-      if (current) setCanChangeIcon(reply.ok);
+      if (current) setIconApp(reply.ok ? device : undefined);
     });
     return () => {
       current = false;
     };
-  }, [app, native]);
-  const [saved, setSaved] = useState(preferences);
-  const [savedPack, setSavedPack] = useState<IconPack>(() => packFor(app));
+  }, [device]);
+  const [saved, setSaved] = useState(() => preferences(device));
   const [preview, setPreview] = useState<Draft>();
-  const pack = preview?.pack ?? savedPack;
+  const pack = preview?.pack ?? saved.pack;
   const [differentClub, setDifferentClub] = useState(false);
   const team = differentClub ? undefined : activeTeam;
   const choice = preview?.theme ?? saved.theme;
   const icon = preview?.icon ?? saved.icon;
   useLayoutEffect(() => {
-    applyPalette(app, { theme: choice, icon }, team);
-  }, [app, choice, icon, team]);
+    applyPalette(app, choice, team);
+  }, [app, choice, team]);
   useLayoutEffect(() => resetTheme, []);
   useEffect(() => {
     const refresh = () => {
-      setSaved(preferences());
-      if (native) setSavedPack(packFor(app));
+      setSaved(preferences(device));
     };
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
@@ -207,10 +224,9 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
     };
-  }, [app, native]);
+  }, [device]);
   return {
     ...releases,
-    native,
     canChangeIcon,
     pack,
     app,
@@ -226,25 +242,22 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette) {
         (changes.icon && !isTheme(changes.icon))
       )
         return "This edition isn’t available yet.";
-      if (changes.icon && native) {
+      if (changes.icon) {
         if (!canChangeIcon) return "App icons aren’t available on this phone.";
         const reply = await send({
           action: "icon",
           icon: launcherIcon(app, changes.icon, team, pack).name,
         });
         if (!reply.ok) return "The app icon didn’t change. Try again.";
-        if (changes.pack && canChoosePack(changes.icon)) {
-          setSavedPack(changes.pack);
-          try {
-            localStorage.setItem(packKey(app), changes.pack);
-          } catch {}
-        }
+        saveDeviceChoice(iconKey(app), changes.icon);
+        if (changes.pack && canChoosePack(changes.icon))
+          saveDeviceChoice(packKey(app), changes.pack);
       }
-      if (changes.theme) savePreference("theme", changes.theme);
-      if (changes.icon) savePreference("icon", changes.icon);
+      if (changes.theme) saveTheme(changes.theme);
       setSaved((last) => ({
         theme: changes.theme ?? last.theme,
         icon: changes.icon ?? last.icon,
+        pack: changes.icon && canChoosePack(changes.icon) ? pack : last.pack,
       }));
     },
   };
