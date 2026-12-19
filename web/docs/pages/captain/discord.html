@@ -1,16 +1,16 @@
 <!--
 title: Manage game in Discord
 description: Use the private game controls to follow up on replies, share team news, change the lineup and respond to Captain alerts.
-aliases: post announcements, team events, captain alerts
+aliases: post announcements, team events, captain alerts, Manage game, Dressed by, send nudge, goalie out, appeal sent
 group: captain
 order: 4
 -->
 <h2>Panel tabs</h2>
-<p>Answer on the team’s <strong>Who’s in</strong> card and choose <strong>Manage game</strong> in the private reply. You can also open it from an alert in the Captains thread. Only a Captain or Alternate for that team can use these controls.</p>
+<p>Answer on the team’s <strong>Who’s in</strong> card and choose <strong>Manage game</strong> in the private reply. You can also open it from an alert in the Captains thread. Only a Captain or Alternate for that team can use these controls. Check the opponent and date before making a change.</p>
 <dl class="defs">
 <div id="tab-answers"><dt>Answers</dt><dd>Check who’s in, out, unsure or missing. Send a nudge, answer for a teammate or add a player. <strong>Waitlist and duties</strong> appears when there’s a player or duty to manage.</dd></div>
 <div id="tab-lineup"><dt>Lineup</dt><dd>This tab appears when <a href="/docs/captain/lineups#team-lineups">Team lineups</a> is on. Opening it builds the draft if needed. With position matching off, pick a numbered line for each skater. Choose a player in <strong>Move…</strong>, then a spot in <strong>Move to…</strong>. Use <strong>Rebuild → Rebuild lineup</strong> to keep your locked moves and redo the rest. <a href="/docs/captain/lineups#publish">Publish or update</a> before play.</dd></div>
-<div id="tab-game"><dt>Game</dt><dd>Check when replies open and how many lines the team uses, if any. For a scheduled game you can edit, cancel, add a game or <a href="#find-sub-in-discord">ask for a sub</a>. <strong>Sync now</strong> checks a linked league schedule.</dd></div>
+<div id="tab-game"><dt>Game</dt><dd>Check when replies open and how many lines the team uses. For a scheduled game you can edit, cancel, <a href="#dressed-by">set a dressed-by time</a>, add a game or <a href="#find-sub-in-discord">ask for a sub</a>. <strong>Sync now</strong> checks a linked league schedule.</dd></div>
 <div id="tab-after"><dt>After</dt><dd>Enter the score, confirm attendance and choose the MVP. Once you’ve given the award, <strong>No MVP</strong> clears it.</dd></div>
 </dl>
 <figure class="dc">
@@ -73,10 +73,14 @@ order: 4
 <p>Choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> for yourself. Once <strong>Your reply</strong> appears, only the other choices remain. You can change your reply until the gathering ends, even after the game. Your game answer stays the same.</p>
 <p><strong>Refresh</strong> gets the latest changes. <strong>Back to team</strong> returns to the private team view.</p>
 
+<h2 id="dressed-by">Set a dressed-by time</h2>
+<p>For a scheduled game, open <strong>Game → Dressed by</strong>. Enter 0 to 180 whole minutes before the start and submit. For a 9:30 PM game, enter 10 to have the team dressed by 9:20 PM. Leave the field blank and submit to clear the target.</p>
+<p>The team sees the deadline. If puck drop moves, the target moves too. You can also change it in <a href="/docs/captain/game-day#edit-game">Edit game in Rally</a>. Players set their own travel and changing times in <a href="/docs/player/app#phone">Stride</a>.</p>
+
 <h2>Nudge players</h2>
 <p>On <strong>Answers</strong>, check the names selected under <strong>Nudge</strong> and choose <strong>Send nudge</strong>. Before the season starts this button is disabled.</p>
 <ul>
-<li>You can nudge other players who haven’t replied or answered Maybe. They need Discord, private messages open and all reminders enabled.</li>
+<li>You can nudge other players who haven’t replied or answered Maybe. They need Discord, private messages open and all reminders enabled. A personal block in this club also stops direct nudges.</li>
 <li>Each player can get one nudge per start time, including automatic nudges. A new start time resets that limit.</li>
 <li>During quiet hours, check the reply for the send time. If the game is too close to wait, the nudge won’t go out.</li>
 </ul>
@@ -90,8 +94,9 @@ order: 4
 <p>For someone missing from the league roster, a button such as <strong>Rae is approved</strong> opens <strong>Approve player</strong>. For several names, use <strong>Approve players</strong>. Check <strong>Player</strong>, choose <strong>This game</strong> or <strong>Rest of season</strong> under <strong>For</strong> when offered, and enter a note for Captains and Alternates. <a href="/docs/captain/game-day#approve-a-player">Review the approval in Rally</a>.</p>
 
 <h2 id="find-sub-in-discord">Find sub in Discord</h2>
-<p>Open <strong>Game → Find sub</strong> and choose a position, or use <strong>Find goalie</strong>. Check each name and choose <strong>Ask all</strong> or <strong>Ask in order</strong>. Choose <strong>Cancel ask</strong> to stop. <strong>Sub list</strong> changes the team’s order for future requests.</p>
-<p>Requests close 30 minutes before play. When someone accepts and team lineups are on, <a href="/docs/captain/subs#place-the-sub">check their spot and publish the lineup</a>.</p>
+<p>Open <strong>Game → Find sub</strong> and choose a position, or use <strong>Find goalie</strong>. Check the names and choose <strong>Ask all</strong> or <strong>Ask in order</strong>. When offered, <strong>Ask 1 available sub</strong> or a similar count invites only players who shared availability for that start time.</p>
+<p>Requests close 30 minutes before play. Compare the <a href="/docs/captain/subs#who-gets-asked">wait per turn</a> with the time left. Choose <strong>Cancel ask</strong> to stop. If several requests are open, pick the one to cancel. <strong>Sub list</strong> changes the team’s order for future requests.</p>
+<p>When someone accepts, <a href="/docs/captain/subs#place-the-sub">check their spot and publish the lineup</a>. With team lineups off, check <strong>Answers</strong> in Discord or <strong>Replies</strong> in Rally.</p>
 
 <h2 id="enter-the-result">Enter the result</h2>
 <p>Once a game starts, choose <strong>After → Enter result</strong>. Fill in both goal counts, 0 to 99, and set <strong>Ended in</strong> to <strong>Regulation</strong>, <strong>Overtime</strong> or <strong>Shootout</strong>. Choose <strong>Submit</strong>. A tie counts as regulation.</p>
@@ -108,7 +113,7 @@ order: 4
 </div>
 </figure>
 <p>The score is unofficial. <strong>Edit result</strong> lets you correct it until the league result arrives. Check <a href="/docs/captain/game-day#enter-the-result">Wrap-up in Rally</a> if the scores differ. The <a href="/docs/captain#when-messages-go-out">channel post</a> can wait for the league sheet and quiet hours.</p>
-<p>Use <strong>All showed</strong> only if every unmarked player was there. Otherwise, <a href="/docs/captain/game-day#roll-call">mark the exceptions</a>, choose <strong>Confirm attendance</strong> and pick the <strong>MVP</strong>.</p>
+<p>After the start, use <strong>All showed</strong> only if every unmarked player was there. Otherwise, <a href="/docs/captain/game-day#roll-call">mark each remaining player in Rally</a>. Once everyone has a mark, choose <strong>Confirm attendance</strong> in <strong>After</strong>. Pick an <strong>MVP</strong> or use <strong>No MVP</strong> to clear a previous choice.</p>
 
 <h2 id="captain-alerts">Captain alerts</h2>
 <p>See the <a href="/docs/discord/captains#status">game status</a>, <a href="/docs/discord/captains#routing">thread changes</a> and <a href="/docs/discord/league#rules">rulebook alerts</a>.</p>
