@@ -156,7 +156,7 @@ beforeEach(async () => {
     seedGame(sql, "t", "game", 1, { a: [1, 0] });
     sql.exec("UPDATE games SET home=1 WHERE id='game'");
     sql.exec(
-      "INSERT INTO team_hone(team_id,plus_enabled) VALUES ('t',1),('u',1)",
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('t',1,1),('u',1,1)",
     );
   });
 });

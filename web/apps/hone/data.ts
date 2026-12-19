@@ -9,6 +9,7 @@ import type { FilmExample, ReviewReturn } from "./review/model";
 export type Screen =
   | "hub"
   | "prep"
+  | "scrimmages"
   | "review"
   | "players"
   | "scouting"
@@ -38,6 +39,8 @@ export function honeEntry(
   hash = "",
 ): Visit {
   switch (section) {
+    case "scrimmages":
+      return { page: section, game, detail };
     case "review":
     case "players":
       return { page: section, game, player };
@@ -72,7 +75,7 @@ export function honeHistory(
     | "back"
     | { page: number | "sessions"; detail: string }
     | { page: number; detail?: string; fromReview: ReviewReturn }
-    | { page: "review"; game: string }
+    | { page: "review" | "scrimmages"; game: string }
     | { page: "review"; example: FilmExample },
 ): Visit[] {
   if (typeof next === "object" && "fromReview" in next) {

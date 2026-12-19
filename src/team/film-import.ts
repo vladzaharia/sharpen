@@ -146,7 +146,7 @@ export function parseFilm(html: string, input: string) {
   return [...roster.values()];
 }
 
-export async function downloadFilm(input: string, request = fetch) {
+export async function downloadReport(input: string, request = fetch) {
   const url = reportUrl(input);
   const response = await request(url, {
     redirect: "error",
@@ -169,5 +169,10 @@ export async function downloadFilm(input: string, request = fetch) {
     }
     html += decoder.decode(value, { stream: true });
   }
-  return parseFilm(html + decoder.decode(), url.href);
+  return { html: html + decoder.decode(), url };
+}
+
+export async function downloadFilm(input: string, request = fetch) {
+  const { html, url } = await downloadReport(input, request);
+  return parseFilm(html, url.href);
 }

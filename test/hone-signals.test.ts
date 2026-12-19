@@ -63,7 +63,9 @@ function run(check: (sql: SqlStorage) => void) {
     seedTeam(sql, "u");
     seedGame(sql, "t", "next", 0, {});
     sql.exec("UPDATE games SET status='scheduled',home=1 WHERE id='next'");
-    sql.exec("INSERT INTO team_hone(team_id,plus_enabled) VALUES ('t',1)");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('t',1,1)",
+    );
     check(sql);
   });
 }

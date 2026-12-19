@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
+import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
 import { game } from "./gameday-fixture.mjs";
 import {
   guildId,
@@ -18,11 +19,11 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", scenario?: "day" | "final"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, scenario?: "day" | "final"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
-/** @typedef {{team:string,requestId:string} & ({action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
+/** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
 /** @typedef {{clips:string[],writes:Write[],reads:number}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
@@ -168,6 +169,22 @@ function save(data, body, staff) {
   const { practice } = data;
   assert.equal(body.team, data.team);
   assert.ok(body.requestId);
+  if (body.action === "scrimmage-link") {
+    const archive = data.scrimmages;
+    assert.ok(
+      staff && data.plus && archive && archive.version === body.version,
+    );
+    assert.equal(body.number, 0);
+    for (const date of body.dates) {
+      const session = archive.sessions.find((s) => s.date === date);
+      assert.ok(session);
+      session.links = body.person
+        ? [{ number: body.number, personId: body.person }]
+        : [];
+    }
+    archive.version = "b".repeat(24);
+    return;
+  }
   if (body.action === "dispute") {
     assert.ok(!staff && data.plus && data.evidence && data.last);
     assert.equal(body.game, data.last.id);
@@ -235,7 +252,7 @@ function save(data, body, staff) {
 export async function mockHone(
   t,
   origin,
-  { staff = false, tier, theme = "app", scenario = "day" },
+  { staff = false, tier, archive, theme = "app", scenario = "day" },
 ) {
   const { page, context, server } = t;
   const team = {
@@ -247,6 +264,24 @@ export async function mockHone(
     hone: tier,
   };
   const data = fixture(team, staff);
+  if (data.plus && archive) {
+    data.next = null;
+    data.last = null;
+    data.reviews = [];
+    data.reviewVersions = {};
+    data.practice.priorities = [];
+    delete data.evidence;
+    data.scrimmages = {
+      sessions: ["2025-01-12", "2025-01-05"].map((date) => ({
+        ...scrimmageFixture(date),
+        ...(staff && { links: [] }),
+      })),
+      ...(staff && {
+        version: "a".repeat(24),
+        roster: [{ id: "skater", name: "Test skater", number: "0" }],
+      }),
+    };
+  }
   const base = staff ? "/api/gameday/hone" : "/api/player/hone";
   /** @type {Traffic} */
   const traffic = { clips: [], writes: [], reads: 0 };

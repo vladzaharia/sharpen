@@ -172,7 +172,7 @@ function trainingTeams({ core, actor }: TeamContext, viewer: string) {
   const roles = rankRoles(core);
   return sql
     .exec<{ id: string; name: string }>(
-      "SELECT t.id, t.name FROM teams t JOIN team_hone h ON h.team_id = t.id WHERE t.archived_at IS NULL AND h.plus_enabled = 1 ORDER BY t.name, t.id",
+      "SELECT t.id, t.name FROM teams t JOIN team_hone h ON h.team_id = t.id WHERE t.archived_at IS NULL AND h.plus_enabled = 1 AND h.plus_granted = 1 ORDER BY t.name, t.id",
     )
     .toArray()
     .filter(

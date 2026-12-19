@@ -19,6 +19,7 @@ import {
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
 import { reviewAction } from "./discord-review";
+import { scrimmageAction } from "./discord-scrimmages";
 import { coachingAccess } from "./service";
 
 function hub(c: Training, picker: MessageRows) {
@@ -47,7 +48,13 @@ function hub(c: Training, picker: MessageRows) {
       c.button("saved", "Saved drills"),
       c.plan,
     ),
-    row(c.button("shared", "Shared plans"), c.button("log", "Training log")),
+    row(
+      c.button("shared", "Shared plans"),
+      c.button("log", "Training log"),
+      ...(plus && c.data.scrimmages?.sessions.length
+        ? [c.button("scrimmages", "Scrimmages")]
+        : []),
+    ),
   ];
   const game = [];
   if (next)
@@ -120,7 +127,8 @@ export function training(
     const response =
       libraryAction(c, action) ??
       planAction(c, action) ??
-      reviewAction(c, action);
+      reviewAction(c, action) ??
+      scrimmageAction(c, action);
     check(response);
     return response;
   } catch (error) {

@@ -12,7 +12,7 @@ import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch } from "../../workspace";
 import { sampleScope } from "./card";
-import { type HubData, iceTime, type Screen, when } from "./data";
+import { clock, type HubData, iceTime, type Screen, when } from "./data";
 import { DrillPreview } from "./lesson/preview";
 import { HoneMark } from "./mark";
 import { canSave, draftOf } from "./practice/session";
@@ -286,6 +286,37 @@ function FilmLinks({
     ...(reviews ?? []).map((r) => r.personId),
     ...(evidence?.players ?? []).map((p) => p.id),
   ]).size;
+  const sessions = data.scrimmages?.sessions;
+  // With only class footage, let players go straight to a recent date.
+  if (!staff && !game && !prep && !data.last && !data.next && sessions?.length)
+    return (
+      <section className="hone-stack">
+        <div className="hone-heading">
+          <h2>
+            <HoneMark plus />
+            Scrimmages
+          </h2>
+          <Shortcut go={() => go("scrimmages")}>
+            View all {sessions.length}
+          </Shortcut>
+        </div>
+        <RowList label="Recent scrimmages" cells={{ last: true }}>
+          {sessions.slice(0, 2).map((s) => (
+            <ListRow
+              key={s.date}
+              name={`${when(s.startsAt)} · vs ${s.opponent}`}
+              meta={`${clock(s.endsAt - s.startsAt)} of play · ${plural(s.skaters.length, "skater")}`}
+              open={
+                <button
+                  type="button"
+                  onClick={() => go("scrimmages", s.date)}
+                />
+              }
+            />
+          ))}
+        </RowList>
+      </section>
+    );
   const links = (
     <>
       {prep && (
@@ -314,6 +345,13 @@ function FilmLinks({
               onClick={() => (staff ? go("team") : go("review", game.id))}
             />
           }
+        />
+      )}
+      {sessions?.[0] && (
+        <ListRow
+          name="Scrimmages"
+          meta={`${plural(sessions.length, "session")} · Latest ${when(sessions[0].startsAt)} vs ${sessions[0].opponent}`}
+          open={<button type="button" onClick={() => go("scrimmages")} />}
         />
       )}
       {staff && playerCount > 0 && (
@@ -351,7 +389,14 @@ function FilmLinks({
     </>
   );
   if (!staff)
-    return <Games data={data} staff={false} coaching={links} empty={!game} />;
+    return (
+      <Games
+        data={data}
+        staff={false}
+        coaching={links}
+        empty={!game && !sessions?.length}
+      />
+    );
   return (
     <section className="hone-stack">
       <div className="hone-heading">

@@ -60,6 +60,7 @@ export async function checkOfficeHone({
     profileAdmin: true,
     server: true,
     hone: true,
+    eligible: false,
     plus: false,
   };
   /** @type {typeof factorKeys} */
@@ -86,7 +87,7 @@ export async function checkOfficeHone({
     assert.equal(searchParams.get("guild"), guildId);
     assert.equal(request.headers()["x-sharpen-guild"], guildId);
     const hone = access.server && access.hone;
-    const plus = hone && access.plus;
+    const plus = hone && access.eligible && access.plus;
     if (read && pathname === "/api/team/team") {
       assert.equal(searchParams.get("id"), team.id);
       return route.fulfill({
@@ -96,7 +97,14 @@ export async function checkOfficeHone({
           csrf,
           team,
           members: [],
-          history: [],
+          history: [
+            {
+              id: 1,
+              at: 1_893_798_000_000,
+              who: "Staff",
+              what: "Roles changed",
+            },
+          ],
           messages: null,
           manager: true,
           administrator: access.administrator,
@@ -106,7 +114,7 @@ export async function checkOfficeHone({
           honeEnabled: hone,
           ...(access.administrator && {
             serverHoneEnabled: access.server,
-            honePlusEnabled: plus,
+            ...(access.eligible && { honePlusEnabled: plus }),
           }),
         },
       });
@@ -128,7 +136,7 @@ export async function checkOfficeHone({
         if (action === "hone") access.hone = enabled;
         else {
           assert.equal(action, "hone-plus");
-          assert.ok(hone);
+          assert.ok(hone && access.eligible);
           access.plus = enabled;
         }
         return route.fulfill({ headers, json: { saved: true } });
@@ -187,6 +195,14 @@ export async function checkOfficeHone({
   const budget = button("Video usage");
   const sources = page.getByRole("dialog", { name: "Ranking sources" });
   const sheet = page.getByRole("dialog", { name: "Video usage" });
+  const ordinaryOnly = async () => {
+    const premium =
+      /Hone\+|Video usage|Video strengths|Opponent matchups|Recent analysis|Game film updated|LiveBarn/i;
+    assert.equal(await toggle("Hone+").count(), 0);
+    assert.equal(await budget.count(), 0);
+    assert.equal(await page.getByText(premium).count(), 0);
+    assert.equal(await page.getByLabel(premium).count(), 0);
+  };
   /** @param {Locator} dialog */
   const close = async (dialog) => {
     await page.keyboard.press("Escape");
@@ -197,12 +213,23 @@ export async function checkOfficeHone({
     await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
     await ranking.waitFor();
     assert.ok(await toggle("Allow Hone").isChecked());
-    assert.ok(!(await toggle("Hone+").isChecked()));
-    assert.equal(await budget.count(), 0);
+    assert.ok(await toggle("Team lineups").isChecked());
+    assert.ok(await toggle("Match positions").isChecked());
+    const method = page.getByRole("combobox", { name: "Lineup method" });
+    assert.match((await method.textContent()) ?? "", /Hone/);
+    await ordinaryOnly();
+    await screenshot("team-hone-ordinary");
+    await button("Team actions").click();
+    await page.getByRole("menuitem", { name: "History" }).click();
+    const history = page.getByRole("list", { name: "History" });
+    await history.getByText("Roles changed").waitFor();
+    await ordinaryOnly();
+    await close(history);
     assert.equal(reads, 0);
     await ranking.click();
     await sources.getByRole("heading", { name: "SmartMatch" }).waitFor();
     assert.equal(await sources.getByRole("switch").count(), 4);
+    await ordinaryOnly();
     for (const name of [
       "Scoring balance",
       "Complementary skills",
@@ -213,8 +240,21 @@ export async function checkOfficeHone({
     await flip("Time together", false);
     assert.deepEqual(disabled, ["chemistry"]);
     await close(sources);
+    await flip("Allow Hone", false);
+    assert.equal((await method.count()) + (await ranking.count()), 0);
+    await ordinaryOnly();
+    await flip("Allow Hone", true);
+    await ranking.waitFor();
+    await ordinaryOnly();
 
+    // An explicit false grants the switch without exposing video usage.
+    access.eligible = true;
+    await page.reload();
+    await ranking.waitFor();
+    assert.ok(!(await toggle("Hone+").isChecked()));
+    assert.equal(await budget.count(), 0);
     await flip("Hone+", true);
+    await budget.waitFor();
     await ranking.click();
     await toggle("Video strengths").waitFor();
     assert.equal(await sources.getByRole("switch").count(), 6);
@@ -312,8 +352,8 @@ export async function checkOfficeHone({
     }
     await recent.scrollIntoViewIfNeeded();
     await screenshot("team-hone-recent");
-    // Refresh must discard a stale allocation if another administrator opts out.
-    access.plus = false;
+    // Loss of eligibility must discard an open usage sheet even with a saved opt-in.
+    access.eligible = false;
     await refresh.click();
     await sheet.getByText("Team access changed.").waitFor();
     assert.equal(await sheet.getByRole("meter").count(), 0);
@@ -321,9 +361,13 @@ export async function checkOfficeHone({
     await sheet.getByRole("button", { name: "Refresh team" }).click();
     await sheet.waitFor({ state: "hidden" });
     await budget.waitFor({ state: "detached" });
+    await ordinaryOnly();
     assert.equal(ids.size, before);
 
-    await flip("Hone+", true);
+    access.eligible = true;
+    await page.reload();
+    await budget.waitFor();
+    assert.ok(await toggle("Hone+").isChecked());
     await flip("Allow Hone", false);
     assert.ok(await toggle("Hone+").isDisabled());
     assert.equal((await ranking.count()) + (await budget.count()), 0);

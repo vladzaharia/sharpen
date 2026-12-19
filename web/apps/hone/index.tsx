@@ -29,6 +29,9 @@ const Practice = lazy(async () => ({
 const Review = lazy(async () => ({
   default: (await import("./review")).ReviewSurface,
 }));
+const Scrimmages = lazy(async () => ({
+  default: (await import("./scrimmages")).Scrimmages,
+}));
 const Film = lazy(async () => ({
   default: (await import("./video")).VideoDesk,
 }));
@@ -81,7 +84,7 @@ function Workspace({
     navigate(
       (typeof page === "number" || page === "sessions") && detail !== undefined
         ? { page, detail }
-        : page === "review" && detail
+        : (page === "review" || page === "scrimmages") && detail
           ? { page, game: detail }
           : page,
     );
@@ -101,7 +104,7 @@ function Workspace({
   );
   useLayoutEffect(() => {
     // Practice and Review restore their own scroll positions.
-    if (page === "hub" || page === "video")
+    if (page === "hub" || page === "video" || page === "scrimmages")
       pane.current?.closest(".app-page")?.scrollTo(0, 0);
   }, [page]);
   if (query.error)
@@ -162,6 +165,18 @@ function Workspace({
           onBack={back}
         />
       );
+    if (page === "scrimmages" && data.plus && data.scrimmages?.sessions.length)
+      return (
+        <Scrimmages
+          history={data.scrimmages}
+          staff={staff}
+          busy={busy}
+          write={write}
+          initialDate={game}
+          initialNumber={detail}
+          onBack={back}
+        />
+      );
     if (data.plus && staff && page === "video")
       return (
         <Film
@@ -175,6 +190,7 @@ function Workspace({
       data.plus &&
       page !== "hub" &&
       page !== "video" &&
+      page !== "scrimmages" &&
       (staff || page === "prep" || page === "review" || page === "team")
     )
       return (

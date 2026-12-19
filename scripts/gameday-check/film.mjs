@@ -80,7 +80,8 @@ export async function run(h, size) {
         film,
       }),
       game("g2", { film }),
-      game("g3"),
+      // An old fixture can retain film after access has been withdrawn.
+      game("g3", { film, method: "smart" }),
       game("g4", {
         kind: "game",
         status: "final",
@@ -95,6 +96,11 @@ export async function run(h, size) {
         },
       }),
     ];
+    for (const g of s.games) {
+      if (g.id === "g3") continue;
+      g.method = "smart";
+      g.team.hone = "plus";
+    }
     s.action = (route, p) => {
       if (p.action === "film-save")
         return route.fulfill({
@@ -113,6 +119,17 @@ export async function run(h, size) {
       : undefined,
   });
   const p = t.page;
+  let entitled = true;
+  await p.route(/\/api\/gameday\/hone\?/, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: {
+        guildId: query.get("guild"),
+        team: query.get("team"),
+        plus: entitled,
+      },
+    });
+  });
 
   const button = (name) => p.getByRole("button", { name, exact: true });
   const go = async (id) => {
@@ -257,5 +274,19 @@ export async function run(h, size) {
     },
   ]);
   await dialog.waitFor({ state: "detached" });
+  entitled = false;
+  // A cached premium snapshot must wait for the current grant.
+  const access = p.waitForResponse(
+    (res) => new URL(res.url()).pathname === "/api/gameday/hone",
+  );
+  await go("g1");
+  assert.equal((await (await access).json()).plus, false);
+  await p.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
+      ),
+  );
+  assert.equal(await panel.count(), 0);
   await t.context.close();
 }

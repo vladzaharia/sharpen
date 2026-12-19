@@ -24,7 +24,8 @@ export function checkReviewJerseys(sql: Sql, from: string, to: string) {
 }
 
 /** A link or unlink changes who can read both identities. A permanent join
- * retires only the dropped person. Shares are never inherited or restored. */
+ * retires only the dropped person. Shares are never inherited or restored.
+ * Return the teams to refresh once attendance and lineup locks have moved. */
 export function withdrawSkates(
   sql: Sql,
   from: string,
@@ -32,6 +33,29 @@ export function withdrawSkates(
   discordId: string,
 ) {
   const changed = [from, discordId ? to : null] as const;
+  const teams = new Set<string>();
+  // Never pass an archived jersey review to another account on a merge or unlink.
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='hone_scrimmage_links'",
+      )
+      .toArray().length
+  ) {
+    for (const { team_id, local_date } of sql
+      .exec<{ team_id: string; local_date: string }>(
+        "DELETE FROM hone_scrimmage_links WHERE person_id IN (?1,?2) RETURNING team_id,local_date",
+        ...changed,
+      )
+      .toArray()) {
+      teams.add(team_id);
+      sql.exec(
+        "UPDATE hone_scrimmages SET revision=revision+1 WHERE team_id=? AND local_date=?",
+        team_id,
+        local_date,
+      );
+    }
+  }
   sql.exec(
     `DELETE FROM hone_skates WHERE owner_person IN (?1,?2)
       OR id IN (SELECT skate FROM hone_skaters WHERE person_id IN (?1,?2))
@@ -49,4 +73,5 @@ export function withdrawSkates(
     ...changed,
     discordId || null,
   );
+  return teams;
 }

@@ -153,7 +153,7 @@ beforeEach(async () => {
     seedTeam(sql, teamId);
     seedTeam(sql, "u");
     sql.exec(
-      "INSERT INTO team_hone(team_id,plus_enabled) VALUES ('t',1),('u',1)",
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('t',1,1),('u',1,1)",
     );
   });
 });

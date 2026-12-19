@@ -155,6 +155,8 @@ export function teamPage(
     id === "migration" || id === "system"
       ? "Sharpen"
       : (names.get(id) ?? "Someone");
+  const { options, serverHoneEnabled, honePlusEnabled, honePlusGranted } =
+    lineupSettings(sql, teamId);
   const history = sql
     .exec<{
       id: number;
@@ -165,8 +167,9 @@ export function teamPage(
       actor_id: string;
       at: number;
     }>(
-      "SELECT id, person_id, subject, before, after, actor_id, at FROM team_audit WHERE team_id = ? ORDER BY at DESC, id DESC LIMIT 100",
+      "SELECT id, person_id, subject, before, after, actor_id, at FROM team_audit WHERE team_id = ? AND (? OR subject NOT IN ('hone-plus','scrimmage-link','film','film-correction','film-withdrawal')) ORDER BY at DESC, id DESC LIMIT 100",
       teamId,
+      Number(honePlusGranted && access.administrator),
     )
     .toArray()
     .map((row) => {
@@ -190,7 +193,7 @@ export function teamPage(
                 ? "Channel changed"
                 : row.subject.startsWith("team-rulebook:")
                   ? "Rulebook changed"
-                  : row.subject === "film"
+                  : row.subject === "film" || row.subject === "scrimmage-link"
                     ? "Game film updated"
                     : row.subject === "lineup-method"
                       ? "Lineup method changed"
@@ -199,17 +202,14 @@ export function teamPage(
                         : "Changed",
       };
     });
-  const { options, serverHoneEnabled, honePlusEnabled } = lineupSettings(
-    sql,
-    teamId,
-  );
   return {
     team,
     administrator: access.administrator,
     manager: access.manager,
     // The page is for the team's Captains and Alternates and managers; players never reach it.
     ...wireOptions(options),
-    ...(access.administrator && { serverHoneEnabled, honePlusEnabled }),
+    ...(access.administrator && { serverHoneEnabled }),
+    ...(access.administrator && honePlusGranted && { honePlusEnabled }),
     members,
     history,
   };

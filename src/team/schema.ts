@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initBudget } from "./coaching/budget";
 import { initPractice } from "./coaching/practice";
+import { scrimmageEligible } from "./coaching/scrimmage-conflicts";
 import { initAnalysis } from "./coaching/storage";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
@@ -1895,6 +1896,49 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       initPractice(sql);
       initBudget(sql);
       initAnalysis(sql);
+    },
+  },
+  {
+    name: "team-0057-private-reports",
+    run(sql) {
+      // Only an explicit operator grant in this Workshop makes the saved
+      // selection usable. A team administrator can still opt out.
+      if (
+        !sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('team_hone') WHERE name='plus_granted'",
+          )
+          .toArray().length
+      )
+        sql.exec(
+          "ALTER TABLE team_hone ADD COLUMN plus_granted INTEGER NOT NULL DEFAULT 0 CHECK(plus_granted IN (0,1))",
+        );
+      sql.exec(`CREATE TABLE IF NOT EXISTS hone_scrimmages (
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        local_date TEXT NOT NULL,
+        report TEXT NOT NULL CHECK(json_valid(report) AND json_extract(report,'$.date') IS local_date AND json_type(report,'$.skaters') IS 'array'),
+        revision INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY(team_id,local_date)
+      );
+      CREATE TABLE IF NOT EXISTS hone_scrimmage_links (
+        team_id TEXT NOT NULL, local_date TEXT NOT NULL,
+        number INTEGER NOT NULL CHECK(number BETWEEN 0 AND 99),
+        person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+        PRIMARY KEY(team_id,local_date,number), UNIQUE(team_id,local_date,person_id),
+        FOREIGN KEY(team_id,local_date) REFERENCES hone_scrimmages(team_id,local_date) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS scrimmage_link_person ON hone_scrimmage_links (person_id,team_id,local_date);
+      CREATE VIEW IF NOT EXISTS confirmed_scrimmage_film AS
+        SELECT s.team_id,s.local_date,'scrimmage-'||s.local_date game_id,
+          l.person_id,l.number,r.value report,s.revision,
+          json_extract(s.report,'$.startsAt') starts_at,json_extract(s.report,'$.endsAt') ends_at
+        FROM hone_scrimmage_links l JOIN hone_scrimmages s USING(team_id,local_date)
+        JOIN team_hone h ON h.team_id=s.team_id
+        JOIN people p ON p.id=l.person_id AND p.merged_into IS NULL
+        JOIN json_each(s.report,'$.skaters') r ON json_extract(r.value,'$.number')=l.number
+        WHERE h.plus_granted=1 AND h.enabled=1 AND h.plus_enabled=1
+          AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
+          AND ${scrimmageEligible}`);
     },
   },
 ];

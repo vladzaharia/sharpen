@@ -321,18 +321,20 @@ function Team({ data }: { data: Page }) {
                           void act({ action: "hone", enabled })
                         }
                       />
-                      <Switch
-                        label={HONE_PLUS}
-                        checked={data.honePlusEnabled === true}
-                        disabled={
-                          write.isPending ||
-                          !data.serverHoneEnabled ||
-                          !data.honeEnabled
-                        }
-                        onCheckedChange={(enabled) =>
-                          void act({ action: "hone-plus", enabled })
-                        }
-                      />
+                      {typeof data.honePlusEnabled === "boolean" && (
+                        <Switch
+                          label={HONE_PLUS}
+                          checked={data.honePlusEnabled}
+                          disabled={
+                            write.isPending ||
+                            !data.serverHoneEnabled ||
+                            !data.honeEnabled
+                          }
+                          onCheckedChange={(enabled) =>
+                            void act({ action: "hone-plus", enabled })
+                          }
+                        />
+                      )}
                       {data.serverHoneEnabled && data.honeEnabled && (
                         <HoneSettings
                           key={String(data.honePlusEnabled)}

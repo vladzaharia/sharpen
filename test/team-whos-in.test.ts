@@ -940,7 +940,9 @@ describe("private training from My stats", () => {
       "My training",
     );
     await inServer((sql) => {
-      sql.exec("INSERT INTO team_hone(team_id, plus_enabled) VALUES ('t1',1)");
+      sql.exec(
+        "INSERT INTO team_hone(team_id, plus_enabled,plus_granted) VALUES ('t1',1,1)",
+      );
       sql.exec(
         "UPDATE games SET starts_at = CASE WHEN id=? THEN 200 ELSE 100 END, status='final'",
         newer,
@@ -994,7 +996,7 @@ describe("private training from My stats", () => {
     await inServer((sql) => {
       sql.exec("INSERT INTO teams (id,name) VALUES ('t2','Other team')");
       sql.exec(
-        "INSERT INTO team_hone(team_id,plus_enabled) VALUES ('t1',1),('t2',1)",
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('t1',1,1),('t2',1,1)",
       );
     });
     const open = async (id: string) =>

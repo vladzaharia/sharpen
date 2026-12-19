@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { EVENT_ADD, EVENT_TO_SEND } from "../../../src/copy";
 import { Button, Notice } from "../../ui";
-import { HoneFooter } from "../hone/entry";
+import { HoneFooter, useCurrentFilmAccess } from "../hone/entry";
 import { RallyEventRow } from "./calendar-event";
 import { reviewReason } from "./event-model";
 import { useTeamEvents } from "./events";
@@ -64,6 +64,14 @@ function GameEvents({ game, now }: { game: Game; now: number }) {
   );
 }
 
+function CurrentGameFilm({ props }: { props: ScreenProps }) {
+  const { game } = props;
+  const authorized = useCurrentFilmAccess(game.teamId, true);
+  return authorized && game.film ? (
+    <GameFilm props={props} film={game.film} />
+  ) : null;
+}
+
 export function GameExtras({ props }: { props: ScreenProps }) {
   const { game, guild, home, time } = props;
   const { team, viewer, privateUnavailable } = useRallyQueues();
@@ -84,11 +92,9 @@ export function GameExtras({ props }: { props: ScreenProps }) {
       )}
       <RallyAnnouncements game={game} now={now} home={home} />
       <GameEvents game={game} now={now} />
-      {game.film &&
-        game.honeEnabled !== false &&
-        game.team.coaching !== false && (
-          <GameFilm props={props} film={game.film} />
-        )}
+      {game.film && gameTeam(game)?.hone === "plus" && (
+        <CurrentGameFilm props={props} />
+      )}
     </div>
   );
 }

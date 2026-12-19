@@ -67,15 +67,7 @@ export function PlayerCoach({ row }: { row: PlayerGameRow }) {
   return <HoneFooter team={row.teamId} game={row.id} staff={false} />;
 }
 
-export function HoneFooter({
-  team,
-  game,
-  staff,
-}: {
-  team: string;
-  game: string;
-  staff: boolean;
-}) {
+export function useCurrentFilmAccess(team: string, staff: boolean) {
   const { guild } = useWorkspace();
   const q = useQuery(honeQuery(guild, team, staff));
   const data = q.data;
@@ -87,6 +79,20 @@ export function HoneFooter({
     data.team !== team
   )
     return null;
+  return data;
+}
+
+export function HoneFooter({
+  team,
+  game,
+  staff,
+}: {
+  team: string;
+  game: string;
+  staff: boolean;
+}) {
+  const data = useCurrentFilmAccess(team, staff);
+  if (!data) return null;
   const next = data.next?.id === game ? data.next : null;
   const report = data.evidence;
   const film = staff

@@ -51,7 +51,9 @@ const run = (test: (sql: SqlStorage) => void) =>
     seedTeam(sql, "t");
     seedGame(sql, "t", "draft", 0, {});
     sql.exec("UPDATE games SET status='scheduled' WHERE id='draft'");
-    sql.exec("INSERT INTO team_hone(team_id,plus_enabled) VALUES ('t',1)");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('t',1,1)",
+    );
     test(sql);
   });
 function input(sql: SqlStorage, gameId = "draft"): DraftInput {
@@ -78,7 +80,9 @@ describe("Hone+ skater familiarity", () => {
       session(sql, "practice", 1);
       const reviews = (person: string) =>
         playerFilm(sql, "t", person, Date.UTC(2031, 0, 1) / 1000);
-      sql.exec("UPDATE games SET local_date='2030-01-01' WHERE id='practice'");
+      sql.exec(
+        "UPDATE games SET kind='scrimmage',local_date='2030-01-01' WHERE id='practice'",
+      );
       sql.exec(
         "UPDATE game_film SET report=json_set(report,'$.url','https://skyblue-hockey.pages.dev/2030-01-01/1/') WHERE person_id='t-a'",
       );

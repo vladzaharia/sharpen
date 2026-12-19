@@ -141,7 +141,7 @@ beforeEach(async () => {
       startsAt + 3600,
     );
     sql.exec(
-      "INSERT INTO team_hone(team_id,plus_enabled) VALUES (?,1)",
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES (?,1,1)",
       teamId,
     );
   });

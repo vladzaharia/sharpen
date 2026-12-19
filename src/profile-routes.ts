@@ -479,7 +479,10 @@ export async function profileRoute(
           game.kind !== "scrimmage" ||
           game.startsAt > game.now
         )
-          return gamedayRefusal("Choose a past Hone+ scrimmage.", "bad-input");
+          return gamedayRefusal(
+            "Choose a past scrimmage with game film.",
+            "bad-input",
+          );
         try {
           return Response.json(
             { reports: await downloadFilm(game.date) },

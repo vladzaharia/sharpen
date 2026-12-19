@@ -27,10 +27,11 @@ export const finishedGame = `g.status='final' AND g.kind IN ('game','playoff')
   AND NOT EXISTS (SELECT 1 FROM league_review m WHERE m.kind='sheet' AND m.subject=g.id AND m.decision IS NULL)`;
 export const attendanceAgrees = `(a.status IS NULL OR a.status IN ('here','late'))
   AND (a.disagreement IS NULL OR a.resolved_at IS NOT NULL)`;
-// Reports imported from a dated chart must still describe this game after
-// a schedule correction or merge. A manual report has no chart.
+// A dated chart is skater-only scrimmage evidence even after a schedule
+// correction or merge. A manual report has no chart.
 export const filmDateAgrees = `(coalesce(json_extract(f.report,'$.url'),'')='' OR
-  json_extract(f.report,'$.url')='https://skyblue-hockey.pages.dev/'||g.local_date||'/'||json_extract(f.report,'$.number')||'/')`;
+  (g.kind='scrimmage' AND json_extract(f.report,'$.role')='skater'
+    AND json_extract(f.report,'$.url')='https://skyblue-hockey.pages.dev/'||g.local_date||'/'||json_extract(f.report,'$.number')||'/'))`;
 export const linkedStats = `JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
   LEFT JOIN player_league_links p ON p.provider=g.provider AND p.league_ref=g.league_ref
     AND p.player_ref=s.player_ref
