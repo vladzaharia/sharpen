@@ -93,6 +93,8 @@ describe("Hone+ monthly commitments", () => {
         { ...config, perAttemptMicros: 0 },
         { ...config, perIngestMicros: -1 },
         { ...config, downloads: NaN },
+        { ...config, openaiMicros: Number.MAX_SAFE_INTEGER + 1 },
+        { ...config, anthropicMicros: -1 },
         { ...config, subscriptionMicros: 80_000_001 },
         { ...config, verified: false } as unknown as BudgetConfig,
       ])
@@ -105,6 +107,31 @@ describe("Hone+ monthly commitments", () => {
       ).toBe(0);
     }));
 
+  it.each([200_000_000, 300_000_000])(
+    "accepts a larger provider balance without raising the team ceiling (%i)",
+    (openaiMicros) =>
+      run((sql) => {
+        const policy = { ...config, openaiMicros };
+        const snapshot = getBudget(sql, teamId, now, policy);
+        expect(snapshot).toMatchObject({
+          limitMicros: 100_000_000,
+          reserveMicros: 20_000_000,
+          availableMicros: 80_000_000,
+          remaining: { openaiMicros },
+        });
+        const base = quoteBudget(sql, job, now, config);
+        expect(quoteBudget(sql, job, now, policy)).toEqual(base);
+        const receipt = holdBudget(sql, job, now, policy);
+        const after = getBudget(sql, teamId, now, policy);
+        expect(after.availableMicros).toBe(
+          snapshot.availableMicros - receipt.totalMicros,
+        );
+        expect(after.remaining.openaiMicros).toBe(
+          openaiMicros - receipt.openaiMicros,
+        );
+        expect(after.own).toEqual(snapshot.own);
+      }),
+  );
   it("prices every camera, recording block, attempt and model separately, without writes for a quote", () =>
     run((sql) => {
       const rates = {

@@ -33,6 +33,7 @@ import {
   SOURCE_AGE,
   uploadOperation,
 } from "../src/team/coaching/uploads";
+import { mediaOperation } from "../src/team/coaching/video-service";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -161,6 +162,33 @@ afterEach(() => {
 });
 
 describe("Prepaid video staging", () => {
+  it("accepts no client price and exposes only the upload ID and part size on start and replay", () =>
+    run(async (storage) => {
+      const mock = mockBucket();
+      const service = runtime(mock.bucket, {
+        ...rates,
+        openaiMicros: 300_000_000,
+      });
+      const body = start("medium");
+      const submit = (input: Record<string, unknown>) =>
+        mediaOperation(storage, service, actor, {
+          kind: "upload",
+          body: input,
+        });
+      await expect(submit({ ...body, ceiling: 0 })).rejects.toThrowError(
+        "Refresh before uploading.",
+      );
+      expect(mock.createMultipartUpload).not.toHaveBeenCalled();
+      const reply = await submit(body);
+      expect(reply).toStrictEqual({ id: expect.any(String), chunk: PART_SIZE });
+      await expect(submit(body)).resolves.toStrictEqual(reply);
+      expect(mock.createMultipartUpload).toHaveBeenCalledTimes(1);
+      expect(getBudget(storage.sql, teamId, now)).toMatchObject({
+        spentMicros: 7500,
+        scout: { spentMicros: 7500 },
+        limitMicros: 100_000_000,
+      });
+    }));
   it("covers the verified file rate or a larger storage, transfer and request envelope", () => {
     expect(stagingMicros(bytes, 4901)).toBe(7352);
     expect(stagingMicros(PART_SIZE, 1)).toBe(1430);

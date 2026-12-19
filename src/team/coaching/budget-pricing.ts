@@ -11,9 +11,10 @@ export const limitMicros = 100_000_000;
 export const reserveMicros = 20_000_000;
 
 const refusals = {
-  configuration: "Analysis costs and allowances need confirmation.",
-  invalid: "Check the recording and analysis amounts.",
-  budget: "This month’s analysis budget is too low.",
+  configuration: "Video analysis is unavailable.",
+  invalid: "Check the recording details.",
+  budget:
+    "Not enough analysis capacity this month. Choose fewer games or a shorter recording.",
   evidence: "No new clips qualify for review.",
   allowance: "Not enough recording time or downloads remain.",
   conflict: "This analysis has already changed.",
@@ -70,7 +71,17 @@ export function checkedConfig(
     downloadMinutes: c.downloadMinutes,
   };
   if (
-    Object.values(rates).some((value) => !whole(value, limitMicros)) ||
+    // Provider balances may cover several teams. They constrain the available
+    // clips but never add to this team's all-in monthly limit.
+    Object.entries(rates).some(
+      ([key, value]) =>
+        !whole(
+          value,
+          key === "openaiMicros" || key === "anthropicMicros"
+            ? Number.MAX_SAFE_INTEGER
+            : limitMicros,
+        ),
+    ) ||
     !rates.perFeedHourMicros ||
     !rates.perIngestMicros ||
     !rates.perAttemptMicros ||

@@ -11,58 +11,18 @@ import { staffProfile } from "./staff-fixture.mjs";
 
 /** A previously funded month still shows committed usage after approval lapses.
  * @param {string} teamId @param {boolean} funded
- * @returns {{finance:Pick<VideoOptions,"budget"|"upload"|"livebarn"|"billed">,jobs:VideoOptions["jobs"]}}
+ * @returns {{usage:import("../src/team/coaching/video-api").VideoUsage,jobs:VideoOptions["jobs"]}}
  */
 function usage(teamId, funded) {
-  const spent = {
-    processingMicros: 400_000,
-    recordingMicros: 100_000,
-    attemptMicros: 100_000,
-    openaiMicros: 150_000,
-    anthropicMicros: 250_000,
-    footageMinutes: 60,
-    downloads: 2,
-    downloadMinutes: 60,
-  };
   return {
-    finance: {
-      billed: funded,
+    usage: {
+      teamId,
+      month: "2030-01",
+      enabled: funded,
       upload: funded,
       livebarn: funded,
-      budget: {
-        teamId,
-        month: "2030-01",
-        configured: funded,
-        ...(funded && { perIngestMicros: 10_000 }),
-        limitMicros: 100_000_000,
-        reserveMicros: 20_000_000,
-        fixedMicros: 3_000_000,
-        subscriptionMicros: 1_000_000,
-        spentMicros: 5_000_000,
-        heldMicros: 2_000_000,
-        availableMicros: 73_000_000,
-        own: {
-          limitMicros: 38_000_000,
-          spentMicros: 1_000_000,
-          heldMicros: 0,
-          availableMicros: 37_000_000,
-        },
-        scout: {
-          limitMicros: 38_000_000,
-          spentMicros: 0,
-          heldMicros: 2_000_000,
-          availableMicros: 36_000_000,
-        },
-        spent,
-        held: { ...spent, processingMicros: 1_400_000 },
-        remaining: {
-          openaiMicros: 700_000,
-          anthropicMicros: 1_500_000,
-          footageMinutes: 480,
-          downloads: 6,
-          downloadMinutes: 180,
-        },
-      },
+      used: { footageMinutes: 120, downloads: 4, downloadMinutes: 120 },
+      remaining: { footageMinutes: 480, downloads: 6, downloadMinutes: 180 },
     },
     jobs: [
       {
@@ -77,8 +37,6 @@ function usage(teamId, funded) {
         clips: 0,
         seen: 0,
         coverage: null,
-        paidMicros: null,
-        heldMicros: 2_000_000,
       },
     ],
   };
@@ -226,9 +184,9 @@ export async function checkOfficeHone({
       .waitFor();
   };
   const ranking = button("Ranking sources");
-  const budget = button("Budget and usage");
+  const budget = button("Video usage");
   const sources = page.getByRole("dialog", { name: "Ranking sources" });
-  const sheet = page.getByRole("dialog", { name: "Budget and usage" });
+  const sheet = page.getByRole("dialog", { name: "Video usage" });
   /** @param {Locator} dialog */
   const close = async (dialog) => {
     await page.keyboard.press("Escape");
@@ -300,19 +258,24 @@ export async function checkOfficeHone({
     await close(sources);
 
     const before = ids.size;
+    // Keep the previous settings confirmation out of the usage sheet.
+    await page
+      .getByRole("button", { name: "Dismiss", exact: true })
+      .evaluateAll((buttons) => {
+        for (const button of buttons)
+          if (button instanceof HTMLButtonElement) button.click();
+      });
     await budget.click();
-    await sheet.getByText("Paid analysis needs operator approval.").waitFor();
+    await sheet.getByText("Video analysis is off.").waitFor();
     assert.equal(await sheet.getByText("Video sources").count(), 0);
     const refresh = sheet.getByRole("button", { name: "Refresh" });
     funded = true;
     await refresh.click();
     await sheet.getByText("Uploads and LiveBarn").waitFor();
     await sheet.getByRole("heading", { name: "January 2030 · PT" }).waitFor();
-    assert.equal(
-      await sheet
-        .getByRole("meter", { name: "Confirmed · USD" })
-        .getAttribute("aria-valuetext"),
-      "$5.00 of $100.00",
+    assert.doesNotMatch(
+      (await sheet.textContent()) ?? "",
+      /\$|USD|cost|budget|credit|OpenAI|Anthropic/i,
     );
     const rows = await sheet
       .locator("dt")
@@ -323,30 +286,15 @@ export async function checkOfficeHone({
         ]),
       );
     assert.deepEqual(rows, [
-      ["Pending", "$2.00"],
-      ["Protected buffer", "$20.00"],
-      ["Available", "$73.00"],
       ["Video sources", "Uploads and LiveBarn"],
-      ["Team film", "$37.00 of $38.00"],
-      ["Scouting", "$36.00 of $38.00"],
-      ["OpenAI", "$0.70 of $1.00"],
-      ["Anthropic", "$1.50 of $2.00"],
-      ["Video", "480 min of 600 min"],
-      ["LiveBarn blocks", "6 of 10"],
-      ["Recording time", "180 min of 300 min"],
-      ["Fixed costs", "$3.00"],
-      ["LiveBarn subscription", "$1.00"],
-      ["Recordings", "$0.10"],
-      ["Processing", "$0.40"],
-      ["Delivery", "$0.10"],
-      ["OpenAI", "$0.15"],
-      ["Anthropic", "$0.25"],
+      ["Video time", "120 min used · 480 min left"],
+      ["Recording blocks", "4 used · 6 left"],
+      ["Recording time", "120 min used · 180 min left"],
     ]);
     const recent = sheet.getByRole("list", { name: "Recent analysis" });
     const entry = (await recent.textContent()) ?? "";
     assert.match(entry, /Medium scouting/);
-    assert.match(entry, /\$2\.00 held/);
-    assert.match(entry, /Cost pending/);
+    assert.match(entry, /Needs review/);
     assert.doesNotMatch((await sheet.textContent()) ?? "", /Private/);
     assert.equal(
       await sheet.locator("form, input, a, select, video, textarea").count(),
@@ -363,7 +311,7 @@ export async function checkOfficeHone({
       await screenshot(`team-hone-usage-${width}`);
     }
     await recent.scrollIntoViewIfNeeded();
-    await screenshot("team-hone-costs");
+    await screenshot("team-hone-recent");
     // Refresh must discard a stale allocation if another administrator opts out.
     access.plus = false;
     await refresh.click();

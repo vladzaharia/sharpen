@@ -1,82 +1,40 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AdminState } from "../../src/team/coaching/service";
-import type { VideoJob } from "../../src/team/coaching/video-api";
-import { HoneSettings, rankingChoices } from "./hone";
-import { type Finance, HoneUsage } from "./hone-usage";
+import type { VideoJob, VideoUsage } from "../../src/team/coaching/video-api";
+import { checkedSettings, HoneSettings, rankingChoices } from "./hone";
+import { HoneUsage } from "./hone-usage";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://office.example/teams/t"));
 });
 
-const spent = {
-  processingMicros: 500_000,
-  recordingMicros: 0,
-  attemptMicros: 100_000,
-  openaiMicros: 150_000,
-  anthropicMicros: 250_000,
-  footageMinutes: 120,
-  downloads: 2,
-  downloadMinutes: 60,
-};
-const finance: Finance = {
-  billed: true,
+const usage: VideoUsage = {
+  teamId: "t",
+  month: "2030-01",
+  enabled: true,
   livebarn: true,
   upload: true,
-  budget: {
-    teamId: "t",
-    month: "2030-01",
-    configured: true,
-    limitMicros: 100_000_000,
-    reserveMicros: 20_000_000,
-    fixedMicros: 3_000_000,
-    subscriptionMicros: 1_000_000,
-    heldMicros: 1_000_000,
-    spentMicros: 5_000_000,
-    availableMicros: 74_000_000,
-    own: {
-      limitMicros: 38_000_000,
-      spentMicros: 1_000_000,
-      heldMicros: 0,
-      availableMicros: 37_000_000,
-    },
-    scout: {
-      limitMicros: 38_000_000,
-      spentMicros: 0,
-      heldMicros: 1_000_000,
-      availableMicros: 37_000_000,
-    },
-    spent,
-    held: { ...spent },
-    remaining: {
-      openaiMicros: 700_000,
-      anthropicMicros: 1_500_000,
-      footageMinutes: 360,
-      downloads: 6,
-      downloadMinutes: 180,
-    },
-  },
+  used: { footageMinutes: 240, downloads: 4, downloadMinutes: 120 },
+  remaining: { footageMinutes: 360, downloads: 6, downloadMinutes: 180 },
 };
+const privateTerms =
+  /\$|USD|budget|cost|charge|credit|paid|price|OpenAI|Anthropic/i;
 
-const usage = (allocation?: Finance, jobs?: VideoJob[]) =>
+const renderUsage = (data?: VideoUsage, jobs?: VideoJob[]) =>
   renderToStaticMarkup(
-    <HoneUsage
-      finance={allocation}
-      jobs={jobs}
-      refresh={vi.fn()}
-      refreshing={false}
-    />,
+    <HoneUsage usage={data} jobs={jobs} refresh={vi.fn()} refreshing={false} />,
   );
 
 describe("Front Office team analysis", () => {
-  it("leaves ranking sources available without a financial control on ordinary teams", () => {
+  it("offers video usage only on teams with the feature enabled", () => {
     const controls = (plus: boolean) =>
       renderToStaticMarkup(
         <HoneSettings guild="g" team="t" plus={plus} disabled={false} />,
       );
     expect(controls(false)).toContain("Ranking sources");
-    expect(controls(false)).not.toContain("Budget and usage");
-    expect(controls(true)).toContain("Budget and usage");
+    expect(controls(false)).not.toContain("Video usage");
+    expect(controls(true)).toContain("Video usage");
   });
 
   it("uses only the current tier’s sources in both directions of a change", () => {
@@ -109,39 +67,61 @@ describe("Front Office team analysis", () => {
     ]);
   });
 
-  it("keeps the Pacific month and shows confirmed, held and protected amounts separately", () => {
-    const html = usage(finance);
-    expect(html).toContain("January 2030 · PT");
-    expect(html).toContain("$5.00 of $100.00");
-    expect(html).toContain("Pending</dt><dd>$1.00");
-    expect(html).toContain("Protected buffer</dt><dd>$20.00");
-    expect(html).toContain("Available</dt><dd>$74.00");
-    expect(html).toContain("OpenAI</dt><dd>$0.70 of $1.00");
-    expect(html).toContain("Anthropic</dt><dd>$1.50 of $2.00");
-    expect(html).toContain("360 min of 600 min");
-    expect(html).toContain("6 of 10");
-    expect(html).toContain("180 min of 300 min");
-    expect(html).toContain("Uploads and LiveBarn");
-  });
-
-  it("defaults paid work to off even if stale source flags are present", () => {
-    expect(usage()).toContain("Monthly allocation unavailable");
-    for (const denied of [
-      { ...finance, billed: false },
-      { ...finance, budget: { ...finance.budget, configured: false } },
-    ]) {
-      const html = usage(denied);
-      expect(html).toContain("operator approval");
-      expect(html).not.toContain("Video sources");
-      expect(html).not.toContain("Uploads");
-      expect(html).toContain("Pending</dt><dd>$1.00");
-    }
-    expect(usage({ ...finance, upload: false, livebarn: false })).toContain(
-      "No video sources",
+  it("checks guild and team before accepting settings or recent activity", () => {
+    const settings = {
+      guildId: "g",
+      csrf: "test",
+      hone: true,
+      plus: true,
+      revision: 1,
+      disabled: [],
+    };
+    const result = { ...settings, usage, jobs: [] };
+    expect(checkedSettings(result, "g", "t")).toBe(result);
+    expect(checkedSettings(settings, "g", "t")).toBe(settings);
+    expect(() => checkedSettings(result, "other", "t")).toThrow(
+      "Team unavailable.",
+    );
+    expect(() => checkedSettings(result, "g", "other")).toThrow(
+      "Team unavailable.",
+    );
+    expect(() => checkedSettings({ ...settings, jobs: [] }, "g", "t")).toThrow(
+      "Team unavailable.",
     );
   });
 
-  it("limits recent entries, preserves zero settlements and omits raw review data", () => {
+  it("shows the Pacific month and the server's used and remaining activity", () => {
+    const html = renderUsage(usage, []);
+    expect(html).toContain("January 2030 · PT");
+    expect(html).toContain("Uploads and LiveBarn");
+    expect(html).toContain("Video time</dt><dd>240 min used · 360 min left");
+    expect(html).toContain("Recording blocks</dt><dd>4 used · 6 left");
+    expect(html).toContain(
+      "Recording time</dt><dd>120 min used · 180 min left",
+    );
+    expect(html).toContain("No analysis yet.");
+    expect(html).not.toMatch(privateTerms);
+  });
+
+  it("keeps prior usage when analysis is off and hides stale sources", () => {
+    expect(renderUsage()).toContain("Monthly usage unavailable.");
+    const html = renderUsage({ ...usage, enabled: false });
+    expect(html).toContain("Video analysis is off.");
+    expect(html).not.toMatch(/Video sources|Uploads|LiveBarn/);
+    expect(html).toContain("240 min used · 360 min left");
+    expect(html).not.toMatch(privateTerms);
+    const exhausted = renderUsage({
+      ...usage,
+      upload: false,
+      livebarn: false,
+      remaining: { footageMinutes: 0, downloads: 0, downloadMinutes: 0 },
+    });
+    expect(exhausted).toContain("No video sources available.");
+    expect(exhausted).toContain("4 used · 0 left");
+    expect(exhausted).toContain("120 min used · 0 min left");
+  });
+
+  it("shows only levels, outcomes and Pacific timestamps for the eight newest requests", () => {
     const jobs = Array.from(
       { length: 9 },
       (_, i): VideoJob => ({
@@ -150,21 +130,26 @@ describe("Front Office team analysis", () => {
         title: "Hidden title",
         error: "Hidden error",
         state: i === 8 ? "uncertain" : "complete",
-        level: "own",
-        created: 1_893_480_000 + i,
+        level: i === 8 ? "medium" : "own",
+        created: Date.UTC(2030, 0, 1, 8, i) / 1000,
         startsAt: 1_893_470_000,
         clips: 0,
         seen: 0,
         coverage: null,
-        heldMicros: 123_456,
-        paidMicros: i === 8 ? null : i === 0 ? 2_345_678 : 0,
       }),
     );
-    const html = usage(finance, jobs);
+    const html = renderUsage(usage, jobs);
     expect(html.match(/role="listitem"/g)).toHaveLength(8);
-    expect(html).toContain("$0.123456 held");
-    expect(html).toContain("Cost pending");
-    expect(html).toContain("$0.00</span>");
-    expect(html).not.toMatch(/Hidden|2\.345678|<video|<form/);
+    expect(html).toContain("Medium scouting");
+    expect(html).toMatch(/Tue Jan 1, 12:08\sAM PT/);
+    expect(html).not.toMatch(/12:00\sAM PT/);
+    expect(html).toContain("Needs review");
+    expect(html).toContain("Reviewed");
+    expect(html.indexOf("Medium scouting")).toBeLessThan(
+      html.indexOf("Team film"),
+    );
+    expect(html).not.toMatch(/Hidden|<video|<form/);
+    expect(html).not.toMatch(privateTerms);
+    expect(renderUsage(undefined, jobs)).not.toContain("Recent analysis");
   });
 });

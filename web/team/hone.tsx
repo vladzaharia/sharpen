@@ -6,7 +6,7 @@ import {
   premiumFactor,
 } from "../../src/team/coaching/factors";
 import type { AdminState } from "../../src/team/coaching/service";
-import type { VideoOptions } from "../../src/team/coaching/video-api";
+import type { VideoJob, VideoUsage } from "../../src/team/coaching/video-api";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryFailure } from "../dashboard";
 import { useRosterDenial } from "../office-roster";
@@ -14,17 +14,17 @@ import { accessLost } from "../query-client";
 import { Button, Empty, Pending, Sheet, Switch, toast } from "../ui";
 import { useMutationPost } from "../use-write";
 import styles from "./hone.css?url";
-import { type Finance, HoneUsage } from "./hone-usage";
+import { HoneUsage } from "./hone-usage";
 
 const path = "/api/team/hone";
-const views = { sources: "Ranking sources", budget: "Budget and usage" };
+const views = { sources: "Ranking sources", usage: "Video usage" };
 type View = keyof typeof views;
 type Scope = { guild: string; team: string; plus: boolean };
 type Settings = AdminState & {
   guildId: string;
   csrf: string;
-  finance?: Finance;
-  jobs?: VideoOptions["jobs"];
+  usage?: VideoUsage;
+  jobs?: VideoJob[];
 };
 type Factor = AdminState["disabled"][number];
 
@@ -41,10 +41,10 @@ export function rankingChoices({ hone, plus, disabled }: AdminState) {
   }));
 }
 
-function checked(data: Settings, guild: string, team: string) {
+export function checkedSettings(data: Settings, guild: string, team: string) {
   if (
     data.guildId !== guild ||
-    (data.finance && data.finance.budget.teamId !== team)
+    ((data.usage || data.jobs) && data.usage?.teamId !== team)
   )
     throw new ApiError("Team unavailable.", 403);
   return data;
@@ -69,12 +69,12 @@ export function HoneSettings({
         <Button
           disabled={disabled}
           aria-haspopup="dialog"
-          onClick={() => setView("budget")}
+          onClick={() => setView("usage")}
         >
-          {views.budget}
+          {views.usage}
         </Button>
       )}
-      {view && (view !== "budget" || scope.plus) && (
+      {view && (view !== "usage" || scope.plus) && (
         <SettingsSheet
           {...scope}
           view={view}
@@ -100,7 +100,7 @@ function SettingsSheet({
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) =>
-      checked(
+      checkedSettings(
         await get<Settings>(path, { guild, values: { team }, signal }),
         guild,
         team,
@@ -109,7 +109,7 @@ function SettingsSheet({
     gcTime: 0,
     refetchOnMount: "always",
     refetchInterval: ({ state }) =>
-      view === "budget" &&
+      view === "usage" &&
       !state.error &&
       state.data?.jobs?.some(
         ({ state }) => state === "reserved" || state === "running",
@@ -131,7 +131,7 @@ function SettingsSheet({
       revision: number;
       disabled: Factor[];
     }) =>
-      checked(
+      checkedSettings(
         await send<Settings>(
           { team, action: "preferences", revision, disabled },
           id,
@@ -191,10 +191,10 @@ function SettingsSheet({
           Team access changed.
         </Empty>
       );
-    if (view === "budget")
+    if (view === "usage")
       return (
         <HoneUsage
-          finance={data.finance}
+          usage={data.usage}
           jobs={data.jobs}
           refreshing={query.isFetching}
           refresh={() => void query.refetch()}

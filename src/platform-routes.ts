@@ -1,3 +1,4 @@
+import { constantTimeEqual } from "better-auth/crypto";
 import {
   personAccount,
   publicAccount,
@@ -8,6 +9,7 @@ import { ACCOUNT_METHODS } from "./accounts/methods";
 import { removeMethod } from "./accounts/remove";
 import { appDocument } from "./app-install";
 import { accessUnavailable, loginSession, validJsonWrite } from "./auth";
+import { base64url } from "./bytes";
 import { ACCESS_ERRORS, CANNOT_REMOVE } from "./copy";
 import { readCursor } from "./core/platform";
 import { platformOperators } from "./core/platform-operators";
@@ -15,7 +17,12 @@ import { isReviewGuild } from "./core/review-scope";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { InputError } from "./model";
-import { isFilmConfirmation } from "./platform-film";
+import {
+  type FilmApproval,
+  type FilmCharge,
+  type FilmReservation,
+  isFilmApproval,
+} from "./platform-film";
 import { promotion } from "./promotion";
 import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
@@ -55,6 +62,42 @@ export async function requirePlatformOperator(request: Request, env: Env) {
   return session && !session.audience && operators.has(session.id)
     ? session
     : null;
+}
+
+const encoder = new TextEncoder();
+
+/** Bind the exact original reservation without exposing a guessable amount hash. */
+async function filmReservation(
+  secret: string,
+  guildId: string,
+  { jobId, created, maxMicros }: FilmCharge,
+): Promise<FilmReservation> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const data = JSON.stringify([guildId, jobId, created, maxMicros]);
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(`sharpen:film-review:v1\0${data}`),
+  );
+  return { jobId, created, version: base64url(new Uint8Array(signature)) };
+}
+
+async function matchesApproval(
+  secret: string,
+  guildId: string,
+  charge: FilmCharge,
+  approval: FilmApproval,
+) {
+  if (charge.jobId !== approval.jobId || charge.created !== approval.created)
+    return false;
+  const { version } = await filmReservation(secret, guildId, charge);
+  return constantTimeEqual(version, approval.version);
 }
 
 const target = (path: string) => {
@@ -182,8 +225,13 @@ export async function platformRoute(
       if (server.removedAt !== null || isReviewGuild(server.id))
         return notFound();
       const workshop = env.WORKSHOPS.getByName(server.id);
+      const reservations = await Promise.all(
+        (await workshop.platformFilmCharges()).map((charge) =>
+          filmReservation(env.SESSION_SECRET, server.id, charge),
+        ),
+      );
       return Response.json(
-        { csrf: session.csrf, charges: await workshop.platformFilmCharges() },
+        { csrf: session.csrf, reservations },
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
@@ -315,20 +363,28 @@ export async function platformRoute(
   const body = await jsonObject(request, 8192).catch(() => null);
   if (action === "film") {
     if (found.removedAt !== null || isReviewGuild(guildId)) return notFound();
-    if (!isFilmConfirmation(body))
+    if (!isFilmApproval(body))
       return Response.json(
         {
           code: "confirmation",
-          error: "Check the provider records and confirm the full amount.",
+          error: "Check the provider records and confirm the reservation.",
         },
         { status: 400 },
       );
-    const result = await workshop.platformReconcileFilm(body, session.id);
+    const [charge] = await workshop.platformFilmCharges(body.jobId);
+    const result =
+      charge &&
+      (await matchesApproval(env.SESSION_SECRET, guildId, charge, body))
+        ? await workshop.platformReconcileFilm(
+            { ...charge, confirmed: true },
+            session.id,
+          )
+        : { status: "stale" };
     return result.status === "stale"
       ? Response.json(
           {
             code: "stale",
-            error: "This charge changed. Check the latest amount.",
+            error: "This reservation changed. Review it again.",
           },
           { status: 409 },
         )

@@ -1,10 +1,5 @@
 import type { JerseyColors } from "../../core/jerseys";
-import type {
-  BudgetLevel,
-  BudgetQuote,
-  BudgetSnapshot,
-  BudgetUsage,
-} from "./budget";
+import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
 import type { Angle, Metric, Side } from "./topics";
 
 export type { JerseyColors };
@@ -102,13 +97,35 @@ export type VideoJob = {
   seen: number;
   coverage: Coverage | null;
   error: string | null;
-  heldMicros: number;
-  paidMicros: number | null;
 };
-export type VideoOptions = {
-  billed: boolean;
+// The browser only receives film and recording quantities. All monetary
+// allocations, provider meters and prices stay in the Workshop.
+export type VideoMeters = Pick<
+  BudgetUsage,
+  "footageMinutes" | "downloadMinutes" | "downloads"
+>;
+export type VideoUsage = {
+  teamId: string;
+  month: string;
+  enabled: boolean;
   livebarn: boolean;
   upload: boolean;
+  remaining: VideoMeters;
+  used: VideoMeters;
+};
+export type VideoCheck = VideoMeters & {
+  id: string;
+  level: RunRequest["level"];
+  duplicate: boolean;
+  upgrade: boolean;
+  clips: number;
+};
+export type VideoReview = {
+  teamId: string;
+  confirmation: string;
+  games: VideoCheck[];
+};
+export type VideoOptions = VideoUsage & {
   games: {
     id: string;
     opponent: string;
@@ -121,7 +138,6 @@ export type VideoOptions = {
   colors?: JerseyColors;
   teams: { id: string; name: string }[];
   jobs: VideoJob[];
-  budget: BudgetSnapshot;
 };
 export type VideoDispatch = {
   teamId: string;

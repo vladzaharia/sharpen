@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BudgetQuote } from "../../../../src/team/coaching/budget";
-import type {
-  RunRequest,
-  VideoOptions,
-} from "../../../../src/team/coaching/video-api";
+import type { VideoOptions } from "../../../../src/team/coaching/video-api";
 import { feedsFor, maxBytes, validateSources } from "./media";
 import {
   assignment,
@@ -12,11 +8,9 @@ import {
   type Game,
   initial,
   kits,
-  type Offer,
   prepare,
   type Source,
 } from "./model";
-import { quoteAll, runApproved } from "./payment";
 
 const now = Date.UTC(2026, 11, 18) / 1000;
 const game: Game = {
@@ -36,40 +30,13 @@ const usage = {
   downloads: 0,
   downloadMinutes: 0,
   footageMinutes: 0,
-  recordingMicros: 0,
-  processingMicros: 0,
-  attemptMicros: 0,
-  openaiMicros: 0,
-  anthropicMicros: 0,
-};
-const pool = {
-  limitMicros: 2000000,
-  spentMicros: 0,
-  heldMicros: 0,
-  availableMicros: 2000000,
 };
 const options: VideoOptions = {
-  budget: {
-    ...pool,
-    teamId: "team",
-    month: "2026-12",
-    configured: true,
-    reserveMicros: 0,
-    fixedMicros: 0,
-    subscriptionMicros: 0,
-    spent: usage,
-    held: usage,
-    scout: pool,
-    own: pool,
-    remaining: {
-      downloads: 6,
-      downloadMinutes: 180,
-      footageMinutes: 240,
-      openaiMicros: 2000000,
-      anthropicMicros: 2000000,
-    },
-  },
-  billed: true,
+  teamId: "team",
+  month: "2026-12",
+  enabled: true,
+  used: usage,
+  remaining: { downloads: 6, downloadMinutes: 180, footageMinutes: 240 },
   upload: true,
   livebarn: true,
   colors,
@@ -91,6 +58,13 @@ const draft = {
 const player = { personId: "one", number: "7", role: "skater" } as const;
 
 describe("Fixture identity", () => {
+  it("requires enabled analysis and at least one video source", () => {
+    expect(available(options)).toBe(true);
+    expect(available({ ...options, enabled: false })).toBe(false);
+    expect(available({ ...options, upload: false, livebarn: false })).toBe(
+      false,
+    );
+  });
   it("uses only the scheduled kit and requires current confirmation", () => {
     expect(initial({ game }, options).colors).toEqual({
       away: colors.away,
@@ -245,7 +219,7 @@ describe("Video transfers", () => {
     await expect(attempt("0.1", 5400, 0)).rejects.toThrow(FilmError);
     expect(upload).not.toHaveBeenCalled();
   });
-  it("retains successful transfers when re-quoting and respects abort", async () => {
+  it("retains successful transfers when checking again and respects abort", async () => {
     const s = source("rink.MP4", "-20"),
       cache = new WeakMap();
     const upload = vi.fn(async () => "upload");
@@ -268,104 +242,5 @@ describe("Video transfers", () => {
     controller.abort();
     await expect(collect()).rejects.toThrow();
     expect(upload).toHaveBeenCalledOnce();
-  });
-});
-
-function offer(id: string, changes: Partial<BudgetQuote> = {}): Offer {
-  const request: RunRequest = {
-    id,
-    level: "medium",
-    feeds: [],
-    recording,
-    fixture: { home: "h", away: "a", startsAt: game.startsAt, minutes: 60 },
-    assignment: { expectedSide: "home", colors, numbers: [] },
-  };
-  const quote: BudgetQuote = {
-    ...usage,
-    teamId: "team",
-    jobId: id,
-    fixtureId: id,
-    month: "2026-12",
-    level: "medium",
-    clips: 1,
-    state: "quoted",
-    upgrade: false,
-    summary: false,
-    duplicate: false,
-    openaiMicros: 750001,
-    totalMicros: 750001,
-    ...changes,
-  };
-  return { title: id, request, quote };
-}
-
-describe("Spending approval", () => {
-  it("only quotes until a separate confirmation, with one exact ceiling per new game", async () => {
-    const first = offer("first"),
-      second = offer("second"),
-      saved = offer("done", { duplicate: true, state: "settled" });
-    const list = [first, saved, second];
-    const calls: string[] = [];
-    const run = vi.fn(async ({ request }: { request: RunRequest }) => ({
-      ...offer(request.id).quote,
-      state: "held" as const,
-    }));
-    const offers = await quoteAll(options, list, async (request) => {
-      calls.push(request.id);
-      return (
-        list.find((item) => item.request === request)?.quote ?? first.quote
-      );
-    });
-    expect(calls).toEqual(["first", "done", "second"]);
-    expect(run).not.toHaveBeenCalled();
-    const result = await runApproved(options, offers, run);
-    expect(result.outcomes.map((o) => o.status)).toEqual([
-      "started",
-      "existing",
-      "started",
-    ]);
-    expect(run.mock.calls).toEqual(
-      [first, second].map((o) => [
-        { team: "team", action: "run", request: o.request, ceiling: 750001 },
-      ]),
-    );
-  });
-  it("refuses the entire batch before any spend for an invalid or unaffordable quote", async () => {
-    const run = vi.fn(async () => offer("a").quote);
-    for (const patch of [
-      { jobId: "changed" },
-      { month: "2027-01" },
-      { teamId: "other" },
-      { level: "deep" as const },
-      { state: "held" as const },
-      { downloads: 7 },
-      { totalMicros: 1300000, openaiMicros: 1300000 },
-      { totalMicros: 1 },
-      { totalMicros: NaN },
-      { downloadMinutes: 181 },
-      { footageMinutes: 241 },
-      { fixtureId: "a" },
-    ])
-      await expect(
-        runApproved(options, [offer("a"), offer("b", patch)], run),
-      ).rejects.toThrow(FilmError);
-    expect(run).not.toHaveBeenCalled();
-    expect(available({ ...options, billed: false })).toBe(false);
-    expect(available({ ...options, upload: false, livebarn: false })).toBe(
-      false,
-    );
-  });
-  it("never runs duplicates, stops on an uncertain debit, and reports unstarted games", async () => {
-    const run = vi.fn(async () => {
-      throw new Error("Disconnected");
-    });
-    await runApproved(options, [offer("saved", { duplicate: true })], run);
-    expect(run).not.toHaveBeenCalled();
-    const result = await runApproved(options, [offer("1"), offer("2")], run);
-    expect(result.outcomes.map((o) => o.status)).toEqual([
-      "unknown",
-      "skipped",
-    ]);
-    expect(run).toHaveBeenCalledOnce();
   });
 });

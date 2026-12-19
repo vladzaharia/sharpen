@@ -5,6 +5,7 @@ import { InputError } from "../../errors";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
+import { filmDateAgrees } from "../smartmatch/evidence";
 import {
   type BudgetQuote,
   type BudgetRequest,
@@ -37,6 +38,7 @@ type TeamRef = { id: string; name: string };
 type Fixture = {
   id?: string;
   key?: string;
+  rink?: string;
   startsAt: number;
   endsAt: number;
   kind: string;
@@ -112,6 +114,7 @@ function event(
     );
     return {
       id: g.id,
+      rink: g.rink,
       startsAt: g.starts_at,
       endsAt: g.ends_at,
       kind: g.kind,
@@ -174,7 +177,7 @@ function assignment(
   const prior = game.id
     ? sql
         .exec<{ person_id: string; number: number; goalie: number }>(
-          `SELECT person_id,json_extract(report,'$.number') number,json_extract(report,'$.role')='goalie' goalie FROM game_film WHERE game_id=?`,
+          `SELECT f.person_id,json_extract(f.report,'$.number') number,json_extract(f.report,'$.role')='goalie' goalie FROM game_film f JOIN games g ON f.game_id=g.id WHERE f.game_id=? AND ${filmDateAgrees}`,
           game.id,
         )
         .toArray()
@@ -265,7 +268,11 @@ function fixtureId(sql: Sql, a: CoachingActor, g: Fixture) {
   return JSON.stringify([base, revisions]);
 }
 
-type Decision = { quote: BudgetQuote; dispatch?: VideoDispatch };
+type Decision = {
+  quote: BudgetQuote;
+  dispatch?: VideoDispatch;
+  game?: Fixture;
+};
 /** The caller pairs admission and the hold in a single transaction. */
 export function admit(
   sql: Sql,
@@ -433,13 +440,14 @@ export function admit(
     a.now,
     config,
   );
-  expectVideo(quote.clips > 0, "No review fits the remaining budget.");
-  if (!commit || quote.duplicate || quote.state !== "held") return { quote };
+  expectVideo(quote.clips > 0, "Not enough analysis capacity this month.");
+  if (!commit) return { quote, game };
+  if (quote.duplicate || quote.state !== "held") return { quote };
   expectVideo(
     typeof ceiling === "number" &&
       Number.isSafeInteger(ceiling) &&
       quote.totalMicros <= ceiling,
-    "The cost changed. Check the new estimate.",
+    "Availability changed. Check the video again.",
   );
   const { teamId, guildId } = a;
   const dispatch: VideoDispatch = {

@@ -1,5 +1,4 @@
 import { localSeconds } from "../../../../packages/ui/src/date-values";
-import type { BudgetQuote } from "../../../../src/team/coaching/budget";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import type { ScoutGame } from "../../../../src/team/coaching/scout";
 import type { Angle, Side } from "../../../../src/team/coaching/topics";
@@ -54,7 +53,7 @@ export class FilmError extends Error {
       | "player"
       | "source"
       | "duration"
-      | "quote",
+      | "review",
     message: string,
   ) {
     super(message);
@@ -254,37 +253,6 @@ export function prepare(
   };
 }
 
-export type Offer = { title: string; request: RunRequest; quote: BudgetQuote };
-export function available({ budget, billed, livebarn, upload }: VideoOptions) {
-  return billed && budget.configured && (livebarn || upload);
-}
-
-/** This is the only path from a reviewed quote to a chargeable request. */
-export function paidRequest(options: VideoOptions, { quote, request }: Offer) {
-  const { budget } = options;
-  const pool = request.level === "own" ? budget.own : budget.scout;
-  if (
-    !available(options) ||
-    quote.state !== "quoted" ||
-    quote.duplicate !== false ||
-    quote.teamId !== budget.teamId ||
-    quote.month !== budget.month ||
-    quote.jobId !== request.id ||
-    quote.level !== request.level ||
-    !Number.isSafeInteger(quote.totalMicros) ||
-    quote.totalMicros < 0 ||
-    quote.totalMicros > pool.availableMicros ||
-    (request.recording && !options.livebarn) ||
-    (request.feeds.length && !options.upload)
-  )
-    throw new FilmError(
-      "quote",
-      "The price or availability changed. Check the cost again.",
-    );
-  return {
-    team: budget.teamId,
-    action: "run" as const,
-    request,
-    ceiling: quote.totalMicros,
-  };
+export function available({ enabled, livebarn, upload }: VideoOptions) {
+  return enabled && (livebarn || upload);
 }

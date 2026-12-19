@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type {
-  FilmCharge,
-  FilmConfirmation,
+  FilmApproval,
+  FilmReservation,
   FilmResult,
 } from "../src/platform-film";
 import { DEFAULT_TIMEZONE } from "../src/zones";
@@ -21,22 +21,15 @@ import {
   when,
 } from "./ui";
 
-type Read = { csrf: string; charges: FilmCharge[] };
-type Selection = { charge: FilmCharge; csrf: string };
+type Read = { csrf: string; reservations: FilmReservation[] };
+type Selection = { reservation: FilmReservation; csrf: string };
 const submitted = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "long",
   timeZone: DEFAULT_TIMEZONE,
 });
-const usd = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 6,
-});
-const amount = (c: FilmCharge) => `${usd.format(c.maxMicros / 1_000_000)} USD`;
-
-/** Load the operator-only ledger only while its server action is open. */
-export function FilmCharges({
+/** Load the operator’s reservations only while its server action is open. */
+export function FilmReview({
   guild,
   close,
 }: {
@@ -58,17 +51,17 @@ export function FilmCharges({
   const scope = `platform:${guild}`;
   const write = useMutation({
     gcTime: 0,
-    mutationFn: ({ charge, csrf }: Selection) =>
+    mutationFn: ({ reservation, csrf }: Selection) =>
       post<FilmResult>(path, "", csrf, {
-        ...charge,
+        ...reservation,
         confirmed: true,
-      } satisfies FilmConfirmation),
+      } satisfies FilmApproval),
     onSuccess: ({ status }) => {
       close();
       toast(
         status === "duplicate"
-          ? "Charge already closed."
-          : "Full amount counted.",
+          ? "Reservation already counted."
+          : "Reservation counted in full.",
         "neutral",
         scope,
       );
@@ -89,26 +82,26 @@ export function FilmCharges({
     },
   });
 
-  // A changed grant or a changed amount requires a fresh selection.
+  // A changed grant or reservation requires a fresh selection.
   const current =
     selected &&
     query.isSuccess &&
     query.data.csrf === selected.csrf &&
-    query.data.charges.some(
+    query.data.reservations.some(
       (c) =>
-        c.jobId === selected.charge.jobId &&
-        c.created === selected.charge.created &&
-        c.maxMicros === selected.charge.maxMicros,
+        c.jobId === selected.reservation.jobId &&
+        c.created === selected.reservation.created &&
+        c.version === selected.reservation.version,
     );
   useEffect(() => {
     if (selected && !current) setSelected(null);
   }, [current, selected]);
   if (selected && current) {
-    const { charge } = selected;
+    const { reservation } = selected;
     return (
       <ConfirmDialog
-        title={`Count the full ${amount(charge)}?`}
-        confirm="Count full amount"
+        title="Count this reservation in full?"
+        confirm="Count in full"
         tone="danger"
         busy={write.isPending}
         disabled={!checked || query.isFetching}
@@ -121,12 +114,9 @@ export function FilmCharges({
         onClose={() => setSelected(null)}
       >
         <p>
-          {submitted.format(charge.created * 1000)} · {charge.jobId}
+          {submitted.format(reservation.created * 1000)} · {reservation.jobId}
         </p>
-        <p>
-          Count the maximum against the original month’s budget. The analysis
-          stays failed. No refund or retry.
-        </p>
+        <p>This counts toward the original month. The analysis stays failed.</p>
         <Checkbox
           label="I checked the provider records"
           checked={checked}
@@ -138,24 +128,25 @@ export function FilmCharges({
     );
   }
   return (
-    <Modal title="Analysis charges" onClose={close} busy={write.isPending}>
+    <Modal title="Analysis review" onClose={close} busy={write.isPending}>
       <PrivateRead query={query}>
-        {({ charges, csrf }) =>
-          charges.length ? (
-            <RowList label="Unresolved charges" cells={{ last: true }}>
-              {charges.map((charge) => (
+        {({ reservations, csrf }) =>
+          reservations.length ? (
+            <RowList label="Reservations to review" cells={{ last: true }}>
+              {reservations.map((reservation) => (
                 <ListRow
-                  key={charge.jobId}
+                  key={reservation.jobId}
                   className="list-row--wrap"
-                  name={`${amount(charge)} · ${when(charge.created)}`}
-                  meta={charge.jobId}
+                  name={when(reservation.created)}
+                  meta={reservation.jobId}
                   open={
                     <button
                       type="button"
+                      aria-label={`Review reservation ${when(reservation.created)} · ${reservation.jobId}`}
                       onClick={() => {
                         write.reset();
                         setChecked(false);
-                        setSelected({ charge, csrf });
+                        setSelected({ reservation, csrf });
                       }}
                     >
                       {null}
@@ -175,7 +166,7 @@ export function FilmCharges({
                 </Button>
               }
             >
-              No unresolved charges.
+              No reservations to review.
             </Empty>
           )
         }

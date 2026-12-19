@@ -1,10 +1,12 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("../src/team/coaching/video-api").VideoOptions} Options */
 /** @typedef {import("../src/team/coaching/video-api").RunRequest} Order */
-/** @typedef {import("../src/team/coaching/budget").BudgetQuote} Quote */
+/** @typedef {import("../src/team/coaching/video-api").VideoReview} Review */
 /** @typedef {import("../src/team/coaching/scout").ScoutGame} Game */
 
 const team = "t1";
@@ -45,28 +47,27 @@ export const games = [cranes, kites].map((home, i) => {
   };
 });
 
-const zero = {
-  downloads: 0,
-  downloadMinutes: 0,
-  footageMinutes: 0,
-  recordingMicros: 0,
-  processingMicros: 0,
-  attemptMicros: 0,
-  openaiMicros: 0,
-  anthropicMicros: 0,
+export const recordingLimit = "Not enough recording time or downloads remain.";
+export const sample = {
+  name: "breakout.mp4",
+  mimeType: "video/mp4",
+  buffer: readFileSync(
+    new URL("../public/sharpen-ui-media/breakout.mp4", import.meta.url),
+  ),
 };
 
 /** @param {boolean} enabled @param {number} downloads @returns {Options} */
 function options(enabled, downloads) {
-  const limit = enabled ? 35_000_000 : 0;
-  const pool = {
-    limitMicros: limit,
-    availableMicros: limit,
-    spentMicros: 0,
-    heldMicros: 0,
-  };
   return {
-    billed: enabled,
+    teamId: team,
+    month,
+    enabled,
+    used: { downloads: 2, downloadMinutes: 60, footageMinutes: 75 },
+    remaining: {
+      downloads: enabled ? downloads : 0,
+      downloadMinutes: enabled ? downloads * 30 : 0,
+      footageMinutes: enabled ? 600 : 0,
+    },
     livebarn: enabled,
     upload: enabled,
     colors: jerseys,
@@ -92,8 +93,6 @@ function options(enabled, downloads) {
         created: now - 19 * 86400,
         startsAt: now - 20 * 86400,
         error: null,
-        heldMicros: 0,
-        paidMicros: 540000,
         clips: 2,
         seen: 3,
         coverage: {
@@ -105,6 +104,19 @@ function options(enabled, downloads) {
         },
       },
       {
+        id: "pending",
+        title: "Recent request",
+        gameId: null,
+        level: "medium",
+        state: "uncertain",
+        created: now - 86400,
+        startsAt: now - 172800,
+        error: null,
+        clips: 0,
+        seen: 0,
+        coverage: null,
+      },
+      {
         id: "cancelled",
         title: "Earlier request",
         gameId: null,
@@ -113,70 +125,22 @@ function options(enabled, downloads) {
         created: now - 21 * 86400,
         startsAt: now - 22 * 86400,
         error: null,
-        heldMicros: 0,
-        paidMicros: 0,
         clips: 0,
         seen: 0,
         coverage: null,
       },
     ],
-    budget: {
-      teamId: team,
-      month,
-      configured: enabled,
-      limitMicros: 100_000_000,
-      reserveMicros: 20_000_000,
-      fixedMicros: enabled ? 6_000_000 : 0,
-      subscriptionMicros: enabled ? 4_000_000 : 0,
-      spentMicros: enabled ? 10_000_000 : 0,
-      availableMicros: limit * 2,
-      heldMicros: 0,
-      own: pool,
-      scout: pool,
-      spent: zero,
-      held: zero,
-      remaining: {
-        downloads: enabled ? downloads : 0,
-        downloadMinutes: enabled ? downloads * 30 : 0,
-        footageMinutes: enabled ? 600 : 0,
-        openaiMicros: limit,
-        anthropicMicros: limit,
-      },
-    },
   };
 }
 
-// Deliberately distinct microdollar amounts for each side of the home/away series.
-/** @param {Order} order @returns {Quote} */
-function price(order) {
-  const own = order.level === "own";
-  const clips = own ? 10 : order.fixture?.home === cranes.id ? 4 : 6;
-  const openaiMicros = (own ? 350000 : 65000) + clips * 18000;
-  const anthropicMicros = clips * 36000;
-  const fixtureId = order.gameId ?? order.fixture?.key;
-  assert.ok(fixtureId);
-  return {
-    fixtureId,
-    teamId: team,
-    jobId: order.id,
-    month,
-    level: order.level,
-    state: "quoted",
-    duplicate: false,
-    upgrade: false,
-    summary: true,
-    clips,
-    downloads: 2,
-    downloadMinutes: 60,
-    footageMinutes: 60,
-    openaiMicros,
-    anthropicMicros,
-    recordingMicros: 200000,
-    processingMicros: 125000,
-    attemptMicros: 5153,
-    totalMicros: openaiMicros + anthropicMicros + 330153,
-  };
+/** @param {Order} request */
+function key(request) {
+  const id = request.gameId ?? request.fixture?.key;
+  assert.ok(id);
+  return id;
 }
+
+const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
 /** @param {import("playwright").Page} page @param {string} origin */
 export async function mockDesk(page, origin) {
@@ -185,17 +149,65 @@ export async function mockDesk(page, origin) {
     downloads: 10,
     reads: 0,
     counts: /** @type {number[]} */ ([]),
-    quotes: /** @type {Order[]} */ ([]),
-    runs: /** @type {Order[]} */ ([]),
+    previews: /** @type {Order[][]} */ ([]),
+    runs: /** @type {Order[][]} */ ([]),
+    requested: /** @type {Set<string>} */ (new Set()),
+    allowRun: false,
+    allowUpload: false,
+    uploadId: randomUUID(),
+    upload: "idle",
   };
+  /** @type {Review | undefined} */
+  let preview;
+  /** @param {import("playwright").Request} req @param {URLSearchParams} params */
+  function upload(req, params) {
+    const id = state.uploadId;
+    if (req.headers()["content-type"] === "application/octet-stream") {
+      assert.equal(state.upload, "started");
+      assert.equal(params.get("team"), team);
+      assert.equal(params.get("id"), id);
+      assert.equal(params.get("part"), "1");
+      assert.deepEqual(req.postDataBuffer(), sample.buffer);
+      state.upload = "received";
+      return { ok: true };
+    }
+    const body = req.postDataJSON();
+    if (body.action === "start") {
+      assert.ok(state.allowUpload, "Upload needs explicit approval");
+      state.allowUpload = false;
+      assert.equal(state.upload, "idle");
+      assert.match(body.id, uuid);
+      assert.notEqual(body.id, id);
+      assert.deepEqual(body, {
+        team,
+        action: "start",
+        id: body.id,
+        level: "own",
+        bytes: sample.buffer.length,
+      });
+      state.upload = "started";
+      return { id, chunk: 16 * 1024 ** 2 };
+    }
+    assert.equal(state.upload, "received");
+    assert.deepEqual(body, { team, action: "finish", id });
+    state.upload = "complete";
+    return { ok: true };
+  }
+
   const path = "/api/gameday/hone/video";
   /** @param {import("playwright").Request} req */
   function respond(req) {
     const url = new URL(req.url());
     assert.equal(url.origin, origin);
-    assert.equal(url.pathname, path);
     assert.equal(url.searchParams.get("guild"), guildId);
     assert.equal(req.headers()["x-sharpen-guild"], guildId);
+    if (req.method() === "POST") {
+      assert.ok(state.enabled);
+      assert.equal(req.headers()["x-csrf-token"], "csrf");
+      if (url.pathname === "/api/gameday/hone/upload")
+        return upload(req, url.searchParams);
+    }
+    assert.equal(url.pathname, path);
     if (req.method() === "GET") {
       assert.equal(url.searchParams.get("team"), team);
       if (!url.searchParams.has("opponent")) {
@@ -209,30 +221,63 @@ export async function mockDesk(page, origin) {
       state.counts.push(count);
       return { pending: false, games: games.slice(0, count) };
     }
-    assert.ok(state.enabled);
     assert.equal(req.method(), "POST");
-    assert.equal(req.headers()["x-csrf-token"], "csrf");
     const body = req.postDataJSON();
-    /** @type {Order} */
-    const order = body.request;
-    assert.match(order.id, /^[\da-f-]{36}$/i);
-    const quote = price(order);
-    if (body.action === "quote") {
-      assert.deepEqual(body, { action: "quote", team, request: order });
-      state.quotes.push(order);
-      return quote;
+    if (body.action === "preview") {
+      /** @type {Order[]} */
+      const requests = body.requests;
+      assert.deepEqual(body, { action: "preview", team, requests });
+      assert.ok(
+        Array.isArray(requests) &&
+          requests.length >= 1 &&
+          requests.length <= 10,
+      );
+      assert.equal(new Set(requests.map((r) => r.id)).size, requests.length);
+      assert.equal(new Set(requests.map(key)).size, requests.length);
+      preview = {
+        teamId: team,
+        confirmation: randomUUID(),
+        games: requests.map((r) => {
+          assert.match(r.id, uuid);
+          if (requests.length > 1)
+            assert.ok(r.fixture && r.recording && !r.feeds.length);
+          if (r.feeds.length) assert.equal(state.upload, "complete");
+          const duplicate = state.requested.has(key(r));
+          const downloads = r.recording && !duplicate ? 2 : 0;
+          const clips =
+            r.level === "own" ? 10 : r.fixture?.home === cranes.id ? 4 : 6;
+          return {
+            id: r.id,
+            level: r.level,
+            duplicate,
+            upgrade: false,
+            clips: duplicate ? 0 : clips,
+            downloads,
+            downloadMinutes: downloads * 30,
+            footageMinutes: duplicate ? 0 : r.recording ? 60 : 1,
+          };
+        }),
+      };
+      state.previews.push(requests);
+      return preview;
     }
-    const request = state.quotes.findLast((q) => q.id === order.id);
-    assert.ok(request, "Analysis needs an earlier quote");
+    assert.ok(state.allowRun, "Analysis needs explicit approval");
+    state.allowRun = false;
+    const requests = state.previews.at(-1);
+    assert.ok(preview && requests, "Analysis needs an earlier preview");
     assert.deepEqual(body, {
       action: "run",
       team,
-      request,
-      ceiling: quote.totalMicros,
+      requests,
+      confirmation: preview.confirmation,
     });
-    assert.ok(!state.runs.some((r) => r.id === order.id), "Duplicate analysis");
-    state.runs.push(order);
-    return { ...quote, state: "held" };
+    const result = preview;
+    preview = undefined;
+    state.runs.push(requests);
+    if (result.games.reduce((n, g) => n + g.downloads, 0) > state.downloads)
+      return { error: recordingLimit };
+    for (const r of requests) state.requested.add(key(r));
+    return result;
   }
   const match = /\/api\/[^/]+\/hone\/(?:video|upload)(?:\?|$)/;
   /** @type {unknown[]} */
@@ -240,7 +285,8 @@ export async function mockDesk(page, origin) {
   /** @param {import("playwright").Route} route */
   async function handle(route) {
     try {
-      return route.fulfill({ json: respond(route.request()) });
+      const json = respond(route.request());
+      return route.fulfill({ status: "error" in json ? 400 : 200, json });
     } catch (e) {
       errors.push(e);
       return route.fulfill({ status: 400, json: { error: String(e) } });

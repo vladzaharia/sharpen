@@ -254,7 +254,7 @@ try {
     const filmCharge = {
       jobId: "10000000-0000-4000-8000-000000000001",
       created: Math.floor((now - day) / 1000),
-      maxMicros: 2976123,
+      version: "a".repeat(43),
     };
     const filmPath = `/api/platform/servers/${servers[0].id}/film`;
     let filmReads = 0;
@@ -270,7 +270,10 @@ try {
       if (path === filmPath && request.method() === "GET") {
         filmReads++;
         return route.fulfill({
-          json: { csrf: "csrf-token", charges: counted ? [] : [filmCharge] },
+          json: {
+            csrf: "csrf-token",
+            reservations: counted ? [] : [filmCharge],
+          },
         });
       }
       if (path === "/api/platform/promotion") {
@@ -831,13 +834,17 @@ try {
 
     assert.equal(filmReads, 0, "server detail keeps charge history private");
     const beforeCounting = writes.length;
-    await openAction("Analysis charges");
-    const charge = page.getByText(filmCharge.jobId, { exact: true });
+    await openAction("Analysis review");
+    const charge = page.getByRole("button", { name: /Review reservation/ });
     await charge.waitFor();
-    await noOverflow("unresolved charges");
+    assert.doesNotMatch(
+      (await page.getByRole("dialog").textContent()) ?? "",
+      /\$|USD|cost|budget|credit/i,
+    );
+    await noOverflow("analysis review");
     await page.screenshot({ path: `${output}/film-charges-${name}.png` });
-    await page.getByRole("button", { name: /2\.976123 USD/ }).click();
-    const countCharge = button("Count full amount");
+    await charge.click();
+    const countCharge = button("Count in full");
     await countCharge.waitFor();
     assert.ok(await countCharge.isDisabled());
     const cancelCharge = button("Cancel");
@@ -854,19 +861,21 @@ try {
     if (!cancelFocused) await cancelCharge.click();
     await charge.waitFor();
     assert.equal(writes.length, beforeCounting, "Enter never confirms a debit");
-    await page.getByRole("button", { name: /2\.976123 USD/ }).click();
+    await charge.click();
     await page
       .getByRole("checkbox", { name: "I checked the provider records" })
       .click();
     await noOverflow("count full amount");
     await page.screenshot({ path: `${output}/film-count-${name}.png` });
     await countCharge.click();
-    await page.getByText("Full amount counted.", { exact: true }).waitFor();
+    await page
+      .getByText("Reservation counted in full.", { exact: true })
+      .waitFor();
     assert.deepEqual(writes.slice(beforeCounting), [
       { path: filmPath, body: { ...filmCharge, confirmed: true } },
     ]);
-    await openAction("Analysis charges");
-    await page.getByText("No unresolved charges.").waitFor();
+    await openAction("Analysis review");
+    await page.getByText("No reservations to review.").waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
 

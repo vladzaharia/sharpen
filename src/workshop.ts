@@ -368,15 +368,15 @@ import {
   type Reply as HoneReply,
   type Ticket as HoneTicket,
   type Update as HoneUpdate,
-  jobs,
   lifecycle,
+  videoJobs,
 } from "./team/coaching/jobs";
 import {
   filmCharges,
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
-import { allowances } from "./team/coaching/resources";
+import { videoUsage } from "./team/coaching/resources";
 import {
   coachingAccess,
   coachingPanel,
@@ -1238,10 +1238,10 @@ export class Workshop extends DurableObject<Env> {
       honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
     };
   }
-  platformFilmCharges() {
+  platformFilmCharges(jobId?: string) {
     const { storage } = this.ctx;
     if (this.review || teamBroken({ storage })) return [];
-    return filmCharges(storage.sql);
+    return filmCharges(storage.sql, jobId);
   }
 
   async platformReconcileFilm(
@@ -2383,8 +2383,8 @@ export class Workshop extends DurableObject<Env> {
         return {
           result: {
             ...result,
-            finance: allowances(this.ctx.storage.sql, who, this.env),
-            jobs: jobs(this.ctx.storage.sql, who.teamId),
+            usage: videoUsage(this.ctx.storage.sql, who, this.env),
+            jobs: videoJobs(this.ctx.storage.sql, who.teamId),
           },
         } as const;
       return { result } as const;
