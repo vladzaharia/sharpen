@@ -27,6 +27,7 @@ function Summary({ job }: { job: VideoJob }) {
         <span>{stamp(job.startsAt)} PT</span>
         <span>{levels[job.level]}</span>
       </span>
+      {job.replayOnly && <span>Replay only</span>}
       {job.coverage && (
         <span>
           {clock(job.coverage.seconds)} sampled · {plural(job.clips, "clip")} ·{" "}
@@ -50,11 +51,27 @@ export function History({ desk }: { desk: Desk }) {
     refresh,
   } = desk;
   const search = useSearch({ strict: false });
-  const [selected, select] = useState<{ id: string; title: string }>();
+  const [selected, select] = useState<{
+    id: string;
+    title: string;
+    replayOnly?: boolean;
+  }>();
   const [error, fail] = useState<Error>();
   const sending = useRef(false);
   const corrections = data.corrections ?? [];
   function open(job: VideoJob) {
+    if (job.replayOnly && data.replays?.some((r) => r.id === `game-${job.id}`))
+      return (
+        <Link
+          to="/apps/gameday/team/$view"
+          params={{ view: "hone" }}
+          search={scopedSearch(search, guild, {
+            team: data.team,
+            section: "replays",
+            game: `game-${job.id}`,
+          })}
+        />
+      );
     if (job.state !== "complete") return;
     const game = job.gameId ?? job.id;
     const review = rallyReview(data, game, job.gameId === null);
@@ -94,14 +111,14 @@ export function History({ desk }: { desk: Desk }) {
       sending.current = false;
     }
   }
-  function button(id: string, title: string) {
+  function button(id: string, title: string, replayOnly?: boolean) {
     return (
       <Button
         variant="quiet"
         disabled={busy}
         onClick={() => {
           fail(undefined);
-          select({ id, title });
+          select({ id, title, replayOnly });
         }}
       >
         Withdraw
@@ -146,8 +163,12 @@ export function History({ desk }: { desk: Desk }) {
                 meta={<Summary job={j} />}
                 badge={outcome(j.state, <Relay />)}
                 action={
-                  j.state === "complete"
-                    ? button(j.id, [j.title, stamp(j.startsAt)].join(" · "))
+                  j.state === "complete" || j.replayOnly
+                    ? button(
+                        j.id,
+                        [j.title, stamp(j.startsAt)].join(" · "),
+                        j.replayOnly,
+                      )
                     : undefined
                 }
               />
@@ -159,7 +180,11 @@ export function History({ desk }: { desk: Desk }) {
       </section>
       {selected && (
         <ConfirmDialog
-          title="Withdraw this review?"
+          title={
+            selected.replayOnly
+              ? "Withdraw this replay?"
+              : "Withdraw this review?"
+          }
           confirm="Withdraw"
           tone="danger"
           busy={busy}
@@ -169,8 +194,9 @@ export function History({ desk }: { desk: Desk }) {
         >
           <p>{selected.title}</p>
           <p>
-            This removes the game’s video findings for everyone. Official
-            results stay.
+            {selected.replayOnly
+              ? "This removes the recording for everyone."
+              : "This removes the replay and video findings for everyone. Official results stay."}
           </p>
         </ConfirmDialog>
       )}

@@ -4,8 +4,14 @@ import { fileURLToPath } from "node:url";
 import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
-import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
 import { game } from "./gameday-fixture.mjs";
+import {
+  gameId,
+  scoutClip,
+  serveReplay,
+  sessions,
+  viewer,
+} from "./hone-replay-fixture.mjs";
 import {
   guildId,
   hero,
@@ -24,7 +30,7 @@ const rink = fileURLToPath(
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
 /** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
-/** @typedef {{clips:string[],writes:Write[],reads:number}} Traffic */
+/** @typedef {{clips:string[],writes:Write[],reads:number,replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
 const roster = [
@@ -119,11 +125,31 @@ function fixture(team, staff) {
     hits: 3,
     seen: 5,
     unclear: 1,
-    games: [{ ...recent, title: team.name }, earlier],
+    games: [
+      { ...recent, id: "scouting-game", title: team.name, clips: [scoutClip] },
+      earlier,
+    ],
   };
   data.evidence = {
     personal,
-    team: [{ ...stats, key: "support" }],
+    team: [
+      {
+        ...stats,
+        key: "support",
+        games: [
+          {
+            ...recent,
+            clips: recent.clips.map((c, i) => ({
+              ...c,
+              id: `team-${i}`,
+              reel: gameId,
+              replay: { start: c.at - 4, end: c.at + 4 },
+            })),
+          },
+          earlier,
+        ],
+      },
+    ],
     scouts: [
       {
         id: "hogs",
@@ -176,6 +202,7 @@ function save(data, body, staff) {
     );
     assert.equal(body.number, 0);
     for (const date of body.dates) {
+      /** @type {import("../src/team/coaching/scrimmage-types").Scrimmage | undefined} */
       const session = archive.sessions.find((s) => s.date === date);
       assert.ok(session);
       session.links = body.person
@@ -272,22 +299,30 @@ export async function mockHone(
     data.practice.priorities = [];
     delete data.evidence;
     data.scrimmages = {
-      sessions: ["2025-01-12", "2025-01-05"].map((date) => ({
-        ...scrimmageFixture(date),
-        ...(staff && { links: [] }),
-      })),
+      sessions: sessions(staff),
       ...(staff && {
         version: "a".repeat(24),
         roster: [{ id: "skater", name: "Test skater", number: "0" }],
       }),
     };
+  } else if (data.plus) {
+    data.replays = [
+      {
+        id: gameId,
+        game: final.id,
+        startsAt: final.startsAt,
+        opponent: final.opponent,
+        seconds: final.endsAt - final.startsAt,
+      },
+    ];
   }
   const base = staff ? "/api/gameday/hone" : "/api/player/hone";
   /** @type {Traffic} */
-  const traffic = { clips: [], writes: [], reads: 0 };
+  const traffic = { clips: [], writes: [], reads: 0, replays: [] };
   await context.clock.install({ time: now * 1000 });
   await context.addCookies([
     { name: "sharpen_theme", value: theme, url: origin },
+    { ...viewer, url: origin },
   ]);
   Object.assign(server, {
     teams: [team],
@@ -334,6 +369,8 @@ export async function mockHone(
       } else {
         assert.equal(req.method(), "GET");
         assert.equal(searchParams.get("team"), team.id);
+        if (pathname === `${base}/replay`)
+          return await serveReplay(route, data, traffic.replays);
         if (pathname === `${base}/clip`) {
           const id = searchParams.get("id");
           assert.ok(data.plus && id && ["first", "second"].includes(id));

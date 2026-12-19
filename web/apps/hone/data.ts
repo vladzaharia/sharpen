@@ -10,6 +10,7 @@ export type Screen =
   | "hub"
   | "prep"
   | "scrimmages"
+  | "replays"
   | "review"
   | "players"
   | "scouting"
@@ -25,22 +26,44 @@ export type Screen =
   | "video"
   | number;
 
+// Only the position and opaque selection go in navigation history. Resolve
+// the teaching content again from the current authorized response on return.
+export type ReplayReturn = {
+  game: string;
+  at: number;
+  start?: number;
+  step?: number;
+  read?: string;
+};
 type Visit = {
   page: Screen;
   game?: string;
   player?: string;
   detail?: string;
+  at?: number;
   example?: FilmExample;
   resume?: ReviewReturn;
+  bookmark?: ReplayReturn;
 };
 
 export function honeEntry(
-  { section, game, player, detail }: Search,
+  { section, game, player, detail, replay }: Search,
   hash = "",
 ): Visit {
   switch (section) {
     case "scrimmages":
-      return { page: section, game, detail };
+    case "replays":
+      return {
+        page: section,
+        game,
+        detail,
+        ...(game &&
+        replay &&
+        /^\d{1,5}(?:\.\d{1,9})?$/.test(replay) &&
+        Number(replay) <= 14400
+          ? { at: Number(replay) }
+          : {}),
+      };
     case "review":
     case "players":
       return { page: section, game, player };
@@ -75,14 +98,31 @@ export function honeHistory(
     | "back"
     | { page: number | "sessions"; detail: string }
     | { page: number; detail?: string; fromReview: ReviewReturn }
+    | { page: number; detail: string; fromReplay: ReplayReturn }
     | { page: "review" | "scrimmages"; game: string }
+    | { page: "scrimmages"; game: string; detail: string; at: number }
     | { page: "review"; example: FilmExample },
 ): Visit[] {
+  if (typeof next === "object" && "fromReplay" in next) {
+    const { fromReplay: bookmark, ...drill } = next;
+    const last = stack.at(-1);
+    if (!last || (last.page !== "replays" && last.page !== "scrimmages"))
+      return [...stack, drill];
+    return [
+      ...stack.slice(0, -1),
+      { ...last, game: bookmark.game, at: bookmark.at, bookmark },
+      drill,
+    ];
+  }
   if (typeof next === "object" && "fromReview" in next) {
     const { fromReview, ...drill } = next;
     const visit = stack.at(-1);
     if (!visit) return [drill];
     return [...stack.slice(0, -1), { ...visit, resume: fromReview }, drill];
+  }
+  if (typeof next === "object" && "at" in next && next.page === "scrimmages") {
+    const { game, detail } = next;
+    return [...stack.slice(0, -1), { page: "scrimmages", game, detail }, next];
   }
   if (typeof next === "object") return [...stack, next];
   if (next === "back") return stack.slice(0, -1);

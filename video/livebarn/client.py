@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -26,6 +26,10 @@ from .planning import (
 )
 from .transport import MAX_TOTAL, Transport
 
+# A nominal block boundary need not be a video frame boundary. This is
+# acceptance slack for a short file, never credit for unrecorded time.
+MAX_SHORTFALL_MS = 100
+
 
 @dataclass(frozen=True, slots=True)
 class _Offer:
@@ -36,7 +40,7 @@ class _Offer:
 
 
 def _verify(probe: str, path: Path, block: Block) -> None:
-    """Count the local video packets and verify the quoted cut fits."""
+    """Reject truncated files before fetching another recording."""
     try:
         result = subprocess.run(
             [
@@ -55,7 +59,7 @@ def _verify(probe: str, path: Path, block: Block) -> None:
                 "v:0",
                 "-count_packets",
                 "-show_entries",
-                "stream=duration,nb_frames,nb_read_packets",
+                "stream=duration,time_base,duration_ts,nb_frames,nb_read_packets",
                 "-of",
                 "json",
                 str(path.absolute()),
@@ -68,11 +72,15 @@ def _verify(probe: str, path: Path, block: Block) -> None:
             check=True,
         )
         stream = json.loads(result.stdout)["streams"][0]
-        duration = Decimal(stream["duration"]) * 1000
+        duration = 1000 * (
+            int(stream["duration_ts"]) * Fraction(stream["time_base"])
+            if "duration_ts" in stream
+            else Fraction(stream["duration"])
+        )
         packets = int(stream["nb_read_packets"])
         if (
-            not duration.is_finite()
-            or duration < block.trim_end_ms
+            duration <= block.trim_start_ms
+            or duration + MAX_SHORTFALL_MS < block.trim_end_ms
             or abs(duration - (block.end_ms - block.start_ms)) > 1000
             or packets <= 0
             or int(stream.get("nb_frames", packets)) != packets

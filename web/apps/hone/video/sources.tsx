@@ -2,7 +2,6 @@ import {
   Button,
   Field,
   FileInput,
-  Segmented,
   Switch,
   TextField,
 } from "../../../../packages/ui/src";
@@ -78,6 +77,19 @@ function Files({
                     }
                   />
                 </Field>
+                {angle === "rink" && (
+                  <Switch
+                    label="LiveBarn Pano"
+                    checked={!!source.panorama}
+                    onCheckedChange={(panorama) =>
+                      edit({
+                        sources: sources.map((s) =>
+                          s === source ? { ...s, panorama } : s,
+                        ),
+                      })
+                    }
+                  />
+                )}
                 <Button variant="quiet" onClick={() => remove(file)}>
                   Remove
                 </Button>
@@ -119,42 +131,26 @@ export function Sources({
           <h3>LiveBarn</h3>
         ))}
       {options.livebarn && r && (
-        <>
-          <div className="hv-pair">
-            <TextField
-              label="Venue"
-              maxLength={120}
-              required
-              value={r.venue}
-              onChange={(e) =>
-                edit({ recording: { ...r, venue: e.currentTarget.value } })
-              }
-            />
-            <TextField
-              label="Sheet"
-              maxLength={120}
-              required
-              value={r.surface}
-              onChange={(e) =>
-                edit({ recording: { ...r, surface: e.currentTarget.value } })
-              }
-            />
-          </div>
-          <Segmented
-            label="LiveBarn view"
-            hideLabel
-            value={r.view}
-            options={[
-              { value: "auto", label: "Auto" },
-              { value: "pano", label: "Panoramic" },
-            ]}
-            onValueChange={(v) =>
-              edit({
-                recording: { ...r, view: v === "auto" ? "auto" : "pano" },
-              })
+        <div className="hv-pair">
+          <TextField
+            label="Venue"
+            maxLength={120}
+            required
+            value={r.venue}
+            onChange={(e) =>
+              edit({ recording: { ...r, venue: e.currentTarget.value } })
             }
           />
-        </>
+          <TextField
+            label="Sheet"
+            maxLength={120}
+            required
+            value={r.surface}
+            onChange={(e) =>
+              edit({ recording: { ...r, surface: e.currentTarget.value } })
+            }
+          />
+        </div>
       )}
       {options.upload && !batch && (
         <>

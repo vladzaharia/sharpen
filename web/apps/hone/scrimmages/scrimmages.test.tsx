@@ -1,17 +1,23 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { Button } from "../../../../packages/ui/src";
 import type {
   Scrimmage,
   ScrimmageHistory,
   ScrimmageSkater,
 } from "../../../../src/team/coaching/scrimmage-types";
+import { scrimmageFixture } from "../../../../test/scrimmage-fixture";
 import { Scrimmages } from "./index";
 
 vi.mock("./scrimmages.css?url", () => ({ default: "/scrimmages.css" }));
 vi.mock("./link.css?url", () => ({ default: "/link.css" }));
+vi.mock("../../../../packages/ui/src", async (original) => {
+  const ui = await original<typeof import("../../../../packages/ui/src")>();
+  return { ...ui, Button: vi.fn(ui.Button) };
+});
 
-function session(date: string, video = "demo_video1"): Scrimmage {
+function session(date: string): Scrimmage {
   const startsAt = Date.parse(`${date}T17:05:00-08:00`) / 1000;
   const skater: ScrimmageSkater = {
     number: 7,
@@ -46,10 +52,6 @@ function session(date: string, video = "demo_video1"): Scrimmage {
       { at: 24, forTeam: true },
       { at: 67, forTeam: false },
     ],
-    video: {
-      follow: { id: video, start: 15.7 },
-      rink: { id: "demo_video2", start: 131.2 },
-    },
     skaters: [
       skater,
       { ...skater, number: 0, partners: [], estimatedEdges: 0 },
@@ -62,7 +64,7 @@ function fixture(): ScrimmageHistory {
   return {
     sessions: [
       session("2030-02-10"),
-      session("2030-02-03", "demo_video3"),
+      session("2030-02-03"),
       session("2030-01-27"),
       session("2030-01-20"),
       session("2030-01-13"),
@@ -74,6 +76,7 @@ function fixture(): ScrimmageHistory {
 }
 
 function render(props: Partial<ComponentProps<typeof Scrimmages>> = {}) {
+  vi.mocked(Button).mockClear();
   return renderToStaticMarkup(
     <Scrimmages
       history={fixture()}
@@ -81,14 +84,26 @@ function render(props: Partial<ComponentProps<typeof Scrimmages>> = {}) {
       busy={false}
       staff={false}
       write={vi.fn()}
+      replay={vi.fn()}
       {...props}
     />,
   );
 }
 
+function watch(label: string) {
+  const buttons = vi
+    .mocked(Button)
+    .mock.calls.filter(([props]) => props["aria-label"] === label);
+  expect(buttons).toHaveLength(1);
+  const props = buttons[0]?.[0];
+  if (!props?.onClick || props.disabled) throw Error(label);
+  props.onClick({} as MouseEvent<HTMLButtonElement>);
+}
+
 describe("Scrimmage reports", () => {
-  it("opens the newest Sunday in Pacific time with the team video score and both camera offsets", () => {
-    const html = render().replaceAll("\u00a0", " ");
+  it("opens the newest Sunday in Pacific time with one replay and one jump per goal", () => {
+    const replay = vi.fn();
+    const html = render({ replay }).replaceAll("\u00a0", " ");
     expect(html).toContain('aria-label="Back"');
     expect(html).toContain("Scrimmage date");
     expect(html.match(/<option value="2030-/g)).toHaveLength(6);
@@ -97,23 +112,24 @@ describe("Scrimmage reports", () => {
     expect(html).toMatch(
       /Video score.*2–1.*Length.*15:00.*Skater time in their zone.*37%/,
     );
-    expect(html).toContain("demo_video1&amp;t=15s");
-    expect(html).toContain("demo_video2&amp;t=131s");
-    expect(html).toContain('aria-label="Follow from faceoff"');
-    expect(html).toContain('aria-label="Rink from faceoff"');
+    expect(html.match(/<button[^>]*aria-label="Watch /g)).toHaveLength(4);
+    expect(html).toContain('aria-label="Jump to goals"');
     expect(html).toMatch(
       /1–0.*0:24 · For.*1–1.*1:07 · Against.*2–1.*6:40 · For/,
     );
-    expect(html).toMatch(
-      /demo_video1&amp;t=39s"[^>]*aria-label="Follow at goal 1"/,
-    );
-    expect(html).toMatch(
-      /demo_video2&amp;t=531s"[^>]*aria-label="Rink at goal 3"/,
-    );
     expect(html).not.toMatch(
-      /Link player|Unlink|<iframe|<video|Official stats|Possession|Skater A|Video estimates/,
+      /Link player|Unlink|<a\b|<iframe|<video|Official stats|Possession|Skater A|Video estimates/,
     );
     expect(html.indexOf("Jersey #0")).toBeLessThan(html.indexOf("Jersey #7"));
+    expect(replay).not.toHaveBeenCalled();
+    watch("Watch replay");
+    watch("Watch goal 1");
+    watch("Watch goal 3");
+    expect(replay.mock.calls).toEqual([
+      ["2030-02-10", 0, undefined],
+      ["2030-02-10", 24, undefined],
+      ["2030-02-10", 400, undefined],
+    ]);
   });
 
   it("shows only dated observations for a number, with no account inferred from the roster", () => {
@@ -122,8 +138,10 @@ describe("Scrimmage reports", () => {
     if (!latest || !older || !missing) throw Error();
     missing.skaters = missing.skaters.filter((s) => s.number !== 7);
     latest.links = [{ number: 7, personId: "test-person" }];
+    const replay = vi.fn();
     const html = render({
       history,
+      replay,
       initialDate: older.date,
       initialNumber: "7",
     });
@@ -131,8 +149,7 @@ describe("Scrimmage reports", () => {
     expect(html).toContain("Compare dates");
     expect(html).toContain('aria-current="date"');
     expect(html.split("Compare dates")[1]).not.toContain("Jan 27");
-    expect(html).toContain("demo_video3&amp;t=15s");
-    expect(html).not.toContain("demo_video1");
+    expect(html).toContain('value="2030-02-03" selected=""');
     expect(html).toMatch(/Ice time.*1:29.*Average.*0:45.*Longest.*0:49/);
     expect(html).toContain("On-ice goals · 1 for · 0 against");
     expect(html).toContain("1 estimated start or end");
@@ -144,12 +161,15 @@ describe("Scrimmage reports", () => {
       /Neutral|Unlink|Link player|Skater A|test-person|test-version|Possession|Points|Assists|Goalie|Official/,
     );
     expect(html).toContain("2:03 · 0:49 long");
-    expect(html).toMatch(
-      /demo_video3&amp;t=15s"[^>]*aria-label="Follow at shift 1"/,
-    );
-    expect(html).toMatch(
-      /demo_video2&amp;t=254s"[^>]*aria-label="Rink at shift 2"/,
-    );
+    expect(html.match(/<button[^>]*aria-label="Watch /g)).toHaveLength(6);
+    watch("Watch shift 1");
+    watch("Watch shift 2");
+    watch("Watch goal 2");
+    expect(replay.mock.calls).toEqual([
+      [older.date, 0, 7],
+      [older.date, 123, 7],
+      [older.date, 67, 7],
+    ]);
   });
 
   it("shows the goal clock and reported jerseys separately from the playback lead-in", () => {
@@ -159,42 +179,61 @@ describe("Scrimmage reports", () => {
       { at: 99, watchAt: 0, forTeam: false, unmatched: 2 },
       { at: 105, forTeam: true },
     ];
-    const html = render({ history: { sessions: [s] }, initialNumber: "7" });
+    const replay = vi.fn();
+    const html = render({
+      history: { sessions: [s] },
+      initialNumber: "0",
+      replay,
+    });
     expect(html).toContain("0:50 · For");
     expect(html).toContain("1:39 · Against");
     expect(html).toContain("On ice · #0, #7, 1 unidentified");
     expect(html).toContain("On ice · 2 unidentified");
     expect(html.match(/On ice · /g)).toHaveLength(2);
     expect(html).not.toMatch(/scored|assist|credit|Skater A/);
-    expect(html).toMatch(
-      /demo_video1&amp;t=54s"[^>]*aria-label="Follow at goal 1"/,
-    );
-    expect(html).toMatch(
-      /demo_video2&amp;t=169s"[^>]*aria-label="Rink at goal 1"/,
-    );
-    expect(html).toMatch(
-      /demo_video2&amp;t=131s"[^>]*aria-label="Rink at goal 2"/,
-    );
-    expect(html).toMatch(
-      /demo_video1&amp;t=120s"[^>]*aria-label="Follow at goal 3"/,
-    );
+    watch("Watch replay");
+    watch("Watch goal 1");
+    watch("Watch goal 2");
+    watch("Watch goal 3");
+    watch("Watch shift 2");
+    expect(replay.mock.calls).toEqual([
+      [s.date, 0, 0],
+      [s.date, 38.6, 0],
+      [s.date, 0, 0],
+      [s.date, 105, 0],
+      [s.date, 123, 0],
+    ]);
   });
 
   it("accepts a confirmed zero jersey without treating 00 as its identity", () => {
     const s = { ...session("2030-01-06"), myNumber: 0 };
     const history = { sessions: [s] };
-    const html = render({ history });
+    const replay = vi.fn();
+    const html = render({ history, replay });
     expect(html).toContain('value="0" selected=""');
     expect(html).toContain("Video estimates");
     expect(html).not.toMatch(
       /Compare dates|estimated start|Shared ice|Link player/,
     );
-    expect(render({ history, initialNumber: "00" })).not.toContain(
+    watch("Watch replay");
+    expect(render({ history, replay, initialNumber: "00" })).not.toContain(
       "Video estimates",
     );
+    watch("Watch replay");
     expect(
-      render({ history, initialDate: "2029-01-01", initialNumber: "0" }),
+      render({
+        history,
+        replay,
+        initialDate: "2029-01-01",
+        initialNumber: "0",
+      }),
     ).not.toContain("Video estimates");
+    watch("Watch replay");
+    expect(replay.mock.calls).toEqual([
+      [s.date, 0, 0],
+      [s.date, 0, undefined],
+      [s.date, 0, undefined],
+    ]);
   });
 
   it("shows the assignment control only on a staff detail with data for that date", () => {
@@ -216,27 +255,53 @@ describe("Scrimmage reports", () => {
     expect(staff).toContain('aria-label="Unlink Skater A from #7"');
     expect(staff.match(/<select[^>]*disabled/g)).toHaveLength(2);
     expect(
+      staff.match(/<button[^>]*aria-label="Watch [^>]*disabled/g),
+    ).toHaveLength(6);
+    expect(
       render({ history: { sessions: [s] }, initialNumber: "7", staff: true }),
     ).not.toContain("Unlink");
   });
 
-  it("omits invalid feeds and only links to the validated number and date", () => {
-    const s = session("2030-01-06", "invalid");
-    const row = s.skaters[0];
-    if (!row) throw Error();
-    const props = { history: { sessions: [s] }, initialNumber: "7" };
-    row.url = "https://invalid.example/2030-01-06/7/";
-    expect(render(props)).not.toContain("invalid.example");
-    row.url = "https://skyblue-hockey.pages.dev/2030-01-13/7/";
-    expect(render(props)).not.toContain("Open report");
-    row.url = "https://skyblue-hockey.pages.dev/2030-01-06/0/";
-    expect(render(props)).not.toContain("Open report");
-    row.url = "https://skyblue-hockey.pages.dev/2030-01-06/7/";
-    const html = render(props);
-    expect(html).toContain("Open report");
-    expect(html).not.toContain("Follow");
-    expect(html).toContain("Rink at shift 2");
-    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(7);
+  it("keeps playback and reports in the app for staff and players on all six dates", () => {
+    const history = fixture();
+    for (const staff of [false, true]) {
+      for (const { date } of history.sessions) {
+        const replay = vi.fn();
+        const html = render({
+          history,
+          staff,
+          replay,
+          initialDate: date,
+          initialNumber: "7",
+        });
+        expect(html).not.toMatch(
+          /<a\b|<iframe|<video|target="_blank"|Open report|from faceoff/,
+        );
+        expect(html).toContain("Video estimates");
+        watch("Watch replay");
+        expect(replay.mock.calls).toEqual([[date, 0, 7]]);
+      }
+    }
+  });
+
+  it("ignores legacy camera offsets and report links even on a matching jersey", () => {
+    const s = scrimmageFixture("2025-01-12");
+    const replay = vi.fn();
+    const html = render({
+      history: { sessions: [s] },
+      initialNumber: "0",
+      replay,
+    });
+    expect(html).toContain("Video estimates");
+    expect(html).not.toMatch(/<a\b|Open report|target="_blank"/);
+    watch("Watch replay");
+    watch("Watch goal 1");
+    watch("Watch shift 2");
+    expect(replay.mock.calls).toEqual([
+      [s.date, 0, 0],
+      [s.date, 30, 0],
+      [s.date, 210, 0],
+    ]);
   });
 
   it("keeps the team view usable without a jersey report or goals", () => {
@@ -248,10 +313,12 @@ describe("Scrimmage reports", () => {
     });
     expect(html).toContain("0–0");
     expect(html).toContain("No jersey reports.");
-    expect(html).toContain("Follow from faceoff");
-    expect(html).not.toMatch(/at goal|at shift|Link player/);
-    expect(render({ history: { sessions: [] } })).toContain(
-      "No scrimmages yet.",
+    expect(html).toContain('aria-label="Watch replay"');
+    expect(html).not.toMatch(
+      /Watch goal|Watch shift|Jump to goals|Link player/,
     );
+    const empty = render({ history: { sessions: [] } });
+    expect(empty).toContain("No scrimmages yet.");
+    expect(empty).not.toContain("Watch replay");
   });
 });

@@ -18,7 +18,6 @@ const linked = { number, personId: first.id };
 
 function session(day: string, links: Scrimmage["links"] = []): Scrimmage {
   const startsAt = Date.parse(`${day}T17:05:00-08:00`) / 1000;
-  const feed = { id: "", start: 0 };
   return {
     date: day,
     startsAt,
@@ -27,7 +26,6 @@ function session(day: string, links: Scrimmage["links"] = []): Scrimmage {
     opponent: "",
     offensive: 0,
     goals: [],
-    video: { follow: feed, rink: feed },
     skaters: [number, 7].map((n) => ({
       number: n,
       role: "skater",

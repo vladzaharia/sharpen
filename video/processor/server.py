@@ -40,8 +40,9 @@ class Server(ThreadingHTTPServer):
         self._key: str | None = None
         self._allow: bool | None = None
         self._deadline = 0.0
-        self.slots: set[str] = set()
-        self.staging = self.size = 0
+        self.slots: dict[str, tuple[str | None, int]] = {}
+        self.staging: set[str] = set()
+        self.size = 0
         super().__init__(address, Handler)
 
     def handle_error(self, request: object, client_address: object) -> None:
@@ -104,42 +105,64 @@ class Server(ThreadingHTTPServer):
         with self.lock:
             self.status = {"state": "running", "downloads": downloads}
 
-    def put(self, name: str, size: int, body: BufferedIOBase) -> int:
+    def master_ready(self, index: Record, downloads: int) -> None:
         with self.lock:
-            if (
-                self.worker
-                or name in self.slots
-                or "cache" in self.slots
-                or (name == "cache" and self.slots)
-            ):
+            self.status = {"state": "running", "downloads": downloads, "master": index}
+
+    def put(self, name: str, size: int, body: BufferedIOBase, object_id: str | None = None) -> int:
+        if object_id is not None and not re.fullmatch(r"[0-9a-f]{64}", object_id):
+            return 400
+        with self.lock:
+            if self._closing or self.worker or name in self.staging:
                 return 409
-            if self.size + size > (CACHE_BYTES if name == "cache" else MAX_BYTES):
-                return 413
-            self.staging += 1
-            self.size += size
-            self.slots.add(name)
+            retry = name in self.slots
+            if retry:
+                if object_id is None or self.slots[name] != (object_id, size):
+                    return 409
+            else:
+                if "cache" in self.slots or (name == "cache" and self.slots):
+                    return 409
+                if object_id and any(key == object_id for key, _ in self.slots.values()):
+                    return 409
+                if self.size + size > (CACHE_BYTES if name == "cache" else MAX_BYTES):
+                    return 413
+                self.slots[name] = (object_id, size)
+                self.size += size
+            # Reserve through close, even for read-only comparisons. A job consumes its inputs.
+            self.staging.add(name)
         path = self.root / "raw" / name
+        created = False
         done = False
         try:
             remaining = size
-            with path.open("xb") as file:
+            matches = True
+            with path.open("rb" if retry else "xb") as file:
+                created = not retry
                 while remaining:
                     chunk = body.read(min(remaining, 256 * 1024))
                     if not chunk:
                         return 400
-                    file.write(chunk)
+                    if retry:
+                        # Consume the entire PUT even if the first chunk differs.
+                        if file.read(len(chunk)) != chunk:
+                            matches = False
+                    else:
+                        file.write(chunk)
                     remaining -= len(chunk)
+                if retry and (not matches or file.read(1)):
+                    return 409
             done = True
             return 204
         except OSError:
             return 400
         finally:
             with self.lock:
-                self.staging -= 1
-                if not done:
-                    path.unlink(missing_ok=True)
+                self.staging.remove(name)
+                if not retry and not done:
+                    if created:
+                        path.unlink(missing_ok=True)
                     self.size -= size
-                    self.slots.remove(name)
+                    del self.slots[name]
 
     def start(self, job: Record) -> int:
         def process() -> None:
@@ -224,8 +247,17 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._reply(404)
             return
+        objects = self.headers.get_all("X-Hone-Object", [])
+        # A folded line can hide an object header inside another field and look like a legacy PUT.
+        if (
+            self.headers.defects
+            or len(objects) > 1
+            or any("\r" in v or "\n" in v for _, v in self.headers.raw_items())
+        ):
+            self._reply(400)
+            return
         if size := self._length():
-            self._reply(self.server.put(name, size, self.rfile))
+            self._reply(self.server.put(name, size, self.rfile, objects[0] if objects else None))
 
     def do_POST(self) -> None:
         if self.path not in ("/run", "/authorize"):
@@ -257,7 +289,20 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(200, status)
             return
         key = self.path.removeprefix("/clip/")
-        if self.path == "/cache" and status.get("cache"):
+        replay = re.fullmatch(r"/replay/(0|[1-9][0-9]{0,3})\.(mp4|json)", self.path)
+        if replay:
+            meta = status.get("replay") or status.get("master", {})
+            motion = replay[2] == "json"
+            if (
+                (status.get("state") not in ("complete", "failed") and "master" not in status)
+                or int(replay[1]) >= len(meta.get("parts", []))
+                or (motion and (not meta.get("lens") or meta["parts"][int(replay[1])].get("plain")))
+            ):
+                self._reply(404)
+                return
+            path = self.server.root / "out" / "replay" / f"{replay[1]}.{replay[2]}"
+            mime = "application/json" if motion else "video/mp4"
+        elif self.path == "/cache" and status.get("cache"):
             path = self.server.root / "packet"
             mime = "application/zip"
         elif (

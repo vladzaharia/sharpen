@@ -16,25 +16,24 @@ CLIP_FIELDS = ("id", "angle", "start", "end", "at")
 
 
 def coverage(data: Record, job: Record) -> Record:
+    seconds = job["endsAt"] - job["startsAt"]
     ranges = data["intervals"]
     require(
         data["complete"] is False
         and data["mode"] in ("full", "clips")
         and integer(data["sampledFrames"], 500_000)
-        and numeric(data["seconds"], 0, 14400)
+        and numeric(data["seconds"], 0, seconds)
         and isinstance(ranges, list)
         and len(ranges) <= 32,
         "invalid_coverage",
     )
     spans = []
-    last = -1800
+    last = 0
     total = 0.0
     for span in ranges:
         start, end = span["start"], span["end"]
         require(
-            numeric(start, last, 16200)
-            and numeric(end, start, job["endsAt"] - job["startsAt"] + 1800)
-            and end > start,
+            numeric(start, last, seconds) and numeric(end, start, seconds) and end > start,
             "invalid_coverage",
         )
         spans.append({"start": start, "end": end})
@@ -52,7 +51,35 @@ def coverage(data: Record, job: Record) -> Record:
 
 def within(clip: Record, report: Record) -> bool:
     return any(
-        span["start"] <= clip["start"] < clip["end"] <= span["end"] for span in report["intervals"]
+        span["start"] <= clip["start"] <= clip["at"] < clip["end"] <= span["end"]
+        for span in report["intervals"]
+    )
+
+
+def timed_evidence(clip: Record) -> bool:
+    """Check every proposed view before the first model request, including upgrades."""
+    frames = clip.get("frames")
+    if not isinstance(frames, list) or not 3 <= len(frames) <= 8:
+        return False
+    times: list[float] = []
+    for frame in frames:
+        if not isinstance(frame, dict) or "at" not in frame:
+            return False
+        at = frame["at"]
+        if not numeric(at, clip["start"], clip["end"]) or at == clip["end"]:
+            return False
+        if times and at <= times[-1]:
+            return False
+        times.append(at)
+    return (
+        clip["at"] in times[1:-1]
+        and all(p["at"] in times for p in clip.get("puckCandidates", []))
+        and all(
+            all(p["at"] in times for p in track.get("observations", []))
+            and all(t in times for t in track.get("sideEvidence", []))
+            and all(t in times for t in track.get("numberEvidence", []))
+            for track in clip.get("tracks", [])
+        )
     )
 
 
@@ -63,6 +90,7 @@ def _read(row: Record, clip: Record, scope: Scope, registry: dict[str, Record]) 
         and metric in registry
         and scope.allows(metric, registry[metric]["kind"], side, clip["angle"])
         and numeric(row["at"], clip["start"], clip["end"])
+        and row["at"] < clip["end"]
         and (row["observed"] is None or type(row["observed"]) is bool)
         and numeric(row["confidence"], 0, 1)
         and numeric(row["sideConfidence"], 0, 1),

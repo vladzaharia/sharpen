@@ -3,6 +3,8 @@ import type { Env } from "../../env";
 import { InputError } from "../../errors";
 import { clipLocation, expectVideo, jobKey } from "./evidence";
 import { runner, videoOptions, withdraw } from "./jobs";
+import { drainReplayCleanup, retryWithdrawal } from "./replay-cleanup";
+import { replayLocation } from "./replays";
 import { clipPath, mediaPermission } from "./resources";
 import { reviewOrder } from "./review-order";
 import { scheduledScout, scoutSchedule, scoutTeams } from "./scout";
@@ -20,6 +22,7 @@ type Task = {
 };
 export type MediaAction =
   | { kind: "clip"; id: string }
+  | { kind: "replay"; id: string }
   | { kind: "upload"; body: Record<string, unknown> }
   | { kind: "receipt"; id: string; part: R2UploadedPart };
 export async function mediaOperation(
@@ -30,6 +33,13 @@ export async function mediaOperation(
 ) {
   const sql = storage.sql;
   expectVideo(!who.review && !who.admin, "Game film is unavailable.");
+  if (task.kind === "replay") {
+    const replay = replayLocation(sql, who, task.id, () =>
+      opponentFor(sql, who.teamId, who.now),
+    );
+    expectVideo(replay, "Replay unavailable.");
+    return { replay } as const;
+  }
   if (task.kind === "clip") {
     const { teamId, personId, staff, now } = who;
     const item =
@@ -86,8 +96,15 @@ export async function videoOperation(
     return result;
   }
   if (body.action === "withdraw") {
-    const paths = storage.transactionSync(() => withdraw(sql, who, body.id));
-    if (paths.length) ctx.waitUntil(env.HONE_FILM.delete(paths));
+    storage.transactionSync(() => {
+      // The state change also enqueues the job scopes, including upgrades.
+      if (!withdraw(sql, who, body.id).length)
+        retryWithdrawal(sql, teamId, body.id);
+    });
+    await schedule();
+    ctx.waitUntil(
+      drainReplayCleanup(storage, env.HONE_FILM, guildId).then(schedule),
+    );
     return { ok: true } as const;
   }
   if (body.action !== "preview" && body.action !== "run")

@@ -28,6 +28,8 @@ class Player:
     side: str | None
     number: str | None
     sharpness: float
+    # Retain native precision for anonymous replay, independent of clip scaling.
+    pano_box: Box | None = None
 
 
 class Detector:
@@ -43,7 +45,9 @@ class Detector:
             with path.open("rb") as file:
                 if hashlib.file_digest(file, "sha256").hexdigest() != _MODEL_SHA256:
                     raise VisionError("invalid_model")
-            self.net = cv.dnn.readNetFromONNX(str(path))
+            # Keep the same inputs and model. Use the classic CPU engine for Winograd.
+            self.net = cv.dnn.readNetFromONNX(str(path), cv.dnn.ENGINE_CLASSIC)
+            self.net.enableWinograd(True)
         except (OSError, cv.error):
             raise VisionError("invalid_model") from None
         grids, strides = [], []
@@ -74,8 +78,15 @@ class Detector:
         indices = cv.dnn.NMSBoxes(boxes, confidence[keep].tolist(), 0.30, 0.50)
         return [tuple(boxes[i]) for i in indices]
 
+    def boxes(self, image: Image, gray: Image | None = None) -> list[Box]:
+        if self.net is not None:
+            return self._people(image)
+        if gray is None:
+            gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
+        return _silhouettes(image, gray)
+
     def players(self, image: Image, gray: Image, colors: Palette | None) -> list[Player]:
-        boxes = self._people(image) if self.net is not None else _silhouettes(image, gray)
+        boxes = self.boxes(image, gray)
         h, w = gray.shape
         out = []
         for x, y, bw, bh in boxes:
@@ -89,22 +100,23 @@ class Detector:
                 or y + bh > h
             ):
                 continue
-            shirt = image[
-                y + int(bh * 0.21) : y + int(bh * 0.60), x + int(bw * 0.12) : x + int(bw * 0.88)
-            ]
-            torso = shirt[:, int(shirt.shape[1] * 0.16) : int(shirt.shape[1] * 0.84)]
-            colour, side = appearance(torso, colors)
-            sharpness = float(cv.Laplacian(cv.cvtColor(shirt, cv.COLOR_BGR2GRAY), cv.CV_32F).var())
-            # Numbers run up to the shoulders. Keep the narrower kit swatch
-            # separate so the background doesn't change the side estimate.
-            back = image[
-                y + int(bh * 0.12) : y + int(bh * 0.58), x + int(bw * 0.06) : x + int(bw * 0.94)
-            ]
-            number = read_number(back) if sharpness >= 40 else None
-            out.append(Player((x, y, bw, bh), colour, side, number, sharpness))
+            out.append(describe(image, (x, y, bw, bh), colors))
             if len(out) >= 24:
                 break
         return out
+
+
+def describe(image: Image, box: Box, colors: Palette | None) -> Player:
+    x, y, bw, bh = box
+    shirt = image[y + int(bh * 0.21) : y + int(bh * 0.60), x + int(bw * 0.12) : x + int(bw * 0.88)]
+    torso = shirt[:, int(shirt.shape[1] * 0.16) : int(shirt.shape[1] * 0.84)]
+    colour, side = appearance(torso, colors)
+    sharpness = float(cv.Laplacian(cv.cvtColor(shirt, cv.COLOR_BGR2GRAY), cv.CV_32F).var())
+    # Numbers run up to the shoulders. Keep the narrower kit swatch
+    # separate so the background doesn't change the side estimate.
+    back = image[y + int(bh * 0.12) : y + int(bh * 0.58), x + int(bw * 0.06) : x + int(bw * 0.94)]
+    number = read_number(back) if sharpness >= 40 else None
+    return Player(box, colour, side, number, sharpness)
 
 
 def _silhouettes(image: Image, gray: Image) -> list[Box]:

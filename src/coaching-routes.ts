@@ -6,6 +6,7 @@ import {
 } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./errors";
+import { movieResponse, replayResponse } from "./replay-route";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import type { HoneSurface } from "./team/coaching/service";
@@ -25,24 +26,22 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
   const surface = match[1] as HoneSurface,
     resource = match[2];
-  if (
-    resource &&
-    (resource === "clip" ? surface === "team" : surface !== "gameday")
-  )
+  const playback = resource === "clip" || resource === "replay";
+  if (resource && (playback ? surface === "team" : surface !== "gameday"))
     return bad("Unavailable.", 404);
   const method = request.method;
   if (
     !(method === "GET" && resource !== "upload") &&
-    !(method === "POST" && resource !== "clip")
+    !(method === "POST" && !playback)
   )
     return bad("Method not allowed.", 405);
-  const auth = await authenticate(request, env, url, resource === "clip");
+  const auth = await authenticate(request, env, url, playback);
   if (auth instanceof Response) return auth;
   const { guildId, session, actor, csrf } = auth;
   if (resource && session.audience === "review")
@@ -79,6 +78,24 @@ export async function coachingRoute(
   const team = body ? body.team : url.searchParams.get("team");
   const workshop = sessionWorkshop(env, session, guildId);
   await workshop.bootstrap(guildId);
+  // Private movies expose no validators, so an If-Range cannot match.
+  const range = request.headers.has("If-Range")
+    ? null
+    : request.headers.get("Range");
+  if (resource === "replay") {
+    const reply = await workshop.honeMedia(actor, surface, team, {
+      kind: "replay",
+      id: url.searchParams.get("id") ?? "",
+    });
+    return replayResponse(
+      env.HONE_FILM,
+      reply.result && "replay" in reply.result
+        ? reply.result.replay
+        : undefined,
+      url.searchParams,
+      range,
+    );
+  }
   if (resource === "clip") {
     const id = url.searchParams.get("id") ?? "";
     const reply = await workshop.honeMedia(actor, surface, team, {
@@ -87,16 +104,10 @@ export async function coachingRoute(
     });
     if (!reply.result || !("key" in reply.result) || !reply.result.key)
       return bad("Clip unavailable.", 404);
-    const clip = await env.HONE_FILM.get(reply.result.key);
-    if (!clip) return bad("Clip unavailable.", 404);
-    return new Response(clip.body, {
-      headers: {
-        ...headers,
-        "Content-Type": "video/mp4",
-        "Content-Length": String(clip.size),
-        "Cross-Origin-Resource-Policy": "same-origin",
-      },
-    });
+    return (
+      (await movieResponse(env.HONE_FILM, reply.result.key, range)) ??
+      bad("Clip unavailable.", 404)
+    );
   }
   if (resource === "video") {
     const reply = await workshop.honeVideo(
@@ -134,7 +145,8 @@ export async function coachingRoute(
         return bad(confirm.error, confirm.denied ? 403 : 400);
       return success({ ok: true });
     }
-    if ("key" in reply.result) return bad("Upload unavailable.", 403);
+    if ("key" in reply.result || "replay" in reply.result)
+      return bad("Upload unavailable.", 403);
     return success(reply.result);
   }
   const result = await workshop.honePanel(actor, surface, team, body);

@@ -1,6 +1,7 @@
 import { fixtureSide } from "../../core/jerseys";
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
+import { InputError } from "../../errors";
 import type { GameRow } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
@@ -16,6 +17,10 @@ import {
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { assignedNumbers, linked } from "./identity";
+import { replayPartLimit } from "./replay-format";
+import { pinParent, retainParent, type StoredRequest } from "./replay-parent";
+import { keysForReplay, type ReplayStored } from "./replay-transfer";
+import { archivePrefix } from "./replays";
 import {
   allocation,
   cachePath,
@@ -45,6 +50,7 @@ type Job = {
   game_id: string | null;
   kind: string;
   state: RunStatus;
+  coverage?: string | null;
   fixture: string;
   created: number;
   starts_at: number;
@@ -68,21 +74,82 @@ export type Dispatch = Omit<VideoDispatch, "request"> & {
   };
 };
 export type Update =
-  | { action: "begin" | "check" }
+  | { action: "begin" }
+  | { action: "check"; delivery?: true }
   | { action: "meter"; usage: BudgetUsage }
   | {
       action: "failed";
       uncertain: boolean;
       usage?: BudgetUsage;
       error?: string;
+      archive?: ReplayStored;
     }
-  | { action: "complete"; result: AnalysisResult; cache: boolean };
+  | {
+      action: "complete";
+      result: AnalysisResult;
+      cache: boolean;
+      replay?: ReplayStored;
+    };
 export type Reply = {
   state: RunStatus | "missing";
   dispatch?: Dispatch;
   allowed?: boolean;
+  archived?: true;
+  discard?: string[];
 };
 
+// A jersey can be corrected between staging and publication. The Workshop
+// decides which clips survived and can reproduce that receipt after eviction.
+function completed(sql: Sql, j: Job, update: Update): Reply {
+  if (
+    update.action !== "complete" ||
+    j.level !== "own" ||
+    !update.result.clips.length
+  )
+    return { state: "complete" };
+  const retained = new Set(
+    sql
+      .exec<{ source: string }>(
+        "SELECT source FROM hone_clips WHERE job=?",
+        j.id,
+      )
+      .toArray()
+      .map((c) => c.source),
+  );
+  const discard = update.result.clips
+    .map((c) => c.id)
+    .filter((source) => !retained.has(source));
+  return { state: "complete", ...(discard.length && { discard }) };
+}
+
+function standalone(j: Job) {
+  if (
+    j.level !== "own" ||
+    !(j.state === "failed" || j.state === "uncertain") ||
+    !j.coverage
+  )
+    return false;
+  return (
+    (JSON.parse(j.coverage) as { replayOnly?: boolean })?.replayOnly === true
+  );
+}
+function archivedCopy(j: Job, saved?: ReplayStored) {
+  if (
+    !saved ||
+    !j.game_id ||
+    j.level !== "own" ||
+    !["game", "playoff", "scrimmage"].includes(j.kind)
+  )
+    return;
+  expectVideo(
+    Number.isInteger(saved.parts) &&
+      saved.parts > 0 &&
+      saved.parts <= replayPartLimit &&
+      typeof saved.mapped === "boolean" &&
+      (saved.master === undefined || (saved.master === true && !saved.mapped)),
+  );
+  return { replayOnly: true, replay: saved };
+}
 export function jobs(sql: Sql, teamId: string) {
   const rows = sql
     .exec<
@@ -115,7 +182,11 @@ export function jobs(sql: Sql, teamId: string) {
         : r.our_side === "away"
           ? r.home_name
           : `${r.away_name} at ${r.home_name}`,
-    coverage: r.coverage ? (JSON.parse(r.coverage) as Coverage) : null,
+    ...(standalone(r) && { replayOnly: true as const }),
+    coverage:
+      r.coverage && r.state === "complete"
+        ? (JSON.parse(r.coverage) as Coverage)
+        : null,
     error: r.error,
     paidMicros: r.paid,
     heldMicros:
@@ -137,6 +208,7 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       created,
       clips,
       seen,
+      replayOnly,
       coverage,
       error,
     }) => ({
@@ -149,6 +221,7 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       created,
       clips,
       seen,
+      ...(replayOnly && { replayOnly }),
       coverage,
       error:
         state === "uncertain"
@@ -196,7 +269,15 @@ export function videoOptions(
 }
 
 function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
-  const request = JSON.parse(j.request) as RunRequest;
+  const {
+    previous: pinned,
+    replayParent: _replayParent,
+    ...request
+  } = JSON.parse(j.request) as StoredRequest;
+  // A reservation can outlive the client that requested provider Auto.
+  // Restore it on the same rink and clock, with the full field of view.
+  if (request.recording?.view === "auto")
+    request.recording = { ...request.recording, view: "pano" };
   const numbers = sql
     .exec<{ number: number; goalie: number }>(
       `${assignedNumbers()} AND n.job=?`,
@@ -204,17 +285,20 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
     )
     .toArray()
     .map((n) => ({ number: n.number, goalie: !!n.goalie }));
-  const previous = quote.upgrade
+  const candidates = quote.upgrade
     ? sql
         .exec<{ id: string }>(
           `SELECT id FROM hone_jobs WHERE team_id=? AND fixture=?
-    AND level='medium' AND state='complete' AND active=1 AND cache=1`,
+    AND level='medium' AND state='complete' AND active=1 AND cache=1 LIMIT 2`,
           t.teamId,
           j.fixture,
         )
-        .toArray()[0]?.id
-    : undefined;
-  expectVideo(!quote.upgrade || previous);
+        .toArray()
+    : [];
+  const previous = candidates.length === 1 ? candidates[0]?.id : undefined;
+  expectVideo(
+    !quote.upgrade || (previous && (!pinned || pinned.id === previous)),
+  );
   const endsAt = j.game_id
     ? sql
         .exec<{ ends_at: number }>(
@@ -259,6 +343,36 @@ const publicFailures = new Set([...failures.values(), failure()]);
 
 // Called only by the team's Workshop in a synchronous transaction. The runner
 // receives jersey labels, never the list of person ids or a provider secret.
+export function commitReceipt(
+  storage: DurableObjectStorage,
+  ticket: Ticket,
+  env: Runtime,
+  now: number,
+  enabled: boolean,
+  update: Update,
+): Reply {
+  const commit = (receipt: Update) =>
+    storage.transactionSync(() =>
+      lifecycle(storage.sql, ticket, env, now, enabled, receipt),
+    );
+  try {
+    return commit(update);
+  } catch (error) {
+    // The transaction has rolled back. Redelivering invalid observations
+    // cannot repair them. Keep independently valid team film and the
+    // confirmed debit. A budget rejection never releases an uncertain hold.
+    if (!(error instanceof InputError) || update.action !== "complete")
+      throw error;
+    return commit({
+      action: "failed",
+      error: "delivery",
+      uncertain: error.name === "BudgetError",
+      usage: update.result.usage,
+      archive: update.replay,
+    });
+  }
+}
+
 export function lifecycle(
   sql: Sql,
   t: Ticket,
@@ -275,8 +389,12 @@ export function lifecycle(
     )
     .toArray()[0];
   if (!j) return { state: "missing" };
+  if (j.state === "complete") return completed(sql, j, update);
   if (j.state !== "reserved" && j.state !== "running")
-    return { state: j.state };
+    return {
+      state: j.state,
+      ...(standalone(j) && { archived: true as const }),
+    };
   const quote = JSON.parse(j.quote) as BudgetQuote;
   const allowed =
     enabled &&
@@ -290,7 +408,13 @@ export function lifecycle(
     quote.month === budgetMonth(now) &&
     !!allocation(env, t.guildId, t.teamId, now);
   const key = { teamId: t.teamId, jobId: j.id };
-  if (update.action === "check") return { state: j.state, allowed: active };
+  // Check the original month's allocation before any new work. Already
+  // produced media may finish uploading under the original reservation.
+  if (update.action === "check")
+    return {
+      state: j.state,
+      allowed: update.delivery ? allowed && j.state === "running" : active,
+    };
   if (update.action === "begin") {
     if (j.state === "reserved" && (!active || j.created < now - 1800)) {
       settleBudget(
@@ -311,11 +435,10 @@ export function lifecycle(
       now,
       j.id,
     );
-    return {
-      state: "running",
-      allowed: true,
-      dispatch: restore(sql, t, j, quote),
-    };
+    const dispatch = restore(sql, t, j, quote);
+    if (j.state === "reserved" && dispatch.previous)
+      pinParent(sql, t.teamId, j.id, dispatch.previous, now);
+    return { state: "running", allowed: true, dispatch };
   }
   expectVideo(j.state === "running");
   if (update.action === "meter") {
@@ -331,14 +454,18 @@ export function lifecycle(
         now,
       );
     const state = uncertain ? "uncertain" : "failed";
+    // A valid team recording survives a missing coaching pass, separately
+    // from its billing receipt. There is no completed analysis to score.
+    const saved = allowed ? archivedCopy(j, update.archive) : undefined;
     sql.exec(
-      "UPDATE hone_jobs SET state=?,error=?,updated=? WHERE id=?",
+      "UPDATE hone_jobs SET state=?,coverage=?,error=?,updated=? WHERE id=?",
       state,
+      saved ? JSON.stringify(saved) : null,
       uncertain ? "Cost unconfirmed. Funds held." : failure(update.error),
       now,
       j.id,
     );
-    return { state };
+    return { state, ...(saved && { archived: true as const }) };
   }
   expectVideo(update.action === "complete");
   const { result } = update;
@@ -350,7 +477,10 @@ export function lifecycle(
         {
           job: j.id,
           maxClips: quote.clips,
-          seconds: restore(sql, t, j, quote).endsAt - j.starts_at,
+          seconds:
+            (quote.upgrade && j.ends_at !== null
+              ? j.ends_at
+              : restore(sql, t, j, quote).endsAt) - j.starts_at,
           side: j.our_side,
           skatersOnly: j.kind === "scrimmage",
         },
@@ -374,20 +504,28 @@ export function lifecycle(
     Number(usable),
     now,
     Number(usable && update.cache && j.level === "medium"),
-    coverage ? JSON.stringify(coverage) : null,
+    coverage
+      ? JSON.stringify(
+          !quote.upgrade && update.replay
+            ? { ...coverage, replay: update.replay }
+            : coverage,
+        )
+      : null,
     state === "failed" ? failure("no_evidence") : null,
     j.id,
   );
   if (usable) {
-    if (quote.upgrade)
+    if (quote.upgrade) {
+      retainParent(sql, t.teamId, j.id, now);
       sql.exec(
         "UPDATE hone_jobs SET cache=0 WHERE team_id=? AND fixture=?",
         t.teamId,
         j.fixture,
       );
+    }
     refreshHone(sql, now, t.teamId);
   }
-  return { state };
+  return usable ? completed(sql, j, update) : { state };
 }
 
 export function withdraw(sql: Sql, a: CoachingActor, id: unknown) {
@@ -396,6 +534,37 @@ export function withdraw(sql: Sql, a: CoachingActor, id: unknown) {
   const job = sql
     .exec<Job>("SELECT * FROM hone_jobs WHERE team_id=? AND id=?", a.teamId, id)
     .toArray()[0];
+  if (job && standalone(job)) {
+    const { replay } = JSON.parse(job.coverage ?? "{}") as {
+      replay: ReplayStored;
+    };
+    const paths = keysForReplay(
+      archivePrefix(a.guildId, a.teamId, id, true),
+      replay,
+    );
+    // Review and cost status are independent. Withdrawing the footage must
+    // never relabel a pending charge or remove a later successful attempt.
+    sql.exec(
+      "UPDATE hone_jobs SET coverage=NULL,request=json_set(request,'$.replayWithdrawn',1) WHERE id=?",
+      id,
+    );
+    sql.exec(
+      "INSERT INTO team_audit(team_id,subject,actor_id,at,after) VALUES (?,?,?,?,?)",
+      a.teamId,
+      "film-withdrawal",
+      a.userId,
+      a.now * 1000,
+      id,
+    );
+    return paths;
+  }
+  if (
+    job &&
+    (job.state === "failed" || job.state === "uncertain") &&
+    (JSON.parse(job.request) as { replayWithdrawn?: number })
+      .replayWithdrawn === 1
+  )
+    return [];
   expectVideo(
     job && (job.state === "complete" || job.state === "withdrawn"),
     "Choose a completed review.",
@@ -426,6 +595,12 @@ export function withdraw(sql: Sql, a: CoachingActor, id: unknown) {
       )
       .toArray();
     paths.push(
+      ...keysForReplay(
+        archivePrefix(a.guildId, a.teamId, r.id, r.level === "own"),
+        r.coverage
+          ? (JSON.parse(r.coverage) as { replay?: ReplayStored }).replay
+          : undefined,
+      ),
       cachePath(a.guildId, a.teamId, r.id),
       ...clips.map((c) => clipPath(a.guildId, a.teamId, r.id, c.source)),
     );

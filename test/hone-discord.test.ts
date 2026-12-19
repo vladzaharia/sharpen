@@ -2,8 +2,9 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TEAMS_OFF } from "../src/copy";
 import { linkEmoji, messageSize } from "../src/discord-layout";
-import { internalPath } from "../src/hosts";
+import { internalPath, publicUrl } from "../src/hosts";
 import { parseLocalTime } from "../src/local-time";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Interaction, Message, ModalComponent } from "../src/protocol";
 import { practiceState } from "../src/team/coaching/practice";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
@@ -117,13 +118,11 @@ function view(response: object) {
   const items = controls as Control[];
   if (type !== 9) {
     expect([4, 7]).toContain(type);
-    const filmLink = items.some(
-      (n) =>
-        n.label === "Shift chart" ||
-        n.label === "Follow camera" ||
-        n.label === "Rink camera",
-    );
+    const filmLink = items.some((n) => n.label === "Watch replay");
     expect(data.flags).toBe(filmLink ? 32836 : 32832);
+    expect(JSON.stringify(data)).not.toMatch(
+      /skyblue-hockey|Follow camera|Rink camera|test_follow|test_rink_1|\/hone\/replay|\.mp4\b/,
+    );
     expect(data.allowed_mentions).toEqual({ parse: [] });
     expect(messageSize(data).components).toBeLessThanOrEqual(40);
     expect(messageSize(data).text).toBeLessThanOrEqual(4000);
@@ -176,6 +175,26 @@ const press = (
 const click = (id: string, member = me, value?: string, flags = 64) =>
   handle(press(id, member, value, flags));
 type Page = ReturnType<typeof view>;
+function appLink(
+  page: Page,
+  label: string,
+  path: string,
+  params: Record<string, string>,
+) {
+  const url = page.url(label);
+  expect(url.origin + url.pathname).toBe(publicUrl(path, CANONICAL_ORIGIN));
+  expect(url.hash).toBe("");
+  expect(url.searchParams.size).toBe(Object.keys(params).length + 3);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    guild: guildId,
+    sig: expect.any(String),
+    team,
+    ...params,
+  });
+  expect(linkEmoji(url.href)).toBe(
+    path === "/apps/player/hone" ? "sharpen" : "game_day",
+  );
+}
 function form(page: Page, fields: Record<string, string>, member = me) {
   expect(page.type).toBe(9);
   const custom = String(page.data.custom_id);
@@ -777,6 +796,7 @@ function games(sql: SqlStorage) {
     "UPDATE games SET goals_for=4,goals_against=3,result_source='league' WHERE id='past'",
   );
 }
+const filmJob = "10000000-0000-4000-8000-000000000002";
 function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
   games(sql);
   if (kind === "scrimmage")
@@ -807,7 +827,8 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
     );
   sql.exec(
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
-    VALUES('session',?,'past','past','own',?,'staff','complete',0,0,?,?,?,'Blue Team','Wolves','home','{}','{}',1)`,
+    VALUES(?,?,'past','past','own',?,'staff','complete',0,0,?,?,?,'Blue Team','Wolves','home','{}','{}',1)`,
+    filmJob,
     team,
     kind,
     current() - 86400,
@@ -815,10 +836,12 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
     JSON.stringify(["name", "wolves"]),
   );
   sql.exec(
-    "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES('session','p0',1,0),('session','p1',2,0)",
+    "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES(?1,'p0',1,0),(?1,'p1',2,0)",
+    filmJob,
   );
   sql.exec(
-    `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES('private-marker','session','private-source','rink',1,12,5,91,?)`,
+    `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES('private-marker',?,'private-source','rink',1,12,5,91,?)`,
+    filmJob,
     current() + 86400,
   );
   sql.exec(`INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) VALUES
@@ -829,6 +852,76 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
 }
 
 describe("Review and game prep", () => {
+  it("links only the selected game’s own replay and never promotes a scouting clip", async () => {
+    await seed();
+    await db(film);
+    expect((await click(personal)).has("Game replays")).toBe(false);
+    // A replay for the same opponent on another date is not this review.
+    await db((sql) => {
+      sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        SELECT 'previous',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-31',local_time,opponent,source,status,0,0
+        FROM games WHERE id='past'`);
+      sql.exec(
+        `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active,coverage)
+        SELECT '10000000-0000-4000-8000-000000000001',team_id,'previous','previous',level,kind,owner,state,0,0,
+        starts_at-86400,starts_at-86400+3600,home_ref,away_ref,home_name,away_name,our_side,request,quote,active,'{"replay":{"parts":180,"mapped":true}}'
+        FROM hone_jobs WHERE id=?`,
+        filmJob,
+      );
+    });
+    expect((await click(personal)).has("Game replays")).toBe(true);
+    expect((await click(`${personal}-review`)).has("Watch replay")).toBe(false);
+    await db((sql) => {
+      sql.exec(
+        `UPDATE hone_jobs SET ends_at=starts_at+3600, coverage='{"replay":{"parts":180,"mapped":true}}' WHERE id=?`,
+        filmJob,
+      );
+    });
+    for (const [scope, member, path, label] of [
+      [personal, me, "/apps/player/hone", "My review"],
+      [staff, captain, "/apps/gameday/team/hone", "Team review"],
+      [staff, alternate, "/apps/gameday/team/hone", "Team review"],
+    ] as const) {
+      const home = await click(scope, member);
+      appLink(home, "Game replays", path, { section: "replays" });
+      const review = await click(home.id(label), member);
+      appLink(review, "Watch replay", path, {
+        section: "replays",
+        game: `game-${filmJob}`,
+        replay: "0",
+      });
+      expect(JSON.stringify(review.data)).not.toMatch(
+        /private-source|private-marker/,
+      );
+    }
+    const scout = await click(`${staff}-scout`, captain);
+    expect(scout.has("Watch replay")).toBe(false);
+    expect(scout.has("Game replays")).toBe(false);
+    expect(scout.url("Full scouting").searchParams.get("section")).toBe(
+      "scouting",
+    );
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_clips");
+      sql.exec("DELETE FROM game_film");
+    });
+    expect((await click(personal)).has("Game replays")).toBe(true);
+    expect(
+      (await click(staff, actor(userId, [role], "8"))).has("Game replays"),
+    ).toBe(false);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    for (const [scope, member] of [
+      [personal, me],
+      [staff, captain],
+    ] as const) {
+      expect((await click(scope, member)).has("Game replays")).toBe(false);
+      expect((await click(`${scope}-review`, member)).has("Watch replay")).toBe(
+        false,
+      );
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
   it("shows the same clock, measured zones and two longest overlaps only on the player's private recaps", async () => {
     await seed();
     const chart = "https://skyblue-hockey.pages.dev/2030-01-01/1/";
@@ -877,18 +970,14 @@ describe("Review and game prep", () => {
         "**Shared ice** · #72 for 2:07 · #26 for 1:05",
       );
       expect(page.text).not.toMatch(/#53|chemistry|skyblue-hockey|…/);
-      expect(page.control("Shift chart")).toMatchObject({
-        type: 2,
-        style: 5,
-        url: chart,
-      });
-      expect(page.data.flags).toBe(32836);
+      expect(page.has("Shift chart")).toBe(false);
+      expect(page.has("Watch replay")).toBe(false);
     }
     expect(stats.type).toBe(4);
     expect(review.type).toBe(4);
     expect(await workshop().handle(press(training))).toMatchObject({
       type: 7,
-      data: { flags: 32772 },
+      data: { flags: 32768 },
     });
     for (const page of [
       await click(training, peer, undefined, 0),
@@ -1106,7 +1195,7 @@ describe("Review and game prep", () => {
     });
     expect(outbound).not.toHaveBeenCalled();
   });
-  it("opens the same game when moving from a previous shift chart into a review", async () => {
+  it("opens the same review without exposing an imported chart outside the app", async () => {
     await seed();
     const chart = "https://skyblue-hockey.pages.dev/2029-12-31/1/";
     await db((sql) => {
@@ -1121,10 +1210,11 @@ describe("Review and game prep", () => {
     const latest = await click(`tm:me:${team}:film`, me, undefined, 0);
     expect(latest.has("Shift chart")).toBe(false);
     const old = await click(latest.id("Older review"), me, undefined, 0);
-    expect(old.url("Shift chart").href).toBe(chart);
+    expect(old.has("Shift chart")).toBe(false);
     const review = await click(old.id("My review"));
     expect(review.text).toContain("Bears");
-    expect(review.url("Shift chart").href).toBe(chart);
+    expect(review.has("Shift chart")).toBe(false);
+    expect(review.has("Watch replay")).toBe(false);
     expect(review.url("Full review").searchParams.get("game")).toBe("previous");
     const recent = await choose(review, "Choose a game");
     expect(recent.has("Shift chart")).toBe(false);
@@ -1309,7 +1399,7 @@ describe("Private scrimmages in Discord", () => {
     goals = "Choose a goal",
     shifts = "Choose a shift";
 
-  it("opens the latest session, then keeps the date and number on both timed cameras and signed app paths", async () => {
+  it("opens private replays at the exact faceoff, goal lead-in or shift in Stride and Rally", async () => {
     await seed();
     await db(film);
     expect((await click(personal)).has("Scrimmages")).toBe(false);
@@ -1335,13 +1425,11 @@ describe("Private scrimmages in Discord", () => {
         "41% of skater time in the offensive zone",
       );
       expect(archive.text).toContain("1 for · 1 against");
-      expect(archive.url("Follow camera").href).toBe(
-        "https://www.youtube.com/watch?v=test_follow&t=83s",
-      );
-      expect(archive.url("Rink camera").href).toBe(
-        "https://www.youtube.com/watch?v=test_rink_1&t=0s",
-      );
-      expect(linkEmoji(archive.url("Follow camera").href)).toBe("rink");
+      appLink(archive, "Watch replay", path, {
+        section: "scrimmages",
+        game: recent,
+        replay: "0",
+      });
       const old = await choose(archive, dates, member, earlier);
       expect(old.type).toBe(7);
       expect(old.text).toContain("Sun Jan 7, 2024");
@@ -1352,7 +1440,11 @@ describe("Private scrimmages in Discord", () => {
       const first = await choose(old, goals, member);
       expect(first.text).toContain("Goal for · 1–0");
       expect(first.text).not.toContain("**On ice**");
-      expect(first.url("Follow camera").search).toBe("?v=test_follow&t=123s");
+      appLink(first, "Watch replay", path, {
+        section: "scrimmages",
+        game: earlier,
+        replay: "40",
+      });
       const against = await choose(
         old,
         goals,
@@ -1363,10 +1455,14 @@ describe("Private scrimmages in Discord", () => {
       expect(against.text).toContain("3:12 from faceoff");
       expect(against.text).toContain("**On ice** · #41 · #1 · 1 unidentified");
       expect(against.text).not.toMatch(/scored|assisted|Player [12]/);
-      expect(against.url("Follow camera").search).toBe("?v=test_follow&t=265s");
-      expect(against.url("Rink camera").search).toBe("?v=test_rink_1&t=179s");
+      appLink(against, "Watch replay", path, {
+        section: "scrimmages",
+        game: earlier,
+        replay: "181.55",
+      });
       const faceoff = await click(against.id("Opening faceoff"), member);
       expect(faceoff.text).toBe(old.text);
+      expect(faceoff.url("Watch replay").searchParams.get("replay")).toBe("0");
       const jersey = await choose(faceoff, jerseys, member, "41");
       expect(jersey.text).toContain("Skater #41");
       expect(jersey.text).toContain("2:17 on ice · 3 shifts");
@@ -1380,16 +1476,13 @@ describe("Private scrimmages in Discord", () => {
       );
       expect(shifted.text).toContain("Shift 2 · 2:49 from faceoff");
       expect(shifted.text).toContain("0:37 on ice");
-      expect(shifted.url("Follow camera").search).toBe("?v=test_follow&t=252s");
-      expect(shifted.url("Rink camera").search).toBe("?v=test_rink_1&t=166s");
-      expect(shifted.url("Shift chart").pathname).toBe(`/${earlier}/41/`);
-      expect(linkEmoji(shifted.url("Shift chart").href)).toBe("stats");
-      const url = shifted.url(label);
-      expect(internalPath(url)).toBe(path);
-      expect(Object.fromEntries(url.searchParams)).toEqual({
-        guild: guildId,
-        sig: expect.any(String),
-        team,
+      appLink(shifted, "Watch replay", path, {
+        section: "scrimmages",
+        game: earlier,
+        detail: "41",
+        replay: "169",
+      });
+      appLink(shifted, label, path, {
         section: "scrimmages",
         game: earlier,
         detail: "41",
@@ -1433,6 +1526,18 @@ describe("Private scrimmages in Discord", () => {
     );
     const own = await choose(mine, jerseys, peer, "1");
     expect(own.text).toContain("Your jersey");
+    const recap = await click(`${personal}-review`, peer);
+    const date = recap
+      .control("Choose a game")
+      .options?.find((o) => o.label === "Scrimmage");
+    if (!date) throw Error("Missing confirmed scrimmage");
+    const archived = await choose(recap, "Choose a game", peer, date.value);
+    const jersey = { section: "scrimmages", game: recent, detail: "1" };
+    appLink(archived, "Shift chart", "/apps/player/hone", jersey);
+    appLink(archived, "Watch replay", "/apps/player/hone", {
+      ...jersey,
+      replay: "0",
+    });
     const group = await click(`${staff}-scrimmages`, captain);
     const linked = await choose(group, jerseys, alternate, "1");
     expect(linked.text).toContain("Confirmed for Player 2");
@@ -1459,6 +1564,10 @@ describe("Private scrimmages in Discord", () => {
       "Player 2",
     );
     expect((await choose(own, shifts, peer)).text).not.toContain("Your jersey");
+    const withdrawn = await choose(archived, "Choose a game", peer, date.value);
+    expect(withdrawn.text).toContain("Review unavailable");
+    expect(withdrawn.has("Watch replay")).toBe(false);
+    expect(withdrawn.has("Shift chart")).toBe(false);
     expect(outbound).not.toHaveBeenCalled();
   });
 
@@ -1488,7 +1597,7 @@ describe("Private scrimmages in Discord", () => {
       me,
       jersey.control(shifts).options?.[0]?.value,
     );
-    expect((await handle(request)).has("Follow camera")).toBe(true);
+    expect((await handle(request)).has("Watch replay")).toBe(true);
     const refused = (page: Page) => {
       expect(page.text).toContain("Scrimmage unavailable");
       expect(JSON.stringify(page.data)).not.toMatch(
@@ -1562,7 +1671,7 @@ describe("Private scrimmages in Discord", () => {
     const archive = await click(`${personal}-scrimmages`);
     const late = await click(archive.id("Later goals"));
     expect(late.text).toContain("Goal against · 13–13");
-    expect(late.url("Follow camera").searchParams.get("t")).toBe("1088s");
+    expect(late.url("Watch replay").searchParams.get("replay")).toBe("1005");
     expect((await click(late.id("Earlier goals"))).text).toContain(
       "Goal for · 1–0",
     );
@@ -1570,9 +1679,15 @@ describe("Private scrimmages in Discord", () => {
     expect(high.text).toContain("Skater #25");
     const zero = await click(high.id("Lower numbers"));
     expect(zero.url("Full review").searchParams.get("detail")).toBe("0");
+    appLink(zero, "Watch replay", "/apps/player/hone", {
+      section: "scrimmages",
+      game: recent,
+      detail: "0",
+      replay: "0",
+    });
     const last = await click(zero.id("Later shifts"));
     expect(last.text).toContain("Shift 26 · 16:40 from faceoff");
-    expect(last.url("Follow camera").searchParams.get("t")).toBe("1083s");
+    expect(last.url("Watch replay").searchParams.get("replay")).toBe("1000");
     expect((await click(last.id("Earlier shifts"))).text).toContain(
       "Shift 1 · 0:00",
     );
@@ -1586,7 +1701,74 @@ describe("Private scrimmages in Discord", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
-  it("omits unsafe cameras and mismatched reports and refuses malformed selectors", async () => {
+  it("keeps all six dates distinct without player links or a league game", async () => {
+    await seed();
+    const days = [
+      "2024-03-10",
+      "2024-03-03",
+      "2024-02-25",
+      "2024-02-18",
+      "2024-02-11",
+      "2024-02-04",
+    ];
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES(?,1,1)",
+        team,
+      );
+      for (const date of days) insertScrimmage(sql, scrimmageReport(date));
+    });
+    for (const [scope, member, path] of [
+      [personal, me, "/apps/player/hone"],
+      [staff, captain, "/apps/gameday/team/hone"],
+    ] as const) {
+      const home = await click(scope, member);
+      expect(home.has("Game replays")).toBe(false);
+      const archive = await click(home.id("Scrimmages"), member);
+      expect(archive.control(dates).options?.map((o) => o.value)).toEqual(days);
+      for (const game of days) {
+        const selected = await choose(archive, dates, member, game);
+        appLink(selected, "Watch replay", path, {
+          section: "scrimmages",
+          game,
+          replay: "0",
+        });
+        const shot = await choose(selected, goals, member);
+        appLink(shot, "Watch replay", path, {
+          section: "scrimmages",
+          game,
+          replay: "40",
+        });
+      }
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("keeps a zero lead-in and omits jumps outside the recorded interval", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      const report = scrimmageReport(recent);
+      report.goals = [
+        { at: 5, forTeam: true, watchAt: 0 },
+        { at: 10, forTeam: false, watchAt: -1 },
+        { at: 1020, forTeam: true },
+      ];
+      insertScrimmage(sql, report);
+    });
+    const page = await click(`${personal}-scrimmages`);
+    const first = await choose(page, goals);
+    expect(first.text).toContain("0:05 from faceoff");
+    expect(first.url("Watch replay").searchParams.get("replay")).toBe("0");
+    for (const { value } of page.control(goals).options?.slice(1) ?? []) {
+      const outside = await choose(page, goals, me, value);
+      expect(outside.has("Watch replay")).toBe(false);
+      expect(outside.has("Opening faceoff")).toBe(true);
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("ignores every legacy camera and chart and refuses malformed selectors", async () => {
     await seed();
     await db((sql) => {
       film(sql);
@@ -1610,6 +1792,7 @@ describe("Private scrimmages in Discord", () => {
       await choose(archive, jerseys),
       await choose(archive, jerseys, me, "41"),
     ]) {
+      expect(page.has("Watch replay")).toBe(true);
       expect(JSON.stringify(page.data)).not.toMatch(
         /youtube|bad\.invalid|Shift chart|camera|hockey\.pages/,
       );
@@ -1625,6 +1808,7 @@ describe("Private scrimmages in Discord", () => {
       const rejected = await click(archive.id(jerseys), me, value);
       expect(rejected.text).toContain("Scrimmage unavailable");
       expect(rejected.has("Full review")).toBe(false);
+      expect(rejected.has("Watch replay")).toBe(false);
     }
     expect(outbound).not.toHaveBeenCalled();
   });

@@ -1,22 +1,27 @@
-"""One Medium-to-Deep packet. Never include a source, roster or paid review."""
+"""One Medium-to-Deep packet restricted to retained scout replay."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import stat
 import struct
+from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 from zipfile import ZIP_STORED, BadZipFile, ZipFile
 
 from reviewer import ReviewError
-from reviewer.contract import Record, Scope
+from reviewer.contract import Record, Scope, integer
 from reviewer.evidence import repeated, tracks
 from reviewer.frames import eligible, frames, numeric
+from vision import MAX_INPUTS
 
 from .contract import NAME, JobError, decode, require
-from .media import CLIP_BYTES, check_clip, source_path
+from .media import _LOCAL, CLIP_BYTES, _local, check_clip, source_path
+from .replay_plan import MAX_PART, MAX_PARTS, US
 from .report import CLIP_FIELDS, coverage, within
 
 EXTRA = 20
@@ -24,11 +29,218 @@ CACHE_BYTES = 256 * 1024**2
 _MANIFEST_BYTES = 1024**2
 _FRAME_BYTES = 2 * 1024**2
 _DIRECTORY = struct.Struct("<4s4H2LH")
+_CONTEXT = 60 * US
+_Span = tuple[int, int, int]  # input index, first microsecond, exclusive end
+
+
+def _micros(value: object) -> int:
+    # Both clocks fit exactly at this resolution. Never round an unknown gap away.
+    if not isinstance(value, (float, int)) or not numeric(value, -1800, 16200):
+        raise JobError("invalid_clip")
+    stamp = round(value * US)
+    require(stamp / US == value)
+    return stamp
+
+
+def _retained(replay: Record, sources: list[int]) -> tuple[int, list[_Span]]:
+    parts = replay["parts"]
+    stop = _micros(replay["seconds"])
+    require(
+        replay.keys() <= {"version", "seconds", "lens", "parts"}
+        and type(replay["version"]) is int
+        and replay["version"] == 1
+        and 1000 <= stop <= 14400 * US
+        and isinstance(parts, list)
+        and 1 <= len(parts) == len(sources) <= MAX_PARTS
+    )
+    if "lens" in replay:
+        lens = replay["lens"]
+        require(
+            isinstance(lens, list)
+            and len(lens) == 3
+            and numeric(lens[0], -180, 180)
+            and numeric(lens[1], -90, 90)
+            and numeric(lens[2], -180, 180)
+        )
+    spans: list[_Span] = []
+    end = 0
+    for part, source in zip(parts, sources, strict=True):
+        require(
+            isinstance(part, dict)
+            and (
+                set(part) == {"start", "seconds"}
+                or (
+                    "lens" in replay
+                    and set(part) == {"start", "seconds", "plain"}
+                    and part["plain"] is True
+                )
+            )
+            and integer(source, MAX_INPUTS - 1)
+        )
+        start, length = _micros(part["start"]), _micros(part["seconds"])
+        require(start >= end and 1000 <= length <= MAX_PART and start + length <= stop)
+        # Parts can join only at an exact cut on the same input. A second
+        # camera covering a missing interval cannot authorize the original.
+        end = start + length
+        if spans and spans[-1][0] == source and spans[-1][2] == start:
+            start = spans.pop()[1]
+        spans.append((source, start, end))
+    return stop, spans
+
+
+def _cut(row: Record) -> tuple[int, int, int]:
+    require(isinstance(row, dict) and row["angle"] == "rink" and NAME.fullmatch(row["id"]))
+    start, at, end = _micros(row["start"]), _micros(row["at"]), _micros(row["end"])
+    require(start <= at < end and US // 10 <= end - start <= 60 * US)
+    return start, at, end
+
+
+def _exposures(row: Record, start: int, at: int, end: int) -> None:
+    stills = row["frames"]
+    require(
+        isinstance(stills, list)
+        and 3 <= len(stills) <= 8
+        and all(isinstance(f, dict) and f.keys() <= {"at", "pts", "path"} for f in stills)
+    )
+    if "path" in row or any("path" in f for f in stills):
+        # A timestamp on this proposal cannot grant access to a sibling's file.
+        movie = Path(row["path"])
+        require(
+            not movie.is_absolute()
+            and ".." not in movie.parts
+            and movie.parent.name == row["id"]
+            and movie.name == "clip.mp4"
+            and all(
+                f["path"] == str(movie.with_name(f"frame-{i}.jpg")) for i, f in enumerate(stills, 1)
+            )
+        )
+    times = [_micros(frame["at"]) for frame in stills]
+    require(
+        start <= times[0] and times[-1] < end and times == sorted(set(times)) and at in times[1:-1]
+    )
+    if "timeBase" in row or any("pts" in f for f in stills):
+        # Vision trims the movie on the first selected PTS. Compare relative
+        # timestamps, since the source PTS origin need not be game zero.
+        base = row["timeBase"]
+        require(isinstance(base, str) and re.fullmatch(r"[1-9]\d{0,9}(/[1-9]\d{0,9})?", base))
+        tick = Fraction(base) * US
+        pts = [frame["pts"] for frame in stills]
+        require(times[0] == start and all(type(p) is int for p in pts) and pts == sorted(set(pts)))
+        for p, t in zip(pts, times, strict=True):
+            native = start + (p - pts[0]) * tick
+            # Subtracting two millisecond-rounded stamps costs at most 1ms.
+            require(start <= native < end and abs(native - t) <= 1000)
+
+
+def retained_candidates(
+    pending: list[Record],
+    published: list[Record],
+    offered: list[Record],
+    replay: Record | None,
+    *,
+    sources: list[int] | None = None,
+) -> list[Record]:
+    """Filter a fresh Medium suffix before packing. No input mapping leaves the job."""
+    if (
+        not isinstance(replay, dict)
+        or not isinstance(sources, list)
+        or not all(isinstance(rows, list) and rows for rows in (pending, offered, published))
+    ):
+        return []
+    try:
+        stop, spans = _retained(replay, sources)
+        originals = {c["id"]: c for c in offered}
+        if len(originals) != len(offered) or len({c["id"] for c in published}) != len(published):
+            return []
+        contexts: list[_Span] = []
+        for clip in published:
+            start, at, end = _cut(clip)
+            original = originals[clip["id"]]
+            source = original["inputIndex"]
+            require(
+                integer(source, MAX_INPUTS - 1)
+                and _cut(original) == (start, at, end)
+                and (
+                    "inputIndex" not in clip
+                    or (
+                        integer(clip["inputIndex"], MAX_INPUTS - 1) and clip["inputIndex"] == source
+                    )
+                )
+                and ("reads" not in clip or (isinstance(clip["reads"], list) and clip["reads"]))
+            )
+            if 0 <= at < stop:
+                contexts.append((source, max(0, start - _CONTEXT), min(stop, end + _CONTEXT)))
+    except (JobError, KeyError, TypeError):
+        return []
+
+    ids = Counter(c["id"] for c in pending if isinstance(c, dict) and isinstance(c.get("id"), str))
+    result = []
+    for candidate in pending:
+        try:
+            start, at, end = _cut(candidate)
+            source = candidate["inputIndex"]
+            require(
+                integer(source, MAX_INPUTS - 1)
+                and candidate["id"] not in originals
+                and ids[candidate["id"]] == 1
+                and end - start <= 10 * US
+            )
+            _exposures(candidate, start, at, end)
+        except (JobError, KeyError, TypeError, ValueError):
+            continue
+        # Keep grants separate even when replay deduplicated their overlap.
+        if any(i == source and a <= start and end <= b for i, a, b in contexts) and any(
+            i == source and a <= start and end <= b for i, a, b in spans
+        ):
+            result.append(candidate)
+    return result
 
 
 def _binding(job: Record, scope: Scope) -> str:
-    fields = [job["startsAt"], job["endsAt"], scope.kind, scope.side, scope.colors]
+    # Legacy suffixes were packed before replay permissions were known.
+    fields = ["retained-v1", job["startsAt"], job["endsAt"], scope.kind, scope.side, scope.colors]
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+
+
+def _check_movie(path: Path, row: Record) -> None:
+    # check_clip allows ordinary muxer variation. Never spend that tolerance
+    # on a cached exposure outside the cut, including hidden edit-list samples.
+    length = _micros(row["end"]) - _micros(row["start"])
+    require(0 < length <= 10 * US)
+    check_clip(path, length / US)
+    data = decode(
+        _local(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                *_LOCAL,
+                "-read_intervals",
+                "%+#1201",  # at most ten seconds at 120 Hz plus one to detect overflow
+                "-show_entries",
+                "stream=time_base,start_pts,duration_ts:packet=pts,duration,flags:packet_side_data=",
+                "-of",
+                "json",
+                str(path),
+            ],
+            20,
+        )
+    )
+    stream, packets = data["streams"][0], data["packets"]
+    tick = Fraction(stream["time_base"]) * US
+    require(
+        stream["start_pts"] == 0
+        and 0 < tick * stream["duration_ts"] <= length
+        and 0 < len(packets) <= 1200
+    )
+    for packet in packets:
+        require(
+            "D" not in packet["flags"]
+            and "C" not in packet["flags"]
+            and packet["pts"] >= 0
+            and packet["duration"] > 0
+            and (packet["pts"] + packet["duration"]) * tick <= length
+        )
 
 
 def pack(
@@ -51,7 +263,7 @@ def pack(
             continue
         times = [f["at"] for f in clip["frames"]]
         kits = [sorted(t.kit) for t in tracks(clip, scope) if repeated(t.kit)]
-        if not kits:
+        if not kits or any(t not in times for kit in kits for t in kit):
             continue
         index = len(rows)
         video = source_path(root, clip["path"])
@@ -63,8 +275,16 @@ def pack(
             continue
         try:
             frames(clip, root)
-            check_clip(video, clip["end"] - clip["start"])
-        except (ReviewError, JobError):
+            _check_movie(video, clip)
+        except (
+            ReviewError,
+            JobError,
+            KeyError,
+            IndexError,
+            TypeError,
+            ValueError,
+            ArithmeticError,
+        ):
             continue
         row = {k: clip[k] for k in CLIP_FIELDS}
         row.update(quality=clip["quality"], times=times, kits=kits)
@@ -150,7 +370,7 @@ def _unpack(path: Path, root: Path, job: Record, scope: Scope) -> tuple[Record, 
             require(
                 isinstance(times, list)
                 and 3 <= len(times) <= 8
-                and all(numeric(t, row["start"], row["end"]) for t in times)
+                and all(numeric(t, row["start"], row["end"]) and t < row["end"] for t in times)
                 and isinstance(kits, list)
                 and 1 <= len(kits) <= 16
             )
@@ -179,7 +399,7 @@ def _unpack(path: Path, root: Path, job: Record, scope: Scope) -> tuple[Record, 
                         "observations": [{"at": t} for t in kit],
                     }
                 )
-            check_clip(folder / "clip.mp4", row["end"] - row["start"])
+            _check_movie(folder / "clip.mp4", row)
             frames(clip, root)
             clips.append(clip)
         require(not names)
@@ -191,6 +411,7 @@ def unpack(path: Path, root: Path, job: Record, scope: Scope) -> tuple[Record, l
         return _unpack(path, root, job, scope)
     except (
         KeyError,
+        IndexError,
         BadZipFile,
         OSError,
         EOFError,

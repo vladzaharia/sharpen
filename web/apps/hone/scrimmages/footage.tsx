@@ -1,10 +1,9 @@
-import { ArrowDown, ArrowUpRight } from "lucide-react";
+import { ArrowDown, Play } from "lucide-react";
 import type { RefObject } from "react";
-import { ActionLink, Button } from "../../../../packages/ui/src";
-import {
-  type Scrimmage,
-  type ScrimmageSkater,
-  scrimmageVideo,
+import { Button } from "../../../../packages/ui/src";
+import type {
+  Scrimmage,
+  ScrimmageSkater,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { filmClock } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
@@ -13,36 +12,16 @@ import { clock } from "../../../team/format";
 type Goal = Scrimmage["goals"][number];
 type Event = Omit<Goal, "forTeam"> & { title: string; detail: string };
 type GoalTarget = RefObject<HTMLHeadingElement | null>;
-
-function cameras(session: Scrimmage, at = 0, event?: string) {
-  return (["follow", "rink"] as const).map((feed) => {
-    const href = scrimmageVideo(session.video[feed], at);
-    if (!href) return null;
-    const label = feed === "follow" ? "Follow" : "Rink";
-    return (
-      <ActionLink
-        key={feed}
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={event ? `${label} at ${event}` : `${label} from faceoff`}
-        variant={event ? "inline" : "secondary"}
-      >
-        {label}
-        {!event && <ArrowUpRight size={17} aria-hidden />}
-      </ActionLink>
-    );
-  });
-}
+type Playback = { watch: (at: number) => void; busy: boolean };
 
 function Timeline({
-  session,
+  watch,
+  busy,
   title,
   events,
   estimated,
   target,
-}: {
-  session: Scrimmage;
+}: Playback & {
   title: "Goals" | "Shifts";
   events: Event[];
   estimated?: number;
@@ -79,9 +58,13 @@ function Timeline({
                     {detail && ` · ${detail}`}
                   </p>
                 </div>
-                <div className="hsc-links">
-                  {cameras(session, watchAt ?? at, event)}
-                </div>
+                <Button
+                  aria-label={`Watch ${event}`}
+                  disabled={busy}
+                  onClick={() => watch(watchAt ?? at)}
+                >
+                  Watch
+                </Button>
                 {jerseys.length > 0 && (
                   <p className="hsc-meta hsc-on-ice">
                     On ice · {jerseys.join(", ")}
@@ -97,15 +80,12 @@ function Timeline({
 }
 
 export function Shifts({
-  session,
   skater,
-}: {
-  session: Scrimmage;
-  skater: ScrimmageSkater;
-}) {
+  ...playback
+}: Playback & { skater: ScrimmageSkater }) {
   return (
     <Timeline
-      session={session}
+      {...playback}
       title="Shifts"
       estimated={skater.estimatedEdges}
       events={skater.shiftStarts.map((at, i) => {
@@ -138,16 +118,12 @@ export function scoring(session: Scrimmage) {
 }
 
 export function Goals({
-  session,
   goals,
   target,
-}: {
-  session: Scrimmage;
-  goals: Event[];
-  target: GoalTarget;
-}) {
+  ...playback
+}: Playback & { goals: Event[]; target: GoalTarget }) {
   return (
-    <Timeline session={session} title="Goals" events={goals} target={target} />
+    <Timeline {...playback} title="Goals" events={goals} target={target} />
   );
 }
 
@@ -155,7 +131,9 @@ export function SessionSummary({
   session,
   score,
   target,
-}: {
+  watch,
+  busy,
+}: Playback & {
   session: Scrimmage;
   score: string;
   target: GoalTarget;
@@ -182,8 +160,16 @@ export function SessionSummary({
           },
         ]}
       />
-      <div className="hsc-links">
-        {cameras(session)}
+      <div className="hsc-actions">
+        <Button
+          aria-label="Watch replay"
+          variant="primary"
+          disabled={busy}
+          onClick={() => watch(0)}
+        >
+          <Play size={17} aria-hidden />
+          Watch replay
+        </Button>
         {session.goals.length > 0 && (
           <Button
             aria-label="Jump to goals"

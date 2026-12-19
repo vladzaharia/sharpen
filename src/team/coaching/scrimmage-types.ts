@@ -26,7 +26,7 @@ export type ScrimmageReport = {
   video: { follow: ScrimmageVideo; rink: ScrimmageVideo };
   skaters: ScrimmageSkater[];
 };
-export type Scrimmage = ScrimmageReport & {
+export type Scrimmage = Omit<ScrimmageReport, "video"> & {
   myNumber?: number;
   links?: { number: number; personId: string; withheld?: true }[];
 };
@@ -42,15 +42,4 @@ export type ScrimmageChange = {
   person: string | null;
   dates: string[];
 };
-export function scrimmageVideo(feed: ScrimmageVideo, at = 0) {
-  if (
-    !/^[\w-]{11}$/.test(feed.id) ||
-    !Number.isFinite(feed.start) ||
-    !Number.isFinite(at) ||
-    at < 0
-  )
-    return;
-  const start = Math.max(0, Math.floor(feed.start + at));
-  return `https://www.youtube.com/watch?v=${feed.id}&t=${start}s`;
-}
 export const scrimmageKey = (date: string) => `scrimmage-${date}`;

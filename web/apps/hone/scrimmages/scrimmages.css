@@ -16,7 +16,7 @@
   }
   .hsc-heading,
   .hsc-line,
-  .hsc-links,
+  .hsc-actions,
   .hsc-events li {
     display: flex;
     align-items: center;
@@ -53,22 +53,17 @@
     justify-content: space-between;
     row-gap: var(--space-xs);
   }
-  .hsc-line > .ui-action-link {
-    gap: var(--space-xs);
-  }
   .hsc-meta {
     font-size: var(--text-sm);
     color: var(--muted);
   }
-  .hsc-summary .hsc-links > .button {
-    flex: 1;
+  .hsc-actions > .button {
     padding-inline: var(--space-sm);
     gap: var(--space-xs);
   }
-  .hsc-events .hsc-links {
-    column-gap: max(var(--space-sm), 0.5rem);
+  .hsc-actions > .button--primary {
+    flex: 1;
   }
-  .hsc-summary .hsc-links:empty,
   .hsc-column:empty {
     display: none;
   }
@@ -108,12 +103,6 @@
   .hsc-events li:only-child {
     padding-inline: 0;
   }
-  .hsc-events .ui-action-link {
-    min-inline-size: var(--control-height);
-    justify-content: center;
-    padding-inline: var(--space-xs);
-    font-size: var(--text-action);
-  }
   .hsc-column .ui-disclosure > summary {
     min-block-size: var(--control-height);
     color: var(--accent);
@@ -135,9 +124,6 @@
     .hsc-events li {
       padding-inline: var(--space-sm);
     }
-    .hsc-events .ui-action-link {
-      padding-inline: 0;
-    }
     .hsc-heading h1 {
       font-size: var(--text-xl);
     }
@@ -152,7 +138,7 @@
     .hsc-summary .game-figures div:last-child {
       grid-column: 1 / -1;
     }
-    .hsc-summary .hsc-links {
+    .hsc-actions {
       flex-direction: column;
       align-items: stretch;
     }
@@ -191,8 +177,8 @@
       align-self: stretch;
       align-content: center;
     }
-    .hsc-summary .hsc-links {
-      max-inline-size: 22rem;
+    .hsc-actions {
+      justify-self: start;
     }
     .hsc-column:only-child,
     .hsc-column:has(+ .hsc-column:empty) {

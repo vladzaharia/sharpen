@@ -1,0 +1,122 @@
+"""Keep the director on the exact retained exposures of the chosen master."""
+
+from __future__ import annotations
+
+from bisect import bisect_right
+from pathlib import Path
+
+from reviewer.contract import Record
+from vision.media import probe
+
+from .director import Observation, direct_replay
+from .media import RecordingGate
+from .replay import build_replay
+
+
+def cameras(job: Record, inputs: list[Record]) -> set[int]:
+    # A 2:1 frame alone does not prove a particular projection. A goalie
+    # camera or a cropped upload must never inherit another feed's lens.
+    first = len(job["feeds"])
+    provider = (job.get("recording") or {}).get("view") == "pano"
+    return {
+        i
+        for i, raw in enumerate(inputs)
+        if raw["angle"] == "rink"
+        and ((i >= first and provider) or (i < first and job["feeds"][i].get("panorama") is True))
+        and probe(i, raw, panorama=True).panorama
+    }
+
+
+def _retained(
+    index: Record, sources: list[int], exposures: list[Observation], scout: list[Record]
+) -> list[Observation]:
+    parts = index["parts"]
+    starts = [round(p["start"] * 1_000_000) for p in parts]
+    ends = [a + round(p["seconds"] * 1_000_000) for a, p in zip(starts, parts, strict=True)]
+    boundaries = sorted(
+        {
+            round(t * 1_000_000)
+            for c in scout
+            if c["angle"] == "rink"
+            for t in (c["start"] - 60, c["end"] + 60)
+        }
+    )
+    result: list[Observation] = []
+    last = -1
+    for src, at, tracks, cut in sorted(exposures, key=lambda x: x[1]):
+        stamp = round(at * 1_000_000)
+        part = bisect_right(starts, stamp) - 1
+        if part < 0 or stamp >= ends[part] or sources[part] != src or parts[part].get("plain"):
+            continue
+        # Do not let smoothing or tracking IDs cross a viewer permission change,
+        # even when both clips share one continuous sequence of source frames.
+        section = bisect_right(boundaries, stamp)
+        result.append((src, at, tracks, cut or section != last))
+        last = section
+    return result
+
+
+def _direct(
+    index: Record,
+    sources: list[int],
+    pano: set[int],
+    observations: list[Observation],
+    dest: Path,
+    scout: list[Record],
+) -> Record:
+    if pano.isdisjoint(sources):
+        return index
+    # The running master may already be in use. Stage all part metadata
+    # separately so even an interrupted map write leaves that index intact.
+    parts = [
+        dict(part) if source in pano else {**part, "plain": True}
+        for part, source in zip(index["parts"], sources, strict=True)
+    ]
+    mapped = {**index, "parts": parts}
+    samples = _retained(mapped, sources, observations, scout)
+    direct_replay(mapped, samples, dest, pano=True)
+    return mapped
+
+
+class OwnArchive:
+    """A validated, silent rink recording can survive a lost coaching pass."""
+
+    def __init__(self, dest: Path) -> None:
+        self.dest = dest
+        self.index: Record | None = None
+        self.sources: list[int] = []
+
+    def prepare(
+        self, inputs: list[Record], job: Record, gate: RecordingGate | None, downloads: int
+    ) -> None:
+        if not job.get("archiveFirst"):
+            return
+        index = build_replay(inputs, job, [], self.dest, sources=self.sources)
+        if index is None:
+            return
+        self.index = index
+        ready = getattr(gate, "master_ready", None)
+        if ready:
+            # The base index is immutable. Lens and map publication happens
+            # only after every corrected view has been rendered and checked.
+            ready(dict(index), downloads)
+
+    def direct(self, pano: set[int], observations: list[Observation]) -> None:
+        if self.index:
+            self.index = _direct(self.index, self.sources, pano, observations, self.dest, [])
+
+
+def deliver(
+    inputs: list[Record],
+    job: Record,
+    clips: list[Record],
+    dest: Path,
+    pano: set[int],
+    observations: list[Observation],
+) -> tuple[Record | None, list[int]]:
+    sources: list[int] = []
+    index = build_replay(inputs, job, clips, dest, sources=sources)
+    if index:
+        scout = [] if job["level"] == "own" else clips
+        index = _direct(index, sources, pano, observations, dest, scout)
+    return index, sources

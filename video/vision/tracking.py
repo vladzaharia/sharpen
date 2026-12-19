@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import closing
 from dataclasses import dataclass
 
 import cv2 as cv
 import numpy as np
 
+from . import panorama
 from .detection import Detector, Player, Point, dark_points, motion
 from .jersey import Palette
 from .media import Source, decode
+
+Observer = Callable[[int, float, list[list[int]], bool], None]
 
 
 @dataclass(slots=True)
@@ -44,6 +47,14 @@ def _distance(prev: _Link, player: Player, camera: Point) -> tuple[float, Point]
     nx, ny = _feet(player)
     dx, dy = nx - x - camera[0], ny - y - camera[1]
     h = player.box[3]
+    if player.pano_box and prev.player.pano_box:
+        # A pair can become one wide detection without changing height or
+        # kit. Break the link in either direction, including on separation.
+        _, _, w, bh = player.pano_box
+        _, _, pw, ph = prev.player.pano_box
+        ratio = (w * ph) / (pw * bh)
+        if not 0.60 <= ratio <= 1 / 0.60:
+            return math.inf, (dx, dy)
     size = abs(math.log(h / prev.player.box[3]))
     prediction = math.hypot(dx - prev.velocity[0], dy - prev.velocity[1]) / h
     colour = math.dist(prev.player.colour, player.colour)
@@ -142,7 +153,7 @@ class PuckTracker:
 
 
 def scan(
-    source: Source, detector: Detector, colors: Palette | None
+    source: Source, detector: Detector, colors: Palette | None, observe: Observer | None = None
 ) -> Generator[Sample, None, None]:
     previous = None
     last_ms = None
@@ -150,8 +161,13 @@ def scan(
     puck = PuckTracker()
     w, h = source.width, source.height
     with closing(decode(source)) as frames:
-        for pts, image in frames:
+        for pts, native in frames:
             ms = source.at(pts)
+            image = (
+                np.asarray(cv.resize(native, (w, h), interpolation=cv.INTER_AREA), dtype=np.uint8)
+                if source.panorama and native.shape[:2] != (h, w)
+                else native
+            )
             gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
             small = np.asarray(
                 cv.resize(gray, (w // 4, h // 4), interpolation=cv.INTER_AREA), dtype=np.uint8
@@ -165,8 +181,21 @@ def scan(
             if cut:
                 tracker.active.clear()
                 puck.previous.clear()
-            players = detector.players(image, gray, colors)
+            players = (
+                panorama.players(detector, native, image, colors)
+                if source.panorama
+                else detector.players(image, gray, colors)
+            )
+            del native
             linked, movement = tracker.update(players, camera)
+            if observe is not None and source.angle == "rink":
+                # Emit every real exposure, including empty observations, before
+                # windows or selection. Never hand out a mutable tracker object.
+                rows = [
+                    [key, *(p.pano_box or panorama.project(p.box, (w, h)))]
+                    for key, p in linked.items()
+                ]
+                observe(source.index, source.observed_at(pts), rows, cut)
             points = dark_points(gray, [p.box for p in players])
             pucks = puck.update(points, camera, w)
             signature = cv.resize(image, (24, 14), interpolation=cv.INTER_AREA).tobytes()

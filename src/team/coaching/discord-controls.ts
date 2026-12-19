@@ -113,7 +113,8 @@ export class Training {
     section:
       | { drill: number; group: string }
       | { session: number }
-      | { scrimmage: string; number: number }
+      | { scrimmage: string; number?: number; replay?: number }
+      | "replays"
       | "library"
       | "plan"
       | "shared"
@@ -135,10 +136,14 @@ export class Training {
     if (typeof section === "string") {
       url.searchParams.set("section", section);
       if (game) url.searchParams.set("game", game);
+      if (section === "replays" && game) url.searchParams.set("replay", "0");
     } else if ("scrimmage" in section) {
       url.searchParams.set("section", "scrimmages");
       url.searchParams.set("game", section.scrimmage);
-      url.searchParams.set("detail", String(section.number));
+      if (section.number !== undefined)
+        url.searchParams.set("detail", String(section.number));
+      if (section.replay !== undefined)
+        url.searchParams.set("replay", String(section.replay));
     } else if ("session" in section) {
       url.searchParams.set("section", "sessions");
       url.searchParams.set("detail", String(section.session));

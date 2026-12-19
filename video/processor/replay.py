@@ -1,0 +1,259 @@
+"""Encode only the approved portions of local rink video into standalone MP4s."""
+
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+from reviewer.contract import Record
+from vision.media import _FFMPEG, VisionError
+
+from .contract import JobError, require
+from .media import _LOCAL, CLIP_BYTES, _local
+from .replay_plan import US, Part, plan
+
+# The container can also hold 8 GiB of inputs, 2 GiB of candidate media and
+# a 256 MiB upgrade cache. Leave space for maps, muxing and the filesystem.
+ARCHIVE_BYTES = 4 * 1024**3
+_BATCH = 24
+_FORMAT = (
+    "movflags=+faststart:video_track_timescale=1000000:movie_timescale=1000000:"
+    "fflags=+bitexact:empty_hdlr_name=1:write_tmcd=0"
+)
+
+
+def _batches(parts: list[Part]) -> list[list[Part]]:
+    groups: list[list[Part]] = []
+    for i, part in enumerate(parts):
+        if (
+            not i
+            or len(groups[-1]) >= _BATCH
+            or parts[i - 1].clock is not part.clock
+            or parts[i - 1].stop != part.first
+            or parts[i - 1].end != part.start
+        ):
+            groups.append([])
+        groups[-1].append(part)
+    return groups
+
+
+def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int) -> None:
+    clock = parts[0].clock
+    source = clock.source
+    first, stop = parts[0].first, parts[-1].stop
+    start_pts = clock.pts[first]
+    seek = float(start_pts * source.time_base) - source.container_start - 1
+    seek_args = ["-ss", f"{seek:.6f}"] if seek > 0 else []
+    # Seek to decode, then trim on the absolute presentation clock. Never
+    # stream-copy a keyframe, edit list, hidden track or pre-game preroll.
+    graph = (
+        f"settb={source.time_base},trim=start_pts={start_pts}:end_pts={clock.pts[stop - 1] + 1},"
+        f"setpts=PTS-({clock.pts[0]}),settb=1/{US},setpts=PTS-STARTPTS,"
+        "scale='min(iw,3840)':'min(ih,1920)':force_original_aspect_ratio=decrease:"
+        "force_divisible_by=2,format=yuv420p"
+    )
+    cuts = [p.first - first for p in parts[1:]]
+    split = ["-segment_time", "86400"]
+    keyframes = []
+    if cuts:
+        split = ["-segment_frames", ",".join(map(str, cuts))]
+        keyframes = [
+            "-force_key_frames",
+            "expr:" + "+".join(f"eq(n,{n})" for n in cuts),
+        ]
+    # No B-frame reordering. Packet N is exactly displayed frame N. Set each
+    # file's last exposure explicitly, even at a fractional authorization edge.
+    duration = "DURATION"
+    for p in parts:
+        tail = p.end - clock.times[p.stop - 1]
+        duration = f"if(eq(N,{p.stop - first - 1}),{tail},{duration})"
+    _local(
+        [
+            *_FFMPEG,
+            "-v",
+            "error",
+            *seek_args,
+            "-i",
+            str(source.path),
+            "-map",
+            "0:v:0",
+            "-an",
+            "-sn",
+            "-dn",
+            "-map_metadata",
+            "-1",
+            "-map_metadata:s:v",
+            "-1",
+            "-map_chapters",
+            "-1",
+            "-metadata:s:v",
+            "encoder=",
+            "-fflags",
+            "+bitexact",
+            "-vf",
+            graph,
+            "-frames:v",
+            str(stop - first),
+            "-fps_mode",
+            "passthrough",
+            "-enc_time_base",
+            f"1/{US}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "superfast",
+            "-threads:v",
+            "2",
+            "-crf",
+            "19",
+            "-maxrate",
+            str(rate),
+            "-bufsize",
+            str(rate),
+            "-bf",
+            "0",
+            "-g",
+            str(max(1, round(source.fps * 2))),
+            "-forced-idr",
+            "1",
+            *keyframes,
+            "-bsf:v",
+            f"filter_units=remove_types=6,setts=duration='{duration}'",
+            "-f",
+            "segment",
+            "-segment_format",
+            "mp4",
+            "-segment_format_options",
+            _FORMAT,
+            "-reset_timestamps",
+            "1",
+            "-segment_start_number",
+            str(index),
+            *split,
+            str(folder).replace("%", "%%") + "/%d.mp4",
+        ],
+        timeout,
+    )
+
+
+def _verify(path: Path, part: Part) -> int:
+    size = path.stat().st_size
+    require(0 < size <= CLIP_BYTES, "output_limit")
+    with path.open("rb") as movie:
+        header = movie.read(8)
+        movie.seek(int.from_bytes(header[:4], "big"))
+        require(header[4:] == b"ftyp" and movie.read(8)[4:] == b"moov", "invalid_video")
+    # Check the muxed packets, including hidden samples. Summary duration
+    # alone would miss a seek to the wrong keyframe or an extra boundary frame.
+    data = json.loads(
+        _local(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                *_LOCAL,
+                "-show_entries",
+                (
+                    "stream=codec_type,codec_name,width,height,pix_fmt,time_base,duration_ts:"
+                    "packet=pts,duration,flags:packet_side_data="
+                ),
+                "-of",
+                "json",
+                str(path),
+            ],
+            20,
+        )
+    )
+    stream, packets = data["streams"][0], data["packets"]
+    require(
+        len(data["streams"]) == 1
+        and stream["codec_type"] == "video"
+        and stream["codec_name"] == "h264"
+        and stream["pix_fmt"] == "yuv420p"
+        and 0 < stream["width"] <= 3840
+        and 0 < stream["height"] <= 1920
+        and stream["time_base"] == f"1/{US}"
+        and stream["duration_ts"] == part.end - part.start
+        and len(packets) == part.stop - part.first
+        and "K" in packets[0]["flags"],
+        "invalid_video",
+    )
+    times = part.clock.times
+    for i, packet in enumerate(packets, part.first):
+        end = times[i + 1] if i + 1 < part.stop else part.end
+        require(
+            packet["pts"] == times[i] - part.start
+            and packet["duration"] == end - times[i]
+            and "D" not in packet["flags"]
+            and "C" not in packet["flags"],
+            "invalid_video",
+        )
+    return size
+
+
+def _archive(parts: list[Part], folder: Path) -> None:
+    groups = _batches(parts)
+    seconds = sum(p.end - p.start for p in parts) / US
+    deadline = time.monotonic() + min(6 * 3600, 120 + 2 * seconds)
+    available = min(ARCHIVE_BYTES, shutil.disk_usage(folder).free - 512 * 1024**2)
+    # One second of VBV per invocation, plus ten percent for mux overhead.
+    rate = min(12_000_000, int(available * 0.9 * 8 / (seconds + len(groups))))
+    require(rate >= 1_000_000, "output_limit")
+    index = 0
+    for group in groups:
+        remaining = math.floor(deadline - time.monotonic())
+        require(remaining > 0, "time_limit")
+        length = (group[-1].end - group[0].start) / US
+        _encode(folder, index, group, rate, min(remaining, 60 + math.ceil(2 * length)))
+        for p in group:
+            require(time.monotonic() < deadline, "time_limit")
+            available -= _verify(folder / f"{index}.mp4", p)
+            require(available >= 0, "output_limit")
+            index += 1
+    require(len(list(folder.iterdir())) == len(parts), "invalid_video")
+
+
+def build_replay(
+    inputs: list[Record],
+    job: Record,
+    clips: list[Record],
+    dest: Path,
+    frames: object = None,
+    *,
+    sources: list[int] | None = None,
+) -> Record | None:
+    """Return the manifest only after every file passes. Caller adds verified maps.
+
+    Use an absent or empty destination and the published clips, never proposals.
+    Source crops, tags and filenames confer no calibration or viewer access.
+    On success, sources receives the original input index for each part in order.
+    """
+    try:
+        seconds, parts = plan(inputs, job, clips)
+        if not parts:
+            return None
+        dest = dest.absolute()
+        require(
+            not dest.is_symlink() and (not dest.exists() or not any(dest.iterdir())),
+            "invalid_input",
+        )
+        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".replay-") as stage:
+            folder = Path(stage)
+            _archive(parts, folder)
+            folder.replace(dest)
+        if sources is not None:
+            sources[:] = [p.clock.source.index for p in parts]
+        return {
+            "version": 1,
+            "seconds": seconds,
+            "parts": [p.manifest() for p in parts],
+        }
+    except VisionError as error:
+        raise JobError(error.code) from None
+    except (OSError, ValueError, IndexError, TypeError, KeyError, ArithmeticError):
+        raise JobError("invalid_video") from None

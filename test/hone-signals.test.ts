@@ -194,12 +194,23 @@ describe("Hone+ fixture identity", () => {
       sql.exec("UPDATE games SET status='final' WHERE id='g10'");
       sql.exec("UPDATE hone_jobs SET active=0 WHERE id='g1'");
       expect(advisory(sql)).toBeNull();
-      sql.exec("UPDATE hone_jobs SET active=1,state='withdrawn' WHERE id='g1'");
-      expect(advisory(sql)).toBeNull();
-      sql.exec("UPDATE hone_jobs SET state='complete' WHERE id='g1'");
+      sql.exec("UPDATE hone_jobs SET active=1 WHERE id='g1'");
       sql.exec("UPDATE games SET starts_at=starts_at-1 WHERE id='next'");
       expect(advisory(sql)).toEqual(note);
       sql.exec("UPDATE games SET starts_at=starts_at+2 WHERE id='next'");
+      expect(advisory(sql)).toBeNull();
+    }));
+
+  it("cannot restore withdrawn matchup evidence by flipping the job state", () =>
+    run((sql) => {
+      series(sql);
+      expect(advisory(sql)).toEqual(note);
+      sql.exec("UPDATE hone_jobs SET state='withdrawn' WHERE id='g1'");
+      expect(advisory(sql)).toBeNull();
+      expect(
+        sql.exec("SELECT id FROM hone_clips WHERE job='g1'").toArray(),
+      ).toEqual([]);
+      sql.exec("UPDATE hone_jobs SET state='complete' WHERE id='g1'");
       expect(advisory(sql)).toBeNull();
     }));
   it("requires the authoritative name and canonical reference on both sides of a match", () =>

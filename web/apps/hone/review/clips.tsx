@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import {
   type KeyboardEvent,
+  lazy,
   useEffect,
   useEffectEvent,
   useId,
@@ -36,6 +37,10 @@ import {
   type ReviewProps,
   type Surface,
 } from "./model";
+
+const Replay = lazy(async () => ({
+  default: (await import("../replay/viewer")).Viewer,
+}));
 
 type FetchClip = ReviewProps["clip"];
 
@@ -215,6 +220,16 @@ function Player({
   const label = `${topics[finding.key].name} · ${title} · ${dayLabel(game.at)} · ${game.title} · ${markerLabel(item)}`;
   const pick = (at: number) => select(list[at]?.id);
   const last = current === list.length - 1;
+  const original = (
+    <Movie
+      key={`${item.id}-${attempt}`}
+      id={item.id}
+      label={label}
+      last={last}
+      clip={clip}
+      retry={() => retry((n) => n + 1)}
+    />
+  );
 
   return (
     <div className="hr-stack hr-clips">
@@ -240,14 +255,17 @@ function Player({
           <ChevronRight size={18} aria-hidden />
         </IconButton>
       </div>
-      <Movie
-        key={`${item.id}-${attempt}`}
-        id={item.id}
-        label={label}
-        last={last}
-        clip={clip}
-        retry={() => retry((n) => n + 1)}
-      />
+      {item.replay ? (
+        <Replay
+          key={item.id}
+          id={item.id}
+          at={item.replay.start}
+          clip={item.replay}
+          fallback={original}
+        />
+      ) : (
+        original
+      )}
       {list.length > 1 ? (
         <Field label="Jump to clip">
           <Options

@@ -44,7 +44,7 @@ const options: VideoOptions = {
   jobs: [],
   teams: [],
 };
-const recording = { venue: "Venue", surface: "Sheet", view: "auto" } as const;
+const recording = { venue: "Venue", surface: "Sheet", view: "pano" } as const;
 const roster = [
   { id: "one", name: "First" },
   { id: "two", name: "Second" },

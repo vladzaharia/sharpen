@@ -4,6 +4,11 @@ import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { assignedNumbers, linkedFixture } from "./identity";
 import { comparisonGames } from "./reads";
 import {
+  directReplay,
+  type ParentReplay,
+  parentReplays,
+} from "./replay-parent";
+import {
   type Angle,
   type EvidenceGame,
   type Finding,
@@ -37,6 +42,10 @@ type ClipRow = {
   side: Side;
   our_side: Side | null;
   clip: string;
+  replay: number;
+  inherited: number;
+  start: number;
+  end: number;
   at: number;
   score: number;
   angle: Angle;
@@ -88,7 +97,10 @@ function limitCoverage(c: Coverage, seconds: number): Coverage {
   };
 }
 
-function validClip(c: ReviewedClip, b: Bounds) {
+function validClip(
+  c: ReviewedClip,
+  b: Pick<Bounds, "seconds" | "skatersOnly">,
+) {
   expectVideo(
     c &&
       jobKey(c.id) &&
@@ -103,38 +115,24 @@ function validClip(c: ReviewedClip, b: Bounds) {
   );
 }
 
-// The registry owns the explanations. Only discrete, independently reviewed
-// observations cross the processing boundary. Keep uncertain opportunities
-// out of both numerator and denominator and never project a full-game total.
-export function saveEvidence(
-  sql: Sql,
-  b: Bounds,
-  result: AnalysisResult,
-  now: number,
+/** One eligibility and de-duplication pass, shared by storage and the
+ * Workshop. A lower-ranked duplicate cannot create a new retention window. */
+function* admittedClips(
+  candidates: ReviewedClip[],
+  b: Pick<Bounds, "side" | "seconds" | "skatersOnly">,
+  numbers: Map<number, boolean>,
 ) {
-  expectVideo(
-    result &&
-      Array.isArray(result.clips) &&
-      bounded(result.reviewed, 0, b.maxClips) &&
-      result.clips.length <= result.reviewed,
-  );
-  const coverage = limitCoverage(result.coverage, b.seconds);
-  const numbers = new Map(
-    sql
-      .exec<{ number: number; goalie: number }>(
-        `${assignedNumbers()} AND n.job=?`,
-        b.job,
-      )
-      .toArray()
-      .map((r) => [r.number, Boolean(r.goalie)]),
-  );
   const decisions = new Map<string, number[]>();
   const clips = new Set<string>();
-  for (const c of result.clips) validClip(c, b);
-  for (const c of [...result.clips].sort((x, y) => y.score - x.score)) {
+  for (const c of candidates) validClip(c, b);
+  for (const c of [...candidates].sort((x, y) => y.score - x.score)) {
     expectVideo(!clips.has(c.id));
     clips.add(c.id);
     if (c.score < 75) continue;
+    // The same rule runs before de-duplication in the processor handoff
+    // and in Workshop. An off-clock clip cannot inherit a neighboring
+    // recording, including when an upload starts before faceoff.
+    if (c.start < 0 || c.end > b.seconds || c.at >= b.seconds) continue;
     // Never erase an invalidated subject and expose the same video through
     // the opponent observation on that clip. Test all reads before de-duping.
     if (
@@ -147,9 +145,8 @@ export function saveEvidence(
       )
     )
       continue;
-    const id = crypto.randomUUID();
     const metrics = new Set<string>();
-    const visible = new Set<number>();
+    const accepted: ReviewedClip["reads"] = [];
     for (const read of c.reads) {
       expectVideo(
         read &&
@@ -180,20 +177,73 @@ export function saveEvidence(
       if (seen.some((at) => Math.abs(at - read.at) < 2)) continue;
       seen.push(read.at);
       decisions.set(key, seen);
-      if (!metrics.size)
-        sql.exec(
-          `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES(?,?,?,?,?,?,?,?,?)`,
-          id,
-          b.job,
-          c.id,
-          c.angle,
-          c.start,
-          c.end,
-          c.at,
-          c.score,
-          now + 30 * 86400,
-        );
       metrics.add(key);
+      accepted.push(read);
+    }
+    if (accepted.length) yield { c, accepted };
+  }
+}
+export function scoutVideos(candidates: ReviewedClip[], seconds: number) {
+  const playable = new Set<string>();
+  for (const { c, accepted } of admittedClips(
+    candidates,
+    { side: null, seconds, skatersOnly: false },
+    new Map(),
+  )) {
+    if (
+      c.angle === "rink" &&
+      c.at >= 0 &&
+      c.at < seconds &&
+      accepted.some((r) => r.observed !== null && r.confidence >= 0.8)
+    )
+      playable.add(c.id);
+  }
+  return candidates.filter((c) => playable.has(c.id));
+}
+
+// The registry owns the explanations. Only discrete, independently reviewed
+// observations cross the processing boundary. Keep uncertain opportunities
+// out of both numerator and denominator and never project a full-game total.
+export function saveEvidence(
+  sql: Sql,
+  b: Bounds,
+  result: AnalysisResult,
+  now: number,
+) {
+  expectVideo(
+    result &&
+      Array.isArray(result.clips) &&
+      bounded(result.reviewed, 0, b.maxClips) &&
+      result.clips.length <= result.reviewed,
+  );
+  const coverage = limitCoverage(result.coverage, b.seconds);
+  const numbers = new Map(
+    sql
+      .exec<{ number: number; goalie: number }>(
+        `${assignedNumbers()} AND n.job=?`,
+        b.job,
+      )
+      .toArray()
+      .map((r) => [r.number, Boolean(r.goalie)]),
+  );
+  for (const { c, accepted } of admittedClips(result.clips, b, numbers)) {
+    const id = crypto.randomUUID();
+    const visible = new Set<number>();
+    sql.exec(
+      `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES(?,?,?,?,?,?,?,?,?)`,
+      id,
+      b.job,
+      c.id,
+      c.angle,
+      c.start,
+      c.end,
+      c.at,
+      c.score,
+      now + 30 * 86400,
+    );
+    for (const read of accepted) {
+      const own = b.side === read.side;
+      const goalie = topics[read.metric].kind === "goalie";
       const number =
         own &&
         read.number != null &&
@@ -232,7 +282,7 @@ export function saveEvidence(
       );
     }
     const samples = admittedSamples(c, b.side, visible);
-    if (samples.length && metrics.size)
+    if (samples.length)
       sql.exec(
         "UPDATE hone_clips SET samples=? WHERE id=?",
         JSON.stringify(samples),
@@ -246,13 +296,16 @@ function facts(sql: Sql, team: string, now: number) {
   return sql
     .exec<ClipRow>(
       `WITH recent AS (
-      SELECT j.* FROM hone_jobs j LEFT JOIN games g ON j.game_id=g.id
+      SELECT j.*, ${directReplay} replay,
+        CASE WHEN j.level='deep' AND json_valid(j.request) THEN json_type(j.request,'$.replayParent')='text' END inherited
+      FROM hone_jobs j LEFT JOIN games g ON j.game_id=g.id
       WHERE j.team_id=? AND j.state='complete' AND j.active=1 AND j.starts_at BETWEEN ? AND ?
         AND ${linkedFixture}
       ORDER BY j.starts_at DESC,j.id DESC LIMIT 60
     ), valid AS MATERIALIZED (${assignedNumbers("recent")}) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
       ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
-        c.id clip,c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.at,r.unit,r.jersey,n.person_id person
+        c.id clip,c.start,c.end,j.replay,j.inherited,
+        c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.at,r.unit,r.jersey,n.person_id person
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON j.id=n.job AND n.number=r.jersey AND j.our_side=r.side
       WHERE NOT EXISTS (
@@ -333,6 +386,12 @@ function summarize(rows: ClipRow[], now: number): Finding[] {
           .sort((a, b) => b.score - a.score || a.at - b.at)
           .map((r) => ({
             id: r.clip,
+            ...(r.replay > 0 &&
+              r.angle === "rink" &&
+              r.kind !== "practice" && {
+                replay: { start: r.start, end: r.end },
+                ...(r.our_side !== null && { reel: `game-${r.job}` }),
+              }),
             at: r.at,
             angle: r.angle,
             matched: !!r.observed,
@@ -367,14 +426,15 @@ export type Evidence = {
   matchups: Matchup[];
   players: { id: string; findings: Finding[] }[];
 };
-export function evidence(
+function project(
   sql: Sql,
   team: string,
   now: number,
   person: string | undefined,
   staff: boolean,
   opponent?: string,
-): Evidence {
+  requested?: string | null,
+) {
   const empty: Evidence = {
     personal: [],
     team: [],
@@ -382,7 +442,8 @@ export function evidence(
     matchups: [],
     players: [],
   };
-  if (!lineupSettings(sql, team).honePlusEnabled) return empty;
+  if (!lineupSettings(sql, team).honePlusEnabled)
+    return { report: empty, parents: new Map<string, ParentReplay>() };
   const rows = facts(sql, team, now);
   const times = measuredGames(sql, team, rows, person, staff);
   const own = rows.filter((r) => r.side === r.our_side);
@@ -431,14 +492,15 @@ export function evidence(
         findings,
       });
   }
-  if (!staff)
-    return {
-      ...empty,
-      personal,
-      team: teamReport,
-      scouts,
-      ...(times.length && { times }),
-    };
+  const parents = parentReplays(sql, team, now, scouts, scoutRows, requested);
+  const report: Evidence = {
+    ...empty,
+    personal,
+    team: teamReport,
+    scouts,
+    ...(times.length && { times }),
+  };
+  if (!staff) return { report, parents };
   const players = [
     ...group(
       own.filter((r) => r.person),
@@ -484,14 +546,18 @@ export function evidence(
       units: units.slice(0, 16),
     });
   }
-  return {
-    personal,
-    team: teamReport,
-    scouts,
-    players,
-    matchups,
-    ...(times.length && { times }),
-  };
+  return { report: { ...report, players, matchups }, parents };
+}
+
+export function evidence(
+  sql: Sql,
+  team: string,
+  now: number,
+  person: string | undefined,
+  staff: boolean,
+  opponent?: string,
+): Evidence {
+  return project(sql, team, now, person, staff, opponent).report;
 }
 
 export function clipLocation(
@@ -502,8 +568,17 @@ export function clipLocation(
   staff: boolean,
   opponent: string | undefined,
   id: string,
+  replay = false,
 ) {
-  const report = evidence(sql, team, now, person, staff, opponent);
+  const { report, parents } = project(
+    sql,
+    team,
+    now,
+    person,
+    staff,
+    opponent,
+    replay ? id : null,
+  );
   const eligible = [
     ...report.personal,
     ...report.team,
@@ -518,13 +593,13 @@ export function clipLocation(
     !eligible.some((f) => f.games.some((g) => g.clips.some((c) => c.id === id)))
   )
     return null;
-  return (
-    sql
-      .exec<{ job: string; source: string }>(
-        "SELECT job,source FROM hone_clips WHERE id=? AND expires>?",
-        id,
-        now,
-      )
-      .toArray()[0] ?? null
-  );
+  const row = sql
+    .exec<{ job: string; source: string }>(
+      "SELECT job,source FROM hone_clips WHERE id=? AND expires>?",
+      id,
+      now,
+    )
+    .toArray()[0];
+  const parent = parents.get(id);
+  return row ? { ...row, ...(parent && { parent }) } : null;
 }

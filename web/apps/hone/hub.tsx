@@ -288,7 +288,15 @@ function FilmLinks({
   ]).size;
   const sessions = data.scrimmages?.sessions;
   // With only class footage, let players go straight to a recent date.
-  if (!staff && !game && !prep && !data.last && !data.next && sessions?.length)
+  if (
+    !data.replays?.length &&
+    !staff &&
+    !game &&
+    !prep &&
+    !data.last &&
+    !data.next &&
+    sessions?.length
+  )
     return (
       <section className="hone-stack">
         <div className="hone-heading">
@@ -347,6 +355,13 @@ function FilmLinks({
           }
         />
       )}
+      {data.replays?.[0] && (
+        <ListRow
+          name="Game replays"
+          meta={`${plural(data.replays.length, "game")} · Latest ${when(data.replays[0].startsAt)}`}
+          open={<button type="button" onClick={() => go("replays")} />}
+        />
+      )}
       {sessions?.[0] && (
         <ListRow
           name="Scrimmages"
@@ -394,7 +409,7 @@ function FilmLinks({
         data={data}
         staff={false}
         coaching={links}
-        empty={!game && !sessions?.length}
+        empty={!game && !sessions?.length && !data.replays?.length}
       />
     );
   return (

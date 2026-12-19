@@ -18,6 +18,15 @@ export function stopPlayback() {
   pause?.();
 }
 
+/** Register a private player with the same controls as the training board. */
+export function playExclusively(pause: () => void) {
+  stopPlayback();
+  active = pause;
+  return () => {
+    if (active === pause) active = undefined;
+  };
+}
+
 export function phaseAt(scene: Scene, time: number) {
   const [read, finish] = scene.cueAt ?? [
     scene.decision * 0.67,
@@ -104,9 +113,8 @@ export function usePlayback(scene: Scene, slow: boolean) {
   }, [playing, reduced, slow, scene.decision, scene.duration, show, pause]);
 
   function play() {
-    stopPlayback();
+    playExclusively(pause);
     if (position.current >= 100) show(0);
-    active = pause;
     setPlaying(true);
   }
   function seek(next: number) {

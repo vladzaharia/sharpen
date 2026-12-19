@@ -1,0 +1,181 @@
+import {
+  manifestBytes,
+  mapBytes,
+  movieBytes,
+  type ReplayIndex,
+  validReplayManifest,
+  validReplayMap,
+} from "./team/coaching/replay-format";
+import { coversRequired } from "./team/coaching/replay-parent";
+import { validPlays } from "./team/coaching/replay-plays";
+import type { ReplayLocation } from "./team/coaching/replays";
+
+const privateHeaders = {
+  "Cache-Control": "private, no-store",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "X-Content-Type-Options": "nosniff",
+};
+const missing = () =>
+  Response.json(
+    { error: "Replay unavailable." },
+    { status: 404, headers: privateHeaders },
+  );
+
+const movieHeaders = {
+  ...privateHeaders,
+  "Accept-Ranges": "bytes",
+  "Content-Type": "video/mp4",
+};
+const validMovieSize = (n: number) =>
+  Number.isSafeInteger(n) && n > 0 && n <= movieBytes;
+
+// Convert one inclusive HTTP byte range into a bounded R2 read. Large
+// suffixes and end positions clamp to the file, never to a neighboring part.
+function byteRange(value: string, size: number) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(value);
+  if (!match || !(match[1] || match[2])) return;
+  const [, first, last] = match;
+  const offset = first ? Number(first) : Math.max(0, size - Number(last));
+  const end = first && last ? Math.min(size - 1, Number(last)) : size - 1;
+  if (offset <= end) return { offset, length: end - offset + 1 };
+}
+
+// The caller has already authorized the entire movie. Stream the R2 body
+// directly so cancelling a seek also cancels the underlying read.
+export async function movieResponse(
+  bucket: R2Bucket,
+  key: string,
+  range: string | null,
+): Promise<Response | undefined> {
+  if (range === null) {
+    const file = await bucket.get(key);
+    if (!file) return;
+    if (!validMovieSize(file.size)) {
+      await file.body.cancel();
+      return;
+    }
+    return new Response(file.body, {
+      headers: { ...movieHeaders, "Content-Length": String(file.size) },
+    });
+  }
+  const head = await bucket.head(key);
+  if (!head || !validMovieSize(head.size) || !head.etag) return;
+  const slice = byteRange(range, head.size);
+  if (!slice)
+    return new Response(null, {
+      status: 416,
+      headers: {
+        ...privateHeaders,
+        "Accept-Ranges": "bytes",
+        "Content-Range": `bytes */${head.size}`,
+        "Content-Length": "0",
+      },
+    });
+  const file = await bucket.get(key, {
+    onlyIf: { etagMatches: head.etag },
+    range: slice,
+  });
+  if (!file || !("body" in file)) return;
+  const actual = file.range;
+  if (
+    file.size !== head.size ||
+    file.etag !== head.etag ||
+    !actual ||
+    !("offset" in actual) ||
+    actual.offset !== slice.offset ||
+    actual.length !== slice.length
+  ) {
+    await file.body.cancel();
+    return;
+  }
+  return new Response(file.body, {
+    status: 206,
+    headers: {
+      ...movieHeaders,
+      "Content-Range": `bytes ${slice.offset}-${slice.offset + slice.length - 1}/${file.size}`,
+      "Content-Length": String(slice.length),
+    },
+  });
+}
+
+async function metadata(
+  bucket: R2Bucket,
+  path: string,
+  limit: number,
+): Promise<unknown> {
+  const file = await bucket.get(path);
+  if (!file) return;
+  if (file.size < 1 || file.size > limit) {
+    await file.body.cancel();
+    return;
+  }
+  return file.json().catch(() => undefined);
+}
+
+// A fresh Workshop grant is required for every object, even during a seek.
+// Part numbers are resolved against the same authorized window as the index.
+export async function replayResponse(
+  bucket: R2Bucket,
+  loc: ReplayLocation | undefined,
+  query: URLSearchParams,
+  range: string | null = null,
+): Promise<Response> {
+  if (!loc) return missing();
+  const { prefix, seconds, window } = loc;
+  const part = query.get("part");
+  const map = query.get("map");
+  const plays = query.get("plays");
+  if (
+    ["id", "team", "part", "map", "plays"].some(
+      (k) => query.getAll(k).length > 1,
+    ) ||
+    (map !== null && (map !== "1" || part === null)) ||
+    (part !== null && !/^(?:0|[1-9]\d{0,3})$/.test(part)) ||
+    (plays !== null && (plays !== "1" || !loc.history || part !== null))
+  )
+    return missing();
+  const manifest = await metadata(
+    bucket,
+    `${prefix}${loc.master ? "master.json" : "index.json"}`,
+    manifestBytes,
+  );
+  if (
+    !validReplayManifest(manifest) ||
+    manifest.seconds !== seconds ||
+    (loc.expected &&
+      (manifest.parts.length !== loc.expected.parts ||
+        !!manifest.lens !== loc.expected.mapped))
+  )
+    return missing();
+  const index: ReplayIndex = {
+    ...manifest,
+    parts: manifest.parts
+      .map((span, index) => ({ ...span, index }))
+      .filter(
+        (p) =>
+          !window ||
+          (p.start >= window.start - 1e-6 &&
+            p.start + p.seconds <= window.end + 1e-6),
+      ),
+  };
+  if (!index.parts.length || !coversRequired(index.parts, loc.required))
+    return missing();
+  if (plays) {
+    const list = await metadata(bucket, `${prefix}plays.json`, manifestBytes);
+    if (!validPlays(list, seconds)) return missing();
+    return Response.json(list, { headers: privateHeaders });
+  }
+  if (part === null) return Response.json(index, { headers: privateHeaders });
+  const selected = index.parts.find((p) => p.index === Number(part));
+  if (!selected) return missing();
+  if (map) {
+    if (!index.lens || selected.plain) return missing();
+    const ticks = await metadata(bucket, `${prefix}${part}.json`, mapBytes);
+    return validReplayMap(ticks, selected)
+      ? Response.json(ticks, { headers: privateHeaders })
+      : missing();
+  }
+  return (
+    (await movieResponse(bucket, `${prefix}${part}.mp4`, range)) ?? missing()
+  );
+}

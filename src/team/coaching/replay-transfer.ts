@@ -1,0 +1,279 @@
+import { sha256Hex } from "../../sha256";
+import { expectVideo, scoutVideos } from "./evidence";
+import type { Dispatch } from "./jobs";
+import {
+  contextSeconds,
+  manifestBytes,
+  mapBytes,
+  movieBytes,
+  type ReplayManifest,
+  replayPartLimit,
+  validReplayManifest,
+  validReplayMap,
+} from "./replay-format";
+import { archivePrefix } from "./replays";
+import type { ReviewedClip } from "./video-api";
+
+export type ReplayStored = { parts: number; mapped: boolean; master?: true };
+export type Transfer = ReplayStored & {
+  version: string;
+  next: number;
+  bytes: number;
+  published?: true;
+};
+export class DeliveryError extends Error {}
+// Only transport failures are retryable. Malformed processor output is terminal.
+export async function delivery<T>(send: () => Promise<T>) {
+  try {
+    return await send();
+  } catch {
+    throw new DeliveryError();
+  }
+}
+export function ready(transfer?: Transfer): ReplayStored | undefined {
+  if (!transfer?.published) return;
+  const { parts, mapped, master } = transfer;
+  return { parts, mapped, ...(master && { master }) };
+}
+export function masterIndex(replay: ReplayManifest): ReplayManifest {
+  return {
+    version: replay.version,
+    seconds: replay.seconds,
+    parts: replay.parts.map(({ start, seconds }) => ({ start, seconds })),
+  };
+}
+type Result = {
+  replay?: ReplayManifest;
+  clips: ReviewedClip[];
+  source?: number[];
+};
+const privateOptions = (contentType: string) => ({
+  httpMetadata: { contentType, cacheControl: "private, no-store" },
+});
+
+export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
+  if (
+    !entry ||
+    !Number.isSafeInteger(entry.parts) ||
+    entry.parts < 1 ||
+    entry.parts > replayPartLimit
+  )
+    return [];
+  const keys = [prefix + (entry.master ? "master.json" : "index.json")];
+  for (let i = 0; i < entry.parts; i++) {
+    keys.push(`${prefix + i}.mp4`);
+    if (entry.mapped) keys.push(`${prefix + i}.json`);
+  }
+  return keys;
+}
+export async function clearFilm(bucket: R2Bucket, paths: string[]) {
+  for (let start = 0; start < paths.length; start += 500)
+    await bucket.delete(paths.slice(start, start + 500));
+}
+
+function checkWindow(
+  job: Dispatch,
+  manifest: ReplayManifest,
+  clips: ReviewedClip[],
+) {
+  expectVideo(
+    !job.previous &&
+      ["game", "playoff", "scrimmage"].includes(job.kind) &&
+      job.endsAt - job.startsAt === manifest.seconds,
+  );
+  if (job.level === "own") return;
+  expectVideo(job.kind !== "scrimmage");
+  const windows = clips
+    .filter(
+      (c) =>
+        c.angle === "rink" &&
+        c.reads.length &&
+        c.score >= 75 &&
+        c.at >= 0 &&
+        c.at < manifest.seconds &&
+        c.start <= c.at &&
+        c.end >= c.at &&
+        c.end - c.start <= 60,
+    )
+    .map(
+      (c) =>
+        [
+          Math.max(0, c.start - contextSeconds),
+          Math.min(manifest.seconds, c.end + contextSeconds),
+        ] as const,
+    );
+  for (const p of manifest.parts) {
+    const end = p.start + p.seconds;
+    // No portion may cross a permission boundary. It is safe to share a
+    // stored part between two windows only when both cover the entire part.
+    let belongs = false;
+    for (const [a, b] of windows) {
+      if (p.start >= b - 1e-6 || end <= a + 1e-6) continue;
+      expectVideo(p.start >= a - 1e-6 && end <= b + 1e-6);
+      belongs = true;
+    }
+    expectVideo(belongs);
+  }
+}
+
+// Keep the original part numbers only for reading from the processor. A
+// discarded finding and all of its unshared context are never copied to R2.
+export function forStorage(job: Dispatch, result: Result) {
+  const { clips, replay } = result;
+  if (job.level === "own") {
+    const seconds = job.endsAt - job.startsAt;
+    return {
+      clips: clips.filter(
+        (c) => c.start >= 0 && c.end <= seconds && c.at >= 0 && c.at < seconds,
+      ),
+      replay,
+      source: undefined,
+    };
+  }
+  const retained = scoutVideos(clips, job.endsAt - job.startsAt);
+  if (!replay || !retained.length)
+    return { clips: retained, replay: undefined, source: undefined };
+  expectVideo(validReplayManifest(replay));
+  // Reject out-of-scope processor output even if only a subset will be shown.
+  checkWindow(job, replay, clips);
+  const source: number[] = [];
+  const parts = replay.parts.filter((part, index) => {
+    const keep = retained.some(
+      (c) =>
+        part.start >= c.start - contextSeconds - 1e-6 &&
+        part.start + part.seconds <= c.end + contextSeconds + 1e-6,
+    );
+    if (keep) source.push(index);
+    return keep;
+  });
+  return {
+    clips: retained,
+    replay: parts.length ? { ...replay, parts } : undefined,
+    source,
+  };
+}
+
+export function startTransfer(
+  job: Dispatch,
+  result: Result,
+  current?: Transfer,
+): Transfer | undefined {
+  const { replay, clips } = result;
+  if (replay === undefined) {
+    expectVideo(!current);
+    return;
+  }
+  expectVideo(validReplayManifest(replay));
+  checkWindow(job, replay, clips);
+  const encoded = new TextEncoder().encode(JSON.stringify(replay));
+  expectVideo(encoded.byteLength <= manifestBytes);
+  const version = sha256Hex(
+    new TextEncoder().encode(
+      JSON.stringify([job.id, replay, clips, result.source]),
+    ),
+  );
+  if (current) {
+    expectVideo(current.version === version);
+    return current;
+  }
+  return {
+    version,
+    next: 0,
+    parts: replay.parts.length,
+    mapped: !!replay.lens,
+    bytes: 0,
+  };
+}
+
+async function file(
+  fetch: (path: string) => Promise<Response>,
+  name: string,
+  limit: number,
+) {
+  const r = await delivery(() => fetch(`/replay/${name}`));
+  if (r.status >= 500) {
+    await r.body?.cancel();
+    throw new DeliveryError();
+  }
+  const n = Number(r.headers.get("Content-Length"));
+  expectVideo(
+    r.status === 200 &&
+      r.body &&
+      Number.isSafeInteger(n) &&
+      n > 0 &&
+      n <= limit,
+  );
+  return { body: r.body, bytes: n };
+}
+
+export async function transferParts(
+  bucket: R2Bucket,
+  fetch: (path: string) => Promise<Response>,
+  job: Dispatch,
+  index: ReplayManifest,
+  transfer: Transfer,
+  source?: number[],
+  saved?: Transfer,
+): Promise<boolean> {
+  const prefix = archivePrefix(
+    job.guildId,
+    job.teamId,
+    job.id,
+    job.level === "own",
+  );
+  if (saved) {
+    expectVideo(job.level === "own" && saved.master === true);
+    startTransfer(job, { replay: masterIndex(index), clips: [] }, saved);
+  }
+  if (transfer.published) return true;
+  const stop = Math.min(
+    transfer.parts,
+    transfer.next + (saved?.published ? 12 : 4),
+  );
+  for (; transfer.next < stop; transfer.next++) {
+    const part = transfer.next;
+    const original = source?.[part] ?? part;
+    if (transfer.mapped && !index.parts[part]?.plain) {
+      const name = `${part}.json`;
+      const motion = await file(fetch, `${original}.json`, mapBytes);
+      const bytes = await delivery(() =>
+        new Response(motion.body).arrayBuffer(),
+      );
+      expectVideo(bytes.byteLength === motion.bytes);
+      const data: unknown = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
+          bytes,
+        ),
+      );
+      const span = index.parts[part];
+      expectVideo(span && validReplayMap(data, span));
+      await delivery(() =>
+        bucket.put(
+          prefix + name,
+          JSON.stringify(data),
+          privateOptions("application/json"),
+        ),
+      );
+    }
+    if (saved && part < saved.next) continue;
+    const name = `${part}.mp4`;
+    const movie = await file(fetch, `${original}.mp4`, movieBytes);
+    expectVideo(
+      (saved?.bytes ?? 0) + transfer.bytes + movie.bytes <= 4 * 1024 ** 3,
+    );
+    await delivery(() =>
+      bucket.put(prefix + name, movie.body, privateOptions("video/mp4")),
+    );
+    transfer.bytes += movie.bytes;
+  }
+  if (transfer.next !== transfer.parts) return false;
+  await delivery(() =>
+    bucket.put(
+      prefix + (transfer.master ? "master.json" : "index.json"),
+      JSON.stringify(index),
+      privateOptions("application/json"),
+    ),
+  );
+  transfer.published = true;
+  return true;
+}
