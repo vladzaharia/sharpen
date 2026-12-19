@@ -462,6 +462,11 @@ export function Player({
               overlay={overlay}
               onManualChange={aim}
               onFollowChange={follow}
+              onViewChange={
+                fixed || state.loading || state.playing || state.ended
+                  ? undefined
+                  : angle
+              }
               focus={step}
             />
             {following && view === "auto" && (

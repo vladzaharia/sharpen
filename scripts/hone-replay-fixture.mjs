@@ -62,14 +62,15 @@ const movie = inflateRawSync(
   ),
 );
 export const partSeconds = 10;
-// Pano always centers red. Auto looks right (blue), then left (green).
+// Pano centers red. Auto opens on blue with one linked skater off to
+// the left in green, then moves to green itself after five seconds.
 /** @type {ReplayTick[]} */
 const ticks = Array.from({ length: partSeconds * 5 }, (_, i) => [
   i < 25 ? 45 : -45,
   0,
   48,
   100,
-  null,
+  [[7, 960, 980, 70, 140, null, null, 2, 0, 1, 0, 0]],
 ]);
 const headers = {
   "Cache-Control": "private, no-store",

@@ -294,7 +294,8 @@ function controls() {
     onFollowChange = vi.fn(),
     announce = vi.fn();
   const settings = { lens, overlay: true, onManualChange, onFollowChange };
-  const surface = mountSurface(canvas(), canvas(), announce);
+  const present = vi.fn<NonNullable<Parameters<typeof mountSurface>[3]>>();
+  const surface = mountSurface(canvas(), canvas(), announce, present);
   if (!surface) throw new Error("Missing test surface");
   surface.configure(settings);
   surface.frame(video, focus.seconds, tick);
@@ -316,6 +317,7 @@ function controls() {
     ctx,
     video,
     settings,
+    present,
     onManualChange,
     onFollowChange,
     announce,
@@ -326,6 +328,106 @@ function controls() {
 
 describe("follow on the displayed texture", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("hands a paused Pano selection to Auto without touching playback and stops at an uncertain link", () => {
+    const {
+      surface,
+      video,
+      present,
+      settings,
+      onFollowChange,
+      onManualChange,
+    } = controls();
+    const onViewChange = vi.fn();
+    const other: ReplaySpot = [...spot];
+    other[1] = 870;
+    surface.frame(video, 1.4, [60, 16, 50, 88, [other]]);
+    surface.zoom(1);
+    surface.configure({ ...settings, pano: true, onViewChange });
+    const target = present.mock.calls.at(-1)?.[0]?.targets[0];
+    if (!target) throw new Error("No off-camera control");
+    expect(surface.selectPano(target)).toBe(true);
+    expect(surface.selectPano(target)).toBe(false);
+    expect(onViewChange.mock.calls).toEqual([["auto"]]);
+    expect(onManualChange.mock.calls).toEqual([[true], [false]]);
+    expect(present.mock.calls.at(-1)?.[0]).toBeUndefined();
+    surface.configure({ ...settings, pano: false, onViewChange });
+    expect(video.currentTime).toBe(4.25);
+    expect(video.paused).toBe(true);
+    Object.assign(video, { paused: false });
+    surface.configure({ ...settings, pano: false });
+    video.dispatchEvent(new Event("play"));
+    surface.frame(video, 1.6, [60, 16, 50, 88, [other]]);
+    expect(onFollowChange.mock.calls).toEqual([[true]]);
+    const next: ReplaySpot = [...other];
+    next[9] = 0;
+    surface.frame(video, 1.8, [60, 16, 50, 88, [next]]);
+    expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
+    surface.dispose();
+  });
+
+  it("only offers a paused, mapped, current mark and never accepts a stale control", () => {
+    for (const reason of [
+      "playing",
+      "ended",
+      "new-frame",
+      "clear",
+      "unmount",
+      "lens",
+      "source",
+      "raw",
+      "off",
+      "focus",
+      "disabled",
+    ]) {
+      const { surface, video, present, settings, onFollowChange } = controls();
+      const onViewChange = vi.fn();
+      const options = { ...settings, pano: true, onViewChange };
+      surface.configure(options);
+      const target = present.mock.calls.at(-1)?.[0]?.targets[0];
+      if (!target) throw new Error("Missing control");
+      switch (reason) {
+        case "playing":
+          Object.assign(video, { paused: false });
+          video.dispatchEvent(new Event("play"));
+          break;
+        case "ended":
+          Object.assign(video, { ended: true });
+          break;
+        case "new-frame":
+          surface.frame(video, focus.seconds + 1, tick);
+          break;
+        case "clear":
+          surface.clear();
+          break;
+        case "unmount":
+          surface.dispose();
+          break;
+        case "lens":
+          surface.configure({ ...options, lens: [1, 22, 1] });
+          break;
+        case "source":
+          video.src = "blob:another";
+          break;
+        case "raw":
+          surface.frame(video, focus.seconds, null, true);
+          break;
+        case "off":
+          surface.configure({ ...options, overlay: false });
+          break;
+        case "focus":
+          surface.configure({ ...options, focus });
+          break;
+        case "disabled":
+          surface.configure({ ...options, onViewChange: undefined });
+          break;
+      }
+      expect(surface.selectPano(target), reason).toBe(false);
+      expect(onViewChange).not.toHaveBeenCalled();
+      expect(onFollowChange).not.toHaveBeenCalled();
+      if (reason !== "unmount") surface.dispose();
+    }
+  });
 
   it("selects a visible uncalibrated box, marks only that contact and resets on demand", () => {
     const {

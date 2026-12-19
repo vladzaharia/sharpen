@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
-import { continueSkater, followCamera, pickSkater } from "./follow";
+import {
+  aboveSkates,
+  continueSkater,
+  followCamera,
+  panoTargets,
+  pickSkater,
+  targetSize,
+} from "./follow";
 import { type Camera, camera, type Point } from "./lens";
 
 function shot(): Camera {
@@ -23,6 +30,80 @@ function offset(dx: number, id = 0, source = base) {
   spot[1] += dx;
   return spot;
 }
+
+describe("selecting from the full recording", () => {
+  it("opens either end even outside Auto and keeps the selected skater and game time", () => {
+    const lens: Camera["lens"] = [-1.1, 19.88, 0.72];
+    const left = offset(-1240, 13);
+    const right = offset(1320, 5, raw);
+    const auto = camera(lens, [60, 17, 48]);
+    expect(auto?.project(left[1], left[2])).toBeNull();
+    for (const width of [276, 352, 620, 1260]) {
+      const list = panoTargets(lens, [right, left, base], width, 152.25);
+      expect(list.map((t) => t.follow.spot)).toEqual([left, base, right]);
+      for (const { x, y, follow } of list) {
+        const [, u, v, , h] = follow.spot;
+        expect(follow.since).toBe(152.25);
+        expect(x).toBeCloseTo((width * (u - 1919.5)) / 3840);
+        expect(y).toBeCloseTo((width * (v - 959.5)) / 3840);
+        for (const p of [v - h, v - 0.46 * h, v])
+          expect(
+            follow.view.project(u, p)?.every((n) => n >= 0.02 && n <= 0.98),
+          ).toBe(true);
+      }
+    }
+  });
+
+  it("excludes unstable sightings, hidden collisions and clipped hit areas", () => {
+    const hidden = offset(44, 3);
+    hidden[7] = 0;
+    const seen = (spots: ReplaySpot[]) => panoTargets(view.lens, spots, 320, 1);
+    expect(seen([base, hidden])).toEqual([]);
+    expect(seen([historical])).toEqual([]);
+    expect(seen([offset(-1800, 1), offset(1850, 2)])).toEqual([]);
+    expect(seen([base, offset(400, 0)])).toEqual([]);
+    expect(panoTargets(view.lens, [base], 0, 1)).toEqual([]);
+    // A lower body occupies the control area, though their skate marks
+    // alone are well separated in the corrected view.
+    const below = offset(0, 42);
+    below[2] += 240;
+    expect(seen([base, below]).map((t) => t.follow.spot)).toEqual([below]);
+  });
+
+  it("keeps full touch targets disjoint, on the picture and independent of scan order", () => {
+    const row = Array.from({ length: 10 }, (_, i) =>
+      offset(i * 360 - 1630, i + 1),
+    );
+    for (const width of [280, 350, 718, 1150]) {
+      const picks = (spots: ReplaySpot[]) =>
+        panoTargets(view.lens, spots, width, 5);
+      const choices = picks(row);
+      expect(choices.length).toBeGreaterThan(1);
+      expect(choices.map((c) => c.follow.spot)).toEqual(
+        picks([...row].reverse()).map((c) => c.follow.spot),
+      );
+      for (const target of choices) {
+        expect(Math.abs(target.x) + targetSize / 2).toBeLessThanOrEqual(
+          width / 2,
+        );
+        expect(target.y - aboveSkates).toBeGreaterThanOrEqual(
+          (-width * 9) / 32,
+        );
+        expect(target.y - aboveSkates + targetSize).toBeLessThanOrEqual(
+          (width * 9) / 32,
+        );
+        for (const other of choices)
+          if (other !== target)
+            expect(
+              Math.max(
+                Math.abs(target.x - other.x),
+                Math.abs(target.y - other.y),
+              ),
+            ).toBeGreaterThanOrEqual(targetSize);
+      }
+    }
+  });
+});
 
 describe("measured follow targets", () => {
   it("selects the clearly closest visible mark, independent of order, ID, side and motion", () => {

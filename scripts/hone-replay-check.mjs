@@ -111,6 +111,22 @@ async function controls(page, traffic) {
   assert.ok(await radio(page, "Pano").isChecked());
   assert.ok(await button(page, "Zoom in").isDisabled());
   await frame(page, "red");
+  const marks = page.getByRole("switch", { name: "Mark skaters" });
+  const skater = button(page, "Follow skater 1 of 1 in Auto");
+  assert.equal(await skater.count(), 0);
+  await marks.check();
+  await skater.click();
+  assert.ok(await radio(page, "Auto").isChecked());
+  assert.ok(
+    await button(page, "Pan and zoom video").evaluate(
+      (b) => b === document.activeElement,
+    ),
+  );
+  assert.equal(await clock(page).inputValue(), "0");
+  await frame(page, "green");
+  await button(page, "Stop following").click();
+  await marks.uncheck();
+  await radio(page, "Pano").click();
   await radio(page, "Auto").click();
   assert.ok(await radio(page, "Auto").isChecked());
   await frame(page, "blue");

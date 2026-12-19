@@ -1,3 +1,4 @@
+import { ZoomIn } from "lucide-react";
 import {
   type Ref,
   useImperativeHandle,
@@ -5,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { IconButton } from "../../../../packages/ui/src";
 import type {
   ReplayLens,
   ReplaySpot,
@@ -12,10 +14,14 @@ import type {
 } from "../../../../src/team/coaching/replay-format";
 import { progressiveSource } from "./deck";
 import {
+  aboveSkates,
   continueSkater,
   type Follow,
   followCamera,
+  type PanoTarget,
+  panoTargets,
   pickSkater,
+  targetSize,
 } from "./follow";
 import {
   advanceCamera,
@@ -51,7 +57,9 @@ type Settings = {
   focus?: ReplayFocus;
   onManualChange?: (manual: boolean) => void;
   onFollowChange?: (following: boolean) => void;
+  onViewChange?: (view: "auto") => void;
 };
+type TargetList = { revision: number; targets: PanoTarget[] };
 type Props = Settings & {
   ref?: Ref<ReplaySurfaceHandle>;
   className?: string;
@@ -326,6 +334,7 @@ export function mountSurface(
   base: HTMLCanvasElement,
   layer: HTMLCanvasElement,
   announce: (message: string) => void,
+  present?: (choices?: TargetList) => void,
 ) {
   const ctx = layer.getContext("2d");
   if (!ctx) return;
@@ -337,6 +346,10 @@ export function mountSurface(
   let view: Camera | null = null;
   let manual: Pose | undefined;
   let following: Follow | undefined;
+  let revision = 0;
+  let offered:
+    | { frame: Frame; width: number; targets: PanoTarget[] }
+    | undefined;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let accent = "";
   let font = "sans-serif";
@@ -366,7 +379,13 @@ export function mountSurface(
       settings.onFollowChange?.(!!next);
     }
   };
+  const withdraw = () => {
+    if (!offered) return;
+    offered = undefined;
+    present?.();
+  };
   const clear = () => {
+    withdraw();
     cancel();
     follow();
     cancelPresented?.();
@@ -430,11 +449,27 @@ export function mountSurface(
         density,
         following?.spot,
       );
+    if (
+      present &&
+      settings.onViewChange &&
+      pano &&
+      lens &&
+      spots?.length &&
+      video.paused &&
+      !video.ended &&
+      !settings.focus?.marks.length
+    ) {
+      const displayed = width / density;
+      if (offered?.frame === current && offered.width === displayed) return;
+      const targets = panoTargets(lens, spots, displayed, seconds);
+      offered = { frame: current, width: displayed, targets };
+      present(targets.length ? { revision: ++revision, targets } : undefined);
+    } else withdraw();
   };
   function playback() {
     if (!current) return;
     if (current.video.ended) follow();
-    else if (!settings.focus) return;
+    else if (!settings.focus && !(settings.pano && settings.overlay)) return;
     paint();
   }
   const upload = () => {
@@ -561,7 +596,7 @@ export function mountSurface(
   base.addEventListener("webglcontextrestored", restored);
   const resize = () => {
     const displayed = Math.min(base.clientWidth, (base.clientHeight * 16) / 9);
-    if (!displayed) return;
+    if (!displayed) return withdraw();
     const pixels = Math.min(
       1920,
       displayed * Math.min(2, window.devicePixelRatio),
@@ -647,7 +682,36 @@ export function mountSurface(
     clear,
     reset,
     zoom,
+    selectPano(target: PanoTarget) {
+      if (
+        !current ||
+        current !== offered?.frame ||
+        !offered.targets.includes(target) ||
+        !settings.onViewChange ||
+        !settings.pano ||
+        !settings.overlay ||
+        !current.video.paused ||
+        current.video.ended
+      )
+        return false;
+      if (!available(current, settings.lens)) {
+        clear();
+        return false;
+      }
+      // Commit the camera and selected contact together. React will mirror
+      // the mode without interpreting the handoff as a manual camera change.
+      settings.onViewChange("auto");
+      settings = { ...settings, pano: false };
+      if (manual) {
+        manual = undefined;
+        settings.onManualChange?.(false);
+      }
+      follow(target.follow);
+      paint();
+      return true;
+    },
     configure(next: Settings) {
+      const selectionChanged = !!settings.onViewChange !== !!next.onViewChange;
       const focusChanged =
         settings.focus?.seconds !== next.focus?.seconds ||
         settings.focus?.marks.length !== next.focus?.marks.length ||
@@ -672,7 +736,7 @@ export function mountSurface(
         clear();
         if (manual) reset();
       }
-      if (changed) {
+      if (changed || selectionChanged) {
         if (next.overlay || next.focus) {
           const style = getComputedStyle(layer);
           accent = style.color;
@@ -790,15 +854,24 @@ export function ReplaySurface({
   focus,
   onManualChange,
   onFollowChange,
+  onViewChange,
   className,
 }: Props) {
   const base = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLCanvasElement>(null);
   const [status, announce] = useState("");
+  const [choices, present] = useState<TargetList>();
+  const pan = useRef<HTMLButtonElement>(null);
+  const handoff = useRef(false);
   const surface = useRef<ReturnType<typeof mountSurface>>(undefined);
   useLayoutEffect(() => {
     if (base.current && layer.current)
-      surface.current = mountSurface(base.current, layer.current, announce);
+      surface.current = mountSurface(
+        base.current,
+        layer.current,
+        announce,
+        present,
+      );
     return () => {
       surface.current?.dispose();
       surface.current = undefined;
@@ -812,8 +885,19 @@ export function ReplaySurface({
       focus,
       onManualChange,
       onFollowChange,
+      onViewChange,
     });
-  }, [lens, pano, overlay, focus, onManualChange, onFollowChange]);
+    if (handoff.current && !pano) pan.current?.focus({ preventScroll: true });
+    handoff.current = false;
+  }, [
+    lens,
+    pano,
+    overlay,
+    focus,
+    onManualChange,
+    onFollowChange,
+    onViewChange,
+  ]);
   useImperativeHandle(
     ref,
     () => ({
@@ -837,8 +921,31 @@ export function ReplaySurface({
       <span className="sr-only" role="status">
         {status}
       </span>
+      {choices && lens && pano && canFollow && onViewChange && (
+        <div className="hone-pano-targets">
+          {choices.targets.map((target, i) => (
+            <IconButton
+              key={`${choices.revision}-${target.follow.spot[0]}`}
+              label={`Follow skater ${i + 1} of ${choices.targets.length} in Auto`}
+              variant="quiet"
+              style={{
+                left: `calc(50% + ${target.x - targetSize / 2}px)`,
+                top: `calc(50% + ${target.y - aboveSkates}px)`,
+                width: targetSize,
+                height: targetSize,
+              }}
+              onClick={() => {
+                handoff.current = surface.current?.selectPano(target) === true;
+              }}
+            >
+              <ZoomIn size={16} aria-hidden />
+            </IconButton>
+          ))}
+        </div>
+      )}
       {lens && !pano && (
         <button
+          ref={pan}
           type="button"
           aria-label="Pan and zoom video"
           aria-keyshortcuts={`ArrowLeft ArrowRight ArrowUp ArrowDown + - Home${canFollow ? " F" : ""}`}
