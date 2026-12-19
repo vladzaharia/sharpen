@@ -7,7 +7,7 @@ import {
   validReplayMap,
 } from "../../../../src/team/coaching/replay-format";
 
-import { replayTickAt } from "./lens";
+import { type Pose, replayTickAt, seamPose } from "./lens";
 
 export type DeckState = {
   seconds: number;
@@ -39,6 +39,8 @@ type Slot = {
   blob?: string;
   ticks?: ReplayTick[];
   offset: number;
+  exposure?: number;
+  leading?: Pose;
   prepared: boolean;
   primed: boolean;
   ready: boolean;
@@ -233,7 +235,7 @@ export class Deck {
     this.move(part, Math.max(at, part.start));
   }
 
-  private move(part: ReplayPart, at: number) {
+  private move(part: ReplayPart, at: number, leading?: Pose) {
     this.stop();
     this.ended = false;
     this.seconds = at;
@@ -250,12 +252,14 @@ export class Deck {
       this.next = undefined;
     }
     const slot = this.current;
+    slot.leading = leading;
     slot.offset = this.seconds - part.start;
     if (slot.ready && Math.abs(slot.video.currentTime - slot.offset) < 1e-6) {
       this.paint(slot, slot.video.currentTime);
     } else {
       this.options.clear();
       slot.ready = false;
+      slot.exposure = undefined;
       this.update();
       if (slot.prepared) this.align(slot);
     }
@@ -484,10 +488,28 @@ export class Deck {
     if (next && !this.next) this.next = this.open(next);
   }
 
+  private adjacent({ part }: Slot) {
+    const upcoming = this.next;
+    const head = upcoming?.ticks?.[0];
+    if (
+      upcoming &&
+      head &&
+      upcoming.part.index === part.index + 1 &&
+      upcoming.part.start + (head[5] ?? 0) / 1e6 < this.end &&
+      Math.abs(upcoming.part.start - endOf(part)) <= 1e-6
+    )
+      return { end: part.seconds, tick: head };
+  }
+
   private advance(slot: Slot) {
     const next = this.successor(slot);
-    if (next) this.move(next, next.start);
-    else this.finish(Math.min(this.end, endOf(slot.part)));
+    if (!next) return this.finish(Math.min(this.end, endOf(slot.part)));
+    const edge = this.adjacent(slot);
+    const leading =
+      edge?.tick[5] && slot.ticks
+        ? seamPose(slot.ticks, Math.round(edge.end * 1e6), edge)
+        : undefined;
+    this.move(next, next.start, leading);
   }
 
   // WebKit can fire both loadeddata and seeked before drawImage has a frame.
@@ -514,6 +536,7 @@ export class Deck {
       if (slot.probe !== undefined) cancelAnimationFrame(slot.probe);
       slot.probe = undefined;
       slot.primed = true;
+      slot.exposure = time;
       const first = !slot.ready;
       slot.ready = true;
       if (slot !== this.current) return;
@@ -547,21 +570,13 @@ export class Deck {
     this.seconds = seconds;
     let tick: ReplayTick | null = null;
     if (slot.ticks) {
-      const upcoming = this.next;
-      const head = upcoming?.ticks?.[0];
-      const edge =
-        upcoming &&
-        head &&
-        upcoming.part.index === part.index + 1 &&
-        upcoming.part.start < this.end &&
-        Math.abs(upcoming.part.start - endOf(part)) <= 1e-6
-          ? { end: part.seconds, tick: head }
-          : undefined;
-      const i = Math.min(slot.ticks.length - 1, Math.floor(local * 5 + 1e-7));
-      const current = slot.ticks[i];
-      tick = current?.[4]
-        ? (replayTickAt(slot.ticks, local, edge) ?? current)
-        : (current ?? null);
+      const edge = this.adjacent(slot);
+      // On a precise seek the requested clock can be several milliseconds
+      // later than the actual picture on screen. Redraw that picture's marks.
+      tick = replayTickAt(slot.ticks, slot.exposure ?? local, edge, {
+        holdMissing: true,
+        leading: slot.leading,
+      });
     }
     this.options.frame(video, seconds, tick);
     this.update();

@@ -220,6 +220,36 @@ describe("camera at a movie seam", () => {
     [[7, 1454, 640, 55, 170, null, null, 2, 0, 1, 10, 0]],
   ];
 
+  it("never brings a later skater into an earlier frame when exposures share a bin", () => {
+    const map: ReplayTick[] = [
+      [0, 9, 55, 95, now[4], 10_000],
+      [4, 10, 57, 90, next[4], 193_000],
+      [6, 11, 59, 95, null, 393_000],
+    ];
+    expect(replayTickAt(map, 0.009999)).toEqual([0, 9, 55, 0, null]);
+    expect(replayTickAt(map, 0.01)).toBe(map[0]);
+    expect(replayTickAt(map, 0.1015)).toEqual([2, 9.5, 56, 95, now[4]]);
+    expect(replayTickAt(map, 0.192999)?.[4]).toBe(now[4]);
+    expect(replayTickAt(map, 0.193)).toBe(map[1]);
+    expect(replayTickAt(map, 0.3)).toBe(map[1]);
+    expect(replayTickAt(map, 0.393)).toBe(map[2]);
+    expect(replayTickAt(map, 0.031)?.[4]).toBe(now[4]);
+  });
+
+  it("accounts for a delayed first measurement on the next movie", () => {
+    const a: ReplayTick = [0, 9, 55, 95, now[4], 140_000];
+    const b: ReplayTick = [4, 10, 57, 90, next[4], 40_000];
+    expect(replayTickAt([a], 0.24, { end: 0.3, tick: b })).toEqual([
+      2,
+      9.5,
+      56,
+      95,
+      now[4],
+    ]);
+    expect(replayTickAt([b], 0.039999)?.[4]).toBeNull();
+    expect(replayTickAt([b], 0.04)).toBe(b);
+  });
+
   it("eases to the next pose over a shortened tick without moving a skater early", () => {
     const frame = replayTickAt([now], 0.05, { end: 0.1, tick: next });
     expect(frame?.slice(0, 4)).toEqual([2, 9.5, 56, 95]);

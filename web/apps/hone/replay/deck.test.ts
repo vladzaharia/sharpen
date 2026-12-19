@@ -1041,6 +1041,105 @@ describe("authenticated replay lifetime", () => {
 });
 
 describe("authorized camera smoothing", () => {
+  it.each(["connected", "cut", "seek", "short cue"] as const)(
+    "carries only the camera between measured frames across a file split (%s)",
+    async (kind) => {
+      const { deck, frame, video } = setup(async (part, map) =>
+        map
+          ? Response.json(
+              Array.from({ length: 10 }, (_, i) => [
+                part === 4 ? 0 : 4,
+                10,
+                54,
+                90,
+                [
+                  [
+                    8,
+                    i + 100,
+                    300,
+                    40,
+                    85,
+                    null,
+                    null,
+                    1,
+                    0,
+                    kind === "cut" ? 0 : 1,
+                    0,
+                    0,
+                  ],
+                ],
+                100_000 + i * 200_000,
+              ]),
+            )
+          : response(part, false),
+      );
+      if (kind === "short cue") deck.cue(10.25, 12.35);
+      deck.play();
+      await flush();
+      const a = video(0),
+        b = video(1);
+      b.metadata();
+      b.present();
+      a.metadata();
+      a.present(0);
+      a.present(1.95);
+      const eligible = kind !== "cut" && kind !== "short cue";
+      expect(frame.mock.lastCall?.[2]?.[0]).toBe(eligible ? 1 : 0);
+      if (kind === "seek") deck.seek(12.25);
+      else a.end();
+      expect(frame.mock.lastCall?.[2]).toEqual([
+        kind === "connected" ? 2 : 4,
+        10,
+        54,
+        0,
+        null,
+      ]);
+      b.present(0.05);
+      expect(frame.mock.lastCall?.[2]).toEqual([
+        kind === "connected" ? 3 : 4,
+        10,
+        54,
+        0,
+        null,
+      ]);
+      if (kind !== "short cue") {
+        b.present(0.1);
+        expect(frame.mock.lastCall?.[2]?.[4]?.[0]?.[1]).toBe(100);
+      }
+      deck.dispose();
+    },
+  );
+
+  it("uses the displayed exposure after a precise seek and a paused redraw", async () => {
+    const { deck, frame, video, error } = setup(async (i, map) =>
+      map
+        ? Response.json(
+            Array.from({ length: 10 }, (_, j) => [
+              j,
+              10,
+              54,
+              90,
+              [[8, j + 100, 300, 40, 85, null, null, 1, 0, 1, 0, 0]],
+              10_000 + j * 200_000,
+            ]),
+          )
+        : response(i, false),
+    );
+    deck.seek(10.465);
+    await flush();
+    const v = video(0);
+    v.metadata();
+    v.present(0.209999);
+    expect(frame.mock.lastCall?.[2]?.[4]?.[0]?.[1]).toBe(100);
+    deck.redraw();
+    expect(frame.mock.lastCall?.[2]?.[4]?.[0]?.[1]).toBe(100);
+    deck.play();
+    v.present(0.21);
+    expect(frame.mock.lastCall?.[2]?.[4]?.[0]?.[1]).toBe(101);
+    expect(error).not.toHaveBeenCalled();
+    deck.dispose();
+  });
+
   it.each(["connected", "gap", "skipped", "limit", "unlinked"] as const)(
     "eases on continuous tracks in authorized, adjacent footage only (%s)",
     async (kind) => {

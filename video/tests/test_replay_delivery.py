@@ -168,8 +168,19 @@ class ReplayDeliveryTests(Offline):
             raw = self.read(api, folder / f"{i}.json", "application/json")
             self.assertLessEqual(len(raw), 512 * 1024)
             ticks: Ticks = json.loads(raw)
-            self.assertEqual(len(ticks), math.ceil(part["seconds"] * 5 - 1e-7))
-            for yaw, pitch, fov, confidence, spots in ticks:
+            count = math.ceil(part["seconds"] * 5 - 1e-7)
+            if len(ticks[0]) == 5:
+                self.assertEqual(len(ticks), count)
+                self.assertTrue(all(len(t) == 5 for t in ticks))
+            else:
+                self.assertLessEqual(len(ticks), count * 2 + 1)
+                offsets = [t[5] for t in ticks]
+                self.assertTrue(all(type(n) is int for n in offsets))
+                self.assertEqual(offsets, sorted(set(offsets)))
+                self.assertGreaterEqual(offsets[0], 0)
+                self.assertLess(offsets[-1], round(part["seconds"] * 1e6))
+            for tick in ticks:
+                yaw, pitch, fov, confidence, spots = tick[:5]
                 self.assertTrue(-90 <= yaw <= 90 and -10 <= pitch <= 75 and 23 <= fov <= 94)
                 self.assertTrue(0 <= confidence <= 100)
                 if spots is None:
@@ -214,7 +225,14 @@ class ReplayDeliveryTests(Offline):
             adapter.download.assert_not_called()
             self.assertEqual(authorize(api, offer["key"], True), 204)
             result = api.finish()
-            (first, _), (second, _) = self.archive(api, result, 5)
+            (first, slow), (second, normal) = self.archive(api, result, 5)
+            # Each 2 fps exposure keeps its own time. The intervening
+            # unmeasured intervals must not become detections.
+            self.assertEqual(
+                [row[5] for row in slow if row[4] is not None],
+                [0, 500_000, 1_000_000, 1_500_000],
+            )
+            self.assertEqual(sum(row[4] is not None for row in normal), 15)
             self.assertEqual((result["downloads"], result["reviewed"], result["clips"]), (2, 0, []))
             self.assertEqual(result["coverage"]["mode"], "full")
             self.assertEqual(
