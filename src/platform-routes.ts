@@ -83,7 +83,7 @@ async function filmReservation(
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    encoder.encode(`sharpen:film-review:v1\0${data}`),
+    encoder.encode(`sharpen/platform/film-review/v1\0${data}`),
   );
   return { jobId, created, version: base64url(new Uint8Array(signature)) };
 }
