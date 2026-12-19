@@ -10,12 +10,14 @@ import {
 } from "./replay-parent";
 import {
   type Angle,
+  type ClipMarker,
   type EvidenceGame,
   type Finding,
   isMetric,
   isRisk,
   type Matchup,
   type Metric,
+  type ReviewedSequence,
   type ScoutProfile,
   type Side,
   topics,
@@ -47,10 +49,13 @@ type ClipRow = {
   start: number;
   end: number;
   at: number;
+  before_at: number | null;
+  after_at: number | null;
   score: number;
   angle: Angle;
   metric: Metric;
   observed: number | null;
+  confidence: number;
   expires: number;
   unit: string | null;
   person: string | null;
@@ -113,6 +118,35 @@ function validClip(
       Array.isArray(c.reads) &&
       c.reads.length <= 32,
   );
+}
+
+// Only the processor sees the two providers' submitted frame indices. Keep
+// their agreed timestamps together or omit the pair without losing the read.
+function reviewedSequence(
+  clip: Pick<ReviewedClip, "start" | "end">,
+  at: number,
+  sequence?: ReviewedSequence,
+): ReviewedSequence | undefined {
+  if (
+    !sequence ||
+    typeof sequence !== "object" ||
+    Array.isArray(sequence) ||
+    Object.keys(sequence).length !== 2 ||
+    !Object.hasOwn(sequence, "before") ||
+    !Object.hasOwn(sequence, "after")
+  )
+    return;
+  const { start, end } = clip;
+  const { before, after } = sequence;
+  if (
+    [start, before, at, after, end].every(Number.isFinite) &&
+    0 <= start &&
+    start <= before &&
+    before < at &&
+    at < after &&
+    after < end
+  )
+    return { before, after };
 }
 
 /** One eligibility and de-duplication pass, shared by storage and the
@@ -265,12 +299,17 @@ export function saveEvidence(
         read.confidence >= 0.8 && read.observed !== null
           ? Number(read.observed)
           : null;
+      const sequence =
+        observed === null
+          ? undefined
+          : reviewedSequence(c, read.at, read.sequence);
       if (observed !== null && !goalie) {
         if (number !== null) visible.add(number);
         if (unit) for (const n of JSON.parse(unit) as number[]) visible.add(n);
       }
       sql.exec(
-        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at) VALUES(?,?,?,?,?,?,?,?)`,
+        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at,before_at,after_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?)`,
         id,
         read.side,
         read.metric,
@@ -279,6 +318,8 @@ export function saveEvidence(
         number,
         unit,
         read.at,
+        sequence?.before ?? null,
+        sequence?.after ?? null,
       );
     }
     const samples = admittedSamples(c, b.side, visible);
@@ -305,7 +346,8 @@ function facts(sql: Sql, team: string, now: number) {
     ), valid AS MATERIALIZED (${assignedNumbers("recent")}) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
       ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
         c.id clip,c.start,c.end,j.replay,j.inherited,
-        c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.at,r.unit,r.jersey,n.person_id person
+        c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.confidence,r.at,r.before_at,r.after_at,
+        r.unit,r.jersey,n.person_id person
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON j.id=n.job AND n.number=r.jersey AND j.our_side=r.side
       WHERE NOT EXISTS (
@@ -356,6 +398,29 @@ const weight = (f: Finding) => {
   );
 };
 
+function marker(r: ClipRow): ClipMarker {
+  const sequence =
+    (r.observed === 0 || r.observed === 1) &&
+    inside(r.confidence, 0.8, 1) &&
+    r.before_at !== null &&
+    r.after_at !== null &&
+    reviewedSequence(r, r.at, { before: r.before_at, after: r.after_at });
+  return {
+    id: r.clip,
+    ...(r.replay > 0 &&
+      r.angle === "rink" &&
+      r.kind !== "practice" && {
+        replay: { start: r.start, end: r.end },
+        ...(r.our_side !== null && { reel: `game-${r.job}` }),
+      }),
+    at: r.at,
+    ...(sequence && { sequence }),
+    angle: r.angle,
+    matched: !!r.observed,
+    score: r.score,
+  };
+}
+
 function summarize(rows: ClipRow[], now: number): Finding[] {
   const results: Finding[] = [];
   for (const [key, reads] of group(rows, (r) => r.metric)) {
@@ -384,19 +449,7 @@ function summarize(rows: ClipRow[], now: number): Finding[] {
         clips: known
           .filter((r) => r.expires > now)
           .sort((a, b) => b.score - a.score || a.at - b.at)
-          .map((r) => ({
-            id: r.clip,
-            ...(r.replay > 0 &&
-              r.angle === "rink" &&
-              r.kind !== "practice" && {
-                replay: { start: r.start, end: r.end },
-                ...(r.our_side !== null && { reel: `game-${r.job}` }),
-              }),
-            at: r.at,
-            angle: r.angle,
-            matched: !!r.observed,
-            score: r.score,
-          })),
+          .map(marker),
       });
     }
     // Game, scrimmage and practice opportunities are not interchangeable.

@@ -153,8 +153,8 @@
     "name": "Offside risk",
     "scheme": "scout15",
     "denom": "entries with the puck and skates visible at the line",
-    "action": "Push back on alternating inside edges as the carrier speeds up. Play to the whistle.",
-    "observed": "Their wing crosses our blue line before the puck as the carrier slows.",
+    "action": "Keep the puck carrier in front of you. Cover the inside lane and play to the whistle.",
+    "observed": "Their wing stays inside our zone ahead of the puck as the carrier slows.",
     "more": "If the wing clears the zone before the puck enters, track the return. Keep defending until the whistle.",
     "drill": 25,
     "kind": "scout"
@@ -281,7 +281,7 @@
   "finish": {
     "name": "Shots on target",
     "denom": "visible shot attempts with the goal in view",
-    "observed": "The puck enters the goal or would have entered without the goalie’s save.",
+    "observed": "A shot between the posts and under the bar goes in or is visibly saved.",
     "action": "Pick a clear lane. Set your blade before the pass arrives and finish toward the target.",
     "scheme": "d6",
     "drill": 6,
@@ -292,7 +292,7 @@
     "name": "Outlet support",
     "denom": "retrievals with the support skater visible",
     "observed": "The receiver gets into a clear passing lane before the first pass.",
-    "action": "Check the second forechecker. Offer your blade outside the passing shadow.",
+    "action": "Check the second forechecker. Show your blade where their stick can’t block the pass.",
     "scheme": "press2",
     "drill": 1,
     "kind": "own"

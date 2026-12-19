@@ -1,6 +1,6 @@
 import type { JerseyColors } from "../../core/jerseys";
 import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
-import type { Angle, Metric, Side } from "./topics";
+import type { Angle, Metric, ReviewedSequence, Side } from "./topics";
 
 export type { JerseyColors };
 export type NumberLink = { number: number; personId: string; goalie: boolean };
@@ -56,6 +56,7 @@ export type Read = {
   side: Side;
   metric: Metric;
   at: number;
+  sequence?: ReviewedSequence;
   observed: boolean | null;
   confidence: number;
   sideConfidence: number;

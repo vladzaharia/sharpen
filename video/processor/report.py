@@ -73,6 +73,10 @@ def timed_evidence(clip: Record) -> bool:
         times.append(at)
     return (
         clip["at"] in times[1:-1]
+        and (
+            "detailAt" not in clip
+            or (numeric(clip["detailAt"], times[1], times[-2]) and clip["detailAt"] in times)
+        )
         and all(p["at"] in times for p in clip.get("puckCandidates", []))
         and all(
             all(p["at"] in times for p in track.get("observations", []))
@@ -99,6 +103,23 @@ def _read(row: Record, clip: Record, scope: Scope, registry: dict[str, Record]) 
     result = {
         k: row[k] for k in ("metric", "side", "at", "observed", "confidence", "sideConfidence")
     }
+    if "sequence" in row:
+        sequence = row["sequence"]
+        require(isinstance(sequence, dict), "invalid_result")
+        before, after = sequence.get("before"), sequence.get("after")
+        require(
+            row["observed"] is not None
+            and row["confidence"] >= 0.8
+            and row["sideConfidence"] >= 0.9
+            and clip["start"] >= 0
+            and numeric(before, clip["start"], row["at"])
+            and numeric(after, row["at"], clip["end"])
+            and before < row["at"] < after < clip["end"]
+            and timed_evidence(clip)
+            and {before, row["at"], after} <= {frame["at"] for frame in clip["frames"]},
+            "invalid_result",
+        )
+        result["sequence"] = {"before": before, "after": after}
     if scope.level == "own" and side == scope.side:
         number = row.get("number")
         if number is not None:
@@ -220,7 +241,7 @@ def publish(
         )
         clip = {k: original[k] for k in CLIP_FIELDS}
         clip["score"] = row["score"]
-        clip["reads"] = [_read(r, clip, scope, registry) for r in row["reads"]]
+        clip["reads"] = [_read(r, original, scope, registry) for r in row["reads"]]
         if "samples" in row:
             spans = _samples(row["samples"], clip, original, scope, registry)
             if spans:
