@@ -146,6 +146,14 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   const number = await jersey.inputValue();
   await openReplay(t, traffic, action, `scrimmage-${day}`, at);
   if (capture) {
+    if (t.size[1] >= 1100) {
+      const video = await page.locator(".replay-room .rp-stage").boundingBox();
+      const cues = await page.locator(".replay-room .rp-stack").boundingBox();
+      assert.ok(
+        video && cues && video.x + video.width <= cues.x,
+        "Keep the full video beside the play list on desktop",
+      );
+    }
     await capture();
     await controls(page, traffic);
   }
