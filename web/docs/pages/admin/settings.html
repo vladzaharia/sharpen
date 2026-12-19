@@ -7,7 +7,7 @@ order: 6
 <p>In Front Office, open <strong>Server</strong> and choose <strong>Settings</strong>. Select a page and choose <strong>Save</strong> after editing. On a phone, use the back arrow beside the page title to return to Settings.</p>
 
 <h2 id="modules">Turn a module on or off</h2>
-<p>Under <strong>Modules</strong>, switch Teams, Sharpening or Ice times on or off. Review the change and confirm. Discord’s Administrator or Manage Server permission is required. Managers can see which modules are on.</p>
+<p>As a server administrator, switch <strong>Teams</strong>, <strong>Sharpening</strong> or <strong>Ice times</strong> under <strong>Modules</strong>. Review the change and confirm. An <a href="#roles">administrator role</a> or Discord’s Administrator or Manage Server permission gives you access. Managers can see which modules are on.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-settings-desktop.webp" alt="The Settings index groups modules, server access, team and sharpening choices, and ice times."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-settings-phone.webp" alt="Switches for Teams, Sharpening and Ice times appear first. Roles, Channels and Time zone are under Server."></figure>
@@ -21,14 +21,15 @@ order: 6
 <h2>Roles</h2>
 <p>Choose existing Discord roles. Managers and administrators can map <strong>Captains</strong> and <strong>Alternates</strong> across the server. Choose different roles for Captains and Alternates. An administrator can also set <a href="/docs/admin/teams#ranks">a rank for one player</a> on one team.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-settings-roles-desktop.webp" alt="Ranks has Managers, Captains and Alternates. Sharpening roles has Organizers, Sharpeners, Priority and Can reserve. Everyone can reserve here."></figure>
+<figure class="shot"><img src="/docs/img/admin-settings-roles-desktop.webp" alt="Administrators currently use Discord permissions. Managers, Captains and Alternates each have a role. Everyone can reserve here."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-settings-roles-phone.webp" alt="Roles separates team ranks from sharpening access. Organizers and Sharpeners have different roles selected."></figure>
 </div>
-<p>Administrators set the remaining roles.</p>
+<p>Administrators set the remaining roles. To delegate server access, open <strong>Administrators</strong> or <strong>Managers</strong>, choose roles and save. Use roles separate from the team’s roster. If your only administrator access comes from roles, keep at least one you hold.</p>
 <table>
 <caption>Access when a role is set or left blank</caption>
 <thead><tr><th>Role</th><th>Grants</th><th>When blank</th></tr></thead>
 <tbody>
+<tr><td>Administrators</td><td>Up to five roles can manage all settings for this server</td><td>Discord’s Administrator or Manage Server permission</td></tr>
 <tr><td>Managers</td><td>Up to five roles can manage teams, defaults and schedules</td><td>Administrators only</td></tr>
 <tr><td>Organizers</td><td>Schedule sharpening sessions</td><td>Sharpeners, managers and administrators can schedule</td></tr>
 <tr><td>Sharpeners</td><td>Review reservations and record work</td><td>Administrators only</td></tr>
@@ -36,7 +37,7 @@ order: 6
 <tr><td>Can reserve</td><td>Book a sharpening slot</td><td>Everyone</td></tr>
 </tbody>
 </table>
-<p>Managers and administrators can always schedule while Sharpening is on. To open scheduling to the whole server, an administrator can turn on <strong>Every member can create sessions</strong> under <strong>Sharpening</strong>.</p>
+<p>Managers and administrators can always schedule while Sharpening is on. To open scheduling to the whole server, go to <strong>Sharpening</strong>, then <strong>Bookings</strong> and turn on <strong>Every member can create sessions</strong>.</p>
 
 <h2>Channels</h2>
 <p>Review <a href="/docs/start/requirements#channels">what each channel receives</a> and check <a href="/docs/start/requirements#permissions">Sharpen’s permissions</a> before posting.</p>
@@ -58,17 +59,17 @@ order: 6
 </ul>
 
 <h2 id="time">Time zone</h2>
-<p>An administrator sets the <strong>Time zone</strong>. It starts at Los Angeles, Pacific Time. Managers can also set <strong>Quiet hours from</strong> and <strong>Quiet hours until</strong>. The default runs from 10 PM to 8 AM. See <a href="/docs/admin/messages#quiet-hours">which reminders wait</a>.</p>
+<p>An administrator opens <strong>Time zone</strong> and sets <strong>Club time</strong>. It starts at Los Angeles, Pacific Time. Managers can also set <strong>Quiet hours from</strong> and <strong>Quiet hours until</strong>. The default runs from 10 PM to 8 AM. See <a href="/docs/admin/messages#quiet-hours">which reminders wait</a>.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-settings-time-desktop.webp" alt="Time zone shows Los Angeles, Pacific time. Quiet hours start at 10 PM and end at 8 AM."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-settings-time-phone.webp" alt="On a phone, the Time zone selector sits above Quiet hours from and Quiet hours until."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-time-phone.webp" alt="On a phone, Club time sits above Quiet hours from and Quiet hours until."></figure>
 </div>
 
 <h2 id="league-and-messages">Choose a league</h2>
 <p id="choose-a-league" tabindex="-1">Under <strong>Teams</strong>, open <strong id="leagues">League and rinks</strong>. Managers and administrators can choose <strong>Change</strong> beside <strong>Server default</strong>. Use a team’s <strong id="edit-the-team">Edit</strong> button for an exception.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-settings-teams-desktop.webp" alt="League and rinks shows the server default and separate choices for the Ice Owls and Barn Owls."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-settings-teams-phone.webp" alt="Change sets the default league. Edit opens the league choice for Ice Owls or Barn Owls. Rulebooks are below."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-teams-phone.webp" alt="Change sets the default league. Edit opens the league choice for Ice Owls or Barn Owls."></figure>
 </div>
 <ol class="steps">
 <li><p id="choose-the-league" tabindex="-1">Choose <strong>Server default</strong>, a listed league or <strong>None</strong> to enter games and players by hand.</p></li>
@@ -76,17 +77,18 @@ order: 6
 <li><p id="save" tabindex="-1">Choose <strong>Save</strong>. To end an existing connection, choose <strong>None</strong>, save and confirm <strong>Stop syncing</strong>. Games and players already here stay.</p></li>
 </ol>
 <figure class="shot"><img src="/docs/img/admin-settings-leagues-desktop.webp" alt="The Ice Owls use the server’s league. Team link shows Ice Owls. Below it, Look up searches a rink’s schedule."></figure>
+<p id="settings" tabindex="-1">In <strong>League and rinks</strong>, an administrator can set <strong>League updates</strong> where the source supports it. Choose <strong>Off</strong>, <strong>Schedule only</strong> or the default <strong>Schedule, rosters and results</strong>.</p>
 
 <h3>Use a private calendar</h3>
 <p>On eligible servers an administrator can choose <strong>Calendar</strong>, paste the private <strong>Calendar link</strong> and choose <strong>Save</strong>. Keep the link private. Only administrators see the saved host. Open the team again to choose <strong>Replace</strong> or change the calendar’s <strong>Time zone</strong>.</p>
 <figure class="shot phone"><img src="/docs/img/admin-calendar-phone.webp" alt="The Barn Owls’ saved calendar shows only calendar.example.test. Replace and Time zone are available to the administrator."></figure>
 
 <h2>Rink schedule</h2>
-<p>In <strong>Leagues</strong>, choose <strong>Edit</strong> for the team. Scroll below the league fields to <strong>Rink schedule</strong>.</p>
+<p>In <strong>League and rinks</strong>, choose <strong>Edit</strong> for the team. Scroll below the league fields to <strong>Rink schedule</strong>.</p>
 <ol class="steps">
 <li><p id="look-up-the-team" tabindex="-1">Choose <strong>Look up</strong> beside the rink. If the schedule isn’t ready, try again shortly. If no team matches, check the name the rink uses.</p></li>
 <li><p id="link-it" tabindex="-1">Check the team and season, even for a single match. Choose <strong>Link</strong> beside the right one.</p></li>
-<li>Check <a href="/docs/admin/games#changes-to-review">Changes to review</a> for differences in time, rink or locker room. Captains and Alternates can answer in Discord or Rally. Managers can answer in Front Office or Rally.</li>
+<li>Open <strong>League sync</strong>, then <a href="/docs/admin/games#changes-to-review">Review</a> to compare times, rinks and locker rooms. Captains and Alternates can answer in Discord or Rally. Managers can answer in Front Office or Rally.</li>
 </ol>
 <figure class="shot"><img src="/docs/img/admin-rink-schedule-desktop.webp" alt="The linked rink shows Ice Owls for Winter 2026. Remove link is available on that row."></figure>
 <p id="remove-it-if-needed" tabindex="-1">To stop rink updates, choose <strong>Remove link</strong> and confirm. Existing games stay. Open questions from that link close.</p>
@@ -103,15 +105,14 @@ order: 6
 <figure class="shot phone"><img src="/docs/img/admin-settings-rulebooks-phone.webp" alt="Rulebooks shows which teams use each book. Change the default or pick a different book for a team."></figure>
 
 <h2>Team defaults</h2>
-<p id="settings" tabindex="-1">In <strong>League and rinks</strong>, an administrator can set <strong>League</strong> where the source supports it. Choose <strong>Off</strong>, <strong>Schedule only</strong> or the default <strong>Schedule, rosters and results</strong>.</p>
 <p>Open <strong>Teams</strong>, then <strong>Team defaults</strong>. Managers and administrators can change the following settings.</p>
 <figure class="shot"><img src="/docs/img/admin-settings-defaults-desktop.webp" alt="Team defaults for skater and goalie limits, season rollover and duties."></figure>
 <ul>
 <li>Leave <strong>Skater maximum</strong> and <strong>Goalie maximum</strong> blank for no cap, or set 1 to 40 skaters and 1 to 4 goalies.</li>
 <li>Choose <strong>Duties</strong> from Beer, Pucks, Water, Snacks, Laundry and Scorekeeper.</li>
-<li>Set <a href="/docs/admin/messages">Messages</a> and lineup defaults. An administrator can override these for a team.</li>
 <li>Review the <a href="/docs/admin/games#seasons">season requirements</a> before turning on <strong>Start next season automatically</strong>. It starts off.</li>
 </ul>
+<p>For roll call and lineup defaults, open <strong>Teams</strong>, then <a href="/docs/admin/messages">Messages</a>. An administrator can override these for a team.</p>
 
 <h2>Sharpening</h2>
 <p>Open <strong>Sharpening</strong> and choose <strong>Bookings</strong> for slot length, limits and closing times. Choose <strong>Session posts</strong> to set how early a session is announced. Administrators can change both pages. A Sharpener can change <strong>Post</strong>. With that role alone, the Sessions channel and time zone are read-only.</p>
@@ -138,11 +139,12 @@ order: 6
 <h3>Share equipment</h3>
 <p>Open <strong>Sharpening</strong>, then <strong>Equipment</strong>. Set the usual passes per blade and the warning level for ring life.</p>
 <figure class="shot"><img src="/docs/img/admin-settings-equipment-desktop.webp" alt="Equipment uses four passes per blade, a warning at 20 percent and the club’s own rings."></figure>
-<p>Under <strong>Equipment pool</strong>, choose <strong>Source</strong>, select the server whose equipment you use and choose <strong>Save</strong>. You need Administrator or Manage Server in both servers.</p>
+<p>Under <strong>Equipment pool</strong>, choose <strong>Source</strong>, select the server whose equipment you use and choose <strong>Save</strong>. You need administrator access on both servers.</p>
 <div class="warn"><p>Switching back to <strong>Own equipment</strong> is permanent. After <strong>Save</strong>, choose <strong>Leave permanently</strong> only if this server will always use its own equipment.</p></div>
 
 <h2>Offers</h2>
-<p>With Teams and Sharpening on, an administrator can adjust offers for free slots.</p>
+<p>With Teams and Sharpening on, open <strong>Sharpening</strong>, then <strong>Offers</strong> as an administrator. Choose how long to wait after a sharpening, how many players to contact and when to send the offers. An offer leaves the slot open until someone books it.</p>
+<figure class="shot"><img src="/docs/img/admin-settings-offers-desktop.webp" alt="Offers controls the wait after a sharpening, offers beyond free slots and the hours before a session."></figure>
 <table>
 <caption>When to offer a sharpening</caption>
 <thead><tr><th>Setting</th><th>Range</th><th>Default</th></tr></thead>

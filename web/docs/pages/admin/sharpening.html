@@ -5,12 +5,12 @@ aliases: organizer, schedule a session, Walk-ins, skate labels, rings
 group: admin
 order: 4
 -->
-<p>Open <strong>Sharpening</strong> in Front Office, then <strong>Sessions</strong>. For work at the rink, see <a href="/docs/player/sharpeners">For Sharpeners</a>.</p>
+<p>In Front Office, open <strong>Sharpening</strong>, then <strong>Sessions</strong>. If it’s missing, ask a server administrator to check the <a href="/docs/admin/settings#modules">module</a> and your <a href="/docs/admin/settings#roles">role</a>. For work at the rink, see <a href="/docs/player/sharpeners">For Sharpeners</a>.</p>
 
 <h2 id="sessions">Find the scheduling form</h2>
-<p>Managers, Organizers and administrators can schedule. A Sharpener can schedule if the server has no Organizers role, they also hold a scheduling role or <strong>Every member can create sessions</strong> is on.</p>
+<p>Managers, Organizers and administrators can schedule. When there’s no Organizers role, Sharpeners can schedule too. Turning on <strong>Every member can create sessions</strong> opens the form to everyone on the server.</p>
 <h3>Scheduling access only</h3>
-<p>The form opens on the page. Pick a day in the coming week or enter a later date. Check <strong>Post</strong> and <strong>Channel</strong> before you schedule. The page shows how many sessions you created.</p>
+<p>Pick a day in the coming week or enter a later date. Check <strong>Post</strong> and <strong>Channel</strong> before you schedule. You can also choose <strong>Import</strong>. You’ll see a count of the sessions you created. Sharpeners and administrators can open the bookings.</p>
 <figure class="shot phone"><img src="/docs/img/admin-organizer-phone.webp" alt="An Organizer has Import and the scheduling form. Tuesday the 22nd is selected for Winter skills at 6 PM Pacific with eight slots."></figure>
 <h3>Sharpener or administrator</h3>
 <p id="choose-schedule" tabindex="-1">Search by session or choose <strong>Upcoming</strong> or <strong>Past</strong>. If you can schedule, choose <strong>Schedule</strong> or <strong>Import</strong> beside the heading. Start the <a href="/docs/admin#guided-tours">Manage sharpening</a> tour here.</p>
@@ -24,9 +24,9 @@ order: 4
 <ol class="steps">
 <li>Enter a <strong>Name players see</strong> up to 200 characters. Set the <strong>Date</strong> and <strong>Time</strong> of the first slot in the server’s time zone.</li>
 <li>Choose <strong>Slots</strong> from 1 to the server maximum, up to 20. Check the <a href="/docs/admin/settings#sharpening">slot length and booking cutoff</a> before choosing how many pairs to take.</li>
-<li>Set <strong>Post</strong> from 0 to 60 days before the session. Zero posts now. The announcement must reach players before booking closes. Check the <strong>Channel</strong>.</li>
-<li><p id="add-early-booking" tabindex="-1">For early access, expand <strong>Priority booking</strong>. Choose a <strong>Role</strong> and set <strong>Opens</strong> to the time everyone else can book. Pick a time after now and before the session, or leave both fields empty.</p></li>
-<li><p id="save" tabindex="-1">For a series, set <strong>Repeat</strong> and <strong>Ends</strong>. Choose <strong>Review dates</strong> to check the first sessions before you choose <strong>Schedule</strong>.</p></li>
+<li>Choose the Discord <strong>Channel</strong>. Set <strong>Post</strong> from 0 to 60 days before the session. Zero posts now. If the posting time has passed, the post goes out now. Booking must still be open.</li>
+<li><p id="add-early-booking" tabindex="-1">For early access, expand <strong>Priority booking</strong>. Choose a <strong>Role</strong> and set <strong>Opens to everyone</strong>. Leave time between the post and this opening for the role to book. Give everyone else time before bookings close. For open booking, leave both fields empty.</p></li>
+<li><p id="save" tabindex="-1">For a series, set <strong>Repeat</strong> and <strong>Ends</strong>. Open <strong>Review dates</strong> to check the times, booking deadline and post. Then choose <strong>Schedule</strong>.</p></li>
 </ol>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-session-new-desktop.webp" alt="The weekly Winter skills series repeats on Tuesdays. Ends is set to After and Total is four sessions."></figure>
@@ -41,30 +41,41 @@ order: 4
 <h3>Import different dates</h3>
 <p>Choose <strong>Import</strong>. In <strong>Import schedule</strong>, paste 1 to 60 nonempty lines. Separate the date, 24-hour time, name and slot count with vertical bars.</p>
 <p><code>2026-12-22 | 18:00 | Winter skills | 8</code></p>
-<p>Set one <strong>Post</strong> and <strong>Channel</strong> for the whole list. Choose <strong>Import</strong>. If a line fails, check its separators and use a whole number for slots.</p>
+<p>Set <strong>Post</strong> and <strong>Channel</strong> for the whole list. Check the preview against your dates, times and slot counts, then choose <strong>Import</strong>. If a line fails, check its separators and use a whole number for slots. To give a role early access, use <strong>Schedule</strong> instead.</p>
+<figure class="shot"><img src="/docs/img/admin-session-import-desktop.webp" alt="Import schedule previews two sessions from the pasted rows. Winter skills has eight slots and Before practice has six."></figure>
 
 <h2>Change or cancel a session</h2>
-<p>As a Sharpener or administrator, select the session before it starts. Open the menu beside <strong>Event view</strong> and choose <strong>Edit session</strong>.</p>
+<p>As a Sharpener or administrator, open the session before it starts. Use the menu beside <strong>Event view</strong> and choose <strong>Edit session</strong>. Change the name, date, time or number of slots and choose <strong>Save</strong>. If slot 6 is booked, keep at least six slots.</p>
 <ul>
-<li>Before the booking post goes out, use <strong>Change channel</strong> to move it.</li>
+<li>Before the booking post goes out, use <strong>Change channel</strong> if there’s another channel to choose from.</li>
 <li>For <strong>Post failed</strong>, check channel access, then choose <strong>Repost</strong>.</li>
 <li>After posting, choose <strong>Open in Discord</strong> to check the announcement.</li>
 <li><p id="cancel-a-session" tabindex="-1">Choose <strong>Cancel session</strong> to remove open reservations. Completed work stays. For a series, check <strong>This session</strong> or <strong>This and all following</strong> before confirming.</p></li>
 </ul>
 
 <h2 id="a-session-s-page">Review reservations and Walk-ins</h2>
-<p>Select a session and choose <strong>Complete</strong> or <strong>Correct</strong> on a booking. Choose <strong>Event view</strong> to search the roster or see only pending work. Under <strong>More actions</strong>, choose <strong>Show slot times</strong>.</p>
+<p>Open a session, then choose <strong>Event view</strong>. Search by name or jersey number, or choose <strong>Pending</strong> to see the pairs still to review. Under <strong>More actions</strong>, choose <strong>Show slot times</strong>.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-event-desktop.webp" alt="Rae’s receipt shows 11 passes per blade and 22 cycles. The session used 30 cycles including Dee’s Walk-in. Correct outcome is below Next player."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-event-phone.webp" alt="Before Northshore shows 3 of 5 reviewed. Kim and Nik are pending. Sam is marked Not sharpened. Open in Grind opens this session."></figure>
 </div>
-<p>A hollow change goes after the regular slots. Ask the player to arrive at the start even if their slot shows a later time.</p>
-<p id="walk-ins" tabindex="-1">Choose <strong id="the-scanner">Open in Grind</strong> to work on this session. Choose <strong>Walk-in</strong> on the bench to include an extra pair. To record a separate visit, choose <strong>No session</strong> in <a href="/docs/player/sharpeners#before-the-session">Grind</a>.</p>
+<p>A player changing hollows should arrive at the start. Work through the regular slots first, then the hollow changes.</p>
 <p>Search and filters leave the totals alone. In this example, <strong>3 of 5 reviewed</strong> includes Sam’s <strong>Not sharpened</strong>, Rae’s pair and Dee’s Walk-in. <strong>Ring usage</strong> counts only the two sharpened pairs.</p>
+<h3>Record a pair</h3>
+<ol class="steps">
+<li>In <strong>Sessions</strong>, choose <strong>Complete</strong> on the booking. Set <strong>Result</strong> to <strong>Sharpened</strong> or <strong>Not sharpened</strong>.</li>
+<li>For a sharpened pair, check <strong>Actual hollow</strong> and <strong>Passes per blade</strong>. A hollow change needs at least 10 passes per blade. Add a <strong>Note for sharpeners</strong> if needed.</li>
+<li>Choose <strong>Complete</strong>. If the hollow differs from the booking, check the new hollow and confirm the passes.</li>
+</ol>
+<figure class="shot"><img src="/docs/img/admin-complete-desktop.webp" alt="Kim booked a half-inch hollow. Changing to 5/8 inch with 13 passes per blade will use 26 cycles."></figure>
+<p>To reverse the result, choose <strong>Correct</strong> beside the booking. Compare <strong>Recorded</strong> with <strong>After correction</strong>. Check any hollow and passes, then choose <strong>Save</strong>.</p>
+<p id="walk-ins" tabindex="-1">For an extra pair, choose <strong id="the-scanner">Open in Grind</strong> in Event view. Choose <strong>Walk-in</strong> and check that <strong>Session</strong> names this visit. For a separate visit, choose <strong>No session</strong>. <a href="/docs/player/sharpeners#walk-ins">Find the player or scan the label</a>.</p>
 
 <h2>Hollows and rings</h2>
-<p>Open <strong>Hollows</strong> for cycles left on each ring and an estimate of how many pairs it can sharpen. <strong>Manage availability</strong> controls which hollows players can book.</p>
+<p>Open <strong>Hollows</strong> for the cycles left on each ring. The estimated number of pairs uses the usual passes per blade. Select a ring to check its details.</p>
 <figure class="shot"><img src="/docs/img/admin-hollows-desktop.webp" alt="The 5/8-inch ring has 224 of 320 cycles left, about 28 pairs. Manage availability is beside Ring life."></figure>
+<p>Choose <strong>Manage availability</strong>. Check the hollows you offer, then choose <strong>Save</strong>. Look under <strong>Other radius hollows</strong> or <strong>Other FIRE hollows</strong> for more sizes. An empty ring needs replacing before players can book that hollow.</p>
+<figure class="shot"><img src="/docs/img/admin-availability-desktop.webp" alt="Manage availability has four checked hollows. Other radius hollows and Other FIRE hollows expand below the common sizes."></figure>
 <dl class="defs">
 <div><dt>Set remaining</dt><dd>Use the row menu to correct the cycles left on the installed ring. A ring reaches <strong>Low</strong> at the server’s threshold.</dd></div>
 <div><dt>Replace ring</dt><dd>Use this after fitting a new ring. It appears on an <strong>Empty</strong> row or in the menu for a ring with cycles left. The new ring starts at 320 cycles. Check past rings under <strong>Ring history</strong>.</dd></div>
@@ -73,10 +84,9 @@ order: 4
 <div class="warn"><p>A booking uses no cycles. Completing the reservation or recording a Walk-in already counts the work. Using <strong>Record usage</strong> for the same pair counts it twice.</p></div>
 
 <h2 id="requests">Answer a hollow request</h2>
-<p>The decision sends a <a href="/docs/discord/hollows#requests">private update</a> to the player.</p>
 <p>Open <strong>Requests</strong>. Search by player or filter by <strong>Hollow</strong>. Choose <strong>Hollows</strong> to check availability and replace an empty ring or enable a new hollow.</p>
 <figure class="shot"><img src="/docs/img/admin-requests-desktop.webp" alt="Moe and Sam have requested 3/8 inch. Tay wants 5/8-inch FIRE. Fulfill and the request menu sit beside each request."></figure>
-<p>Choose <strong>Fulfill</strong>, check the hollow and select <strong>Mark fulfilled</strong>. To turn down a request, choose <strong>Dismiss</strong> in its menu. Either choice sends the player a private message. It doesn’t change which hollows players can book.</p>
+<p>Choose <strong>Fulfill</strong>, check the hollow and select <strong>Mark fulfilled</strong>. To turn down a request, choose <strong>Dismiss</strong> in its menu. Either choice sends a <a href="/docs/discord/hollows#requests">private update</a> to the player. Change availability separately in <strong>Hollows</strong>.</p>
 
 <h2 id="labels-and-qr-codes">Assign and print labels</h2>
 <ol class="steps">
@@ -88,6 +98,7 @@ order: 4
 <figure class="shot"><img src="/docs/img/admin-labels-desktop.webp" alt="Kim’s left skate is assigned code 0123456789AB. The second code is unassigned. Search by code or player, status or batch."></figure>
 <p>To print a whole batch, select it under <strong>Batch</strong> and choose <strong>Print batch</strong>. This prints every active label in that batch, including any hidden by search or Status.</p>
 <p id="revoke-a-lost-one" tabindex="-1">For a lost label, open its code and choose <strong>Label actions</strong>, then <strong>Revoke code</strong>. Confirm to stop that code from working.</p>
+<p>To find a player from a label, open <strong>Grind</strong> and <a href="/docs/player/sharpeners#before-the-session">choose the session or Walk-in</a> before scanning.</p>
 
 <h2>Sharpening settings</h2>
 <p>For slot length, booking deadlines and low ring warnings, open <a href="/docs/admin/settings#sharpening">Settings in Front Office</a>. Check the <a href="/docs/admin/settings#share-equipment">equipment pool</a> before changing rings shared with another server.</p>
