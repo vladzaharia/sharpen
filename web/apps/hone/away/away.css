@@ -1,0 +1,115 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .ha-figure {
+    display: block;
+    aspect-ratio: 1.62;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--radius);
+  }
+  .hone-away .ha-figure {
+    background: var(--raised);
+    max-block-size: min(45svh, 22rem);
+  }
+  .hone-away .list-row__lead .ha-figure {
+    inline-size: clamp(4.5rem, 18cqi, 7.25rem);
+  }
+  .hone-away .list-row__last > .icon-button {
+    inline-size: var(--control-height);
+  }
+  .ha-minutes {
+    display: grid;
+    justify-items: center;
+    inline-size: 2.75rem;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    line-height: var(--leading-tight);
+  }
+  .ha-minutes strong {
+    color: var(--accent);
+    font-size: var(--text-xl);
+  }
+  .ha-tabs,
+  .ha-search,
+  .ha-finish {
+    min-inline-size: 0;
+    display: grid;
+    gap: var(--control-gap);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ha-search {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .ha-search .hp-fields {
+    grid-column: 1 / -1;
+  }
+  .ha-search [aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .ha-finish {
+    grid-template-columns: minmax(0, 1fr) var(--control-height);
+  }
+  .ha-resume {
+    border-block-end: 1px solid var(--line);
+    padding-block-end: var(--space);
+  }
+  .ha-guide {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-block-size: var(--control-height);
+    justify-self: start;
+    color: var(--accent);
+  }
+  .hone-away .hp-heading .icon-button[aria-pressed] {
+    margin-inline: 0 calc(-1 * var(--space-sm));
+  }
+  .hone-away .hp-heading .icon-button[aria-pressed="true"],
+  .hone-away .ui-disclosure > summary,
+  .hone-away [role="timer"] {
+    color: var(--accent);
+  }
+  .hone-away .hone-board {
+    padding: 0;
+    margin: 0;
+    border: none;
+  }
+  @container practice (inline-size >= 35rem) {
+    .ha-tabs:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1fr) minmax(12rem, 34%);
+      gap: var(--space);
+    }
+  }
+  @container practice (inline-size < 27rem) {
+    .ha-search {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ha-search > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @container practice (inline-size < 20rem) {
+    .ha-tabs .button,
+    .ha-search .button {
+      padding-inline: var(--space-xs);
+      font-size: var(--text-sm);
+    }
+  }
+  @container practice (inline-size < 14rem) {
+    .ha-tabs .segmented:has(> :nth-child(3)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ha-search > .button {
+      grid-column: 1 / -1;
+    }
+  }
+  @container list-rows (inline-size < 14rem) {
+    .ha-minutes {
+      display: flex;
+      gap: var(--space-xs);
+      inline-size: auto;
+      align-items: baseline;
+    }
+  }
+}

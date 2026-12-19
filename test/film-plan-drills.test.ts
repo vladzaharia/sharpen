@@ -52,8 +52,13 @@ describe("practice from a film report", () => {
       "Tracking a lateral pass",
       true,
     ],
-    [filmPlan([net], "hold"), "low-shot-control", "Rebound control", true],
-    [filmPlan([net], "reset"), "low-shot-control", "Rebound control", true],
+    [filmPlan([net], "hold"), "cover-slow-feed", "Freezing the puck", true],
+    [
+      filmPlan([net], "reset"),
+      "reset-after-save",
+      "Reading a second chance",
+      true,
+    ],
   ] as const)("matches the exercise to %s → %s", (plan, id, skill, goalie) => {
     expect(catalogEntry(filmDrill(plan))).toMatchObject({
       id,

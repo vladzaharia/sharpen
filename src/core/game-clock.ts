@@ -26,8 +26,15 @@ export const gameDateTime = (seconds: number, timeZone: string) =>
 // with the time and use the compact date without a comma.
 type Format = "screen" | "context";
 
+const monthDayOf = (date: Temporal.ZonedDateTime) =>
+  `${MONTHS[date.month - 1]?.slice(0, 3)} ${date.day}`;
+
+export function monthDay(seconds: number, timeZone = DEFAULT_TIMEZONE) {
+  return monthDayOf(gameDateTime(seconds, timeZone));
+}
+
 const dayOf = (date: Temporal.ZonedDateTime, format: Format) =>
-  `${DAYS[date.dayOfWeek - 1]}${format === "context" ? "," : ""} ${MONTHS[date.month - 1]?.slice(0, 3)} ${date.day}`;
+  `${DAYS[date.dayOfWeek - 1]}${format === "context" ? "," : ""} ${monthDayOf(date)}`;
 
 export function dayLabel(seconds: number, timeZone = DEFAULT_TIMEZONE) {
   return dayOf(gameDateTime(seconds, timeZone), "screen");

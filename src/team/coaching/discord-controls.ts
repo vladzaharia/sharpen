@@ -115,6 +115,10 @@ export class Training {
       | { session: number }
       | { scrimmage: string; number?: number; replay?: number }
       | "replays"
+      | { away: string }
+      | "goalies"
+      | "watch"
+      | "coaching"
       | "library"
       | "plan"
       | "shared"
@@ -137,6 +141,9 @@ export class Training {
       url.searchParams.set("section", section);
       if (game) url.searchParams.set("game", game);
       if (section === "replays" && game) url.searchParams.set("replay", "0");
+    } else if ("away" in section) {
+      url.searchParams.set("section", "away");
+      url.searchParams.set("detail", section.away);
     } else if ("scrimmage" in section) {
       url.searchParams.set("section", "scrimmages");
       url.searchParams.set("game", section.scrimmage);

@@ -11,6 +11,7 @@ import { quickSessions } from "../../../src/training/sessions";
 import { fitsSession } from "../../../src/training/summary";
 import { honeEntry, honeHistory } from "./data";
 import { Hub } from "./hub";
+import { Video } from "./learn/video";
 import { Practice } from "./practice";
 import {
   choices,
@@ -136,6 +137,46 @@ function exercise(
 }
 
 describe("Training home", () => {
+  it("keeps expired video selections from opening a different report", () => {
+    const data = state();
+    const game = data.evidence.team[0]?.games[0];
+    if (!game) throw new Error("Missing game");
+    game.clips.push({
+      id: "one",
+      angle: "rink",
+      at: 15,
+      score: 1,
+      matched: true,
+    });
+    function video(filters: { subject?: string; game?: string }) {
+      return renderToStaticMarkup(
+        <Video
+          data={{ ...data, csrf: "", guildId: "g" }}
+          page="watch"
+          busy={false}
+          staff
+          go={nothing}
+          examples={nothing}
+          send={noSave}
+          filters={filters}
+          change={nothing}
+          coach={nothing}
+          onBack={nothing}
+        />,
+      );
+    }
+    expect(video({})).toContain("Watch 0:15");
+    for (const filter of [
+      { subject: "player-removed" },
+      { subject: "team", game: "missing" },
+    ]) {
+      const page = video(filter);
+      expect(page).not.toContain("Watch 0:15");
+      expect(page).toContain("Recording unavailable.");
+      expect(page).toContain("Show recordings");
+    }
+  });
+
   it("keeps training useful without recommending a hidden team finding", () => {
     const data: HoneData = state();
     data.plus = false;
@@ -143,10 +184,10 @@ describe("Training home", () => {
     for (const staff of [true, false]) {
       expect(choices(data, staff).coach).toBeUndefined();
       const html = render(data, staff);
-      expect(html).toContain("View all 40");
-      expect(html).toContain("View all 16");
+      expect(html).toContain("View all 52");
+      expect(html).toContain("View all 22");
       expect(html).not.toMatch(
-        /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Game film/,
+        /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Manage film|Game film/,
       );
     }
     data.hone = false;
@@ -181,7 +222,7 @@ describe("Training home", () => {
       id: game.opponent,
     });
     expect(render(data)).toContain(
-      "History and examples · On-time entries · 3 of 5 · 1 game",
+      "History and examples · On-time entries · 1 game · 1 unclear, excluded · 3 of 5",
     );
     expect(render(data, true)).not.toContain("On-time entries");
     const team = { ...data, evidence: { ...data.evidence, personal: [] } };
@@ -228,6 +269,31 @@ describe("Training home", () => {
     });
     const spare = { ...data, last: null, next: { ...data.next, role: null } };
     expect(choices(spare, false).coach).toBeUndefined();
+  });
+
+  it("starts the ice suggestions in net after a goalie game even without a current assignment", () => {
+    const data = state();
+    data.evidence.personal = [read("reset")];
+    const past = { ...data, next: null, last: null };
+    const pick = choices(past, false);
+    expect(pick.lead?.x.selectedGoalie).toBe(true);
+    expect(
+      suggestedSessions(past, false, pick).every((s) => s.item.setup.goalie),
+    ).toBe(true);
+    expect(
+      choices({ ...past, plus: false }, false).lead?.x.selectedGoalie,
+    ).toBe(false);
+    expect(choices(data, false).lead?.x.selectedGoalie).toBe(false);
+    data.practice.plan = {
+      people: 1,
+      minutes: 24,
+      goalie: false,
+      small: false,
+      basics: false,
+      drills: [0, 14],
+      participants: [],
+    };
+    expect(choices(past, false).lead?.i).toBe(0);
   });
 
   it("keeps the saved solo setup and only shows its active drill with matching cues", () => {

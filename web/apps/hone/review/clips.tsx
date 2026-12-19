@@ -30,7 +30,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
-import { stopPlayback } from "../lesson";
+import { SpeedButton, stopPlayback } from "../lesson";
 import {
   count,
   observationTime,
@@ -168,17 +168,14 @@ function Movie({
         <p role="status" className="hr-meta hr-end">
           {last ? "No more clips" : ""}
         </p>
-        <Button
-          variant="quiet"
-          aria-label="Half speed for clip"
-          aria-pressed={slow}
+        <SpeedButton
+          label="Half speed for clip"
+          slow={slow}
           disabled={!ready}
-          onClick={() => {
-            if (media.current) media.current.playbackRate = slow ? 1 : 0.5;
+          speed={(half) => {
+            if (media.current) media.current.playbackRate = half ? 0.5 : 1;
           }}
-        >
-          {slow ? "0.5×" : "1×"}
-        </Button>
+        />
       </div>
     </div>
   );

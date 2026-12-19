@@ -70,8 +70,14 @@ describe("film coaching", () => {
     expect(
       filmPlan([goalie, review({ gameId: "old", role: "goalie" })]).drill,
     ).toBe(plan.drill);
-    expect(filmPlan([goalie], "reset").drill).toContain("rebound");
-    expect(filmPlan([goalie], "hold").drill).toContain("No second shot");
+    const reset = filmPlan([goalie], "reset");
+    expect(reset.drill).toContain("B traps a reachable rebound and waits");
+    expect(reset.drill).toContain("fresh “ready”");
+    expect(reset.measure).toContain("rebound B controls");
+    const hold = filmPlan([goalie], "hold");
+    expect(hold.drill).toContain("one slow pass");
+    expect(hold.drill).toContain("No shots or pokes");
+    expect(hold.measure).toContain("5 of 6 reachable feeds");
     expect(filmPlan([goalie], "goalieSet").drill).toContain("ready call");
   });
 
