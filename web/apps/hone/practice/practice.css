@@ -225,4 +225,12 @@
       column-gap: var(--space);
     }
   }
+  @container practice (inline-size < 18rem) {
+    .hone-practice .hp-heading > h1 {
+      font-size: var(--text-xl);
+    }
+    .hone-practice .hone-options .segmented > .button {
+      flex-basis: max-content;
+    }
+  }
 }

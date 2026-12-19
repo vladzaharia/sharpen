@@ -298,7 +298,7 @@ describe("personal coaching", () => {
     const props = surface([entry, { ...entry, key: "hold" }], "goalie");
     const html = renderToStaticMarkup(<PlayerReview surface={props} />);
     expect(html).toContain("In net");
-    expect(html).toContain("Save and recover");
+    expect(html).toContain("Cover a slow feed");
     expect(html).toContain("Across and set");
     expect(html).not.toMatch(
       /Longest|Shifts|Staggered entry|Catch in stride|Official stats/,

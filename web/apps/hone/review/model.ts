@@ -63,7 +63,7 @@ export type Page =
       watch?: string;
     };
 
-export type FilmExample = Omit<Extract<Page, { name: "film" }>, "watch">;
+export type FilmExample = Extract<Page, { name: "film" }>;
 
 export type ReviewVisit = { page: Page; top: number; focus?: number };
 export type ReviewReturn = {

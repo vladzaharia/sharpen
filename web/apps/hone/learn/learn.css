@@ -1,0 +1,70 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hl-skill,
+  .hl-reading,
+  .hl-session {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .hone-learn .hl-skill > .hone-rink-map {
+    max-inline-size: 17rem;
+    aspect-ratio: 1.7;
+  }
+  .hl-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .hl-heading strong,
+  .hl-timestamp {
+    color: var(--accent);
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+  .hl-heading h2,
+  .hone-learn :where(h3, p) {
+    margin: 0;
+  }
+  .hl-reading .ui-progress-label {
+    font-size: var(--text-lg);
+    color: var(--ink);
+  }
+  .hl-reading .ui-progress-value {
+    color: var(--accent);
+  }
+  .hl-focus .field {
+    min-inline-size: min(100%, 11rem);
+    flex: 1;
+    max-inline-size: 26rem;
+  }
+  .hl-filters > strong {
+    align-self: center;
+  }
+  .hl-session .hone-exercise {
+    padding-block-end: 0;
+  }
+  .hone-learn .hp-actions .button {
+    padding-inline: var(--space-sm);
+  }
+  .hone-learn .hp-actions > .button:only-child {
+    flex-grow: 0;
+    flex-basis: auto;
+  }
+  @container practice (inline-size >= 52rem) {
+    .hone-learn .hp-history {
+      max-inline-size: none;
+    }
+    .hone-learn .hp-history .hl-reading {
+      grid-template-columns: minmax(0, 1.45fr) minmax(16rem, 1fr);
+      column-gap: var(--space);
+    }
+    .hl-reading > .hp-actions {
+      grid-area: 1 / 2 / span 3;
+      justify-content: center;
+    }
+  }
+}

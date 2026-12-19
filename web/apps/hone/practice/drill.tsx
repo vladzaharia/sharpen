@@ -21,7 +21,7 @@ import {
   levels,
   ratingFor,
 } from "../../../../src/training/practice";
-import { validSetup } from "../../../../src/training/summary";
+import { goaliePace, validSetup } from "../../../../src/training/summary";
 import {
   Lesson,
   References,
@@ -67,7 +67,10 @@ export function Setup({ i, x, timed }: DrillChoice & { timed?: boolean }) {
         <h2>Setup</h2>
         <VideoShortcut i={i} x={x} />
       </div>
-      <strong>{x.gear}</strong>
+      <strong>
+        {x.gear}
+        {x.selectedGoalie && ` · ${goaliePace(i)}`}
+      </strong>
       <p>{x.setup}</p>
       <h3>{x.space[0]}</h3>
       <p>{x.space[1]}</p>

@@ -8,6 +8,7 @@ import {
 } from "../../../../packages/ui/src";
 import { groupLabel, previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
+import { goalieSessionPace } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
 import { DrillPreview } from "../lesson/preview";
 import { PlannerStyles, SessionDrills } from "./planner";
@@ -64,6 +65,7 @@ export function SessionLibrary({
                 <strong>{setup.minutes} min</strong> ·{" "}
                 {groupLabel(setup.people, setup.goalie)} ·{" "}
                 {plural(drills.length, "drill")}
+                {setup.goalie && ` · ${goalieSessionPace(drills)}`}
               </>
             }
             open={<button type="button" onClick={() => choose(i)} />}
@@ -94,6 +96,7 @@ export function SessionDetail({
       <section className="hp-stack">
         <h2>
           {minutes} min · {groupLabel(people, goalie)}
+          {goalie && ` · ${goalieSessionPace(drills)}`}
         </h2>
         <Meter
           label={plural(drills.length, "drill")}

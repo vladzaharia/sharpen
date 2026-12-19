@@ -22,7 +22,15 @@ import {
   type Screen,
 } from "./data";
 import { Hub } from "./hub";
+import { type Origin, saveOrigin } from "./return";
+import type { FilmExample } from "./review/model";
 
+const Learn = lazy(async () => ({
+  default: (await import("./learn")).Learn,
+}));
+const Away = lazy(async () => ({
+  default: (await import("./away")).TrainAway,
+}));
 const Practice = lazy(async () => ({
   default: (await import("./practice")).Practice,
 }));
@@ -80,14 +88,24 @@ function Workspace({
     resume,
   } = stack.at(-1) ?? {};
   const pane = useRef<HTMLDivElement>(null);
-  const go = (page: Screen, detail?: string) =>
+  const [origins, remember] = useState<Origin[]>([]);
+  function leave() {
+    const current = saveOrigin(pane.current);
+    remember((previous) => [...previous.slice(0, stack.length), current]);
+  }
+  const go = (page: Screen, detail?: string, player?: string) => {
+    leave();
     navigate(
-      (typeof page === "number" || page === "sessions") && detail !== undefined
-        ? { page, detail }
-        : (page === "review" || page === "scrimmages") && detail
-          ? { page, game: detail }
-          : page,
+      page === "hub"
+        ? "hub"
+        : page === "review" ||
+            page === "players" ||
+            page === "scrimmages" ||
+            page === "team"
+          ? { page, game: detail, player }
+          : { page, detail },
     );
+  };
   const back = () => navigate("back");
   const data = query.data;
   const url = staff ? "/api/gameday/hone" : "/api/player/hone";
@@ -104,7 +122,7 @@ function Workspace({
   );
   useLayoutEffect(() => {
     // Practice and Review restore their own scroll positions.
-    if (page === "hub" || page === "video" || page === "scrimmages")
+    if (page === "video" || page === "scrimmages")
       pane.current?.closest(".app-page")?.scrollTo(0, 0);
   }, [page]);
   if (query.error)
@@ -143,7 +161,50 @@ function Workspace({
   };
   const send = (change: PracticeChange) =>
     write({ action: "practice", revision: data.practice.revision, change });
+  const shared = {
+    data,
+    staff,
+    go,
+    busy,
+    send,
+    origin: origins[stack.length],
+    examples: (example: FilmExample) => {
+      leave();
+      navigate({ page: "review", example });
+    },
+  };
+  const home = <Hub {...shared} picker={picker} />;
+  const plus = data.plus && data.hone;
   const screen = () => {
+    if (
+      page === "onice" ||
+      page === "goalies" ||
+      page === "path" ||
+      page === "findings" ||
+      page === "coaching" ||
+      page === "watch"
+    ) {
+      if (
+        !plus &&
+        (page === "findings" || page === "coaching" || page === "watch")
+      )
+        return home;
+      return (
+        <Learn
+          key={page}
+          {...shared}
+          coach={(filters) => {
+            leave();
+            navigate({ page: "coaching", detail: "goalie", filters });
+          }}
+          filters={stack.at(-1)?.filters ?? {}}
+          change={(filter) => navigate({ filter })}
+          page={page}
+          detail={detail}
+          onBack={back}
+        />
+      );
+    }
     if (
       typeof page === "number" ||
       page === "plan" ||
@@ -165,7 +226,19 @@ function Workspace({
           onBack={back}
         />
       );
-    if (page === "scrimmages" && data.plus && data.scrimmages?.sessions.length)
+    if (page === "away" && plus)
+      return (
+        <Away
+          data={data}
+          receivedAt={query.dataUpdatedAt}
+          staff={staff}
+          detail={detail}
+          busy={busy}
+          send={send}
+          onBack={back}
+        />
+      );
+    if (page === "scrimmages" && plus && data.scrimmages?.sessions.length)
       return (
         <Scrimmages
           history={data.scrimmages}
@@ -177,7 +250,7 @@ function Workspace({
           onBack={back}
         />
       );
-    if (data.plus && staff && page === "video")
+    if (plus && staff && page === "video")
       return (
         <Film
           guild={guild}
@@ -187,8 +260,9 @@ function Workspace({
         />
       );
     if (
-      data.plus &&
+      plus &&
       page !== "hub" &&
+      page !== "away" &&
       page !== "video" &&
       page !== "scrimmages" &&
       (staff || page === "prep" || page === "review" || page === "team")
@@ -210,17 +284,7 @@ function Workspace({
           dispute={write}
         />
       );
-    return (
-      <Hub
-        data={data}
-        staff={staff}
-        picker={picker}
-        go={go}
-        examples={(example) => navigate({ page: "review", example })}
-        send={send}
-        busy={busy}
-      />
-    );
+    return home;
   };
   return (
     <div ref={pane} className="hone-root">

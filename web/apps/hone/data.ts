@@ -4,9 +4,19 @@ import { filmClock as clock } from "../../../src/team/film-facts";
 import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
 import { drillBookmark } from "./bookmark";
+import type { Filters } from "./learn/types";
 import type { FilmExample, ReviewReturn } from "./review/model";
 
+export type LearnPage =
+  | "onice"
+  | "goalies"
+  | "path"
+  | "findings"
+  | "coaching"
+  | "watch";
 export type Screen =
+  | LearnPage
+  | "away"
   | "hub"
   | "prep"
   | "scrimmages"
@@ -25,13 +35,14 @@ export type Screen =
   | "video"
   | number;
 
-type Visit = {
+export type Visit = {
   page: Screen;
   game?: string;
   player?: string;
   detail?: string;
   example?: FilmExample;
   resume?: ReviewReturn;
+  filters?: Filters;
 };
 
 export function honeEntry(
@@ -48,10 +59,20 @@ export function honeEntry(
     case "scouting":
     case "matchups":
       return { page: section, game };
+    case "onice":
+    case "goalies":
+    case "path":
+    case "findings":
+    case "coaching":
+    case "watch":
+    case "away":
     case "sessions":
       return { page: section, detail };
     case "library":
-      return drillBookmark(hash) ?? { page: section };
+      return (
+        drillBookmark(hash) ??
+        (detail === "goalie" ? { page: section, detail } : { page: section })
+      );
     case "prep":
     case "plan":
     case "basics":
@@ -73,11 +94,16 @@ export function honeHistory(
   next:
     | Screen
     | "back"
-    | { page: number | "sessions"; detail: string }
+    | Visit
     | { page: number; detail?: string; fromReview: ReviewReturn }
-    | { page: "review" | "scrimmages"; game: string }
-    | { page: "review"; example: FilmExample },
+    | { filter: Filters },
 ): Visit[] {
+  if (typeof next === "object" && "filter" in next) {
+    const current = stack.at(-1);
+    return current
+      ? [...stack.slice(0, -1), { ...current, filters: next.filter }]
+      : stack;
+  }
   if (typeof next === "object" && "fromReview" in next) {
     const { fromReview, ...drill } = next;
     const visit = stack.at(-1);

@@ -25,6 +25,7 @@ import {
   searchRank,
   smallArea,
 } from "../../../../src/training/practice";
+import { goaliePace } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
 import { DrillStats } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
@@ -207,6 +208,7 @@ export function Choices({
                 <>
                   <span className="hp-drill-meta">
                     <strong>{x.minutes} min</strong> · {x.skill}
+                    {x.selectedGoalie && ` · ${goaliePace(i)}`}
                     {wait &&
                       (x.selectedGoalie && !x.roles.length
                         ? " · Goalie only"

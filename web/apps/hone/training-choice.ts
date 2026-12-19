@@ -1,3 +1,4 @@
+import { trainingPosition } from "../../../src/team/coaching/practice-reads";
 import {
   briefing,
   firstShift,
@@ -48,7 +49,7 @@ export function assignment(
   data: HoneData,
   staff: boolean,
 ): Assignment | undefined {
-  if (!data.plus) return;
+  if (!data.hone || !data.plus) return;
   const { next, last, evidence, reviews } = data;
   const prep = briefing(data, staff);
   if (next && prep?.cue) {
@@ -133,10 +134,7 @@ export function choices(data: HoneData, staff: boolean) {
   const coach = assignment(data, staff);
   const suggestions: { i: number; x: Activity }[] = [];
   const setup = plan ? { count: plan.people, net: plan.goalie } : undefined;
-  const nextRole = data.next && firstShift(data.next, [], []).role;
-  const goalie =
-    !staff &&
-    (nextRole ? nextRole === "goalie" : (coach?.detail.endsWith("g") ?? false));
+  const goalie = trainingPosition(data, staff) === "goalie";
   const fallback = goalie
     ? [29, 28, 7, 30, 31]
     : staff
@@ -145,7 +143,7 @@ export function choices(data: HoneData, staff: boolean) {
   const ordered = new Set([
     ...(plan?.drills ?? []),
     ...(coach ? [coach.drill] : []),
-    ...(data.plus ? priorities : []),
+    ...(data.hone && data.plus ? priorities : []),
     ...favorites,
     ...fallback,
     ...summaries.keys(),
@@ -198,7 +196,12 @@ export function suggestedSessions(
         Number(setup.people === number) * 4 +
         Number(!!lead && drills.includes(lead.i)) * 3 +
         Number(setup.basics) +
-        Number(data.plus && drills.some((id) => priorities.includes(id))) * 2 +
+        Number(
+          data.hone &&
+            data.plus &&
+            drills.some((id) => priorities.includes(id)),
+        ) *
+          2 +
         Number(drills.some((id) => favorites.includes(id)));
       return [{ i, item, weight }];
     })

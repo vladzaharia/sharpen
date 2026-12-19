@@ -14,6 +14,12 @@ import {
 import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
 import { checkSessions } from "./hone-session-check.mjs";
+import {
+  checkAway,
+  checkCoaching,
+  checkDraft,
+  checkNet,
+} from "./hone-training-check.mjs";
 import { playerUrl, zone } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -91,13 +97,38 @@ async function enter(t, options) {
   );
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");
-  const opener = button(page, "Open drill");
-  await opener.waitFor();
-  assert.equal(
-    await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
-    rgb(primary),
-    "Open drill uses the active team color",
-  );
+  if (!options.archive) {
+    const opener = button(page, "Open drill");
+    await opener.waitFor();
+    assert.equal(
+      await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
+      rgb(primary),
+      "Open drill uses the active team color",
+    );
+  } else
+    assert.equal(
+      await button(page, "Open drill").count(),
+      0,
+      "Dates lead an archive with no assigned drill",
+    );
+  if (plus) {
+    const destinations = page.getByRole("navigation", {
+      name: "Coaching and training",
+    });
+    assert.deepEqual(await destinations.getByRole("button").allTextContents(), [
+      "Findings",
+      "Coaching",
+      "Video",
+      "OnIce",
+      "TrainAway",
+      "Goalies",
+    ]);
+  } else {
+    await button(page, "OnIce").waitFor();
+    await button(page, "Goalies").waitFor();
+    for (const label of ["Findings", "Coaching", "Video", "TrainAway"])
+      assert.equal(await button(page, label).count(), 0);
+  }
   const colors = await link.evaluate((node) => [
     getComputedStyle(node).color,
     getComputedStyle(node.querySelector("svg") ?? node).fill,
@@ -116,16 +147,10 @@ async function enter(t, options) {
   const hub = page.locator(".hone-hub");
   await page.evaluate(() => document.fonts.ready);
   const sections = await hub.locator(".hone-grid h2").allTextContents();
-  assert.equal(
-    sections[0],
-    plus
-      ? staff
-        ? "Team review"
-        : options.archive
-          ? "Scrimmages"
-          : "Personal coaching"
-      : "Drills",
-  );
+  if (options.archive) assert.equal(sections[0], "Scrimmages");
+  else if (plus)
+    assert.ok(sections.includes(staff ? "Team review" : "Film room"));
+  else assert.equal(sections[0], "Drills");
   if (plus && t.size[0] === "phone") {
     const action = button(
       page,
@@ -159,7 +184,7 @@ async function practice(t, traffic) {
   await heading(page, "Drill library");
   await button(page, "Three-point handles").waitFor();
   await button(page, "Clear filters").click();
-  await heading(page, "40 drills");
+  await heading(page, "52 drills");
   await page.getByLabel("Search drills").fill("Staggered entry");
   await button(page, "Staggered entry").click();
   await heading(page, "Staggered entry");
@@ -450,6 +475,15 @@ async function gated(t, traffic, { staff, tier }) {
     0,
   );
   if (!tier || tier === "training") {
+    for (const route of ["away", "findings", "coaching", "watch"]) {
+      entry.searchParams.set("section", route);
+      await page.goto(entry.href);
+      await heading(page, "Training");
+      assert.equal(
+        await page.locator(".hone-away,.hone-review,.hone-learn").count(),
+        0,
+      );
+    }
     entry.searchParams.set("section", "scrimmages");
     await page.goto(entry.href);
     await heading(page, "Training");
@@ -511,6 +545,13 @@ try {
       },
       staffReview,
     );
+  }
+  for (const [i, size] of sizes.entries()) {
+    const staff = i === 1;
+    await check(size, { tier: "plus", staff }, checkCoaching(capture));
+    await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));
+    await check(size, { tier: "plus", staff }, checkAway(capture));
+    await check(size, { tier: "plus", staff: true }, checkDraft(capture));
   }
   for (const staff of [false, true]) {
     for (const theme of /** @type {const} */ (["team-light", "team-dark"])) {

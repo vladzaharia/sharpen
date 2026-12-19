@@ -1,11 +1,12 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { recordStrength } from "../src/team/coaching/strength.ts";
 import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
 import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
-import { game } from "./gameday-fixture.mjs";
+import { game, people, slots } from "./gameday-fixture.mjs";
 import {
   guildId,
   hero,
@@ -19,7 +20,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, scenario?: "day" | "final"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, goalie?:boolean, scenario?: "day" | "final"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -199,6 +200,10 @@ function save(data, body, staff) {
   assert.equal(body.revision, practice.revision);
   const change = body.change;
   switch (change.op) {
+    case "strength":
+      assert.ok(data.plus && data.hone);
+      practice.strength = recordStrength(practice.strength, change, now);
+      break;
     case "favorite":
       practice.favorites = change.save ? [change.drill] : [];
       break;
@@ -252,7 +257,7 @@ function save(data, body, staff) {
 export async function mockHone(
   t,
   origin,
-  { staff = false, tier, archive, theme = "app", scenario = "day" },
+  { staff = false, tier, archive, goalie, theme = "app", scenario = "day" },
 ) {
   const { page, context, server } = t;
   const team = {
@@ -264,6 +269,86 @@ export async function mockHone(
     hone: tier,
   };
   const data = fixture(team, staff);
+  if (staff && data.plus && !archive) {
+    data.draft = {
+      revision: 3,
+      evidenceVersion: 10,
+      open: 2,
+      locked: 1,
+      skaters: 6,
+      goalies: 1,
+      lines: [
+        {
+          slot: "L1C",
+          filled: 3,
+          locked: 0,
+          vacancies: [],
+          first: 3,
+          sharedIce: true,
+        },
+        {
+          slot: "L2C",
+          filled: 1,
+          locked: 0,
+          vacancies: ["L2W1", "L2W2"],
+          first: 1,
+        },
+        {
+          slot: "P1L",
+          filled: 2,
+          locked: 1,
+          vacancies: [],
+          first: 2,
+          familiar: true,
+        },
+        { slot: "G1", filled: 1, locked: 0, vacancies: [] },
+      ],
+      alternative: { from: "L1C", to: "L2C" },
+      matchup: { pressure: "two", games: 2, attempts: 3, reviewedOnly: true },
+      highlights: ["6 in preferred positions"],
+      comparison: {
+        gains: ["Scoring is more evenly distributed"],
+        costs: ["Less experience together"],
+        caution: "Removing one game changes the comparison",
+      },
+      tradeoffs: ["Compare centers on line 1 and line 2"],
+    };
+  }
+  if (data.plus && goalie) {
+    const old = data.evidence?.personal?.[0];
+    const review = data.reviews?.[0];
+    assert.ok(data.evidence && old && review && data.next && data.last);
+    data.next.role = "goalie";
+    data.next.spot = "Goalie";
+    data.last.role = "goalie";
+    const reads = /** @type {const} */ (["goalieSet", "hold", "reset"]);
+    const own = reads.map((key, i) => ({
+      ...old,
+      key,
+      hits: old.hits + i,
+      games: old.games.map((g, j) => ({
+        ...g,
+        hits: g.hits + Number(i > j),
+        clips: g.clips.map((c) => ({
+          ...c,
+          angle: /** @type {const} */ ("goalie"),
+          matched: i > 0 || c.matched,
+        })),
+      })),
+    }));
+    data.evidence.personal = own;
+    if (staff) data.evidence.players = [{ id: self.id, findings: own }];
+    const r = {
+      ...review,
+      role: /** @type {const} */ ("goalie"),
+      seconds: 3180,
+      shifts: 1,
+      longest: 3180,
+      official: null,
+    };
+    const plan = filmPlan([r], "goalieSet");
+    data.reviews = [{ ...r, plan, drill: filmDrill(plan) }];
+  }
   if (data.plus && archive) {
     data.next = null;
     data.last = null;
@@ -305,7 +390,44 @@ export async function mockHone(
       date: "2026-12-10",
       time: "15:45",
       minutes: 60,
-      answers: [],
+      answers: data.draft
+        ? people.map((p) => ({
+            personId: p.id,
+            status: "in",
+            timing: "",
+            note: "",
+            runningLateAt: null,
+            by: null,
+            at: now,
+            version: 0,
+          }))
+        : [],
+      ...(data.draft && {
+        draftInsights: data.draft,
+        method: "smart",
+        rollCall: { by: "Sam", at: now },
+        roster: {
+          state: "draft",
+          revision: data.draft.revision,
+          slots: [
+            ...slots.map((s) => ({ ...s, locked: s.slot === "P1L" })),
+            {
+              slot: "L2C",
+              personId: "p7",
+              line: 2,
+              position: "C",
+              locked: false,
+            },
+            ...["L2W1", "L2W2"].map((slot) => ({
+              slot,
+              personId: null,
+              line: 2,
+              position: "W",
+              locked: false,
+            })),
+          ],
+        },
+      }),
     }),
   ];
   if (!staff)
