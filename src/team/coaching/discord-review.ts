@@ -6,7 +6,13 @@ import type { MessageRows } from "../../protocol";
 import { resultLineOf } from "../result";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
-import { comparisonGames, forGame, gameDates, sampleLabel } from "./reads";
+import {
+  comparisonGames,
+  forGame,
+  gameDates,
+  sampleLabel,
+  teachingSetup,
+} from "./reads";
 import { sampleTime } from "./time";
 import { topics } from "./topics";
 import type { Recap } from "./view";
@@ -156,11 +162,9 @@ function review(c: Training, action: string) {
         game,
       ),
     );
-  const ids = [
-    ...(focus ? [topics[focus.key].drill] : []),
-    ...(recap ? [recap.drill] : []),
-  ];
-  rows.push(...drillLinks(c, ids));
+  rows.push(
+    ...drillLinks(c, focus ? [teachingSetup(focus.key)] : [], recap?.drill),
+  );
   const nav = [];
   const previous = dates[from - 25],
     next = dates[from + 25];

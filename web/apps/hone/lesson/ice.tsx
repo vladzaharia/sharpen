@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { clamp } from "./geometry";
 
-const red = "#a75f6c";
+const red = "#a45b67";
 const blue = "#4688bc";
 const boardsAtGoal = 28 - Math.sqrt(28 ** 2 - (28 - 11) ** 2);
 
@@ -9,7 +9,7 @@ function EndZone({ width }: { width: number }) {
   return (
     <g stroke={red} fill="none">
       <path d="M74.5 0V85" stroke={blue} strokeWidth={1} />
-      <path d="M11 36.5a6 6 0 0 1 0 12Z" fill="#265478" />
+      <path d="M11 36.5a6 6 0 0 1 0 12Z" fill="#24577a" stroke="#dd7b84" />
       <path d={`M11 ${boardsAtGoal}V${85 - boardsAtGoal}`} />
       {[20.5, 64.5].map((y) => (
         <g key={y} transform={`translate(31 ${y})`}>
@@ -27,11 +27,15 @@ function EndZone({ width }: { width: number }) {
       />
       {width < 100 && (
         <path
-          d="M7.8 40.5h2.8M7.8 41.5h2.8M7.8 42.5h2.8M7.8 43.5h2.8M7.8 44.5h2.8"
+          d="M7.8 40.5h2.8M7.8 41.5h2.8M7.8 42.5h2.8M7.8 43.5h2.8M7.8 44.5h2.8M8.6 40v5M9.6 40v5"
           stroke="#6d777e"
           strokeWidth={0.12}
         />
       )}
+      <g fill="#ffadb2" stroke="none">
+        <circle cx={11} cy={39.5} r={0.38} />
+        <circle cx={11} cy={45.5} r={0.38} />
+      </g>
     </g>
   );
 }

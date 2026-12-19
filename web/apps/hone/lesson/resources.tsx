@@ -1,5 +1,5 @@
 import { ArrowUpRight, Play } from "lucide-react";
-import { memo } from "react";
+import { memo, useId } from "react";
 import { encode } from "uqr";
 import { QRCode } from "../../../../packages/ui/src";
 import { motion, variants } from "../../../../src/training/motion";
@@ -70,6 +70,7 @@ const PrintCode = memo(function PrintCode({
 
 function Reference({ link, primary }: { link: Resource; primary?: boolean }) {
   const { url, topic, source, watch, video, seconds } = link;
+  const cue = useId();
   return (
     <div className="hone-reference">
       {primary && <PrintCode url={url} label={topic} />}
@@ -78,24 +79,26 @@ function Reference({ link, primary }: { link: Resource; primary?: boolean }) {
         rel="noopener noreferrer"
         target="_blank"
         onClick={stopPlayback}
+        aria-describedby={cue}
       >
         <span>
+          <strong>{topic}</strong>
           <small>
             {video && "YouTube · "}
             {source}
           </small>
-          <strong>{topic}</strong>
         </span>
         {video ? (
           <span className="hone-watch">
             <Play size={14} aria-hidden fill="currentColor" />
+            {seconds && <span className="sr-only">Watch from </span>}
             {seconds ? cueTime(seconds) : "Watch"}
           </span>
         ) : (
           <ArrowUpRight aria-hidden size={17} />
         )}
       </a>
-      <p>{watch}</p>
+      <p id={cue}>{watch}</p>
     </div>
   );
 }
@@ -110,7 +113,7 @@ export function VideoShortcut(selection: Selection) {
       href={video.url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Watch ${video.topic} on YouTube${jump}`}
+      aria-label={`Watch${jump} · ${video.topic} on YouTube`}
       onClick={stopPlayback}
     >
       <LessonStyles />

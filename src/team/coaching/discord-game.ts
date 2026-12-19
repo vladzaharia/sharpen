@@ -2,27 +2,60 @@ import { counted } from "../../copy";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
-import { drills } from "../../training/drills";
+import { previewDrill } from "../../training/practice";
 import { activeLinks } from "../league/active";
 import { divisionResults } from "../league/division";
 import { opponentDivision } from "../opponent-division";
-import { button, check, keyOf, row, type Training } from "./discord-controls";
-import { benchReads, count, firstShift, goalieCounters } from "./reads";
+import {
+  button,
+  check,
+  keyOf,
+  type Option,
+  row,
+  type Training,
+} from "./discord-controls";
+import { drillOption } from "./discord-library";
+import {
+  benchReads,
+  count,
+  firstShift,
+  goalieCounters,
+  teachingSetup,
+} from "./reads";
 import { type Finding, topics } from "./topics";
 import { nextGame } from "./view";
 
-export function drillLinks(c: Training, ids: number[]) {
-  const options = [...new Set(ids)].flatMap((i) => {
-    const d = drills[i];
-    return d
-      ? [{ label: d.title, value: String(i), description: d.skill }]
-      : [];
-  });
-  return options.length ? [c.select("drill", "Practice a drill", options)] : [];
+type Setup = ReturnType<typeof teachingSetup>;
+
+export function drillLinks(c: Training, setups: Setup[], recap?: number) {
+  const options = new Map<string, Option>();
+  function add(i: number, setup?: Setup) {
+    const x = previewDrill(i, setup);
+    if (!x) return;
+    const option = drillOption(i, x);
+    options.set(option.value, option);
+  }
+  for (const setup of setups) if (setup) add(setup.i, setup);
+  // A report without a metric uses the catalog setup, never the saved plan.
+  if (recap !== undefined) add(recap);
+  return options.size
+    ? [c.select("drill", "Practice a drill", [...options.values()])]
+    : [];
 }
 export function observation(f: Finding) {
   const t = topics[f.key];
   return `**${t.name}** · ${count(f)} · ${t.denom}${f.unclear ? ` · ${f.unclear} unclear` : ""}`;
+}
+
+function staffCue(f: Finding, lines: string[], setups: Setup[]) {
+  const t = topics[f.key];
+  lines.push(observation(f), t.observed, t.action, t.more ?? "");
+  setups.push(teachingSetup(f.key));
+  const counter = t.kind === "scout" && goalieCounters[f.key];
+  if (counter) {
+    lines.push(`**Goalie** · ${counter.action}`);
+    setups.push(teachingSetup(f.key, true));
+  }
 }
 
 function standings(c: Training) {
@@ -71,23 +104,25 @@ export function prep(c: Training) {
     ...standings(c),
   ];
   const rows: MessageRows = [];
-  const drills: number[] = [];
-  const opponent = evidence?.scouts.find((s) => s.id === next.opponent);
+  const setups: Setup[] = [];
+  let reportDrill: number | undefined;
+  const opponent =
+    next.kind === "game" || next.kind === "playoff"
+      ? evidence?.scouts.find((s) => s.id === next.opponent)
+      : undefined;
   if (c.staff) {
     if (draft) lines.push(...draft.highlights, ...draft.tradeoffs);
     if (plus) {
       const cues = benchReads(evidence?.team ?? [], opponent);
-      for (const { finding: f } of cues) {
-        const t = topics[f.key];
-        lines.push(observation(f), t.observed, t.action, t.more ?? "");
-        drills.push(t.drill);
-      }
+      for (const { finding } of cues) staffCue(finding, lines, setups);
       if (!cues.length) lines.push("No team cues yet");
     }
     rows.push(
       row(
         button(`tm:game:${next.id}:manage`, "Manage game"),
-        ...(plus ? [c.button("scout", "Scouting")] : []),
+        ...(opponent
+          ? [c.button("scout", "Scouting", keyOf(opponent.id))]
+          : []),
       ),
     );
   } else {
@@ -108,21 +143,21 @@ export function prep(c: Training) {
     );
     if (focus) {
       lines.push(observation(focus), topics[focus.key].action);
-      drills.push(topics[focus.key].drill);
+      setups.push(teachingSetup(focus.key));
     } else if (recap) {
       lines.push(escapeMarkdown(recap.plan.before));
-      drills.push(recap.drill);
+      reportDrill = recap.drill;
     }
     for (const f of opponent?.findings ?? []) {
       const t = topics[f.key];
       const cue = goalie ? goalieCounters[f.key] : t;
       if (!cue) continue;
       lines.push(observation(f), cue.action, goalie ? "" : (t.more ?? ""));
-      drills.push(cue.drill);
+      setups.push(teachingSetup(f.key, goalie));
     }
   }
   rows.push(
-    ...drillLinks(c, drills),
+    ...drillLinks(c, setups, reportDrill),
     row(c.home, c.plan, ...(plus ? [c.open("Full game prep", "prep")] : [])),
   );
   return c.page(c.staff && plus ? "Bench cues" : "Game prep", lines, rows);
@@ -148,16 +183,14 @@ export function scouting(c: Training) {
   const lines = [
     `${escapeMarkdown(side.name)} · ${counted(side.played, "game")} · <t:${side.last}:D>`,
   ];
-  for (const f of side.findings) {
-    const t = topics[f.key];
-    lines.push(observation(f), t.observed, t.action, t.more ?? "");
-  }
+  const setups: Setup[] = [];
+  for (const f of side.findings) staffCue(f, lines, setups);
   const direct = c.data.evidence?.matchups.find((m) => m.id === side.id);
-  if (direct?.findings.length)
-    lines.push(
-      "**Head to head**",
-      ...direct.findings.slice(0, 3).map(observation),
-    );
+  if (direct?.findings.length) {
+    const meetings = direct.findings.slice(0, 3);
+    lines.push("**Head to head**", ...meetings.map(observation));
+    setups.push(...meetings.map((f) => teachingSetup(f.key)));
+  }
   const rows: MessageRows = [];
   const page = Math.floor(index / 25) * 25;
   const previous = scouts[page - 25],
@@ -175,12 +208,7 @@ export function scouting(c: Training) {
         })),
       ),
     );
-  rows.push(
-    ...drillLinks(
-      c,
-      side.findings.map((f) => topics[f.key].drill),
-    ),
-  );
+  rows.push(...drillLinks(c, setups));
   rows.push(
     row(
       ...(previous ? [c.button("scout", "Previous", keyOf(previous.id))] : []),

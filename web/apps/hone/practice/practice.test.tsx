@@ -22,6 +22,9 @@ import {
 } from "./session";
 
 vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
+vi.mock("./planner.css?url", () => ({ default: "/planner.css" }));
+vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
+vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 const roster = ["G", "A", "B"].map((id) => ({ id, name: `Player ${id}` }));

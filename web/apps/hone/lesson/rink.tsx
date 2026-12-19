@@ -4,6 +4,8 @@ import { at, layout, type Route, round, trace } from "./geometry";
 import { Ice } from "./ice";
 
 type Box = ReturnType<typeof layout>["box"];
+const skate = "#65d5ff";
+const pass = "#f8fcff";
 const transform = ([x, y]: Point, scale: number) =>
   `translate(${round(x)} ${round(y)}) scale(${scale})`;
 
@@ -65,6 +67,25 @@ const Surface = memo(function Surface({
   );
 });
 
+// Point along the actual first leg, even for a loop or a return to the start.
+// A held frame has no direction. Never infer one from the player's facing.
+function direction(frames: Route, unit: number, reach: number) {
+  let distance = 0;
+  let [x, y] = at(frames, 0);
+  for (const [, a, b] of frames) {
+    const length = Math.hypot(a - x, b - y);
+    if (distance + length >= reach * unit) {
+      const part = (reach * unit - distance) / length;
+      const tip: Point = [x + (a - x) * part, y + (b - y) * part];
+      const degrees = (Math.atan2(b - y, a - x) * 180) / Math.PI;
+      return `${transform(tip, unit)} rotate(${round(degrees)})`;
+    }
+    distance += length;
+    x = a;
+    y = b;
+  }
+}
+
 function Trail({
   frames,
   from,
@@ -72,6 +93,7 @@ function Trail({
   width,
   color,
   dashed,
+  guide,
 }: {
   frames: Route;
   from: number;
@@ -79,19 +101,38 @@ function Trail({
   width: number;
   color: string;
   dashed?: boolean;
+  guide?: number;
 }) {
-  const points = trace(frames, from, to, width);
+  const points = guide
+    ? trace(frames, 0, 100, width)
+    : trace(frames, from, to, width);
   if (!points) return null;
+  const head =
+    guide &&
+    (direction(frames, guide, dashed ? 80 : 60) ??
+      direction(frames, guide, 40));
   return (
-    <polyline
-      points={points}
-      stroke={color}
-      strokeWidth={width}
+    <g
       fill="none"
       strokeLinejoin="round"
       strokeLinecap="round"
-      strokeDasharray={dashed ? `${width * 2.5} ${width * 2.9}` : undefined}
-    />
+      strokeDasharray={dashed ? `${width * 2.5} ${width * 2.6}` : undefined}
+    >
+      {dashed && guide && (
+        <polyline points={points} stroke="#101e26" strokeWidth={width * 1.7} />
+      )}
+      <polyline points={points} stroke={color} strokeWidth={width} />
+      {head && (
+        <path
+          d="M-14-9 3 0-14 9-10 0Z"
+          transform={head}
+          fill={color}
+          stroke="#101e26"
+          strokeWidth={1.5}
+          strokeDasharray="none"
+        />
+      )}
+    </g>
   );
 }
 
@@ -130,14 +171,14 @@ const Skater = memo(function Skater({
           rx={5}
           width={26}
           height={26}
-          fill="#cedbe2"
+          fill="#dce8ed"
           stroke="#122533"
           strokeWidth={1.5}
         />
       ) : (
         <circle
-          r={active ? 15.5 : 13.7}
-          fill={active ? "#4bc6ff" : "#287294"}
+          r={active ? 15.5 : 14.5}
+          fill={active ? skate : "#235f7d"}
           stroke={active ? "#0b3546" : "#7fcbe7"}
           strokeWidth={1.5}
         />
@@ -154,9 +195,9 @@ const Skater = memo(function Skater({
       )}
       <text
         x={x}
-        y={y + 5.3}
+        y={y + 6}
         fill={!offset && (active || opponent) ? "#081b25" : "#fff"}
-        fontSize={letter.length > 1 ? 14 : 16}
+        fontSize={letter.length > 1 ? 15 : 18}
       >
         {letter}
       </text>
@@ -175,12 +216,13 @@ export function Rink({
   path: boolean;
   calls: Scene["calls"];
 }) {
-  const { actors, skaters, puck, places, facing, box } = useMemo(
+  const { skaters, puck, places, facing, box } = useMemo(
     () => layout(scene),
     [scene],
   );
   const { x, y, width, height, unit } = box;
   const { focus, exit } = scene;
+
   return (
     <svg
       className="hone-rink"
@@ -191,6 +233,7 @@ export function Rink({
       textAnchor="middle"
     >
       <title>{scene.title}</title>
+      <desc>{scene.beats.join(" ")}</desc>
       <Surface scene={scene} box={box} />
       {scene.sight?.map(
         ([from, to, cx, cy]) =>
@@ -208,46 +251,35 @@ export function Rink({
             />
           ),
       )}
-      {actors.map(({ id, frames }) => {
-        const active = id === focus;
-        const disc = id === "p";
-        const trail = disc ? (scene.puckTrail ?? 16) : active ? 23 : 13;
-        return (
-          <g key={id}>
-            {path && (active || disc) && (
-              <Trail
-                frames={frames}
-                from={0}
-                to={100}
-                dashed
-                width={unit * (disc ? 1.35 : 2.4)}
-                color={disc ? "#bdcdd4" : "#71c7e8"}
-              />
-            )}
-            <Trail
-              frames={frames}
-              from={Math.max(0, time - trail)}
-              to={time}
-              color={
-                disc
-                  ? "#fafafa"
-                  : id.startsWith("-")
-                    ? "#839ba6"
-                    : active
-                      ? "#56cfff"
-                      : "#4c93b5"
-              }
-              width={unit * (disc ? 1.9 : active ? 3.3 : 2.2)}
-              dashed={disc}
-            />
-          </g>
-        );
-      })}
+      {skaters.map(({ id, frames }) => (
+        <Trail
+          key={id}
+          guide={path && id === focus ? unit : undefined}
+          frames={frames}
+          from={Math.max(0, time - (id === focus ? 23 : 13))}
+          to={time}
+          color={
+            id === focus ? skate : id.startsWith("-") ? "#839ba6" : "#4c93b5"
+          }
+          width={unit * (id === focus ? 4.2 : 2.2)}
+        />
+      ))}
+      {puck && (
+        <Trail
+          frames={puck}
+          guide={path ? unit : undefined}
+          from={Math.max(0, time - (scene.puckTrail ?? 16))}
+          to={time}
+          color={pass}
+          width={unit * 3.2}
+          dashed
+        />
+      )}
       {scene.cones?.map((point) => (
         <path
           key={point.join(",")}
           transform={transform(point, unit)}
-          d="M0-6-5 5H5Z"
+          d="M0-8-7 6H7Z"
           fill="#ffbf5e"
           stroke="#14202a"
           strokeWidth={1.2}
@@ -275,9 +307,9 @@ export function Rink({
       {puck && (
         <circle
           transform={transform(at(puck, time), unit)}
-          r={focus === "p" ? 7.5 : 5.6}
+          r={focus === "p" ? 7.5 : 5.8}
           stroke="#fff"
-          strokeWidth={2}
+          strokeWidth={2.4}
           fill="#040607"
         />
       )}

@@ -1,0 +1,161 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hp-catalog,
+  .hp-catalog search,
+  .hp-quick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--control-gap);
+    min-inline-size: 0;
+  }
+  .hp-catalog search {
+    grid-template-columns: minmax(0, 1fr) min(44%, 8.25rem);
+  }
+  .hp-catalog .ui-search input:placeholder-shown {
+    padding-inline-end: var(--space-sm);
+  }
+  .hp-catalog .hp-fields,
+  .hp-quick {
+    grid-column: 1 / -1;
+  }
+  .hp-quick {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 6.25rem;
+  }
+  .hp-quick [aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .hp-catalog .hp-line h2 {
+    margin-inline-end: auto;
+  }
+  .hp-catalog :is(.button, .select-trigger) {
+    padding-inline: var(--space-sm);
+    gap: var(--space-xs);
+  }
+  @container practice (inline-size < 24rem) {
+    .hp-catalog :is(.button, .select-trigger) {
+      font-size: var(--text-sm);
+      padding-inline: var(--space-xs);
+    }
+  }
+  @container practice (inline-size < 17rem) {
+    .hp-catalog search {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hp-quick {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container practice (inline-size >= 43rem) {
+    .hp-catalog search {
+      grid-template-columns: minmax(0, 1fr) 10rem minmax(21.5rem, 42%);
+    }
+    .hp-quick {
+      grid-column: auto;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) 7rem;
+    }
+  }
+
+  .list-rows .hp-drills .list-row {
+    padding-block: calc(var(--space-sm) + var(--space-xs));
+  }
+  .hp-drills .list-row__lead {
+    inline-size: clamp(72px, 24cqi, 7rem);
+  }
+  .hp-drills .list-row__lead svg {
+    block-size: auto;
+    border-radius: var(--space-sm);
+  }
+  .hp-drills .list-row__meta {
+    display: contents;
+  }
+  .hp-drills .hp-skill strong {
+    white-space: nowrap;
+    color: var(--ink);
+  }
+  .hp-drills .hone-stats {
+    margin-block-start: 0;
+  }
+  .list-rows .hp-drills .list-row__last > .button {
+    inline-size: min(4rem, 44cqi);
+    padding-inline: var(--space-xs);
+  }
+  .hp-drills .list-row__last > .button[aria-pressed="true"]:enabled {
+    background: var(--selected);
+  }
+  .hp-drills .list-row__last > .button:disabled {
+    color: var(--muted);
+  }
+  @container list-rows (inline-size < 28rem) {
+    .hp-drills .list-row__text {
+      display: contents;
+    }
+    .hp-drills .list-row__open,
+    .hp-drills .hp-skill {
+      grid-column: 2;
+    }
+    .hp-drills .list-row__open {
+      align-self: end;
+    }
+    .hp-drills .hp-skill {
+      align-self: start;
+    }
+    .hp-drills .list-row__lead,
+    .hp-drills .list-row__last {
+      grid-row: 1 / 3;
+    }
+    .hp-drills .list-row__last {
+      grid-column: 3;
+    }
+    .hp-drills .hone-stats {
+      grid-column: 1 / -1;
+      margin-block-start: var(--space-sm);
+      margin-inline-end: var(--space-xs);
+    }
+    .hp-drills .hone-ratings {
+      justify-content: space-between;
+    }
+  }
+  @container list-rows (inline-size < 17.5rem) {
+    .hp-drills .list-row__lead,
+    .hp-drills .list-row__last {
+      grid-row: 1;
+    }
+    .hp-drills .list-row__lead {
+      inline-size: 42cqi;
+    }
+    .hp-drills .list-row__open,
+    .hp-drills .hp-skill {
+      grid-column: 1 / -1;
+    }
+    .hp-drills .list-row__open {
+      margin-block-start: var(--space-sm);
+    }
+  }
+  @container list-rows (inline-size >= 43rem) {
+    .list-rows .hp-drills {
+      column-gap: var(--space);
+    }
+    .hp-drills .list-row__text {
+      grid-template-columns: minmax(0, 1fr) minmax(18rem, 46%);
+      column-gap: var(--space);
+    }
+    .hp-drills .hone-stats {
+      align-self: center;
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+    .hp-drills .hone-ratings {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr 0.65fr;
+      font-size: var(--text-sm);
+      gap: var(--space-sm);
+    }
+    .hp-drills .hone-stat {
+      align-items: start;
+      flex-direction: column;
+    }
+    .hp-drills .hone-stat strong > [aria-hidden] {
+      display: inline;
+    }
+  }
+}

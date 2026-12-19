@@ -8,6 +8,8 @@ import { practiceState } from "../src/team/coaching/practice";
 import { parseTeamId } from "../src/team/discord";
 import { leagueSources } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
+import { activity, groupLabel } from "../src/training/practice";
+import { quickSessions } from "../src/training/sessions";
 import { summaries } from "../src/training/summary";
 import {
   guildId,
@@ -374,6 +376,211 @@ describe("Private training in Discord", () => {
   });
 });
 
+describe("Practice sessions in Discord", () => {
+  const menu = "Practice sessions";
+  it("previews and saves all 16 sessions with their exact timing, drills and signed Stride links on base training", async () => {
+    await seed();
+    await db((sql) => {
+      sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
+    });
+    const profile = await handle(
+      interaction({ member: me, data: { name: "profile" } }),
+    );
+    let page = await click(profile.id("Training"));
+    const options = page.control(menu).options ?? [];
+    expect(options).toHaveLength(16);
+    expect(options.map((o) => o.label)).toEqual(
+      quickSessions.map((s) => s.title),
+    );
+    for (const [i, { title, drills, setup, work }] of quickSessions.entries()) {
+      const { people, goalie, minutes } = setup;
+      const group = `${people}${goalie ? "g" : "s"}`;
+      expect(options[i]?.description).toBe(
+        `${minutes} min · ${groupLabel(people, goalie)}`,
+      );
+      const detail = await choose(page, menu, me, String(i));
+      expect(detail.text).toContain(title);
+      expect(detail.text).toContain("Warm-up and resets · 4 min");
+      expect(minutes).toBe(work + 4);
+      const url = detail.url("Open in app");
+      expect(internalPath(url)).toBe("/apps/player/hone");
+      expect(url.searchParams.get("section")).toBe("sessions");
+      expect(url.searchParams.get("detail")).toBe(String(i));
+      expect(url.searchParams.get("team")).toBe(team);
+      expect(url.searchParams.get("guild")).toBe(guildId);
+      expect(url.searchParams.has("sig")).toBe(true);
+      expect(
+        detail.control("View a drill").options?.map((o) => o.value),
+      ).toEqual(drills.map((d) => `${d}.${group}`));
+      for (const [n, d] of drills.entries()) {
+        const x = activity(d, people, goalie);
+        expect(detail.text).toContain(
+          `${n + 1}. ${x.title} · ${x.minutes} min`,
+        );
+        const drill = await choose(detail, "View a drill", me, `${d}.${group}`);
+        expect(drill.text).toContain(x.title);
+        expect(drill.url("Animated lesson").searchParams.get("detail")).toBe(
+          group,
+        );
+        expect(drill.url("Technique video").searchParams.get("t")).toMatch(
+          /^\d+s$/,
+        );
+        expect(drill.has("Back to session")).toBe(true);
+      }
+      page = await click(detail.id("Use session"));
+      if (i > 0) {
+        expect(page.text).toContain("Replace your plan?");
+        expect((await state()).revision).toBe(i);
+        page = await click(page.id("Replace plan"));
+      }
+      expect(page.has("Start session")).toBe(true);
+      expect(page.has("Share session")).toBe(false);
+      expect(await state()).toMatchObject({
+        revision: i + 1,
+        plan: { ...setup, drills, participants: [] },
+        log: [],
+        shared: [],
+      });
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("guards both steps of replacement, preserves shares and logs a session only once", async () => {
+    await seed();
+    const hub = await click(personal);
+    const empty = await choose(hub, menu, me, "4");
+    const pressOnce = press(empty.id("Use session"));
+    const [plan] = await Promise.all([handle(pressOnce), handle(pressOnce)]);
+    expect((await state()).revision).toBe(1);
+    const players = await click(plan.id("Choose players"));
+    const partner = await choose(players, "Choose skater 1", me, "p0");
+    const named = await choose(partner, "Choose skater 2", me, "p1");
+    const share = await click(named.id("Share session"));
+    const detail = await choose(named, menu, me, "9");
+    const drill = await choose(detail, "View a drill", me, "7.1g");
+    expect((await click(drill.id("Back to session"))).text).toBe(detail.text);
+    const bypass = detail.id("Use session").replace("-replace:", "-use:");
+    expect((await click(bypass)).text).toContain("plan changed");
+    const confirm = await click(detail.id("Use session"));
+    expect(confirm.text).toContain("clears your player choices");
+    expect((await click(confirm.id("Back"))).text).toBe(detail.text);
+    expect((await state()).plan?.participants).toHaveLength(2);
+    expect((await state(peer)).shared).toEqual([]);
+    await click(share.id("Share session"));
+    for (const id of [
+      empty.id("Use session"),
+      detail.id("Use session"),
+      confirm.id("Replace plan"),
+    ])
+      expect((await click(id)).text).toContain("plan changed");
+    const fresh = await choose(empty, "Other sessions", me, "9");
+    const replace = await click(fresh.id("Use session"));
+    const save = press(replace.id("Replace plan"));
+    const saved = await handle(save);
+    await evictDurableObject(workshop());
+    expect((await handle(save)).text).toBe(saved.text);
+    expect(await state()).toMatchObject({
+      revision: 5,
+      plan: { goalie: true, participants: [] },
+      log: [],
+    });
+    expect((await state(peer)).shared.map((s) => s.drills)).toEqual([
+      quickSessions[4]?.drills,
+    ]);
+    expect((await click(share.id("Share session"))).text).toContain(
+      "Choose your teammates first",
+    );
+    let run = await click(saved.id("Start session"));
+    expect(run.text).toContain("In net");
+    for (let n = 1; n < (quickSessions[9]?.drills.length ?? 0); n++)
+      run = await click(run.id("Complete drill"));
+    const finish = press(run.id("Complete session"));
+    await Promise.all([handle(finish), handle(finish)]);
+    expect((await state()).log).toMatchObject([
+      { drills: quickSessions[9]?.drills, minutes: quickSessions[9]?.work },
+    ]);
+  });
+  it("rechecks team and coaching seats for every Rally selection and isolates the group plan", async () => {
+    await seed();
+    await db(film);
+    const teamPage = await handle(
+      interaction({ member: captain, data: { name: "team" } }),
+    );
+    const mine = await click(teamPage.id("Training"), captain);
+    const group = await click(mine.id("Group ice"), alternate);
+    const detail = await choose(group, menu, captain, "11");
+    const url = detail.url("Open in app");
+    expect(internalPath(url)).toBe("/apps/gameday/team/hone");
+    expect(url.searchParams.get("section")).toBe("sessions");
+    expect(url.searchParams.get("detail")).toBe("11");
+    expect(url.searchParams.has("sig")).toBe(true);
+    expect(JSON.stringify(detail.data)).not.toMatch(
+      /private-marker|private-source|Private partner cue|My cue/,
+    );
+    const use = detail.id("Use session");
+    for (const member of [me, actor(userId, []), actor(userId, [role], "8")])
+      expect((await click(use, member)).text).toContain("Training unavailable");
+    expect(
+      (await click(use, actor(peer.user.id, [role, captainRole]))).text,
+    ).toContain("plan changed");
+    expect((await state(peer, true)).plan).toBeNull();
+    const groupPlan = await click(use, alternate);
+    expect(groupPlan.text).toContain("Group plan");
+    expect((await state(me, true)).plan?.drills).toEqual(
+      quickSessions[11]?.drills,
+    );
+    expect((await state()).plan).toBeNull();
+    const other = await choose(groupPlan, menu, alternate, "0");
+    const replace = await click(other.id("Use session"), captain);
+    expect((await click(replace.id("Replace plan"), me)).text).toContain(
+      "Training unavailable",
+    );
+    await db((sql) => {
+      sql.exec("DELETE FROM team_roles WHERE team_id=?", team);
+    });
+    expect((await click(replace.id("Replace plan"), captain)).text).toContain(
+      "Training unavailable",
+    );
+    expect((await choose(group, menu, alternate, "0")).text).toContain(
+      "Training unavailable",
+    );
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("refuses empty, malformed and deleted selections without falling back to the first session", async () => {
+    await seed();
+    const hub = await click(personal);
+    for (const value of [undefined, "00", "-1", "0.0", "16", "missing"]) {
+      const refused = await click(hub.id(menu), me, value);
+      expect(refused.text).toContain("Session unavailable");
+      expect(refused.has("Use session")).toBe(false);
+    }
+    const detail = await choose(hub, menu, me, "0");
+    for (const other of ["16.2s", "28.1g", undefined])
+      expect(
+        (await click(detail.id("View a drill"), me, other)).has(
+          "Animated lesson",
+        ),
+      ).toBe(false);
+    const use = detail.id("Use session");
+    expect((await click(use, me, "1")).has("Start session")).toBe(false);
+    expect((await click(use.replace(".0.", ".1."))).text).toContain(
+      "plan changed",
+    );
+    expect((await state()).revision).toBe(0);
+    await db((sql) => {
+      sql.exec("UPDATE members SET left_at=1 WHERE id=?", userId);
+    });
+    expect((await choose(hub, menu, me, "0")).text).toContain(
+      "Training unavailable",
+    );
+    await db((sql) => {
+      sql.exec("UPDATE members SET left_at=NULL WHERE id=?", userId);
+      sql.exec("DELETE FROM teams WHERE id=?", team);
+    });
+    expect((await click(use)).text).toContain("Training unavailable");
+    expect((await state()).revision).toBe(0);
+  });
+});
+
 describe("Ice plans from Discord", () => {
   it("builds for one to three unnamed people, retains the goalie and logs only upon completion", async () => {
     await seed();
@@ -603,6 +810,110 @@ function film(sql: SqlStorage) {
 }
 
 describe("Review and game prep", () => {
+  it("keeps support and two-forechecker exits at three skaters despite a solo plan", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec("UPDATE hone_reads SET metric='press2' WHERE metric='touch'");
+    });
+    await build("1s");
+    const review = await click(`${personal}-review`);
+    for (const key of ["support", "press2"]) {
+      const finding = await choose(review, "Choose a finding", me, key);
+      const drill = await choose(finding, "Practice a drill", me, "1.3s");
+      expect(drill.text).toContain("Low outlet");
+      expect(drill.url("Animated lesson").searchParams.get("detail")).toBe(
+        "3s",
+      );
+    }
+    const prep = await click(`${personal}-prep`);
+    expect((await choose(prep, "Practice a drill", me, "1.3s")).text).toContain(
+      "3 skaters",
+    );
+    expect((await state()).plan?.people).toBe(1);
+  });
+  it("binds the goalie's own drill and near-post response independently and omits opponents on practice ice", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(`DELETE FROM hone_reads WHERE metric='support';
+        UPDATE hone_reads SET metric='hold' WHERE metric='touch';
+        UPDATE hone_reads SET metric='scout3' WHERE metric='scout1';
+        UPDATE hone_numbers SET goalie=1 WHERE number=1;
+        UPDATE game_film SET report=json_set(report,'$.role','goalie') WHERE person_id='p0'`);
+    });
+    await build("1s");
+    const review = await click(`${personal}-review`);
+    expect(
+      review.control("Practice a drill").options?.map((o) => o.value),
+    ).toEqual(["30.2g"]);
+    const exercise = "Practice a drill";
+    for (const kind of ["game", "playoff", "practice", "scrimmage"]) {
+      await db((sql) => {
+        sql.exec("UPDATE games SET kind=? WHERE id='upcoming'", kind);
+      });
+      const prep = await click(`${personal}-prep`);
+      const bench = await click(`${staff}-prep`, captain);
+      if (kind === "practice" || kind === "scrimmage") {
+        for (const page of [prep, bench]) {
+          expect(page.text).not.toContain("Near-post looks");
+          expect(page.has("Scouting")).toBe(false);
+        }
+        continue;
+      }
+      expect(prep.text).toContain("Seal the near post");
+      expect(prep.control(exercise).options?.map((o) => o.value)).toEqual([
+        "30.2g",
+        "7.3g",
+      ]);
+      const net = await choose(prep, exercise, me, "7.3g");
+      expect(net.text).toContain("Post to angle");
+      expect(net.url("Animated lesson").searchParams.get("detail")).toBe("3g");
+      const scout = await click(bench.id("Scouting"), alternate);
+      for (const page of [bench, scout]) {
+        expect(page.control(exercise).options?.map((o) => o.value)).toEqual(
+          expect.arrayContaining(["34.2s", "7.3g"]),
+        );
+      }
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("keeps a full scouting report and distinct head-to-head setups in a single menu", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec("DELETE FROM hone_reads");
+      for (const key of [
+        "scout1",
+        "scout2",
+        "scout3",
+        "scout4",
+        "scout5",
+        "scout6",
+        "scout8",
+        "scout10",
+        "scout13",
+        "scout15",
+        "press2",
+        "change",
+        "onTime",
+      ])
+        sql.exec(
+          "INSERT INTO hone_reads(clip,side,metric,observed,confidence,at) VALUES('private-marker',?,?,1,0.9,5)",
+          key.startsWith("scout") ? "away" : "home",
+          key,
+        );
+    });
+    const page = await click(`${staff}-scout`, captain);
+    const options =
+      page.control("Practice a drill").options?.map((o) => o.value) ?? [];
+    expect(page.text).not.toContain("…");
+    expect(page.text).toContain("Head to head");
+    expect(new Set(options).size).toBe(options.length);
+    expect(options).toEqual(
+      expect.arrayContaining(["1.2s", "1.3s", "7.3g", "38.3s"]),
+    );
+  });
   it("links an attributed finding to a drill and authenticated review, then disputes only that person's identity", async () => {
     await seed();
     await db(film);
@@ -624,7 +935,7 @@ describe("Review and game prep", () => {
     expect(url.searchParams.get("section")).toBe("review");
     expect(url.searchParams.get("team")).toBe(team);
     expect(url.searchParams.has("sig")).toBe(true);
-    const drill = await choose(review, "Practice a drill", me, "2");
+    const drill = await choose(review, "Practice a drill", me, "2.2s");
     expect(drill.has("Add to plan")).toBe(true);
     const confirm = await click(review.id("Wrong player?"));
     expect(confirm.text).toContain("Official results stay");

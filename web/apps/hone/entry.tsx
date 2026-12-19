@@ -3,14 +3,21 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PlayerGameRow } from "../../../src/player/views";
-import { briefing, count, forGame } from "../../../src/team/coaching/reads";
+import {
+  briefing,
+  count,
+  forGame,
+  roleOf,
+  sampleLabel,
+} from "../../../src/team/coaching/reads";
 import { sampleTime } from "../../../src/team/coaching/time";
 import { topics } from "../../../src/team/coaching/topics";
 import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
-import { clock, honeQuery, type Screen } from "./data";
+import { rallyReview } from "./card";
+import { honeQuery, iceTime, type Screen } from "./data";
 import { HoneMark } from "./mark";
 
 export function HoneLink({
@@ -83,52 +90,62 @@ export function HoneFooter({
     return null;
   const next = data.next?.id === game ? data.next : null;
   const report = data.evidence;
-  const film = data.reviews?.find((r) => r.gameId === game);
+  const film = staff
+    ? undefined
+    : data.reviews?.find(
+        (r) => r.gameId === game && r.personId === data.practice.self?.id,
+      );
+  const review = staff && !next ? rallyReview(data, game) : undefined;
   const prep = next ? briefing(data, staff) : undefined;
-  const findings = staff ? report?.team : report?.personal;
   // One visible count must describe the same decision as the cue below it.
-  const finding = next ? prep?.focus : forGame(findings ?? [], game)[0];
-  const sample = finding && `${topics[finding.key].name} · ${count(finding)}`;
+  const finding = next
+    ? prep?.focus
+    : staff
+      ? review?.finding
+      : forGame(report?.personal ?? [], game).find(
+          (f) => !film || roleOf(f) === film.role,
+        );
   const cue = next
     ? prep?.cue
     : finding
       ? topics[finding.key].action
-      : staff
-        ? undefined
-        : film?.plan.after;
+      : film?.plan.after;
+  if (!cue && !film && !review) return null;
   const times = report?.times?.find((t) => t.id === game);
   const mine =
     !staff && times?.players.find((p) => p.id === data.practice.self?.id);
   const control = mine
     ? mine.control
-    : staff && times?.side
+    : review?.section === "team" && times?.side
       ? times.clock[times.side]
       : 0;
   const meta = next
-    ? [!staff && next.spot, sample]
+    ? [!staff && next.spot]
     : [
-        !staff && film && `${clock(film.seconds)} on ice`,
-        !staff && film && plural(film.shifts, "shift"),
+        film && iceTime(film),
+        film?.role === "skater" && plural(film.shifts, "shift"),
         control > 0 && `${sampleTime(control)} on puck in clips`,
-        sample,
       ];
-  if (!cue && !film && !sample) return null;
-  const label = next
-    ? staff
-      ? "Opponent brief"
-      : "Game prep"
-    : staff
-      ? "Team review"
-      : "Your game";
+  if (finding) {
+    meta.push(topics[finding.key].name, count(finding));
+    if (next && finding.games.length) meta.push(sampleLabel(finding));
+    if (finding.unclear) meta.push(`${finding.unclear} unclear, excluded`);
+  }
+  const section = next ? "prep" : (review?.section ?? "review");
+  const label = {
+    prep: staff ? "Opponent brief" : "Game prep",
+    team: "Team review",
+    players: "Player coaching",
+    scouting: "Game review",
+    review: "Your game",
+  }[section];
   return (
     <HoneLink
       className="hone-footer"
       staff={staff}
       team={team}
       game={game}
-      section={
-        next ? "prep" : staff && finding ? "team" : staff ? "players" : "review"
-      }
+      section={section}
     >
       <span className="hone-footer-title">
         <HoneMark plus size={26} />

@@ -18,17 +18,18 @@ export type DrillSummary = {
 export const summaries: DrillSummary[] = catalog.map((entry) => entry.summary);
 
 export class TrainingError extends RangeError {
-  constructor(
-    readonly code:
-      | "unknown_drill"
-      | "invalid_setup"
-      | "missing_rating"
-      | "missing_lesson"
-      | "missing_motion",
-    readonly key: number | string,
-  ) {
+  readonly code:
+    | "unknown_drill"
+    | "invalid_setup"
+    | "missing_rating"
+    | "missing_lesson"
+    | "missing_motion";
+  readonly key: number | string;
+  constructor(code: TrainingError["code"], key: number | string) {
     super(`Training ${code} (${key})`);
     this.name = "TrainingError";
+    this.code = code;
+    this.key = key;
   }
 }
 

@@ -1,0 +1,196 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-practice .hp-planner {
+    gap: clamp(var(--space), 3cqi, 2.5rem);
+  }
+  .hone-practice
+    :is(.hp-setup, .hp-time, .hp-order, .hp-launch, .hp-names > .hp-stack) {
+    gap: var(--space-sm);
+  }
+  .hp-size,
+  .hp-conditions,
+  .hp-totals {
+    display: grid;
+    align-items: start;
+    gap: var(--space);
+    grid-template-columns: minmax(5.5rem, 1fr) minmax(0, 2fr);
+  }
+  .hp-conditions {
+    align-items: center;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .hp-conditions label {
+    font-size: var(--text-action);
+  }
+  .hp-links .button,
+  .hp-launch .button,
+  :where(.hp-setup) .hp-actions .button {
+    padding-inline: var(--space-sm);
+  }
+  .hp-log details > .button {
+    margin-inline-start: calc(-1 * var(--space-sm));
+  }
+  .hp-setup .segmented > .button,
+  .hp-log .segmented > .button {
+    flex: 1 1 0;
+    padding-inline: var(--space-sm);
+  }
+  :root:not([data-dark-fill])
+    :is(.hp-setup, .hp-log)
+    .segmented
+    > .button[aria-pressed="true"]:enabled {
+    color: var(--accent);
+    border-block-end-color: currentColor;
+  }
+  .hp-names > summary {
+    padding-block: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .hp-names > summary .hp-meta {
+    display: inline;
+    margin-inline-start: var(--space-sm);
+  }
+  .hp-names[open] > summary .hp-meta {
+    display: none;
+  }
+  .hp-names > div {
+    padding-block-end: var(--space-sm);
+  }
+  .hp-names .field {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    align-items: center;
+  }
+  .hp-names .field > label {
+    font-size: var(--text-action);
+  }
+  .hone-practice .hp-launch > p {
+    flex-basis: 100%;
+  }
+  .hp-time {
+    padding-block-end: var(--space-sm);
+  }
+  .hone-practice .hp-sequence .list-row {
+    padding-block: var(--space-sm);
+  }
+  .hp-summary > strong {
+    font-size: var(--text-lg);
+    color: var(--accent);
+  }
+  .hp-sequence .list-row__meta > strong {
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .hp-sequence .list-row__lead {
+    inline-size: clamp(4rem, 19cqi, 6.75rem);
+  }
+  .hp-sequence .hp-map {
+    block-size: auto;
+    border-radius: var(--space-sm);
+    background: var(--ground);
+  }
+  .hone-practice .hp-sequence .list-row__last > .button {
+    inline-size: 4.5rem;
+  }
+  .hone-practice .hp-sequence .button:disabled {
+    color: var(--muted);
+  }
+  .hone-practice .hp-log,
+  .hone-practice .hp-shared {
+    max-inline-size: 52rem;
+  }
+  .hp-totals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-block: var(--space-sm);
+  }
+  .hp-totals > .ui-metric:last-child strong {
+    color: var(--accent);
+  }
+  .hp-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+    justify-content: space-between;
+  }
+  .hp-summary > :first-child {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+  }
+  .hp-first {
+    display: block;
+    margin-block-start: var(--space-xs);
+    font-size: var(--text-action);
+  }
+  .hp-log .hp-history > details {
+    padding-block: var(--space-sm);
+  }
+  .hp-log summary .hp-summary {
+    display: inline-flex;
+    inline-size: calc(100% - 1.5em);
+    vertical-align: middle;
+  }
+  .hp-names[open] > summary::marker,
+  .hp-log details[open] > summary::marker {
+    color: var(--accent);
+  }
+  .hone-practice .hp-shared > section {
+    gap: var(--space-sm);
+  }
+  @container practice (inline-size >= 43rem) {
+    .hone-practice .hp-planner {
+      grid-template-columns: minmax(20rem, 2fr) minmax(0, 3fr);
+      grid-template-rows: auto 1fr;
+      row-gap: var(--space);
+    }
+    .hp-drill-list {
+      grid-row: 1 / 3;
+      grid-column: 2;
+    }
+  }
+  @container practice (inline-size < 20rem) {
+    .hp-conditions,
+    .hp-size {
+      gap: var(--space-sm);
+    }
+    .hp-conditions .field > label {
+      font-size: var(--text-sm);
+    }
+    .hp-size .segmented > .button {
+      padding-inline: var(--space-xs);
+    }
+  }
+  @container practice (inline-size < 17rem) {
+    .hp-size,
+    .hp-conditions,
+    .hp-names .field {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hp-log .segmented > .button {
+      flex-basis: 35%;
+    }
+    .hp-totals {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
+    }
+  }
+  @container list-rows (inline-size < 24rem) {
+    .hp-sequence:has(.list-row__last) .list-row__text {
+      display: contents;
+    }
+    .hp-sequence:has(.list-row__last) .list-row__meta {
+      grid-column: 1 / -1;
+    }
+    .hp-sequence:has(.list-row__last) .list-row__open {
+      grid-column: 2;
+      grid-row: 1;
+    }
+  }
+  @container list-rows (inline-size < 16rem) {
+    .hp-sequence .list-row__lead {
+      inline-size: 3.25rem;
+    }
+    .hp-sequence:has(.list-row__last) .list-row__open {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+}

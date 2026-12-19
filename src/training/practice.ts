@@ -38,7 +38,6 @@ export type Activity = Drill & {
   rotation?: string;
 };
 export type Turn<T = string> = { name: T; letter: string; role: string };
-export type Session = [title: string, people: number, ids: number[]];
 
 export function needsLane(drill: Drill | undefined, i: number) {
   return (
@@ -295,25 +294,6 @@ export function previewDrill(
   const n = count === 0 ? (solo ? 1 : defaultSize(i, goalie)) : count;
   return groupFit(d, i, n, goalie) ? activity(i, n, goalie) : null;
 }
-
-export const sessions: Session[] = [
-  ["Stops and starts", 1, [16, 21, 23]],
-  ["Puck control", 1, [8, 9, 10, 11]],
-  ["Passing off the boards", 1, [12, 13, 14, 15]],
-  ["Edges and gaps", 2, [19, 20, 25]],
-  ["Give and go", 2, [2, 24, 0]],
-  ["Corner escapes", 2, [3, 1, 34]],
-  ["Breakouts", 3, [1, 4, 26]],
-  ["Entries", 3, [0, 27, 36]],
-  ["Defending the pass", 3, [32, 33, 39]],
-  ["Goalie movement", 1, [28, 29, 7]],
-  ["Goalie and shooter", 2, [28, 30, 7]],
-  ["Goalie and two skaters", 3, [7, 29, 31]],
-  ["Basics at the boards", 1, [8, 12, 14]],
-  ["Basics on skates", 1, [16, 17, 19]],
-  ["Basics with a partner", 2, [14, 2, 32]],
-  ["Basics for three", 3, [2, 34, 38]],
-];
 
 export type PlanOptions = {
   n: number;

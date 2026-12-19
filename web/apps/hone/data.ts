@@ -1,8 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { HoneData } from "../../../src/team/coaching/view";
-import { catalogEntry, summaries } from "../../../src/training/summary";
+import type { HoneData, Recap } from "../../../src/team/coaching/view";
 import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
+import { drillBookmark } from "./bookmark";
+import type { FilmExample } from "./review/model";
 
 export type Screen =
   | "hub"
@@ -12,6 +13,8 @@ export type Screen =
   | "scouting"
   | "team"
   | "matchups"
+  | "skate"
+  | "sessions"
   | "plan"
   | "basics"
   | "log"
@@ -20,7 +23,13 @@ export type Screen =
   | "video"
   | number;
 
-type Visit = { page: Screen; game?: string; player?: string; detail?: string };
+type Visit = {
+  page: Screen;
+  game?: string;
+  player?: string;
+  detail?: string;
+  example?: FilmExample;
+};
 
 export function honeEntry(
   { section, game, player, detail }: Search,
@@ -34,15 +43,10 @@ export function honeEntry(
     case "scouting":
     case "matchups":
       return { page: section, game };
-    case "library": {
-      // Bookmarks shared before the library moved to Stride carry a setup.
-      const route = /^#?([a-z0-9-]+)(?:\/([1-3][sg]))?$/.exec(hash);
-      if (!route) return { page: section };
-      const page = summaries.findIndex(
-        (_, i) => catalogEntry(i).id === route[1],
-      );
-      return page < 0 ? { page: section } : { page, detail: route[2] };
-    }
+    case "sessions":
+      return { page: section, detail };
+    case "library":
+      return drillBookmark(hash) ?? { page: section };
     case "prep":
     case "plan":
     case "basics":
@@ -59,7 +63,16 @@ export function honeEntry(
 
 // A link's filters belong to that visit. A drill can return to its review,
 // but a fresh choice from the hub starts with no game, player or setup.
-export function honeHistory(stack: Visit[], next: Screen | "back"): Visit[] {
+export function honeHistory(
+  stack: Visit[],
+  next:
+    | Screen
+    | "back"
+    | { page: number | "sessions"; detail: string }
+    | { page: "review"; game: string }
+    | { page: "review"; example: FilmExample },
+): Visit[] {
+  if (typeof next === "object") return [...stack, next];
   if (next === "back") return stack.slice(0, -1);
   return next === "hub" ? [] : [...stack, { page: next }];
 }
@@ -93,6 +106,9 @@ export const when = (at: number) =>
     day: "numeric",
     timeZone: "America/Los_Angeles",
   }).format(at * 1000);
+export function iceTime(review: Pick<Recap, "seconds" | "role">) {
+  return `${clock(review.seconds)} ${review.role === "goalie" ? "in net" : "on ice"}`;
+}
 export function clock(seconds: number) {
   const duration = Math.max(0, Math.round(seconds));
   return `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`;

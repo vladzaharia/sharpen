@@ -10,7 +10,7 @@ import {
 import { type Metric, topics } from "../../../../src/team/coaching/topics";
 import { dayLabel, plural } from "../../../team/format";
 import { ToggleGroup } from "../lesson";
-import { Drill, Examples, Findings } from "./findings";
+import { Examples } from "./findings";
 import {
   count,
   counterFindings,
@@ -23,6 +23,7 @@ import {
   unitName,
 } from "./model";
 import { GamePicker } from "./personal";
+import { DrillLink, Plays, role, Sample, ScoutStyles } from "./scouting";
 
 export function Matchups({
   surface,
@@ -72,6 +73,8 @@ export function Match({
   const match = matchup(data, id);
   if (!match) return <Empty>Matchup unavailable</Empty>;
   const dates = directGames(match);
+  if (game && !dates.some((d) => d.id === game))
+    return <Empty>Meeting unavailable</Empty>;
   const findings = forGame(match.findings, game);
   const units = match.units.flatMap((unit) => {
     const name = unitName(data, unit.players);
@@ -96,9 +99,11 @@ export function Match({
   const counters = forGame(counterFindings(data, id), game).filter(
     (f) => f.hits > 0,
   );
+  const others = findings.filter((f) => f !== active && !keys.includes(f.key));
   return (
-    <div className="hr-grid">
-      <div className="hr-stack">
+    <>
+      <ScoutStyles />
+      <div className="hs-heading">
         <h2>
           {data.name} vs {match.name}
         </h2>
@@ -108,37 +113,54 @@ export function Match({
           all="All meetings"
           change={(game) => select({ ...page, game })}
         />
-        {key ? (
-          <Panel>
-            {keys.length > 1 &&
-              (keys.every(pressure) ? (
-                <ToggleGroup
-                  label="Forecheckers"
-                  labels={keys.map((k) =>
-                    k === "press2" ? "Two forecheckers" : "One forechecker",
-                  )}
-                  active={keys.indexOf(key)}
-                  set={(index) => select({ ...page, key: keys[index] })}
+      </div>
+      {key ? (
+        <Panel>
+          {keys.length > 1 &&
+            (keys.every(pressure) ? (
+              <ToggleGroup
+                label="Forecheckers"
+                labels={keys.map((k) =>
+                  k === "press2" ? "Two forecheckers" : "One forechecker",
+                )}
+                active={keys.indexOf(key)}
+                set={(index) => select({ ...page, key: keys[index] })}
+              />
+            ) : (
+              <Field label="Compare units">
+                <Options
+                  value={key}
+                  options={keys.map((k) => ({ id: k, name: topics[k].name }))}
+                  onChange={(e) =>
+                    select({
+                      ...page,
+                      key: keys.find((k) => k === e.currentTarget.value),
+                    })
+                  }
                 />
+              </Field>
+            ))}
+          <div className={comparative.length ? "hr-grid" : "hr-tight"}>
+            <div className="hr-tight">
+              <h3>{pressure(key) ? "Controlled exits" : topics[key].name}</h3>
+              {active ? (
+                <Sample finding={active} game={game} />
               ) : (
-                <Field label="Compare units">
-                  <Options
-                    value={key}
-                    options={keys.map((k) => ({ id: k, name: topics[k].name }))}
-                    onChange={(e) =>
-                      select({
-                        ...page,
-                        key: keys.find((k) => k === e.currentTarget.value),
-                      })
-                    }
-                  />
-                </Field>
-              ))}
-            <h3>{pressure(key) ? "Controlled exits" : topics[key].name}</h3>
-            <p className="hr-meta">
-              {active && `${data.name} · ${count(active)} `}
-              {topics[key].denom}
-            </p>
+                <p className="hr-meta">{topics[key].denom}</p>
+              )}
+              <p>
+                <strong>{role(key)}</strong> · {topics[key].action}
+              </p>
+              <DrillLink surface={surface} metric={key} />
+              {active && (
+                <Examples
+                  subject={subject}
+                  finding={active}
+                  game={game}
+                  open={open}
+                />
+              )}
+            </div>
             {comparative.length > 0 && (
               <RowList label="Observed units" cells={{ last: true }}>
                 {comparative.map((u) => (
@@ -147,16 +169,21 @@ export function Match({
                     name={
                       <span className="hr-spread">
                         <strong>{u.name}</strong>
-                        <span>{count(u.f)}</span>
+                        <span className="hr-count">{count(u.f)}</span>
                       </span>
                     }
                     meta={
-                      <meter
-                        aria-hidden="true"
-                        min={0}
-                        max={u.f.seen}
-                        value={u.f.hits}
-                      />
+                      <>
+                        {topics[key].denom}
+                        {u.f.unclear > 0 &&
+                          ` · ${u.f.unclear} unclear, excluded`}
+                        <meter
+                          aria-hidden="true"
+                          min={0}
+                          max={u.f.seen}
+                          value={u.f.hits}
+                        />
+                      </>
                     }
                     open={
                       <button
@@ -175,42 +202,34 @@ export function Match({
                 ))}
               </RowList>
             )}
-            <p>{topics[key].action}</p>
-            {active && (
-              <Examples
-                subject={subject}
-                finding={active}
-                game={game}
-                open={open}
-              />
-            )}
-            <Drill drill={topics[key].drill} practice={surface.practice} />
-          </Panel>
-        ) : (
-          <Empty>No comparable plays.</Empty>
-        )}
-        <Findings
-          title="Other plays"
-          subject={subject}
-          findings={findings.filter((f) => f !== active)}
-          game={game}
-          open={open}
-        />
-      </div>
-      <div className="hr-stack">
-        <Findings
-          title="How to counter"
-          subject={{ kind: "scout", id, direct: true }}
-          findings={counters}
-          game={game}
-          open={open}
-        />
-        {opponent && (
+          </div>
+        </Panel>
+      ) : (
+        <Empty>No comparable plays.</Empty>
+      )}
+      {opponent && (
+        <div className="hr-spread">
+          {counters.length > 0 && <h2>How to counter</h2>}
           <Button onClick={() => open({ name: "opponent", id })}>
             Opponent brief · {opponent.name}
           </Button>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+      <Plays
+        surface={surface}
+        label="How to counter"
+        items={counters.map((finding) => ({
+          finding,
+          subject: { kind: "scout", id, direct: true },
+          game,
+        }))}
+      />
+      {others.length > 0 && <h2>Other plays</h2>}
+      <Plays
+        surface={surface}
+        label="Other plays"
+        items={others.map((finding) => ({ finding, subject, game }))}
+      />
+    </>
   );
 }

@@ -13,6 +13,7 @@ import {
 } from "./gameday-harness.mjs";
 import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
+import { checkSessions } from "./hone-session-check.mjs";
 import { playerUrl, zone } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -90,6 +91,13 @@ async function enter(t, options) {
   );
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");
+  const opener = button(page, "Open drill");
+  await opener.waitFor();
+  assert.equal(
+    await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
+    rgb(primary),
+    "Open drill uses the active team color",
+  );
   const colors = await link.evaluate((node) => [
     getComputedStyle(node).color,
     getComputedStyle(node.querySelector("svg") ?? node).fill,
@@ -163,6 +171,32 @@ async function practice(t, traffic) {
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
+async function savedSession(t, traffic) {
+  const { page } = t;
+  await button(page, "Group plan").click();
+  await heading(page, "Group ice");
+  await button(page, "Build session").click();
+  await button(page, "Start session").waitFor();
+  const first = await page
+    .getByRole("list", { name: "Session plan", exact: true })
+    .getByRole("button")
+    .first()
+    .textContent();
+  assert.ok(first);
+  await button(page, "Back").click();
+  await heading(page, "Training");
+  await button(page, "Start session").click();
+  await heading(page, first);
+  await button(page, "Back").click();
+  await button(page, "Leave without logging").click();
+  await heading(page, "Training");
+  assert.deepEqual(
+    traffic.writes.map((w) => w.action === "practice" && w.change.op),
+    ["build"],
+  );
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
 async function clips(t, traffic) {
   const { page } = t;
   await heading(page, "Recent games");
@@ -213,6 +247,15 @@ async function clips(t, traffic) {
 async function player(t, traffic) {
   const { page } = t;
   await capture(t, "stride");
+  await page
+    .getByRole("button", { name: /^History and examples · On-time entries/ })
+    .click();
+  await heading(page, "Film room");
+  await heading(page, "Teaching example");
+  await heading(page, "Recent games");
+  assert.deepEqual(traffic.clips, []);
+  await button(page, "Back").click();
+  await heading(page, "My coaching");
   await nav(page, "Home").click();
   const prep = page.getByRole("link", { name: /^Game prep/ });
   await prep.waitFor();
@@ -362,6 +405,9 @@ try {
       );
     }
   }
+  await check(sizes[0], { staff: true }, savedSession);
+  await check(sizes[0], {}, checkSessions);
+  await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
   await check(sizes[0], { tier: "plus", scenario: "final" }, finalReview);
   await check(sizes[0], {}, practice);
   await check(sizes[0], { tier: "training" }, gated);

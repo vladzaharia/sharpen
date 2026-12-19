@@ -320,10 +320,31 @@ function Launch({ loading }: { loading: boolean }) {
 }
 
 function SignInRedirect() {
-  const { pathname, searchStr } = useLocation();
+  const { pathname, searchStr, hash } = useLocation();
   useEffect(() => {
-    location.replace(signInUrl(pathname + searchStr));
-  }, [pathname, searchStr]);
+    const next = pathname + searchStr;
+    if (
+      pathname !== playerPaths.hone ||
+      searchStr !== "?section=library" ||
+      !hash
+    ) {
+      location.replace(signInUrl(next));
+      return;
+    }
+    // Only old library links need the drill catalog before signing in.
+    let active = true;
+    void import("./apps/hone/bookmark")
+      .then(
+        ({ drillDestination }) => drillDestination(hash),
+        () => next,
+      )
+      .then((destination) => {
+        if (active) location.replace(signInUrl(destination));
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname, searchStr, hash]);
   // Keep the app frame through navigation. Only Auth paints the sign-in
   // page, including its destination sweater and available providers.
   return <WorkspacePending />;

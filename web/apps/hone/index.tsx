@@ -14,7 +14,13 @@ import { toast } from "../../../packages/ui/src";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import { endpoint, post, request } from "../../client";
 import { Failure, Pending } from "../../ui";
-import { type HubData, honeEntry, honeHistory, honeQuery } from "./data";
+import {
+  type HubData,
+  honeEntry,
+  honeHistory,
+  honeQuery,
+  type Screen,
+} from "./data";
 import { Hub } from "./hub";
 
 const Practice = lazy(async () => ({
@@ -58,13 +64,21 @@ function Workspace({
   const client = useQueryClient();
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [stack, go] = useReducer(
+  const [stack, navigate] = useReducer(
     honeHistory,
     entry.page === "hub" ? [] : [entry],
   );
-  const { page = "hub", game, player, detail } = stack.at(-1) ?? {};
+  const { page = "hub", game, player, detail, example } = stack.at(-1) ?? {};
   const pane = useRef<HTMLDivElement>(null);
-  const back = () => go("back");
+  const go = (page: Screen, detail?: string) =>
+    navigate(
+      (typeof page === "number" || page === "sessions") && detail !== undefined
+        ? { page, detail }
+        : page === "review" && detail
+          ? { page, game: detail }
+          : page,
+    );
+  const back = () => navigate("back");
   const data = query.data;
   const url = staff ? "/api/gameday/hone" : "/api/player/hone";
   const clip = useCallback(
@@ -122,6 +136,8 @@ function Workspace({
     if (
       typeof page === "number" ||
       page === "plan" ||
+      page === "skate" ||
+      page === "sessions" ||
       page === "library" ||
       page === "log" ||
       page === "shared" ||
@@ -158,6 +174,7 @@ function Workspace({
           data={data}
           staff={staff}
           start={page}
+          example={example}
           game={game}
           player={player}
           clip={clip}
@@ -172,6 +189,7 @@ function Workspace({
         staff={staff}
         picker={picker}
         go={go}
+        examples={(example) => navigate({ page: "review", example })}
         send={send}
         busy={busy}
       />

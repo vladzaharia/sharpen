@@ -1,19 +1,38 @@
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { Check, Pause, Play, Repeat, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button, Empty, Modal, Panel } from "../../../../packages/ui/src";
+import {
+  Button,
+  Empty,
+  Modal,
+  Panel,
+  Progress,
+  SegmentTime,
+} from "../../../../packages/ui/src";
 import { type Activity, activity } from "../../../../src/training/practice";
 import { cueTime } from "../../../../src/training/resources";
 import { validSetup } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
 import { Lesson, stopPlayback } from "../lesson";
-import { Heading, Setup, Steps } from "./drill";
+import { DrillPreview } from "../lesson/preview";
+import { DrillStyles, Heading, Setup, Steps } from "./drill";
 import { type Editor, roles, type Skate } from "./session";
 
-function Countdown({ minutes, paused }: { minutes: number; paused: boolean }) {
+function Countdown({
+  x,
+  paused,
+  label,
+}: {
+  x: Activity;
+  paused: boolean;
+  label: string;
+}) {
+  const { minutes } = x;
   const length = minutes * 60_000;
   const [left, setLeft] = useState(length);
   const [end, setEnd] = useState<number>();
+  const [round, setRound] = useState(1);
   const running = end !== undefined;
+  const seconds = Math.ceil(left / 1000);
   useEffect(() => {
     if (end === undefined) return;
     const refresh = () => {
@@ -31,27 +50,43 @@ function Countdown({ minutes, paused }: { minutes: number; paused: boolean }) {
   }, [end, paused]);
 
   function toggle() {
+    stopPlayback();
     if (end !== undefined) {
       setLeft(Math.max(0, end - Date.now()));
       setEnd(undefined);
     } else {
+      if (!left) setRound(round + 1);
       setLeft(left || length);
       setEnd(Date.now() + (left || length));
     }
   }
+  const Icon = running ? Pause : left ? Play : Repeat;
   return (
     <>
-      <div className="hp-countdown" role="timer" aria-label="Time left">
-        {cueTime(Math.ceil(left / 1000))}
+      <Progress
+        label={label}
+        max={minutes * 60}
+        value={minutes * 60 - seconds}
+      />
+      <div className="hp-timer">
+        <div role="timer" aria-label="Time left">
+          <SegmentTime time={cueTime(seconds)} />
+        </div>
+        <DrillPreview x={x} className="hp-route" />
       </div>
-      <Button variant="primary" disabled={paused} onClick={toggle}>
-        {running ? (
-          <Pause size={18} aria-hidden />
-        ) : (
-          <Play size={18} aria-hidden />
-        )}
-        {running ? "Pause timer" : left ? "Start timer" : "Repeat timer"}
-      </Button>
+      <div className="hp-clock-actions">
+        <Button variant="primary" disabled={paused} onClick={toggle}>
+          <Icon size={20} aria-hidden />
+          {running ? "Pause timer" : left ? "Start timer" : "Repeat timer"}
+        </Button>
+        <span role="status">
+          {!left
+            ? "Time’s up"
+            : !running && left < length
+              ? "Paused"
+              : `Round ${round}`}
+        </span>
+      </div>
     </>
   );
 }
@@ -68,17 +103,20 @@ function Turns({
   const [offset, rotate] = useState(0);
   const lineup = roles(x, skate.participants, editor.state.roster, offset);
   return (
-    <section className="hp-rule">
+    <section className="hp-turns">
       <div className="hp-line">
         <h2>Roles</h2>
         {lineup.rotate && (
-          <Button variant="quiet" onClick={() => rotate((value) => value + 1)}>
+          <Button
+            disabled={editor.busy}
+            onClick={() => rotate((value) => value + 1)}
+          >
             Switch roles
             <RotateCcw size={16} aria-hidden />
           </Button>
         )}
       </div>
-      <div aria-live="polite" aria-atomic="true">
+      <div className="hp-assignments" aria-live="polite" aria-atomic="true">
         {lineup.goalie && (
           <div className="hp-line">
             <strong>{lineup.goalie.label}</strong>
@@ -95,6 +133,7 @@ function Turns({
           </div>
         ))}
       </div>
+      {x.rotation && <p>{x.rotation}</p>}
     </section>
   );
 }
@@ -129,6 +168,7 @@ export function TimedSkate({
     );
   }
   const x = activity(i, people, goalie);
+  const next = drills[step + 1];
   async function log(count: number) {
     stopPlayback();
     if (
@@ -146,11 +186,13 @@ export function TimedSkate({
     if (step + 1 === drills.length) void log(step + 1);
     else {
       top.current?.closest(".app-page")?.scrollTo(0, 0);
+      top.current?.focus({ preventScroll: true });
       setStep(step + 1);
     }
   }
   return (
-    <div className="hp-stack" ref={top}>
+    <div className="hp-drill" ref={top} tabIndex={-1}>
+      <DrillStyles />
       <Heading
         title={x.title}
         busy={busy}
@@ -159,24 +201,33 @@ export function TimedSkate({
           ask(true);
         }}
       />
-      <div className="hp-columns">
+      <div className="hp-drill-grid hp-skate" key={step}>
         <div className="hp-stack">
-          <Panel>
-            <p>
-              Drill {step + 1} of {drills.length} · {x.players}
-            </p>
-            <Countdown key={i} minutes={x.minutes} paused={ending || busy} />
+          <Panel className="hp-clock">
+            <Countdown
+              label={`Drill ${step + 1} of ${drills.length} · ${x.players}`}
+              x={x}
+              paused={ending || busy}
+            />
+            <p className="hp-reminder">{x.fix}</p>
             {(people > 1 || goalie) && (
-              <Turns key={x.idKey} x={x} skate={skate} editor={editor} />
+              <Turns x={x} skate={skate} editor={editor} />
             )}
             <Button disabled={busy} onClick={complete}>
+              <Check size={18} aria-hidden />
               Complete drill
             </Button>
+            {next !== undefined && validSetup(next, people, goalie) && (
+              <p className="hp-meta">
+                Next · {activity(next, people, goalie).title}
+              </p>
+            )}
           </Panel>
-          <Setup i={i} x={x} />
+          <Setup i={i} x={x} timed />
         </div>
         <div className="hp-stack">
-          <Panel>
+          <Panel className="hp-teaching">
+            <h2 className="sr-only">Demonstration</h2>
             <Lesson pair={x.pair} />
           </Panel>
           <Steps x={x} />

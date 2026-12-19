@@ -11,6 +11,7 @@ import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
 import { plural, stamp } from "../../../team/format";
 import { scopedSearch } from "../../../workspace";
+import { rallyReview } from "../card";
 import { clock } from "../data";
 import { type Desk, failure, path } from "./api";
 import { money } from "./costs";
@@ -57,25 +58,18 @@ export function History({ desk }: { desk: Desk }) {
   const [error, fail] = useState<Error>();
   const sending = useRef(false);
   const corrections = data.corrections ?? [];
-  const seen = new Set(
-    data.evidence?.team.flatMap((f) => f.games.map((g) => g.id)),
-  );
-  const scouts = new Set(
-    data.evidence?.scouts.flatMap((s) =>
-      s.findings.flatMap((f) => f.games.map((g) => g.id)),
-    ),
-  );
   function open(job: VideoJob) {
+    if (job.state !== "complete") return;
     const game = job.gameId ?? job.id;
-    if (job.state !== "complete" || !(job.gameId ? seen : scouts).has(game))
-      return;
+    const review = rallyReview(data, game, job.gameId === null);
+    if (!review) return;
     return (
       <Link
         to="/apps/gameday/team/$view"
         params={{ view: "hone" }}
         search={scopedSearch(search, guild, {
           team: data.team,
-          section: job.gameId ? "team" : "scouting",
+          section: review.section,
           game,
         })}
       />

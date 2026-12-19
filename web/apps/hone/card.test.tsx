@@ -1,0 +1,205 @@
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import {
+  type Finding,
+  type Metric,
+  topics,
+} from "../../../src/team/coaching/topics";
+import type { VideoJob } from "../../../src/team/coaching/video-api";
+import type { Recap } from "../../../src/team/coaching/view";
+import type { HubData } from "./data";
+import { HoneFooter } from "./entry";
+import type { Desk } from "./video/api";
+import { History } from "./video/history";
+
+const { query, linked } = vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+  return { query: vi.fn(), linked: vi.fn() };
+});
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-query")>()),
+  useQuery: query,
+}));
+vi.mock("../../workspace", async (original) => ({
+  ...(await original<typeof import("../../workspace")>()),
+  useWorkspace: () => ({ guild: "server" }),
+}));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useSearch: () => ({ game: "stale", player: "someone" }),
+  Link: ({ search, children }: { search: object; children: ReactNode }) => {
+    linked(search);
+    return children;
+  },
+}));
+
+function finding(key: Metric, id = "final"): Finding {
+  const stats = { hits: 1, seen: 2, unclear: 1 };
+  return {
+    key,
+    ...stats,
+    games: [{ id, title: "Bears", at: 10, clips: [], ...stats }],
+  };
+}
+
+function render(view: ReactNode) {
+  linked.mockClear();
+  const html = renderToStaticMarkup(view);
+  return { html, search: linked.mock.calls[0]?.[0] };
+}
+
+function fixture() {
+  const evidence: NonNullable<HubData["evidence"]> = {
+    personal: [],
+    players: [],
+    scouts: [],
+    team: [],
+    matchups: [],
+  };
+  const self = { id: "private", name: "Kim" };
+  const data: HubData = {
+    team: "ours",
+    guildId: "server",
+    csrf: "",
+    name: "Club",
+    now: 30,
+    next: null,
+    last: null,
+    hone: true,
+    plus: true,
+    practice: {
+      self,
+      roster: [self],
+      revision: 0,
+      favorites: [],
+      priorities: [],
+      log: [],
+      shared: [],
+      plan: null,
+    },
+    evidence,
+  };
+  const job: VideoJob = {
+    id: "job",
+    gameId: "final",
+    state: "complete",
+    level: "own",
+    title: "Bears",
+    startsAt: 10,
+    created: 20,
+    clips: 0,
+    seen: 2,
+    coverage: null,
+    error: null,
+    heldMicros: 0,
+    paidMicros: 0,
+  };
+  const desk = { guild: data.guildId, data, options: { jobs: [job] } } as Desk;
+  query.mockReturnValue({ data, isFetchedAfterMount: true });
+  const card = (staff = true, game = "final") =>
+    render(<HoneFooter staff={staff} team="ours" game={game} />);
+  const history = () => render(<History desk={desk} />);
+  return { data, evidence, job, card, history };
+}
+
+const target = (section: string, game = "final") => ({
+  guild: "server",
+  team: "ours",
+  section,
+  game,
+});
+
+describe("game coaching links", () => {
+  it.each(["reset", "onTime"] as const)(
+    "opens player-only %s from both Rally surfaces without a personal cue",
+    (key) => {
+      const { evidence, card, history } = fixture();
+      evidence.players.push({ id: "private", findings: [finding(key)] });
+      for (const { html, search } of [card(), history()]) {
+        expect(search).toEqual(target("players"));
+        expect(html).not.toContain("private");
+        expect(html).not.toContain(topics[key].name);
+        expect(html).not.toContain(topics[key].action);
+      }
+      expect(card(false).html).toBe("");
+      expect(card(true, "other").html).toBe("");
+    },
+  );
+
+  it("keeps a team finding ahead of players and excludes unfinished jobs", () => {
+    const { evidence, card, history, job } = fixture();
+    evidence.players.push({ id: "private", findings: [finding("reset")] });
+    evidence.team.push(finding("support"));
+    expect(card().search).toEqual(target("team"));
+    expect(history().search).toEqual(target("team"));
+    job.state = "withdrawn";
+    expect(history().search).toBeUndefined();
+  });
+
+  it("uses the scheduled game or standalone job ID for a scouting meeting", () => {
+    const { evidence, card, history, job } = fixture();
+    evidence.scouts.push({
+      id: "bears",
+      name: "Bears",
+      last: 10,
+      played: 2,
+      findings: [finding("scout0", "other"), finding("scout1")],
+    });
+    expect(card().search).toEqual(target("scouting"));
+    expect(history().search).toEqual(target("scouting"));
+    job.gameId = null;
+    job.level = "medium";
+    expect(history().search).toBeUndefined();
+    job.id = "other";
+    evidence.players.push({
+      id: "private",
+      findings: [finding("reset", "other")],
+    });
+    expect(history().search).toEqual(target("scouting", "other"));
+  });
+
+  it("uses the role in the dated report for Stride time and shifts", () => {
+    const { data, card, history } = fixture();
+    const review = {
+      gameId: "final",
+      personId: "private",
+      role: "goalie",
+      shifts: 1,
+      seconds: 720,
+      plan: { after: "Private cue" },
+    } as Recap;
+    data.reviews = [review];
+    expect(card(false).html).toContain("12:00 in net");
+    expect(card(false).html).not.toMatch(/shift|on ice/);
+    expect(card().search).toEqual(target("players"));
+    expect(card().html).not.toMatch(/Private cue|in net/);
+    expect(history().search).toEqual(target("players"));
+    review.role = "skater";
+    expect(card(false).html).toContain("12:00 on ice · 1 shift");
+  });
+
+  it("counts only comparable games in prep and only that game's observations after", () => {
+    const { data, evidence, card } = fixture();
+    const f = finding("onTime");
+    const [recent] = f.games;
+    if (!recent) throw new Error("Missing game");
+    f.games.push(
+      { ...recent, id: "old" },
+      { ...recent, id: "drill", session: "practice" },
+    );
+    evidence.personal.push({ ...f, hits: 2, seen: 4, unclear: 2 });
+    data.next = {
+      id: "next",
+      kind: "game",
+      role: "skater",
+      spot: "Center",
+    } as HubData["next"];
+    expect(card(false, "next").html).toContain(
+      "Center · On-time entries · 2 of 4 · 2 games · 2 unclear, excluded",
+    );
+    expect(card(false).html).toContain(
+      "On-time entries · 1 of 2 · 1 unclear, excluded",
+    );
+  });
+});
