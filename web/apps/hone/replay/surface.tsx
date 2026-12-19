@@ -21,6 +21,8 @@ import {
   type PanoTarget,
   panoTargets,
   pickSkater,
+  startTrack,
+  type Track,
   targetSize,
 } from "./follow";
 import {
@@ -363,7 +365,7 @@ export function mountSurface(
         distance: number;
         view: Camera;
         dragging: boolean;
-        hit?: ReplaySpot | null;
+        hit?: Track | null;
       }
     | undefined;
 
@@ -524,10 +526,10 @@ export function mountSurface(
       const elapsed = seconds - previous.seconds;
       const before = previous.tick?.[4],
         spots = tick?.[4];
-      const next = (spot: ReplaySpot) =>
+      const next = (track: Track) =>
         before && spots && view
           ? continueSkater(
-              spot,
+              track,
               before,
               spots,
               view,
@@ -538,12 +540,12 @@ export function mountSurface(
       // If a track is lost while a finger is down, never pick its replacement.
       if (gesture?.hit) gesture.hit = next(gesture.hit);
       if (following) {
-        const spot = next(following.spot);
+        const track = next(following);
         follow(
-          spot
+          track
             ? followCamera(
                 following.view,
-                spot,
+                track,
                 following.since,
                 seconds,
                 elapsed,
@@ -633,21 +635,23 @@ export function mountSurface(
   const hit = (point?: Point) => {
     if (!settings.overlay || !view || !current || settings.focus?.marks.length)
       return;
-    return pickSkater(
+    const spot = pickSkater(
       view,
       current.tick?.[4] ?? [],
       layer.width / density,
       point,
     );
+    if (!spot) return spot;
+    return spot === following?.spot ? following : startTrack(spot);
   };
-  const select = (spot: ReplaySpot) => {
+  const select = (track: Track) => {
     if (!view || !current) return;
     if (!available(current, settings.lens)) return clear();
-    if (spot === following?.spot) return reset();
+    if (track.spot === following?.spot) return reset();
     const { seconds, video } = current;
     const next = followCamera(
       view,
-      spot,
+      track,
       seconds,
       seconds,
       video.paused || reduced?.matches ? undefined : 0,
@@ -828,7 +832,7 @@ export function mountSurface(
       if (event.type === "pointerup" && !gesture.dragging) {
         if (gesture.hit === undefined)
           choose(gesture.view.reframe(gesture.start, center));
-        else if (gesture.hit && hit(point(event)) === gesture.hit)
+        else if (gesture.hit && hit(point(event))?.spot === gesture.hit.spot)
           select(gesture.hit);
       }
       gesture =

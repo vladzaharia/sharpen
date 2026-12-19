@@ -6,6 +6,7 @@ import type {
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
 import { camera } from "./lens";
+import { freezeStep } from "./player";
 import {
   contact,
   labels,
@@ -43,6 +44,12 @@ const spot: ReplaySpot = [
   12,
 ];
 const tick: ReplayTick = [0, 18, 56, 80, [spot]];
+function sighting(side: number): ReplayTick {
+  const mark: ReplaySpot = [...spot];
+  mark[8] = side;
+  Object.freeze(mark);
+  return [0, 18, 56, 80, [mark]];
+}
 const focus = { seconds: 104.25, marks: [{ x: spot[1], y: spot[2] }] };
 const source = "blob:local-replay";
 function frame(overrides: Partial<HTMLVideoElement> = {}) {
@@ -299,11 +306,11 @@ function controls() {
   if (!surface) throw new Error("Missing test surface");
   surface.configure(settings);
   surface.frame(video, focus.seconds, tick);
-  function pointer(type: string, x = 320, pointerId = 1) {
+  function pointer(type: string, x = 320, pointerId = 1, y = 180) {
     return {
       type,
       clientX: x + box.left,
-      clientY: 180 + box.top,
+      clientY: y + box.top,
       button: 0,
       pointerId,
     } as PointerEvent;
@@ -492,6 +499,103 @@ describe("follow on the displayed texture", () => {
     surface.dispose();
   });
 
+  it.each([1, -1])(
+    "retains side %i across neutral marks and stops on the first contradiction",
+    (side) => {
+      const { surface, video, ctx, onFollowChange } = controls();
+      surface.frame(video, 0, sighting(side));
+      surface.key("F");
+      Object.assign(video, { paused: false });
+      ctx.ellipse.mockClear();
+      surface.frame(video, 0.2, sighting(0));
+      expect(ctx.ellipse).toHaveBeenCalledTimes(2);
+      expect(onFollowChange.mock.calls).toEqual([[true]]);
+      surface.frame(video, 0.4, sighting(-side));
+      expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
+      surface.frame(video, 0.6, sighting(side));
+      expect(onFollowChange).toHaveBeenCalledTimes(2);
+      surface.dispose();
+    },
+  );
+
+  it("rejects a side exchange under a finger, even when the original side returns", () => {
+    for (const side of [1, -1]) {
+      const { surface, video, pointer, onFollowChange, onManualChange } =
+        controls();
+      surface.frame(video, 0, sighting(side));
+      surface.down(pointer("pointerdown"));
+      surface.frame(video, 0.2, sighting(0));
+      surface.frame(video, 0.4, sighting(0));
+      surface.frame(video, 0.6, sighting(-side));
+      surface.frame(video, 0.8, sighting(0));
+      surface.frame(video, 1, sighting(side));
+      surface.up(pointer("pointerup"));
+      expect(onFollowChange).not.toHaveBeenCalled();
+      expect(onManualChange).not.toHaveBeenCalled();
+      surface.dispose();
+    }
+  });
+
+  it("hands the side learned during a press to the active follow on a neutral release", () => {
+    const { surface, video, pointer, onFollowChange, ctx } = controls();
+    surface.frame(video, 0, sighting(0));
+    surface.down(pointer("pointerdown"));
+    surface.frame(video, 0.2, sighting(-1));
+    surface.frame(video, 0.4, sighting(0));
+    surface.up(pointer("pointerup"));
+    for (let i = 3; i <= 25; i++) {
+      ctx.ellipse.mockClear();
+      surface.frame(video, i / 5, sighting(0));
+      expect(ctx.ellipse).toHaveBeenCalledTimes(2);
+    }
+    expect(onFollowChange.mock.calls).toEqual([[true]]);
+    surface.frame(video, 5.2, sighting(1));
+    expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
+    surface.dispose();
+  });
+
+  it("cannot restart a contradicted follow by pressing its mark while the side is neutral", () => {
+    const { surface, video, pointer, onFollowChange, tap } = controls();
+    surface.frame(video, 0, sighting(-1));
+    Object.assign(video, { paused: false });
+    tap();
+    surface.frame(video, 0.1, sighting(0));
+    surface.down(pointer("pointerdown"));
+    surface.frame(video, 0.2, sighting(1));
+    expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
+    surface.up(pointer("pointerup"));
+    expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
+    tap();
+    expect(onFollowChange.mock.calls).toEqual([[true], [false], [true]]);
+    surface.dispose();
+  });
+
+  it("keeps separate sides while switching to another skater under a finger", () => {
+    const { surface, video, ctx, pointer, tap, onFollowChange } = controls();
+    const show = (at: number, side: number) => {
+      const other: ReplaySpot = [...spot];
+      other[0]++;
+      other[1] += 180;
+      other[8] = side;
+      ctx.ellipse.mockClear();
+      surface.frame(video, at, [0, 18, 56, 80, [spot, other]]);
+    };
+    show(0, 1);
+    tap();
+    show(0.2, 1);
+    // The single outline is drawn before the two rings of the active mark.
+    const [x, y] = ctx.ellipse.mock.calls[0] ?? [];
+    surface.down(pointer("pointerdown", x / 2, 1, y / 2));
+    show(0.4, 0);
+    surface.up(pointer("pointerup", x / 2, 1, y / 2));
+    show(0.6, 1);
+    expect(onFollowChange.mock.calls).toEqual([[true]]);
+    show(0.8, 0);
+    show(1, -1);
+    expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
+    surface.dispose();
+  });
+
   it("never selects after a cancellation, pinch, lost sighting or ambiguous replacement during a tap", () => {
     const { surface, video, onManualChange, onFollowChange, pointer, tap } =
       controls();
@@ -558,6 +662,49 @@ describe("follow on the displayed texture", () => {
     expect(surface.key("F")).toBe(false);
     tap();
     expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
+    surface.dispose();
+  });
+
+  it("reframes a teaching step on every selection and leaves later gestures alone", () => {
+    const { surface, video, ctx, settings, onManualChange } = controls();
+    const right: ReplayTick = [45, 0, 48, 100, []];
+    const left = { seconds: 12.5, marks: [{ x: 959.5, y: 959.5 }] };
+    const options = {
+      ...settings,
+      lens: [0, 0, 0] as ReplayLens,
+      onViewChange: vi.fn(),
+    };
+    surface.configure(options);
+    surface.frame(video, 11, right);
+    surface.key("ArrowRight");
+    const deck = {
+      pause: vi.fn(),
+      seek: vi.fn((seconds: number) => surface.frame(video, seconds, right)),
+    };
+    const select = () => {
+      ctx.fillText.mockClear();
+      freezeStep(deck, surface, left.seconds);
+      surface.configure({ ...options, focus: left });
+      expect(ctx.fillText).toHaveBeenCalledWith(
+        "1",
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Number),
+      );
+      expect(onManualChange).toHaveBeenLastCalledWith(false);
+    };
+    select();
+    for (let i = 0; i < 7; i++) surface.key("ArrowRight");
+    ctx.fillText.mockClear();
+    surface.configure({ ...options, focus: { ...left } });
+    surface.frame(video, left.seconds, right);
+    expect(ctx.fillText).not.toHaveBeenCalled();
+    expect(onManualChange).toHaveBeenLastCalledWith(true);
+    select();
+    expect(deck.pause).toHaveBeenCalledTimes(2);
+    expect(deck.seek.mock.calls).toEqual([[left.seconds], [left.seconds]]);
+    expect(options.onViewChange).not.toHaveBeenCalled();
+    expect(video.currentTime).toBe(4.25);
     surface.dispose();
   });
 

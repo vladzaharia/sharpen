@@ -6,6 +6,7 @@ import {
   followCamera,
   panoTargets,
   pickSkater,
+  startTrack,
   targetSize,
 } from "./follow";
 import { type Camera, camera, type Point } from "./lens";
@@ -188,19 +189,55 @@ describe("measured follow targets", () => {
 describe("one continuous track", () => {
   it("accepts direct adjacent sightings on either kind of map, never an inferred position", () => {
     for (const mark of [raw, base]) {
+      const track = startTrack(mark);
       const next = offset(30, mark[0], mark);
       next[10] = -990;
       next[11] = 910;
-      expect(continueSkater(mark, [mark], [next], view, 820, 0.2)).toBe(next);
-      expect(continueSkater(mark, [mark], [mark], view, 820, 0)).toBe(mark);
+      expect(continueSkater(track, [mark], [next], view, 820, 0.2)?.spot).toBe(
+        next,
+      );
+      expect(continueSkater(track, [mark], [mark], view, 820, 0)).toBe(track);
     }
-    expect(continueSkater(base, [base], [raw], view, 820, 0.1)).toBeNull();
+    expect(
+      continueSkater(startTrack(base), [base], [raw], view, 820, 0.1),
+    ).toBeNull();
   });
 
+  it.each([-1, 1])(
+    "keeps side %i through repeated neutral ticks without changing the measured spot",
+    (side) => {
+      let track = startTrack(base);
+      for (const value of [0, side, 0, 0, side, 0]) {
+        const mark = offset(10, 0, track.spot);
+        mark[8] = value;
+        Object.freeze(mark);
+        const next = continueSkater(
+          track,
+          [track.spot],
+          [mark],
+          view,
+          820,
+          0.2,
+        );
+        if (!next) throw new Error("Lost a consistent track");
+        expect(next.spot).toBe(mark);
+        expect(next.spot[8]).toBe(value);
+        expect(continueSkater(next, [mark], [mark], view, 820, 0)).toBe(next);
+        track = next;
+      }
+      const opposite = offset(10, 0, track.spot);
+      opposite[8] = -side;
+      expect(
+        continueSkater(track, [track.spot], [opposite], view, 820, 0.2),
+      ).toBeNull();
+    },
+  );
+
   it("drops missed sightings, identity changes, weak links, impossible jumps, gaps and reversed frames", () => {
+    const track = startTrack(base);
     for (const seconds of [-0.01, 0.201, Number.NaN])
       expect(
-        continueSkater(base, [base], [base], view, 720, seconds),
+        continueSkater(track, [base], [base], view, 720, seconds),
       ).toBeNull();
     for (const spots of [
       [],
@@ -208,7 +245,7 @@ describe("one continuous track", () => {
       [offset(130)],
       [base, offset(24, 2)],
     ])
-      expect(continueSkater(base, [base], spots, view, 720, 0.2)).toBeNull();
+      expect(continueSkater(track, [base], spots, view, 720, 0.2)).toBeNull();
     const prior: ReplaySpot = [...base];
     prior[8] = 1;
     for (const [key, value] of [
@@ -221,7 +258,9 @@ describe("one continuous track", () => {
     ] as const) {
       const next: ReplaySpot = [...prior];
       next[key] = value;
-      expect(continueSkater(prior, [prior], [next], view, 720, 0.2)).toBeNull();
+      expect(
+        continueSkater(startTrack(prior), [prior], [next], view, 720, 0.2),
+      ).toBeNull();
     }
   });
 
@@ -230,10 +269,10 @@ describe("one continuous track", () => {
     const rival = offset(0, 2);
     expect(pickSkater(view, [base], 1280)).toBe(base);
     expect(
-      continueSkater(base, [base], [next, rival], view, 1280, 0.2),
+      continueSkater(startTrack(base), [base], [next, rival], view, 1280, 0.2),
     ).toBeNull();
     expect(
-      continueSkater(next, [next, rival], [base], view, 1280, 0.2),
+      continueSkater(startTrack(next), [next, rival], [base], view, 1280, 0.2),
     ).toBeNull();
   });
 });
@@ -258,8 +297,9 @@ describe("individual camera", () => {
       0,
     ];
     let current = start;
+    const track = startTrack(mark);
     for (let i = 0; i < 60; i++) {
-      const step = followCamera(current, mark, 0, i / 30, i ? 1 / 30 : 0);
+      const step = followCamera(current, track, 0, i / 30, i ? 1 / 30 : 0);
       if (!step) throw new Error("Lost edge contact");
       expect(
         step.view
@@ -272,7 +312,7 @@ describe("individual camera", () => {
 
   it("aims at a paused measured box without changing the recorded contact or Auto", () => {
     const target = offset(260);
-    const start = followCamera(view, target, 11, 11);
+    const start = followCamera(view, startTrack(target), 11, 11);
     expect(start?.view.pose[2]).toBe(32);
     const point = start?.view.project(target[1], target[2] - target[4] * 0.46);
     expect(point?.[0]).toBeCloseTo(0.5, 6);
@@ -283,9 +323,10 @@ describe("individual camera", () => {
 
   it("limits pan, tilt and zoom by game time and ends without selecting a new subject", () => {
     const target = offset(350);
+    const track = startTrack(target);
     let camera = view;
     for (let i = 0; i < 80; i++) {
-      const step = followCamera(camera, target, 123, 123 + i / 10, i ? 0.1 : 0);
+      const step = followCamera(camera, track, 123, 123 + i / 10, i ? 0.1 : 0);
       if (!step) throw new Error("Lost visible target");
       expect(step.spot).toBe(target);
       expect(Math.abs(step.view.pose[0] - camera.pose[0])).toBeLessThanOrEqual(
@@ -301,6 +342,6 @@ describe("individual camera", () => {
     }
     expect(camera.pose[0]).toBeGreaterThan(10);
     expect(camera.pose[2]).toBeCloseTo(32, 4);
-    expect(followCamera(camera, target, 123, 131, 0.1)).toBeUndefined();
+    expect(followCamera(camera, track, 123, 131, 0.1)).toBeUndefined();
   });
 });

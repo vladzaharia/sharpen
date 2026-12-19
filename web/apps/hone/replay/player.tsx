@@ -62,6 +62,18 @@ const speeds = [0.25, 0.5, 1, 1.5, 2].map((s) => ({
   name: `${s}×`,
 }));
 
+// A click requests a fresh framing even for the same step. Subsequent
+// gestures and redraws belong to the viewer until the next selection.
+export function freezeStep(
+  deck: Pick<Deck, "pause" | "seek"> | null,
+  image: Pick<ReplaySurfaceHandle, "reset"> | null,
+  seconds: number,
+) {
+  deck?.pause();
+  deck?.seek(seconds);
+  image?.reset();
+}
+
 function Timeline({
   list,
   now,
@@ -369,9 +381,8 @@ export function Player({
   function onStep(i: number) {
     const s = study?.play.steps[i];
     if (!s || !study) return;
-    deck.current?.pause();
     open({ play: study.play, step: i });
-    deck.current?.seek(s.seconds);
+    freezeStep(deck.current, image.current, s.seconds);
     showScreen();
   }
   function back() {

@@ -102,20 +102,29 @@ function nearest(from: ReplaySpot, to: ReplaySpot, others: ReplaySpot[]) {
   return others.every((o) => o === to || separation(o) > limit);
 }
 
+// The selection remembers a side even when the next measurement is neutral.
+// Keep the original spot for drawing, hit testing and nearest-neighbor checks.
+export type Track = { spot: ReplaySpot; side: number };
+
+export function startTrack(spot: ReplaySpot): Track {
+  return { spot, side: spot[8] };
+}
+
 export function continueSkater(
-  previous: ReplaySpot,
+  track: Track,
   before: ReplaySpot[],
   spots: ReplaySpot[],
   view: Camera,
   width: number,
   elapsed: number,
-): ReplaySpot | null {
+): Track | null {
   if (!(elapsed >= 0 && elapsed <= sampleSeconds + 1e-6)) return null;
+  const { spot: previous, side: priorSide } = track;
   const spot = spots.find((s) => s[0] === previous[0]);
   if (!spot || !isolated(spot, spots, view, width)) return null;
-  if (spot === previous) return spot;
+  if (spot === previous) return track;
   const [, x, y, w, h, rx, ry, , side] = spot;
-  const [, u, v, pw, ph, px, py, , priorSide] = previous;
+  const [, u, v, pw, ph, px, py] = previous;
   if (
     (rx === null) !== (px === null) ||
     (ry === null) !== (py === null) ||
@@ -132,10 +141,10 @@ export function continueSkater(
     !nearest(spot, previous, before)
   )
     return null;
-  return spot;
+  return { spot, side: side || priorSide };
 }
 
-export type Follow = { spot: ReplaySpot; view: Camera; since: number };
+export type Follow = Track & { view: Camera; since: number };
 
 // Pano is a 2:1 texture centered inside the 16:9 player. Offsets are CSS
 // pixels from the middle of that texture, never from the enclosing page.
@@ -172,7 +181,7 @@ export function panoTargets(
       (top < 60 && x + width / 2 - half < 60)
     )
       continue;
-    const follow = followCamera(seed, spot, seconds, seconds);
+    const follow = followCamera(seed, startTrack(spot), seconds, seconds);
     if (
       !follow ||
       !isolated(spot, spots, follow.view, width) ||
@@ -220,7 +229,7 @@ export function panoTargets(
 // selection can reframe the existing texture without an animation loop.
 export function followCamera(
   view: Camera,
-  spot: ReplaySpot,
+  { spot, side }: Track,
   since: number,
   seconds: number,
   elapsed?: number,
@@ -235,7 +244,7 @@ export function followCamera(
   // the source edge can otherwise push the selected mark out of view.
   const target = camera(view.lens, [yaw, pitch, fov]);
   if (!target?.project(x, y)?.every((n) => n >= 0.02 && n <= 0.98)) return;
-  if (elapsed === undefined) return { spot, view: target, since };
+  if (elapsed === undefined) return { spot, side, view: target, since };
   const [a, b, c] = view.pose;
   const pan = target.pose[0] - a;
   const tilt = target.pose[1] - b;
@@ -255,5 +264,5 @@ export function followCamera(
     c + step * zoom,
   ]);
   if (!next?.project(x, y)?.every((n) => n >= 0.02 && n <= 0.98)) return;
-  return { spot, view: next, since };
+  return { spot, side, view: next, since };
 }
