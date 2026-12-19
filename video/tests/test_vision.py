@@ -373,7 +373,7 @@ class VisionTests(unittest.TestCase):
     def test_input_validation_and_errors_never_include_paths(self) -> None:
         invalid = self.out / "private-invalid.mp4"
         invalid.write_bytes(b"invalid")
-        cases: list[tuple[dict, str]] = [
+        cases: list[tuple[dict[str, object], str]] = [
             ({"path": "https://example.invalid/not-local.mp4"}, "invalid_input"),
             ({"path": str(invalid)}, "invalid_video"),
             ({"offset": float("nan")}, "invalid_input"),
@@ -384,10 +384,14 @@ class VisionTests(unittest.TestCase):
                 process([{**self.source, **change}], self.out, self.options)
             self.assertEqual((raised.exception.code, raised.exception.input_index), (code, 0))
             self.assertNotIn("private", str(raised.exception))
-        changes: list[dict] = [
+        changes: list[dict[str, object]] = [
             {"maxClips": True},
             {"maxClips": 193},
             {"maxClips": -1},
+            {"reviewClips": 2},
+            {"level": "medium", "reviewClips": 0},
+            {"level": "medium", "reviewClips": True},
+            {"level": "medium", "reviewClips": 4},
             {"jerseyColors": {}},
             {"numbers": [{"number": 100}]},
         ]

@@ -45,6 +45,9 @@ def _candidates(
     # schedule can authorize the interval scanned and sent for review.
     options["gameSeconds"] = job["endsAt"] - job["startsAt"]
     if scope.level == "medium":
+        # The optional upgrade packet must never change which clips are
+        # offered to the current review or how many audit slots it gets.
+        options["reviewClips"] = job["maxClips"]
         options["maxClips"] += cache.EXTRA
     if job.get("recording"):
         options["coverage"] = "full"

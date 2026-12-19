@@ -68,6 +68,7 @@ class ChargeTests(Offline):
             recording(kind="scrimmage", feeds=[{**FEED, "angle": "goalie"}]),
             recording(level="medium", numbers=[{"number": 1, "goalie": False}]),
             recording(level="medium", kind="practice"),
+            recording(level="medium", reviewClips=1),
             recording(feeds=[{**FEED, "offset": float("nan")}]),
             recording(feeds=[{**FEED, "seconds": -10}]),
             recording(numbers=[{"number": 10, "goalie": False, "personId": "private"}]),

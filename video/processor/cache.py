@@ -18,6 +18,7 @@ from reviewer.contract import Record, Scope, integer
 from reviewer.evidence import repeated, tracks
 from reviewer.frames import eligible, frames, numeric
 from vision import MAX_INPUTS
+from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .contract import NAME, JobError, decode, require
 from .media import _LOCAL, CLIP_BYTES, _local, check_clip, source_path
@@ -29,7 +30,7 @@ CACHE_BYTES = 256 * 1024**2
 _MANIFEST_BYTES = 1024**2
 _FRAME_BYTES = 2 * 1024**2
 _DIRECTORY = struct.Struct("<4s4H2LH")
-_CONTEXT = 60 * US
+_CONTEXT = SCOUT_CONTEXT_SECONDS * US
 _Span = tuple[int, int, int]  # input index, first microsecond, exclusive end
 
 

@@ -12,6 +12,7 @@ from reviewer.contract import LIMITS, Record
 from reviewer.frames import numeric
 from vision import MAX_INPUTS
 from vision.media import _LOCAL, MAX_BYTES, MAX_FEED_MS, Source, probe
+from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .contract import JobError, require
 from .media import _local
@@ -176,8 +177,8 @@ def _windows(job: Record, clips: list[Record], seconds: float) -> list[Span]:
             "invalid_clip",
         )
         if 0 <= at < seconds:
-            lo = math.ceil((Fraction(str(start)) - 60) * US)
-            hi = math.floor((Fraction(str(end)) + 60) * US)
+            lo = math.ceil((Fraction(str(start)) - SCOUT_CONTEXT_SECONDS) * US)
+            hi = math.floor((Fraction(str(end)) + SCOUT_CONTEXT_SECONDS) * US)
             windows.append((max(0, lo), min(stop, hi)))
     return windows
 

@@ -118,12 +118,21 @@ def _validate(
     ):
         raise VisionError("invalid_options")
     maximum = options.get("maxClips")
+    review = options.get("reviewClips")
     seconds = options.get("gameSeconds")
     kind = options.get("kind", "game")
     expected = options.get("expectedSide")
     if (
         type(maximum) is not int
         or not 0 <= maximum <= MAX_CLIPS
+        or (
+            "reviewClips" in options
+            and (
+                options.get("level") != "medium"
+                or type(review) is not int
+                or not 0 < review <= maximum
+            )
+        )
         or not isinstance(kind, str)
         or expected not in (None, "home", "away")
         or options.get("coverage") not in (None, "clips", "full")
@@ -163,6 +172,8 @@ def process(
     Seconds in the manifest include the offset. Boxes are normalized x,y,w,h.
 
     gameSeconds restricts every source to [0, gameSeconds) before sampling.
+    For Medium, reviewClips restricts selection for the current review.
+    Only nearby candidates for a later review can fill the remaining slots.
     Internal panorama=True enables native tiles for exact 2:1 rink inputs.
     observe(index, at, tracks, cut) receives every sampled rink frame before
     selection. Rows are [source-local id, x, y, w, h] on a 3840x1920 canvas.
@@ -214,7 +225,7 @@ def process(
             sources, colors, options.get("coverage") == "full", limits, observe
         )
         clips = _export(
-            select(proposals, maximum, expected, numbers),
+            select(proposals, maximum, expected, numbers, review_limit=options.get("reviewClips")),
             Path(output_dir).absolute(),
             expected,
             skaters_only,

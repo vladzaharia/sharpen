@@ -14,6 +14,9 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 import vision
 from reviewer.contract import Record, settings
 from test_processor import Offline, request
+from test_vision_evidence import proposal
+from vision.index import coverage
+from vision.selection import select
 
 
 def deep(**fields: object) -> Record:
@@ -21,6 +24,32 @@ def deep(**fields: object) -> Record:
 
 
 class PacketTests(Offline):
+    def test_small_medium_review_ranks_the_paid_slots_before_any_cache_candidates(self) -> None:
+        pool = [proposal(i, quality=66 + i / 2) for i in range(60)]
+        for p in pool:
+            p.source.index = 0
+            for frame in p.frames:
+                frame.players[1].side = "home"
+        report = coverage([(0, 4000)], False, 20)
+        # Use the real admission → selection path, stopping at the encoder.
+        with (
+            self.service() as api,
+            patch("vision.collect", return_value=(report, pool)),
+            patch("vision._export", return_value=[]) as encode,
+        ):
+            self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+            job = request(level="medium", maxClips=3, openaiMicros=54000, anthropicMicros=108000)
+            self.assertEqual(api.run(job), 202)
+            state = api.finish()
+            self.assertEqual(state["state"], "complete", state)
+            picks = encode.call_args.args[0]
+            self.assertEqual([p.route for p in picks[:3]], ["ranked"] * 3)
+            self.assertEqual(picks[:3], select(pool, 3, "home", set()))
+            self.assertGreater(len(picks), 3)
+            self.assertLessEqual(len(picks), 23)
+            self.assertEqual(self.review.call_args.args[2]["maxClips"], 3)
+            self.assertFalse(state["cache"])
+
     def medium(self, count: int = 2, *, cached: bool = True, **changes: object) -> bytes:
         process = vision.process
 

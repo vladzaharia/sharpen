@@ -179,3 +179,61 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(len(select([pool[0], duplicate], 2, None)), 1)
         rear = [proposal(i, "goalie") for i in range(14)]
         self.assertEqual(len(select(rear, 14, None)), 12)
+
+    def test_extra_capacity_preserves_every_review_pick_and_score(self) -> None:
+        pool = [proposal(i, quality=66 + i / 2) for i in range(60)]
+        for i, p in enumerate(pool):
+            p.source.index = 0
+            for s in p.frames:
+                s.players[1].side = "away" if i % 6 == 0 else "home"
+                s.players[1].number = "17" if i % 4 == 0 else None
+        for slots in (1, 2, 3, 4, 5, 10, 20, 40):
+            with self.subTest(slots=slots):
+                paid = select(pool, slots, "home", set())
+                ordered = select(pool[::-1], slots + 20, "home", set(), review_limit=slots)
+                self.assertEqual(ordered[:slots], paid)
+                self.assertTrue(all(p.route == "ranked" for p in ordered[slots:]))
+                self.assertEqual(len(ordered), len({p.item.token for p in ordered}))
+                self.assertLessEqual(len(ordered), slots + 20)
+        short = pool[:4]
+        self.assertEqual(select(short, 23, "home", review_limit=5), select(short, 5, "home"))
+
+    def test_extras_fit_a_single_possible_review_window_to_the_microsecond(self) -> None:
+        def at(i: int, start: int, quality: int = 95) -> Proposal:
+            p = proposal(i, quality=quality)
+            p.source.index = 0
+            p.source.time_base = Fraction(1, 1_000_000)
+            p.source.restrict(0, 600)
+            for s in p.frames:
+                s.pts = start + (s.ms - 8000 * i) * 1000
+                s.ms = round(s.pts / 1000)
+                s.players[1].side = "home"
+            p.end_pts = start + 3_100_000
+            return p
+
+        first = at(0, 80_000_000, 100)
+        last = at(1, 201_000_000, 100)
+        left = at(2, 20_000_000, 81)
+        right = at(3, 261_000_000, 81)
+        other = at(4, 50_000_000)
+        other.source.index = 1
+        wrong_kit = at(5, 115_000_000)
+        for frame in wrong_kit.frames:
+            frame.players[1].side = "away"
+        repeat = at(6, 65_000_000)
+        repeat.signature = first.signature
+        pool = [
+            first,
+            last,
+            left,
+            right,
+            other,
+            wrong_kit,
+            repeat,
+            at(7, 19_999_999),
+            at(8, 261_000_001),
+            at(9, 140_500_000),
+        ]
+        picks = select(pool, 22, "home", review_limit=2)
+        self.assertCountEqual([p.item for p in picks[:2]], [first, last])
+        self.assertCountEqual([p.item for p in picks[2:]], [left, right])
