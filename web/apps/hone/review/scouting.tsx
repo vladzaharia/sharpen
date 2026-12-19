@@ -8,7 +8,6 @@ import {
 import {
   comparisonGames,
   goalieCounters,
-  sampleLabel,
 } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
@@ -18,6 +17,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
 import { dayLabel, plural } from "../../../team/format";
+import { sampleScope } from "../card";
 import { DrillPreview } from "../lesson/preview";
 import { drillFor } from "../training-choice";
 import { Control } from "./control";
@@ -84,12 +84,12 @@ export function DrillLink({
 }
 
 export function Sample({ finding, game }: Pick<Read, "finding" | "game">) {
+  const scope = sampleScope(finding, !game);
   return (
     <p className="hr-meta">
       <strong className="hr-count">{count(finding)}</strong> ·{" "}
       {topics[finding.key].denom}
-      {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
-      {!game && ` · ${sampleLabel(finding)}`}
+      {scope && <span className="hr-meta">{scope}</span>}
     </p>
   );
 }

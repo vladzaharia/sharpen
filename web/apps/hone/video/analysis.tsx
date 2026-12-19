@@ -71,6 +71,7 @@ export function ReviewAnalysis({
   const cancel = useRef<HTMLButtonElement>(null);
   const { sum, active } = totals(review.games);
   const level = active[0]?.level;
+  const downloads = sum("downloads");
   return (
     <Modal
       title={level ? "Review analysis" : "Already requested"}
@@ -112,12 +113,18 @@ export function ReviewAnalysis({
         })}
       </DescriptionList>
       {level && (
-        <p>
-          Up to {plural(sum("clips"), "clip")}
-          {sum("footageMinutes") > 0 &&
-            ` · ${sum("footageMinutes")} min of video`}
-          {sum("downloads") > 0 &&
-            ` · ${plural(sum("downloads"), "LiveBarn block")} (${sum("downloadMinutes")} min)`}
+        <p className="hv-review-total">
+          <span>
+            Up to {plural(sum("clips"), "clip")}
+            {sum("footageMinutes") > 0 &&
+              ` · ${sum("footageMinutes")} min of video`}
+          </span>
+          {downloads > 0 && (
+            <span>
+              {plural(downloads, "LiveBarn block")} ({sum("downloadMinutes")}{" "}
+              min)
+            </span>
+          )}
         </p>
       )}
     </Modal>

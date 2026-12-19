@@ -301,13 +301,13 @@ function FilmLinks({
           meta={[
             when(game.at),
             game.title,
-            review && iceTime(review),
+            review && iceTime(review).replaceAll(" ", "\u00a0"),
             review &&
               review.role === "skater" &&
-              plural(review.shifts, "shift"),
+              plural(review.shifts, "shift").replace(" ", "\u00a0"),
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join("\u00a0· ")}
           open={
             <button
               type="button"

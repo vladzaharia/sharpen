@@ -231,7 +231,10 @@ async function own(ctx, desk) {
   const dialog = page.getByRole("dialog", { name: "Review analysis" });
   await button(page, "Check video").click();
   await dialog
-    .getByText("Up to 10 clips · 60 min of video · 2 LiveBarn blocks (60 min)")
+    .getByText("Up to 10 clips · 60 min of video", { exact: true })
+    .waitFor();
+  await dialog
+    .getByText("2 LiveBarn blocks (60 min)", { exact: true })
     .waitFor();
   assert.equal(desk.previews.length, before + 1);
   const order = desk.previews[before]?.[0];
@@ -322,9 +325,10 @@ async function scout(ctx, desk) {
   await check.click();
   await dialog.getByText("Deep scouting").waitFor();
   await dialog
-    .getByText(
-      "Up to 10 clips · 120 min of video · 4 LiveBarn blocks (120 min)",
-    )
+    .getByText("Up to 10 clips · 120 min of video", { exact: true })
+    .waitFor();
+  await dialog
+    .getByText("4 LiveBarn blocks (120 min)", { exact: true })
     .waitFor();
   await capture(ctx, "scouting");
   const batch = desk.previews[before];
@@ -357,7 +361,10 @@ async function scout(ctx, desk) {
   await check.click();
   await dialog.getByText("Already requested", { exact: true }).waitFor();
   await dialog
-    .getByText("Up to 6 clips · 60 min of video · 2 LiveBarn blocks (60 min)")
+    .getByText("Up to 6 clips · 60 min of video", { exact: true })
+    .waitFor();
+  await dialog
+    .getByText("2 LiveBarn blocks (60 min)", { exact: true })
     .waitFor();
   await noPrices(page);
   desk.allowRun = true;
