@@ -542,6 +542,103 @@ describe("private replay deck", () => {
     },
   );
 
+  it.each(["native", "seeked", "preloaded"])(
+    "keeps the first picture at the cue end out of a late seek (%s)",
+    async (mode) => {
+      const { deck, frame, last, video, paint } = setup();
+      const end = mode === "preloaded" ? 13 : 11.5;
+      deck.cue(10.25, end);
+      deck.play();
+      await flush();
+      video(0).metadata();
+      video(0).present();
+      const preload = mode === "preloaded";
+      const v = video(preload ? 1 : 0);
+      if (preload) {
+        v.metadata();
+        v.present();
+      }
+      deck.seek(end - 1e-6);
+      const boundary = end - (preload ? 12.25 : 10.25);
+      if (mode === "seeked") {
+        v.currentTime = boundary;
+        v.event("seeked");
+        paint();
+      } else v.present(boundary);
+      deck.redraw();
+      expect(frame).toHaveBeenCalledOnce();
+      expect(last()).toEqual({
+        seconds: end,
+        ended: true,
+        playing: false,
+        loading: false,
+      });
+      deck.dispose();
+    },
+  );
+
+  it("does not redraw a picture that crossed the cue end as playback paused", async () => {
+    const { deck, video, frame } = setup();
+    deck.cue(10.25, 11.5);
+    deck.play();
+    await flush();
+    const v = video(0);
+    v.metadata();
+    v.present();
+    v.currentTime = 1.2;
+    v.present();
+    const pending = v.draw;
+    v.currentTime = 1.25;
+    deck.pause();
+    pending?.(1.25);
+    deck.redraw();
+    expect(frame).toHaveBeenCalledTimes(2);
+    deck.dispose();
+  });
+
+  it("drops a primed picture when its exposure hits a narrower cue end", async () => {
+    const { deck, video, frame, last, clear } = setup();
+    const at = 10.25 + 2 / 30;
+    deck.cue(10.25, 11, at);
+    await flush();
+    const v = video(0);
+    v.metadata();
+    v.currentTime = 0.066667;
+    v.present(0.066667);
+    expect(frame).toHaveBeenCalledOnce();
+    clear.mockClear();
+    deck.cue(10.25, 10.316667, at);
+    deck.redraw();
+    expect(clear).toHaveBeenCalledOnce();
+    expect(frame).toHaveBeenCalledOnce();
+    expect(last()?.loading).toBe(true);
+    v.present(0.066667);
+    expect(frame).toHaveBeenCalledOnce();
+    expect(last()?.ended).toBe(true);
+    deck.dispose();
+  });
+
+  it("realigns the same stop when a wider cue permits the corrected seek", async () => {
+    const { deck, video, frame } = setup(undefined, {
+      ...index,
+      lens: undefined,
+      parts: [{ index: 12, start: 240, seconds: 20 }],
+    });
+    deck.cue(240, 244.70000025, 244.7);
+    await flush();
+    const v = video(0);
+    v.metadata();
+    v.currentTime = 4.6999999;
+    v.present(4 + 20 / 30);
+    deck.releaseCue();
+    deck.seek(244.7);
+    expect(v.currentTime).toBeGreaterThanOrEqual(4.7);
+    expect(frame).toHaveBeenCalledOnce();
+    v.present(4.7);
+    expect(frame).toHaveBeenCalledTimes(2);
+    deck.dispose();
+  });
+
   it("scrubs within a part even when no second picture is decoded", async () => {
     const { deck, frame, video, paint, frames, last } = setup();
     deck.seek(11.05);

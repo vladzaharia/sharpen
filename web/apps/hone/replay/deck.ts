@@ -39,6 +39,7 @@ type Slot = {
   blob?: string;
   ticks?: ReplayTick[];
   offset: number;
+  decoderTarget?: number;
   exposure?: number;
   leading?: Pose;
   prepared: boolean;
@@ -269,10 +270,17 @@ export class Deck {
     const local = at - part.start;
     const same = slot.offset === local;
     slot.offset = local;
+    const target = decoderTime(slot, this.end);
+    const head = slot.video.currentTime;
+    // A new cue can exclude the primed picture or allow a more precise seek.
     if (
       slot.ready &&
-      (slot.video.currentTime === decoderTime(slot, this.end) ||
-        (same && Math.abs(slot.video.currentTime - local) < 1e-6))
+      part.start + Math.max(head, slot.exposure ?? local) <
+        Math.min(this.end, endOf(part)) &&
+      (head === target ||
+        (same &&
+          slot.decoderTarget === target &&
+          Math.abs(head - local) < 1e-6))
     ) {
       this.paint(slot, local);
     } else {
@@ -287,8 +295,12 @@ export class Deck {
 
   redraw() {
     const slot = this.current;
-    if (slot?.ready && !this.ended)
-      this.paint(slot, this.seconds - slot.part.start);
+    if (!slot?.ready || this.ended) return;
+    const head = slot.video.currentTime;
+    // Pause may cancel the callback after the decoder has advanced a picture.
+    if (slot.part.start + head >= Math.min(this.end, endOf(slot.part))) return;
+    const local = this.seconds - slot.part.start;
+    this.paint(slot, Math.abs(head - local) < 1e-6 ? local : head);
   }
 
   dispose() {
@@ -475,6 +487,7 @@ export class Deck {
     if (Number.isFinite(video.duration) && video.duration < offset)
       return this.fail(video.error);
     const target = decoderTime(slot, this.end);
+    slot.decoderTarget = target;
     if (video.currentTime !== target) {
       cancelFrame(slot);
       video.currentTime = target;
@@ -557,6 +570,13 @@ export class Deck {
       if (slot.probe !== undefined) cancelAnimationFrame(slot.probe);
       slot.probe = undefined;
       slot.primed = true;
+      // Apply the exclusive end to the picture before snapping the game clock.
+      const limit = Math.min(this.end, endOf(slot.part));
+      if (slot === this.current && slot.part.start + time >= limit) {
+        slot.ready = false;
+        slot.exposure = undefined;
+        return this.playing ? this.advance(slot) : this.finish(limit);
+      }
       const first = !slot.ready;
       const local = first && time < slot.offset + 1e-6 ? slot.offset : time;
       slot.exposure = native ? time : local;
