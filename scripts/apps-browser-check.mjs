@@ -1266,9 +1266,8 @@ async function checkThemeAccess() {
   await page
     .context()
     .addCookies([{ url: origin, name: "sharpen_icon", value: "pride" }]);
-  await page.goto(task);
   await page.clock.setFixedTime(Date.UTC(2028, 0, 1));
-  await page.reload();
+  await page.goto(task);
   const mark = () => trigger.locator(".app-header-mark").getAttribute("src");
   const tab = () =>
     page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute("href");
