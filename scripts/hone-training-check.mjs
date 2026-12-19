@@ -157,6 +157,15 @@ export function checkNet(capture) {
       "Second efforts",
     ]);
     await capture(t, `${id}-goalies`);
+    const history = button("History · Second efforts");
+    await history.press("Enter");
+    await heading("Film room");
+    await button("Back").press("Enter");
+    await heading("In net");
+    assert.equal(
+      await history.evaluate((e) => e === document.activeElement),
+      true,
+    );
     await button("Goalie coaching").click();
     await heading("What to practice");
     await select("Focus").selectOption("reset");

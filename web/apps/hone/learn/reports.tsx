@@ -64,6 +64,9 @@ function Observation({ f, selection }: { f: Finding; selection: Selection }) {
   const moment = exampleFor(f);
   const link = { name: "film", key: f.key, subject } as const;
   const skill = relatedSkill(topic.drill, roleOf(f) === "goalie");
+  // Repeated controls need a stable name when the player returns from film.
+  const action = (name: string) =>
+    selection.findings.length > 1 ? `${name} · ${topic.name}` : undefined;
   return (
     <div className="hl-reading">
       <Meter label={topic.name} value={f.hits} max={f.seen} />
@@ -73,16 +76,26 @@ function Observation({ f, selection }: { f: Finding; selection: Selection }) {
       </span>
       <div className="hp-actions">
         {moment && (
-          <Button onClick={() => examples({ ...link, ...moment })}>
+          <Button
+            aria-label={action("Watch clip")}
+            onClick={() => examples({ ...link, ...moment })}
+          >
             <Play size={16} aria-hidden />
             Watch clip
           </Button>
         )}
-        <Button onClick={() => examples({ ...link, game: date?.id })}>
+        <Button
+          aria-label={action("History")}
+          onClick={() => examples({ ...link, game: date?.id })}
+        >
           History
         </Button>
         {skill && (
-          <Button variant="quiet" onClick={() => go("path", skill.id)}>
+          <Button
+            variant="quiet"
+            aria-label={action(skill.title)}
+            onClick={() => go("path", skill.id)}
+          >
             {skill.title}
             <ArrowRight size={16} aria-hidden />
           </Button>
