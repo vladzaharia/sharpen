@@ -487,14 +487,13 @@ async function route(
     if (url.pathname === "/signin" && params.has("step"))
       return emailStep(request, env, ctx, params);
     if (body.length > 64) return invalid();
-    const key = params.has("icon") ? "icon" : "theme";
-    const theme = params.get(key);
+    const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
     return new Response(null, {
       status: 303,
       headers: {
         Location: `${url.href}#theme-open`,
-        "Set-Cookie": themeCookie(theme, url, key),
+        "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
@@ -520,7 +519,6 @@ async function route(
         url.origin,
         await signedInAccount(request, session, env),
         readTheme(request.headers.get("Cookie")),
-        readTheme(request.headers.get("Cookie"), "icon"),
       );
     return signInPage(
       next,
@@ -531,7 +529,6 @@ async function route(
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
       env,
-      readTheme(request.headers.get("Cookie"), "icon"),
     );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
@@ -583,7 +580,6 @@ async function route(
       request.headers.get("User-Agent") ?? "",
       undefined,
       env,
-      readTheme(request.headers.get("Cookie"), "icon"),
     );
   }
   const installResponse = await appInstallRoute(request, env);

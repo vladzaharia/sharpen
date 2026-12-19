@@ -84,7 +84,6 @@ async function page(
     request.headers.get("User-Agent") ?? "",
     url.searchParams.get("sheet") ?? undefined,
     env,
-    readTheme(request.headers.get("Cookie"), "icon"),
   );
   for (const value of extra) response.headers.append("Set-Cookie", value);
   return response;

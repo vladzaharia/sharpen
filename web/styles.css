@@ -789,6 +789,20 @@
     overflow-wrap: anywhere;
     margin-block: 10px;
   }
+  .choice-dialog:has(> .theme-form) {
+    --choice-gap: var(--space);
+    --choice-row: max(54px, var(--control-height));
+    padding-block: var(--choice-gap)
+      max(var(--choice-gap), env(safe-area-inset-bottom));
+    row-gap: var(--space-sm);
+  }
+  .choice-heading:has(+ .theme-form) {
+    min-block-size: var(--control-height);
+    padding-inline-start: 0;
+  }
+  .choice-heading:where(:has(+ .theme-form)) h1 {
+    margin-block: 0;
+  }
   /* Keep Back and Close within reach while focus moves through long lists. */
   .choice-dialog:modal:has(> .choice-list, > .theme-form) {
     display: grid;
@@ -863,9 +877,6 @@
     background: transparent;
   }
   .theme-form {
-    padding: 0 6px 10px;
-  }
-  .theme-form:has(.theme-options) {
     display: flex;
     min-block-size: 0;
     flex-direction: column;
@@ -874,10 +885,6 @@
     padding-inline: 4px;
     margin-inline: -4px;
     scrollbar-width: thin;
-  }
-  #theme-picker:has([value="theme"]:checked) [data-choice="icon"],
-  #theme-picker:has([value="icon"]:checked) [data-choice="theme"] {
-    display: none;
   }
   .theme-option {
     inline-size: 100%;
@@ -915,7 +922,7 @@
     outline-offset: 2px;
   }
   button.theme-option {
-    padding-inline: 6px;
+    padding-inline: 4px;
   }
   button.theme-option[aria-pressed="true"] {
     border-radius: var(--radius);
@@ -938,11 +945,6 @@
     .choice-dialog:has(.theme-form) {
       --left: calc(100dvw - var(--size) - var(--choice-gap));
       --top: max(70px, env(safe-area-inset-top));
-    }
-  }
-  @media (max-height: 29rem) {
-    .theme-actions {
-      margin-block-start: 10px;
     }
   }
   @media (hover: hover) {
@@ -3532,9 +3534,6 @@
     flex: 1;
     min-inline-size: 0;
   }
-  .choice-dialog:has(.theme-form) {
-    --choice-row: max(54px, var(--control-height));
-  }
   .theme-form .icon-preview {
     border-radius: 8px;
     outline: 1px solid var(--line-strong);
@@ -3542,7 +3541,7 @@
   /* The pack changes only App color and Sharpen. Let it borrow the bottom
      of the list without moving either tab or the row under a finger. */
   .choice-dialog:has([data-device-icons]) {
-    block-size: 41.5rem;
+    block-size: calc(40.5rem + 2 * var(--choice-gap));
   }
   .theme-choices {
     display: contents;

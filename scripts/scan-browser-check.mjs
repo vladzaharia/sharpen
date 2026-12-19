@@ -159,7 +159,7 @@ try {
       localStorage.getItem("sharpen.icon-release.sharpening"),
     ),
     null,
-    "Scanning leaves any new icon offer for the next visit outside the bench",
+    "Grind never tracks native icon releases",
   );
   await click("Scan label");
   await page.waitForFunction(() => !!window.grantCamera);

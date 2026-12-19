@@ -32,12 +32,7 @@ import {
   USE_ANOTHER_EMAIL,
 } from "./copy.ts";
 import { DELETE_ACCOUNT, productHead, REPORT_ABUSE } from "./core/app-head.ts";
-import {
-  iconColors,
-  iconImage,
-  interfaceMark,
-  tabIcon,
-} from "./core/app-icons.ts";
+import { interfaceMark } from "./core/app-icons.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
@@ -66,7 +61,6 @@ import {
   palette,
   productPalette,
   standardThemes,
-  type TeamPalette,
   THEMES,
   type Theme,
 } from "./core/theme.ts";
@@ -190,7 +184,6 @@ export function shell({
   origin,
   server,
   theme = "app",
-  iconChoice = "app",
   jerseyHint,
   brand = "auth",
   app = brand,
@@ -206,7 +199,6 @@ export function shell({
   origin?: string;
   server?: ServerBrand;
   theme?: Theme;
-  iconChoice?: Theme;
   jerseyHint?: JerseyHint;
   onward?: string;
   themeAction?: string;
@@ -248,7 +240,7 @@ export function shell({
     settings
       ? !!origin && hostMode(new URL(origin).hostname) !== "single"
       : undefined,
-  ).replace(tabIcon(brand, "app"), tabIcon(brand, iconChoice, team));
+  );
   const name =
     brand === "auth"
       ? 'Sharpen <span class="entry-auth">Auth</span>'
@@ -272,7 +264,7 @@ export function shell({
         <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
         ${footer}
       </div>
-    </div>${settings ? themePicker(theme, iconChoice, brand, team, themeAction) : ""}</body></html>`,
+    </div>${settings ? themePicker(theme, themeAction) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -321,39 +313,21 @@ export const accessThemeStyles = accessPalettes();
 
 const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("palette")}<span>Theme</span></button>`;
 
-/** Each button is a complete form submission. Closing a native dialog
- * leaves form controls intact, so there must be no unsaved radio draft. */
-function themePicker(
-  theme: Theme,
-  iconChoice: Theme,
-  brand: Product,
-  team: TeamPalette | undefined,
-  action?: string,
-) {
-  const options = (key: "theme" | "icon", choice: Theme) => {
-    const button = (value: Theme) => {
-      const label = THEMES[value];
-      const selected = value === choice;
-      const preview =
-        key === "theme"
-          ? '<span class="theme-swatch"></span>'
-          : `<img class="icon-preview" src="${iconImage(brand, iconColors(brand, value, team))}" alt="" width="32" height="32">`;
-      return `<button type="submit" class="theme-option" name="${key}" value="${value}" aria-pressed="${selected}"${selected && key === "theme" ? " autofocus" : ""}>${preview}${label}${selected ? icon("check") : ""}</button>`;
-    };
-    return `${standardThemes.map(button).join("")}<h3 class="theme-editions">Special editions</h3>${availableEditions().map(button).join("")}`;
+function themePicker(theme: Theme, action?: string) {
+  const button = (value: Theme) => {
+    const selected = value === theme;
+    return `<button type="submit" class="theme-option" name="theme" value="${value}" aria-pressed="${selected}"${selected ? " autofocus" : ""}><span class="theme-swatch"></span>${THEMES[value]}${selected ? icon("check") : ""}</button>`;
   };
   return `<dialog id="theme-picker" class="choice-dialog" aria-label="Theme picker" closedby="any">
-    <header class="choice-heading">
-      <fieldset class="ui-fieldset ui-choices"><legend class="sr-only">Customize</legend>
-        <div class="ui-segments">
-          <label class="ui-choice"><input type="radio" name="appearance" value="theme" checked><span>Theme</span></label>
-          <label class="ui-choice"><input type="radio" name="appearance" value="icon"><span>App icon</span></label>
-        </div>
-      </fieldset>
-    <button class="button button--quiet icon-button" aria-label="Close" type="button" commandfor="theme-picker" command="close">${icon("close")}</button></header>
+    <header class="choice-heading"><h1>Theme</h1>
+      <button class="button button--quiet icon-button" aria-label="Close" type="button" commandfor="theme-picker" command="close">${icon("close")}</button>
+    </header>
     <form class="theme-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>
-      <div class="theme-options" data-choice="theme">${options("theme", theme)}</div>
-      <div class="theme-options" data-choice="icon">${options("icon", iconChoice)}</div>
+      <div class="theme-options">
+        ${standardThemes.map(button).join("")}
+        <h2 class="theme-editions">Special editions</h2>
+        ${availableEditions().map(button).join("")}
+      </div>
     </form>
   </dialog>`;
 }
@@ -497,14 +471,12 @@ export function signInPage(
   userAgent = "",
   sheet?: string,
   env?: Env,
-  iconChoice?: Theme,
 ) {
   const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
   return shell({
     title,
     theme,
-    iconChoice,
     jerseyHint: server?.jersey,
     app,
     status:
@@ -695,13 +667,11 @@ export function handoffPage(
   next: string,
   origin: string,
   theme?: Theme,
-  iconChoice?: Theme,
 ) {
   const app = entryApp(next);
   const onward = escapeHtml(loginReturnUrl(next, origin));
   return shell({
     title: "Signed in",
-    iconChoice,
     app,
     origin,
     theme,
@@ -723,7 +693,6 @@ export function signedInPage(
   origin: string,
   account?: { identity?: PlayerIdentity; guild?: string; server?: ServerBrand },
   theme?: Theme,
-  iconChoice?: Theme,
 ) {
   const { identity, guild, server } = account ?? {};
   const name = escapeHtml(identity?.name || session.name);
@@ -740,7 +709,6 @@ export function signedInPage(
     : "";
   return shell({
     title: `Signed in as ${name}`,
-    iconChoice,
     theme,
     heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
     actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}

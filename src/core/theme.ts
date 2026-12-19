@@ -58,23 +58,18 @@ export function readTheme(
 }
 
 export function readAppearance(request: Request) {
-  const cookies = request.headers.get("Cookie");
-  return { theme: readTheme(cookies), iconChoice: readTheme(cookies, "icon") };
+  return { theme: readTheme(request.headers.get("Cookie")) };
 }
 export type Appearance = ReturnType<typeof readAppearance>;
 
 /** One harmless choice shared by the product hosts. Never persist team
  * identities, club details or a user's custom color. */
-export function themeCookie(
-  choice: Theme,
-  url: URL,
-  preference: Preference = "theme",
-) {
+export function themeCookie(choice: Theme, url: URL) {
   const domain = cookieDomain(url.hostname);
   const secure =
     url.protocol === "https:" || hostMode(url.hostname) === "production";
   return [
-    `sharpen_${preference}=${isTheme(choice) ? choice : "app"}`,
+    `sharpen_theme=${isTheme(choice) ? choice : "app"}`,
     domain && `Domain=${domain}`,
     "Path=/",
     "Max-Age=31536000",

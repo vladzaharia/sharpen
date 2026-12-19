@@ -71,7 +71,6 @@ export async function signInDemo(
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
       env,
-      readTheme(request.headers.get("Cookie"), "icon"),
     );
     return page;
   }

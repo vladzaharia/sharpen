@@ -111,7 +111,6 @@ export async function signInHandoff(request: Request, env: Env) {
       result.next,
       origin,
       readTheme(request.headers.get("Cookie")),
-      readTheme(request.headers.get("Cookie"), "icon"),
     );
     page.headers.append("Set-Cookie", HANDOFF_CLEAR);
     return page;

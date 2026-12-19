@@ -148,12 +148,40 @@ export async function accountControls(page, shot) {
   }
 }
 
+export async function assertPickerInsets(dialog) {
+  const edges = await dialog.evaluate((panel) => {
+    const box = panel.getBoundingClientRect();
+    const rect = (selector) =>
+      panel.querySelector(selector).getBoundingClientRect();
+    const heading = (
+      panel.querySelector(".choice-heading .ui-segments") ??
+      panel.querySelector(".choice-heading")
+    ).getBoundingClientRect();
+    const actions = rect(".theme-actions");
+    return [
+      heading.top - box.top,
+      heading.left - box.left,
+      actions.left - box.left,
+      box.right - actions.right,
+      box.bottom - actions.bottom,
+    ];
+  });
+  assert.ok(
+    Math.min(...edges) >= 14 && Math.max(...edges) - Math.min(...edges) <= 1,
+    `Even margins around the theme picker ${edges}`,
+  );
+}
+
 async function iconControls(page, trigger, shot) {
   const dialog = page.getByRole("dialog", { name: "Theme picker" });
   const mark = () =>
     page.locator(".app-switcher .app-header-mark").getAttribute("src");
   const original = await mark();
   assert.match(original, /^\/app-icons\/(player|gameday)\/snow\.svg$/);
+  const tab = () =>
+    page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute("href");
+  const favicon = original.replace("snow.svg", "favicon.svg");
+  assert.equal(await tab(), favicon);
   const option = (name) => dialog.getByRole("radio", { name, exact: true });
   const calls = () => page.evaluate(() => window.iconCalls);
   const open = async () => {
@@ -167,6 +195,7 @@ async function iconControls(page, trigger, shot) {
   };
   await open();
   assert.ok(await option("Enamel").isChecked());
+  await assertPickerInsets(dialog);
   const positions = () =>
     dialog.evaluate((panel) =>
       [".choice-heading", ".ui-color-list .ui-choice", ".theme-actions"].map(
@@ -204,6 +233,11 @@ async function iconControls(page, trigger, shot) {
   await done();
   assert.deepEqual(await calls(), ["AppSteel", "AppSteel"]);
   assert.equal(await mark(), original);
+  assert.equal(await tab(), favicon);
+  assert.equal(
+    (await page.context().cookies()).some((c) => c.name === "sharpen_icon"),
+    false,
+  );
   await open();
   assert.ok(await option("Cut Steel").isChecked());
   const tiles = new Set();
@@ -223,6 +257,7 @@ async function iconControls(page, trigger, shot) {
   await done();
   assert.match((await calls()).at(-1), /^Light/);
   assert.equal(await mark(), original);
+  assert.equal(await tab(), favicon);
   await open();
   assert.ok(await option("Team light").isChecked());
   await option("App color").check();

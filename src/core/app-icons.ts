@@ -105,12 +105,6 @@ export function iconImage(app: Product, colors?: IconColors) {
     : interfaceMarkPath(app, "snow");
 }
 
-export function tabIcon(app: Product, choice: Theme, team?: TeamPalette) {
-  return choice === "app"
-    ? `/app-icons/${app}/favicon.svg`
-    : iconImage(app, iconColors(app, choice, team));
-}
-
 // iOS and Android require launcher artwork to be bundled with the app.
 // Keep the product, Sharpen and editions exact, and match team colors to the
 // closest available accent on a tile with the requested lightness.

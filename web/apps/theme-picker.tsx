@@ -5,7 +5,6 @@ import { ColorSwatch, RadioGroup, Segmented } from "../../packages/ui/src";
 import {
   canChoosePack,
   type IconPack,
-  iconColors,
   iconImage,
   iconPacks,
   launcherIcon,
@@ -51,8 +50,8 @@ export function ThemeButton({
   const [field, setField] = useState<Preference>("theme");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const { native, canChangeIcon, pack } = theme;
-  const icons = field === "icon";
+  const { canChangeIcon, pack } = theme;
+  const icons = canChangeIcon && field === "icon";
   function option(value: Theme) {
     const label = THEMES[value];
     const colors = productPalette(app, value, team);
@@ -70,12 +69,7 @@ export function ThemeButton({
           {icons ? (
             <img
               className="icon-preview"
-              src={iconImage(
-                app,
-                native
-                  ? launcherIcon(app, value, team, pack)
-                  : iconColors(app, value, team),
-              )}
+              src={iconImage(app, launcherIcon(app, value, team, pack))}
               alt=""
               width="32"
               height="32"
@@ -180,7 +174,7 @@ export function ThemeButton({
         >
           <form
             className="theme-form"
-            data-device-icons={native && canChangeIcon ? "" : undefined}
+            data-device-icons={canChangeIcon ? "" : undefined}
             onSubmit={async (event) => {
               event.preventDefault();
               if (busy) return;
@@ -189,7 +183,7 @@ export function ThemeButton({
               setFailure("");
               const error = await theme.save({
                 ...theme.preview,
-                ...(icons && native && { icon }),
+                ...(icons && { icon }),
               });
               setBusy(false);
               if (!form.isConnected) return;
@@ -216,7 +210,7 @@ export function ThemeButton({
                   options={theme.editions.map(option)}
                 />
               </div>
-              {icons && native && canChoosePack(icon) && (
+              {icons && canChoosePack(icon) && (
                 <Segmented
                   label="Icon pack"
                   value={pack}
