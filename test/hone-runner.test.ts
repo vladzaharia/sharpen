@@ -558,6 +558,18 @@ function complete(count = 1, downloads = 2) {
 }
 
 type Harness = Awaited<ReturnType<typeof setup>>;
+const storedExtras = (h: Harness) =>
+  db(
+    (sql) =>
+      sql
+        .exec<{ cache: number }>(
+          "SELECT cache FROM hone_jobs WHERE team_id=? AND id=?",
+          teamId,
+          h.ticket.id,
+        )
+        .one().cache,
+  );
+
 async function launch(h: Harness) {
   await h.start();
   await h.step();
@@ -657,14 +669,83 @@ describe("Hone+ receipts and private media", () => {
     },
   );
 
+  it.each([0, 21, 1.5, "2", true, null])(
+    "keeps the Medium review but skips the packet for invalid cachedClips %j",
+    async (cachedClips) => {
+      const h = await setup(request("medium"));
+      await launch(h);
+      const result = complete();
+      h.host.status = { ...result, cachedClips };
+      await h.step();
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "complete",
+        cache: false,
+      });
+      expect(await storedExtras(h)).toBe(0);
+      expect(h.traffic.some((r) => r.path === "/cache")).toBe(false);
+      expect(
+        await film.head(cachePath(guildId, teamId, h.ticket.id)),
+      ).toBeNull();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        heldMicros: 0,
+        clips: 1,
+        seen: 1,
+      });
+      const clip = await film.get(
+        clipPath(guildId, teamId, h.ticket.id, "play-0"),
+      );
+      expect(await clip?.text()).toBe("/clip/play-0");
+      expect((await balance()).spent).toMatchObject({
+        downloads: result.downloads,
+        openaiMicros: result.openaiMicros,
+        anthropicMicros: result.anthropicMicros,
+      });
+      await closed(h);
+    },
+  );
+
+  it("rejects a changed Medium packet count after eviction between clip batches", async () => {
+    const h = await setup(request("medium"));
+    await launch(h);
+    const result = complete(9);
+    h.host.status = { ...result, cachedClips: 2 };
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({ received: 8 });
+    await evictDurableObject(h.stub);
+    h.host.status = { ...result, cachedClips: 3 };
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      heldMicros: 0,
+      clips: 0,
+    });
+    expect(await storedExtras(h)).toBe(0);
+    expect(h.traffic.filter((r) => r.path.startsWith("/clip/"))).toHaveLength(
+      8,
+    );
+    expect(h.traffic.some((r) => r.path === "/cache")).toBe(false);
+    for (const c of result.clips)
+      expect(
+        await film.head(clipPath(guildId, teamId, h.ticket.id, c.id)),
+      ).toBeNull();
+    expect((await balance()).spent).toMatchObject({
+      downloads: result.downloads,
+      openaiMicros: result.openaiMicros,
+      anthropicMicros: result.anthropicMicros,
+    });
+    await closed(h);
+  });
+
   it.each(["stable", "reordered"])(
     "binds a clip-only Deep upgrade to its first delivery order across eviction (%s)",
     async (order) => {
       const medium = await setup(request("medium"));
       await launch(medium);
-      medium.host.status = complete();
+      medium.host.status = { ...complete(), cachedClips: 9 };
       await medium.step();
       await closed(medium);
+      expect(await storedExtras(medium)).toBe(9);
       const packet = cachePath(guildId, teamId, medium.ticket.id);
       const original = await film.head(packet);
       expect(original).not.toBeNull();
@@ -753,7 +834,7 @@ describe("Hone+ receipts and private media", () => {
         livebarnToken: "test-only-recording",
       },
     ]);
-    const result = complete(9);
+    const result = { ...complete(9), cachedClips: 20 };
     h.host.status = result;
     await h.step();
     expect((await h.snapshot()).run).toMatchObject({ received: 8 });
@@ -763,8 +844,9 @@ describe("Hone+ receipts and private media", () => {
     await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
     const saved = await h.snapshot();
     expect(saved.run).toMatchObject({
-      receipt: { action: "complete", cache: true },
+      receipt: { action: "complete", cache: true, cachedClips: 20 },
     });
+    expect(await storedExtras(h)).toBe(20);
     expect(JSON.stringify(saved.run)).not.toContain("test-only");
     expect(saved.alarm).not.toBeNull();
     expect(h.container.running).toBe(false);
@@ -800,6 +882,7 @@ describe("Hone+ receipts and private media", () => {
       "complete",
     ]);
     expect(h.updates[3]).toEqual(h.updates[4]);
+    expect(await storedExtras(h)).toBe(20);
     expect(h.traffic).toHaveLength(before);
     expect(h.posts()).toHaveLength(1);
     expect(await balance()).toEqual(settled);
@@ -842,6 +925,7 @@ describe("Hone+ receipts and private media", () => {
     medium.host.status = complete();
     await medium.step();
     await closed(medium);
+    expect(await storedExtras(medium)).toBe(1);
     const zip = cachePath(guildId, teamId, medium.ticket.id);
     expect(await film.head(zip)).not.toBeNull();
 

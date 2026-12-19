@@ -15,10 +15,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 HZ = 5
+US = 1_000_000
+STEP = US // HZ
 WIDTH, HEIGHT = 3840, 1920
 LIMIT = 24
 MAX_PART_SECONDS = 20.1
-PART_TICKS = math.ceil(MAX_PART_SECONDS * HZ)
+PART_TICKS = 2 * math.ceil(MAX_PART_SECONDS * HZ) + 1
 DEFAULT_LENS = (0.0, 20.0, 0.0)
 Vec = tuple[float, float, float]
 Array = NDArray[np.float64]
@@ -68,8 +70,8 @@ class _Frame:
 
 def _timeline(
     index: dict[str, Any], observations: list[Observation]
-) -> tuple[list[int], list[_Frame | None], set[int]]:
-    """Select a measured frame per local bin, never resampling across an edit."""
+) -> tuple[list[int], list[_Frame | None], list[int]]:
+    """Keep actual exposure times. Only fill genuine gaps in the scan."""
     _check(isinstance(index, dict) and index.keys() <= {"version", "seconds", "parts", "lens"})
     _check(type(index.get("version")) is int and index["version"] == 1)
     _check(_number(index.get("seconds"), 0.001, 14400))
@@ -78,7 +80,6 @@ def _timeline(
         raise ValueError("invalid_replay")
     starts: list[float] = []
     ends: list[float] = []
-    offsets = [0]
     breaks = {0}
     for part in parts:
         _check(isinstance(part, dict))
@@ -92,19 +93,14 @@ def _timeline(
         if ends:
             _check(start >= ends[-1] - 1e-6)
             if start > ends[-1]:
-                breaks.add(offsets[-1])
+                breaks.add(len(starts))
         starts.append(start)
         ends.append(min(end, index["seconds"]))
-        # Keep the original file index but allocate no map ticks for flat
-        # footage. Even a cut shorter than one tick ends the current shot.
         if plain:
-            breaks.add(offsets[-1])
-            offsets.append(offsets[-1])
-        else:
-            offsets.append(offsets[-1] + math.ceil(seconds * HZ - 1e-7))
+            # Even a short stretch of flat film ends the current shot.
+            breaks.add(len(starts))
 
-    _check(offsets[-1] > 0)
-    frames: list[_Frame | None] = [None] * offsets[-1]
+    measured: list[list[_Frame]] = [[] for _ in parts]
     _check(isinstance(observations, list))
     for row in observations:
         _check(isinstance(row, (tuple, list)) and len(row) == 4)
@@ -115,43 +111,69 @@ def _timeline(
             continue
         _check(type(source) is int and source >= 0)
         _check(isinstance(tracks, list) and type(cut) is bool)
-        slot = offsets[part_no] + math.floor((at - starts[part_no]) * HZ + 1e-9)
-        slot = min(slot, offsets[part_no + 1] - 1)
-        old = frames[slot]
-        if old is not None:
-            # Never merge two exposures, or link through a cut within this bin.
-            _check(old.source == source)
-            if old.cut or cut:
-                breaks.update((slot, slot + 1))
-            if old.at <= at:
-                continue
-        frames[slot] = _Frame(source, at, tracks if len(tracks) <= LIMIT else tracks[:LIMIT], cut)
-    # A part not divisible by 200 ms has a short final slot. It can be
-    # empty on an uninterrupted 5 Hz scan. Do not turn it into a camera cut.
-    tails = {
-        end - 1
-        for part, (first, end) in enumerate(pairwise(offsets))
-        if end - first > 1
-        and end - 1 not in breaks
-        and parts[part]["seconds"] * HZ < end - first - 1e-7
-        and frames[end - 1] is None
-        and frames[end - 2] is not None
-    }
-    for slot, frame in enumerate(frames):
-        if frame is None:
-            continue
-        previous = slot - 2 if slot - 1 in tails else slot - 1
-        before = frames[previous] if previous >= 0 else None
-        if (
-            slot in breaks
-            or not before
-            or not before.tracks
-            or not frame.tracks
-            or before.source != frame.source
-            or not 0.1 <= frame.at - before.at <= 0.3
-        ):
-            frame.cut = True
-    return offsets, frames, tails
+        measured[part_no].append(_Frame(source, at, tracks[:LIMIT], cut))
+
+    offsets = [0]
+    frames: list[_Frame | None] = []
+    stamps: list[int] = []
+    isolate = False
+    for i, part in enumerate(parts):
+        if not part.get("plain"):
+            rows = _part_clock(starts[i], part["seconds"], measured[i])
+            for at_us, frame in rows:
+                before = frames[-1] if frames else None
+                delta = round((frame.at - before.at) * US) if frame and before else None
+                if frame and (
+                    (len(frames) == offsets[-1] and i in breaks)
+                    or isolate
+                    or not before
+                    or not before.tracks
+                    or not frame.tracks
+                    or before.source != frame.source
+                    or delta is None
+                    or not 100_000 <= delta <= 300_000
+                ):
+                    frame.cut = True
+                # Isolate a very short exposure on both sides of an edit,
+                # even if the next observation falls in another file.
+                isolate = len(frames) > offsets[-1] and delta is not None and delta < 100_000
+                frames.append(frame)
+                stamps.append(at_us)
+        offsets.append(len(frames))
+    _check(offsets[-1] > 0)
+    return offsets, frames, stamps
+
+
+def _part_clock(
+    start: float, seconds: float, measured: list[_Frame]
+) -> list[tuple[int, _Frame | None]]:
+    # The detector samples on its source clock. Splitting a movie on an
+    # arbitrary frame does not restart that clock. In particular two 24 fps
+    # samples can land in one local 200 ms bin while another bin is empty.
+    duration = round(seconds * US)
+    count = (duration + STEP - 1) // STEP
+    _check(len(measured) <= count + 1)
+    rows: list[tuple[int, _Frame | None]] = []
+    next_us = 0
+    previous = -1
+    for frame in sorted(measured, key=lambda f: f.at):
+        stamp = round(frame.at * US) - round(start * US)
+        _check(previous < stamp < duration)
+        if stamp - previous > 300_000 or (previous < 0 and stamp >= STEP):
+            while next_us < stamp:
+                rows.append((next_us, None))
+                next_us += STEP
+        if previous >= 0 and stamp // STEP == previous // STEP:
+            before = rows[-1][1]
+            _check(before is not None and before.source == frame.source)
+        rows.append((stamp, frame))
+        previous = stamp
+        next_us = stamp + STEP
+    while next_us < duration:
+        rows.append((next_us, None))
+        next_us += STEP
+    _check(0 < len(rows) <= 2 * count + 1)
+    return rows
 
 
 def _basis(yaw: float, pitch: float, roll: float = 0) -> tuple[Vec, Vec, Vec]:
@@ -323,52 +345,48 @@ def direct_replay(
     if not pano:
         index.pop("lens", None)
         return
-    offsets, frames, tails = _timeline(index, observations)
+    offsets, frames, stamps = _timeline(index, observations)
     lens = index.get("lens", DEFAULT_LENS)
     camera = _Camera(lens)
     # Smooth the actual observations at their usual cadence. Explicit cuts,
     # gaps, empty detections and source changes still break the shot.
-    slots = [i for i in range(len(frames)) if i not in tails]
-    plan = np.empty((len(slots), 4), dtype=np.float64)
+    plan = np.empty((len(frames), 4), dtype=np.float64)
     previous: dict[int, Track] = {}
     shot = serial = 0
-    for i, slot in enumerate(slots):
-        frame = frames[slot]
+    for i, frame in enumerate(frames):
         if frame is None or frame.cut:
             _smooth(plan[shot:i])
             shot = i
             previous = {}
             # A viewer knows this file's index and tick, but not the lengths or
             # detection counts of other clips. Reserve the same range per file.
-            file = bisect_right(offsets, slot) - 1
-            serial = (file * PART_TICKS + slot - offsets[file]) * LIMIT
+            file = bisect_right(offsets, i) - 1
+            serial = (file * PART_TICKS + i - offsets[file]) * LIMIT
         if frame is None:
             plan[i] = camera.yaw, camera.pitch, camera.wide, 0
             continue
         previous, points, serial = _measure(frame, previous, serial, camera)
         plan[i] = _target(camera, points)
-        if slot - 1 in tails:
-            frame.quality = [0] * len(frame.quality)
     _smooth(plan[shot:])
-    if tails:
-        # A fractional tail holds only this part's last pose. Never fabricate
-        # a detection, a link through a blank map tick, or confidence.
-        expanded = np.zeros((len(frames), 4), dtype=np.float64)
-        expanded[slots] = plan
-        for slot in tails:
-            expanded[slot, :3] = expanded[slot - 1, :3]
-        plan = expanded
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
     for part, (first, end) in enumerate(pairwise(offsets)):
         if first == end:
             continue
         ticks: list[list[Any]] = []
+        # Aligned maps, including historical replays, retain their compact
+        # five-element form. Timed maps use local integer microseconds.
+        count = math.ceil(index["parts"][part]["seconds"] * HZ - 1e-7)
+        timed = count != end - first or any(
+            stamps[i] != (i - first) * STEP for i in range(first, end)
+        )
         for i in range(first, end):
             yaw, pitch, fov, score = plan[i]
             pose = camera.bound(float(yaw), float(pitch), float(fov))
             frame = frames[i]
             spots = frame.spots() if frame else None
             ticks.append([*(round(n, 2) for n in pose), int(score), spots])
+            if timed:
+                ticks[-1].append(stamps[i])
         data = json.dumps(ticks, separators=(",", ":"), allow_nan=False).encode()
         _check(len(data) <= 512 * 1024)
         (dest / f"{part}.json").write_bytes(data)

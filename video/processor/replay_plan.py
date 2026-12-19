@@ -11,6 +11,7 @@ from itertools import pairwise
 from reviewer.contract import LIMITS, Record
 from reviewer.frames import numeric
 from vision import MAX_INPUTS
+from vision.index import master_priority
 from vision.media import _LOCAL, MAX_BYTES, MAX_FEED_MS, Source, probe
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
@@ -149,10 +150,9 @@ def _clocks(inputs: list[Record], job: Record) -> list[Clock]:
         size += source.path.stat().st_size
         elapsed += source.duration_ms
         require(size <= MAX_BYTES and elapsed <= MAX_FEED_MS, "input_limit")
-        priority = (source.panorama is None, i < uploads)
-        sources.append((priority, source))
-    sources.sort(key=lambda pair: pair[0])
-    return [_clock(src, Fraction(str(inputs[src.index]["offset"])) * US) for _, src in sources]
+        sources.append(source)
+    sources.sort(key=lambda src: master_priority(src, uploads))
+    return [_clock(src, Fraction(str(inputs[src.index]["offset"])) * US) for src in sources]
 
 
 def _windows(job: Record, clips: list[Record], seconds: float) -> list[Span]:

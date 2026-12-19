@@ -51,8 +51,15 @@ def _candidates(
         options["maxClips"] += cache.EXTRA
     if job.get("recording"):
         options["coverage"] = "full"
+        if job["recording"]["view"] == "pano":
+            options["providerStart"] = len(job["feeds"])
     if pano:
-        options["panorama"] = True
+        # A mixed job can have unmarked 2:1 uploads. Only cameras verified
+        # for the replay may use native panorama detection.
+        if len(pano) == len(inputs):
+            options["panorama"] = True
+        else:
+            inputs = [{**raw, "panorama": i in pano} for i, raw in enumerate(inputs)]
 
         def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
             if index in pano and 0 <= at < options["gameSeconds"]:
@@ -126,13 +133,14 @@ def _run(
     )
     if job["upgrade"] and not result["reviewed"]:
         pending = candidates
-    cached = bool(pending) and cache.pack(root / "packet", work, job, scope, report, pending)
+    cached = cache.pack(root / "packet", work, job, scope, report, pending) if pending else 0
     return {
         "state": "complete",
         "coverage": report,
         "clips": clips,
         "reviewed": result["reviewed"],
-        "cache": cached,
+        "cache": cached > 0,
+        **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),
         **usage.counters(),
     }

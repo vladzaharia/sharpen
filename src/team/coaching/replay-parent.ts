@@ -6,6 +6,7 @@ import {
   contextSeconds,
   type ReplaySpan,
   replayPartLimit,
+  scoutCacheLimit,
 } from "./replay-format";
 import type { ScoutProfile } from "./topics";
 import type { RunRequest } from "./video-api";
@@ -79,7 +80,7 @@ function parse<T>(value: string) {
   }
 }
 
-// Pin the original clock and expiry. The cache flag changes on successful
+// Pin the original clock and expiry. The cache count changes on successful
 // settlement, so check it separately at each stage.
 function snapshot(
   sql: Sql,
@@ -93,13 +94,15 @@ function snapshot(
     .exec<Job>(
       `SELECT j.id,j.fixture,j.kind,j.starts_at,j.ends_at,j.home_ref,j.away_ref,j.home_name,j.away_name,
        j.request,j.quote,j.coverage,${directReplay} published
-     FROM hone_jobs j WHERE j.team_id=? AND j.id=? AND j.level=? AND j.cache=? AND j.state='complete' AND j.active=1
+     FROM hone_jobs j WHERE j.team_id=? AND j.id=? AND j.level=? AND j.state='complete' AND j.active=1
+       AND typeof(j.cache)='integer' AND j.cache BETWEEN ? AND ?
        AND j.game_id IS NULL AND j.our_side IS NULL AND j.kind IN ('game','playoff')
        AND j.starts_at<j.ends_at AND j.ends_at<=? AND j.home_ref<>j.away_ref`,
       team,
       id,
       level,
       Number(cached),
+      cached ? scoutCacheLimit : 0,
       now,
     )
     .toArray()[0];

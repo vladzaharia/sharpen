@@ -34,4 +34,43 @@
     outline: 2px solid var(--focus);
     outline-offset: -3px;
   }
+  .hone-pano-targets .icon-button {
+    position: absolute;
+    min-block-size: 44px;
+    padding-block-start: 14px;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .hone-pano-targets .icon-button::before {
+    position: absolute;
+    top: 11px;
+    height: 9px;
+    width: 2px;
+    content: "";
+    background: var(--hone-accent, var(--accent));
+    border-inline: 1px solid black;
+    box-sizing: content-box;
+  }
+  .hone-pano-targets svg {
+    width: 30px;
+    height: 30px;
+    padding: 4px;
+    border: 2px solid black;
+    border-radius: 50%;
+    color: var(--primary-ink);
+    background: var(--primary);
+  }
+  .hone-pano-targets .icon-button:is(:hover, :focus, :active) svg {
+    background: black;
+    color: white;
+    border-color: white;
+    outline: 2px solid black;
+  }
+  .hone-pano-targets .icon-button:is(:focus, :focus-visible) {
+    outline: 2px solid black;
+    outline-offset: 0;
+    border: 2px solid white;
+  }
 }

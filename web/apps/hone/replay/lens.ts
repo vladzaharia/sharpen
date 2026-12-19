@@ -25,49 +25,90 @@ function interpolate(
   ];
 }
 
+// The movie's first exposure need not coincide with a scan. Never round
+// forward to a future observation, even after a fractional segment split.
+function measuredIndex(map: readonly ReplayTick[], us: number) {
+  let lo = 0;
+  let hi = map.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((map[mid]?.[5] ?? Infinity) <= us) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+function linked(a: ReplayTick, b: ReplayTick) {
+  return b[4]?.some(
+    (spot) => spot[9] === 1 && a[4]?.some((prior) => prior[0] === spot[0]),
+  );
+}
+
+// Cross a movie boundary only when the neighboring file is authorized,
+// movement is plausible, and an actual track continues. Only the three
+// camera angles can carry over. No markers, confidence or identity do.
+export function seamPose(
+  map: readonly ReplayTick[],
+  us: number,
+  edge: { end: number; tick: ReplayTick },
+): Pose | undefined {
+  const last = map.at(-1);
+  const next = edge.tick;
+  if (!last || !linked(last, next)) return;
+  const start = last[5] ?? (map.length - 1) * 200_000;
+  const end = Math.round(edge.end * 1e6);
+  const duration = end + (next[5] ?? 0) - start;
+  const periods = duration / 200_000;
+  if (
+    us < start ||
+    us > end ||
+    duration <= 0 ||
+    duration > 300_000 ||
+    Math.abs(next[0] - last[0]) > 8 * periods ||
+    Math.abs(next[1] - last[1]) > 5 * periods ||
+    Math.abs(next[2] - last[2]) > 5 * periods
+  )
+    return;
+  return interpolate(last, next, (us - start) / duration);
+}
+
 // Interpolate the lens only. Track positions and confidence are observations
 // from this tick, never estimates derived from the next frame.
 export function replayTickAt(
   map: readonly ReplayTick[],
   partSeconds: number,
   edge?: { end: number; tick: ReplayTick },
+  options?: { holdMissing: boolean; leading?: Pose },
 ): ReplayTick | null {
-  if (partSeconds < 0) return null;
-  const at = partSeconds * 5;
-  const i = Math.floor(at + 1e-7);
+  const first = map[0];
+  if (!first || !Number.isFinite(partSeconds) || partSeconds < 0) return null;
+  const timed = first[5] !== undefined;
+  const us = Math.floor(partSeconds * 1e6 + 1e-6);
+  const i = timed ? measuredIndex(map, us) : Math.floor(us / 200_000);
+  if (i < 0) {
+    const pose: Pose =
+      options?.leading && first[5]
+        ? interpolate(options.leading, first, us / first[5])
+        : [first[0], first[1], first[2]];
+    return [...pose, 0, null];
+  }
   const current = map[i];
   if (!current) return null;
-  const fraction = at - i;
-  if (fraction <= 1e-7) return current;
+  const start = current[5] ?? i * 200_000;
+  const elapsed = us - start;
+  if (!elapsed || (options?.holdMissing && !current[4])) return current;
   const adjacent = map[i + 1];
-  if (adjacent)
+  if (adjacent) {
+    const duration = adjacent[5] === undefined ? 200_000 : adjacent[5] - start;
+    if (timed && !linked(current, adjacent)) return current;
     return [
-      ...interpolate(current, adjacent, fraction),
+      ...interpolate(current, adjacent, elapsed / duration),
       current[3],
       current[4],
     ];
-  // Only the pose may cross a file seam. The next map must already be
-  // authorized and available on this clock. Require a direct continuing
-  // track and bound angular speed even when the final tick is short.
-  if (!edge || partSeconds >= edge.end) return current;
-  const next = edge.tick;
-  const duration = edge.end * 5 - i;
-  if (
-    !next[4]?.some(
-      (spot) =>
-        spot[9] === 1 && current[4]?.some((prior) => prior[0] === spot[0]),
-    ) ||
-    duration <= 0 ||
-    Math.abs(next[0] - current[0]) > 8 * duration ||
-    Math.abs(next[1] - current[1]) > 5 * duration ||
-    Math.abs(next[2] - current[2]) > 5 * duration
-  )
-    return current;
-  return [
-    ...interpolate(current, next, fraction / duration),
-    current[3],
-    current[4],
-  ];
+  }
+  const pose = edge && partSeconds < edge.end && seamPose(map, us, edge);
+  return pose ? [...pose, current[3], current[4]] : current;
 }
 
 type CameraStep = {

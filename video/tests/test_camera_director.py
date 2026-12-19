@@ -43,8 +43,19 @@ class CameraDirector(unittest.TestCase):
             data = (self.root / f"{i}.json").read_bytes()
             self.assertLess(len(data), 240 * 1024)
             ticks = json.loads(data)
-            self.assertEqual(len(ticks), math.ceil(part["seconds"] * 5 - 1e-7))
-            for yaw, pitch, field, support, spots in ticks:
+            count = math.ceil(part["seconds"] * 5 - 1e-7)
+            if len(ticks[0]) == 6:
+                stamps = [t[5] for t in ticks]
+                self.assertTrue(all(type(at) is int for at in stamps))
+                self.assertEqual(stamps, sorted(set(stamps)))
+                self.assertGreaterEqual(stamps[0], 0)
+                self.assertLess(stamps[-1], round(part["seconds"] * 1e6))
+                self.assertLessEqual(len(ticks), count * 2 + 1)
+            else:
+                self.assertEqual(len(ticks), count)
+                self.assertTrue(all(len(t) == 5 for t in ticks))
+            for tick in ticks:
+                yaw, pitch, field, support, spots = tick[:5]
                 self.assertTrue(-90 <= yaw <= 90 and -10 <= pitch <= 75 and 23 <= field <= 94)
                 self.assertTrue(0 <= support <= 100)
                 if spots is not None:
@@ -52,6 +63,55 @@ class CameraDirector(unittest.TestCase):
                     self.assertEqual(len({p[0] for p in spots}), len(spots))
             parts.append(ticks)
         return parts
+
+    def test_native_measurements_are_neither_dropped_nor_shifted_to_the_part_clock(self) -> None:
+        # Real exposures are selected on the source clock. Movie splits can
+        # land on any frame, including between two observations at 24 fps.
+        for fps in (24, 30):
+            with self.subTest(fps=fps):
+
+                def stamp(n: int, rate: int = fps) -> int:
+                    return round(n * 1_000_000 / rate)
+
+                total = 350 * fps
+                stride = fps * 20 - 1
+                boundaries = [*range(0, total, stride), total]
+                parts = [
+                    (stamp(a) / 1e6, (stamp(b) - stamp(a)) / 1e6) for a, b in pairwise(boundaries)
+                ]
+                frames = [n for n in range(total) if n * 5 // fps > (n - 1) * 5 // fps]
+                observations: list[Observation] = [
+                    (0, stamp(n) / 1e6, [[4, i + 20, 850, 42, 118]], False)
+                    for i, n in enumerate(frames)
+                ]
+                direct_replay(manifest(*parts), observations, self.root, pano=True)
+                received = []
+                for part, first in enumerate(boundaries[:-1]):
+                    ticks = json.loads((self.root / f"{part}.json").read_bytes())
+                    offsets = [t[5] if len(t) == 6 else j * 200_000 for j, t in enumerate(ticks)]
+                    self.assertEqual(offsets, sorted(set(offsets)))
+                    self.assertLess(offsets[-1], stamp(boundaries[part + 1]) - stamp(first))
+                    for delta, tick in zip(offsets, ticks, strict=True):
+                        if tick[4]:
+                            received.append((stamp(first) + delta, tick[4][0][1]))
+                self.assertEqual(len(received), 1750)
+                for i, (n, actual) in enumerate(zip(frames, received, strict=True)):
+                    self.assertEqual(actual, (stamp(n), i + 41))
+
+    def test_two_observations_in_one_bin_retain_both_and_respect_the_cut(self) -> None:
+        # No existing late observation may be overwritten by a new earlier one.
+        rows: list[Observation] = [
+            (0, 1.193, group(212), True),
+            (0, 1.010, group(204), False),
+            (0, 1.403, group(228), False),
+        ]
+        direct_replay(manifest((1, 0.45)), rows, self.root, pano=True)
+        ticks = json.loads((self.root / "0.json").read_bytes())
+        seen = [row for row in ticks if row[4]]
+        self.assertEqual([row[5] for row in seen], [10_000, 193_000, 403_000])
+        self.assertEqual([row[4][0][1] for row in seen], [228, 236, 252])
+        self.assertEqual(seen[1][4][0][9], 0)
+        self.assertNotEqual(seen[1][4][0][0], seen[0][4][0][0])
 
     def test_only_verified_panorama_gets_maps(self) -> None:
         index = manifest((0, 3))
@@ -289,12 +349,13 @@ class CameraDirector(unittest.TestCase):
             with self.subTest(edge=edge):
                 pieces = [(0, edge), (edge, 14.2 - edge), (14.2, 5.8)]
                 groups = self.maps(manifest(*pieces), obs)
-                self.assertIsNone(groups[1][-1][4])
-                self.assertEqual(groups[1][-1][3], 0)
-                self.assertEqual(groups[1][-1][:3], groups[1][-2][:3])
+                # The final sample was at 14.0. It remains the actual last
+                # exposure, with no invented blank between it and 14.2.
+                self.assertEqual(groups[1][-1][5], round((14 - edge) * 1e6))
+                self.assertEqual(len(groups[1]), 40)
                 observed = [t for p in groups for t in p if t[4] is not None]
-                self.assertEqual([t[:4] for t in observed], [t[:4] for t in expected])
-                self.assertTrue(all(s[9] == 0 for s in groups[2][0][4]))
+                self.assertEqual([t[:5] for t in observed], expected)
+                self.assertTrue(all(s[9] == 1 for s in groups[2][0][4]))
 
     def test_fractional_tail_respects_access_and_real_discontinuities(self) -> None:
         for kind in ("access", "source", "gap", "dropped", "empty"):
@@ -315,8 +376,8 @@ class CameraDirector(unittest.TestCase):
                 a, b, c = self.maps(manifest(*parts), before + after)
                 self.assertEqual([a, b], self.maps(manifest(*parts), before)[:2])
                 self.assertEqual(c, self.maps(manifest(*parts), after)[2])
-                self.assertIsNone(b[-1][4])
-                self.assertEqual(b[-1][3], 0)
+                self.assertEqual([t[5] for t in b], list(range(100_000, 1_100_000, 200_000)))
+                self.assertTrue(all(t[4] for t in b))
                 self.assertTrue(all(s[9] == 0 for s in next(t[4] for t in c if t[4])))
 
     def test_never_bridge_past_an_edit_in_the_same_bin(self) -> None:

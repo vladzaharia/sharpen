@@ -552,6 +552,60 @@ function finishMedium(h: ReturnType<typeof harness>) {
 const reverse = { ...fixture, home: fixture.away, away: fixture.home };
 
 describe("Scouting one fixture", () => {
+  it("limits Deep to the saved clips after a partial Medium review and a restart", async () => {
+    const medium = await run((h) => {
+      const q = h.reserve(scout()).quote;
+      h.begin(q.jobId);
+      const data = { ...complete(q), cachedClips: 6 };
+      expect(q.clips).toBeGreaterThan(3);
+      data.result.reviewed = 3;
+      h.update(q.jobId, data);
+      return q;
+    });
+    await evictDurableObject(workshop());
+    await run(({ estimate, reserve, begin, budget, sql }) => {
+      const next = scout("deep");
+      const q = estimate(next).quote;
+      expect(q).toMatchObject({
+        upgrade: true,
+        clips: 6,
+        downloads: 0,
+        footageMinutes: 0,
+        openaiMicros: 6 * 18_000,
+        anthropicMicros: 6 * 36_000,
+      });
+      const paid = reserve(next).quote;
+      expect(paid).toEqual({ ...q, state: "held" });
+      expect(budget().heldMicros).toBe(q.totalMicros);
+      expect(begin(next.id)).toMatchObject({
+        previous: medium.jobId,
+        quote: paid,
+      });
+      expect(reserve(next).quote).toEqual({ ...paid, duplicate: true });
+      expect(videoJobs(sql, "t").every((job) => !("cachedClips" in job))).toBe(
+        true,
+      );
+    });
+  });
+  it("treats a legacy packet as one available clip", () =>
+    run((h) => {
+      finishMedium(h);
+      expect(h.estimate(scout("deep")).quote.clips).toBe(1);
+    }));
+  it.each([0, -1, 21, 1.5, null, true, "5"])(
+    "does not fund an invalid retained count %j",
+    (value) =>
+      run((h) => {
+        const q = h.reserve(scout()).quote;
+        h.begin(q.jobId);
+        const result = Object.assign(complete(q), { cachedClips: value });
+        expect(h.update(q.jobId, result as Update)).toEqual({
+          state: "complete",
+        });
+        expect(() => h.estimate(scout("deep"))).toThrow(/No additional clips/);
+        expect(h.budget().heldMicros).toBe(0);
+      }),
+  );
   it("admits concurrent lookups from both sides once, publishing both profiles to the paying team", async () => {
     const left = scout(),
       right = { ...scout(), fixture: reverse };
@@ -635,7 +689,12 @@ describe("Scouting one fixture", () => {
     }));
 
   it("restores the cached timestamps and prices only new Deep clips, even if a client resends sources", async () => {
-    const medium = await run(finishMedium);
+    const medium = await run((h) => {
+      const q = h.reserve(scout()).quote;
+      h.begin(q.jobId);
+      h.update(q.jobId, { ...complete(q), cachedClips: 20 });
+      return q;
+    });
     await evictDurableObject(workshop());
     const deep = await run(({ sql, tx, reserve }) => {
       const feed = upload(sql);

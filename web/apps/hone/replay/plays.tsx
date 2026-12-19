@@ -82,6 +82,46 @@ export function Chapters({
   );
 }
 
+// The pinned picture can leave half a control visible after the new cue
+// expands. Align the next whole row once, without snapping manual scroll.
+function revealStep(row: HTMLLIElement) {
+  row.scrollIntoView({ block: "nearest", behavior: "instant" });
+  const layout = row.closest(".rp-split");
+  const picture = layout?.querySelector(".rp-image");
+  if (!layout || !picture || getComputedStyle(picture).position !== "sticky")
+    return;
+  const edge = picture.getBoundingClientRect().bottom;
+  const rows = Array.from(
+    layout.querySelectorAll<HTMLElement>(
+      ".rp-console > *, .rp-stack > header, .rp-study > p:first-child, .rp-study > button, .rp-steps > li",
+    ),
+  );
+  for (const [i, item] of rows.entries()) {
+    const { top, bottom } = item.getBoundingClientRect();
+    if (top >= edge) return;
+    if (bottom > edge || item === row) {
+      const page = layout.closest(".app-page");
+      if (!page) return;
+      // Keep the full action when it fits above the expanded step.
+      const room = page.getBoundingClientRect().bottom - edge;
+      const fits = row.getBoundingClientRect().bottom - top <= room;
+      const next = item === row || fits ? item : rows[i + 1];
+      if (next) {
+        const start = next.getBoundingClientRect().top;
+        const previous = rows[rows.indexOf(next) - 1];
+        const before = previous?.getBoundingClientRect().bottom ?? start;
+        const spare = room - (row.getBoundingClientRect().bottom - start);
+        const gap = Math.max(0, Math.min(start - before, spare));
+        page.scrollBy({
+          top: Math.floor(start - edge - gap),
+          behavior: "instant",
+        });
+      }
+      return;
+    }
+  }
+}
+
 export function Breakdown({
   study,
   onStep,
@@ -99,12 +139,9 @@ export function Breakdown({
   const at = step !== undefined ? p.steps[step] : undefined;
   const selected = useRef<HTMLLIElement>(null);
   useLayoutEffect(() => {
-    if (step !== undefined)
-      selected.current?.scrollIntoView({
-        block: "nearest",
-        behavior: "instant",
-      });
-  }, [step]);
+    if (study.step !== undefined && selected.current)
+      revealStep(selected.current);
+  }, [study]);
   const drill = validSetup(p.drill, p.count, false)
     ? summaries[p.drill]
     : undefined;

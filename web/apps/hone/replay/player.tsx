@@ -9,6 +9,7 @@ import {
   Play,
   Rewind,
   RotateCcw,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -60,6 +61,18 @@ const speeds = [0.25, 0.5, 1, 1.5, 2].map((s) => ({
   id: String(s),
   name: `${s}×`,
 }));
+
+// A click requests a fresh framing even for the same step. Subsequent
+// gestures and redraws belong to the viewer until the next selection.
+export function freezeStep(
+  deck: Pick<Deck, "pause" | "seek"> | null,
+  image: Pick<ReplaySurfaceHandle, "reset"> | null,
+  seconds: number,
+) {
+  deck?.pause();
+  deck?.seek(seconds);
+  image?.reset();
+}
 
 function Timeline({
   list,
@@ -368,9 +381,8 @@ export function Player({
   function onStep(i: number) {
     const s = study?.play.steps[i];
     if (!s || !study) return;
-    deck.current?.pause();
     open({ play: study.play, step: i });
-    deck.current?.seek(s.seconds);
+    freezeStep(deck.current, image.current, s.seconds);
     showScreen();
   }
   function back() {
@@ -462,12 +474,22 @@ export function Player({
               overlay={overlay}
               onManualChange={aim}
               onFollowChange={follow}
+              onViewChange={
+                fixed || state.loading || state.playing || state.ended
+                  ? undefined
+                  : angle
+              }
               focus={step}
             />
             {following && view === "auto" && (
               <div className="rp-follow">
-                <Button onClick={() => image.current?.reset()}>
-                  Stop following
+                <Button
+                  aria-label="Stop following"
+                  title="Stop following"
+                  onClick={() => image.current?.reset()}
+                >
+                  <X size={20} aria-hidden />
+                  <span>Stop following</span>
                 </Button>
               </div>
             )}

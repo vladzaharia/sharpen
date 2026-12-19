@@ -769,6 +769,45 @@ describe("Private archive validation", () => {
     }
   });
 
+  it("publishes only complete, ordered, part-local exposure clocks", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    const map = () => replay(full, "&part=1&map=1");
+    const write = (stamps: unknown[]) =>
+      film().put(
+        `${prefix}1.json`,
+        JSON.stringify(
+          stamps.map((at) =>
+            at === undefined ? [4, 18, 50, 75, []] : [4, 18, 50, 75, [], at],
+          ),
+        ),
+      );
+    for (const stamps of [
+      [-1, 200_000, 400_000],
+      [0, 200_000.1, 400_000],
+      [0, "200000", 400_000],
+      [0, undefined, 400_000],
+      [0, 0, 200_000, 400_000],
+      [0, 199_999, 199_998, 400_000],
+      [0, 300_001, 400_000],
+      [0, 100_000, 200_000, 300_000, 400_000],
+      [0, 200_000, 500_000],
+      [200_000, 400_000],
+      [0, 200_000],
+    ]) {
+      await write(stamps);
+      await missing(map());
+    }
+    for (const stamps of [
+      [12_000, 179_000, 356_000],
+      [135_000, 335_000],
+    ]) {
+      await write(stamps);
+      const value = (await json(map())) as ReplayTick[];
+      expect(value.map((t) => t[5])).toEqual(stamps);
+    }
+  });
+
   it("refuses invalid or uncalibrated maps and keeps valid Pano footage available", async () => {
     const { replay } = await setup();
     const { prefix } = await archive();

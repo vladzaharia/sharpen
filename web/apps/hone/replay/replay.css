@@ -82,6 +82,21 @@
     inset-inline-end: var(--space-sm);
     z-index: 1;
   }
+  .rp-follow svg {
+    display: none;
+  }
+  @container replay (max-width: 35rem) {
+    .rp-follow .button {
+      inline-size: var(--control-height);
+      padding: 0;
+    }
+    .rp-follow span {
+      display: none;
+    }
+    .rp-follow svg {
+      display: block;
+    }
+  }
   .rp-pending,
   .replay-pending,
   .rp-wait {
@@ -375,7 +390,16 @@
       .rp-split:not(:has(.rp-wide)) .rp-steps > li {
         scroll-margin-block-end: calc(var(--space) + var(--space-sm));
       }
-      .rp-split:not(:has(.rp-wide)) :is(button, input, select, .rp-steps > li) {
+      .rp-split:not(:has(.rp-wide))
+        :is(
+          button,
+          input,
+          select,
+          .rp-steps > li,
+          .rp-console > *,
+          .rp-stack > header,
+          .rp-study > p
+        ) {
         scroll-margin-block-start: calc(56.25cqi + var(--space-sm));
       }
     }

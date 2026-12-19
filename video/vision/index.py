@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterator
 from contextlib import closing
+from fractions import Fraction
 
 from .detection import Detector
 from .jersey import Palette
@@ -102,12 +104,41 @@ def _coverage_us(spans: list[tuple[int, int]], full: bool, count: int) -> Record
     }
 
 
+def master_priority(source: Source, provider_start: int | None) -> tuple[bool, bool]:
+    """Verified Pano before flat, then provider before upload. Ties keep input order."""
+    return source.panorama is None, provider_start is None or source.index < provider_start
+
+
+def _scan_order(
+    sources: list[Source], provider_start: int | None
+) -> Iterator[tuple[bytes, Source]]:
+    # Only interchangeable copies may trade places. Keep each group's position
+    # in the review order and its exact scheduled offset, even below 1 µs.
+    groups: dict[tuple[bytes, Fraction], list[Source]] = {}
+    for src in sources:
+        if src.window and src.window.first >= src.window.stop:
+            continue
+        if len(sources) == 1:
+            yield b"", src
+            return
+        with src.path.open("rb") as file:
+            digest = hashlib.file_digest(file, "sha256").digest()
+        offset = src.window.offset if src.window else Fraction(src.measured_us(src.origin), US)
+        groups.setdefault((digest, offset), []).append(src)
+    for (digest, _), copies in groups.items():
+        copies.sort(key=lambda src: master_priority(src, provider_start))
+        for src in copies:
+            yield digest, src
+
+
 def collect(
     sources: list[Source],
     colors: Palette | None,
     full: bool,
     limits: list[str],
     observe: Observer | None = None,
+    *,
+    provider_start: int | None = None,
 ) -> tuple[Record, list[Proposal]]:
     if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
         raise VisionError("input_limit")
@@ -119,12 +150,10 @@ def collect(
     count = 0
     seen = set()
     sequences: list[tuple[int, bytes]] = []
-    for src in sources:
-        if src.window and src.window.first >= src.window.stop:
-            continue
+    for digest, src in _scan_order(sources, provider_start):
         if len(sources) > 1:
-            with src.path.open("rb") as file:
-                digest = hashlib.file_digest(file, "sha256").digest()
+            # Conflicting clocks are not additional footage. Keep the first
+            # clock with actual samples and never transplant observations.
             if digest in seen:
                 limits.append("A duplicate source was excluded.")
                 continue
