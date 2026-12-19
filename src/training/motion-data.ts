@@ -1,3 +1,4 @@
+import { goalieMotion } from "./goalie-motion";
 import type { Keyframe, Pair, Track } from "./motion";
 
 // Same retrieval and closing checker on both sides. Only the pass timing changes.
@@ -48,6 +49,7 @@ const pickup: Keyframe[] = [
 ];
 
 export const motion: Record<string, Pair> = {
+  ...goalieMotion,
   scout0: {
     show: {
       title: "Stay inside the far wing",
@@ -5122,9 +5124,9 @@ export const motion: Record<string, Pair> = {
       ],
       asset: "hold-avoid",
     },
-    drill: 30,
+    drill: 44,
     transfer:
-      "Use the central feeds in the hold variation. Count secure first contacts separately from rebounds steered away.",
+      "Start with a slow pass along the ice. Cover it on the first try and call “covered” or “loose”.",
   },
   reset: {
     show: {
@@ -5204,9 +5206,9 @@ export const motion: Record<string, Pair> = {
       ],
       asset: "reset-avoid",
     },
-    drill: 30,
+    drill: 51,
     transfer:
-      "Use the one-shot recovery. On a second turn without a shot, set a cone at B and turn to face that line.",
+      "End the rep on a cover. B traps a reachable rebound and waits for a new “ready” from G before shooting low.",
   },
   press1: {
     show: {

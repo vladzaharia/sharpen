@@ -241,6 +241,16 @@ export function Film({
           <p>{action}</p>
         </div>
       </Panel>
+      <History
+        finding={{ ...history, games: comparisonGames(history, game) }}
+        clip={clip}
+        jump={
+          game && page.watch && first?.clips.some((c) => c.id === page.watch)
+            ? { game, clip: page.watch }
+            : undefined
+        }
+        report={!staff && subject.kind === "personal" ? report : undefined}
+      />
       <section
         className="hr-tight hr-teaching"
         onFocusCapture={pauseFilm}
@@ -273,16 +283,6 @@ export function Film({
           </details>
         </Panel>
       </section>
-      <History
-        finding={{ ...history, games: comparisonGames(history, game) }}
-        clip={clip}
-        jump={
-          game && page.watch && first?.clips.some((c) => c.id === page.watch)
-            ? { game, clip: page.watch }
-            : undefined
-        }
-        report={!staff && subject.kind === "personal" ? report : undefined}
-      />
     </div>
   );
 }

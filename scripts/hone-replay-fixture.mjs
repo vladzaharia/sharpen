@@ -106,7 +106,10 @@ export async function serveReplay(route, data, log) {
   const session = data.scrimmages?.sessions.find(
     (s) => `scrimmage-${s.date}` === id,
   );
-  const game = data.replays?.find((g) => g.id === id);
+  const marker = data.evidence?.team
+    .flatMap((f) => f.games.flatMap((game) => game.clips))
+    .find((c) => c.id === id && c.replay);
+  const game = data.replays?.find((g) => g.id === (marker?.reel ?? id));
   const scout = data.evidence && id === scoutClip.id;
   const seconds = session
     ? session.endsAt - session.startsAt

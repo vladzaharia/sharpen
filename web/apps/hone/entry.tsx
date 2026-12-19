@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PlayerGameRow } from "../../../src/player/views";
 import {
@@ -16,7 +16,7 @@ import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
 import { rallyReview, sampleScope } from "./card";
-import { honeQuery, iceTime, type Screen } from "./data";
+import { clock, honeQuery, iceTime, type Screen } from "./data";
 import { HoneMark } from "./mark";
 
 export function HoneLink({
@@ -73,6 +73,7 @@ export function useCurrentFilmAccess(team: string, staff: boolean) {
   const data = q.data;
   if (
     !data?.plus ||
+    !data.hone ||
     !q.isFetchedAfterMount ||
     q.error ||
     data.guildId !== guild ||
@@ -115,7 +116,10 @@ export function HoneFooter({
     : finding
       ? topics[finding.key].action
       : film?.plan.after;
-  if (!cue && !film && !review) return null;
+  // A game can have a recording before there is a coaching report.
+  const replay = data.replays?.find((r) => r.game === game);
+  const hasReport = cue || film || review;
+  if (!hasReport && !replay) return null;
   const times = report?.times?.find((t) => t.id === game);
   const mine =
     !staff && times?.players.find((p) => p.id === data.practice.self?.id);
@@ -142,35 +146,54 @@ export function HoneFooter({
     review: "Your game",
   }[section];
   return (
-    <HoneLink
-      className="hone-footer"
-      staff={staff}
-      team={team}
-      game={game}
-      section={section}
-    >
-      <span className="hone-footer-title">
-        <span>
-          <span className="hone-footer-label">
-            <HoneMark plus size={26} />
-            {label}
-          </span>
-          {context && <span className="hone-footer-context">{context}</span>}
-        </span>
-        <ArrowUpRight size={18} aria-hidden />
-      </span>
-      {cue && <span className="hone-footer-cue">{cue}</span>}
-      {(finding || puck) && (
-        <span className="hone-footer-stats">
-          {finding && (
+    <div className="hone-footer">
+      {hasReport && (
+        <HoneLink
+          className="hone-footer-report"
+          staff={staff}
+          team={team}
+          game={game}
+          section={section}
+        >
+          <span className="hone-footer-title">
             <span>
-              {topics[finding.key].name} · <strong>{count(finding)}</strong>
+              <span className="hone-footer-label">
+                <HoneMark plus size={26} />
+                {label}
+              </span>
+              {context && (
+                <span className="hone-footer-context">{context}</span>
+              )}
+            </span>
+            <ArrowUpRight size={18} aria-hidden />
+          </span>
+          {cue && <span className="hone-footer-cue">{cue}</span>}
+          {(finding || puck) && (
+            <span className="hone-footer-stats">
+              {finding && (
+                <span>
+                  {topics[finding.key].name} · <strong>{count(finding)}</strong>
+                </span>
+              )}
+              {sample && <span>{sample}</span>}
+              {puck && <span>{puck}</span>}
             </span>
           )}
-          {sample && <span>{sample}</span>}
-          {puck && <span>{puck}</span>}
-        </span>
+        </HoneLink>
       )}
-    </HoneLink>
+      {replay && (
+        <HoneLink
+          className="hone-footer-replay"
+          staff={staff}
+          team={team}
+          section="replays"
+          game={replay.id}
+        >
+          <Play size={17} aria-hidden />
+          Watch replay
+          <span className="hone-footer-context">{clock(replay.seconds)}</span>
+        </HoneLink>
+      )}
+    </div>
   );
 }

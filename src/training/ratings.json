@@ -348,5 +348,65 @@
     "intensity": 1,
     "difficulty": 1,
     "basic": true
+  },
+  "d40": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d41": {
+    "intensity": 2,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d42": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d43": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d44": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d45": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d46": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d47": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d48": {
+    "intensity": 1,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d49": {
+    "intensity": 2,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d50": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d51": {
+    "intensity": 2,
+    "difficulty": 3,
+    "basic": false
   }
 }

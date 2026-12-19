@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { clipPath } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
-import { guildId, userId, workshop } from "./helpers";
+import { guildId, interaction, nextId, userId, workshop } from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
@@ -98,6 +98,113 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("can start on the phone, check in on Discord and finish privately on the phone", async () => {
+    const { call } = await setup();
+    await enable();
+    const move = (revision: number, move: string) => ({
+      requestId: crypto.randomUUID(),
+      action: "practice",
+      revision,
+      change: { op: "strength", key: "squat", move },
+    });
+    expect((await call(player, move(0, "start"))).status).toBe(200);
+    const press = interaction({
+      type: 3,
+      member: {
+        user: { id: userId, username: "Skater" },
+        roles: [member],
+        permissions: "0",
+      },
+      message: { id: nextId(), flags: 64 },
+      data: { custom_id: "tm:me:t:train-away-set:1.squat" },
+    });
+    await workshop().handle(press);
+    expect(await (await call(player)).json()).toMatchObject({
+      practice: {
+        revision: 2,
+        strength: { active: { key: "squat", done: 1, rest: 45 }, log: [] },
+      },
+    });
+    expect((await call(player, move(1, "set"))).status).toBe(400);
+    expect(await (await call(player, move(2, "set"))).json()).toMatchObject({
+      practice: { revision: 3, strength: { log: [{ key: "squat" }] } },
+    });
+    await workshop().handle(press);
+    expect(await (await call(player)).json()).toMatchObject({
+      practice: { revision: 3, strength: { log: [{ key: "squat" }] } },
+    });
+  });
+  it("resumes a private workout after restart, rejects stale sets and rechecks access on every read and write", async () => {
+    const { call, as } = await setup();
+    const move = (revision: number, move: string, key = "steady-start") => ({
+      requestId: crypto.randomUUID(),
+      action: "practice",
+      revision,
+      change: { op: "strength", move, key },
+    });
+    const begin = move(0, "start");
+    expect((await call(player, begin)).status).toBe(400);
+    await enable();
+    expect((await call(player, move(0, "start", "invalid"))).status).toBe(400);
+    expect((await call(player, move(0, "set"))).status).toBe(400);
+    const start = await call(player, begin);
+    expect(await start.json()).toMatchObject({
+      practice: {
+        revision: 1,
+        strength: { active: { key: "steady-start", done: 0 } },
+      },
+    });
+    const first = move(1, "set");
+    const replies = await Promise.all([
+      call(player, first),
+      call(player, first),
+    ]);
+    for (const response of replies)
+      expect(await response.json()).toMatchObject({
+        practice: { revision: 2, strength: { active: { done: 1 } } },
+      });
+    await evictDurableObject(workshop());
+    expect(await (await call(player)).json()).toMatchObject({
+      practice: { revision: 2, strength: { active: { done: 1 } } },
+    });
+    expect((await call(player, move(1, "set"))).status).toBe(400);
+    expect((await call(player, move(2, "set", "squat"))).status).toBe(400);
+    expect((await call(player, move(2, "start", "squat"))).status).toBe(400);
+    const rival = await Promise.all([
+      call(player, move(2, "set")),
+      call(player, move(2, "set")),
+    ]);
+    expect(rival.map((r) => r.status).sort()).toEqual([200, 400]);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+    });
+    expect(await (await call(player)).json()).not.toHaveProperty(
+      "practice.strength",
+    );
+    expect((await call(player, move(3, "set"))).status).toBe(400);
+    const keep = await call(player, {
+      requestId: crypto.randomUUID(),
+      action: "practice",
+      revision: 3,
+      change: { op: "favorite", drill: 8, save: true },
+    });
+    expect(await keep.json()).not.toHaveProperty("practice.strength");
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=1 WHERE team_id='t'");
+    });
+    expect(await (await call(player)).json()).toMatchObject({
+      practice: {
+        revision: 4,
+        favorites: [8],
+        strength: { active: { done: 2 } },
+      },
+    });
+    as(member, alternate);
+    expect(await (await call(rally)).json()).not.toHaveProperty(
+      "practice.strength",
+    );
+  });
+
   it("gives ordinary members private practice, without analysis or staff controls", async () => {
     const { call } = await setup();
     const response = await call(player);

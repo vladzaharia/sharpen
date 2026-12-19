@@ -6,7 +6,7 @@ import {
   ListPlus,
   Play,
 } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   Button,
   Disclosure,
@@ -21,7 +21,7 @@ import {
   levels,
   ratingFor,
 } from "../../../../src/training/practice";
-import { validSetup } from "../../../../src/training/summary";
+import { goaliePace, validSetup } from "../../../../src/training/summary";
 import {
   Lesson,
   References,
@@ -67,7 +67,10 @@ export function Setup({ i, x, timed }: DrillChoice & { timed?: boolean }) {
         <h2>Setup</h2>
         <VideoShortcut i={i} x={x} />
       </div>
-      <strong>{x.gear}</strong>
+      <strong>
+        {x.gear}
+        {x.selectedGoalie && ` · ${goaliePace(i)}`}
+      </strong>
       <p>{x.setup}</p>
       <h3>{x.space[0]}</h3>
       <p>{x.space[1]}</p>
@@ -160,7 +163,6 @@ export function Detail({
   start: (skate: Skate) => void;
 }) {
   const { i, x } = choice;
-  const duration = useId();
   const { selectedCount: people, selectedGoalie: goalie } = x;
   const { busy, plan } = actions;
   const inPlan = plan.drills.includes(i);
@@ -210,8 +212,6 @@ export function Detail({
             <Button
               className="hp-go"
               variant="primary"
-              aria-label="Start drill"
-              aria-describedby={duration}
               disabled={busy}
               onClick={() =>
                 start({ people, goalie, drills: [i], participants: [] })
@@ -219,7 +219,7 @@ export function Detail({
             >
               <Play size={16} aria-hidden />
               <span>
-                Start drill <span id={duration}>{x.minutes} min</span>
+                Start drill <span>{x.minutes} min</span>
               </span>
             </Button>
             <Button

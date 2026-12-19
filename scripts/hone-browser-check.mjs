@@ -2,7 +2,7 @@
 // The two real apps share coaching screens but never share player and staff API grants.
 import assert from "node:assert/strict";
 import { productPalette } from "../src/core/theme.ts";
-import { assertTouchLink } from "./browser-media.mjs";
+import { assertReadable, assertTouchLink } from "./browser-media.mjs";
 import {
   browser,
   open,
@@ -17,9 +17,16 @@ import {
   checkGameReplay,
   checkScrimmageReplay,
   privateScreen,
+  frame as replayFrame,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkSessions } from "./hone-session-check.mjs";
+import {
+  checkAway,
+  checkCoaching,
+  checkDraft,
+  checkNet,
+} from "./hone-training-check.mjs";
 import { playerUrl, zone } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -97,13 +104,38 @@ async function enter(t, options) {
   );
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");
-  const opener = button(page, "Open drill");
-  await opener.waitFor();
-  assert.equal(
-    await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
-    rgb(primary),
-    "Open drill uses the active team color",
-  );
+  if (!options.archive) {
+    const opener = button(page, "Open drill");
+    await opener.waitFor();
+    assert.equal(
+      await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
+      rgb(primary),
+      "Open drill uses the active team color",
+    );
+  } else
+    assert.equal(
+      await button(page, "Open drill").count(),
+      0,
+      "Dates lead an archive with no assigned drill",
+    );
+  if (plus) {
+    const destinations = page.getByRole("navigation", {
+      name: "Coaching and training",
+    });
+    assert.deepEqual(await destinations.getByRole("button").allTextContents(), [
+      "Findings",
+      "Coaching",
+      "Video",
+      "OnIce",
+      "TrainAway",
+      "Goalies",
+    ]);
+  } else {
+    await button(page, "OnIce").waitFor();
+    await button(page, "Goalies").waitFor();
+    for (const label of ["Findings", "Coaching", "Video", "TrainAway"])
+      assert.equal(await button(page, label).count(), 0);
+  }
   const colors = await link.evaluate((node) => [
     getComputedStyle(node).color,
     getComputedStyle(node.querySelector("svg") ?? node).fill,
@@ -122,21 +154,15 @@ async function enter(t, options) {
   const hub = page.locator(".hone-hub");
   await page.evaluate(() => document.fonts.ready);
   const sections = await hub.locator(".hone-grid h2").allTextContents();
-  assert.equal(
-    sections[0],
-    plus
-      ? staff
-        ? "Team review"
-        : options.archive
-          ? "Scrimmages"
-          : "Personal coaching"
-      : "Drills",
-  );
+  if (options.archive) assert.equal(sections[0], "Scrimmages");
+  else if (plus)
+    assert.ok(sections.includes(staff ? "Team review" : "Film room"));
+  else assert.equal(sections[0], "Drills");
   if (plus && t.size[0] === "phone") {
     const action = button(
       page,
       staff
-        ? "Game film"
+        ? "Manage film"
         : options.archive
           ? `View all ${dates.length}`
           : "My review",
@@ -152,7 +178,7 @@ async function enter(t, options) {
     assert.equal(
       await page
         .getByRole("button", {
-          name: /^(Player coaching|Scouting|Game film|Head to head)$/,
+          name: /^(Player coaching|Scouting|Manage film|Game film|Head to head)$/,
         })
         .count(),
       0,
@@ -169,7 +195,7 @@ async function practice(t, traffic) {
   await heading(page, "Drill library");
   await button(page, "Three-point handles").waitFor();
   await button(page, "Clear filters").click();
-  await heading(page, "40 drills");
+  await heading(page, "52 drills");
   await page.getByLabel("Search drills").fill("Staggered entry");
   await button(page, "Staggered entry").click();
   await heading(page, "Staggered entry");
@@ -190,7 +216,7 @@ async function practice(t, traffic) {
   const { change } = edit;
   assert.equal(change.setup.people, 2);
   assert.deepEqual(change.drills, [0]);
-  await button(page, "Start drill").click();
+  await button(page, "Start drill 8 min").click();
   await button(page, "Start timer").click();
   await button(page, "Pause timer").click();
   await button(page, "Complete drill").click();
@@ -250,11 +276,14 @@ async function clips(t, traffic) {
   );
   await recent.click();
   const video = page.locator(".hone-root video");
-  const slow = button(page, "Half speed for clip");
+  const slow = button(page, "Half speed for clip · 1× to 0.5×");
+  await slow.waitFor();
+  assert.equal(await slow.textContent(), "1×");
   await slow.click();
   await page
-    .locator('button[aria-label="Half speed for clip"][aria-pressed=true]')
+    .getByRole("button", { name: /^Half speed for clip/, pressed: true })
     .waitFor();
+  assert.equal(await slow.textContent(), "0.5×");
   assert.equal(
     await video.evaluate(
       (node) => node instanceof HTMLVideoElement && node.playbackRate,
@@ -272,7 +301,7 @@ async function clips(t, traffic) {
   await page.getByText("Clip 2 of 2").waitFor();
   await page.locator("video[src^='blob:'][aria-label*='Improve']").waitFor();
   await page
-    .locator('button[aria-label="Half speed for clip"]:enabled')
+    .getByRole("button", { name: /^Half speed for clip/, disabled: false })
     .waitFor();
   assert.deepEqual(traffic.clips, ["first", "second"]);
   assert.ok(await button(page, "Next clip").isDisabled());
@@ -315,7 +344,7 @@ async function player(t, traffic) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function staffReview(t, traffic) {
   const { page } = t;
-  await button(page, "Game film").waitFor();
+  await button(page, "Manage film").waitFor();
   await capture(t, "rally");
   await checkGameReplay(t, traffic, { staff: true });
   await checkDesk({ page, origin, output });
@@ -349,6 +378,18 @@ async function finalReview(t, traffic) {
   await review.waitFor();
   assert.match((await review.textContent()) ?? "", /12:00 on ice/);
   assert.match((await review.textContent()) ?? "", /On-time entries · 1 of 2/);
+  const replay = page.getByRole("link", { name: /^Watch replay/ });
+  const href = await replay.getAttribute("href");
+  assert.ok(href);
+  const replayUrl = new URL(href, origin);
+  assert.equal(replayUrl.searchParams.get("game"), gameId);
+  assert.equal(replayUrl.searchParams.get("section"), "replays");
+  assert.deepEqual(traffic.replays, []);
+  await replay.click();
+  await heading(page, "Game replays");
+  await replayFrame(page, "blue");
+  assert.equal(traffic.replays[0]?.id, gameId);
+  await nav(page, "Home").click();
   await review.click();
   await heading(page, "My review");
   await heading(page, "Video estimates");
@@ -486,6 +527,15 @@ async function gated(t, traffic, { staff, tier }) {
     0,
   );
   if (!tier || tier === "training") {
+    for (const route of ["away", "findings", "coaching", "watch"]) {
+      entry.searchParams.set("section", route);
+      await page.goto(entry.href);
+      await heading(page, "Training");
+      assert.equal(
+        await page.locator(".hone-away,.hone-review,.hone-learn").count(),
+        0,
+      );
+    }
     entry.searchParams.set("section", "scrimmages");
     await page.goto(entry.href);
     await heading(page, "Training");
@@ -573,6 +623,13 @@ async function runChecks() {
     );
   }
   if (replayOnly) return checkAccess();
+  for (const [i, size] of sizes.entries()) {
+    const staff = i === 1;
+    await check(size, { tier: "plus", staff }, checkCoaching(capture));
+    await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));
+    await check(size, { tier: "plus", staff }, checkAway(capture));
+    await check(size, { tier: "plus", staff: true }, checkDraft(capture));
+  }
   for (const staff of [false, true]) {
     for (const theme of /** @type {const} */ (["team-light", "team-dark"])) {
       await check(
@@ -580,6 +637,13 @@ async function runChecks() {
         { staff, tier: "plus", theme },
         async function kits(t) {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
+          await button(t.page, "TrainAway").click();
+          await heading(t.page, "Off-ice training");
+          await assertReadable(
+            t.page,
+            '.hone-options .segmented > .button[aria-pressed="true"]',
+            `Selected workout and position in ${theme}`,
+          );
         },
       );
     }

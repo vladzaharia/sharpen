@@ -9,6 +9,7 @@ import {
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
+import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import {
   comparisonGames,
   sampleLabel,
@@ -87,12 +88,13 @@ export function GamePicker({
       />
     );
   }
+  const when = recordingDates(games.map((g) => g.at));
   return (
     <Field label="Game">
       <Options
         options={games.map((g) => ({
           id: g.id,
-          name: `${dayLabel(g.at)} · ${g.title}`,
+          name: `${when(g.at)} · ${g.title}`,
         }))}
         value={game ?? ""}
         empty={all}

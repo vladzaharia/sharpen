@@ -4,9 +4,19 @@ import { filmClock as clock } from "../../../src/team/film-facts";
 import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
 import { drillBookmark } from "./bookmark";
+import type { Filters } from "./learn/types";
 import type { FilmExample, ReviewReturn } from "./review/model";
 
+export type LearnPage =
+  | "onice"
+  | "goalies"
+  | "path"
+  | "findings"
+  | "coaching"
+  | "watch";
 export type Screen =
+  | LearnPage
+  | "away"
   | "hub"
   | "prep"
   | "scrimmages"
@@ -35,7 +45,7 @@ export type ReplayReturn = {
   step?: number;
   read?: string;
 };
-type Visit = {
+export type Visit = {
   page: Screen;
   game?: string;
   player?: string;
@@ -43,6 +53,7 @@ type Visit = {
   at?: number;
   example?: FilmExample;
   resume?: ReviewReturn;
+  filters?: Filters;
   bookmark?: ReplayReturn;
 };
 
@@ -71,10 +82,20 @@ export function honeEntry(
     case "scouting":
     case "matchups":
       return { page: section, game };
+    case "onice":
+    case "goalies":
+    case "path":
+    case "findings":
+    case "coaching":
+    case "watch":
+    case "away":
     case "sessions":
       return { page: section, detail };
     case "library":
-      return drillBookmark(hash) ?? { page: section };
+      return (
+        drillBookmark(hash) ??
+        (detail === "goalie" ? { page: section, detail } : { page: section })
+      );
     case "prep":
     case "plan":
     case "basics":
@@ -96,13 +117,17 @@ export function honeHistory(
   next:
     | Screen
     | "back"
-    | { page: number | "sessions"; detail: string }
+    | Visit
     | { page: number; detail?: string; fromReview: ReviewReturn }
     | { page: number; detail: string; fromReplay: ReplayReturn }
-    | { page: "review" | "scrimmages"; game: string }
-    | { page: "scrimmages"; game: string; detail: string; at: number }
-    | { page: "review"; example: FilmExample },
+    | { filter: Filters },
 ): Visit[] {
+  if (typeof next === "object" && "filter" in next) {
+    const current = stack.at(-1);
+    return current
+      ? [...stack.slice(0, -1), { ...current, filters: next.filter }]
+      : stack;
+  }
   if (typeof next === "object" && "fromReplay" in next) {
     const { fromReplay: bookmark, ...drill } = next;
     const last = stack.at(-1);
@@ -152,12 +177,7 @@ export function honeQuery(guild: string, team: string, staff: boolean) {
     refetchOnMount: "always" as const,
   });
 }
-export const when = (at: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "America/Los_Angeles",
-  }).format(at * 1000);
+export { monthDay as when } from "../../../src/core/game-clock";
 export function iceTime(review: Pick<Recap, "seconds" | "role">) {
   return `${clock(review.seconds)} ${review.role === "goalie" ? "in net" : "on ice"}`;
 }

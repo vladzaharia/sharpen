@@ -112,6 +112,18 @@ const roles: Record<number, string[]> = {
   30: ["Shoot"],
   31: ["Pass", "Shoot"],
   33: ["Defend", "Pass", "Receive"],
+  40: [],
+  41: [],
+  42: [],
+  43: [],
+  44: ["Feed"],
+  45: ["Move the puck"],
+  46: ["Carry behind the net"],
+  47: ["Approach and stop"],
+  48: ["Move the puck", "Screen"],
+  49: ["Pass or hold", "Receive"],
+  50: ["Rim the puck", "Call for the pass"],
+  51: ["Shoot first", "Wait for the rebound"],
 };
 
 const adjustments: Record<
@@ -158,8 +170,10 @@ const adjustments: Record<
 
 function rotation(i: number, x: Activity) {
   const count = x.selectedCount - Number(x.selectedGoalie);
-  if (i === 28 || i === 29)
-    return "Partners watch from outside the crease. No shots.";
+  if (x.selectedGoalie && !x.roles.length)
+    return "Partners watch from outside the practice area. No shots.";
+  if (i === 50)
+    return "G plays the puck behind the net. Swap skater roles after three rims.";
   if (x.selectedGoalie && count === 1)
     return "Keep G in net. Wait for the reset between attempts.";
   if (count > x.roles.length)
@@ -243,7 +257,7 @@ export function activity(
   return selected;
 }
 
-// Only skaters rotate. The goalie stays in net.
+// Only skaters rotate between roles.
 export function turnList<T>(
   x: Activity,
   players: readonly T[],

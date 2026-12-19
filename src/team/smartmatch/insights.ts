@@ -4,6 +4,7 @@ import { matchupAdvisory } from "../coaching/signals";
 import { onIce, slotTitle } from "../lineup-slots";
 import { teamPlayerKinds } from "../positions";
 import { isPositionsNote, REBUILD_FAILED, readRoster } from "../roster";
+import { draftLines } from "./draft-lines";
 import { SMARTMATCH_GENERATOR } from "./engine";
 import { lineupSettings } from "./method";
 import {
@@ -12,6 +13,7 @@ import {
   type Seat,
   validShape,
 } from "./ranking";
+import type { DraftLine } from "./reasons";
 import type { Contribution } from "./sources";
 import { levelsFor, modelVersion, pairsFor } from "./store";
 
@@ -24,6 +26,9 @@ export type DraftInsights = {
   goalies: number;
   locked: number;
   open: number;
+  /** Older cached reads contain only the summary copy. */
+  lines?: DraftLine[];
+  comparison?: { gains: string[]; costs: string[]; caution?: string };
   highlights: string[];
   tradeoffs: string[];
   matchup: {
@@ -64,16 +69,24 @@ function describe(change: Comparison, slots: Seat[]) {
   const place = slots.find((s) => s.slot === from)?.position;
   const role = place && place !== "X" ? POSITION_GROUP_NAMES[place] : SKATERS;
   const units = `${slotTitle(from)} and ${slotTitle(to)}`.toLowerCase();
-  const lines = [`Compare ${role.toLowerCase()} on ${units}`];
+  const title = `Compare ${role.toLowerCase()} on ${units}`;
+  const gains: string[] = [];
+  const costs: string[] = [];
   for (const id of Object.keys(differences) as Contribution[]) {
     const delta = (after.trace[id] ?? 0) - (before.trace[id] ?? 0);
-    if (Math.abs(delta) > 1e-9) lines.push(differences[id][delta > 0 ? 0 : 1]);
+    if (delta > 1e-9) gains.push(differences[id][0]);
+    if (delta < -1e-9) costs.push(differences[id][1]);
   }
-  if (change.pressureDependent)
-    lines.push("Depends on the opponent’s forecheck");
-  else if (change.sensitive)
-    lines.push("Removing one game changes the comparison");
-  return lines;
+  const caution = change.pressureDependent
+    ? "Depends on the opponent’s forecheck"
+    : change.sensitive
+      ? "Removing one game changes the comparison"
+      : undefined;
+  return {
+    comparison: { gains, costs, caution },
+    // Older clients still show the comparison as a single list.
+    tradeoffs: [title, ...gains, ...costs, ...(caution ? [caution] : [])],
+  };
 }
 
 /** Called only after Rally has checked Captain or Alternate access. Work on
@@ -123,11 +136,12 @@ export function draftInsights(
     )
   )
     return null;
-  const { historicalPairs, projection } = pairsFor(sql, teamId, ids)(
+  const history = pairsFor(sql, teamId, ids)(
     gameId,
     options.matchPositions,
     "smartmatch",
   );
+  const { historicalPairs, projection } = history;
   const comparison = compareDraft(
     slots,
     projection ?? {
@@ -197,7 +211,8 @@ export function draftInsights(
     locked: slots.filter((s) => s.locked).length,
     open: slots.length - ids.length,
     highlights,
-    tradeoffs: alternative ? describe(alternative, slots) : [],
+    lines: draftLines(slots, current, history),
+    ...(alternative ? describe(alternative, slots) : { tradeoffs: [] }),
     matchup,
     alternative: alternative
       ? { from: alternative.from, to: alternative.to }

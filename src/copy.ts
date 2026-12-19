@@ -1286,6 +1286,7 @@ export const SUSPENSIONS_TITLE = "Suspensions";
 export const TEAM_LINEUPS = "Team lineups";
 export const ALLOW_HONE = "Allow Hone";
 export const HONE_PLUS = "Hone+";
+export const MANAGE_FILM = "Manage film";
 export const MATCH_POSITIONS = "Match positions";
 export const SKATER_LINES = "Skater lines";
 export const LINEUP_METHOD_LABEL = "Lineup method";
