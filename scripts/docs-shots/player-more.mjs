@@ -1,6 +1,6 @@
 import { registration } from "../player-checks/fixture.mjs";
 import { teams } from "./cast.mjs";
-import { button, dialog, focus, kim, scene } from "./player-club.mjs";
+import { at, button, dialog, focus, kim, scene } from "./player-club.mjs";
 import { entries, pageLink, rulebooks } from "./rules-book.mjs";
 
 const rules = {
@@ -146,6 +146,18 @@ export async function run(browser, kinds) {
       await button(page, "Request Discord role").waitFor();
       await focus(page, ".profile-teams");
       await shot("claim-no-access", { selector: ".profile-teams" });
+    },
+  );
+  const prefs = { ...kim.prefs, subAvailableUntil: at("2026-12-17", "22:00") };
+  await open(
+    ["availability"],
+    "/settings",
+    { me: { prefs } },
+    async (page, shot) => {
+      await page.getByText(/can see your availability\./).waitFor();
+      const selector = ".settings-availability";
+      await focus(page, selector);
+      await shot("availability", { selector });
     },
   );
   await open(["positions"], "/settings", {}, async (page, shot) => {

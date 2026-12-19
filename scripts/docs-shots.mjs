@@ -1,4 +1,5 @@
-// Captures every screenshot the guides show, as webp files in public/docs/img/.
+// Browser captures for public/docs/img/. The game-day-*, widget-* and shortcut-*
+// images come directly from the iOS simulator and Android emulator.
 // Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/docs-shots.mjs
 // DOCS_SHOTS_ONLY=<text> keeps only the shots whose name contains the text.
 import { chromium } from "playwright";

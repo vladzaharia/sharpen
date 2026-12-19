@@ -12,6 +12,7 @@ import {
   wanted,
 } from "./common.mjs";
 import { LEAGUE_SOURCES, ONBOARDING } from "./office-data.mjs";
+import { accountShots } from "./start-account.mjs";
 
 const sources = Object.values(LEAGUE_SOURCES).filter(
   (source) => source.link === "team-url",
@@ -111,6 +112,7 @@ export async function run(kinds) {
       );
       return { context, page };
     };
+    if (kind === "phone") await accountShots(browser, fresh);
     if (wanted(`start-sign-in-${kind}`)) {
       const { context, page } = await fresh();
       await page.goto(`${origin}/signin?next=%2Fdashboard`);

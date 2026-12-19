@@ -1,14 +1,14 @@
 <!--
 title: Getting skates sharpened
 description: Choose a hollow, reserve or change a slot and check when to bring your skates.
-aliases: book a sharpening, reserve a slot, request a hollow, log a skate, outings between sharpenings
+aliases: book a sharpening, reserve a slot, request a hollow, skate labels, log a skate, sharpening due, outings between sharpenings
 group: player
 order: 3
 scene: sharpener
 -->
 <h2>What a hollow is</h2>
 <p>The hollow is the groove along the bottom of each skate blade. A deeper groove gives more bite. A shallower one gives more glide. A 1/2" Radius hollow cuts deeper than a 5/8" Radius. A FIRE hollow has a flat bottom with curved edges.</p>
-<p>Your profile can show two hollows. <strong>Hollow</strong> is your preference. <strong>On skates</strong> is the last known cut. Compare them before booking. Ask a Sharpener if you’re unsure.</p>
+<p>In Stride, open <strong>My profile → My skates</strong>. If your last known cut matches the one you prefer, you’ll see <strong>On skates &amp; preferred</strong>. If they differ, compare <strong>On skates</strong> with <strong>Preferred hollow</strong> before you book. Ask a Sharpener if you’re unsure.</p>
 
 <h2>Reserve a slot</h2>
 <p><a href="/docs/player#register">Register</a> first. Choose a session with room and an available hollow. If booking opens early for a role, check when everyone else can book.</p>
@@ -36,7 +36,8 @@ scene: sharpener
 <p>If the cuts match, check the slot number and start time on your confirmation. A different or unknown cut needs one more <a href="#if-you-change-your-hollow">confirmation</a>.</p>
 
 <h3>In Stride</h3>
-<p>Open <strong>Sharpening</strong>. Under <strong>Sessions</strong>, choose <strong>Reserve</strong>. In <strong>Reserve slot</strong>, choose your hollow and check <strong>Hollow on skates</strong>. That field is locked when the cut is known. Otherwise, select the actual hollow or use Discord if you don’t know it.</p>
+<p>Choose your number or the profile icon at the top. Under <strong>My skates</strong>, choose <strong>Sharpening</strong>. If Sharpening is in the navigation, you can open it directly.</p>
+<p>Under <strong>Sessions</strong>, choose <strong>Reserve</strong>. In <strong>Reserve slot</strong>, choose your hollow and check <strong>Hollow on skates</strong>. That field is locked when the cut is known. Otherwise, select the actual hollow or use Discord if you don’t know it.</p>
 <p>Choose <strong>Confirm reservation</strong>. Check the time on your booked slot. The form shows the session start before you book. By default, slots start five minutes apart.</p>
 <p>To edit a booking, choose <strong>Change</strong> on the slot. In <strong>Change reservation</strong>, pick the new <strong>Hollow</strong>. Check the cut and time, then choose <strong>Save changes</strong>.</p>
 <div class="pair">
@@ -119,15 +120,17 @@ scene: sharpener
 <li><h3 id="fill-in-the-form">Choose a hollow</h3><p>In Discord, the list includes cuts the server has turned off. A cut with an empty ring can be missing from both the booking and request lists. Ask a Sharpener about the replacement.</p></li>
 <li><h3 id="send-it">Send the request</h3><p>Add an optional note of up to 200 characters for the Sharpeners. Use <strong>Future session or note (optional)</strong> in Discord or <strong>Note</strong> in Stride. Submit in Discord or choose <strong>Request hollow</strong> in Stride.</p></li>
 </ol>
+<figure class="shot phone"><img src="/docs/img/player-request-phone.webp" alt="Request hollow shows a 3/4-inch cut and Kim’s note asking the Sharpeners about Sunday practice."></figure>
+<p>If Stride asks you to accept the terms before sharing a note, choose <strong>Read terms of use</strong>. Choose <strong>Accept and share</strong> if you agree or <strong>Go back</strong> to edit your request.</p>
 <p>Changed your mind? Choose <strong>Withdraw request</strong> in <strong>My hollow requests</strong> in Discord or <strong>Withdraw</strong> under My skates in Stride.</p>
 <p id="how-a-request-ends" tabindex="-1">A <a href="/docs/discord/hollows#requests">Hollow available</a> message links to an open session or the server. Reserve a slot when you’re ready. If a Sharpener closes the request, you get <strong>Hollow request done</strong> or <strong>Hollow request dismissed</strong>.</p>
 
 <h2>Labels and QR codes</h2>
 <p>A Sharpener can print a QR label for your skates or bag and link it to your profile. The code holds no personal details. The Sharpener scans it to find your name, hollow and booking.</p>
-<p>You can have up to 20 labels. If a scan says <strong>This QR code was revoked.</strong> ask the Sharpener for a replacement.</p>
+<p>You can have up to 20 labels. Ask a Sharpener to replace a revoked label. Your <a href="/docs/player/app#kit">bag and rink tags</a> open your game checklist or rink details. Use the QR label to identify your skates.</p>
 
 <h2>When the work is done</h2>
-<p>Check Discord for the result or open <strong>History</strong> in Stride’s Sharpening tab.</p>
+<p>Check Discord for the result or open <strong>Sharpening</strong> in Stride and scroll to <strong>History</strong>.</p>
 <figure class="dc">
 <figcaption class="sr">Skates sharpened confirms a 1/2 inch cut at Sunday practice on December 20. Open session links back to the session.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
@@ -158,6 +161,14 @@ scene: sharpener
 <p>If you have no reservation, ask a Sharpener to record a <strong>Walk-in</strong>. If you already have a slot for that session, show them your booking instead.</p>
 
 <h2>Track outings between sharpenings</h2>
-<p>In Stride, open <strong>Sharpening</strong> and choose <strong>Add pair</strong> under <strong>Skate log</strong>. Name the pair and choose how many outings you want between cuts. The log is private to your account and club on this device. Clearing app or browser data removes it.</p>
-<p>Choose <strong>Log a skate</strong> and the pair you wore. Pick a game or practice you attended, or enter the date and time. If you wore borrowed skates or missed the game, skip it. Use <strong>View log</strong> to correct the pair or remove an outing.</p>
-<p>After a cut, choose <strong>Link sharpening</strong> and match the completed job to the right pair. Only outings after its latest linked cut count. Reservations and <strong>Not sharpened</strong> leave the count alone.</p>
+<p>Open <strong>Sharpening → Skate log</strong> in Stride. The log is private to your account and club on this device. Clearing app or browser data removes it.</p>
+<ol class="steps">
+<li><h3>Add your skates</h3><p>Choose <strong>Add pair</strong>, name the pair and set <strong>Outings between sharpenings</strong>. Use <strong>Edit pair</strong> to change that interval.</p></li>
+<li><h3>Count an outing</h3><p>Choose <strong>Log a skate</strong>. Pick the pair you wore. Select a game or practice if offered, or enter the date and time. At your chosen count, the pair shows <strong>Sharpening due</strong>.</p></li>
+<li><h3>Start the count again</h3><p>Choose <strong>Link sharpening</strong>. Select the pair and the completed sharpening, then confirm. Only outings after the latest linked cut count. Reservations and <strong>Not sharpened</strong> leave the count alone.</p></li>
+</ol>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/player-skate-log-phone.webp" alt="Home ice has one of six outings logged, with Log a skate, Link sharpening and View log below."></figure>
+<figure class="shot phone"><img src="/docs/img/player-skate-cut-phone.webp" alt="Home ice and the December 13 half-inch sharpening are selected. Choose Link sharpening to save the match."></figure>
+</div>
+<p>Here Kim skated once before the December 13 sharpening. Linking that cut puts the count back at zero. To fix a mistake, choose <strong>View log → Edit</strong>. You can correct or remove an outing, or choose <strong>Unlink sharpening</strong>.</p>

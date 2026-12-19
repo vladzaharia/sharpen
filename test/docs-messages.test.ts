@@ -25,7 +25,9 @@ import {
   movedMessage,
   movedUpMessage,
   nudgeMessage,
+  phoneClearedMessage,
   phoneSetMessage,
+  testDmMessage,
 } from "../src/team/dm-messages";
 import { sheetAlertText } from "../src/team/league/sheet";
 import { offerMessage } from "../src/team/offer-store";
@@ -40,6 +42,7 @@ import { channelId, guildId, userId, workshop } from "./helpers";
 import { guideMessage } from "./helpers/guide-message";
 import { sharpeningNotices } from "./helpers/guide-sharpening";
 import { teamNotices } from "./helpers/guide-team-notices";
+import { outbound } from "./setup";
 import { arenaWeek, dropInWeek, goerIds } from "./stick-puck-fixtures";
 
 const starts = Date.parse("2026-12-17T21:30:00-08:00") / 1000;
@@ -116,6 +119,10 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       title: `${calledOffStatus({ ...game, status: "cancelled" })} · ${vs}`,
       lines: [`Was <t:${starts}:f>`],
     },
+    "cant-post": {
+      title: `Could not post · ${vs}`,
+      lines: ["The Who's in card could not be posted in the team channel"],
+    },
     "sheet-differs": sheetAlertText("Pat Lee", "no_show", "sheet-played"),
     "access-request": {
       title: accessAskTitle("Tay"),
@@ -145,15 +152,16 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
   } satisfies Record<
     Exclude<
       AlertKind,
-      | "cant-post"
-      | "suspension"
-      | "penalty-check"
-      | "appeal-due"
-      | "schedule-change"
+      "suspension" | "penalty-check" | "appeal-due" | "schedule-change"
     >,
     { title: string; lines: string[]; key?: string; slot?: string }
   >;
-  const alert = (kind: keyof typeof detail, when = at, dm = false) =>
+  const alert = (
+    kind: keyof typeof detail,
+    when = at,
+    dm = false,
+    claimant: string | null = null,
+  ) =>
     guideMessage(
       alertMessage(
         core,
@@ -166,8 +174,8 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
           kind,
           detail: JSON.stringify(detail[kind]),
           mention: 0,
-          claimed_by: null,
-          claimed_at: null,
+          claimed_by: claimant,
+          claimed_at: claimant ? when : null,
           resolved_at: null,
           created_at: when,
         },
@@ -214,7 +222,9 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       at,
       names,
     ),
+    cantPost: alert("cant-post"),
     fallback: alert("goalie-out", at, true),
+    claimed: alert("goalie-out", at + 60, true, "kim"),
   };
 }
 
@@ -397,6 +407,7 @@ const team = () =>
 function reminders() {
   const at = starts - hour * 3;
   return {
+    testDm: guideMessage(testDmMessage(guildId), at),
     sub: guideMessage(
       askMessage(guildId, "wing", {
         starts_at: starts,
@@ -462,6 +473,7 @@ function reminders() {
       starts - day * 3,
     ),
     phone: guideMessage(phoneSetMessage(guildId, "captain", "Owls Hockey"), at),
+    phoneCleared: guideMessage(phoneClearedMessage(guildId), at + 60),
   };
 }
 function sharpening() {
@@ -591,6 +603,7 @@ describe("Discord examples in the Guide", () => {
       ...sharpening(),
       ...iceTimes(),
     };
+    expect(outbound).not.toHaveBeenCalled();
     const update =
       (
         expect.getState().snapshotState as unknown as {

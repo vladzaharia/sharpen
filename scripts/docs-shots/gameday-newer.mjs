@@ -91,7 +91,7 @@ export async function run(kinds) {
         await shot("event-replies", sheet);
       }
     },
-    "America/New_York",
+    { timezoneId: "America/New_York" },
   );
   await scene(
     phone,
