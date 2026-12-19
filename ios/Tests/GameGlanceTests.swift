@@ -54,35 +54,56 @@ final class GameGlanceTests: XCTestCase {
         }
         let moved = try apply(updated)
         XCTAssertEqual(moved.start, original.start.addingTimeInterval(600))
-        XCTAssertEqual(moved.dress, original.dress?.addingTimeInterval(300))
-        XCTAssertEqual(moved.leave, original.leave?.addingTimeInterval(300))
-        XCTAssertEqual(moved.pack, original.pack?.addingTimeInterval(300))
-        XCTAssertEqual(moved.back, original.back?.addingTimeInterval(900))
-        XCTAssertEqual(moved.driveMinutes, 25)
         XCTAssertEqual(moved.game, original.game)
-        XCTAssertTrue(moved.needsNewBaseline(since: original))
         XCTAssertFalse(original.needsNewBaseline(since: original))
         XCTAssertNil(moved.currentRoll(at: moved.checked.addingTimeInterval(300)))
-        #if RALLY
-            XCTAssertEqual(moved.currentRoll(at: moved.checked)?.arrived, 9)
-        #else
-            XCTAssertNil(moved.roll)
-        #endif
         var fields = updated
         fields["rinkChanged"] = true
         let revised = try apply(fields)
         XCTAssertNil(revised.leave)
         XCTAssertNil(revised.back)
         XCTAssertFalse(revised.directions)
-        XCTAssertEqual(revised.gameDay?.shortcut, .game)
         fields["rinkChanged"] = false
         fields["final"] = true
         let final = try apply(fields)
         XCTAssertNil(final.roll)
-        XCTAssertEqual(final.gameDay?.next.target, .headHome)
-        XCTAssertNil(model.resolve(.init()).gameDay)
+        XCTAssertNil(model.resolve(.init()).shortcut)
         XCTAssertNil(schedule.currentTrip(key: "different", now: now, live: moved))
-        XCTAssertEqual(schedule.currentTrip(key: key, now: plan.start, live: moved)?.gameDay?.next.target, .start)
+        let shifted = schedule.currentTrip(key: key, now: plan.start, live: moved)
+        #if RALLY
+            XCTAssertNil(moved.pack)
+            XCTAssertNil(moved.dress)
+            XCTAssertNil(moved.driveMinutes)
+            XCTAssertFalse(moved.needsNewBaseline(since: original))
+            XCTAssertEqual(moved.currentRoll(at: moved.checked)?.arrived, 9)
+            XCTAssertEqual(revised.teamDay?.detail, "Rink changed")
+            XCTAssertEqual(revised.shortcut, .team)
+            XCTAssertEqual(shifted?.shortcut, .roll)
+            XCTAssertEqual(final.shortcut, .wrap)
+            fields["teamTask"] = "mvp"
+            XCTAssertEqual(try apply(fields).teamDay?.headline, "Choose MVP")
+            fields["teamTask"] = "complete"
+            XCTAssertNil(try apply(fields).shortcut)
+            fields["teamTask"] = "bench"
+            fields["final"] = false
+            fields["hasLineup"] = true
+            let handedOff = try apply(fields)
+            XCTAssertNil(handedOff.roll)
+            XCTAssertEqual(handedOff.teamDay?.phase, .bench)
+            XCTAssertEqual(handedOff.teamDay?.headline, "Roll call confirmed")
+            XCTAssertEqual(handedOff.teamDay?.detail, "Review lineup")
+        #else
+            XCTAssertEqual(moved.dress, original.dress?.addingTimeInterval(300))
+            XCTAssertEqual(moved.leave, original.leave?.addingTimeInterval(300))
+            XCTAssertEqual(moved.pack, original.pack?.addingTimeInterval(300))
+            XCTAssertEqual(moved.back, original.back?.addingTimeInterval(900))
+            XCTAssertEqual(moved.driveMinutes, 25)
+            XCTAssertTrue(moved.needsNewBaseline(since: original))
+            XCTAssertNil(moved.roll)
+            XCTAssertEqual(revised.gameDay?.shortcut, .game)
+            XCTAssertEqual(final.gameDay?.next.target, .headHome)
+            XCTAssertEqual(shifted?.gameDay?.next.target, .start)
+        #endif
         schedule.plans[0].confirmed = false
         XCTAssertNil(schedule.currentTrip(key: key, now: plan.start, live: moved))
     }
@@ -99,7 +120,14 @@ final class GameGlanceTests: XCTestCase {
             TripRegistration(schedule: schedule, key: key, activity: "one", token: token, now: now))
         let bytes = try JSONEncoder().encode(valid)
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-        XCTAssertEqual(Set(body.keys), ["activity", "scope", "plan", "token", "start", "end", "until", "venue"])
+        let common: Set<String> = ["activity", "scope", "plan", "token", "start", "end", "until", "venue"]
+        #if RALLY
+            XCTAssertEqual(Set(body.keys), common.union(["teamView"]))
+            XCTAssertEqual(body["teamView"] as? Bool, true)
+            XCTAssertEqual(body["until"] as? Int64, schedule.plans[0].end / 1000 + 3600)
+        #else
+            XCTAssertEqual(Set(body.keys), common)
+        #endif
         XCTAssertEqual(body["token"] as? String, String(repeating: "b1", count: 32))
         XCTAssertEqual(body["end"] as? Int64, schedule.plans[0].end / 1000)
         let text = String(decoding: bytes, as: UTF8.self)
@@ -117,33 +145,110 @@ final class GameGlanceTests: XCTestCase {
             var schedule = PhoneFixture.schedule()
             var plan = schedule.plans[0]
             plan.captain = true
-            plan.roll = .init(expected: 12, arrived: 9, goalies: 1, missing: 3, active: true, short: 1)
+            plan.roll = .init(expected: 12, arrived: 9, goalies: 1, missing: 3, active: true, short: 1, goaliesHere: 0)
             plan.headHome = plan.end + 20 * 60_000
             plan.back = plan.end + 45 * 60_000
             schedule.plans = [plan]
             let key = schedule.key(plan.id)
             let original = try XCTUnwrap(schedule.followedState(plan, now: now))
-            XCTAssertEqual(
-                original.stages.map(\.shortcut),
-                [.team, .directions, .directions, .roll, .roll, .team, .wrap, .wrap])
-            XCTAssertEqual(original.stale, plan.back?.date)
+            XCTAssertTrue(original.stages.isEmpty)
+            XCTAssertNil(original.leave)
+            XCTAssertNil(original.back)
+            XCTAssertFalse(original.directions)
+            XCTAssertEqual(original.countdown, (plan.start - 180 * 60_000).date)
+            XCTAssertEqual(original.teamStages.map(\.phase), [.replies, .replies, .roll, .bench, .after])
+            XCTAssertEqual(original.teamDay?.headline, "3 to reply")
+            XCTAssertEqual(original.teamDay?.detail, "12 expected · 1 goalie")
+            XCTAssertEqual(original.stale, (plan.end + 3_600_000).date)
             XCTAssertEqual(original.currentRoll(at: now.date.addingTimeInterval(299))?.short, 1)
             XCTAssertNil(original.currentRoll(at: now.date.addingTimeInterval(300)))
+            XCTAssertEqual(original.teamStages[1].headline, "Check replies")
+            XCTAssertNil(original.teamStages[1].stamp)
             for (time, shortcut, tab) in [
-                (now, GameDay.Shortcut.team, "lineup"), (try XCTUnwrap(plan.arrive), .roll, "roll"),
+                (now, GameDay.Shortcut.team, "lineup"), (plan.start - 90 * 60_000, .roll, "roll"),
                 (plan.start, .team, "lineup"), (plan.end, .wrap, "after"),
+                (plan.end + 3_599_999, .wrap, "after"),
             ] {
                 let destination = try XCTUnwrap(schedule.tripRoute(key: key, shortcut: shortcut, now: time))
                 XCTAssertTrue(destination.absoluteString.hasSuffix("&tab=" + tab))
                 XCTAssertTrue(Product.current.accepts(destination))
                 XCTAssertTrue(destination.absoluteString.contains(PhoneFixture.game))
             }
+            XCTAssertNil(schedule.tripRoute(key: key, shortcut: .wrap, now: plan.end + 3_600_000))
             schedule.plans[0].captain = nil
             XCTAssertNil(schedule.currentTrip(key: key, now: now, live: original))
             schedule.plans[0].captain = true
             schedule.plans[0].roll = nil
-            let closed = try XCTUnwrap(schedule.followedState(schedule.plans[0], now: try XCTUnwrap(plan.dress)))
-            XCTAssertEqual(closed.gameDay?.shortcut, .team)
+            let unknown = try XCTUnwrap(schedule.followedState(schedule.plans[0], now: try XCTUnwrap(plan.dress)))
+            XCTAssertEqual(unknown.teamDay?.headline, "Check arrivals")
+            XCTAssertEqual(unknown.shortcut, .roll)
+        }
+
+        func testOnlyFreshRinkChecksShowShortagesAndGoalieArrivals() throws {
+            var plan = PhoneFixture.plan()
+            plan.captain = true
+            plan.roll = .init(expected: 12, arrived: 8, goalies: 1, missing: 2, active: true, short: 1, goaliesHere: 0)
+            let checked = plan.start - 16 * 60_000
+            let state = try XCTUnwrap(plan.activity(checked: checked))
+            XCTAssertEqual(state.teamDay?.headline, "8 of 12 here")
+            XCTAssertEqual(state.teamDay?.detail, "Goalie unmarked")
+            XCTAssertEqual(state.teamDay?.chip, "8/12")
+            XCTAssertEqual(state.teamStages.map(\.headline), [
+                "8 of 12 here", "1 short to start", "Check arrivals", "Check team", "Review wrap-up",
+            ])
+            XCTAssertEqual(state.teamStages[1].chip, "1 short")
+            XCTAssertEqual(state.teamStages[1].from, (plan.start - 15 * 60_000).date)
+            XCTAssertEqual(state.teamStages[2].from, (checked + 300_000).date)
+            XCTAssertEqual(state.teamStages[2].detail, "")
+            XCTAssertNil(state.teamStages[2].stamp)
+            plan.roll?.goaliesHere = 1
+            XCTAssertEqual(plan.activity(checked: checked)?.teamStages[1].detail, "8 of 12 here · 1 goalie here")
+            plan.roll?.short = nil
+            XCTAssertFalse(try XCTUnwrap(plan.activity(checked: checked)).teamStages.contains {
+                $0.headline.contains("short")
+            })
+            plan.roll = .init(expected: 8, arrived: 8, goalies: 0, missing: 0, active: true, short: 2)
+            let all = try XCTUnwrap(plan.activity(checked: checked))
+            XCTAssertEqual(all.shortcut, .roll)
+            XCTAssertEqual(all.teamDay?.detail, "No goalie confirmed")
+            XCTAssertEqual(plan.activity(checked: plan.start - 120 * 60_000)?.teamDay?.headline, "No goalie confirmed")
+            let practice = GameActivity.Trip(
+                game: all.game, directions: false, checked: all.checked, start: all.start, end: all.end,
+                zone: all.zone, practice: true, captain: true, roll: all.roll)
+            XCTAssertEqual(practice.teamDay?.detail, "")
+            XCTAssertEqual(practice.teamStages[1].headline, "Check arrivals")
+            XCTAssertNil(plan.activity(checked: plan.start)?.currentRoll(at: plan.start.date))
+        }
+
+        func testTeamHandoffLineupAndWrapUpCanFinishWithoutATrip() throws {
+            let schedule = PhoneFixture.schedule()
+            var plan = schedule.plans[0]
+            plan.captain = true
+            plan.teamTask = .bench
+            plan.pack = nil
+            plan.leave = nil
+            plan.arrive = nil
+            plan.dress = nil
+            let checked = plan.start - 60_000
+            let confirmed = try XCTUnwrap(plan.activity(checked: checked))
+            XCTAssertEqual(confirmed.teamDay?.headline, "Roll call confirmed")
+            XCTAssertEqual(confirmed.teamDay?.detail, "")
+            XCTAssertEqual(confirmed.shortcut, .team)
+            plan.bench = ["Private names"]
+            plan.published = checked
+            let lineup = try XCTUnwrap(plan.activity(checked: checked))
+            XCTAssertEqual(lineup.teamDay?.detail, "Review lineup")
+            XCTAssertEqual(lineup.teamStages[1].headline, "Review lineup")
+            XCTAssertEqual(lineup.teamStages[1].detail, "")
+            XCTAssertFalse(String(decoding: try JSONEncoder().encode(lineup), as: UTF8.self).contains("Private names"))
+            plan.teamTask = .attendance
+            let after = try XCTUnwrap(plan.follow(checked: plan.end, now: plan.end, expires: schedule.expires))
+            XCTAssertEqual(after.shortcut, .wrap)
+            XCTAssertEqual(after.teamDay?.headline, "Confirm attendance")
+            plan.teamTask = .mvp
+            XCTAssertEqual(plan.activity(checked: plan.end)?.teamDay?.headline, "Choose MVP")
+            plan.teamTask = .complete
+            XCTAssertNil(plan.follow(checked: plan.end, now: plan.end, expires: schedule.expires))
         }
     #endif
 

@@ -30,10 +30,15 @@ export type PlanKind =
   | "ice"
   | "sharpening"
   | "busy";
+/** The same window applies even if the captain has no personal return trip. */
+export const TEAM_WRAP_MS = 60 * 60_000;
+export type TeamTask = "bench" | "attendance" | "mvp" | "complete";
 export type Roll = {
   expected: number;
   arrived: number;
   goalies: number;
+  /** Eligible goalies with an actual Here or Late attendance mark. */
+  goaliesHere?: number;
   missing: number;
   active: boolean;
   short?: number;
@@ -55,6 +60,7 @@ export type Plan = {
   teamId?: string;
   /** Rally only. This member is a Captain or Alternate for this game’s team. */
   captain?: boolean;
+  teamTask?: TeamTask;
   /** An actual final may precede the scheduled end. Keep trip times intact. */
   final?: boolean;
   leave?: number;

@@ -39,7 +39,9 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         }
     }
 
-    record Roll(int expected, int arrived, int goalies, int missing, boolean active, int shortfall) {}
+    record Roll(int expected, int arrived, int goalies, int missing, boolean active, int shortfall, int goaliesHere) {}
+
+    enum TeamTask { NONE, BENCH, ATTENDANCE, MVP, COMPLETE }
 
     record Rule(String id, String title, String path) {}
 
@@ -50,7 +52,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 String team, String teamId,
                 long leave, long arrive, long dress, long headHome, long back, long pack,
                 String jersey, String spot, String room, List<String> duties, List<String> dutyIds, String reply,
-                List<String> bench, long published, Roll roll) {
+                List<String> bench, long published, Roll roll, TeamTask teamTask) {
         boolean busy() { return kind.equals("busy"); }
 
         boolean active(long now) {
@@ -265,13 +267,26 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 && path.startsWith(routes.root + "/" + key.substring(5) + "?"));
         String reply = object.has("reply") ? identifier(object, "reply", DIGEST) : "";
         require(reply.isEmpty() || stride && (kind.equals("game") || kind.equals("practice")));
+        TeamTask teamTask = TeamTask.NONE;
+        if (object.has("teamTask")) {
+            require(captain);
+            teamTask = switch (text(object.get("teamTask"), 10)) {
+                case "bench" -> TeamTask.BENCH;
+                case "attendance" -> TeamTask.ATTENDANCE;
+                case "mvp" -> TeamTask.MVP;
+                case "complete" -> TeamTask.COMPLETE;
+                default -> throw new JSONException("Invalid team task");
+            };
+        }
         Roll roll = null;
         if (object.has("roll")) {
             JSONObject data = object.getJSONObject("roll");
             require(!stride);
             roll = new Roll(count(data, "expected"), count(data, "arrived"), count(data, "goalies"),
-                    count(data, "missing"), flag(data, "active"), data.has("short") ? count(data, "short") : -1);
-            keep(data, "expected", "arrived", "goalies", "missing", "active", "short");
+                    count(data, "missing"), flag(data, "active"), data.has("short") ? count(data, "short") : -1,
+                    data.has("goaliesHere") ? count(data, "goaliesHere") : -1);
+            require(roll.goaliesHere() <= Math.min(roll.arrived(), roll.goalies()));
+            keep(data, "expected", "arrived", "goalies", "missing", "active", "short", "goaliesHere");
         }
         List<String> bench = strings(object, "bench", 100, 500);
         long published = optionalTime(object, "published");
@@ -284,7 +299,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         }
         keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed", "captain", "final",
                 "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "headHome", "back", "pack", "jersey",
-                "spot", "room", "duties", "dutyIds", "reply", "bench", "published", "roll");
+                "spot", "room", "duties", "dutyIds", "reply", "bench", "published", "roll", "teamTask");
         return new Plan(key, kind, text(object.get("title"), 300), text(object.get("place"), 500),
                 start, end, zone, path, flag(object, "confirmed"), flag(object, "include"),
                 flag(object, "cancelled"), captain, object.has("final") && flag(object, "final"), optionalText(object, "team"),
@@ -292,7 +307,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 optionalTime(object, "arrive"), optionalTime(object, "dress"),
                 optionalTime(object, "headHome"), optionalTime(object, "back"),
                 optionalTime(object, "pack"), optionalText(object, "jersey"), optionalText(object, "spot"),
-                optionalText(object, "room"), duties, dutyIds, reply, bench, published, roll);
+                optionalText(object, "room"), duties, dutyIds, reply, bench, published, roll, teamTask);
     }
 
     private static List<Range> ranges(JSONArray list) throws JSONException {

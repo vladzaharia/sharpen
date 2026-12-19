@@ -28,6 +28,7 @@ import java.util.Locale;
 public final class GameLookupActivity extends ComponentActivity {
     private static final String DIRECTIONS = BuildConfig.APPLICATION_ID + ".DIRECTIONS";
     private static final String TRIP = BuildConfig.APPLICATION_ID + ".TRIP";
+    private static final String TEAM = BuildConfig.APPLICATION_ID + ".TEAM";
     private final Routes routes = new Routes(BuildConfig.PRODUCT);
     private final SharedPreferences.OnSharedPreferenceChangeListener changed = (prefs, key) -> {
         if ("copy".equals(key) || key != null && key.matches("[0-9a-f]{32}")) load();
@@ -55,22 +56,29 @@ public final class GameLookupActivity extends ComponentActivity {
                 .setData(Uri.fromParts("hockey", key, task.name()));
     }
 
+    static Intent team(Context context, String key) {
+        return new Intent(context, GameLookupActivity.class).setAction(TEAM)
+                .setData(Uri.fromParts("hockey", key, null));
+    }
+
     private boolean hasRoute() {
         String action = getIntent().getAction();
-        return DIRECTIONS.equals(action) || TRIP.equals(action);
+        return DIRECTIONS.equals(action) || TRIP.equals(action) || TEAM.equals(action);
     }
 
     private void route() {
         Uri data = getIntent().getData();
         String key = data == null ? null : data.getSchemeSpecificPart();
-        boolean trip = TRIP.equals(getIntent().getAction());
+        String action = getIntent().getAction();
         int current = ++revision;
         PlanStore.SERIAL.execute(() -> {
             Sample copy = store.read();
-            var destination = copy == null || data == null ? null : trip
-                    ? GameTarget.trip(routes, copy.snapshot(), new GameAlerts(this).followedTrip(),
-                            key, data.getFragment(), copy.now())
-                    : GameTarget.directions(copy.snapshot(), key, copy.now());
+            var destination = copy == null || data == null ? null : switch (action) {
+                case TRIP -> GameTarget.trip(routes, copy.snapshot(), new GameAlerts(this).followedTrip(),
+                        key, data.getFragment(), copy.now());
+                case TEAM -> GameTarget.widget(copy.snapshot(), key, copy.now());
+                default -> GameTarget.directions(copy.snapshot(), key, copy.now());
+            };
             runOnUiThread(() -> {
                 if (current != revision || isFinishing() || isDestroyed()) return;
                 if (destination == null || !copy.valid() || destination.until() <= copy.now()) {

@@ -300,6 +300,43 @@ describe("Live Activity game reads", () => {
     }
   });
 
+  it("shares only the presence of published lines with a captain on the bench", async () => {
+    const id = await setup();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO rosters(game_id,updated_at,state,published_at,published_slots) VALUES(?,?,'published',?,?)",
+        id,
+        start,
+        start - 10,
+        JSON.stringify([{ slot: "L1C", personId: "mem" }]),
+      );
+    });
+    expect(await read(id, "player", start)).toEqual(trip);
+    expect(await read(id, "gameday", start - 1)).not.toHaveProperty(
+      "hasLineup",
+    );
+    expect((await read(id, "gameday", start))?.hasLineup).toBe(true);
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET roll_call_confirmed_at = ? WHERE id = ?",
+        start - 5,
+        id,
+      );
+    });
+    expect(await read(id, "gameday", start - 1)).toEqual({
+      ...trip,
+      teamTask: "bench",
+      hasLineup: true,
+    });
+    await inServer((sql) => {
+      sql.exec("UPDATE rosters SET paused = 1 WHERE game_id = ?", id);
+    });
+    expect(await read(id, "gameday", start)).toEqual({
+      ...trip,
+      teamTask: "bench",
+    });
+  });
+
   it("limits counts to active roll call and preserves the trip through an early final and midnight", async () => {
     const id = await setup();
     expect(await read(id, "gameday", start, "player")).toBeNull();
@@ -311,7 +348,10 @@ describe("Live Activity game reads", () => {
       ...trip,
       roll,
     });
-    expect(await read(id, "gameday", end)).toEqual(trip);
+    expect(await read(id, "gameday", end)).toEqual({
+      ...trip,
+      teamTask: "attendance",
+    });
     await inServer((sql) => {
       sql.exec(
         "UPDATE games SET roll_call_confirmed_at = ? WHERE id = ?",
@@ -319,7 +359,26 @@ describe("Live Activity game reads", () => {
         id,
       );
     });
-    expect(await read(id, "gameday", start)).toEqual(trip);
+    expect(await read(id, "gameday", start)).toEqual({
+      ...trip,
+      teamTask: "bench",
+    });
+    expect(await read(id, "gameday", end)).toEqual({
+      ...trip,
+      teamTask: "mvp",
+    });
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO game_awards(game_id,person_id,set_by,set_at) VALUES(?,'mem','alt',?)",
+        id,
+        end,
+      );
+    });
+    expect(await read(id, "gameday", end, "captain")).toEqual({
+      ...trip,
+      teamTask: "complete",
+    });
+    expect(await read(id, "player", end)).toEqual(trip);
     await inServer((sql) => {
       sql.exec(
         "UPDATE games SET status = 'final', roll_call_confirmed_at = NULL WHERE id = ?",
@@ -328,11 +387,13 @@ describe("Live Activity game reads", () => {
     });
     for (const app of ["player", "gameday"] as const) {
       expect(await read(id, app, start - 1)).toBeNull();
-      expect(await read(id, app, end - 60)).toEqual({ ...trip, final: true });
-      expect(await read(id, app, end + 20 * 60)).toEqual({
+      const finished = {
         ...trip,
         final: true,
-      });
+        ...(app === "gameday" && { teamTask: "attendance" }),
+      };
+      expect(await read(id, app, end - 60)).toEqual(finished);
+      expect(await read(id, app, end + 20 * 60)).toEqual(finished);
       expect(await read(id, app, end + 11 * 3600)).toBeNull();
     }
     for (const status of ["cancelled", "postponed", "forfeit"]) {
@@ -462,7 +523,12 @@ describe("Device calendars", () => {
       final: true,
     });
     expect(await read(ends + 50 * 60)).toBeUndefined();
-    expect(await read(ends + 50 * 60, "gameday", "alt")).toBeUndefined();
+    // A playing captain can finish attendance even after arriving home.
+    expect(await read(ends + 50 * 60, "gameday", "alt")).toMatchObject({
+      teamTask: "attendance",
+      include: false,
+    });
+    expect(await read(ends + 60 * 60, "gameday", "alt")).toBeUndefined();
     await inServer((sql) => {
       sql.exec(
         "UPDATE availability SET reconfirm = 1 WHERE game_id = ?",

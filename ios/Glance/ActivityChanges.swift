@@ -13,6 +13,8 @@ extension GameActivity {
         let rinkChanged: Bool
         var dressMinutes: Int?
         var roll: Roll?
+        var teamTask: TeamTask?
+        var hasLineup: Bool?
     }
 
     struct ContentState: Codable, Hashable, Sendable {
@@ -38,15 +40,22 @@ extension GameActivity {
         let start = Date(timeIntervalSince1970: TimeInterval(change.start))
         let end = Date(timeIntervalSince1970: TimeInterval(change.end))
         var trip = Trip(
-            game: original.game, directions: !change.rinkChanged && original.directions,
+            game: original.game, directions: original.captain != true && !change.rinkChanged && original.directions,
             checked: checked, start: start, end: end, zone: change.zone, practice: change.practice)
         trip.validUntil = original.validUntil
         trip.presented = checked
         trip.hasSkates = original.hasSkates
         trip.captain = original.captain
         trip.final = change.final
-        if original.captain == true, !change.final, checked < end {
-            trip.roll = change.roll
+        if original.captain == true {
+            trip.teamTask = change.teamTask
+            trip.hasLineup = change.hasLineup
+            if !change.final, checked < start, change.teamTask == nil {
+                trip.roll = change.roll
+            }
+            // Only the presence of a published lineup reaches the Lock Screen.
+            trip.rinkChanged = change.rinkChanged
+            return trip
         }
         // A drive to a different rink requires a new estimate from the player.
         guard !change.rinkChanged else {

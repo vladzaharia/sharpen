@@ -467,6 +467,7 @@ export async function installPhone(
       ];
       if (platform === "iOS") features.push("drive");
       if (gameDay) features.push("gameDay");
+      if (app === "gameday" && gameDay === "team") features.push("teamFollow");
       if (app === "player") {
         features.push("conflicts", "wake");
         if (platform === "Android") features.push("clock");

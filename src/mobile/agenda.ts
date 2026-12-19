@@ -19,7 +19,7 @@ import { playerPrefs } from "../team/player-prefs";
 import { boundSets, listRules, rulesReady } from "../team/rules/store";
 import { acceptedSpot } from "../team/sub-seat";
 import { seated, seatIn } from "../team/waitlist";
-import { assignedRole, benchSheets, rollCounts } from "./bench";
+import { assignedRole, benchSheets, captainTask, rollCounts } from "./bench";
 import {
   type Agenda,
   type Commitment,
@@ -34,6 +34,8 @@ import {
   ruleKey,
   shortText,
   startsIn,
+  TEAM_WRAP_MS,
+  type TeamTask,
 } from "./model";
 import { limits } from "./planner";
 
@@ -54,6 +56,8 @@ export type ActivityGame = {
   place: string;
   dressMinutes?: number;
   roll?: Roll;
+  teamTask?: TeamTask;
+  hasLineup?: true;
 };
 
 /** Recheck the current member and game on each update. Never resolve a
@@ -110,26 +114,40 @@ export function activityGame(
     return null;
   const final = game.status === "final";
   let roll: Roll | undefined;
+  let teamTask: TeamTask | undefined;
+  let hasLineup = false;
   if (app === "gameday") {
     const seat = gamedayAccess(sql, { rank: ctx.rank }, teamId);
     if (seat !== "captain" && seat !== "alternate") return null;
-    // Skip the publication and attendance reads outside rollCounts' window.
-    if (
-      !final &&
-      now < end &&
-      game.roll_call_confirmed_at === null &&
-      start - now <= 3 * 3600
-    ) {
-      const counts = rollCounts(
-        sql,
-        gameId,
-        teamId,
-        now,
-        start,
-        end,
-        publishedLineup(sql, gameId),
-      );
-      if (counts.active) roll = counts;
+    teamTask = captainTask(
+      sql,
+      gameId,
+      game.roll_call_confirmed_at,
+      final || now >= end,
+    );
+    // Skip the publication and attendance reads outside the team window.
+    if (!final && now < end && start - now <= 3 * 3600) {
+      const publication = publishedLineup(sql, gameId);
+      if (teamTask === "bench" || now >= start) {
+        hasLineup = Boolean(
+          publication?.at &&
+            publication.lines.some(
+              (line) =>
+                line.kind !== "scratch" &&
+                line.kind !== "unplaced" &&
+                line.slots.length,
+            ),
+        );
+      }
+      if (game.roll_call_confirmed_at === null)
+        roll = rollCounts(
+          sql,
+          gameId,
+          teamId,
+          true,
+          game.kind === "practice",
+          publication,
+        );
     }
   } else {
     // A former member's RSVP grants no access. An accepted sub can still
@@ -153,6 +171,8 @@ export function activityGame(
     place: shortText(game.rink, 500),
     ...(game.dress_minutes !== null && { dressMinutes: game.dress_minutes }),
     ...(roll && { roll }),
+    ...(teamTask && { teamTask }),
+    ...(hasLineup && { hasLineup: true as const }),
   };
 }
 
@@ -244,6 +264,10 @@ function games(
         : undefined;
     const counts =
       rally && upcoming && (!next.has(teamId) || startsAt - now <= 86400);
+    const task =
+      rally && !cancelled && endsAt + TEAM_WRAP_MS / 1000 > now
+        ? captainTask(sql, id, row.roll_call_confirmed_at, !upcoming)
+        : undefined;
     if (upcoming) next.add(teamId);
     entries.push({
       teamId,
@@ -266,6 +290,7 @@ function games(
         confirmed: !cancelled && (rally || mine),
         cancelled,
         ...(rally && !cancelled && { captain: true }),
+        ...(task && { teamTask: task }),
         ...(game.state === "final" && { final: true }),
         ...(!returnOnly && row.jersey && { jersey: shortText(row.jersey) }),
         ...(!returnOnly &&
@@ -289,9 +314,8 @@ function games(
             sql,
             id,
             teamId,
-            now,
-            startsAt,
-            endsAt,
+            row.roll_call_confirmed_at === null && startsAt - now <= 3 * 3600,
+            game.kind === "practice",
             publications?.get(id),
           ),
         }),

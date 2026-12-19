@@ -18,12 +18,38 @@ it("pairs eight real game-day screens with one role and phone, including a publi
       expect(links).toEqual(generic[app]);
       expect(svg).toContain("North &amp; South");
       expect(svg).toContain(`Game day on ${phone}`);
-      expect(svg).toContain(
-        player ? "Check your gear" : "Check goalie coverage",
+      const copy = [...svg.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map(
+        (m) => m[1],
       );
-      expect(svg).toContain(player ? "Log a skate" : "Enter the score");
-      expect(svg).not.toContain(player ? "Rally" : "Stride");
-      expect(svg).toContain(`Open the ${player ? "Stride" : "Rally"} guide`);
+      expect(copy).toContain(
+        `${player ? "Follow trip" : "Follow team"} on ${phone}`,
+      );
+      if (player) {
+        expect(copy).toContain("Check your gear");
+        expect(copy).toContain("Check your jersey and room");
+        expect(copy).toContain("Log a skate for a saved pair");
+        expect(copy.join(" ")).not.toMatch(/Rally|Follow team|Roll call/);
+      } else {
+        const first = copy.indexOf("Need a goalie? Ask a sub");
+        expect(copy.slice(first, first + 8)).toEqual([
+          "Need a goalie? Ask a sub",
+          "Check who hasn’t replied",
+          "Mark arrivals in Roll call",
+          "Check the minimum to start",
+          "Already confirmed? Tap Team",
+          "Review the lineup if available",
+          "Confirm attendance if asked",
+          "Choose MVP if needed",
+        ]);
+        expect(copy).toContain(
+          "“In” is a reply. “Here” means someone marked your arrival.",
+        );
+        expect(copy.join(" ")).not.toMatch(
+          /Stride|trip|directions|gear|home|jersey/i,
+        );
+      }
+      const target = svg.match(/<g data-link-index="0"[^>]*>(.*?)<\/g>/s)?.[1];
+      expect(target).toContain(`Open the ${player ? "Stride" : "Rally"} guide`);
       expect(svg).not.toMatch(/<script|https:\/\/|TestFlight|Google Play/);
       expect(svg.match(/data-link-index=/g)).toHaveLength(1);
       expect(svg.match(/<image /g)).toHaveLength(2);

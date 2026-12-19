@@ -1,5 +1,10 @@
 import { nativeClient } from "../../../src/core/native-client";
-import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
+import {
+  type Agenda,
+  type Plan,
+  type Snapshot,
+  TEAM_WRAP_MS,
+} from "../../../src/mobile/model";
 import {
   driveKey,
   type Estimate,
@@ -26,6 +31,23 @@ export function upcoming({ plans, at, expires }: Snapshot, gameDay = false) {
   );
 }
 
+/** Older Rally builds still follow a personal trip. Only offer the new
+ * team control when the installed client can render it. */
+export function followLabel(
+  phone: Pick<Phone, "supports" | "agenda">,
+  plan: Plan,
+) {
+  if (
+    phone.agenda?.app === "gameday" &&
+    plan.captain &&
+    phone.supports("teamFollow")
+  )
+    return "Follow team";
+  return phone.supports("gameDay") || !plan.roll
+    ? "Follow trip"
+    : "Follow roll call";
+}
+
 /** A countdown-only client stops at puck drop. A game-day client follows
  * the actual trip, including the return from the rink. Rally also requires
  * a current leadership seat for this game. */
@@ -43,9 +65,16 @@ export function canFollow(
   )
     return false;
   if (phone.status?.following === plan.id) return true;
+  const team = phone.agenda?.app === "gameday" && phone.supports("teamFollow");
+  if (team && plan.teamTask === "complete") return false;
+  const until = team
+    ? plan.end + TEAM_WRAP_MS
+    : phone.supports("gameDay")
+      ? tripEnd(plan)
+      : plan.start;
   return (
     at < expires &&
-    at < (phone.supports("gameDay") ? tripEnd(plan) : plan.start) &&
+    at < until &&
     plan.start <= expires &&
     (platform !== "iOS" ||
       phone.supports("scheduleFollow") ||

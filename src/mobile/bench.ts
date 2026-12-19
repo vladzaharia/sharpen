@@ -1,10 +1,11 @@
 import { answersFor, goaliesIn, seated } from "../team/availability";
 import { teamMemberIds } from "../team/card";
 import { startMinimum, suspendedAmong } from "../team/eligibility";
+import { needsWrapUp, WRAP_UP_OPEN } from "../team/gameday";
 import type { publishedLineup, publishedLineups } from "../team/gameday-home";
 import { onIce, slotKind, slotTitle } from "../team/lineup-slots";
 import { teamPlayerKinds } from "../team/positions";
-import { type Roll, shortText } from "./model";
+import { type Roll, shortText, type TeamTask } from "./model";
 
 /** A published position overrides the player's usual role for this game only. */
 export function assignedRole(slot?: string) {
@@ -59,14 +60,32 @@ export function benchSheets(
   return sheets;
 }
 
+/** A saved confirmation, never a full head count, hands the bench to the
+ * next captain. Use Rally's own Wrap-up eligibility after the game. */
+export function captainTask(
+  sql: SqlStorage,
+  id: string,
+  confirmed: number | null,
+  finished: boolean,
+): TeamTask | undefined {
+  if (!finished) return confirmed == null ? undefined : "bench";
+  if (confirmed == null) return "attendance";
+  const outstanding =
+    sql
+      .exec(`SELECT 1 FROM games g WHERE g.id = ? AND ${WRAP_UP_OPEN}`, id)
+      .toArray().length > 0;
+  return outstanding && needsWrapUp(sql, { id, confirmed })
+    ? "mvp"
+    : "complete";
+}
+
 /** Only counts leave Rally’s signed-in view. A saved mark and a reply are different facts. */
 export function rollCounts(
   sql: SqlStorage,
   gameId: string,
   teamId: string,
-  now: number,
-  start: number,
-  end: number,
+  active: boolean,
+  practice: boolean,
   publication?: ReturnType<typeof publishedLineup>,
 ): Roll {
   const expected = seated(sql, gameId);
@@ -83,7 +102,7 @@ export function rollCounts(
   }
   // A held seat awaiting reconfirmation is not coverage. A walk-on can
   // cover the net, but a no-show, an excused or a suspended player cannot.
-  const suspended = suspendedAmong(sql, gameId, arrived);
+  const suspended = suspendedAmong(sql, gameId, expected);
   const available = new Set(
     [...expected].filter((id) => !absent.has(id) && !suspended.has(id)),
   );
@@ -102,24 +121,21 @@ export function rollCounts(
         goalies.delete(personId);
     }
   }
-  const confirmed = sql
-    .exec<{ roll_call_confirmed_at: number | null }>(
-      "SELECT roll_call_confirmed_at FROM games WHERE id = ?",
-      gameId,
-    )
-    .one().roll_call_confirmed_at;
-  const active = confirmed === null && now < end && start - now <= 3 * 3600;
-  const minimum = active ? startMinimum(sql, gameId) : null;
+  const minimum = active && !practice ? startMinimum(sql, gameId) : null;
   const short =
     minimum == null
       ? undefined
-      : Math.max(0, minimum - (arrived.size - suspended.size));
+      : Math.max(
+          0,
+          minimum - [...arrived].filter((id) => !suspended.has(id)).length,
+        );
   return {
     expected: expected.size,
     arrived: arrived.size,
     missing: teamMemberIds(sql, teamId).filter((id) => !answered.has(id))
       .length,
     goalies: goalies.size,
+    goaliesHere: [...goalies].filter((id) => arrived.has(id)).length,
     active,
     short,
   };

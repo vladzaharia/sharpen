@@ -81,8 +81,18 @@ final class OfflineGame {
         text(R.id.game_place, game.place());
         text(R.id.game_updated, activity.getString(glance == null ? R.string.game_offline : R.string.updated_at,
                 GameTime.when(game, copy.snapshot().at())));
+        long until = Math.min(game.end(), copy.snapshot().expires());
         List<String> rows = new ArrayList<>();
-        if (game.roll() != null) {
+        if (game.captain()) {
+            long now = copy.now();
+            TeamDay day = TeamDay.at(game, now, copy.snapshot().at());
+            if (day != null && day.fresh()) {
+                TeamCard card = TeamCard.render(activity, game, day, copy.snapshot().at(), now);
+                rows.add(card.title());
+                if (!card.detail().isEmpty()) rows.add(card.detail());
+                until = Math.min(until, day.until());
+            }
+        } else if (game.roll() != null) {
             DeviceMessage.Roll roll = game.roll();
             rows.add(roll.active() ? activity.getString(R.string.roll_arrivals, roll.arrived(), roll.expected())
                     : activity.getString(R.string.expected, roll.expected()));
@@ -120,7 +130,6 @@ final class OfflineGame {
         recovery.findViewById(R.id.recovery_mark).setVisibility(View.GONE);
         recovery.findViewById(R.id.problem).setVisibility(View.GONE);
         recovery.findViewById(R.id.offline_game).setVisibility(View.VISIBLE);
-        long until = Math.min(game.end(), copy.snapshot().expires());
         recovery.postDelayed(expires, Math.max(1, until - copy.now()));
     }
 

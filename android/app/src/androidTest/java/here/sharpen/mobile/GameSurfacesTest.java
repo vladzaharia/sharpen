@@ -218,9 +218,9 @@ public class GameSurfacesTest {
         assertNotNull(plan);
         if (stride) {
             long window = plan.start() - 180 * DeviceMessage.MINUTE;
-            assertEquals(window, GameWidget.transition(plan, window - 1));
-            assertEquals(plan.pack(), GameWidget.transition(plan, window));
-            assertEquals(plan.leave(), GameWidget.transition(plan, plan.pack()));
+            assertEquals(window, GameWidget.transition(plan, window - 1, NOW));
+            assertEquals(plan.pack(), GameWidget.transition(plan, window, NOW));
+            assertEquals(plan.leave(), GameWidget.transition(plan, plan.pack(), NOW));
             Intent intent = GameLookupActivity.directions(context, HockeyLink.hash(SCOPE + ":" + plan.id()), plan);
             assertNotNull(intent);
             assertEquals(GameLookupActivity.class.getName(), intent.getComponent().getClassName());
@@ -228,9 +228,49 @@ public class GameSurfacesTest {
             assertFalse(intent.toUri(0).contains(SCOPE));
             assertEquals(plan, GameTarget.active(copy.snapshot(), intent.getData().getSchemeSpecificPart(), NOW));
         }
-        assertEquals(plan.end(), GameWidget.transition(plan, plan.leave()));
-        assertEquals(Long.MAX_VALUE, GameWidget.transition(plan, plan.end()));
+        assertEquals(plan.end(), GameWidget.transition(plan, plan.leave(), NOW));
+        assertEquals(Long.MAX_VALUE, GameWidget.transition(plan, plan.end(), NOW));
         assertEquals("Owls at Green", copy.snapshot().next(plan.end()).title());
+    }
+
+    @Test public void rallyWidgetsShareTheCurrentTaskAndDropCountsAtFiveMinutes() throws Exception {
+        if (stride) return;
+        JSONObject game = game(1, "Owls at Blue").put("captain", true)
+                .put("path", routes.root + "/1?guild=42&team=blue");
+        game.getJSONObject("roll").put("goaliesHere", 0);
+        JSONObject data = new JSONObject().put("scope", SCOPE).put("guild", "42")
+                .put("from", NOW).put("to", NOW + 56 * DeviceMessage.DAY)
+                .put("at", NOW).put("expires", NOW + DeviceMessage.DAY)
+                .put("plans", new JSONArray().put(game));
+        Sample fresh = store.accept(DeviceMessage.snapshot(data, routes));
+        DeviceMessage.Plan plan = fresh.snapshot().next(NOW);
+        long limit = 5 * DeviceMessage.MINUTE;
+        assertEquals(NOW + limit, GameWidget.transition(plan, NOW, NOW));
+        assertEquals(plan.start(), GameWidget.transition(plan, NOW + limit, NOW));
+        Sample stale = new Sample(fresh.snapshot(), fresh.elapsed() - limit, fresh.wall(), fresh.boot());
+        int home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            View wide = widget(fresh, 190, home, 600);
+            assertEquals("10 of 12 here · Goalie unmarked", text(wide, R.id.widget_detail));
+            assertTrue(text(wide, R.id.widget_extra).startsWith("As of "));
+            assertEquals("Roll call", text(wide, R.id.widget_action));
+            View small = widget(fresh, 78, home);
+            assertEquals("10 of 12 here", text(small, R.id.widget_title));
+            assertTrue(text(small, R.id.widget_detail).startsWith("As of "));
+            View expired = widget(stale, 190, home, 600);
+            assertEquals("Check arrivals", text(expired, R.id.widget_detail));
+            assertEquals("", text(expired, R.id.widget_extra));
+            assertEquals("Roll call", text(expired, R.id.widget_action));
+        });
+        try (ActivityScenario<GameLookupActivity> scenario = ActivityScenario.launch(shortcut("game"))) {
+            drain();
+            scenario.onActivity(activity -> {
+                String details = text(activity.getWindow().getDecorView(), R.id.game_details);
+                assertTrue(details, details.startsWith("10 of 12 here\nGoalie unmarked\n"));
+                assertTrue(details.contains("Line 1"));
+                assertFalse(details.contains("Short 2"));
+            });
+        }
     }
 
     @Test public void disablingSearchClearsEvenAnAlreadyVisibleResultsList() throws Exception {

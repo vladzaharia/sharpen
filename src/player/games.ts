@@ -112,6 +112,7 @@ const LIMIT = 60;
 const ID_BATCH = 90;
 
 type GameRecord = CardGame & {
+  roll_call_confirmed_at: number | null;
   goals_for: number | null;
   goals_against: number | null;
   decided_in: string | null;

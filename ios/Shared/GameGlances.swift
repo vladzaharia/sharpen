@@ -6,23 +6,32 @@ import WidgetKit
 extension PhonePlan {
     func activity(checked: Int64) -> GameActivity.Trip? {
         guard confirmed, canOpen, kind == .game || kind == .practice, let destination else { return nil }
+        #if STRIDE
+            let directions = !place.isEmpty
+        #else
+            let directions = false
+        #endif
         var state = GameActivity.Trip(
-            game: destination, directions: !place.isEmpty, checked: checked.date, start: start.date,
+            game: destination, directions: directions, checked: checked.date, start: start.date,
             end: end.date,
             zone: zone, practice: kind == .practice)
         state.final = final
-        state.pack = pack?.date
-        state.leave = leave?.date
-        state.arrive = arrive?.date
-        state.dress = dress?.date
-        state.headHome = headHome?.date
-        state.back = back?.date
-        #if RALLY
+        #if STRIDE
+            state.pack = pack?.date
+            state.leave = leave?.date
+            state.arrive = arrive?.date
+            state.dress = dress?.date
+            state.headHome = headHome?.date
+            state.back = back?.date
+        #else
             state.captain = captain
+            state.teamTask = teamTask
+            state.hasLineup = bench?.isEmpty == false && published != nil
             if let roll {
                 state.roll = .init(
                     expected: roll.expected, arrived: roll.arrived, missing: roll.missing,
-                    goalies: roll.goalies, active: roll.active, short: roll.active ? roll.short : nil)
+                    goalies: roll.goalies, active: roll.active, short: roll.active ? roll.short : nil,
+                    goaliesHere: roll.goaliesHere)
             }
         #endif
         return state
@@ -37,11 +46,11 @@ extension PhonePlan {
                 return value
             }
         #endif
-        guard now < max(end, back ?? end), start <= expires else { return nil }
+        guard now.date < value.tripEnd, start <= expires else { return nil }
         var state = value
         state.presented = now.date
         state.validUntil = expires.date
-        return state.gameDay == nil ? nil : state
+        return state.shortcut == nil ? nil : state
     }
 }
 
@@ -72,9 +81,9 @@ extension PhoneSchedule {
 
     func tripRoute(key: String, shortcut: GameDay.Shortcut, now: Int64, live: GameActivity.Trip? = nil) -> URL? {
         guard let plan = plans.first(where: { self.key($0.id) == key }),
-            let state = currentTrip(key: key, now: now, live: live), let trip = state.gameDay
+            let state = currentTrip(key: key, now: now, live: live), let action = state.shortcut
         else { return nil }
-        guard trip.shortcut == shortcut, shortcut != .game, shortcut != .directions else {
+        guard action == shortcut, shortcut != .game, shortcut != .directions else {
             return state.destination
         }
         #if RALLY
@@ -197,7 +206,8 @@ enum GameGlances {
             return try Activity.request(
                 attributes: attributes, content: content, pushType: push, style: .standard,
                 alertConfiguration: AlertConfiguration(
-                    title: "Trip to the rink", body: "\(state.title) at \(state.time(state.start))",
+                    title: state.captain == true ? "Check your team" : "Trip to the rink",
+                    body: "\(state.title) at \(state.time(state.start))",
                     sound: .default),
                 start: state.countdown)
         }
@@ -263,7 +273,7 @@ enum GameGlances {
             observe(activity, state: state, expires: expires)
             return
         }
-        if (state.gameDay?.next.time ?? state.tripEnd) <= now || activity.activityState == .stale {
+        if (state.nextChange ?? state.tripEnd) <= now || activity.activityState == .stale {
             state.presented = now
             await update(activity.id, state: state, expires: expires)
             guard !Task.isCancelled, Activity.activities.contains(where: { $0.id == activity.id }) else {

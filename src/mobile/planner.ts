@@ -10,6 +10,7 @@ import {
   type Plan,
   type PlanKind,
   type Snapshot,
+  TEAM_WRAP_MS,
 } from "./model";
 
 export const minutes = 60_000;
@@ -326,6 +327,7 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
     )
       continue;
     if (plan.captain && (!isGame || data.app !== "gameday")) continue;
+    if (plan.teamTask && !plan.captain) continue;
     if (
       plan.start < from - 86400000 ||
       plan.end > to + 3 * 86400000 ||
@@ -353,7 +355,11 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
         ? earlier
         : undefined;
     let times = tripTimes(entry, settings.trip, linked);
-    if (entry.returnOnly && times.back <= at) continue;
+    const wrapping =
+      plan.captain &&
+      plan.teamTask !== "complete" &&
+      at < plan.end + TEAM_WRAP_MS;
+    if (entry.returnOnly && times.back <= at && !wrapping) continue;
     if (settings.drives?.length) {
       const id = driveKey({ ...plan, arrive: times.arrive });
       const estimate = settings.drives.find((item) => item.id === id);

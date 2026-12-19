@@ -15,7 +15,7 @@ const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
 const startsAt = now + 2 * 3600;
 const endsAt = startsAt + 75 * 60;
 
-async function captain(h, size, platform, gameDay = true) {
+async function captain(h, size, platform, gameDay = "team") {
   const game = h.lineupGame({
     now,
     startsAt,
@@ -75,7 +75,7 @@ export async function run(h, size) {
   const { page } = t;
   const lineup = `${h.url("/g1")}&tab=lineup`;
   const bench = button(page, "Bench sheet");
-  const follow = button(page, "Follow trip");
+  const follow = button(page, "Follow team");
   try {
     plan.roll.active = false;
     await page.goto(h.url(""));
@@ -175,7 +175,7 @@ export async function run(h, size) {
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
     await button(sheet, "Add to calendar").waitFor();
-    await button(sheet, "Follow trip").waitFor();
+    await button(sheet, "Follow team").waitFor();
     assert.equal(await button(sheet, "Find ice").count(), 0);
     assert.equal(
       await sheet
@@ -301,7 +301,7 @@ export async function run(h, size) {
     assert.equal(await button(sheet, "Add to calendar").count(), 0);
     await h.shot(t, "mobile-return");
     await button(sheet, "Stop following").click();
-    await button(sheet, "Follow trip").waitFor();
+    await button(sheet, "Follow team").waitFor();
     assert.equal((await command(page, "follow")).enabled, false);
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.benchWrites, []);
@@ -309,6 +309,15 @@ export async function run(h, size) {
     await t.context.close();
   }
   if (size[0] === "phone") {
+    // The previous installed game-day version still presents a personal trip.
+    const { t: previous } = await captain(h, size, platform, true);
+    try {
+      await previous.page.goto(lineup);
+      await button(previous.page, "Follow trip").waitFor();
+      assert.equal(await button(previous.page, "Follow team").count(), 0);
+    } finally {
+      await previous.context.close();
+    }
     const { t: legacy, plan: oldPlan } = await captain(
       h,
       size,
@@ -346,6 +355,7 @@ export async function run(h, size) {
       await web.page.locator(".gd-roll-tools").waitFor();
       assert.equal(await button(web.page, "Follow roll call").count(), 0);
       assert.equal(await button(web.page, "Follow trip").count(), 0);
+      assert.equal(await button(web.page, "Follow team").count(), 0);
       const account = await mockAccount(web.page, h.origin);
       const settings = `${h.url("/team/settings")}&team=t1`;
       let tripReads = 0;

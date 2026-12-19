@@ -391,8 +391,11 @@ final class DeviceBridge {
                 if (new Intent(AlarmClock.ACTION_SHOW_ALARMS).resolveActivity(activity.getPackageManager()) != null) {
                     features.add("clock");
                 }
-            } else if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
-                features.add("print");
+            } else {
+                features.add("teamFollow");
+                if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
+                    features.add("print");
+                }
             }
             data.put("features", features);
             finish(status.error());

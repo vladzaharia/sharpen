@@ -102,6 +102,8 @@ it("accepts only one scoped game, bounded deadlines and a token on a follow", ()
     { plan: "game-https://bad" },
     { activity: "" },
     { venue: "room" },
+    { teamView: "true" },
+    { teamView: true, until: request.end + 3601 },
     { start: 1.5 },
     { until: request.end + 12 * 3600 },
   ])
@@ -283,6 +285,72 @@ it("ends an early final immediately when there is no trip home to show", () =>
     expect(nextActivity(storage)).toBeNull();
   }));
 
+it("keeps the captain's work separate from travel through a rink move, roll confirmation, and an early final", () =>
+  fixture(async (storage, bindings) => {
+    const data = game();
+    data.roll = { ...roll, goaliesHere: 0 };
+    const request = {
+      ...command(),
+      teamView: true as const,
+      until: data.end + 3600,
+    };
+    expect(activityCommand("follow", request)).toEqual(request);
+    const register = (app: "player" | "gameday") =>
+      setActivity(
+        storage,
+        bindings,
+        app,
+        member,
+        "session",
+        Date.now() + 86400000,
+        request,
+        () => data,
+      );
+    expect(await register("player")).toBe(false);
+    expect(await register("gameday")).toBe(true);
+    const tick = async (seconds: number) => {
+      move(seconds);
+      await deliverActivities(
+        storage,
+        bindings,
+        async () => member,
+        () => data,
+      );
+    };
+    await tick(2);
+    expect(packet(0)["content-state"].change.roll).toEqual({
+      ...roll,
+      goaliesHere: 0,
+    });
+    data.place = "Elsewhere";
+    data.roll = undefined;
+    data.teamTask = "bench";
+    data.hasLineup = true;
+    await tick(240);
+    expect(packet(1)["content-state"].change).toMatchObject({
+      teamTask: "bench",
+      hasLineup: true,
+      rinkChanged: true,
+    });
+    expect(packet(1)["content-state"].change).not.toHaveProperty("roll");
+    expect(packet(1)["stale-date"]).toBe(request.until);
+    data.final = true;
+    data.teamTask = "attendance";
+    await tick(1800);
+    expect(packet(2)["content-state"].change).toMatchObject({
+      teamTask: "attendance",
+      final: true,
+    });
+    data.teamTask = "mvp";
+    await tick(240);
+    expect(packet(3)["content-state"].change.teamTask).toBe("mvp");
+    expect(packet(3)["content-state"].change).not.toHaveProperty("hasLineup");
+    data.teamTask = "complete";
+    await tick(240);
+    expect(packet(4)).toMatchObject({ event: "end", "content-state": {} });
+    expect(nextActivity(storage)).toBeNull();
+  }));
+
 it("never publishes an in-flight result after an explicit stop or when the token changes", () =>
   fixture(async (storage, bindings) => {
     const request = command(),
@@ -426,6 +494,12 @@ it("checks game access, limits the lifetime and never sends Rally counts to Stri
       );
     expect(await enroll(null)).toBe(false);
     expect(await enroll(data)).toBe(false);
+    expect(await enroll({ ...data, roll: undefined, hasLineup: true })).toBe(
+      false,
+    );
+    expect(await enroll({ ...data, roll: undefined, teamTask: "bench" })).toBe(
+      false,
+    );
     expect(await enroll({ ...data, roll: undefined })).toBe(true);
     move(10);
     await deliverActivities(

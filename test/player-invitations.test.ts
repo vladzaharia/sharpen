@@ -563,6 +563,7 @@ it("changes the trip role only after a captain publishes a goalie swap", async (
   expect((await phoneGame())?.plan.roll).toMatchObject({
     arrived: 2,
     goalies: 1,
+    goaliesHere: 1,
   });
 });
 
@@ -610,15 +611,28 @@ it("preserves each duty across refreshes but issues a fresh key if the assignmen
 it("counts goalie coverage from current seats and corrected roll call marks", async () => {
   await publishedGame();
   const roll = async () => (await phoneGame())?.plan.roll;
-  expect(await roll()).toMatchObject({ expected: 2, arrived: 0, goalies: 1 });
+  expect(await roll()).toMatchObject({
+    expected: 2,
+    arrived: 0,
+    goalies: 1,
+    goaliesHere: 0,
+  });
   for (const status of ["no_show", "excused"] as const) {
     await markAttendance("goalie", status);
-    expect(await roll()).toMatchObject({ arrived: 0, goalies: 0 });
+    expect(await roll()).toMatchObject({
+      arrived: 0,
+      goalies: 0,
+      goaliesHere: 0,
+    });
   }
   await markAttendance("goalie", null);
   expect(await roll()).toMatchObject({ arrived: 0, goalies: 1 });
   await markAttendance("goalie", "late");
-  expect(await roll()).toMatchObject({ arrived: 1, goalies: 1 });
+  expect(await roll()).toMatchObject({
+    arrived: 1,
+    goalies: 1,
+    goaliesHere: 1,
+  });
   await markAttendance("center", "here");
   await markAttendance("captain", "here");
   expect(await roll()).toMatchObject({ expected: 3, arrived: 3, goalies: 1 });
@@ -628,7 +642,12 @@ it("counts goalie coverage from current seats and corrected roll call marks", as
        VALUES ('susp', 'goalie', 't1', 'entered', 'active', '2029-12-31', 1, 'test', 1)`,
     );
   });
-  expect(await roll()).toMatchObject({ expected: 3, arrived: 3, goalies: 0 });
+  expect(await roll()).toMatchObject({
+    expected: 3,
+    arrived: 3,
+    goalies: 0,
+    goaliesHere: 0,
+  });
   expect((await phoneGame("goalie"))?.plan.confirmed).toBe(false);
 });
 

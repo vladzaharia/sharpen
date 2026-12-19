@@ -19,6 +19,7 @@ export const features = [
   "follow",
   "scheduleFollow",
   "gameDay",
+  "teamFollow",
   "widget",
   "drive",
   "reminders",

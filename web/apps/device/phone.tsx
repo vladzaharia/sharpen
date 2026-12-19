@@ -13,7 +13,7 @@ import type { Game } from "../gameday/ops";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
 import type { IceSearch } from "./ice-trips";
-import { canFollow } from "./plans";
+import { canFollow, followLabel } from "./plans";
 
 export const PhoneSettings = lazy(() => import("./settings"));
 
@@ -306,7 +306,7 @@ function CommandButton({
 }) {
   const { pending, problem, run } = useCommand(phone);
   const following = phone.status?.following === plan.id;
-  const trip = phone.supports("gameDay") || !plan.roll;
+  const label = followLabel(phone, plan);
   return (
     <>
       <Button
@@ -318,14 +318,14 @@ function CommandButton({
           })
         }
       >
-        {action === "follow" && trip && <Radio size={16} aria-hidden />}
+        {action === "follow" && label !== "Follow roll call" && (
+          <Radio size={16} aria-hidden />
+        )}
         {action === "print"
           ? "Bench sheet"
           : following
             ? "Stop following"
-            : trip
-              ? "Follow trip"
-              : "Follow roll call"}
+            : label}
       </Button>
       {problem && <Notice tone="error">{problem}</Notice>}
     </>

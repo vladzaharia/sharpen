@@ -205,6 +205,25 @@ describe("Personal trip times", () => {
       supports: (name: string) => name === "follow" || name === "gameDay",
     };
     expect(canFollow(plan, snapshot, phone, "iOS")).toBe(true);
+    const team = {
+      ...phone,
+      supports: (name: string) => name === "teamFollow" || phone.supports(name),
+    };
+    const noDrive = { ...plan, final: true, back: undefined };
+    const wrap = { ...snapshot, at: end + 59 * minutes };
+    expect(canFollow(noDrive, wrap, phone, "iOS")).toBe(false);
+    expect(canFollow(noDrive, wrap, team, "iOS")).toBe(true);
+    expect(
+      canFollow({ ...noDrive, teamTask: "complete" }, wrap, team, "Android"),
+    ).toBe(false);
+    expect(
+      canFollow(
+        { ...plan, back: end + 90 * minutes },
+        { ...wrap, at: end + 60 * minutes },
+        team,
+        "Android",
+      ),
+    ).toBe(false);
     const late = { ...snapshot, at: end + 10 * minutes };
     expect(canFollow({ ...plan, final: true }, late, phone, "Android")).toBe(
       true,
