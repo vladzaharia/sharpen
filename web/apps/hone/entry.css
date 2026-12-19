@@ -63,17 +63,79 @@
   .player-home__game .hone-footer + * {
     margin-block-start: var(--space);
   }
-  .hone-draft-check {
-    border-block: 1px solid var(--line);
-    padding-block: var(--space-sm);
+  .button.hone-draft-check {
+    justify-content: space-between;
+    min-inline-size: 0;
+    text-align: start;
   }
-  .hone-draft-check > summary {
+  .hone-draft-check > span + span {
+    margin-inline-start: auto;
+    text-align: end;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-draft-check .hone-draft-wide {
+    display: none;
+  }
+  @container play (inline-size < 16rem) or (inline-size >= 25rem) {
+    .hone-draft-check .hone-draft-compact {
+      display: none;
+    }
+  }
+  @container play (inline-size >= 25rem) {
+    .hone-draft-check .hone-draft-wide {
+      display: inline;
+    }
+  }
+  .hone-draft-sheet :is(h3, p) {
+    margin: 0;
+  }
+  .hone-draft-total {
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+  }
+  .hone-draft-total > summary {
     min-block-size: var(--control-height);
-    align-content: center;
-    font-weight: var(--label-weight);
     cursor: pointer;
   }
-  .hone-draft-check p {
-    margin: 0 0 var(--space-sm);
+  .hone-draft-total > p {
+    color: var(--muted);
+    padding-block: var(--space-xs);
+  }
+  .hone-draft-lines {
+    row-gap: 0;
+  }
+  .hone-draft-lines > .ui-pair {
+    padding-block: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-draft-lines dt {
+    color: var(--accent);
+    font-weight: var(--label-weight);
+  }
+  .hone-draft-lines dd,
+  .hone-draft-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+  }
+  .hone-draft-facts {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+  .hone-draft-facts,
+  .hone-draft-section p {
+    text-wrap: pretty;
+  }
+  .hone-draft-section {
+    gap: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
+  .hone-draft-exchange {
+    font-size: var(--text-sm);
   }
 }

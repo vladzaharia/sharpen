@@ -2,6 +2,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { factorKeys } from "../src/team/coaching/factors";
 import { chooseFactors } from "../src/team/coaching/preferences";
+import { gamedaySnapshot } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import {
@@ -13,6 +14,7 @@ import {
 import { readEvidence } from "../src/team/smartmatch/evidence";
 import { draftInsights } from "../src/team/smartmatch/insights";
 import { readProjection } from "../src/team/smartmatch/projection";
+import { draftReasons, draftSummary } from "../src/team/smartmatch/reasons";
 import {
   levelsFor,
   modelVersion,
@@ -193,6 +195,17 @@ describe("Workshop draft evidence", () => {
         "Better mix of goals and assists",
         "Removing one game changes the comparison",
       ]);
+      expect(review?.comparison).toEqual({
+        gains: ["Better mix of goals and assists"],
+        costs: [],
+        caution: "Removing one game changes the comparison",
+      });
+      expect(review && draftSummary(review)).toBe(
+        "2 lines · 2 pairs · 1 goalie",
+      );
+      expect(review?.lines?.map((l) => l.scoring ?? 0)).toEqual([
+        3, 3, 0, 0, 0,
+      ]);
       expect(review?.highlights).toContain(
         "Scoring history for 6 of 10 skaters",
       );
@@ -206,6 +219,46 @@ describe("Workshop draft evidence", () => {
       expect(insights(sql)?.alternative).toBeNull();
       expect(readRoster(sql, "next")).toEqual(before);
       expect(sql.exec("SELECT 1 FROM lineup_model").toArray()).toEqual([]);
+    }));
+  it("keeps availability on the right line after vacancies and restricts draft details to a coaching seat", () =>
+    run((sql) => {
+      setup(sql);
+      sql.exec(
+        "UPDATE roster_slots SET person_id=NULL, rank_used=NULL WHERE game_id='next' AND slot LIKE 'L1%'",
+      );
+      sql.exec(
+        "UPDATE availability SET timing='late' WHERE game_id='next' AND person_id='t-d'",
+      );
+      const review = insights(sql);
+      expect(review && draftReasons(review)).toEqual([
+        {
+          title: "Line 1",
+          facts: ["2 wings open", "1 center open", "2 locked"],
+        },
+        {
+          title: "Line 2",
+          facts: [
+            "2 to start · 3 to finish",
+            "2 locked",
+            "3 in preferred positions",
+          ],
+        },
+        { title: "Pair 1", facts: ["2 in preferred positions"] },
+        { title: "Pair 2", facts: ["2 in preferred positions"] },
+        { title: "Goalie", facts: ["Starting goalie"] },
+      ]);
+      const as = (seat: boolean) =>
+        gamedaySnapshot(
+          sql,
+          "next",
+          "America/Los_Angeles",
+          now,
+          undefined,
+          undefined,
+          seat,
+        );
+      expect(as(false)).not.toHaveProperty("draftInsights");
+      expect(as(true).draftInsights).toEqual(review);
     }));
   it("keeps a sensitive exchange for review and moves only after independent games sustain it", () =>
     run((sql) => {
@@ -467,6 +520,7 @@ describe("Workshop draft evidence", () => {
       const unchanged = ensureRoster(sql, "next", "test", now);
       expect(unchanged.slots).toEqual(original.slots);
       expect(insights(sql)?.highlights).toEqual([]);
+      expect(insights(sql)?.lines?.some((l) => l.rotation)).toBe(false);
       chooseFactors(sql, "t", "admin", now, 1, []);
       const key = version(sql);
       sql.exec(
@@ -539,6 +593,9 @@ describe("Workshop draft evidence", () => {
         expect(insights(sql)?.alternative).toBeNull();
       };
       unchanged();
+      expect(
+        insights(sql)?.lines?.some((l) => l.outlet || l.attack || l.sharedIce),
+      ).toBe(false);
       expect(insights(sql)).toMatchObject({
         evidenceVersion: current,
         matchup: {
@@ -768,6 +825,11 @@ describe("Workshop draft evidence", () => {
       expect(evidence.pairs?.["F:t-a|t-b"]).toBeGreaterThan(0);
       expect(evidence.historicalPairs).toEqual({});
       expect(insights(sql)?.highlights).toEqual([]);
+      const shared = () => insights(sql)?.lines?.filter((l) => l.sharedIce);
+      expect(shared()).toEqual([expect.objectContaining({ slot: "L1W1" })]);
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+      expect(shared()).toEqual([]);
+      sql.exec("UPDATE team_hone SET plus_granted=1 WHERE team_id='t'");
       sql.exec("UPDATE availability SET timing='early' WHERE person_id='t-a'");
       sql.exec(
         "UPDATE availability SET timing='late',running_late_minutes=30 WHERE person_id='t-b'",
@@ -775,6 +837,7 @@ describe("Workshop draft evidence", () => {
       expect(
         pairsFor(sql, "t", ["t-a", "t-b"])("next", true, "smartmatch").pairs,
       ).toBeNull();
+      expect(shared()).toEqual([]);
       sql.exec(
         "UPDATE availability SET timing='on_time',running_late_minutes=NULL",
       );
@@ -807,6 +870,17 @@ describe("Workshop draft evidence", () => {
         highlights: [],
         tradeoffs: [],
       });
+      expect(
+        insights(sql)?.lines?.some(
+          (l) =>
+            l.mixed ||
+            l.scoring ||
+            l.sharedIce ||
+            l.familiar ||
+            l.outlet ||
+            l.attack,
+        ),
+      ).toBe(false);
       expect(pairsFor(sql, "t")).toEqual(pairs);
       return version(sql);
     });

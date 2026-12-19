@@ -28,7 +28,7 @@ export type Seat = {
 type Occupied = Seat & { personId: string };
 type Scores = ReturnType<ReturnType<typeof compileSources>>;
 type Choice = Scores & {
-  units: UnitFacts[];
+  units: (UnitFacts & { group: Group; line: number })[];
   violations: number;
   imbalance: number;
 };
@@ -140,8 +140,13 @@ function evaluateGroup(
   score: typeof defaults,
   original?: Choice,
 ) {
-  const units = [...new Set(seats.map((s) => slotLine(s.slot)))].map((n) =>
-    seats.filter((s) => slotLine(s.slot) === n),
+  // A wholly open line does not participate in the comparison. Keep the
+  // real line number with its facts, including when earlier lines are empty.
+  const units = [...new Set(seats.map((s) => slotLine(s.slot)))].map(
+    (line) => ({
+      line,
+      places: seats.filter((s) => slotLine(s.slot) === line),
+    }),
   );
   const ids = seats.map((s) => s.personId);
   const members = membersFor(group, ids, projection);
@@ -162,8 +167,8 @@ function evaluateGroup(
     .sort((a, b) => a - b);
   const levelsOf = new Map(ids.map((id) => [id, levelFor(levels, id, group)]));
   const bands = [...levelsOf.values()].map((l) => l.band).sort((a, b) => b - a);
-  const targets = units.map((u) =>
-    group === "X" ? 0 : strengthTarget(group, u.length),
+  const targets = units.map(({ places }) =>
+    group === "X" ? 0 : strengthTarget(group, places.length),
   );
   const count = targets.reduce((total, n) => total + n, 0);
   const upper = bands[count - 1] ?? 0;
@@ -185,12 +190,12 @@ function evaluateGroup(
   const evaluate = (): Choice => {
     let violations = 0,
       imbalance = 0;
-    const facts = units.map((u, i) => {
+    const facts = units.map(({ places, line }, i) => {
       const target = targets[i] ?? 0;
       let sum = 0,
         strong = 0,
         both = 0;
-      const people = u.map(({ personId }) => {
+      const people = places.map(({ personId }) => {
         const level = levelsOf.get(personId);
         const member = members.get(personId);
         if (!level || !member) throw new InvalidSource("value");
@@ -204,8 +209,8 @@ function evaluateGroup(
         violations +=
           Math.max(0, strong - target) + Math.max(0, target - strong - both);
       // The group mean is constant for every slot-preserving permutation.
-      imbalance += (sum * sum) / u.length;
-      return unitFacts(group, people, pairs, arrivals);
+      imbalance += (sum * sum) / places.length;
+      return { group, line, ...unitFacts(group, people, pairs, arrivals) };
     });
     return {
       ...score(facts, pressure),
