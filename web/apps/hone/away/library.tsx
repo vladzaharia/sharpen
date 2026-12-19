@@ -117,7 +117,7 @@ export function Exercises({
         <SearchField
           label="Search exercises"
           hideLabel
-          placeholder="Search exercises"
+          placeholder="Search"
           autoCapitalize="none"
           autoCorrect="off"
           value={f.query ?? ""}

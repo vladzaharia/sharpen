@@ -279,7 +279,7 @@ export function Library({
         <SearchField
           label="Search drills"
           hideLabel
-          placeholder="Search drills"
+          placeholder="Search"
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
