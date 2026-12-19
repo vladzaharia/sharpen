@@ -64,7 +64,8 @@ export const draft = () => ({
   published: null,
 });
 
-const announcement = westEntrance("g1");
+// Kim can block Nik, the other leader who posted the announcement.
+const announcement = { ...westEntrance("g1"), canBlock: true };
 export const announcementText = announcement.text;
 const replies = players.slice(0, 7).map(({ id, name, number }, i) => ({
   personId: id,
@@ -287,10 +288,10 @@ async function frame(kind, prepare) {
 }
 
 /** Each example starts in a fresh profile. A filtered run only visits the requested screens. */
-export async function scene(kinds, names, prepare, show, timezoneId = zone) {
+export async function scene(kinds, names, prepare, show, options = {}) {
   for (const kind of kinds) {
     if (!names.some((name) => wanted(`captain-${name}-${kind}`))) continue;
-    shared.options = { ...contextOptions(kind), timezoneId };
+    shared.options = { ...contextOptions(kind), ...options };
     const t = await frame(kind, prepare);
     try {
       await show(t);
@@ -384,6 +385,7 @@ export async function run(kinds) {
       await go();
       await page.locator(".gd-duty-name").first().waitFor();
       await page.locator(".tactical-rink").waitFor();
+      await button(page, "Block sender").waitFor();
       await shot("home");
       for (const [name, selector] of [
         ["duties", ".gd-duties"],

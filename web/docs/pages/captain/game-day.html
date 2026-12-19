@@ -1,12 +1,12 @@
 <!--
 title: Rally
-description: Plan a game in Calendar, post team announcements, check gathering replies and run attendance, results and player reviews.
-aliases: post announcements, team events, roll call, attendance, download Rally, install Rally, iOS, iPhone, iPad, Android, TestFlight, APK, F-Droid
+description: Schedule a game, post a team announcement, follow roll call on your phone and record the result.
+aliases: post announcements, team events, roll call, attendance, Follow team, bench sheet, calendar sync, blocked people, penalties, download Rally, install Rally, iOS, iPhone, iPad, Android, TestFlight, APK, F-Droid
 group: captain
 order: 1
 -->
 {{downloads:gameday}}
-<p>Use <strong>Game day</strong> for the current game and <strong>Calendar</strong> for any other date. Check the team, opponent and rink before making changes. <a href="/docs/captain#open-rally">Open Rally</a> with the Discord account you use for that team.</p>
+<p><a href="/docs/captain#open-rally">Open Rally</a> and check the team, opponent and rink. Use <strong>Game day</strong> for the current game and <strong>Calendar</strong> for any other date.</p>
 
 <h2>Calendar</h2>
 <p>Choose <strong>Agenda</strong> to scan a week or <strong>Month</strong> to pick a date. <strong>Today</strong> brings you back. Choose the opponent’s name or <strong>Practice</strong> for details. Use <strong>Back to Calendar</strong> to return to the same dates and filters.</p>
@@ -26,31 +26,50 @@ order: 1
 <p>Open <strong>Calendar → Add</strong>. Choose <strong>Add game</strong> for ice time with your team or <strong>Add event</strong> for a <a href="#team-events">gathering</a>.</p>
 <ol class="steps">
 <li><h3>Choose the type</h3><p>Pick <strong>Scrimmage</strong>, <strong>Practice</strong> or <strong>Game</strong>. For a game or scrimmage, select an opponent if listed or enter a <strong>Team name</strong>.</p></li>
-<li><h3>Set the time and rink</h3><p>Use the zone beside <strong>Time</strong>. Choose a different time if the clocks skip or repeat it. Set <strong>Length</strong> between 15 and 240 minutes. Opponent, rink and locker room each allow 120 characters.</p></li>
+<li><h3>Set the time and rink</h3><p>Use the zone beside <strong>Time</strong>. Choose a different time if the clocks skip or repeat it. Set <strong>Length</strong> between 15 and 240 minutes. Opponent and rink each allow 120 characters.</p></li>
 <li><h3>Choose Add game</h3><p>If a league game falls within three hours, check for a duplicate before adding another game.</p></li>
 </ol>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-add-game-phone.webp" alt="Adding a 75-minute scrimmage against the Lakers at Snoqualmie, January 14 at 9:30 PM Pacific."></figure>
 <figure class="shot"><img src="/docs/img/captain-add-game-desktop.webp" alt="Practice on December 20 starts at 7:30 PM Pacific in Kirkland, Rink 1. A practice has no opponent."></figure>
 </div>
-<p>Use <strong>Edit</strong> in Calendar or <strong>Options → Edit game</strong> on a game. Update the time, rink or locker room and choose <strong>Save changes</strong>. Check replies again after a date change. Players may need to confirm they can still play.</p>
-<p>In <strong>Edit game</strong>, set <strong>Dressed before start (min)</strong>. Enter 15 for a team that needs to be dressed by 7:45 PM for an 8 PM game. The target moves with puck drop. Each player sets driving, parking and changing time in <a href="/docs/player/app#phone">Stride</a>.</p>
+<h3 id="edit-game">Edit a game or set a dressed-by time</h3>
+<p>Choose <strong>Edit</strong> in Calendar or <strong>Options → Edit game</strong> on a game. Update the time, rink or locker room and choose <strong>Save changes</strong>. Check replies again after a date change. Players may need to confirm they can still play.</p>
+<p>Under <strong>Dressed before start (min)</strong>, enter 0 to 180 whole minutes. For a 9:30 PM game, enter 10 to have the team dressed by 9:20 PM. Leave it blank to clear the team target. Choose <strong>Save changes</strong>.</p>
+<figure class="shot phone"><img src="/docs/img/captain-dressed-phone.webp" alt="Edit game for Northshore at 9:30 PM. Dressed before start is set to ten minutes. Save changes applies it to the team."></figure>
+<p>The target moves with puck drop. You can also set it <a href="/docs/captain/discord#dressed-by">in Discord</a>. Players set their own driving, parking and changing times in <a href="/docs/player/app#phone">Stride</a>.</p>
 <p><strong>Cancel game</strong> asks you to confirm and tells players the game is off. If it’s back on, use <strong>Restore</strong> in Calendar or <strong>Restore game</strong> in Options when offered. Check any linked gathering separately.</p>
 
 <h3>Sync now</h3>
 <p>For a linked league schedule, get online and choose <strong>Calendar → Add → Sync now</strong>. Allow 15 minutes between checks. After six in one day, try again tomorrow. Review any <a href="#alerts">differences</a> before accepting a change.</p>
 <figure class="shot phone"><img src="/docs/img/captain-sync-now-phone.webp" alt="The Add menu in Calendar offers Add game, Add event and Sync now for the linked schedule."></figure>
 
-<h3 id="phone">Take the game to the rink</h3>
-<p>Captains and Alternates can open <strong>Settings → Upcoming trips</strong> and choose a game. Check when to leave, arrive and get home. <strong>Full schedule</strong> shows each step. Choose <strong>Travel times</strong> to preview changes to your usual times.</p>
-<p>For one game, open <strong>Drive estimate</strong>. Enter the minutes or, on iPhone, ask Apple Maps with <strong>Estimate drive from here</strong>. Check the new departure and choose <strong>Use for this trip</strong>. Your usual times stay the same.</p>
-<p>In the installed app, use <strong>Calendar sync</strong> to choose teams and events, and <strong>Notifications</strong> to turn on trip alerts. If Stride already updates a calendar, choose a different one for Rally. Use <strong>Add to calendar</strong> for a copy you’ll maintain yourself.</p>
-<p>Open the game while online before you travel. You can check the latest saved details offline while signed in. With <strong>Refresh in the background</strong> on, the phone can check for changes between visits. Reopen Rally for the latest updates.</p>
+<h2 id="phone">Take the game to the rink</h2>
+<p>Captains and Alternates can open <strong>Settings → Upcoming trips</strong> and choose a game or practice. Check the rink, locker room and jersey. Expand <strong>Full schedule</strong> for the trip from packing to getting home.</p>
 <ul>
-<li>After publishing a lineup, choose <strong>Bench sheet</strong> in Lineup. Check the publication time, lines and goalies before printing or saving a PDF. You can still open the sheet during the game. An unpublished edit won’t change it. Print again after publishing a change.</li>
+<li>For your usual drive, parking and changing times, open <strong>Travel times</strong>. Check the preview and choose <strong>Save times</strong>. The team’s dressed-by target comes from <strong>Edit game</strong>.</li>
+<li>For one trip, open <strong>Drive estimate</strong>. Enter the minutes or, on iPhone, choose <strong>Estimate drive from here</strong>. Check the new departure and choose <strong>Use for this trip</strong>. Your usual times stay the same.</li>
 </ul>
+
+<h3 id="calendar-sync">Sync your phone calendar</h3>
+<p>In the installed app, choose <strong>Add to calendar</strong> on a trip for a one-time copy. For updates when a game moves or gets cancelled, set up sync instead.</p>
+<ol class="steps">
+<li><h3>Pick the schedule</h3><p>Open <strong>Settings → Calendar sync → Calendar choices</strong>. Select teams and event types, then choose <strong>Save calendar choices</strong>.</p></li>
+<li><h3>Choose who sees the details</h3><p>Turn on <strong>Keep my calendar updated</strong>, allow calendar access and choose a calendar. If others can see it, decide whether to show only hockey and the time or include the title and rink.</p></li>
+<li><h3>Avoid duplicate games</h3><p>If Stride already syncs your games, let one app handle them. To keep a separate team schedule, choose a different calendar for Rally. When you turn sync off, choose whether to keep or remove the upcoming events.</p></li>
+</ol>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/captain-mobile-trip-phone.webp" alt="Upcoming trips shows a 9 PM arrival, dressed by 9:20 PM for a 9:30 PM puck drop. Add to calendar saves one copy."></figure>
+<figure class="shot phone"><img src="/docs/img/captain-mobile-choices-phone.webp" alt="Calendar choices with Ice Owls and all event types selected. Use Save calendar choices to keep the selection."></figure>
+</div>
+
+<h3 id="bench-sheet">Print a bench sheet</h3>
+<p>Open the game online in the installed Rally app. After you <a href="/docs/captain/lineups#publish">publish a lineup</a>, choose <strong>Lineup → Bench sheet</strong>. Check the publication time, lines and goalies before printing or saving a PDF. Unpublished edits stay off the sheet. Print again after <strong>Update lineup</strong>.</p>
+<p>If the button is missing, reopen the game online and check that the lineup is published. The sheet is available until the game ends.</p>
+<figure class="shot phone"><img src="/docs/img/captain-mobile-lineup-phone.webp" alt="Bench sheet and Follow team above the published lineup. The Ice Owls last published at 8:18 PM."></figure>
+
 <h3 id="follow-team">Follow the team</h3>
-<p>Open the game in Rally and tap <strong>Follow team</strong>. If you’re also playing, open the same game in <a href="/docs/player/app#follow-trip">Stride</a> and tap <strong>Follow trip</strong> for your travel times. You can keep both on your phone.</p>
+<p>In the installed Rally app, open the game or practice and tap <strong>Follow team</strong>. Look for a Live Activity on iPhone or an ongoing notification on Android. If you’re also playing, open the same game in <a href="/docs/player/app#follow-trip">Stride</a> and tap <strong>Follow trip</strong> for your travel times. Each app follows one game at a time.</p>
 <ul>
 <li>Before the game, check who’s expected, who hasn’t replied and whether a goalie is in. Tap <strong>Team</strong> for the roster.</li>
 <li>Within 90 minutes of puck drop, tap <strong>Roll call</strong>. <strong>In</strong> is a reply. Mark players here as they arrive. A goalie can be expected and still be unmarked. In the last 15 minutes, a shortfall can appear if your league has a minimum to start.</li>
@@ -58,6 +77,16 @@ order: 1
 <li>Check the time beside the counts. After five minutes without an update, open Rally for fresh numbers. Following never tracks your location or marks anyone here.</li>
 <li>Choose <strong>Stop following</strong> in Rally or <strong>Unpin</strong> on Android. Stride keeps following your trip. If you see <strong>Follow trip</strong> or <strong>Follow roll call</strong> in Rally, update the app to follow the team.</li>
 </ul>
+<p>Missing <strong>Follow team</strong>? Check your <a href="/docs/captain#get-the-rank">team rank</a> and open the game online closer to puck drop. On iPhone, allow Live Activities. Before iOS 26, start following within eight hours of play.</p>
+
+<h3>Alerts and shortcuts</h3>
+<ul>
+<li>Under <strong>Settings → Notifications</strong>, turn on <strong>Trip alerts</strong> for schedule changes and when to leave. These alerts are separate from following the team.</li>
+<li>Under <strong>Settings → Phone features</strong>, enable <strong>Search for rinks and rules</strong> to find them from phone search. <strong>Refresh in the background</strong> shares trip minutes and calendar choices with Sharpen so the app can check for changes while closed.</li>
+<li>Press and hold the Rally app icon for <strong>Calendar</strong>. On iPhone you can also open <strong>Players</strong> or <strong>Subs</strong>. On Android choose <strong>Next game</strong> when available.</li>
+<li>Add the Rally widget from your phone’s widget picker. Choose a team if you lead several. On supported Android phones you can also choose <strong>Phone features → Add widget</strong>.</li>
+</ul>
+<p>Open the game while online before you travel. If you lose signal, you can check saved details while signed in. Reopen Rally when you reconnect for the latest changes.</p>
 
 <h2 id="game-details">Game details</h2>
 <p>On <strong>Game day</strong>, choose <strong>Game details</strong>. When traveling, read the rink clock first. Thursday’s 9:30 PM start in Kirkland is Friday at 12:30 AM on a device in New York.</p>
@@ -73,10 +102,11 @@ order: 1
 <figure class="shot phone"><img src="/docs/img/captain-watch-phone.webp" alt="Dane has eight goals and five assists in nine games. Mo has nine points in seven games and Lee has seven assists in eight."></figure>
 
 <h2 id="announcements">Announcements</h2>
-<p>Captains and Alternates can post in Rally or <a href="/docs/captain/discord#announcements-and-events">in Discord</a>. Only team members can read announcements. Accepting a sub request doesn’t give a guest access.</p>
+<p>Captains and Alternates can post in Rally or <a href="/docs/captain/discord#announcements-and-events">in Discord</a>. Team members see the message. Managers and administrators with access to the game can also read it in Rally. Accepting a sub request doesn’t give a guest access.</p>
 <p>In Rally, open Game day or Game details and choose <strong>Add</strong> beside <strong>Announcements</strong>. Check the team named above the field, enter up to 300 characters and choose <strong>Post</strong>.</p>
 <figure class="shot phone"><img src="/docs/img/captain-announcement-phone.webp" alt="Add announcement for Ice Owls members. Nik has entered directions to use the west entrance and can choose Post or Cancel."></figure>
-<p>On a phone, new announcements appear above the bottom bar in Rally and <a href="/docs/player/app#announcements">Stride</a>. <strong>Dismiss</strong> clears the message for you in both apps. It stays in the game’s list for everyone. An edit brings it back above the bar.</p>
+<p>On a phone, new announcements appear above the bottom bar in Rally and <a href="/docs/player/app#announcements">Stride</a>. <strong>Dismiss</strong> clears the message for you in both apps. You can still read it in the game’s list. An edit brings it back above the bar.</p>
+<p>To stop seeing announcements from a person, choose <strong>Block sender</strong> beside their post and confirm. This also affects <a href="#blocked-people">personal contact in this club</a>.</p>
 <ul>
 <li>With several posts, choose <strong>All announcements</strong> on Game day. Either leader can open an item’s options and choose <strong>Edit announcement → Save changes</strong>.</li>
 <li>For a correction someone else saved first, compare both versions. <strong>Keep latest</strong> leaves theirs in place. <strong>Replace</strong> saves yours.</li>
@@ -164,7 +194,13 @@ order: 1
 </ul>
 
 <h3>Penalties</h3>
-<p>Once the game is final, choose <strong>Add penalty</strong>. In <strong>New penalty</strong>, select the player and enter the infraction, class and minutes. Keep the infraction to 40 characters. Period and time are optional. If the league sheet differs, compare the lists before choosing <strong>Use league</strong> or <strong>Keep ours</strong>.</p>
+<p>Once the game is final, open <strong>Wrap-up → Add penalty</strong> before the league penalties arrive. Select the player, enter the infraction in up to 40 characters and choose a class. Check the minutes. Period and time are optional. Choose <strong>Add penalty</strong> to save.</p>
+<ul>
+<li>For a missing class, choose <strong>Pick class</strong>, check the player and infraction, then choose <strong>Save class</strong>.</li>
+<li>For a mistake, use <strong>Remove</strong> when offered and add the corrected entry.</li>
+<li>If the league sheet differs, check both lists before choosing <strong>Use league</strong> or <strong>Keep ours</strong>. In this example the minutes match, but Gus’s third-period call differs.</li>
+</ul>
+<figure class="shot phone"><img src="/docs/img/captain-penalties-phone.webp" alt="The league lists hooking for Gus at 4:08 in period three. The team recorded holding. Both lists show Bo’s tripping penalty."></figure>
 
 <h2>Players</h2>
 <p>Open <strong>Players</strong> and choose a name for positions, contact details and the player’s record. <strong>Answered</strong> and <strong>No-shows</strong> each show a count against games. Check <strong>Discipline</strong> for a suspension, games served and any appeal.</p>
@@ -175,11 +211,15 @@ order: 1
 
 <h3>Add a player by hand</h3>
 <p>For someone without Discord, choose <strong>Add player</strong>. Enter a name up to 60 characters. Add a jersey number and phone if you have them. Choose <strong>Skater</strong> and a position, or <strong>Goalie</strong>.</p>
-<p>Each team can add up to 60 players by hand. A jersey number must be free and 00 counts as 0. For a matching name, check the existing player before choosing <strong>Add anyway</strong>.</p>
+<p>Each team can add up to 60 players by hand. Choose an unused jersey number from 0 to 99. This form saves 00 as 0. For a matching name, check the existing player before choosing <strong>Add anyway</strong>.</p>
 
 <h3>Phone numbers</h3>
 <p>Use <strong>Call</strong>, <strong>Text</strong> or <strong>Discord</strong> on the player’s sheet. <strong>Add number</strong> or <strong>Edit</strong> takes a ten-digit US number or a plus followed by 8 to 15 digits.</p>
 <p>The player, their team’s Captains and Alternates, and managers can see the number. The player gets a message when you save it. If they’ve asked to keep their number private, you can’t add one.</p>
+
+<h3 id="blocked-people">Blocked people</h3>
+<p>Choose <strong>Block player</strong> on the player’s sheet, or go to <strong>Settings → Account → Blocked people</strong> and choose a teammate. Confirm with <strong>Block</strong>. This hides announcements, reply notes and contact details between you and stops personal nudges and sub requests in this club. Games and rosters stay visible.</p>
+<p>To allow contact again, return to <strong>Blocked people</strong>, choose <strong>Unblock</strong> beside the name and confirm. Your message preferences still apply.</p>
 
 <h3>Remove a player added by hand</h3>
 <p>Use <strong>Remove from team</strong> and confirm. This clears upcoming answers, lineup spots and duties. Past games keep the player. Check for <strong>Not saved</strong> if you lose signal and confirm the removal after reconnecting.</p>
