@@ -23,6 +23,41 @@ function controls({ page }) {
   return { button, heading, select, back };
 }
 
+/** @param {Harness} t @param {string} step */
+async function landscape(t, step) {
+  if (t.size[0] !== "phone") return;
+  const { page } = t;
+  const board = page.locator(".hone-board");
+  try {
+    for (const size of [
+      { width: 568, height: 320 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size);
+      await board.evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      await controls(t).button(step).click();
+      const chart = await board.locator(":scope > svg").boundingBox();
+      const tools = await board.locator(".hone-tools").boundingBox();
+      const pane = await page.locator(".app-page").boundingBox();
+      assert.ok(chart && tools && pane);
+      assert.ok(
+        chart.x + chart.width <= tools.x,
+        "Keep the demo beside its steps",
+      );
+      for (const box of [chart, tools]) {
+        assert.ok(
+          box.y >= pane.y && box.y + box.height <= pane.y + pane.height,
+          `Show the demo and controls together at ${size.width}px`,
+        );
+      }
+    }
+  } finally {
+    await page.setViewportSize({ width: t.size[1], height: t.size[2] });
+  }
+}
+
 /** @param {Shot} capture */
 export function checkDraft(capture) {
   /** @param {Harness} t @param {Traffic} traffic */
@@ -175,6 +210,7 @@ export function checkNet(capture) {
     await heading("Reset after the save");
     await page.getByText(/full goalie gear · Low shots/).waitFor();
     await capture(t, `${id}-save`);
+    await landscape(t, "Read");
     await back("What to practice");
     assert.equal(await select("Focus").inputValue(), "reset");
     await back("Goaltending");
@@ -306,6 +342,7 @@ export function checkAway(capture) {
     await button("Save exercise").click();
     await button("Unsave exercise").waitFor();
     await capture(t, `${name}-bird-dog`);
+    await landscape(t, "Move");
     await back(workouts);
     assert.equal(
       await page

@@ -158,6 +158,22 @@
       max-inline-size: 52rem;
     }
   }
+  /* Reserve the full width for the demonstration on a sideways phone. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    .hone-practice :is(.hp-drill-grid, .hp-columns):has(.hone-board) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-away:has(.hone-board) {
+      padding-block-start: var(--space-xs);
+      gap: var(--space-xs);
+    }
+    .hone-away .hp-heading h1 {
+      font-size: var(--text-xl);
+    }
+    .hone-away .hp-stage > .hone-lesson {
+      grid-row: 1;
+    }
+  }
   @container practice (inline-size < 24rem) {
     .hone-practice .list-row {
       padding-inline: var(--space-sm) var(--space-xs);
