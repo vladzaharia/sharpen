@@ -216,7 +216,7 @@
     "action": "Track into the glove or body. Follow any loose puck immediately.",
     "observed": "The goalie visibly secures the shot without a loose rebound.",
     "more": "A hold is separate from a whistle. These are a subset of the shots faced.",
-    "drill": 30,
+    "drill": 44,
     "kind": "goalie"
   },
   "reset": {
@@ -226,7 +226,7 @@
     "action": "Locate the rebound first. Turn to it and recover toward the new shot line.",
     "observed": "The goalie resets to the rebound before the next shot.",
     "more": "Only live follow-ups count. Immediate jams are excluded.",
-    "drill": 30,
+    "drill": 51,
     "kind": "goalie"
   },
   "press1": {

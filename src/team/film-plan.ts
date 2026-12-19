@@ -1,3 +1,4 @@
+import { topics } from "./coaching/topics.ts";
 import { comparableFilm, filmFacts } from "./film-facts.ts";
 import type { Plan, Review } from "./film-types";
 
@@ -60,21 +61,35 @@ const angle: Coaching = {
   measure: "Set both skates within a second of the catch on 5 of 6 passes.",
 };
 
+const hold: Coaching = {
+  before: "Agree on “covered” and “loose” calls with your defenders.",
+  during:
+    "Watch the puck into your glove or body. Track it immediately if it comes free.",
+  after: "On a shot within reach, did the puck stay secure on first contact?",
+  drill:
+    "Call for one slow pass along the ice. Cushion the puck with the paddle, cover it with your glove and call “covered” or “loose”. No shots or pokes.",
+  measure:
+    "Cover 5 of 6 reachable feeds on the first try. Count loose pucks separately.",
+};
+
 const recovery: Coaching = {
   before: "Agree on a rebound call with the defender covering the slot.",
   during:
     "Follow the puck off the first save. Turn your head and shoulders to the rebound before pushing across.",
   after:
-    "After a low shot, did the puck stay in reach, go wide or come back into the slot?",
+    "When you had time to recover, were you set on the new angle before the second shot?",
   drill:
-    "On the goalie’s signal, send one gentle low shot toward the agreed pad. Track the rebound and recover toward it. No second shot. Collect only on the goalie’s call.",
-  measure: "Cover or steer wide and recover on 5 of 6 low shots.",
+    "On your call, A shoots low and gently. B traps a reachable rebound and waits. Reset to B’s blade. Only a fresh “ready” allows one more low shot. Stop on a cover or a missed rebound.",
+  measure:
+    "On each rebound B controls, check that you stop on the new angle before calling for the shot.",
 };
+
+const goaliePlans = { goalieSet: angle, hold, reset: recovery };
 
 /** Newest first. On-ice goals describe the unit, never individual saves or mistakes. */
 export function filmPlan(
   history: Review[],
-  goalieFocus?: "reset" | "hold" | "goalieSet",
+  goalieFocus?: keyof typeof goaliePlans,
 ): Plan {
   const latest = history[0];
   if (!latest) return { strength: "No shifts to review yet", ...support };
@@ -91,7 +106,7 @@ export function filmPlan(
     // Goals against never identify what the goalie could see or control.
     return plan(
       `${facts.ice} in net. Use the net view if available to check your first move after release.`,
-      goalieFocus === "reset" || goalieFocus === "hold" ? recovery : angle,
+      goaliePlans[goalieFocus ?? "goalieSet"],
     );
   }
 
@@ -151,7 +166,8 @@ export function filmDrill(plan: Plan) {
   if (plan.drill === changes.drill) return 38;
   if (plan.drill === breakout.drill) return 1;
   if (plan.drill === attack.drill) return 6;
-  if (plan.drill === angle.drill) return 31;
-  if (plan.drill === recovery.drill) return 30;
+  if (plan.drill === angle.drill) return topics.goalieSet.drill;
+  if (plan.drill === hold.drill) return topics.hold.drill;
+  if (plan.drill === recovery.drill) return topics.reset.drill;
   return 1;
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { topics } from "../src/team/coaching/topics";
+import { goalieMotion } from "../src/training/goalie-motion";
 import {
   motion,
   type Pair,
@@ -23,6 +25,12 @@ function validTrack(track: Track) {
         frame.every(Number.isFinite) && frame[0] > (track[i - 1]?.[0] ?? -1),
     )
   );
+}
+
+function pathOf(scene: Scene, id: string) {
+  const track = scene.tracks[id];
+  if (!track || stationary(track)) throw new Error(`${scene.asset} · ${id}`);
+  return track;
 }
 
 function checkScene(scene: Scene, key: string) {
@@ -52,6 +60,68 @@ function checkScene(scene: Scene, key: string) {
 }
 
 describe("illustrated training", () => {
+  it("keeps the goalie comparisons inside the rink and out of the net", () => {
+    for (const { show, avoid } of Object.values(goalieMotion)) {
+      expect(show.focus).toBe("G");
+      expect(avoid.focus).toBe(show.focus);
+      expect(avoid.decision).toBe(show.decision);
+      expect(avoid.view).toEqual(show.view);
+      expect(avoid.tracks).not.toEqual(show.tracks);
+      for (const { asset, tracks } of [show, avoid]) {
+        const marks = Object.values(tracks).flatMap((track) =>
+          stationary(track) ? [track] : track.map(([, x, y]): Point => [x, y]),
+        );
+        for (const [x, y] of marks) {
+          // End boards on the left curve around two 28-foot corners.
+          const inside =
+            Math.hypot(Math.max(0, 28 - x), Math.max(0, 28 - y, y - 57)) <= 28;
+          expect(inside, asset).toBe(true);
+          expect(x >= 7.5 && x <= 11 && y > 39.5 && y < 45.5, asset).toBe(
+            false,
+          );
+        }
+      }
+    }
+  });
+
+  it("lines up with the blade and distinguishes a stop from a moving screen", () => {
+    for (const pair of [goalieMotion.d45, goalieMotion.d48]) {
+      const { show, avoid } = pair;
+      expect(show.tracks.p).toEqual(avoid.tracks.p);
+      const error = (scene: Scene) => {
+        const puck = pathOf(scene, "p").at(-1);
+        const goalie = pathOf(scene, "G").at(-1);
+        if (!goalie || !puck) throw new Error(scene.asset);
+        const line =
+          42.5 + ((puck[2] - 42.5) * (goalie[1] - 11)) / (puck[1] - 11);
+        return Math.abs(goalie[2] - line);
+      };
+      expect(error(show)).toBeLessThan(0.02);
+      expect(error(avoid)).toBeGreaterThan(1);
+    }
+  });
+
+  it("holds a second shot for a fresh goalie call and stops on a late recovery", () => {
+    const { show, avoid } = goalieMotion.d51;
+    const calls = (scene: Scene) =>
+      scene.calls?.filter(({ text }) => text === "G · Ready") ?? [];
+    const second = calls(show)[1];
+    expect(calls(avoid)).toHaveLength(1);
+    const shot = pathOf(show, "p");
+    const held = pathOf(avoid, "p");
+    const release = shot.at(-3);
+    if (!release || !second) throw new Error("Missing second shot");
+    const settled = pathOf(show, "G").at(-2);
+    if (!settled) throw new Error("Missing recovery");
+    expect(settled[0]).toBeLessThan(second.from);
+    expect(release[0]).toBeGreaterThan(second.from);
+    expect(release[0]).toBeLessThanOrEqual(second.to);
+    expect(release.slice(1)).toEqual(held.at(-1)?.slice(1));
+    expect(shot.slice(0, held.length - 1)).toEqual(held.slice(0, -1));
+    expect(held.at(-1)?.slice(1)).toEqual(held.at(-2)?.slice(1));
+    expect(shot.at(-1)?.slice(1)).not.toEqual(held.at(-1)?.slice(1));
+  });
+
   it("has one matched pair for every exercise, alternate setup and game situation", () => {
     const exercises = drills.map((_, i) => `d${i}`);
     const alternatives = drills.flatMap((_, i) => variantsFor(i));
@@ -60,7 +130,7 @@ describe("illustrated training", () => {
     const games = Object.keys(motion).filter((k) => !exercises.includes(k));
     expect(games).toHaveLength(27);
     const pairs: Record<string, Pair> = { ...motion, ...variants };
-    expect(Object.keys(pairs)).toHaveLength(97);
+    expect(Object.keys(pairs)).toHaveLength(109);
     for (const [key, pair] of Object.entries(pairs)) {
       checkScene(pair.show, `${key}-show`);
       checkScene(pair.avoid, `${key}-avoid`);
@@ -95,14 +165,21 @@ describe("illustrated training", () => {
       d6: 6,
       scout9: 32,
       scout14: 5,
-      hold: 30,
-      reset: 30,
+      hold: 44,
+      reset: 51,
       press1: 1,
       press2: 1,
     })) {
       expect(motion[key]?.drill, key).toBe(index);
       expect(motion[key]?.transfer, key).toBeTruthy();
     }
+    for (const key of ["goalieSet", "hold", "reset"] as const) {
+      const topic = topics[key];
+      expect(topic.scheme).toBe(key);
+      expect(motion[topic.scheme]?.drill).toBe(topic.drill);
+    }
+    expect(motion.hold?.transfer).toContain("slow pass");
+    expect(motion.reset?.transfer).toContain("new “ready”");
     expect(motion.d6?.transfer).toContain("Score shot placement only.");
     expect(motion.touch?.show.beats[0]).toContain(
       "Scan inside for the checker before the pass arrives.",

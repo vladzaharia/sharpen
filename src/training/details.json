@@ -901,5 +901,238 @@
       "watch": "Watch the defender’s blade take away the pass to the far skater as the puck moves wide."
     },
     "more": []
+  },
+  "standing-post-seal": {
+    "players": "1 goalie",
+    "setup": "Start in the middle of the goal mouth, just off the line. Face up ice with soft knees and the stick covering the gap between your skates.",
+    "fix": "Use a shorter last shuffle. Keep your weight over your skates so you can leave the post in either direction.",
+    "why": "A gap between the pad and post leaves room for a puck from below the goal line.",
+    "progression": "On each hold, look over the near shoulder for an imaginary puck in the corner. Keep the skate in contact.",
+    "resource": "Hockey Canada · Standing post seal",
+    "watch": "Compare the skate and pad contact with the freedom to move both hands.",
+    "space": ["Crease", "Check the posts and clear the goal line. No shots."],
+    "primary": {
+      "channel": "FutureProGoaltending USA",
+      "topic": "Upright post contact",
+      "watch": "Watch how the inside skate meets the post while the goalie stays upright."
+    },
+    "more": []
+  },
+  "goalie-t-push": {
+    "players": "1 goalie",
+    "setup": "Place two cones 12 feet out from the goal line, one 8 feet to either side of centre. Start at the crease edge facing the first cone.",
+    "fix": "Find the new angle with your eyes before turning the lead foot. Start braking sooner if you slide beyond it.",
+    "why": "A clean stop after a long pass gives you time to react when the receiver shoots.",
+    "progression": "Bring the cones closer. Compare the T-push with a short shuffle and choose the move that lets you stop in balance.",
+    "resource": "Hockey Canada · T-pushes",
+    "watch": "Trace the move from the first look to the stop on the lead foot.",
+    "space": [
+      "Crease",
+      "Leave the full arc open. Keep the cones outside your travel path. No shots."
+    ],
+    "primary": {
+      "channel": "Dahan Goaltending",
+      "topic": "Finish the push",
+      "watch": "Look for the push leg coming back under the goalie before the next move."
+    },
+    "more": []
+  },
+  "butterfly-recovery": {
+    "players": "1 goalie",
+    "setup": "Set two cones 12 feet out from the goal line, 6 feet either side of centre. Start halfway up the crease. Use a comfortable butterfly with both knees on the pad blocks.",
+    "fix": "Pick out the target before standing. Keep your chest up and bring the push foot under your hip.",
+    "why": "A rebound to the side asks for a change of direction as you get up.",
+    "progression": "Start on your feet. Settle into the butterfly on a slow count, pause and choose the next side before getting up.",
+    "resource": "Hockey Canada · Recovery from the ice",
+    "watch": "Check the forward hand position and the transition from the pads back to the skates.",
+    "space": [
+      "Crease",
+      "No shots. Rehearse standing first. Skip the kneeling version if it hurts or the pads shift."
+    ],
+    "primary": {
+      "channel": "Evolution Hockey",
+      "topic": "Diagonal recovery",
+      "watch": "Follow the back leg under the body as the goalie returns to a standing set."
+    },
+    "more": []
+  },
+  "goalie-passing-gate": {
+    "players": "1 goalie",
+    "setup": "Make a 3-foot gate off to one side, about 12 feet from the crease edge. Start at the edge with the puck in front of your stick.",
+    "fix": "Shorten the backswing. Guide the heel toward the gate and finish with the blade low.",
+    "why": "A soft, flat outlet gives a teammate time to gather the puck and turn up ice.",
+    "progression": "Narrow the gate by a foot once you hit it from both sides. Keep the pass soft.",
+    "resource": "Hockey Canada · Puck handling",
+    "watch": "Check both hand positions before making a short pass.",
+    "space": [
+      "Net",
+      "Use a quiet side of the zone. Clear the lane beyond the gate. No shots."
+    ],
+    "primary": {
+      "channel": "Dahan Goaltending",
+      "topic": "Short passes",
+      "watch": "Compare the small push used for a nearby teammate with the longer motion used for a clear."
+    },
+    "more": []
+  },
+  "cover-slow-feed": {
+    "players": "1 goalie + 1 skater",
+    "setup": "A stands between the dots with the puck. G starts in a comfortable butterfly inside the crease. Rehearse the cover once with a still puck.",
+    "fix": "Keep the paddle close enough to reach with the glove. Keep your chest up and watch the puck until it stops.",
+    "why": "A clear call tells nearby defenders whether a loose puck still needs attention.",
+    "progression": "Have A feed slightly off centre within glove reach. Keep the pace slow.",
+    "resource": "Hockey Canada · Freezing pucks on the ice",
+    "watch": "See how the paddle slows a low feed before the glove closes over the puck.",
+    "space": [
+      "Crease",
+      "No shots or pokes. A stays back and waits for G’s call. Stop for discomfort or a loose pad."
+    ],
+    "primary": {
+      "channel": "TeamSnap",
+      "topic": "Covering the puck",
+      "watch": "Look at the stick and glove together as the goalie secures the puck on the ice."
+    },
+    "more": []
+  },
+  "goalie-blade-angle": {
+    "players": "1 goalie + 1 skater",
+    "setup": "A stands 10 feet beyond the top of the crease, directly in front of net centre. G starts at the crease edge facing the puck.",
+    "fix": "Use the puck as the middle of your view. Move both feet to correct the angle before turning your shoulders.",
+    "why": "The shot starts at the blade. A stationary shooter can still change the shooting angle.",
+    "progression": "Let A stop halfway across or reverse once. Keep the goalie on their feet.",
+    "resource": "Hockey Canada · Alignment on the puck",
+    "watch": "Compare the shot line from the blade with the line from the shooter’s chest.",
+    "space": [
+      "Crease",
+      "Keep the ice between A and G clear. A stays in place. No shots."
+    ],
+    "primary": {
+      "channel": "Coach Johnny",
+      "topic": "Find the shooting line",
+      "watch": "Trace the line from the puck to net centre and check where the goalie’s chest fits."
+    },
+    "more": []
+  },
+  "follow-behind-net": {
+    "players": "1 goalie + 1 skater",
+    "setup": "A starts below the goal line with the puck. G seals the near post on both feet. Agree on a stop point several feet beyond the far post. Use G’s left and right for calls.",
+    "fix": "Keep both skates facing up ice. Turn your head and shoulders to see the puck, then follow with your feet.",
+    "why": "Switching your view through the net helps you spot a reversal before you commit to the far side.",
+    "progression": "Have A pause behind the net and occasionally reverse. Find the puck before changing posts.",
+    "resource": "Hockey Canada · Behind the goal line",
+    "watch": "Check when to turn the head and how the skates stay near the goal line.",
+    "space": [
+      "Net",
+      "Clear the end boards. Keep A behind the net and G in front. No shots, passes or wrap attempts."
+    ],
+    "primary": {
+      "channel": "Dahan Goaltending",
+      "topic": "Looking behind the net",
+      "watch": "Watch the goalie check each side through the net before moving. Practise the look standing."
+    },
+    "more": []
+  },
+  "match-breakaway": {
+    "players": "1 goalie + 1 skater",
+    "setup": "Mark a wide stop line with two cones 12 feet beyond the crease. A starts in the high slot with the puck. G starts two feet above the crease.",
+    "fix": "If you reach the goal line early, delay the first backward push or shorten the C-cuts.",
+    "why": "A measured retreat leaves room to move if a puck carrier changes direction.",
+    "progression": "Let A change pace once while staying in the middle. Keep the same stop line.",
+    "resource": "Hockey Canada · Breakaway depth",
+    "watch": "Compare the timing of the retreat with the carrier’s speed and angle.",
+    "space": [
+      "Net",
+      "Agree on a slow approach and a clear exit to the side. A stops before the cones. No shots, dekes or contact."
+    ],
+    "primary": {
+      "channel": "Hockey Canada",
+      "topic": "Reading a breakaway",
+      "watch": "Watch when the goalie begins to retreat. Stop the practice rep before the close move and shot."
+    },
+    "more": []
+  },
+  "track-through-traffic": {
+    "players": "1 goalie + 2 skaters",
+    "setup": "A holds the puck high in the slot. B starts wide, halfway from A to the crease. G faces the puck at the crease edge. Use G’s left and right for calls.",
+    "fix": "Keep your feet on the shooting line. Look around the screen with your head before shifting your whole body.",
+    "why": "A moving screen can hide a change of shooting angle even when the carrier stays still.",
+    "progression": "Let A hold the puck in the middle on some reps. Add “middle” to the calls and keep the drill free of shots.",
+    "resource": "Hockey Canada · Tracking through traffic",
+    "watch": "Study the flash screen drill for sightlines. Here the skaters keep the puck on the ice without shooting.",
+    "space": [
+      "Slot",
+      "No shots or passes. B crosses well outside the crease, leaving both lanes clear. No contact."
+    ],
+    "primary": {
+      "channel": "Ontario Minor Hockey",
+      "topic": "Seeing through traffic",
+      "watch": "Follow the goalie’s head as the view opens on either side of the screen."
+    },
+    "more": []
+  },
+  "low-pass-read": {
+    "players": "1 goalie + 2 skaters",
+    "setup": "A starts below the goal line and wide of the post. B waits high in the slot. G seals the near post on both feet. Agree on four passes and four holds in a mixed order.",
+    "fix": "Watch for separation between puck and blade. Leave the post only when the pass starts.",
+    "why": "Reacting to a glance can open the short side while the puck is still below the goal line.",
+    "progression": "Allow a short pause after the fake before A decides to pass or keep the puck.",
+    "resource": "USA Hockey · Advanced pass reads",
+    "watch": "Find the advanced pass-out and wrap reads. Rehearse the decision before adding a shot in a separate drill.",
+    "space": [
+      "Net",
+      "Keep the pass clear of the crease. B stays high. No shots or wrap attempts."
+    ],
+    "primary": {
+      "channel": "Hockey Canada",
+      "topic": "Pass out from behind the net",
+      "watch": "Track the switch from the pass below the goal line to the pass into the slot. Leave out the finish."
+    },
+    "more": []
+  },
+  "goalie-rim-outlet": {
+    "players": "1 goalie + 2 skaters",
+    "setup": "A waits at the side boards with the puck. B shows a target in the far corner. G starts in the crease. Walk through the route behind the net first.",
+    "fix": "Get to the route early. Angle the blade toward the boards to cushion the puck before making the pass.",
+    "why": "A controlled first touch keeps the puck out of the slot while your net is open.",
+    "progression": "Have B change the target by a stride between reps. Look up for the new blade before passing.",
+    "resource": "Hockey Canada · Passing grip",
+    "watch": "Notice how the blocker slides up the shaft and the glove supports the stick above the paddle.",
+    "space": [
+      "Net",
+      "Reserve the entire end. Keep both skaters clear of the net. No shots, contact or pressure."
+    ],
+    "primary": {
+      "channel": "Evolution Hockey",
+      "topic": "Stop a rim and find the outlet",
+      "watch": "Watch the pickup behind the net and the first pass to the far corner. Use the unopposed version."
+    },
+    "more": [
+      {
+        "channel": "Hockey Canada",
+        "topic": "Prepare the stick",
+        "id": "6dsKcfdvkCg",
+        "seconds": 4,
+        "watch": "Watch the shoulder check and the angle of the stick as the puck arrives."
+      }
+    ]
+  },
+  "reset-after-save": {
+    "players": "1 goalie + 2 skaters",
+    "setup": "A starts high in the slot. B waits wide near a faceoff dot. G faces A at the crease edge. Practise the calls with a pass first.",
+    "fix": "Locate the puck before pushing. Brake facing the new blade, check your balance and then give the second call.",
+    "why": "Where the rebound travels determines the next angle. A successful cover ends the play.",
+    "progression": "Move B one stride up or down the circle between attempts. Keep the pause and both calls.",
+    "resource": "Hockey Canada · Spacing shots",
+    "watch": "Check how much time the goalie needs to recover and get set between shots.",
+    "space": [
+      "Net",
+      "Clear both lanes and the area behind the net. One puck. No chasing, tipping or jabbing. Both shots need a separate call from G."
+    ],
+    "primary": {
+      "channel": "Hockey Canada",
+      "topic": "Short rebound recovery",
+      "watch": "Follow the goalie’s turn to the second shooter. Use only the live puck and pause for both calls here."
+    },
+    "more": []
   }
 }
