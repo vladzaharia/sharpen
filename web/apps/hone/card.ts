@@ -1,6 +1,15 @@
-import { forGame } from "../../../src/team/coaching/reads";
+import { forGame, sampleLabel } from "../../../src/team/coaching/reads";
 import type { Finding } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
+
+export function sampleScope(finding: Finding, multiple = true) {
+  return [
+    multiple && finding.games.length > 0 && sampleLabel(finding),
+    finding.unclear > 0 && `${finding.unclear} unclear, excluded`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 // Only a team finding can supply a cue on the Rally game card.
 export function rallyReview(

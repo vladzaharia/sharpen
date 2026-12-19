@@ -111,6 +111,24 @@ async function enter(t, options) {
     [rgb(accent), rgb(accent), rgb(accent), primary],
     `${name} selected colors`,
   );
+  // Keep the next useful action ahead of drill suggestions on a phone.
+  // Test the actual viewport above the fixed nav, including team themes.
+  const hub = page.locator(".hone-hub");
+  await page.evaluate(() => document.fonts.ready);
+  const sections = await hub.locator(".hone-grid h2").allTextContents();
+  assert.equal(
+    sections[0],
+    plus ? (staff ? "Team review" : "Personal coaching") : "Drills",
+  );
+  if (plus && t.size[0] === "phone") {
+    const action = button(page, staff ? "Game film" : "My review");
+    const box = await action.boundingBox();
+    const bar = await page.locator(".app-nav").boundingBox();
+    assert.ok(
+      box && bar && box.y > 0 && box.y + box.height <= bar.y,
+      "The coaching action should be visible without scrolling",
+    );
+  }
   if (!staff || !plus) {
     assert.equal(
       await page
@@ -314,6 +332,11 @@ async function finalReview(t, traffic) {
   await heading(page, "My review");
   await heading(page, "Video estimates");
   await heading(page, "Official stats");
+  const overview = page.locator(".hr-overview");
+  assert.deepEqual(await overview.getByRole("heading").allTextContents(), [
+    "Video estimates",
+    "Official stats",
+  ]);
   await capture(t, "review");
   await button(page, "Report a wrong jersey").click();
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();

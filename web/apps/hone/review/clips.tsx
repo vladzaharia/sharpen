@@ -53,11 +53,13 @@ class PlaybackError extends Error {
 function Movie({
   id,
   label,
+  last,
   clip,
   retry,
 }: {
   id: string;
   label: string;
+  last: boolean;
   clip: FetchClip;
   retry: () => void;
 }) {
@@ -142,7 +144,7 @@ function Movie({
           speed(event.currentTarget.playbackRate === 0.5)
         }
       />
-      <div className="hr-spread">
+      <div className="hr-playback">
         <Button
           variant="quiet"
           disabled={!ready}
@@ -158,6 +160,9 @@ function Movie({
           <RotateCcw size={16} aria-hidden />
           Replay
         </Button>
+        <p role="status" className="hr-meta hr-end">
+          {last ? "No more clips" : ""}
+        </p>
         <Button
           variant="quiet"
           aria-label="Half speed for clip"
@@ -239,6 +244,7 @@ function Player({
         key={`${item.id}-${attempt}`}
         id={item.id}
         label={label}
+        last={last}
         clip={clip}
         retry={() => retry((n) => n + 1)}
       />
@@ -256,9 +262,6 @@ function Player({
       ) : (
         <span className="hr-meta">{markerLabel(item)}</span>
       )}
-      <p role="status" className="hr-meta hr-end">
-        {last ? "No more clips" : ""}
-      </p>
     </div>
   );
 }
@@ -302,7 +305,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
     }
   }
   return (
-    <section className="hr-stack hr-games">
+    <section className="hr-tight hr-games">
       <h2>Recent games</h2>
       <div className="hr-dates">
         {games.map((row, i) => {

@@ -64,7 +64,7 @@
   }
   @container hp-stage (inline-size >= 28rem) {
     .hp-group {
-      grid-template-columns: minmax(0, 1fr) 7rem 10rem;
+      grid-template-columns: minmax(0, 1fr) 7rem 11rem;
     }
     .hp-add > span {
       display: inline;
@@ -79,7 +79,8 @@
     }
   }
   .hp-drill .hp-teaching,
-  .hp-drill .hp-key {
+  .hp-drill .hp-key,
+  .hp-drill .hp-clock {
     gap: var(--space-sm);
   }
   .hp-drill .hp-key > p,
@@ -101,9 +102,6 @@
   }
   .hp-instructions + .hp-instructions {
     padding-block-start: var(--space);
-  }
-  .hp-instructions .hp-steps {
-    gap: var(--space);
   }
   .hp-clock .ui-progress-label {
     flex: 1;

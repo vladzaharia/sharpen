@@ -3,11 +3,7 @@ import { ArrowRight, ArrowUpRight, ChevronRight, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
-import {
-  count,
-  gameDates,
-  sampleLabel,
-} from "../../../src/team/coaching/reads";
+import { count, gameDates } from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
 import { groupLabel } from "../../../src/training/practice";
 import { quickSessions } from "../../../src/training/sessions";
@@ -15,8 +11,8 @@ import { summaries } from "../../../src/training/summary";
 import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch } from "../../workspace";
+import { sampleScope } from "./card";
 import { type HubData, iceTime, type Screen, when } from "./data";
-import { DrillStats } from "./lesson";
 import { DrillPreview } from "./lesson/preview";
 import { HoneMark } from "./mark";
 import { canSave, draftOf } from "./practice/session";
@@ -63,6 +59,7 @@ function Feature({
   const assigned = paired ? coach : undefined;
   const example = assigned?.example;
   const finding = assigned?.focus;
+  const scope = finding && sampleScope(finding);
   const prep = assigned?.page === "prep";
   const next = prep ? data.next : data.last;
   const event =
@@ -86,31 +83,23 @@ function Feature({
       </div>
       <DrillPreview className="hone-rink-map" x={x} />
       <div className="hone-focus">
-        <DrillStats i={i} x={x} />
+        {event && <p className="hone-meta">{event}</p>}
+        <p>{assigned?.cue ?? x.steps[0]}</p>
+        {!event && <p className="hone-meta">{x.target}</p>}
         {finding && example && (
           <Button
             className="hone-observed"
             variant="quiet"
-            aria-label={`History and examples · ${topics[finding.key].name} · ${count(finding)} · ${sampleLabel(finding)}`}
+            aria-label={`History and examples · ${topics[finding.key].name} · ${count(finding)} · ${scope}`}
             onClick={() => examples(example)}
           >
             <span>
               <span>{topics[finding.key].name}</span>
-              <strong>{count(finding)}</strong>
-              <span className="hone-meta">
-                {sampleLabel(finding)}
-                {finding.unclear > 0 &&
-                  ` · ${finding.unclear} unclear, excluded`}
-              </span>
+              <span className="hone-meta">{scope}</span>
             </span>
+            <strong>{count(finding)}</strong>
             <ChevronRight size={17} aria-hidden />
           </Button>
-        )}
-        <p>{assigned?.cue ?? x.steps[0]}</p>
-        {event ? (
-          <p className="hone-meta">{event}</p>
-        ) : (
-          <p className="hone-meta">{x.target}</p>
         )}
       </div>
       <div className="hone-feature-actions">
@@ -277,9 +266,7 @@ function FilmLinks({
   go,
   selection,
 }: Props & { selection: Selection }) {
-  const { evidence, reviews, last, next } = data;
-  const search = useSearch({ strict: false });
-  const params = scopedSearch(search, data.guildId, { team: data.team });
+  const { evidence, reviews, last } = data;
   const { coach, paired } = selection;
   const games = gameDates(
     (staff ? evidence?.team : evidence?.personal) ?? [],
@@ -292,17 +279,118 @@ function FilmLinks({
   const prep = coach?.page === "prep" && shown !== "prep";
   const repeated = !staff && shown === "review" && game?.id === last?.id;
   const targets = evidence?.scouts ?? [];
+  const opponent = targets.length === 1 ? targets[0] : undefined;
+  const matchup =
+    evidence?.matchups.length === 1 ? evidence.matchups[0] : undefined;
   const playerCount = new Set([
     ...(reviews ?? []).map((r) => r.personId),
     ...(evidence?.players ?? []).map((p) => p.id),
   ]).size;
-  if (!data.plus && !last && !next) return null;
+  const links = (
+    <>
+      {prep && (
+        <ListRow
+          name={staff ? "Opponent brief" : "Game prep"}
+          meta={coach.cue}
+          open={<button type="button" onClick={() => go("prep")} />}
+        />
+      )}
+      {game && !repeated && (
+        <ListRow
+          name={staff ? "Team findings" : "My review"}
+          meta={[
+            when(game.at),
+            game.title,
+            review && iceTime(review),
+            review &&
+              review.role === "skater" &&
+              plural(review.shifts, "shift"),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          open={
+            <button
+              type="button"
+              onClick={() => (staff ? go("team") : go("review", game.id))}
+            />
+          }
+        />
+      )}
+      {staff && playerCount > 0 && (
+        <ListRow
+          name="Player coaching"
+          meta={plural(playerCount, "player")}
+          open={<button type="button" onClick={() => go("players")} />}
+        />
+      )}
+      {staff && (
+        <ListRow
+          name="Scouting"
+          meta={
+            opponent
+              ? `${opponent.name} · ${plural(opponent.played, "game")}`
+              : targets.length
+                ? plural(targets.length, "opponent")
+                : "No reports yet"
+          }
+          open={
+            <button
+              type="button"
+              onClick={() => go(targets.length ? "scouting" : "video")}
+            />
+          }
+        />
+      )}
+      {staff && !!evidence?.matchups.length && (
+        <ListRow
+          name="Head to head"
+          meta={matchup?.name ?? plural(evidence.matchups.length, "matchup")}
+          open={<button type="button" onClick={() => go("matchups")} />}
+        />
+      )}
+    </>
+  );
+  if (!staff)
+    return <Games data={data} staff={false} coaching={links} empty={!game} />;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
         <h2>
-          {data.plus && <HoneMark plus />}
-          {data.plus ? (staff ? "Team review" : "Personal coaching") : "Games"}
+          <HoneMark plus />
+          Team review
+        </h2>
+        <Button onClick={() => go("video")}>Game film</Button>
+      </div>
+      <RowList label="Team review" cells={{ last: true }}>
+        {links}
+      </RowList>
+    </section>
+  );
+}
+
+function Games({
+  data,
+  staff,
+  coaching,
+  empty,
+}: Pick<Props, "data" | "staff"> & { coaching?: ReactNode; empty?: boolean }) {
+  const { next, last } = data;
+  const params = scopedSearch(useSearch({ strict: false }), data.guildId, {
+    team: data.team,
+  });
+  if (!coaching && !next && !last) return null;
+  return (
+    <section className="hone-stack">
+      <div className="hone-heading">
+        <h2>
+          {coaching ? (
+            <>
+              <HoneMark plus />
+              Personal coaching
+            </>
+          ) : (
+            "Games"
+          )}
         </h2>
         {staff ? (
           <Link
@@ -311,8 +399,7 @@ function FilmLinks({
             params={{ view: "calendar" }}
             search={params}
           >
-            Calendar
-            <ArrowUpRight size={16} aria-hidden />
+            Calendar <ArrowUpRight size={16} aria-hidden />
           </Link>
         ) : (
           <Link
@@ -320,94 +407,44 @@ function FilmLinks({
             to={playerPaths.schedule}
             search={params}
           >
-            Calendar
-            <ArrowUpRight size={16} aria-hidden />
+            Calendar <ArrowUpRight size={16} aria-hidden />
           </Link>
         )}
       </div>
-      <RowList label="Games" cells={{ last: true }}>
-        {prep && (
-          <ListRow
-            name={staff ? "Opponent brief" : "Game prep"}
-            meta={coach.cue}
-            open={<button type="button" onClick={() => go("prep")} />}
-          />
-        )}
-        {data.plus && game && !repeated && (
-          <ListRow
-            name={staff ? "Team findings" : "My review"}
-            meta={`${when(game.at)} · ${game.title}${review ? ` · ${iceTime(review)}` : ""}`}
-            open={
-              <button
-                type="button"
-                onClick={() => (staff ? go("team") : go("review", game.id))}
-              />
-            }
-          />
-        )}
-        {data.plus && staff && playerCount > 0 && (
-          <ListRow
-            name="Player coaching"
-            meta={plural(playerCount, "player")}
-            open={<button type="button" onClick={() => go("players")} />}
-          />
-        )}
-        {data.plus && staff && (
-          <ListRow
-            name="Scouting"
-            meta={
-              targets.length
-                ? plural(targets.length, "opponent")
-                : "No reports yet"
-            }
-            open={
-              <button
-                type="button"
-                onClick={() => go(targets.length ? "scouting" : "video")}
-              />
-            }
-          />
-        )}
-        {data.plus && staff && !!evidence?.matchups.length && (
-          <ListRow
-            name="Head to head"
-            meta={plural(evidence.matchups.length, "matchup")}
-            open={<button type="button" onClick={() => go("matchups")} />}
-          />
-        )}
-        {data.plus && staff && (
-          <ListRow
-            name="Game film"
-            open={<button type="button" onClick={() => go("video")} />}
-          />
-        )}
-        {[last, next].map((g) =>
-          g ? (
-            <ListRow
-              key={g.id}
-              name={g === last ? "Game report" : (g.spot ?? "Game details")}
-              meta={`${when(g.startsAt)} · ${g.title}`}
-              open={
-                staff ? (
-                  <Link
-                    to="/apps/gameday/$gameId"
-                    params={{ gameId: g.id }}
-                    search={params}
-                  />
-                ) : (
-                  <Link
-                    to={playerPaths.game}
-                    params={{ gameId: g.id }}
-                    search={params}
-                  />
-                )
-              }
-            />
-          ) : null,
-        )}
-      </RowList>
-      {data.plus && !staff && !game && !review && !last && !next && (
+      {empty && !last && !next ? (
         <p className="hone-meta">No reviews yet.</p>
+      ) : (
+        <RowList label="Games" cells={{ last: true }}>
+          {coaching}
+          {[next, last].map((g) =>
+            g ? (
+              <ListRow
+                key={g.id}
+                name={
+                  g === last
+                    ? "Game report"
+                    : (!staff && g.spot) || "Game details"
+                }
+                meta={`${when(g.startsAt)} · ${g.title}`}
+                open={
+                  staff ? (
+                    <Link
+                      to="/apps/gameday/$gameId"
+                      params={{ gameId: g.id }}
+                      search={params}
+                    />
+                  ) : (
+                    <Link
+                      to={playerPaths.game}
+                      params={{ gameId: g.id }}
+                      search={params}
+                    />
+                  )
+                }
+              />
+            ) : null,
+          )}
+        </RowList>
       )}
     </section>
   );
@@ -426,25 +463,28 @@ export function Hub(props: Props) {
         {picker}
       </header>
       <Feature {...props} selection={selection} />
-      <div className="hone-grid" data-coaching={data.plus}>
+      <div className="hone-grid">
+        {data.plus && <FilmLinks {...props} selection={selection} />}
         <Drills {...props} selection={selection} />
-        {!data.plus && <PracticeLinks {...props} selection={selection} />}
-        <div className="hone-column">
-          <FilmLinks {...props} selection={selection} />
-          {draft && (
-            <section className="hone-stack">
-              <h2>Draft check</h2>
-              <p className="hone-meta">
-                {plural(draft.skaters, "skater")} ·{" "}
-                {plural(draft.goalies, "goalie")} · {draft.locked} locked
-              </p>
-              {[...draft.highlights, ...draft.tradeoffs].map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-            </section>
-          )}
-        </div>
-        {data.plus && <PracticeLinks {...props} selection={selection} />}
+        <PracticeLinks {...props} selection={selection} />
+        {(!data.plus || staff) && (data.next || data.last || draft) && (
+          <div className="hone-column">
+            <Games data={data} staff={staff} />
+            {draft && (
+              <section className="hone-stack">
+                <h2>Draft check</h2>
+                <p className="hone-meta">
+                  {plural(draft.skaters, "skater")} ·{" "}
+                  {plural(draft.goalies, "goalie")} · {draft.locked} locked ·{" "}
+                  {draft.open} open
+                </p>
+                {[...draft.highlights, ...draft.tradeoffs].map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </section>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -96,7 +96,7 @@ export function ReviewAnalysis({
       }
     >
       {level && <strong>{levels[level]}</strong>}
-      <DescriptionList>
+      <DescriptionList stacked className="hv-review-games">
         {items.map(({ request, title }, i) => {
           const game = review.games[i];
           if (!game) return null;

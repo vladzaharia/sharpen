@@ -1,18 +1,23 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hone-review .hr-bio {
+  .hone-review :is(.hr-bio, .hr-overview) {
     grid-column: 1 / -1;
-    align-items: center;
     row-gap: var(--space-sm);
+  }
+  .hone-review .hr-bio {
+    align-items: center;
+  }
+  .hone-review .hr-overview > :only-child {
+    grid-column: 1 / -1;
+  }
+  .hone-review .hr-personal > .hr-stack:empty {
+    display: none;
   }
   .hone-review .hr-name {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 var(--control-gap);
-  }
-  .hr-personal .game-figures {
-    padding-block: var(--space-sm);
   }
   .hr-personal :is(.hr-ice, .hr-lengths) {
     background: var(--surface);
@@ -59,13 +64,6 @@
   }
   .hr-personal .hr-measured .ui-action-link:hover {
     text-decoration: underline;
-  }
-  .hone-review .hr-lead .hr-count {
-    font:
-      var(--display-weight) var(--text-xl) / var(--leading-tight)
-      var(--font-display);
-    font-stretch: var(--display-width);
-    letter-spacing: var(--display-tracking);
   }
   .hone-review .hr-lead .hr-cue {
     font-size: var(--text-lg);

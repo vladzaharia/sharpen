@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { InlineCode } from "../packages/ui/src";
 import type {
   FilmApproval,
   FilmReservation,
@@ -114,7 +115,9 @@ export function FilmReview({
         onClose={() => setSelected(null)}
       >
         <p>
-          {submitted.format(reservation.created * 1000)} · {reservation.jobId}
+          <strong>{submitted.format(reservation.created * 1000)}</strong>
+          <br />
+          <InlineCode>{reservation.jobId}</InlineCode>
         </p>
         <p>This counts toward the original month. The analysis stays failed.</p>
         <Checkbox

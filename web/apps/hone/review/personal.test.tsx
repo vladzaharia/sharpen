@@ -99,6 +99,46 @@ function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
 }
 
 describe("personal coaching", () => {
+  it("groups the selected game's estimates and official line before the coaching actions", () => {
+    const props = surface();
+    const review = props.data.reviews?.[0];
+    if (!review) throw Error();
+    review.official = {
+      goalie: false,
+      goals: 1,
+      assists: 2,
+      points: 3,
+      pim: 0,
+      saves: 0,
+      goalsAgainst: 0,
+    };
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    const [estimates, rest] = html.split("Official stats");
+    const [official, coaching] = (rest ?? "").split(topics.onTime.name);
+    expect(estimates).toContain("Video estimates");
+    expect(estimates).toContain("On-ice goals · 2 for · 1 against");
+    expect(official).toContain("Points");
+    expect(official).not.toMatch(/Ice time|On-ice goals|Watch /);
+    expect(coaching).toContain("Watch 0:37");
+    expect(coaching).toContain("Report a wrong jersey");
+  });
+
+  it("keeps the team cue's excluded observations separate from the first shift", () => {
+    const props = surface();
+    props.data.evidence?.team.push({
+      ...entry,
+      key: "support",
+      unclear: 4,
+      games: [{ ...recent, unclear: 4 }, older],
+    });
+    const html = renderToStaticMarkup(<Preparation surface={props} />);
+    const [lead, team] = html.split("<h2>Team cues</h2>");
+    expect(lead).toContain("1 unclear, excluded");
+    expect(lead).not.toContain("4 unclear");
+    expect(team).toContain(topics.support.denom);
+    expect(team).toContain("4 unclear, excluded");
+  });
+
   it("pairs the chosen game's read, clip and exercise and separates the imported plan", () => {
     const props = surface();
     const html = renderToStaticMarkup(<PlayerReview surface={props} />);

@@ -193,11 +193,19 @@ describe("game coaching links", () => {
       role: "skater",
       spot: "Center",
     } as HubData["next"];
-    expect(card(false, "next").html).toContain(
-      "Center · On-time entries · 2 of 4 · 2 games · 2 unclear, excluded",
-    );
-    expect(card(false).html).toContain(
-      "On-time entries · 1 of 2 · 1 unclear, excluded",
-    );
+    const prep = card(false, "next").html;
+    expect(prep).toContain('class="hone-footer-context">Center</span>');
+    expect(prep).toContain("On-time entries · <strong>2 of 4</strong>");
+    expect(prep).toContain("2 games · 2 unclear, excluded");
+    const final = card(false).html;
+    expect(final).toContain("On-time entries · <strong>1 of 2</strong>");
+    expect(final).toContain("1 unclear, excluded");
+    expect(final).not.toContain("2 games");
+    for (const html of [prep, final]) {
+      expect(html).toContain(topics.onTime.action);
+      expect(html.indexOf(topics.onTime.action)).toBeLessThan(
+        html.indexOf("On-time entries"),
+      );
+    }
   });
 });

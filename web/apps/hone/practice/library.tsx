@@ -197,6 +197,7 @@ export function Choices({
           return (
             <ListRow
               key={i}
+              className="hp-rated"
               lead={<DrillPreview x={x} />}
               name={x.title}
               open={
@@ -204,7 +205,7 @@ export function Choices({
               }
               meta={
                 <>
-                  <span className="hp-skill">
+                  <span className="hp-drill-meta">
                     <strong>{x.minutes} min</strong> · {x.skill}
                     {wait &&
                       (x.selectedGoalie && !x.roles.length

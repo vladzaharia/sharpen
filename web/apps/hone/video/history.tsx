@@ -23,8 +23,10 @@ export const inProgress = (job: VideoJob) =>
 function Summary({ job }: { job: VideoJob }) {
   return (
     <>
-      <span>{stamp(job.startsAt)} PT</span>
-      <span>{levels[job.level]}</span>
+      <span className="hv-job-info">
+        <span>{stamp(job.startsAt)} PT</span>
+        <span>{levels[job.level]}</span>
+      </span>
       {job.coverage && (
         <span>
           {clock(job.coverage.seconds)} sampled · {plural(job.clips, "clip")} ·{" "}
