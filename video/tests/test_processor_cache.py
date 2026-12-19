@@ -12,6 +12,7 @@ from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import vision
+from processor.contract import JobError
 from reviewer.contract import Record, settings
 from test_processor import Offline, request
 from test_vision_evidence import proposal
@@ -50,7 +51,9 @@ class PacketTests(Offline):
             self.assertEqual(self.review.call_args.args[2]["maxClips"], 3)
             self.assertFalse(state["cache"])
 
-    def medium(self, count: int = 2, *, cached: bool = True, **changes: object) -> bytes:
+    def medium(
+        self, count: int = 2, *, cached: bool = True, expected: int | None = None, **changes: object
+    ) -> bytes:
         process = vision.process
 
         def scan(inputs: list[Record], root: Path, options: Record) -> Record:
@@ -81,6 +84,7 @@ class PacketTests(Offline):
             self.assertEqual(api.call("GET", "/clip/extra-1")[0], 404)
             code, packet = api.call("GET", "/cache")
             if not cached:
+                self.assertNotIn("cachedClips", state)
                 self.assertEqual(code, 404)
                 return b""
             self.assertEqual(code, 200)
@@ -97,10 +101,22 @@ class PacketTests(Offline):
                     state["clips"][0]["id"].encode(),
                 ):
                     self.assertNotIn(secret, manifest)
-                self.assertEqual(len(json.loads(manifest)["clips"]), min(20, count - 1))
+                stored = len(json.loads(manifest)["clips"])
+                self.assertEqual(stored, min(20, count - 1) if expected is None else expected)
+                self.assertEqual(state.get("cachedClips"), stored)
+                self.assertIs(type(state["cachedClips"]), int)
                 for name in archive.namelist():
                     self.assertRegex(name, "^[a-zA-Z0-9_-]{1,80}$")
             return packet
+
+    def test_report_counts_only_clips_that_survive_packet_validation(self) -> None:
+        with patch(
+            "processor.cache._check_movie", side_effect=[None, JobError("invalid_clip"), None]
+        ):
+            packet = self.medium(4, expected=2)
+        with ZipFile(io.BytesIO(packet)) as archive:
+            rows = json.loads(archive.read("manifest"))["clips"]
+        self.assertEqual([row["id"] for row in rows], ["extra-1", "extra-3"])
 
     def test_no_publication_leaves_no_archive_even_after_paid_review(self) -> None:
         self.review.return_value = {

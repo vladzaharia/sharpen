@@ -16,6 +16,7 @@ import {
 } from "./budget";
 import { expectVideo } from "./evidence";
 import { resolvedOpponent } from "./identity";
+import { scoutCacheLimit } from "./replay-format";
 import {
   allocation,
   liveBarnAccess,
@@ -353,7 +354,7 @@ export function admit(
     }
     expectVideo(
       old.state === "complete" &&
-        old.cache === 1 &&
+        int(old.cache, 1, scoutCacheLimit) &&
         old.updated > a.now - 6 * 86400,
       "No additional clips are available for this game.",
     );
@@ -447,6 +448,11 @@ export function admit(
     minutes: Math.max(1, Math.ceil(duration / 60)),
     feeds: 1,
     gamesRemaining: remaining,
+    // The ledger subtracts already reviewed clips from this fixture total.
+    // Only count extras the processor actually saved in the private packet.
+    ...(old && {
+      rankedClips: (JSON.parse(old.quote) as BudgetQuote).clips + old.cache,
+    }),
   };
   const quote = (commit ? holdBudget : quoteBudget)(
     sql,
@@ -455,6 +461,7 @@ export function admit(
     config,
   );
   expectVideo(quote.clips > 0, "Not enough analysis capacity this month.");
+  expectVideo(!old || (quote.upgrade && quote.clips <= old.cache));
   if (!commit) return { quote, game };
   if (quote.duplicate || quote.state !== "held") return { quote };
   expectVideo(

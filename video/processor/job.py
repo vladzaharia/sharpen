@@ -126,13 +126,14 @@ def _run(
     )
     if job["upgrade"] and not result["reviewed"]:
         pending = candidates
-    cached = bool(pending) and cache.pack(root / "packet", work, job, scope, report, pending)
+    cached = cache.pack(root / "packet", work, job, scope, report, pending) if pending else 0
     return {
         "state": "complete",
         "coverage": report,
         "clips": clips,
         "reviewed": result["reviewed"],
-        "cache": cached,
+        "cache": cached > 0,
+        **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),
         **usage.counters(),
     }

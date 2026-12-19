@@ -251,11 +251,12 @@ def pack(
     scope: Scope,
     report: Record,
     extra: list[Record],
-) -> bool:
+) -> int:
+    """Return the count actually written after eligibility and byte limits."""
     # The reviewer considers only repeated kit sightings for scouting. Preserve
     # those exact timestamps, without track IDs, digit readings or coordinates.
     if not scope.colors or set(scope.colors["home"]) == set(scope.colors["away"]):
-        return False
+        return 0
     rows: list[Record] = []
     files: dict[str, Path] = {}
     room = CACHE_BYTES - _MANIFEST_BYTES - 65536
@@ -293,14 +294,14 @@ def pack(
         files.update(parts)
         room -= size
     if not rows:
-        return False
+        return 0
     manifest = {"binding": _binding(job, scope), "coverage": report, "clips": rows}
     with ZipFile(target, "x", compression=ZIP_STORED) as archive:
         archive.writestr("manifest", json.dumps(manifest, allow_nan=False))
         for name, path in files.items():
             archive.write(path, name)
     require(target.stat().st_size <= CACHE_BYTES, "output_limit")
-    return True
+    return len(rows)
 
 
 def _directory(path: Path) -> int:

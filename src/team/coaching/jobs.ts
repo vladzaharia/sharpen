@@ -17,7 +17,11 @@ import {
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { assignedNumbers, linked } from "./identity";
-import { replayPartLimit } from "./replay-format";
+import {
+  cachedClipCount,
+  replayPartLimit,
+  scoutCacheLimit,
+} from "./replay-format";
 import { pinParent, retainParent, type StoredRequest } from "./replay-parent";
 import { keysForReplay, type ReplayStored } from "./replay-transfer";
 import { archivePrefix } from "./replays";
@@ -88,6 +92,7 @@ export type Update =
       action: "complete";
       result: AnalysisResult;
       cache: boolean;
+      cachedClips?: number;
       replay?: ReplayStored;
     };
 export type Reply = {
@@ -289,7 +294,8 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
     ? sql
         .exec<{ id: string }>(
           `SELECT id FROM hone_jobs WHERE team_id=? AND fixture=?
-    AND level='medium' AND state='complete' AND active=1 AND cache=1 LIMIT 2`,
+    AND level='medium' AND state='complete' AND active=1
+    AND typeof(cache)='integer' AND cache BETWEEN 1 AND ${scoutCacheLimit} LIMIT 2`,
           t.teamId,
           j.fixture,
         )
@@ -503,7 +509,7 @@ export function lifecycle(
     state,
     Number(usable),
     now,
-    Number(usable && update.cache && j.level === "medium"),
+    usable && j.level === "medium" ? cachedClipCount(update) : 0,
     coverage
       ? JSON.stringify(
           !quote.upgrade && update.replay

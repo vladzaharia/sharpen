@@ -192,6 +192,7 @@ function settle(
   const done: Update = {
     action: "complete",
     cache: q.level === "medium",
+    ...(q.level === "medium" && { cachedClips: 20 }),
     replay,
     result: {
       coverage: {

@@ -12,7 +12,7 @@ import {
   type Ticket,
   type Update,
 } from "./jobs";
-import type { ReplayManifest } from "./replay-format";
+import { cachedClipCount, type ReplayManifest } from "./replay-format";
 import {
   clearFilm,
   DeliveryError,
@@ -40,6 +40,7 @@ type Complete = Debits & {
   clips: ReviewedClip[];
   coverage: Coverage;
   cache: boolean;
+  cachedClips?: number;
   replay?: ReplayManifest;
 };
 type Status =
@@ -499,6 +500,7 @@ export class HoneRunner extends DurableObject<Env> {
           result.clips,
           result.reviewed,
           result.cache,
+          ...(result.cachedClips === undefined ? [] : [result.cachedClips]),
         ]),
       ),
     );
@@ -589,12 +591,13 @@ export class HoneRunner extends DurableObject<Env> {
       )
         return this.next(run, 1);
     }
-    const cache =
+    const cachedClips =
       job.level === "medium" &&
-      result.cache === true &&
       keep.clips.length > 0 &&
-      keep.clips.length === result.clips.length;
-    if (cache)
+      keep.clips.length === result.clips.length
+        ? cachedClipCount(result)
+        : 0;
+    if (cachedClips)
       await store(
         "/cache",
         cachePath(job.guildId, job.teamId, job.id),
@@ -603,7 +606,8 @@ export class HoneRunner extends DurableObject<Env> {
       );
     return this.finish(run, {
       action: "complete",
-      cache,
+      cache: cachedClips > 0,
+      ...(cachedClips && { cachedClips }),
       ...(replay && { replay: { parts: replay.parts, mapped: replay.mapped } }),
       result: {
         coverage: result.coverage,

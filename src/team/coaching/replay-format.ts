@@ -47,6 +47,18 @@ export const movieBytes = 64 * 1024 ** 2;
 export const mapBytes = 512 * 1024;
 export const manifestBytes = 128 * 1024;
 export const contextSeconds = 60;
+// The processor packs at most 20 additional cuts inside retained scout film.
+export const scoutCacheLimit = 20;
+export function cachedClipCount(receipt: {
+  cache: boolean;
+  cachedClips?: number;
+}) {
+  if (receipt.cache !== true) return 0;
+  // Before counts were reported, a packet guaranteed just one usable cut.
+  const n = receipt.cachedClips;
+  if (n === undefined) return 1;
+  return Number.isSafeInteger(n) && n > 0 && n <= scoutCacheLimit ? n : 0;
+}
 const inside = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 const int = (v: unknown, lo: number, hi: number) =>
