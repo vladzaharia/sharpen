@@ -5,6 +5,9 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
+# Origins of the two 320 × 200 native crops. Mirror the second before use.
+END_CROPS = ((496, 816), (3068, 802))
+
 # Both uprights lean right going down. The crossbar rises slightly less
 # than the 24 px between the two ice contacts because of perspective.
 _LEAN = 0.32
@@ -66,6 +69,13 @@ def _post(view: NDArray[np.uint8], x: int, y: int, height: int) -> bool:
     col = x + np.rint(_LEAN * steps).astype(np.intp)
     trace = view[(y + steps)[:, None], col[:, None] + np.arange(-1, 2)].min(axis=1)
     return int(trace[-3:].min()) - int(trace[:3].max()) >= 30
+
+
+def intact_post(view: NDArray[np.uint8], x: int, y: int, far: bool) -> bool:
+    """Confirm the same tube, top joint and foot are still visible."""
+    height = 45 if far else 46
+    shift = _rail(view, x, y, height, _LEAN)
+    return shift is not None and abs(shift) <= 2 and _post(view, x, y, height)
 
 
 def _open_mouth(background: NDArray[np.uint8], x: int, y: int) -> bool:

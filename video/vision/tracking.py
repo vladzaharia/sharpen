@@ -14,6 +14,7 @@ from . import panorama
 from .detection import Detector, Player, Point, dark_points, motion
 from .jersey import Palette
 from .media import Source, decode
+from .uprights import Uprights
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
 
@@ -158,6 +159,7 @@ def scan(
     previous = None
     last_ms = None
     tracker = Tracker()
+    posts = Uprights() if source.end_scan is not None else None
     puck = PuckTracker()
     w, h = source.width, source.height
     with closing(decode(source)) as frames:
@@ -180,14 +182,17 @@ def scan(
                 cut = True
             if cut:
                 tracker.active.clear()
+                if posts:
+                    posts = Uprights()
                 puck.previous.clear()
             players = (
                 panorama.players(detector, native, image, colors)
                 if source.panorama
                 else detector.players(image, gray, colors)
             )
+            candidates = posts.filter(native, players, ms) if posts else players
             del native
-            linked, movement = tracker.update(players, camera)
+            linked, movement = tracker.update(candidates, camera)
             if observe is not None and source.angle == "rink":
                 # Emit every real exposure, including empty observations, before
                 # windows or selection. Never hand out a mutable tracker object.
@@ -196,6 +201,8 @@ def scan(
                     for key, p in linked.items()
                 ]
                 observe(source.index, source.observed_at(pts), rows, cut)
+            # A rejected post is still a dark obstruction. Never turn its
+            # removal from the skater list into a new puck candidate.
             points = dark_points(gray, [p.box for p in players])
             pucks = puck.update(points, camera, w)
             signature = cv.resize(image, (24, 14), interpolation=cv.INTER_AREA).tobytes()
