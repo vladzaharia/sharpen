@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import unittest
+from fractions import Fraction
+from pathlib import Path
+from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 
+from vision.detection import Detector, Player
+from vision.end_motion import EndScan
 from vision.goal_frame import goal_frame, same_goal
+from vision.media import Source
+from vision.tracking import scan
 
 
 def _frame(
@@ -36,6 +43,36 @@ def _frame(
 
 
 class GoalFrameTests(unittest.TestCase):
+    def test_proven_posts_leave_tracking_but_keep_the_puck_mask(self) -> None:
+        src = Source(0, Path("unused"), "rink", 0, 4800, 640, 320, Fraction(1, 1000), 30, 0)
+        src.panorama = (3840, 1920)
+        src.gaps[4400] = 4300
+        img = np.full((1920, 3840, 3), 190, np.uint8)
+        img[816:1016, 496:816] = _frame()[:, :, None]
+        post = Player((99, 149, 4, 10), (90, 90, 90), None, None, 20.0, (594, 896, 24, 56))
+        skater = Player((280, 140, 15, 42), (90, 90, 90), None, None, 20.0, (1680, 840, 90, 252))
+        detector = Detector()
+        rows: list[list[list[int]]] = []
+        for enabled in (True, False):
+            src.end_scan = EndScan() if enabled else None
+            rows.clear()
+            frames = ((t, img) for t in range(0, 4800, 200))
+            with (
+                self.subTest(enabled=enabled),
+                patch("vision.tracking.decode", return_value=frames),
+                patch("vision.tracking.panorama.players", return_value=[post, skater]),
+                patch("vision.tracking.dark_points", return_value=[]) as masked,
+            ):
+                samples = list(scan(src, detector, None, lambda _i, _t, r, _cut: rows.append(r)))
+                self.assertEqual(len(rows), 24)
+                for n, (sample, boxes) in enumerate(zip(samples, rows, strict=True)):
+                    expected = [skater] if enabled and 20 <= n < 22 else [post, skater]
+                    self.assertEqual(list(sample.players.values()), expected)
+                    self.assertEqual([tuple(b[1:]) for b in boxes], [p.pano_box for p in expected])
+                    self.assertEqual(masked.call_args_list[n].args[1], [post.box, skater.box])
+                self.assertTrue(samples[22].cut)
+                self.assertNotEqual(rows[-1][0][0], rows[0][0][0])
+
     def test_recheck_requires_both_axes_at_the_calibrated_location(self) -> None:
         for post in [(117, 135), (114, 139), (121, 134)]:
             with self.subTest(location=post):

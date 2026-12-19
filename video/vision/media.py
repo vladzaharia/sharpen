@@ -25,6 +25,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .end_motion import CROP_SHAPE, EndScan
+from .goal_frame import END_CROPS
 
 Image = NDArray[np.uint8]
 Record = dict[str, Any]
@@ -553,10 +554,11 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
     # hstack can rescale very fine MP4 clocks to microseconds. Validate the
     # single native timestamp before splitting the same picture into crops.
     # Still require one full paired output per checked tick in _EndFrames.
+    (lx, ly), (rx, ry) = END_CROPS
     ends = (
         "split=2[main][ends];[ends]format=yuv420p,extractplanes=y,"
         "showinfo@ends=checksum=0,split=2[l][r];"
-        "[l]crop=320:200:496:816[left];[r]crop=320:200:3068:802,hflip[right];"
+        f"[l]crop=320:200:{lx}:{ly}[left];[r]crop=320:200:{rx}:{ry},hflip[right];"
         "[left][right]hstack=inputs=2[crops];[main]"
         if src.end_scan
         else ""
