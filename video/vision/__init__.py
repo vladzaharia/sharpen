@@ -7,10 +7,12 @@ import os
 import shutil
 import tempfile
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import cv2 as cv
 
+from .end_motion import EndScan
 from .index import collect, coverage
 from .jersey import palette
 from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
@@ -32,7 +34,13 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
     folder = root / key
     folder.mkdir()
     relative = f"{root.name}/{key}"
-    render(src, folder, p.frames[0].pts, p.end_pts, [s.pts for s in p.frames])
+    detail = pick.detail if skaters_only else None
+    if detail and detail.omit is not None:
+        p = replace(p, frames=[s for s in p.frames if s.pts != detail.omit])
+    stills = [s.pts for s in p.frames]
+    if detail and detail.pts not in stills:
+        stills = sorted([*stills, detail.pts])
+    render(src, folder, p.frames[0].pts, p.end_pts, stills)
     return {
         "id": key,
         "inputIndex": src.index,
@@ -46,9 +54,10 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
         "quality": p.quality,
         "route": pick.route,
         "frames": [
-            {"at": src.review_at(s.pts), "pts": s.pts, "path": f"{relative}/frame-{i}.jpg"}
-            for i, s in enumerate(p.frames, 1)
+            {"at": src.review_at(pts), "pts": pts, "path": f"{relative}/frame-{i}.jpg"}
+            for i, pts in enumerate(stills, 1)
         ],
+        **({"detailAt": src.review_at(detail.pts)} if detail else {}),
         "tracks": p.evidence(expected, skaters_only),
         "puckCandidates": [
             {
@@ -183,6 +192,8 @@ def process(
     observe(index, at, tracks, cut) receives every sampled rink frame before
     selection. Rows are [source-local id, x, y, w, h] on a 3840x1920 canvas.
     A gap or scene cut breaks links. No observations are added to the report.
+    On supported skater-only panoramas a second in-memory view of the ends
+    can prioritize existing windows. It does not change the coverage clock.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -217,6 +228,17 @@ def process(
         if "gameSeconds" in options:
             for source in sources:
                 source.restrict(inputs[source.index]["offset"], options["gameSeconds"])
+                # This cue was tested on 30 Hz panoramas without goaltenders.
+                # Never use it on a flat, reduced, scouted or unscheduled feed.
+                if (
+                    skaters_only
+                    and options.get("level", "own") == "own"
+                    and maximum >= 5
+                    and source.panorama == (3840, 1920)
+                    and source.angle == "rink"
+                    and 29.9 <= source.fps <= 30.1
+                ):
+                    source.end_scan = EndScan()
         if not goalie_review:
             sources = [s for s in sources if s.angle == "rink"]
         if colors is not None:

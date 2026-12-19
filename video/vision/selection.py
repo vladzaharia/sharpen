@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import math
+from bisect import bisect_left, bisect_right
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 import numpy as np
 
+from .detail import Detail, review_detail
 from .media import US
 from .windows import Proposal
 
@@ -22,6 +25,7 @@ class Pick:
     item: Proposal
     score: float
     route: str
+    detail: Detail | None = None
 
 
 def similar(a: bytes, b: bytes) -> bool:
@@ -70,6 +74,178 @@ def _nearby(pool: list[Proposal], offered: list[Pick], kit: dict[str, bool]) -> 
     return nearby
 
 
+def _end_focus(p: Proposal) -> tuple[float, int] | None:
+    """Only existing cuts with a lead, a finish and the exact measured picture."""
+    src = p.source
+    if src.end_scan is None or not src.end_scan.hints or src.angle != "rink":
+        return None
+    hints = src.end_scan.hints
+    start = src.measured_us(p.frames[0].pts)
+    end = src.end_us(p.end_pts)
+    lo = bisect_left(hints, (start + 3 * US, 0.0))
+    hi = bisect_right(hints, (end - US, 1.0))
+    # Prefer the longer approach when consecutive cuts contain the same moment.
+    return max(
+        (
+            (score - 0.025 * abs((at - start) / US - 5.5), at)
+            for at, score in hints[lo:hi]
+            if review_detail(p, at) is not None
+        ),
+        default=None,
+    )
+
+
+@dataclass(slots=True)
+class _Counts:
+    visits: Counter[Exposure] = field(default_factory=Counter)
+    angles: Counter[str] = field(default_factory=Counter)
+    seen: set[int] = field(default_factory=set)
+
+    def add(self, p: Proposal, groups: dict[str, Exposure], bands: dict[str, int]) -> None:
+        self.visits[groups[p.token]] += 1
+        self.angles[p.source.angle] += 1
+        self.seen.add(bands[p.token])
+
+
+def _coverage(picks: list[Pick]) -> int:
+    """Measured union of the offered intervals on the common game clock."""
+    spans = sorted(
+        (p.source.measured_us(p.frames[0].pts), p.source.end_us(p.end_pts))
+        for p in (row.item for row in picks)
+    )
+    cursor = spans[0][0]
+    total = 0
+    for start, end in spans:
+        total += max(0, end - max(cursor, start))
+        cursor = max(cursor, end)
+    return total
+
+
+def _prioritize(
+    pool: list[Proposal],
+    picks: list[Pick],
+    bands: dict[str, int],
+    groups: dict[str, Exposure],
+    focus: dict[str, float],
+    tie: dict[str, bytes],
+    score: Callable[[Proposal, _Counts], float],
+) -> list[Pick]:
+    """Swap single compatible windows, retaining the audit and general coverage."""
+    ends = {p.token: e for p in pool if (e := _end_focus(p)) is not None}
+    if not ends:
+        return picks
+    capacity = len(picks) // 2
+    occupied = Counter(bands[c.item.token] for c in picks)
+
+    def order(p: Proposal) -> tuple[float, float, bytes]:
+        return -ends.get(p.token, (0.0, 0))[0], -p.quality, tie[p.token]
+
+    def conflicts(a: Proposal, b: Proposal) -> bool:
+        ha, hb = ends.get(a.token), ends.get(b.token)
+        if ha and hb and abs(ha[1] - hb[1]) < 2 * US:
+            return True
+        # Even if one camera is uncalibrated, don't use a second priority
+        # slot for the same moment on their common game clock.
+        if a.source.index != b.source.index:
+            for hint, other in ((ha, b), (hb, a)):
+                if hint:
+                    at = hint[1]
+                    start = other.source.measured_us(other.frames[0].pts)
+                    if start <= at < other.source.end_us(other.end_pts):
+                        return True
+        return False
+
+    def rescore(trial: list[Pick]) -> list[Pick] | None:
+        counts = _Counts()
+        result = []
+        for row in trial:
+            p = row.item
+            grade = score(p, counts)
+            if (row.route != "audit" and grade < 40) or counts.visits[groups[p.token]] >= 12:
+                return None
+            counts.add(p, groups, bands)
+            result.append(Pick(p, grade, row.route, row.detail))
+        return result
+
+    def swap(i: int, candidate: Proposal) -> bool:
+        row = picks[i]
+        old, new = row.item.token, candidate.token
+        if (
+            row.route == "audit"
+            or row.detail
+            or focus[old] > focus[new]
+            or (bands[old] != bands[new] and occupied[bands[old]] == 1)
+        ):
+            return False
+        if any(
+            j != i
+            and (
+                c.item.token == new
+                or conflicts(candidate, c.item)
+                or _duplicates(candidate, c.item)
+            )
+            for j, c in enumerate(picks)
+        ):
+            return False
+        trial = picks.copy()
+        trial[i] = Pick(candidate, 0, "ranked")
+        graded = rescore(trial)
+        if not graded or _coverage(graded) < _coverage(picks):
+            return False
+        picks[:] = graded
+        occupied[bands[old]] -= 1
+        occupied[bands[new]] += 1
+        return True
+
+    # A general pick may already duplicate a camera's observation. Prefer
+    # the audit, then the clearer approach. Use a compatible alternate if
+    # one exists. Never truncate the review to force a particular event.
+    keep: list[Proposal] = []
+    alternatives = sorted((p for p in pool if p.token not in ends), key=order)
+    for i in sorted(range(len(picks)), key=lambda n: (picks[n].route, order(picks[n].item))):
+        row = picks[i]
+        if row.route != "audit" and any(conflicts(row.item, other) for other in keep):
+            eligible = (p for p in alternatives if bands[p.token] == bands[row.item.token])
+            for p in eligible:
+                if swap(i, p):
+                    break
+        keep.append(picks[i].item)
+
+    promoted: list[str] = []
+    for p in sorted((p for p in pool if p.token in ends), key=order):
+        if len(promoted) >= capacity:
+            break
+        index = next((i for i, c in enumerate(picks) if c.item.token == p.token), None)
+        if index is None:
+            # Swap within a band, or use a spare from a repeated band.
+            # Preserve at least half the original sample for general play.
+            found = sum(c.item.token in ends for c in picks)
+            positions = sorted(
+                (
+                    i
+                    for i, c in enumerate(picks)
+                    if c.route == "ranked"
+                    and not c.detail
+                    and (found < capacity or c.item.token in ends)
+                ),
+                key=lambda i: (bands[picks[i].item.token] != bands[p.token], picks[i].score, i),
+            )
+            index = next((i for i in positions if swap(i, p)), None)
+        if (
+            index is not None
+            and picks[index].route == "ranked"
+            and not any(i != index and conflicts(p, c.item) for i, c in enumerate(picks))
+        ):
+            picks[index].detail = review_detail(p, ends[p.token][1])
+            promoted.append(p.token)
+
+    # Offer the audit first. Respect the same score floor and exposure
+    # ceilings if moving the promoted cuts up changes coverage bonuses.
+    priority = {token: i for i, token in enumerate(promoted)}
+    ordered = sorted(picks, key=lambda c: (c.route, priority.get(c.item.token, capacity)))
+    return rescore(ordered) or picks
+
+
 def select(
     pool: list[Proposal],
     limit: int,
@@ -109,16 +285,16 @@ def select(
         )
         focus[p.token] = 1.0 if direct else 0.5
         groups[p.token] = (side, number) if number else (p.source.index, bands[p.token])
-    visits: Counter[Exposure] = Counter()
-    angles: Counter[str] = Counter()
-    seen = set()
     out: list[Pick] = []
     audit = math.ceil(0.15 * strata) if strata >= 5 else 0
 
-    def score(p: Proposal) -> float:
-        n = visits[groups[p.token]]
+    initial = pool
+    counts = _Counts()
+
+    def score(p: Proposal, state: _Counts) -> float:
+        n = state.visits[groups[p.token]]
         coverage = 20 if n == 0 else 10 if n < 3 else 0
-        variety = 7.5 * ((p.source.angle not in angles) + (bands[p.token] not in seen))
+        variety = 7.5 * ((p.source.angle not in state.angles) + (bands[p.token] not in state.seen))
         return round(0.30 * p.quality + 25 * focus[p.token] + coverage + variety, 2)
 
     while pool and len(out) < limit:
@@ -133,19 +309,26 @@ def select(
             choice = min(eligible, key=lambda p: tie[p.token])
             route = "audit"
         else:
-            choice = min(eligible, key=lambda p: (-score(p), -p.quality, tie[p.token]))
+            choice = min(eligible, key=lambda p: (-score(p, counts), -p.quality, tie[p.token]))
             route = "ranked"
-            if score(choice) < 40:
+            if score(choice, counts) < 40:
                 break
-        out.append(Pick(choice, score(choice), route))
-        visits[groups[choice.token]] += 1
-        angles[choice.source.angle] += 1
-        seen.add(bands[choice.token])
+        out.append(Pick(choice, score(choice, counts), route))
+        counts.add(choice, groups, bands)
         pool = [
             p
             for p in pool
-            if visits[groups[p.token]] < 12
-            and not (p.source.angle == "goalie" and angles["goalie"] >= 12)
+            if counts.visits[groups[p.token]] < 12
+            and not (p.source.angle == "goalie" and counts.angles["goalie"] >= 12)
             and not _duplicates(p, choice)
         ]
+    # Measure the available sample after all ordinary exposure, quality and
+    # duplicate checks. Never spend against the raw number of proposals.
+    if (
+        expected is None
+        and review == limit
+        and len(out) >= 5
+        and any(p.source.end_scan and p.source.end_scan.hints for p in initial)
+    ):
+        return _prioritize(initial, out, bands, groups, focus, tie, score)
     return out

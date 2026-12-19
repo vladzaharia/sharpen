@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from .contract import SIDES, Record, ReviewError, Scope
 from .control import NEUTRAL
 from .evidence import Track, repeated
-from .frames import Frame
+from .frames import Frame, numeric
 
 INPUT_LIMIT = 15_000
 OUTPUT_LIMIT = 600
@@ -149,6 +149,17 @@ def packet(
     # Other views fill the largest gaps first. Always disclose sampling times.
     needed = {frames[0].at, clip["at"], frames[-1].at}
     times = {frame.at for frame in frames}
+    if (
+        scope.level == "own"
+        and scope.kind == "scrimmage"
+        and angle == "rink"
+        and "detailAt" in clip
+    ):
+        # Selection only. Keep the original focal time and leave the extra view unmarked.
+        detail = clip["detailAt"]
+        if not numeric(detail, frames[1].at, frames[-2].at) or detail not in times:
+            raise ReviewError("invalid_frame")
+        needed.add(detail)
     if not scope.session:
         for actor in actors:
             kit = actor.kit & times
