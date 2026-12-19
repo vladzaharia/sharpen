@@ -7,6 +7,7 @@ import {
   Options,
   Panel,
 } from "../../../../packages/ui/src";
+import { MANAGE_FILM } from "../../../../src/copy";
 import {
   exampleFor,
   lessons,
@@ -332,7 +333,7 @@ export function Reports(props: Props) {
                 go(goalies ? "goalies" : staff ? "video" : "onice")
               }
             >
-              {goalies ? "Goalies" : staff ? "Game film" : "OnIce"}
+              {goalies ? "Goalies" : staff ? MANAGE_FILM : "OnIce"}
             </Button>
           )
         }

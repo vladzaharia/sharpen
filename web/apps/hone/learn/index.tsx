@@ -1,4 +1,5 @@
 import { Button } from "../../../../packages/ui/src";
+import { MANAGE_FILM } from "../../../../src/copy";
 import { profiles } from "../../../../src/team/coaching/practice-reads";
 import { skills } from "../../../../src/training/skills";
 import { ToggleGroup } from "../lesson";
@@ -37,7 +38,7 @@ export function Learn(props: Props) {
       <link rel="stylesheet" href={style} precedence="hone-learn" />
       <Heading title={title} back={onBack} busy={busy}>
         {page === "watch" && plus && staff && (
-          <Button onClick={() => go("video")}>Game film</Button>
+          <Button onClick={() => go("video")}>{MANAGE_FILM}</Button>
         )}
         {page === "onice" && (
           <Button onClick={() => go("plan")}>

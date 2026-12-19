@@ -104,7 +104,7 @@ async function openDesk(ctx, desk) {
   await scouting.getByRole("heading", { name: "Scouting" }).waitFor();
   await button(scouting, "Back").click();
   assert.equal(desk.reads, 0, "Saved reports are read-only");
-  await button(page, "Game film").click();
+  await button(page, "Manage film").click();
   const video = page.locator(".hone-video");
   await video.getByText("Video analysis is unavailable.").waitFor();
   assert.equal(await video.locator("form,input[type=file]").count(), 0);
@@ -392,7 +392,7 @@ export async function checkDesk(ctx) {
     await own(ctx, desk);
     await scout(ctx, desk);
     await button(page.locator(".hone-video"), "Back").click();
-    await button(page, "Game film").waitFor();
+    await button(page, "Manage film").waitFor();
   } finally {
     await desk.close();
   }

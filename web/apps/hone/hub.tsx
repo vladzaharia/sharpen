@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
+import { MANAGE_FILM } from "../../../src/copy";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import { count, gameDates } from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
@@ -205,7 +206,7 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
     <section className="hone-stack">
       <div className="hone-heading">
         <h2>{staff ? "Team review" : "Film room"}</h2>
-        {staff && <Button onClick={() => go("video")}>Game film</Button>}
+        {staff && <Button onClick={() => go("video")}>{MANAGE_FILM}</Button>}
       </div>
       <RowList
         label={staff ? "Team review" : "Film room"}

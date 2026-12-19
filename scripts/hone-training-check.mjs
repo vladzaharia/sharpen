@@ -101,6 +101,7 @@ export function checkCoaching(capture) {
     await back(home);
     await button("Video").click();
     await heading("Game video");
+    assert.equal(await button("Manage film").count(), staff ? 1 : 0);
     await capture(t, `${id}-video`);
     assert.deepEqual(traffic.clips, ["second"]);
     await page

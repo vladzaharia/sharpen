@@ -187,7 +187,7 @@ describe("Training home", () => {
       expect(html).toContain("View all 52");
       expect(html).toContain("View all 22");
       expect(html).not.toMatch(
-        /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Game film/,
+        /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Manage film|Game film/,
       );
     }
     data.hone = false;

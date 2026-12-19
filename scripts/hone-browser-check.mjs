@@ -154,7 +154,7 @@ async function enter(t, options) {
   if (plus && t.size[0] === "phone") {
     const action = button(
       page,
-      staff ? "Game film" : options.archive ? "View all 2" : "My review",
+      staff ? "Manage film" : options.archive ? "View all 2" : "My review",
     );
     const box = await action.boundingBox();
     const bar = await page.locator(".app-nav").boundingBox();
@@ -167,7 +167,7 @@ async function enter(t, options) {
     assert.equal(
       await page
         .getByRole("button", {
-          name: /^(Player coaching|Scouting|Game film|Head to head)$/,
+          name: /^(Player coaching|Scouting|Manage film|Game film|Head to head)$/,
         })
         .count(),
       0,
@@ -332,7 +332,7 @@ async function player(t, traffic) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function staffReview(t, traffic) {
   const { page } = t;
-  await button(page, "Game film").waitFor();
+  await button(page, "Manage film").waitFor();
   await capture(t, "rally");
   await checkDesk({ page, origin, output });
   await button(page, "Opponent brief").click();
