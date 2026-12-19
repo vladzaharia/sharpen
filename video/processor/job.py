@@ -51,8 +51,15 @@ def _candidates(
         options["maxClips"] += cache.EXTRA
     if job.get("recording"):
         options["coverage"] = "full"
+        if job["recording"]["view"] == "pano":
+            options["providerStart"] = len(job["feeds"])
     if pano:
-        options["panorama"] = True
+        # A mixed job can have unmarked 2:1 uploads. Only cameras verified
+        # for the replay may use native panorama detection.
+        if len(pano) == len(inputs):
+            options["panorama"] = True
+        else:
+            inputs = [{**raw, "panorama": i in pano} for i, raw in enumerate(inputs)]
 
         def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
             if index in pano and 0 <= at < options["gameSeconds"]:

@@ -120,6 +120,7 @@ def _validate(
     maximum = options.get("maxClips")
     review = options.get("reviewClips")
     seconds = options.get("gameSeconds")
+    provider_start = options.get("providerStart", len(inputs))
     kind = options.get("kind", "game")
     expected = options.get("expectedSide")
     if (
@@ -137,6 +138,9 @@ def _validate(
         or expected not in (None, "home", "away")
         or options.get("coverage") not in (None, "clips", "full")
         or not isinstance(options.get("panorama", False), bool)
+        or any(not isinstance(raw.get("panorama", False), bool) for raw in inputs)
+        or type(provider_start) is not int
+        or not 0 <= provider_start <= len(inputs)
         or (
             "gameSeconds" in options
             and (type(seconds) is not int or not 0 < seconds <= MAX_FEED_MS // 1000)
@@ -174,7 +178,8 @@ def process(
     gameSeconds restricts every source to [0, gameSeconds) before sampling.
     For Medium, reviewClips restricts selection for the current review.
     Only nearby candidates for a later review can fill the remaining slots.
-    Internal panorama=True enables native tiles for exact 2:1 rink inputs.
+    Per-input panorama flags override the global default for exact 2:1 rink
+    inputs. providerStart is the first appended provider master, if any.
     observe(index, at, tracks, cut) receives every sampled rink frame before
     selection. Rows are [source-local id, x, y, w, h] on a 3840x1920 canvas.
     A gap or scene cut breaks links. No observations are added to the report.
@@ -205,8 +210,9 @@ def process(
                 if skaters_only
                 else "No home or away labels in practice."
             )
+        panorama = options.get("panorama") is True
         sources = [
-            probe(i, raw, panorama=options.get("panorama", False)) for i, raw in enumerate(inputs)
+            probe(i, raw, panorama=raw.get("panorama", panorama)) for i, raw in enumerate(inputs)
         ]
         if "gameSeconds" in options:
             for source in sources:
@@ -222,7 +228,12 @@ def process(
                 "Behind-net timing uses the supplied offset. Synchronization and ends are unverified."
             )
         report, proposals = collect(
-            sources, colors, options.get("coverage") == "full", limits, observe
+            sources,
+            colors,
+            options.get("coverage") == "full",
+            limits,
+            observe,
+            provider_start=options.get("providerStart"),
         )
         clips = _export(
             select(proposals, maximum, expected, numbers, review_limit=options.get("reviewClips")),
