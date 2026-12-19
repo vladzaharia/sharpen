@@ -5,6 +5,7 @@ import { alertMessage } from "../../src/team/alerts";
 import { detectDiscipline } from "../../src/team/discipline-alerts";
 import { playerTarget } from "../../src/team/league/matching";
 import { LEAGUE_SOURCES } from "../../src/team/league/sources";
+import { leagueName } from "../../src/team/players";
 import {
   isThisYouMessage,
   queueClaimOutcomes,
@@ -146,6 +147,10 @@ function examples(core: Core, guildId: string) {
   const target = playerTarget(provider, league, "900007");
   const asked = at("2026-12-09T15:00");
   const isThisYou = guideMessage(isThisYouMessage(sql, guildId, target), asked);
+  // Keep the sample roster in a fictional league, whichever source supplied the profile.
+  isThisYou.lines = isThisYou.lines.map((line) =>
+    line.replace(leagueName(provider), "Lakeside Hockey League"),
+  );
   at("2026-12-09T16:00");
   queueClaimOutcomes(
     core,

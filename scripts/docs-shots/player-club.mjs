@@ -179,7 +179,7 @@ const drinks = {
   canAnswer: true,
   counts: { in: 5, maybe: 1, out: 1 },
 };
-export const notice = { ...westEntrance(gameNight.id), canBlock: true };
+export const notice = westEntrance(gameNight.id);
 const hero = {
   game: gameNight,
   stage: "day",

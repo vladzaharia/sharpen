@@ -28,6 +28,9 @@ export async function sharpeningNotices() {
       namespace().getByName(guildId),
       async (host, { storage }) => {
         const { sql } = storage;
+        // These sessions are historical. The runtime can fire a past-due alarm
+        // while we read the notices, outside Vitest’s simulated clock.
+        vi.spyOn(storage, "setAlarm").mockResolvedValue(undefined);
         const change = (payload: Record<string, unknown>) =>
           host.mutate(admin, guildId, {
             requestId: crypto.randomUUID(),

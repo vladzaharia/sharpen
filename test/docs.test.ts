@@ -2,6 +2,7 @@ import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { ROLE_SLOT_COPY, SLOT_COPY } from "../src/copy";
+import { DELETE_ACCOUNT } from "../src/core/app-head";
 import {
   APP_ACCENT,
   APP_NAMES,
@@ -12,6 +13,7 @@ import {
 } from "../src/core/app-names";
 import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
 import { playerPaths } from "../src/core/player-paths";
+import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import docs from "../web/generated/docs.json";
@@ -22,6 +24,9 @@ import { outbound } from "./setup";
 const origin = "https://sharpen.example";
 const pages = docs.pages as Record<string, string>;
 const paths = Object.keys(pages);
+// Check the instructions themselves, excluding sidebar, search terms and next-page links.
+const article = (path: string) =>
+  /<article\b[^>]*>([\s\S]*?)<\/article>/.exec(pages[path] ?? "")?.[1] ?? "";
 
 // Served from public/, so a file listed here is a served file.
 const images = new Set(
@@ -106,6 +111,53 @@ describe("the guides under /docs", () => {
     expect(html).toMatch(
       /<h3 id="iphone-and-ipad"[^>]*><svg [^>]*platform-mark--ios"[^>]*>.*?<\/svg>iPhone and iPad<\/h3>/,
     );
+  });
+
+  it("lets a signed-out reader reach the account request page without making a request", async () => {
+    for (const base of [origin, "https://docs.sharpen.here"]) {
+      const guide = new URL(publicUrl("/docs/start/account", base), base);
+      const account = publicUrl(DELETE_ACCOUNT, base);
+      const { html, response } = await fetchPage(guide.pathname, guide.origin);
+      expect(response.status).toBe(200);
+      expect(html).toContain(`href="${account}">Delete account</a>`);
+      const request = await SELF.fetch(new URL(account, guide), {
+        redirect: "manual",
+      });
+      expect(request.status).toBe(200);
+      expect(await request.text()).toContain("Sign in to request deletion");
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("connects both game views to the shared phone instructions", () => {
+    const stride = "/docs/player/app";
+    const rally = "/docs/captain/game-day";
+    for (const source of [stride, rally]) {
+      expect(article(source)).toContain('href="/docs/start/game-day"');
+      expect(article(source)).toContain(
+        'href="/docs/start/shortcuts#next-game"',
+      );
+    }
+    const day = article("/docs/start/game-day");
+    expect(day).toContain(`href="${stride}#follow-trip"`);
+    expect(day).toContain(`href="${rally}#follow-team"`);
+  });
+
+  it("names each in-app tour in the guide for the app that offers it", () => {
+    const guides = {
+      player: "/docs/player/app",
+      gameday: "/docs/captain/game-day",
+      sharpening: "/docs/player/sharpeners",
+      dashboard: "/docs/admin",
+    };
+    for (const { surface, label } of TOURS) {
+      if (!label) continue;
+      const path = guides[surface ?? "dashboard"];
+      const text = article(path)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&");
+      expect(text, path).toContain(label);
+    }
   });
 
   it("covers every role and channel before installation", () => {

@@ -64,8 +64,7 @@ export const draft = () => ({
   published: null,
 });
 
-// Kim can block Nik, the other leader who posted the announcement.
-const announcement = { ...westEntrance("g1"), canBlock: true };
+const announcement = westEntrance("g1");
 export const announcementText = announcement.text;
 const replies = players.slice(0, 7).map(({ id, name, number }, i) => ({
   personId: id,

@@ -1,47 +1,63 @@
 <!--
 title: Captain alerts
-description: Compare the private team thread and the messages Captains and Alternates receive when the team needs a decision.
+description: Check who’s short, act on a lineup or schedule change and see who took an alert.
+aliases: Captains thread, goalie out, short bench, league minimum, late out, late in, could not post, sheet differs, I’m on it
 group: discord
 order: 2
 -->
-<p>Sharpen uses a private thread per team in <a href="/docs/start/requirements#channels">Captains</a>, then tries the team channel. Only that team’s Captains and Alternates receive the fallback messages.</p>
+<p>Check your team’s private thread under <a href="/docs/start/requirements#channels">Captains</a> or the team channel. If neither can host a private thread, look for a <a href="#direct">direct message</a>.</p>
+
 <h2 id="status">Game status</h2>
+<p>Check the opponent and start time. Here nine players have answered In. Use <a href="/docs/captain/discord#panel-tabs">Manage game</a> to see who hasn’t answered.</p>
 {{post:status:captains}}
 
 <h2 id="attendance">Short bench</h2>
-<p>With a goalie out, use <a href="/docs/captain/discord#goalie-out">Manage game</a> to find cover.</p>
+<p>For a goalie who drops out, choose <a href="/docs/captain/discord#goalie-out">Manage game → Game → Find goalie</a> while requests are open.</p>
 {{post:missingGoalie:captains}}
 <h3 id="short">Below the team’s target</h3>
+<p>Choose <strong>Nudge</strong>, check the selected names in <strong>Answers</strong> and choose <strong>Send nudge</strong>. For cover, choose <a href="/docs/captain/subs#find-sub">Find sub</a>.</p>
 {{post:short:captains}}
 <h3 id="minimum">Below the league minimum</h3>
-<p>Only eligible players count toward a league minimum. Check the rulebook before filling the gap.</p>
+<p>Only eligible players count toward the league minimum. At the rink, use <a href="/docs/start/game-day#at-the-rink">Roll call in Rally</a> to check who’s actually there.</p>
 {{post:minimum:captains}}
 
 <h2 id="replies">Replies after publication</h2>
 <h3 id="late-out">A player drops out</h3>
+<p>Here Sam’s spot is open. Choose <strong>Manage game</strong> to <a href="/docs/captain/lineups#when-someone-drops-out">fill the gap</a>. If you see a suggested move, check the name first. Choosing it can publish the change immediately.</p>
 {{post:lateOut:captains}}
 <h3 id="late-in">A player becomes available</h3>
+<p>Pat answered after the lineup went out. Choose <strong>Add as spare</strong> to include Pat or <strong>Keep off</strong> to leave Pat out. Both choices change the draft. <a href="/docs/captain/lineups#publish">Publish the update</a> for the team to see it.</p>
 {{post:lateIn:captains}}
 
 <h2 id="schedule">Game changes</h2>
 <h3 id="moved">New start time</h3>
+<p>Check the new time, then review who still needs to <a href="/docs/discord/players#moved">confirm their reply</a>.</p>
 {{post:changed:captains}}
 <h3 id="called-off">Game called off</h3>
+<p>Review any gathering attached to the game. It can still go ahead.</p>
 {{post:called:captains}}
 <h3 id="review">Schedule conflict</h3>
-<p>When the league or rink differs from an edit, check both values before choosing which one to keep.</p>
+<p>Here the team lists Rink 2 and the league lists Rink 1. Check which is right. Choose <strong>Use league</strong> for Rink 1 or <strong>Keep ours</strong> for Rink 2. Review a <a href="/docs/captain/discord#schedule-differs">rink schedule change</a> the same way.</p>
 {{post:channelChange:captains}}
+<h3 id="could-not-post">Missing game card</h3>
+<p>Check the team channel and ask a manager to <a href="/docs/admin/messages#when-a-post-fails">check posting access</a>. Choose <strong>Retry</strong> to post the card again.</p>
+{{post:cantPost:captains}}
 
 <h2 id="access">Access request</h2>
+<p>Check the name and jersey number. Choose <strong>Open in Discord</strong> to view the member, then grant the team role if you have permission or ask a manager.</p>
 {{post:access:captains}}
+
 <h2 id="sheet">Roll call and the game sheet</h2>
+<p>Check <a href="/docs/captain/game-day#roll-call">Roll call</a> against the league sheet. Here <strong>Use sheet</strong> counts Pat as having played. <strong>Keep ours</strong> keeps the no-show.</p>
 {{post:sheet:captains}}
 
 <h2 id="routing">Where alerts go</h2>
 <h3 id="moved-thread">A new thread</h3>
-<p>The old thread points to its replacement.</p>
+<p>Choose <strong>Open thread</strong> in the old thread to see new alerts.</p>
 {{post:thread:captains}}
 <h3 id="direct">No private thread available</h3>
-<p>Each team lead receives a direct message. Choose <strong>I'm on it</strong> to claim the alert.</p>
+<p>Each Captain and Alternate gets a direct message. Choose <strong>I’m on it</strong> to let the others know you’ll handle it. Use <strong>Rally</strong> to act.</p>
 {{post:fallback:dm}}
+<p>Kim’s name and the time now appear on the alert. Another leader can still take over. Check the latest message before asking for another goalie.</p>
+{{post:claimed:dm}}
 <p>See <a href="/docs/captain/discord#captain-alerts">how to handle each alert</a> and <a href="/docs/discord/league">league decisions</a>.</p>

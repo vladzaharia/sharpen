@@ -7,11 +7,13 @@ Manage games, lineups, ice times and skate sharpening for a Discord server.
 - Sharpeners and administrators use [Grind](https://grind.sharpen.here/) to scan labels, work through reservations and record Walk-ins.
 - Managers and administrators use [Front Office](https://frontoffice.sharpen.here/) to run teams, schedules and server settings.
 
-Sign in with Discord. Select the app icon at the top left to open **Switch apps**. To switch servers, choose the current server name, select another club, then open an app.
+[Sign in](https://docs.sharpen.here/start/sign-in) with your club’s Discord account the first time. To add another method, open **Settings → Sign-in methods** in Stride or Rally. See [Account and privacy](https://docs.sharpen.here/start/account) to block someone, report a problem or sign out.
+
+In a browser, choose the app icon at the top left to open **Switch apps**. Choose the server name to switch clubs. In the installed apps, the logo takes you home. Switch clubs using the club selector in Stride or the team name in Rally.
 
 In Front Office, look for **Server**, **Teams**, **Sharpening** and **Ice times** at the top on desktop or along the bottom on phones. Your roles and enabled modules determine which menus appear.
 
-[Download Stride or Rally for Android](https://vladzaharia.github.io/sharpen/). The [installation guide](https://docs.sharpen.here/start/apps#android) covers direct APKs and Sharpen’s F-Droid repository.
+[Install Stride or Rally](https://docs.sharpen.here/start/apps#add-an-app-to-your-phone) through TestFlight on iPhone or iPad. On Android, use your Google Play invitation if you have one, or [get the APK or F-Droid link](https://vladzaharia.github.io/sharpen/).
 
 [Guides](https://docs.sharpen.here/) · [Emoji gallery](https://sharpen.here/emojis) · [Terms](https://sharpen.here/terms) · [Privacy](https://sharpen.here/privacy)
 
@@ -21,18 +23,20 @@ In Discord, open `/team` or answer **In**, **Maybe** or **Out** on the game card
 
 In Stride and Rally, open **Calendar** for games, practices and gatherings. With ice times enabled, choose **All events** to find Stick and Puck and Drop-In sessions. Your picks appear in **My plans**. Reserve your place with the rink separately.
 
+On your phone, [sync a calendar](https://docs.sharpen.here/player/app#phone-calendar) in one app per destination. For [game day](https://docs.sharpen.here/start/game-day), choose **Follow trip** in Stride for departure and dressing times. Captains and Alternates can also choose **Follow team** in Rally for replies, goalie coverage, roll call and wrap-up. [Widgets and shortcuts](https://docs.sharpen.here/start/shortcuts) show the next game and open common tasks.
+
 ## Profiles and teams
 
-Open `/profile` in Discord to register, edit your profile or review reservations. Register before booking a sharpening or requesting a hollow. Your preferred hollow can differ from the current hollow on your skates.
+Open `/profile` in Discord to register, edit your profile or review reservations. Register before booking a sharpening or requesting a hollow. In Stride, check **My profile → My skates**. When the last known cut matches your preference, they appear together under **On skates & preferred**.
 
 In Front Office, open **Server** → **People** for member profiles. Sharpeners without a **Server** menu use **Sharpening** → **People**.
 
-Open **Teams** → **Team list** to link Discord roles and channels or upload a team logo. Administrators assign individual ranks and enable rulebooks. Players can look up a rule with `/rules` in Discord.
+Open **Teams** → **Team list** to link Discord roles and channels or upload a team logo. Administrators [assign individual team ranks](https://docs.sharpen.here/admin/teams#ranks) and enable rulebooks. Players can look up a rule with `/rules` in Discord.
 
 ## Booking a sharpening
 
-- In Discord, choose **Reserve slot** on the session post and submit your hollow. If the cut changes or the current hollow is unknown, check the details and choose **Confirm reservation**.
-- In Stride, open **Sharpening** and choose **Reserve** under **Sessions**. Pick a hollow and choose **Confirm reservation**. To change a booking, choose **Change**, then **Save changes**.
+- In [Discord](https://docs.sharpen.here/player/sharpening#in-discord), choose **Reserve slot** on the session post. Select a hollow. If asked for **Hollow on your skates**, choose the current cut, **Same as requested** or **I don’t know**. Choose **Submit** and, if asked, **Confirm reservation**.
+- In [Stride](https://docs.sharpen.here/player/sharpening#in-stride), open **Sharpening** and choose **Reserve** under **Sessions**. Check the requested cut and the hollow on your skates, then choose **Confirm reservation**. To change a booking, choose **Change**, then **Save changes**.
 
 Check the arrival time on your reservation. Stride shows rink time first and adds device time when the offsets differ. For a hollow change, arrive at the session start. The Sharpener works on these pairs last and uses at least 10 passes per blade.
 
@@ -56,7 +60,7 @@ In Discord, `/sharpen` opens the private scheduling form. Use `/sharpen channel:
 
 With the full command, leaving out `post_days_before` or setting it to zero posts immediately.
 
-Administrators set the time zone under **Server** → **Time zone**. The default is America/Los_Angeles. Existing series keep their original zone. A repeat skips dates that don’t exist and local times that occur twice or never occur.
+Administrators set **Club time** under **Server → Settings → Time zone**. The default is America/Los_Angeles. Existing series keep their original zone. A repeat skips dates that don’t exist and local times that occur twice or never occur.
 
 Managers and administrators can schedule sessions. Administrators can also grant access to Organizers or every member. Without an Organizers role, Sharpeners can schedule too. Before the session starts, its creator, a Sharpener or an administrator can cancel it.
 
@@ -85,7 +89,7 @@ Each new ring starts at 320 cycles. **Set remaining** corrects the estimate for 
 
 ## Front Office permissions
 
-Front Office checks each server’s Discord permissions and roles. **Administrator** or **Manage Server**, or a role chosen under Administrators, gives full access. Managers can set team defaults. Administrators control modules and choose the Manager, Organizer and Sharpener roles. Sharpeners can manage equipment and reservations. Scheduling access alone lets an Organizer create sessions.
+Front Office checks each server’s Discord permissions and roles. **Administrator** or **Manage Server**, or a role chosen under Administrators, gives full access. Managers can set team defaults and map the Captains and Alternates roles. Administrators control modules, individual team ranks, team-specific message schedules and the Managers, Organizers and Sharpeners roles. Sharpeners can manage equipment and reservations. Scheduling access alone lets an Organizer create sessions.
 
 To share equipment, you need administrator access on both servers. Shared usage and replacements update every connected server. Returning to **Own equipment** permanently ends sharing for that server. The pool keeps its history.
 
