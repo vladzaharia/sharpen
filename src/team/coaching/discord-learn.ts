@@ -11,7 +11,7 @@ import { draftReasons, draftSummary } from "../smartmatch/reasons";
 import { button, check, keyOf, row, type Training } from "./discord-controls";
 import { drillLinks, observation } from "./discord-game";
 import { drillOption } from "./discord-library";
-import { lessons, profiles, sample } from "./practice-reads";
+import { lessons, profiles, recordingDates, sample } from "./practice-reads";
 import { count, sampleLabel } from "./reads";
 import { topics } from "./topics";
 
@@ -132,9 +132,10 @@ function reports(c: Training, action: string) {
     action === "coach-pick" ? picks.find((p) => p.f.key === c.value) : picks[0];
   if (action === "coach-pick") check(primary);
   const rows: MessageRows = [];
+  const when = recordingDates(dates.map((d) => d.at));
   const lines = [
     target.label !== c.data.name ? escapeMarkdown(target.label) : "",
-    date ? `${dayLabel(date.at)} · ${escapeMarkdown(date.title)}` : "",
+    date ? `${when(date.at)} · ${escapeMarkdown(date.title)}` : "",
   ];
   if (primary) {
     const { f, setup } = primary;
@@ -184,7 +185,7 @@ function reports(c: Training, action: string) {
         [
           { label: "All dates", value: "all", default: !date },
           ...part.map((d) => ({
-            label: `${dayLabel(d.at)} · ${d.title}`,
+            label: `${when(d.at)} · ${d.title}`,
             value: keyOf(d.id),
             default: d.id === date?.id,
           })),

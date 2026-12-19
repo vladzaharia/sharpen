@@ -138,12 +138,7 @@ export function honeQuery(guild: string, team: string, staff: boolean) {
     refetchOnMount: "always" as const,
   });
 }
-export const when = (at: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "America/Los_Angeles",
-  }).format(at * 1000);
+export { monthDay as when } from "../../../src/core/game-clock";
 export function iceTime(review: Pick<Recap, "seconds" | "role">) {
   return `${clock(review.seconds)} ${review.role === "goalie" ? "in net" : "on ice"}`;
 }

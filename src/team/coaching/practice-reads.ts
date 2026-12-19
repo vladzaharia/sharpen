@@ -1,3 +1,4 @@
+import { clock, dayLabel, monthDay } from "../../core/game-clock";
 import {
   comparisonGames,
   firstShift,
@@ -110,6 +111,23 @@ export function profileKey(p: Profile) {
   return p.subject.kind === "player"
     ? `player-${p.subject.id}`
     : p.subject.kind;
+}
+
+// A tournament can have two games against the same opponent on one day.
+// Keep a single date compact. A second faceoff adds the time to both rows.
+export function recordingDates(starts: number[]) {
+  const days = new Map<number, string>();
+  const counts = new Map<string, number>();
+  for (const at of starts) {
+    if (days.has(at)) continue;
+    const day = dayLabel(at);
+    days.set(at, day);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
+  return (at: number) => {
+    const day = days.get(at) ?? dayLabel(at);
+    return (counts.get(day) ?? 0) > 1 ? `${clock(at)} · ${monthDay(at)}` : day;
+  };
 }
 
 export function sample(p: Profile, game?: string) {

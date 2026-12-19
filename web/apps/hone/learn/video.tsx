@@ -9,6 +9,7 @@ import {
 import {
   profileKey,
   profiles,
+  recordingDates,
 } from "../../../../src/team/coaching/practice-reads";
 import { teaching, topics } from "../../../../src/team/coaching/topics";
 import { dayLabel, plural } from "../../../team/format";
@@ -50,6 +51,7 @@ export function Video(props: Props) {
   const dates = [
     ...new Map(moments.map(({ game }) => [game.id, game])).values(),
   ];
+  const when = recordingDates(dates.map((d) => d.at));
   const current = filters.game
     ? dates.find((d) => d.id === filters.game)
     : dates[0];
@@ -78,7 +80,7 @@ export function Video(props: Props) {
                 <Options
                   options={dates.map((d) => ({
                     id: d.id,
-                    name: `${dayLabel(d.at)} · ${d.title}`,
+                    name: `${when(d.at)} · ${d.title}`,
                   }))}
                   value={current.id}
                   onChange={(e) =>

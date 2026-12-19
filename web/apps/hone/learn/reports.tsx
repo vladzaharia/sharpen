@@ -13,6 +13,7 @@ import {
   type PracticeSubject,
   profileKey,
   profiles,
+  recordingDates,
   sample,
 } from "../../../../src/team/coaching/practice-reads";
 import { count, roleOf } from "../../../../src/team/coaching/reads";
@@ -23,7 +24,7 @@ import { relatedSkill } from "../../../../src/training/skills";
 import { goaliePace } from "../../../../src/training/summary";
 import { dayLabel, plural } from "../../../team/format";
 import { sampleScope } from "../card";
-import { iceTime, when } from "../data";
+import { iceTime } from "../data";
 import { DrillPreview } from "../lesson/preview";
 import { coachingSetup } from "../training-choice";
 import { SkillLinks } from "./ice";
@@ -173,7 +174,7 @@ function Lesson({
         <div className="hl-heading">
           <div>
             <h2>{title}</h2>
-            <span className="hone-meta">{caption}</span>
+            {caption && <span className="hone-meta">{caption}</span>}
           </div>
           {f && <strong>{count(f)}</strong>}
         </div>
@@ -304,9 +305,7 @@ function Coaching({ selection }: { selection: Selection }) {
             : topic.name
         }
         cue={topic.action}
-        caption={[date && when(date.at), sampleScope(f, !date)]
-          .filter(Boolean)
-          .join(" · ")}
+        caption={sampleScope(f, !date)}
         f={f}
       />
     </>
@@ -344,6 +343,7 @@ export function Reports(props: Props) {
   }
   const result = sample(subject, filters.game);
   const { dates, date, findings, recap } = result;
+  const dateLabel = recordingDates(dates.map((d) => d.at));
   const selection = { ...result, subject: subject.subject, props };
   const choose = all.length > 1;
   return (
@@ -365,7 +365,7 @@ export function Reports(props: Props) {
             <Options
               options={dates.map((d) => ({
                 id: d.id,
-                name: `${dayLabel(d.at)} · ${d.title}`,
+                name: `${dateLabel(d.at)} · ${d.title}`,
               }))}
               value={date?.id ?? ""}
               empty="All dates"

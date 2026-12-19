@@ -4,6 +4,7 @@ import {
   lessons,
   profileKey,
   profiles,
+  recordingDates,
   sample,
   trainingPosition,
 } from "../src/team/coaching/practice-reads";
@@ -107,6 +108,16 @@ function data(): HoneData {
   };
 }
 describe("coaching from reviewed opportunities", () => {
+  it("shows both faceoffs on a doubleheader and keeps single days short in Pacific time", () => {
+    const first = Date.UTC(2026, 11, 9, 19) / 1000;
+    const second = first + 21600;
+    const next = first + 86400;
+    const label = recordingDates([second, next, first, next]);
+    expect(label(first)).toMatch(/^11:00\sAM · Dec 9$/);
+    expect(label(second)).toMatch(/^5:00\sPM · Dec 9$/);
+    expect(label(next)).toBe("Thu Dec 10");
+  });
+
   it("opens TrainAway for the upcoming position or the member's last recorded role", () => {
     const d = data();
     expect(trainingPosition(d, false)).toBe("skater");
