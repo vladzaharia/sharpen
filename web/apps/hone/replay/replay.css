@@ -82,6 +82,21 @@
     inset-inline-end: var(--space-sm);
     z-index: 1;
   }
+  .rp-follow svg {
+    display: none;
+  }
+  @container replay (max-width: 35rem) {
+    .rp-follow .button {
+      inline-size: var(--control-height);
+      padding: 0;
+    }
+    .rp-follow span {
+      display: none;
+    }
+    .rp-follow svg {
+      display: block;
+    }
+  }
   .rp-pending,
   .replay-pending,
   .rp-wait {

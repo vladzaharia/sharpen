@@ -188,8 +188,8 @@ export function panoTargets(
       const dy = (other[2] - v) * scale;
       if (
         (dx < half + 2 && dy >= -aboveSkates - 4 && dy < bottom + 4) ||
-        (dx < 14 + (other[3] * scale) / 2 &&
-          dy >= 6 &&
+        (dx < 17 + (other[3] * scale) / 2 &&
+          dy >= 5 &&
           dy - other[4] * scale < bottom)
       ) {
         clearance = 0;

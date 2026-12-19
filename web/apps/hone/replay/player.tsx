@@ -9,6 +9,7 @@ import {
   Play,
   Rewind,
   RotateCcw,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -471,8 +472,13 @@ export function Player({
             />
             {following && view === "auto" && (
               <div className="rp-follow">
-                <Button onClick={() => image.current?.reset()}>
-                  Stop following
+                <Button
+                  aria-label="Stop following"
+                  title="Stop following"
+                  onClick={() => image.current?.reset()}
+                >
+                  <X size={20} aria-hidden />
+                  <span>Stop following</span>
                 </Button>
               </div>
             )}
