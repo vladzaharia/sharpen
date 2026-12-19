@@ -39,7 +39,7 @@ class Proposal:
         first, last = visible[0][0], visible[-1][0]
         if last.ms - first.ms < 400 or first.signature == last.signature:
             return None, []
-        return visible[0][1], [s.ms / 1000 for s, _ in visible]
+        return visible[0][1], [self.source.review_at(s.pts) for s, _ in visible]
 
     def evidence(self, expected: str | None, skaters_only: bool) -> list[Record]:
         w, h = self.source.width, self.source.height
@@ -52,7 +52,7 @@ class Proposal:
                 x, y, bw, bh = sample.players[key].box
                 observations.append(
                     {
-                        "at": sample.ms / 1000,
+                        "at": self.source.review_at(sample.pts),
                         "box": [round(p, 5) for p in (x / w, y / h, bw / w, bh / h)],
                     }
                 )

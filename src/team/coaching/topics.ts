@@ -31,6 +31,8 @@ export const reverse = (side: Side): Side =>
   side === "home" ? "away" : "home";
 export type Angle = "rink" | "goalie";
 export type ClipMarker = {
+  reel?: string;
+  replay?: { start: number; end: number };
   id: string;
   at: number;
   angle: Angle;

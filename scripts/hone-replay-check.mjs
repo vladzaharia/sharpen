@@ -1,0 +1,264 @@
+// @ts-check
+import assert from "node:assert/strict";
+import sharp from "sharp";
+import {
+  gameId,
+  partSeconds,
+  scoutClip,
+  viewer,
+} from "./hone-replay-fixture.mjs";
+
+/** @typedef {import("playwright").Page} Page */
+/** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
+/** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
+/** @param {Page | import("playwright").Locator} page @param {string} name */
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+/** @param {Page} page @param {string} name */
+const radio = (page, name) => page.getByRole("radio", { name, exact: true });
+/** @param {Page} page */
+const clock = (page) => page.getByRole("slider", { name: "Game clock" });
+
+/** @param {Page} page */
+export async function privateScreen(page) {
+  // The film room also contains an independent lesson with public references.
+  const root = page.locator(".hone-scrimmages, .replay-room, .hr-games");
+  const copy = await root.evaluate((el) => {
+    const words = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) words.push(walker.currentNode.textContent);
+    for (const node of el.querySelectorAll(
+      "[aria-label],[title],[aria-valuetext]",
+    )) {
+      words.push(
+        node.getAttribute("aria-label"),
+        node.getAttribute("title"),
+        node.getAttribute("aria-valuetext"),
+      );
+    }
+    return words.join(" ");
+  });
+  assert.ok(copy.trim());
+  assert.doesNotMatch(
+    copy,
+    /https?:\/\/|[$€£¢]|\b(?:usd|dollars?|costs?|budgets?|charges?|credits?|prices?|pricing|paid|billing|fees?|openai|anthropic)\b/i,
+  );
+  assert.equal(
+    await root
+      .locator("a[href], iframe, video[src], source[src], [download]")
+      .count(),
+    0,
+  );
+}
+
+// Check decoded pixels in the composited surface. The renderer may use
+// WebGL or Canvas 2D, and radio state alone cannot detect a blank frame.
+/** @param {Page} page @param {"red"|"green"|"blue"} color */
+export async function frame(page, color) {
+  const surface = page.locator(".hone-replay-surface");
+  await surface.waitFor();
+  await page.locator(".rp-wait").waitFor({ state: "hidden" });
+  const image = await surface.screenshot({ animations: "disabled" });
+  const pixels = await sharp(image)
+    .resize(9, 9, { fit: "fill" })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  const offset = (4 * 9 + 4) * 3;
+  const center = [...pixels.subarray(offset, offset + 3)];
+  const channel = ["red", "green", "blue"].indexOf(color);
+  const value = center[channel] ?? 0;
+  assert.ok(
+    value > 135 && center.every((n, i) => i === channel || value > n + 30),
+    `Expected ${color} center, got ${center}`,
+  );
+}
+
+/** @param {Traffic["replays"]} reads @param {number} seconds @param {number} [part] */
+function paired(reads, seconds, part = Math.floor(seconds / partSeconds)) {
+  assert.deepEqual(
+    new Set(reads.filter((r) => r.part === part).map((r) => r.kind)),
+    new Set(["movie", "map"]),
+    `Video and map at ${seconds}s`,
+  );
+}
+
+/** @param {Harness} t @param {Traffic} traffic @param {string} action @param {string} id @param {number} at */
+async function openReplay({ page, errors }, traffic, action, id, at) {
+  const start = traffic.replays.length;
+  await button(page, action).click();
+  const name = id === gameId ? "Game replays" : "Scrimmage replay";
+  await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+  await clock(page).waitFor();
+  await frame(page, "blue");
+  assert.deepEqual(errors, []);
+  assert.equal(Number(await clock(page).inputValue()), at, action);
+  assert.ok(await radio(page, "Auto").isChecked());
+  await button(page, "Play").waitFor();
+  const reads = traffic.replays.slice(start);
+  assert.equal(reads[0]?.kind, "index");
+  assert.ok(
+    reads.every((r) => r.id === id),
+    "Only the selected recording may load",
+  );
+  paired(reads, at);
+  await privateScreen(page);
+}
+
+/** @param {Page} page @param {Traffic} traffic */
+async function controls(page, traffic) {
+  const before = traffic.replays.length;
+  await radio(page, "Pano").click();
+  assert.ok(await radio(page, "Pano").isChecked());
+  assert.ok(await button(page, "Zoom in").isDisabled());
+  await frame(page, "red");
+  await radio(page, "Auto").click();
+  assert.ok(await radio(page, "Auto").isChecked());
+  await frame(page, "blue");
+  await button(page, "Zoom in").click();
+  await button(page, "Reset camera").click();
+  assert.equal(await clock(page).inputValue(), "0");
+  assert.equal(
+    traffic.replays.length,
+    before,
+    "Reframing must reuse the decoded video",
+  );
+
+  await clock(page).fill("76");
+  await frame(page, "green");
+  assert.equal(Number(await clock(page).inputValue()), 76);
+  paired(traffic.replays.slice(before), 76);
+  await button(page, "Play").click();
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input[aria-label="Game clock"]');
+    return input instanceof HTMLInputElement && input.valueAsNumber > 76;
+  });
+  await button(page, "Pause").click();
+  await button(page, "Play").waitFor();
+  assert.ok(Number(await clock(page).inputValue()) > 76);
+}
+
+/** @param {Harness} t @param {Traffic} traffic @param {string} action @param {number} at @param {()=>Promise<void>} [capture] */
+export async function checkScrimmageReplay(t, traffic, action, at, capture) {
+  const { page } = t;
+  const date = page.getByRole("combobox", { name: "Scrimmage date" });
+  const jersey = page.getByRole("combobox", { name: "Jersey" });
+  const day = await date.inputValue();
+  const number = await jersey.inputValue();
+  await openReplay(t, traffic, action, `scrimmage-${day}`, at);
+  if (capture) {
+    if (t.size[1] >= 1100) {
+      const video = await page.locator(".replay-room .rp-stage").boundingBox();
+      const cues = await page.locator(".replay-room .rp-stack").boundingBox();
+      assert.ok(
+        video && cues && video.x + video.width <= cues.x,
+        "Keep the full video beside the play list on desktop",
+      );
+    }
+    await capture();
+    await controls(page, traffic);
+  }
+  if (number === "0") {
+    await radio(page, "Shifts").click();
+    await button(page, "Shift 2 · #0").waitFor();
+  }
+  await button(page, "Back").click();
+  await date.waitFor();
+  assert.equal(await date.inputValue(), day);
+  assert.equal(await jersey.inputValue(), number);
+  assert.equal(await clock(page).count(), 0);
+}
+
+/** @param {Page} page @param {Traffic} traffic */
+async function scoutReplay(page, traffic) {
+  const start = traffic.replays.length;
+  await button(page, "Scouting").click();
+  await button(page, "Ice Hogs vs Blue Team").click();
+  const watch = button(page, "Inside pressure · Watch clip · Ice Hogs");
+  await watch.waitFor();
+  assert.equal(traffic.replays.length, start);
+  await watch.click();
+  const slider = clock(page);
+  const bounds = async () => [
+    Number(await slider.getAttribute("min")),
+    Number(await slider.getAttribute("max")),
+  ];
+  await frame(page, "blue");
+  assert.deepEqual(await bounds(), [160, 170]);
+  paired(traffic.replays.slice(start), 160, 8);
+  await button(page, "Watch in context").click();
+  assert.deepEqual(await bounds(), [100, 230]);
+  await slider.fill("102");
+  await frame(page, "blue");
+  await slider.fill("226");
+  await frame(page, "green");
+  await button(page, "Back to clip").click();
+  await frame(page, "blue");
+  assert.deepEqual(await bounds(), [160, 170]);
+  assert.equal(await slider.inputValue(), "160");
+  const reads = traffic.replays.slice(start);
+  assert.ok(reads.every((r) => r.id === scoutClip.id));
+  paired(reads, 102, 2);
+  paired(reads, 226, 14);
+  const player = page.locator(".rp-screen");
+  await button(player, "Play").click();
+  await button(player, "Pause").waitFor();
+  await button(page, "Avoid").click();
+  await button(player, "Play").waitFor();
+  await privateScreen(page);
+  for (const heading of ["Game review", "Scouting", "Team coaching"]) {
+    await button(page, "Back").click();
+    await page
+      .getByRole("heading", { name: heading, exact: true, level: 1 })
+      .waitFor();
+  }
+}
+
+/** @param {Harness} t @param {Traffic} traffic @param {import("./hone-browser-fixture.mjs").Scenario} [options] */
+export async function checkGameReplay(t, traffic, { staff } = {}) {
+  await openReplay(t, traffic, "Game replays", gameId, 0);
+  assert.equal(await clock(t.page).getAttribute("max"), "3600");
+  if (!staff && t.size[0] === "phone") {
+    // Losing the viewer grant on the next part must also remove prior pixels.
+    await t.context.clearCookies({ name: viewer.name });
+    await clock(t.page).fill("86");
+    await t.page.getByText("Replay unavailable.", { exact: true }).waitFor();
+    assert.equal(await t.page.locator(".hone-replay-surface").count(), 0);
+    assert.ok(
+      traffic.replays.some((r) => r.kind === "denied" && r.id === gameId),
+    );
+    await t.context.addCookies([
+      { ...viewer, url: new URL(t.page.url()).origin },
+    ]);
+    const before = traffic.replays.length;
+    await button(t.page, "Retry").click();
+    await frame(t.page, "blue");
+    assert.equal(traffic.replays[before]?.kind, "index");
+    paired(traffic.replays.slice(before), 0);
+  }
+  const { page } = t;
+  await button(page, "Outlet support").first().click();
+  await frame(page, "blue");
+  assert.equal(await clock(page).inputValue(), "33");
+  await button(page, "Freeze at 0:37").click();
+  await frame(page, "green");
+  assert.equal(await clock(page).inputValue(), "37");
+  await button(page, "Low outlet").click();
+  await page
+    .getByRole("heading", { name: "Low outlet", exact: true })
+    .waitFor();
+  await button(page, "Back").click();
+  await frame(page, "green");
+  assert.equal(await clock(page).inputValue(), "37");
+  await button(page, "Next moment").click();
+  await frame(page, "green");
+  await button(page, "Freeze at 1:32").click();
+  await frame(page, "blue");
+  await button(page, "All moments").click();
+  assert.equal(await clock(page).getAttribute("max"), "3600");
+  assert.equal(await clock(page).inputValue(), "92");
+  await button(t.page, "Back").click();
+  await button(t.page, "Game replays").waitFor();
+  if (staff) await scoutReplay(t.page, traffic);
+  assert.deepEqual(traffic.clips, []);
+  assert.deepEqual(traffic.writes, []);
+}

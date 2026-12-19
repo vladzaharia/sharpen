@@ -6,7 +6,7 @@ import type { MessageRows } from "../../protocol";
 import { filmClock, filmFacts } from "../film-facts";
 import type { Film } from "../film-types";
 import { resultLineOf } from "../result";
-import { check, keyOf, link, row, type Training } from "./discord-controls";
+import { check, keyOf, row, type Training } from "./discord-controls";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import {
   comparisonGames,
@@ -15,14 +15,18 @@ import {
   sampleLabel,
   teachingSetup,
 } from "./reads";
+import { scrimmageKey } from "./scrimmage-types";
 import { sampleTime } from "./time";
 import { topics } from "./topics";
 import type { Recap } from "./view";
 
 const SUPPRESS_EMBEDS = 1 << 2;
 
-export function discordFilmFacts(review: Film) {
-  const { ice, average, longest, zones, overlaps, source } = filmFacts(review);
+export function discordFilmFacts(
+  review: Film,
+  chart?: ReturnType<Training["open"]>,
+) {
+  const { ice, average, longest, zones, overlaps } = filmFacts(review);
   const clock = [review.role === "goalie" ? `${ice} in net` : `${ice} on ice`];
   if (review.role === "skater") clock.push(counted(review.shifts, "shift"));
   if (average) clock.push(`${average} average`);
@@ -54,11 +58,7 @@ export function discordFilmFacts(review: Film) {
         .map((p) => `#${p.number} for ${p.time}`)
         .join(" · ")}`,
     );
-  return {
-    lines,
-    chart: source ? link("Shift chart", source) : undefined,
-    flags: source ? SUPPRESS_EMBEDS : 0,
-  };
+  return { lines, chart, flags: chart ? SUPPRESS_EMBEDS : 0 };
 }
 
 function recapLines(review: Recap, facts: string[]) {
@@ -140,7 +140,18 @@ function review(c: Training, action: string) {
       .toArray().length
   )
     lines.push(resultLineOf(c.sql, date.id) ?? "");
-  const facts = recap && discordFilmFacts(recap);
+  // Only the same dated, confirmed jersey can link a recap to its shifts.
+  const session =
+    recap &&
+    c.data.scrimmages?.sessions.find(
+      (s) => scrimmageKey(s.date) === date.id && s.myNumber === recap.number,
+    );
+  const jersey = session && {
+    scrimmage: session.date,
+    number: session.myNumber,
+  };
+  const facts =
+    recap && discordFilmFacts(recap, jersey && c.open("Shift chart", jersey));
   if (recap && facts) lines.push(...recapLines(recap, facts.lines));
   const times = c.data.evidence?.times?.find((t) => t.id === date.id);
   const player = times?.players.find((p) => p.id === c.actor.personId);
@@ -224,9 +235,12 @@ function review(c: Training, action: string) {
   rows.push(row(...nav, c.home, c.plan));
   if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
     rows.push(row(c.open("Full review", "review", date.id)));
+  const replay = c.data.replays?.find((r) => r.game === date.id);
+  if (jersey) rows.push(row(c.open("Watch replay", { ...jersey, replay: 0 })));
+  else if (replay) rows.push(row(c.open("Watch replay", "replays", replay.id)));
   if (facts?.chart) rows.push(row(facts.chart));
   const reply = c.page(title, lines, rows);
-  reply.data.flags |= facts?.flags ?? 0;
+  reply.data.flags |= replay ? SUPPRESS_EMBEDS : (facts?.flags ?? 0);
   return reply;
 }
 

@@ -1,0 +1,183 @@
+// @ts-check
+import assert from "node:assert/strict";
+import { inflateRawSync } from "node:zlib";
+import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
+
+/** @typedef {import("../src/team/coaching/replay-format").ReplayIndex} ReplayIndex */
+/** @typedef {import("../src/team/coaching/replay-format").ReplayTick} ReplayTick */
+/** @typedef {import("./hone-browser-fixture.mjs").Hub} Hub */
+/** @typedef {{id:string, kind:"index"|"plays"|"movie"|"map"|"denied", part?:number}} ReplayRead */
+
+export const gameId = "game-10000000-0000-4000-8000-000000000001";
+export const viewer = /** @type {const} */ ({
+  name: "hone_fixture",
+  value: "viewer",
+  httpOnly: true,
+  sameSite: "Strict",
+});
+/** @type {import("../src/team/coaching/topics").ClipMarker} */
+export const scoutClip = {
+  id: "20000000-0000-4000-8000-000000000001",
+  at: 164,
+  angle: "rink",
+  matched: true,
+  score: 94,
+  replay: { start: 160, end: 170 },
+};
+export const dates = [
+  "2025-01-12",
+  "2025-01-05",
+  "2024-12-29",
+  "2024-12-22",
+  "2024-12-15",
+  "2024-12-08",
+];
+
+// Mirror the private projection. A goal's displayed time and playback lead
+// are both relative to the scrimmage, never to a source recording.
+/** @param {boolean} staff */
+export function sessions(staff) {
+  return dates.map((date) => {
+    const {
+      video: _video,
+      skaters,
+      goals,
+      ...session
+    } = scrimmageFixture(date);
+    return {
+      ...session,
+      goals: goals.map((goal) => ({ ...goal, watchAt: 24 })),
+      skaters: skaters.map((skater) => ({ ...skater, url: "" })),
+      ...(staff && { links: [] }),
+    };
+  });
+}
+
+// Generated 160x80 H.264 MP4, 10 seconds at 10 fps. Green, red and blue
+// vertical bars (60, 40 and 60 pixels). No encoder needed on the CI runner.
+const movie = inflateRawSync(
+  Buffer.from(
+    "7VVBaBNBFP27ia1U0ZVW7aGVCFoqtSGpNYhWSW0POWjpRQ8q2E022yzdbdbdSagRMVoFLUWK9ZRgyKFQvUR6DQhBevBQvKsoVQ815KDHgof6Z9KM24CF3jxkyJ/3/s6fP3/+n/ABoEMlt03Njp8GEIEiSsAw+/2orxnxeBIAdCMZU2DLcP1gILDf3yFstarXg7DtEHFDmVjyBPIbZIKd6drG+87OzaOMssVHhqLJSDyGUn+vbjZfWWbQG1N0q7aS1JSo0/Iq6vGQPKnoUWoj+AxtUkXSljSYU2cIx5TqWodiRVVHiHsTlu7Z5L9sEtYRF2xiKw6b53Iy4v9nAvJ4pRBiqGZx8BLaB055+/q9fp/Po2vhqb5Av2NH+8YGzl60GhIullo2vsLhccSPLd7SME23m06jA6FMWgB37P3+d2gtmbJtbp5PRbIJsR0+UbcjDr0N9VRdpGgTiTv0biMZnUL0EIth7X71dwwnFEKLdc2IMqTjqLMwWExLNk3dualX022CePwVidNDOxWZbWbOMUMqZsgfoBnCb+v4zGlVJEONOTIvrOJTZFUj9LsIZ6rf3XR9TqjG2UZUhWwNWXhJrMQkvuZdqCj0VYvVhTmUPpSWhvwP4s4Z+CqQz0YfPzx7YAaaB0yQEvPzsyUTBlxP7/qC4skgSCew6CudYnjffX8ziCXwHFrugD0A6eui/+bCd9+ROe0BajHY3TUMglAC6d50WnItsQl3jIHqM6ELmsIjIyPFyuJiIVesFIrlcmWxQEkqVa5QkssVU5XXGI93MOO58OTteqFn5tuSd2V55c7as+lP7eeXWiOt4Vs/L//+/GLt3Icv9hsG9J/fNJgJSvnxKhvjLM1ZnrMSZ6s1lgXOPJxxf1nuL8v9Zbm/LPeX5f4y3F+G+2vE14ivEd9O4hsyVIu2rB6CuNlhao2mrke6XAJrR9jArFqLHfoD",
+    "base64",
+  ),
+);
+export const partSeconds = 10;
+// Pano always centers red. Auto looks right (blue), then left (green).
+/** @type {ReplayTick[]} */
+const ticks = Array.from({ length: partSeconds * 5 }, (_, i) => [
+  i < 25 ? 45 : -45,
+  0,
+  48,
+  100,
+  null,
+]);
+const headers = {
+  "Cache-Control": "private, no-store",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "X-Content-Type-Options": "nosniff",
+};
+
+/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log */
+export async function serveReplay(route, data, log) {
+  const req = route.request();
+  const params = new URL(req.url()).searchParams;
+  assert.equal(params.get("guild"), data.guildId);
+  if (req.resourceType() === "media") {
+    assert.ok(params.has("part") && !params.has("map") && !params.has("plays"));
+  } else {
+    assert.equal(req.resourceType(), "fetch");
+    assert.equal(req.headers()["x-sharpen-guild"], data.guildId);
+  }
+  const id = params.get("id");
+  assert.ok(data.plus && id);
+  if (
+    !(await req.headerValue("cookie"))
+      ?.split("; ")
+      .includes(`${viewer.name}=${viewer.value}`)
+  ) {
+    log.push({ id, kind: "denied" });
+    return route.fulfill({
+      status: 403,
+      headers,
+      json: { error: "Unavailable." },
+    });
+  }
+  const session = data.scrimmages?.sessions.find(
+    (s) => `scrimmage-${s.date}` === id,
+  );
+  const marker = data.evidence?.team
+    .flatMap((f) => f.games.flatMap((game) => game.clips))
+    .find((c) => c.id === id && c.replay);
+  const game = data.replays?.find((g) => g.id === (marker?.reel ?? id));
+  const scout = data.evidence && id === scoutClip.id;
+  const seconds = session
+    ? session.endsAt - session.startsAt
+    : scout
+      ? 3600
+      : game?.seconds;
+  assert.ok(seconds && seconds % partSeconds === 0, "Unlisted replay");
+  const part = params.get("part");
+  const keys = ["guild", "team", "id"];
+  if (part !== null) keys.push("part");
+  if (params.has("map")) keys.push("map");
+  if (params.has("plays")) keys.push("plays");
+  assert.deepEqual([...params.keys()].sort(), keys.sort());
+  if (params.has("plays")) {
+    assert.ok(
+      session &&
+        part === null &&
+        !params.has("map") &&
+        params.get("plays") === "1",
+    );
+    log.push({ id, kind: "plays" });
+    return route.fulfill({ headers, json: [] });
+  }
+  // Only [100,230) surrounds this scouting clip. Two parts belonging to
+  // earlier clips are withheld, so the first authorized R2 index is 2.
+  const first = scout ? 2 : 0;
+  const count = scout ? 13 : seconds / partSeconds;
+  if (part === null) {
+    assert.ok(!params.has("map"));
+    /** @type {ReplayIndex} */
+    const index = {
+      version: 1,
+      seconds,
+      lens: [0, 0, 0],
+      parts: Array.from({ length: count }, (_, i) => ({
+        index: first + i,
+        start: (scout ? 100 : 0) + i * partSeconds,
+        seconds: partSeconds,
+      })),
+    };
+    log.push({ id, kind: "index" });
+    return route.fulfill({ headers, json: index });
+  }
+  assert.match(part, /^(0|[1-9]\d*)$/);
+  assert.ok(Number(part) >= first && Number(part) < first + count);
+  if (params.has("map")) {
+    assert.equal(params.get("map"), "1");
+    log.push({ id, kind: "map", part: Number(part) });
+    return route.fulfill({ headers, json: ticks });
+  }
+  log.push({ id, kind: "movie", part: Number(part) });
+  const range = req.headers().range?.match(/^bytes=(\d+)-(\d*)$/);
+  if (range) {
+    const lo = Number(range[1]);
+    const end = Math.min(
+      range[2] ? Number(range[2]) + 1 : movie.length,
+      movie.length,
+    );
+    assert.ok(lo >= 0 && end > lo);
+    return route.fulfill({
+      status: 206,
+      headers: {
+        ...headers,
+        "Accept-Ranges": "bytes",
+        "Content-Range": `bytes ${lo}-${end - 1}/${movie.length}`,
+      },
+      body: movie.subarray(lo, end),
+      contentType: "video/mp4",
+    });
+  }
+  return route.fulfill({ headers, body: movie, contentType: "video/mp4" });
+}

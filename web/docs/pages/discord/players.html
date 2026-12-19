@@ -1,53 +1,67 @@
 <!--
 title: Player messages
-description: Read the private messages for replies, sub requests, game day, lineup changes and schedule changes.
-aliases: private reminders, direct messages
+description: Test Discord messages and answer a reminder, sub request or schedule change.
+aliases: private reminders, direct messages, Test DM, DMs blocked, sub invitation, waitlist, clear phone number, Is this you
 group: discord
 order: 1
 -->
-<p>Players receive these messages from Sharpen. <a href="/docs/admin/messages#nudges-and-game-day-messages">Reminder preferences</a> and <a href="/docs/admin/messages#quiet-hours">quiet hours</a> affect when they arrive.</p>
+<h2 id="test-dm">Check your direct messages</h2>
+<p>In Stride, open <strong>Settings</strong> and choose <strong>Test DM</strong> beside <strong>Discord reminders</strong>. If you see <strong>DMs blocked</strong> on <strong>/profile</strong> in Discord, allow direct messages from server members and choose <strong>Test DM</strong> there. You can try again after a minute.</p>
+{{post:testDm:dm}}
+<p>Choose <a href="/docs/player/games#reminders-and-messages">Reminders</a> to change which messages you get. Choose <strong>All</strong> for nudges. <a href="/docs/player/app#phone-alerts">Phone alerts</a> have their own settings.</p>
 
 <h2 id="reminder">Waiting for a reply</h2>
-<p>A nudge goes to a player who chose Maybe or hasn’t replied.</p>
+<p>You can get a nudge if you chose <strong>Maybe</strong> or haven’t replied. Choose an answer here. <a href="/docs/player/games#add-a-note">Note</a> sends details to your Captains and Alternates.</p>
 {{post:nudge:dm}}
 
 <h2 id="answered">Reply set by a team lead</h2>
+<p>Check who answered for you and which game they chose. Here Kim marked you in. To change it, choose <strong>Maybe</strong> or <strong>Out</strong>.</p>
 {{post:answered:dm}}
 
 <h2 id="subs">Sub requests</h2>
-<p>A Captain or Alternate can <a href="/docs/captain/subs#find-sub">ask for a skater or a goalie</a>. The first eligible player to accept gets the spot.</p>
+<p>Check the team and position. The invitation shows the time in the game’s time zone. Choose <strong>I’m in</strong> to accept or <strong>Can’t</strong> to pass. Look for <strong>You’re in</strong> before heading to the rink.</p>
 <h3 id="skater">Skater</h3>
 {{post:sub:dm}}
 <h3 id="goalie">Goalie</h3>
 {{post:goalie:dm}}
+<p>The first eligible player to accept gets the spot. Even after your <a href="/docs/player/team#sub">turn to answer</a>, you can still accept while the spot is open. Choosing <strong>Can’t</strong> is final. Requests close when the team stops asking, the spot fills or there are 30 minutes left before puck drop.</p>
+<p>Choose <strong>Block sender</strong> to stop direct requests from that person. The message then offers <strong>Unblock sender</strong>. You can also <a href="/docs/start/account#blocked-people">unblock them in Settings</a>.</p>
 
 <h2 id="waitlist">A spot opens</h2>
+<p><strong>Moved up from the waitlist</strong> means you have a spot. Check your assignment. If your plans changed, choose <strong>Can’t make it</strong> to free the spot.</p>
 {{post:promoted:dm}}
 
 <h2 id="lineup">A new assignment</h2>
-<p>After publication, only players whose placement changes need a personal update.</p>
+<p>Check your line, pair or goalie spot. <strong>Game card</strong> opens the team’s <a href="/docs/discord#lineup">published lineup</a>.</p>
 {{post:lineup:dm}}
 <h3 id="duty">Team duty</h3>
+<p>Playing but can’t bring the pucks? Choose <strong>Can’t do it</strong> to <a href="/docs/player/team#duties">hand over the duty</a>. Your game reply stays the same.</p>
 {{post:duty:dm}}
 
 <h2 id="today">On game day</h2>
-<p>Players who are In can report a delay or drop out from the reminder.</p>
+<p>Choose <a href="/docs/player/games#running-late">Running late</a> and give an estimate to keep your spot. <strong>Can’t make it</strong> changes your game reply to <strong>Out</strong>.</p>
 {{post:gameDay:dm}}
+<p>Open the game in Stride to <a href="/docs/start/game-day">follow the trip on your phone</a>.</p>
 
 <h2 id="schedule">Schedule changes</h2>
 <h3 id="moved">A new time to confirm</h3>
+<p>Check the date as well as the time. Here the game moved from Wednesday to Thursday. Choose <strong>Still in</strong> to confirm or <strong>Out</strong> if you can’t play.</p>
 {{post:moved:dm}}
 <h3 id="several">Several new times</h3>
+<p>Open <strong>My games</strong> and review each game separately.</p>
 {{post:schedule:dm}}
 <h3 id="cancelled">Game cancelled</h3>
+<p>Check <a href="/docs/player/games#team-events">Announcements &amp; events</a> before cancelling plans for a gathering after the game.</p>
 {{post:cancelled:dm}}
 
 <h2 id="phone">Contact details</h2>
-<p>When someone else saves your phone number, you can clear it from the message.</p>
+<p>When someone saves a number for you, the message shows their role and who can see it. Choose <strong>Clear</strong> to remove it.</p>
 {{post:phone:dm}}
+<p>After that, only you can <a href="/docs/player/team#your-phone-number">add your number</a> again.</p>
+{{post:phoneCleared:dm}}
 
 <h2 id="account">Link your roster spot</h2>
-<p>If the name and jersey number match, confirm the link. The same message shows the result.</p>
+<p>Check the team, name and jersey number. Open <strong>League profile</strong> when available. Choose <strong>That’s me</strong> for your own entry or <strong>Not me</strong> to decline.</p>
 {{post:isThisYou:dm}}
 <h3 id="linked">Account linked</h3>
 {{post:claimLinked:dm}}
@@ -55,3 +69,4 @@ order: 1
 {{post:claimDeclined:dm}}
 <h3 id="claimed">Someone else took the spot</h3>
 {{post:claimPassed:dm}}
+<p>If the entry is yours, ask a Captain, Alternate or manager to check the link. For a missing team, check <a href="/docs/player/app#claim-your-league-entry">which Discord role you need</a>.</p>

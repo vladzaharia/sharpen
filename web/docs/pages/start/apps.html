@@ -1,7 +1,7 @@
 <!--
 title: The apps
 description: Sign in, switch servers, choose a theme and find your apps by role.
-aliases: sign in, signin, log in, login, My apps, switch servers, iOS, Android, TestFlight, APK, F-Droid
+aliases: My apps, switch apps, switch servers, iOS, Android, TestFlight, Google Play, APK, F-Droid, home screen, app icon, team color, theme, special editions, tours
 group: start
 order: 3
 -->
@@ -11,7 +11,7 @@ order: 3
 <thead><tr><th>App</th><th>Who can open it</th><th>Guide</th></tr></thead>
 <tbody>
 <tr><td><span class="guide-app"><img src="{{mark:player}}" width="24" height="24" alt="Skate and runner">Stride</span></td><td>Every server member, including players without a team.</td><td><a href="/docs/player/app">Find ice and answer for games</a></td></tr>
-<tr><td><span class="guide-app"><img src="{{mark:gameday}}" width="24" height="24" alt="Folded hockey pennant">Rally</span></td><td>Captains and Alternates when Teams is on.</td><td><a href="/docs/captain/game-day">Run game day</a></td></tr>
+<tr><td><span class="guide-app"><img src="{{mark:gameday}}" width="24" height="24" alt="Folded hockey pennant">Rally</span></td><td>Captains and Alternates when Teams is on. Managers and administrators can open a team from Front Office.</td><td><a href="/docs/captain/game-day">Run game day</a></td></tr>
 <tr><td><span class="guide-app"><img src="{{mark:sharpening}}" width="24" height="24" alt="Grinding wheel and blade">Grind</span></td><td>Sharpeners and administrators when Sharpening is on.</td><td><a href="/docs/player/sharpeners">Sharpen skates</a></td></tr>
 <tr><td><span class="guide-app"><img src="{{mark:dashboard}}" width="24" height="24" alt="Club records on a shelf">Front Office</span></td><td>Managers and administrators. Sharpeners and dedicated Organizers also get access with Sharpening on.</td><td><a href="/docs/admin">Run your club</a> or <a href="/docs/admin/sharpening#sessions">schedule a session</a></td></tr>
 </tbody>
@@ -20,7 +20,7 @@ order: 3
 
 <h2>Sign in</h2>
 <ol class="steps">
-<li><h3 id="sign-in-with-discord">Use your club account</h3><p><a href="{{signin}}">Sign in</a> and choose <strong>Continue with Discord</strong>. Use the account that belongs to the club’s server.</p></li>
+<li><h3 id="sign-in-with-discord">Use your club account</h3><p><a href="{{signin}}">Sign in</a> with <strong>Continue with Discord</strong> the first time. Use the account that belongs to your club’s server. Next time you can also use a <a href="/docs/start/sign-in#email">linked email</a>.</p></li>
 <li><h3>Check the server</h3><p>In <strong>My apps</strong>, choose the server name to switch clubs. Check your name and jersey, then open an app.</p></li>
 </ol>
 <div class="pair">
@@ -44,7 +44,7 @@ order: 3
 <p>On a keyboard, move between rows with Up and Down. Home and End jump to the first and last choices. Press Enter to choose or Escape to close.</p>
 
 <h2 id="tours">Take a tour</h2>
-<p>In Stride or Rally, open <strong>Settings</strong> and choose <strong>Tours</strong>. In a browser tab, you can also open the app menu and choose <strong>Tours</strong> beside the open app. The list changes with your role and what’s open.</p>
+<p>In Stride or Rally, open <strong>Settings</strong>. Choose <strong>Tours</strong> beside the heading when offered. In a browser, you can also open <strong>Switch apps</strong> and choose <strong>Tours</strong> beside the current app. The choices depend on your role and the page you’re on.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/player-tour-entry-phone.webp" alt="In Switch apps, Tours sits beside Stride."></figure>
 <figure class="shot phone"><img src="/docs/img/player-tour-picker-phone.webp" alt="Stride offers Find public ice, Reserve sharpening and Set reminders."></figure>
@@ -58,32 +58,41 @@ order: 3
 <p>Browse the tasks in <a href="/docs/player/app#tours">Stride</a>, <a href="/docs/captain/game-day#tour">Rally</a>, <a href="/docs/player/sharpeners#tours">Grind</a> or <a href="/docs/admin#guided-tours">Front Office</a>.</p>
 
 <h2>Change the colors</h2>
-<p>Choose <strong>Theme</strong> in Stride or Rally settings, on My apps or in Switch apps. Pick a color and choose <strong>Done</strong> to save. <strong>Cancel</strong> or Back discards the preview.</p>
+<p>In Stride or Rally, choose <strong>Theme</strong> beside the <strong>Settings</strong> heading. In a browser, you can also open <strong>Theme</strong> from My apps or Switch apps. Pick a color and choose <strong>Done</strong> to save. <strong>Cancel</strong> or Back discards the preview.</p>
 <p><strong>App color</strong> uses the app’s own color. <strong>Sharpen</strong> uses lime. <strong>Team color</strong> uses the active team’s label. <strong>Team light</strong> and <strong>Team dark</strong> use both <a href="/docs/admin/teams#jersey-colors">jerseys</a>. Without jersey colors, they use the label or the app color.</p>
 <figure class="shot phone"><img src="/docs/img/start-theme-phone.webp" alt="The Theme picker with Pride selected."></figure>
-<p>In Stride and Rally for iOS and Android, choose <strong>App icon</strong> to change your home screen icon separately. <strong>Enamel</strong> is the default. For App color and Sharpen you can also choose <strong>Clean</strong> or <strong>Cut Steel</strong>. Team icons use Enamel in the closest available color. Logos inside the apps always use Clean. Browser tab icons stay the same.</p>
-<p><strong>Pride</strong> is always available. Each other special edition unlocks two weeks before its event and stays in the picker. Choose <strong>Use icon</strong> when it opens or <strong>Dismiss</strong> to keep your current icon.</p>
 <p>On the sign-in and Account pages, choosing a color saves it immediately.</p>
 
+<h3 id="app-icon">Choose a home screen icon</h3>
+<p>In the installed Stride or Rally app, open <strong>Settings → Theme → App icon</strong>. Pick an icon and choose <strong>Done</strong>. The icon and the colors inside the app can differ. Browser tab icons stay the same.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/start-app-icon-phone.webp" alt="The App icon picker in Stride shows App color with Cut Steel selected."><figcaption>App color and Sharpen offer Enamel, Clean and Cut Steel. Enamel is the default.</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/start-team-icon-phone.webp" alt="Team dark is selected for the Stride icon while the app keeps a light theme."><figcaption>Team icons use Enamel in the closest available color.</figcaption></figure>
+</div>
+<p><strong>Pride</strong> is always available. Each other special edition unlocks two weeks before its event and stays in the picker. Choose <strong>Use icon</strong> when it opens or <strong>Dismiss</strong> to keep your current icon.</p>
+
 <h2>Open your profile or sign out</h2>
-<p id="sign-in-methods">In Stride or Rally, open <strong>Settings</strong> and find <strong>Sign-in methods</strong>. Choose <strong>Add email</strong> or <strong>Link</strong> beside the account you want to use.</p>
-<p>Below the list in My apps, choose <strong>My profile</strong> to edit your registration in Stride. In a browser, <strong>Account</strong> opens your sign-in details. Choose <strong>Open my apps</strong>, <strong>My profile</strong> when a server is selected, or <strong>Sign out</strong>.</p>
-<figure class="shot phone"><img src="/docs/img/start-account-phone.webp" alt="Kim’s Owls Hockey account shows jersey 19, Open my apps, My profile and Sign out."></figure>
+<p id="sign-in-methods">In Stride or Rally, open <strong>Settings</strong>. Tap the Settings heading on a phone or use the list on a wide screen. Choose <a href="/docs/start/sign-in#add-email">Sign-in methods</a> to add an email or link an account. Choose <a href="/docs/start/account">Account</a> to block someone, report a problem, sign out or request deletion.</p>
+<p>Below the list in My apps, choose <strong>My profile</strong> to edit your registration in Stride. In a browser, choose <strong>Account</strong> to check your name and number or sign out.</p>
+<figure class="shot phone"><img src="/docs/img/start-account-phone.webp" alt="Kim’s Owls Hockey account shows jersey 19, Open my apps, My profile, reporting, sign-out and deletion."></figure>
 <p>Your number comes from the selected club. Numbers 0 and 00 are distinct. If your registrations disagree, the number can be blank. If the name is unclear, Account can show your Discord name.</p>
 
 <h2>Add an app to your phone</h2>
 <h3>{{platform:android}}Android</h3>
-<p>Visit <a href="{{downloads}}">Sharpen downloads</a>. Choose <strong>APK</strong> beside Stride or Rally. Open the file and approve the installation. Only allow installs from a source you trust.</p>
-<p>Your app checks for updates when you open it. To check now, open <strong>Settings</strong> and choose <strong>Check for updates</strong>. Android asks before installing an update.</p>
+<p>If you received a <strong>Google Play</strong> test invitation, open it with the Google account you gave the organizer. Join the test, then install the app through Google Play. Use the same account for updates.</p>
+<p>For a direct download, visit <a href="{{downloads}}">Sharpen downloads</a>. Choose <strong>APK</strong> beside Stride or Rally. Open the file and approve the installation. Only allow installs from a source you trust.</p>
+<p>A direct install checks for updates when you open it. To check now, open <strong>Settings</strong> and choose <strong>Check for updates</strong>. Android asks before installing an update.</p>
 <p>If you use <a href="{{fdroid}}">F-Droid</a>, choose <strong>Add repository</strong> on the download page. Install Stride or Rally from Sharpen. F-Droid handles updates.</p>
 <h3>{{platform:ios}}iPhone and iPad</h3>
-<p>Install <a href="https://testflight.apple.com/">TestFlight</a>. On your device, open <a href="{{testflight:player}}">Stride</a> or <a href="{{testflight:gameday}}">Rally</a> and choose <strong>Install</strong>. TestFlight handles updates.</p>
+<p>Install <a href="https://testflight.apple.com/">TestFlight</a>. On your device, open <a href="{{testflight:player}}">Stride</a> or <a href="{{testflight:gameday}}">Rally</a>. Accept the invitation and choose <strong>Install</strong>. Use TestFlight for updates.</p>
+<p>After installation, <a href="/docs/start/sign-in">sign in with your club account</a>. You can <a href="/docs/start/game-day">follow a trip or your team</a> and <a href="/docs/start/shortcuts">add widgets and shortcuts</a> on either platform.</p>
 <h3>Home screen shortcut</h3>
 <p>Open Stride, Rally, Grind or Front Office in your phone’s browser. Choose <strong>Add to Home Screen</strong> in the browser menu. Repeat for each app you use.</p>
 <p>To open your app list directly, add <strong>My apps</strong> as Sharpen Home. Add <strong>Account</strong> as Sharpen Auth for sign-in and sign-out.</p>
 
 <h2 id="if-you-cant-get-in">If you can’t get in</h2>
 <dl class="defs">
+<div><dt>Couldn’t sign in</dt><dd>Check the <a href="/docs/start/sign-in#try-again">return from Discord or the email code</a>.</dd></div>
 <div><dt>Discord sign-in cancelled</dt><dd>Choose <strong>Try again</strong> to keep your destination. If sign-in expired, reopen your original link.</dd></div>
 <div><dt>Server unavailable</dt><dd>Check your Discord account. Choose another server if listed, or use <strong>Retry</strong> after joining.</dd></div>
 <div><dt>No apps available for this account</dt><dd>Check that your club has added Sharpen. Choose <strong>Retry</strong>. If you manage the server, use <strong>Add Sharpen</strong> when offered or <a href="/docs/start">set up the server</a>.</dd></div>

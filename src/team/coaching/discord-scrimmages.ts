@@ -7,17 +7,12 @@ import { filmClock } from "../film-facts";
 import {
   check,
   keyOf,
-  link,
   type Option,
   row,
   type Training,
 } from "./discord-controls";
 import { discordFilmFacts } from "./discord-review";
-import {
-  type Scrimmage,
-  type ScrimmageSkater,
-  scrimmageVideo,
-} from "./scrimmage-types";
+import type { Scrimmage, ScrimmageSkater } from "./scrimmage-types";
 
 const SUPPRESS_EMBEDS = 1 << 2;
 const unavailable = "Scrimmage unavailable.";
@@ -86,13 +81,10 @@ function jerseys(c: Training, s: Scrimmage, selected?: ScrimmageSkater) {
   );
 }
 
-function cameras(s: Scrimmage, at: number) {
-  const follow = scrimmageVideo(s.video.follow, at);
-  const rink = scrimmageVideo(s.video.rink, at);
-  return [
-    ...(follow ? [link("Follow camera", follow)] : []),
-    ...(rink ? [link("Rink camera", rink)] : []),
-  ];
+// These are seconds from faceoff, independent of the recording's original offset.
+function watch(c: Training, s: Scrimmage, at: number, number?: number) {
+  if (!Number.isFinite(at) || at < 0 || at >= s.endsAt - s.startsAt) return;
+  return c.open("Watch replay", { scrimmage: s.date, number, replay: at });
 }
 
 function scrimmage(
@@ -130,7 +122,7 @@ function scrimmage(
   const onIce = event?.onIce?.map((n) => `#${n}`) ?? [];
   if (event?.unmatched) onIce.push(`${event.unmatched} unidentified`);
   if (onIce.length) lines.push(`**On ice** · ${onIce.join(" · ")}`);
-  const links = cameras(s, event ? (event.watchAt ?? event.at) : 0);
+  const replay = watch(c, s, event ? (event.watchAt ?? event.at) : 0);
   const rows: MessageRows = [
     ...menu(
       c,
@@ -150,9 +142,9 @@ function scrimmage(
       c.home,
     ),
   ];
-  if (links.length) rows.push(row(...links));
+  if (replay) rows.push(row(replay));
   const page = c.page(`Scrimmage · ${day(s)}`, lines, rows);
-  if (links.length) page.data.flags |= SUPPRESS_EMBEDS;
+  if (replay) page.data.flags |= SUPPRESS_EMBEDS;
   return page;
 }
 
@@ -192,9 +184,7 @@ function skater(c: Training, s: Scrimmage, number: string, shift?: string) {
     ...facts.lines,
     `**${selected.label}** · ${selected.description}`,
   ];
-  const links = cameras(s, at);
-  if (facts.chart && p.url.endsWith(`/${s.date}/${p.number}/`))
-    links.push(facts.chart);
+  const replay = watch(c, s, at, p.number);
   const byDate =
     c.data.scrimmages?.sessions.flatMap((session) => {
       const sameNumber = session.skaters.find(
@@ -222,7 +212,7 @@ function skater(c: Training, s: Scrimmage, number: string, shift?: string) {
     ),
     row(c.button("scrim-date", "Back to scrimmage", s.date), c.home),
     row(
-      ...links,
+      ...(replay ? [replay] : []),
       c.open(c.staff ? "Review jerseys" : "Full review", {
         scrimmage: s.date,
         number: p.number,
@@ -230,7 +220,7 @@ function skater(c: Training, s: Scrimmage, number: string, shift?: string) {
     ),
   ];
   const page = c.page(`Skater #${number} · ${day(s)}`, lines, rows);
-  if (links.length) page.data.flags |= SUPPRESS_EMBEDS;
+  if (replay) page.data.flags |= SUPPRESS_EMBEDS;
   return page;
 }
 

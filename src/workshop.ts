@@ -365,10 +365,10 @@ import { dismissAnnouncement } from "./team/announcements";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import {
+  commitReceipt,
   type Reply as HoneReply,
   type Ticket as HoneTicket,
   type Update as HoneUpdate,
-  lifecycle,
   videoJobs,
 } from "./team/coaching/jobs";
 import {
@@ -376,6 +376,10 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
+import {
+  drainReplayCleanup,
+  replayCleanupWake,
+} from "./team/coaching/replay-cleanup";
 import { videoUsage } from "./team/coaching/resources";
 import {
   coachingAccess,
@@ -876,7 +880,11 @@ export class Workshop extends DurableObject<Env> {
         await this.schedule();
       }
       // A server nobody has used since the deploy still runs its scrub, so its posts are not held.
-      else if (scrubWake(ctx.storage) !== undefined) await this.schedule();
+      else if (
+        scrubWake(ctx.storage) !== undefined ||
+        replayCleanupWake(ctx.storage.sql) !== undefined
+      )
+        await this.schedule();
       await this.afterMigrations();
     });
   }
@@ -2455,16 +2463,22 @@ export class Workshop extends DurableObject<Env> {
     if (this.review || ticket.guildId !== this.serverIdOrNull())
       return { state: "missing" };
     const active = !this.teamOff() && !this.suspended();
-    return this.ctx.storage.transactionSync(() =>
-      lifecycle(
-        this.ctx.storage.sql,
-        ticket,
-        this.env,
-        Math.floor(Date.now() / 1000),
-        active,
-        update,
-      ),
+    const result = commitReceipt(
+      this.ctx.storage,
+      ticket,
+      this.env,
+      Math.floor(Date.now() / 1000),
+      active,
+      update,
     );
+    if (
+      (result.state === "failed" ||
+        result.state === "uncertain" ||
+        result.state === "cancelled") &&
+      replayCleanupWake(this.ctx.storage.sql) !== undefined
+    )
+      await this.schedule();
+    return result;
   }
   /** `/api/team/me`: only the caller's own teams, games and answers. */
   async teamMe(actor: Actor) {
@@ -3774,8 +3788,12 @@ export class Workshop extends DurableObject<Env> {
         editGame(sql, who, now, gameId, payload);
       else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
       else if (action === "game-restore") restoreGame(sql, who, now, gameId);
-      else if (action === "game-delete") deleteGame(sql, who, gameId);
-      else if (action === "game-check-again")
+      else if (action === "game-delete") {
+        deleteGame(sql, who, gameId);
+        // Uploaded games keep a tombstone. Only explicit deletion should
+        // remove their jobs, never a season archive or schedule correction.
+        sql.exec("DELETE FROM hone_jobs WHERE game_id=?", gameId);
+      } else if (action === "game-check-again")
         extra = checkAgain(this.leagueCore(), who, gameId, feedStatus);
       else if (action === "result-enter")
         enterResult(
@@ -4219,7 +4237,10 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.batch(result.batchId),
         this.serverId(),
       );
-    if (payload.action === "team-delete") await this.tellRinks();
+    if (payload.action === "team-delete") {
+      await this.schedule();
+      await this.tellRinks();
+    }
     if (
       payload.action === "team-save" &&
       (payload.leagueTeam || payload.teamUrl)
@@ -9990,7 +10011,14 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    // A paused server does no ticks; its alarm only lets the rink feed go, until that is done.
+    // Finish committed deletions even after a pause or Teams switch-off.
+    if (!this.review)
+      await drainReplayCleanup(
+        this.ctx.storage,
+        this.env.HONE_FILM,
+        this.serverIdOrNull(),
+      );
+    // Paused servers do no module ticks.
     if (this.suspended()) {
       await withdrawInterest(this.leagueCore());
       await this.tellRinks();
@@ -11072,10 +11100,14 @@ export class Workshop extends DurableObject<Env> {
   }
   private async schedule(): Promise<void> {
     if (this.review) return;
+    const cleanup = this.serverIdOrNull()
+      ? replayCleanupWake(this.ctx.storage.sql)
+      : undefined;
     if (this.suspended()) {
       clearActivities(this.ctx.storage);
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
+      if (cleanup !== undefined) wake.push(cleanup);
       if (wake.length)
         return this.ctx.storage.setAlarm(
           Math.max(Date.now() + 100, Math.min(...wake)),
@@ -11084,6 +11116,7 @@ export class Workshop extends DurableObject<Env> {
     }
     const now = Date.now();
     const times: number[] = [];
+    if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     const activity = nextActivity(this.ctx.storage);
     if (activity !== null) times.push(Math.max(now + 100, activity));
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");

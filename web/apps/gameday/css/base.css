@@ -444,8 +444,8 @@
   .gd-aside:empty {
     display: none;
   }
-  /* Rulebook and Settings set their own widths, even when the build groups selectors. */
-  .gd-home:not(:has(.rule-lookup, .personal-settings)),
+  /* Replays need the full app width to keep the picture beside the selected cue. */
+  .gd-home:not(:has(.rule-lookup, .personal-settings, .replay-room)),
   .gd-work:not(:has(.gd-frame[data-aside], .gd-games-panel[data-empty])),
   .gd-work:has(.gd-aside:empty) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);

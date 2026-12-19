@@ -60,7 +60,11 @@ class RecordingGateTests(Offline):
         def trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
             statuses.append(api.status())
             item.path.rename(path)
-            return {"path": str(path)}
+            return {
+                "path": str(path),
+                "angle": "rink",
+                "offset": (item.block.start_ms + item.block.trim_start_ms - start_ms) / 1000,
+            }
 
         def scan(inputs: list[Record], root: Path, options: Record) -> Record:
             statuses.append(api.status())

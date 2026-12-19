@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import sharp from "sharp";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
+  digest,
   installPhone,
   phoneAgenda,
   userAgent,
@@ -26,7 +27,7 @@ import {
   westEntrance,
 } from "./common.mjs";
 
-const at = (day, time = "21:30") =>
+export const at = (day, time = "21:30") =>
   Temporal.PlainDate.from(day).toZonedDateTime({
     plainTime: time,
     timeZone: zone,
@@ -562,7 +563,7 @@ export const focus = async (page, selector) => {
     .evaluate((node) => node.scrollIntoView({ block: "center" }));
 };
 export async function scene(browser, kind, names, path, scenario = {}, visit) {
-  const label = (name) => `player-${name}-${kind}`;
+  const label = (name) => `${scenario.prefix ?? "player"}-${name}-${kind}`;
   if (!names.some((name) => wanted(label(name)))) return;
   const {
     travel = false,
@@ -631,6 +632,15 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
       meFields: identity,
       sharpening: data,
     });
+    const reminder = scenario.trips === "reminder";
+    const tonight = reminder
+      ? {
+          ...gameNight,
+          previousStartsAt: at("2026-12-17", "20:45"),
+          reconfirm: true,
+        }
+      : gameNight;
+    let replyLink;
     if (scenario.trips) {
       const agenda = phoneAgenda("player", guildId, now, members, [
         {
@@ -651,12 +661,54 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
           },
         },
       ]);
+      if (scenario.trips === "game" || reminder)
+        agenda.entries.unshift({
+          role: "skater",
+          teamId: team.id,
+          gameId: gameNight.id,
+          plan: {
+            id: `game-${gameNight.id}`,
+            kind: "game",
+            title: `${team.name} vs ${gameNight.opponent}`,
+            team: team.name,
+            place: rink,
+            start: gameNight.startsAt * 1000,
+            end: gameNight.endsAt * 1000,
+            zone,
+            confirmed: true,
+            cancelled: false,
+            jersey,
+            room: "3",
+            spot: "Line 1, center",
+            duties: ["Beer"],
+            dutyIds: [digest(agenda.scope, gameNight.id, "beer")],
+          },
+        });
+      if (reminder) {
+        const fixture = digest(
+          tonight.id,
+          tonight.teamId,
+          tonight.opponent,
+          tonight.startsAt,
+          tonight.endsAt,
+          tonight.place,
+        );
+        const reply = digest(
+          agenda.scope,
+          fixture,
+          tonight.mine.version,
+          tonight.reconfirm,
+          null,
+        );
+        Object.assign(agenda.entries[0].plan, { confirmed: false, reply });
+        replyLink = `${playerUrl(origin, "/games/o3")}&answer=in&check=${reply}`;
+      }
       await installPhone(page, origin, "iOS", agenda);
     }
     const base = { csrf: "csrf", guildId, now, timeZone: zone };
     const currentGame = unread
       ? { ...hero, announcements: [{ ...notice, dismissed: false }] }
-      : hero;
+      : { ...hero, game: tonight };
     await page.route(`${origin}/api/**`, async (route) => {
       const request = route.request();
       const { pathname, searchParams: query } = new URL(request.url());
@@ -707,7 +759,9 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
             return send(
               subGame(state.actions.some((a) => a.reply === "accept")),
             );
-          return send(finished ? after : { ...details, hero: currentGame });
+          return send(
+            finished ? after : { ...details, game: tonight, hero: currentGame },
+          );
         case "/api/player/ice":
           return send({ ...ice, ...range });
         case "/api/player/schedule":
@@ -724,8 +778,13 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
       return route.fallback();
     });
     if (scenario.tours) await mockTours(page, origin, scenario.tours);
+    await scenario.beforeOpen?.(page);
     await page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
-    await visit(page, (name, options) => capture(page, label(name), options));
+    await visit(
+      page,
+      (name, options) => capture(page, label(name), options),
+      replyLink,
+    );
   } finally {
     await context.close();
   }

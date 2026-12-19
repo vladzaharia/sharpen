@@ -109,7 +109,13 @@ export async function feedsFor(
         "duration",
         "Use up to 240 minutes across all angles, including LiveBarn.",
       );
-    checked.push({ angle, file, offset, seconds });
+    checked.push({
+      angle,
+      file,
+      offset,
+      seconds,
+      ...(angle === "rink" && source.panorama && { panorama: true as const }),
+    });
   }
   const bytes = sources.reduce((sum, s) => sum + s.file.size, 0);
   let complete = 0;

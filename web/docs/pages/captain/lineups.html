@@ -1,18 +1,23 @@
 <!--
 title: Lineups
-description: Build a shared draft, move players on the rink, check eligibility and publish the lineup before puck drop.
+description: Choose replies only, numbered lines or assigned positions. Check eligibility and publish changes before puck drop.
+aliases: Team lineups, Match positions, replies only, numbered lines, skater lines, build lineup, swap players, publish lineup
 group: captain
 order: 2
 -->
-<p>Captains and Alternates work on the same draft. Players see the published lineup. If you change it, choose <strong>Update lineup</strong> before the game starts.</p>
+<p>Captains and Alternates share the same draft. Players see the last lineup you published. If you make a change, choose <strong>Update lineup</strong> before puck drop.</p>
 
 <h2 id="team-lineups">Choose how to play</h2>
-<p>Open a game in Rally and choose <strong>Lineup</strong> or <strong>Replies</strong>. These choices apply to the whole team.</p>
+<p>Open an upcoming game in Rally and choose <strong>Lineup</strong> or <strong>Replies</strong>. The switches apply to the team’s upcoming games.</p>
 <dl class="defs">
-<div><dt>Replies only</dt><dd>Turn off <strong>Team lineups</strong>. Players still answer In, Maybe or Out. Keep track of goalies, the waitlist and roll call from those replies. Confirming withdraws published lineups for upcoming games.</dd></div>
+<div><dt>Replies only</dt><dd>Switch off <strong>Team lineups</strong>. Choose <strong>Turn off lineups</strong> to withdraw all upcoming published lines or <strong>Keep lineups</strong> to cancel. Players keep their replies. You can still check goalies, move people on the waitlist, request subs and run roll call.</dd></div>
 <div><dt>Lines without positions</dt><dd>Leave <strong>Team lineups</strong> on and turn off <strong>Match positions</strong>. Skaters share numbered lines of up to five. Nobody has to choose forward or defense. Goalies keep their own spots.</dd></div>
 <div><dt>Lines and pairs</dt><dd>Turn on both switches to match players to center, wing and defense using their saved preferences.</dd></div>
 </dl>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/captain-replies-phone.webp" alt="Team lineups is off. Replies shows twelve in, one without a reply, and separate filters for Maybe, Waitlist and Issues."></figure>
+<figure class="shot phone"><img src="/docs/img/captain-numbered-phone.webp" alt="Team lineups is on and Match positions is off. Nik and Ola share Line 1 without assigned positions. Dee stays in goal."></figure>
+</div>
 <p>Changing <strong>Match positions</strong> rebuilds upcoming drafts. Locked skaters keep their line when their new spot fits. Players keep seeing the last published lineup until you choose <strong>Update lineup</strong>. Turning team lineups back on starts fresh drafts from current replies.</p>
 
 <h2>Read the rink</h2>
@@ -28,7 +33,7 @@ order: 2
 </div>
 
 <h3>Choose how it is built</h3>
-<p>With or without positions, choose <strong>Hone</strong> or <strong>Traditional</strong> above the replies. If the picker is missing, your team or server allows only Traditional.</p>
+<p>With <strong>Team lineups</strong> on, look above the replies for <strong>Hone</strong> or <strong>Traditional</strong>. When the team or server allows only Traditional, Rally hides the picker.</p>
 <dl class="defs">
 <div id="hone"><dt>Hone</dt><dd>Learns from previous games and league records.</dd></div>
 <div id="traditional"><dt>Traditional</dt><dd>Puts the strongest line first.</dd></div>
@@ -47,8 +52,8 @@ order: 2
 <figure class="shot phone"><img src="/docs/img/captain-lineup-notes-phone.webp" alt="On Line 1, Sam plans to leave at 10:30. Moe reports a ten-minute delay and adds a note about parking."></figure>
 <p>Moving a player locks the spot. <strong>Options → Rebuild</strong> rearranges the rest of a draft. A locked spot can stay open and show the name of the player who left. If you have too many players, check the suggested scratch.</p>
 
-<h3>The waitlist chip</h3>
-<p>Choose <strong>Waitlist</strong> to see who’s waiting for a skater or goalie spot. Check the order before using <a href="/docs/captain/subs#the-waitlist">Move in</a>.</p>
+<h3 id="the-waitlist-chip">Check the waitlist</h3>
+<p>Choose <strong>Waitlist</strong> to see who’s waiting for a skater or goalie spot. Check the order before using <a href="/docs/captain/subs#the-waitlist">Move in</a>. With team lineups off, the <strong>In</strong> list shows players who have a spot. Suspended players appear under <strong>Out</strong>.</p>
 
 <h2 id="check-the-warning">Check eligibility</h2>
 <p>Choose <strong>Issues</strong> and open each flagged player. <strong>Suspended · 2 of 3</strong> means this game is the second one Tay owes. Check <a href="/docs/captain/game-day#suspensions">Suspensions</a> for games served. Check <strong>Suspended elsewhere</strong> and <strong>Likely suspension</strong> with the league.</p>
@@ -64,7 +69,8 @@ order: 2
 <figure class="shot phone"><img src="/docs/img/captain-publish-forfeit-phone.webp" alt="With Sam suspended, this league warns of a forfeit and at least two games out for the leaders. A second forfeit brings a playoff ban."></figure>
 </div>
 <p>The warning follows your rulebook. Check the consequences for repeat forfeits before confirming. You may also see this warning when moving someone in from the waitlist. <a href="/docs/captain/discord#publish-anyway">Publishing in Discord</a> has its own confirmation.</p>
-<p>If a manager enables automatic publishing, the team sets how many minutes before the game the draft goes out. A blocking eligibility issue still needs a leader’s decision. Automatic publishing runs only for the first publication.</p>
+<p><a href="/docs/admin/messages#team-settings">Automatic publishing</a> can send the draft 1, 2 or 3 hours or 1 day before the game. A blocking eligibility issue still needs a leader’s decision. Automatic publishing runs only for the first publication.</p>
+<p>Taking a paper copy to the rink? In the installed app, <a href="/docs/captain/game-day#bench-sheet">print the bench sheet</a> after the last update.</p>
 
 <h2>When someone drops out</h2>
 <p>Check the <a href="/docs/captain/discord#late-out">late out</a> or <a href="/docs/captain/discord#late-in">late in</a> alert. The suggested move can publish the fill directly. For a goalie, start with <a href="/docs/captain/subs#find-sub">Find goalie</a>.</p>

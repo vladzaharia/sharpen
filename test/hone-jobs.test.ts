@@ -18,6 +18,7 @@ import {
 import { emptyUsage, totalCost } from "../src/team/coaching/budget-pricing";
 import { clipLocation, evidence } from "../src/team/coaching/evidence";
 import {
+  commitReceipt,
   jobs,
   lifecycle,
   reservedWake,
@@ -153,7 +154,18 @@ function harness(storage: DurableObjectStorage) {
   const budget = (team = "t") =>
     getBudget(sql, team, now, allocation(runtime, guildId, team, now));
   const view = (team = "t") => evidence(sql, team, now, "t-a", true);
-  return { sql, tx, estimate, commit, reserve, update, begin, budget, view };
+  return {
+    storage,
+    sql,
+    tx,
+    estimate,
+    commit,
+    reserve,
+    update,
+    begin,
+    budget,
+    view,
+  };
 }
 const run = <T>(fn: (h: ReturnType<typeof harness>) => T) =>
   runInDurableObject(workshop(), (_, state) => fn(harness(state.storage)));
@@ -253,6 +265,59 @@ function complete(q: BudgetQuote, at?: number) {
 }
 
 describe("Hone+ video admission", () => {
+  it("rolls back invalid analysis once and preserves separately confirmed team playback", () =>
+    run(({ storage, sql, reserve, begin, budget }) => {
+      const r = own();
+      reserve(r);
+      const job = begin(r.id);
+      const ticket = { id: r.id, guildId, teamId: "t" };
+      const report = complete(job.quote);
+      const receipt = { ...report, replay: { parts: 4, mapped: true } };
+      receipt.result.coverage.seconds = -1;
+      for (let i = 0; i < 2; i++) {
+        expect(
+          commitReceipt(storage, ticket, runtime, now, true, receipt),
+        ).toEqual({ state: "failed", archived: true });
+        expect(
+          sql.exec("SELECT * FROM hone_clips WHERE job=?", job.id).toArray(),
+        ).toEqual([]);
+        expect(budget().heldMicros).toBe(0);
+      }
+    }));
+  it("delivers previously produced media at rollover without authorizing new provider work", () =>
+    run(({ reserve, begin, update }) => {
+      const r = own();
+      reserve(r);
+      const j = begin(r.id);
+      const late = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
+      expect(update(r.id, { action: "check" }, true, late).allowed).toBe(false);
+      expect(
+        update(r.id, { action: "check", delivery: true }, true, late).allowed,
+      ).toBe(true);
+      expect(
+        update(r.id, { action: "check", delivery: true }, false, late).allowed,
+      ).toBe(false);
+      expect(update(r.id, complete(j.quote), true, late).state).toBe(
+        "complete",
+      );
+    }));
+  it("repeats cleanup of dropped private sources after a jersey correction during delivery", () =>
+    run(({ sql, reserve, begin, update }) => {
+      const r = own();
+      reserve(r);
+      const j = begin(r.id);
+      sql.exec("UPDATE hone_numbers SET disputed=1 WHERE job=?", j.id);
+      const receipt = complete(j.quote);
+      for (let i = 0; i < 2; i++) {
+        expect(update(j.id, receipt)).toEqual({
+          state: "complete",
+          discard: ["own"],
+        });
+        expect(
+          sql.exec("SELECT * FROM hone_clips WHERE job=?", j.id).toArray(),
+        ).toEqual([]);
+      }
+    }));
   it("offers only the active team’s saved kits and the known fixture side before confirmation", () =>
     run(({ sql, estimate }) => {
       const options = () => videoOptions(sql, captain, runtime);
@@ -960,7 +1025,10 @@ describe("Team film lifecycle", () => {
       ]);
       expect(JSON.stringify(dispatch)).not.toContain("t-a");
       expect(reservedWake(sql)).toEqual([]);
-      expect(update(q.jobId, done)).toEqual({ state: "complete" });
+      expect(update(q.jobId, done)).toEqual({
+        state: "complete",
+        discard: ["alternate"],
+      });
       const clip = sql
         .exec(`SELECT c.id,c.source,c.angle,c.start,c.end,c.at,r.at decision,r.jersey
         FROM hone_clips c JOIN hone_reads r ON c.id=r.clip`)
@@ -982,7 +1050,10 @@ describe("Team film lifecycle", () => {
         sql.exec("SELECT gameday_revision FROM games WHERE id='game'").one()
           .gameday_revision;
       const previous = revision();
-      expect(update(q.jobId, done)).toEqual({ state: "complete" });
+      expect(update(q.jobId, done)).toEqual({
+        state: "complete",
+        discard: ["alternate"],
+      });
       expect(revision()).toBe(previous);
       expect(jobs(sql, "t")).toMatchObject([
         {

@@ -5,14 +5,19 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from fractions import Fraction
+from math import ceil, floor
 from pathlib import Path
 from typing import Protocol
 
 from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
+from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.signin import sign_in
 from reviewer.contract import Record, integer
-from vision.media import MAX_BYTES, MAX_PIXELS, probe
+from vision.media import MAX_BYTES, MAX_PIXELS, Source, VisionError, probe
 
 from .contract import JobError, require
 
@@ -27,6 +32,15 @@ _LOCAL = [
     "-use_absolute_path",
     "0",
 ]
+_LIMITS = [
+    "-max_alloc",
+    str(128 * 1024**2),
+    "-max_pixels",
+    str(MAX_PIXELS),
+    "-threads",
+    "2",
+]
+_MASTER_INPUT = [*_LOCAL, *_LIMITS]
 
 
 class RecordingGate(Protocol):
@@ -126,16 +140,186 @@ def source_path(root: Path, relative: str) -> Path:
     return path
 
 
-def _trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
-    block = item.block
-    length = block.trim_end_ms - block.trim_start_ms
-    offset = (block.start_ms + block.trim_start_ms - start_ms) / 1000
-    source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0})
-    # A fractional frame rate (e.g. 30000/1001) can put the tail of the last
-    # frame outside the reservation even when its presentation timestamp fits.
-    last = length / 1000 - 1 / source.fps + 1e-6
-    # Accurate input seeking decodes from the preceding keyframe and discards
-    # the prefix. Stream-copy could expose frames from a different game.
+@dataclass(slots=True)
+class _Video:
+    pts: list[int]  # presentation order, including the original nonzero video epoch
+    packets: list[int]  # presentation stamps in decoder input order
+    dts: list[int]  # decode timestamps for a possible B-frame boundary
+    duration: int  # native ticks
+    pixels: int
+    clean: bool
+
+    def prefix(self, pts: list[int]) -> int:
+        # Unique PTS make the running maximum an exact test. The first N
+        # packets contain precisely the first N pictures iff their largest
+        # timestamp is that of picture N. Never copy a future reference.
+        if not self.clean or pts[0] != self.pts[0]:
+            return 0
+        count = 0
+        latest = pts[0]
+        for i, stamp in enumerate(pts):
+            latest = max(latest, self.packets[i])
+            if latest == stamp:
+                count = i + 1
+        return count
+
+
+def _video(source: Source) -> _Video:
+    # Inspect only the selected track's timing table. A block is at most 30 min
+    # plus one second of provider tolerance. Bound packet counts even on bad input.
+    limit = min(source.duration_ms, 1_801_000) * 120 // 1000 + 120
+    data = _local(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            *_MASTER_INPUT,
+            "-select_streams",
+            "v:0",
+            "-read_intervals",
+            f"%+#{limit + 1}",
+            "-show_entries",
+            (
+                "packet=pts,dts,duration,flags:packet_side_data=:"
+                "stream=index,codec_name,width,height,pix_fmt,duration_ts,nb_frames:stream_side_data="
+            ),
+            "-of",
+            "csv=p=1",
+            str(source.path),
+        ],
+        60,
+    )
+    pts: list[int] = []
+    dts: list[int] = []
+    count = duration = pixels = 0
+    clean = True
+    last = None
+    try:
+        for line in data.splitlines():
+            row = line.split(b",")
+            if row[0] == b"packet":
+                count += 1
+                require(count <= limit, "input_limit")
+                require(b"C" not in row[4], "invalid_video")
+                if b"D" in row[4]:  # edit-list preroll is not a displayed frame
+                    clean = False
+                    continue
+                p = int(row[1])
+                if not pts:
+                    clean &= b"K" in row[4]
+                pts.append(p)
+                if row[2] != b"N/A":
+                    dts.append(int(row[2]))
+                if last is None or p > last[0]:
+                    last = (p, int(row[3]) if row[3] != b"N/A" else 0)
+            elif row[0] == b"stream":
+                pixels = int(row[3]) * int(row[4])
+                duration = int(row[6])
+                clean &= row[2] == b"h264" and row[7] == str(count).encode()
+                # A separate edge encode can join only the first track, in
+                # its original pixel format and on a known decode clock.
+                if row[1] != b"0" or row[5] != b"yuv420p" or len(dts) != count:
+                    dts.clear()
+    except (ValueError, IndexError):
+        raise JobError("invalid_video") from None
+    if last is None:
+        raise JobError("invalid_video")
+    packets = pts
+    pts = sorted(packets)
+    require(
+        0 < pixels <= MAX_PIXELS
+        and len(set(pts)) == len(pts)
+        and pts[-1] - pts[0] < duration
+        and source.time_base.numerator == 1,
+        "invalid_video",
+    )
+    # An edit list can declare more time than the last presented packet.
+    # Never stretch that packet to make the recording appear complete.
+    tail = last[0] - pts[0] + last[1]
+    clean &= tail == duration
+    if last[1] > 0:
+        duration = min(duration, tail)
+    return _Video(pts, packets, dts, duration, pixels, clean)
+
+
+def _encode_cut(
+    source: Source, pts: list[int], stop: int, pixels: int, available: int, *, edge: bool = False
+) -> list[str]:
+    # A short cut can fit even as lossless H.264. For long Pano cuts constrain
+    # CRF by this block's byte budget, including a VBV burst and mux space.
+    if edge:
+        # QP 0 switches x264 to High 4:4:4 Predictive. Switching to that
+        # lossless profile midway through a 4:2:0 stream breaks some decoders.
+        quality = ["-qp", "1", "-bf", "0", "-x264-params", "repeat-headers=1"]
+    elif len(pts) * pixels * 3 + 65536 <= available:
+        quality = ["-qp", "0"]
+    else:
+        seconds = float((stop - pts[0]) * source.time_base)
+        burst = min(1, max(1 / source.fps, seconds / 16))
+        rate = min(100_000_000, int(available * 0.95 * 8 / (seconds + burst)))
+        require(rate >= 1000, "input_limit")
+        quality = [
+            "-crf",
+            "14",
+            "-maxrate",
+            str(rate),
+            "-bufsize",
+            str(int(rate * burst)),
+        ]
+    # Use a frame-sized encoder tick for steady cuts. With a much finer
+    # container tick, FFmpeg 5 can report N/A durations on reordered packets,
+    # including a newly encoded tail. The muxer still uses the original clock.
+    steady = _steady(pts, stop, source.frame_ticks)
+    encoder_tick = source.time_base * (source.frame_ticks if steady else 1)
+    # Keep variable timestamps in presentation order so the last packet
+    # can retain its exact duration.
+    timing = []
+    if not steady:
+        timing = [
+            "-bf",
+            "0",
+            "-bsf:v",
+            f"setts=duration='if(eq(N,{len(pts) - 1}),{stop - pts[-1]},DURATION)'",
+        ]
+    return [
+        "-vf",
+        f"settb={source.time_base},trim=start_pts={pts[0]}:end_pts={stop},setpts=PTS-STARTPTS",
+        "-fps_mode",
+        "passthrough",
+        "-enc_time_base",
+        str(encoder_tick),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        *quality,
+        "-threads:v",
+        "2",
+        *timing,
+    ]
+
+
+def _steady(pts: list[int], stop: int, step: int) -> bool:
+    return stop - pts[0] == len(pts) * step and all(
+        p == pts[0] + i * step for i, p in enumerate(pts)
+    )
+
+
+def _input(source: Source, first: int | None = None) -> list[str]:
+    seek = float(first * source.time_base) - source.container_start - 1 if first else 0
+    seek_args = ["-ss", f"{seek:.6f}"] if seek > 0 else []
+    return [*_MASTER_INPUT, *seek_args, "-i", str(source.path)]
+
+
+def _mux(
+    source: Source,
+    path: Path,
+    pts: list[int],
+    stop: int,
+    available: int,
+    inputs: list[str],
+    codec: list[str],
+) -> Source:
     _local(
         [
             "ffmpeg",
@@ -143,23 +327,10 @@ def _trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
             "-v",
             "error",
             "-xerror",
-            *_LOCAL,
-            "-max_alloc",
-            str(128 * 1024**2),
-            "-max_pixels",
-            str(MAX_PIXELS),
-            "-threads",
-            "2",
-            "-ss",
-            str(block.trim_start_ms / 1000),
-            "-t",
-            str(length / 1000),
-            "-i",
-            str(item.path),
-            "-t",
-            str(length / 1000),
-            "-vf",
-            f"select='lte(t,{last:.9f})'",
+            "-copyts",
+            "-filter_threads",
+            "1",
+            *inputs,
             "-map",
             "0:v:0",
             "-an",
@@ -171,33 +342,195 @@ def _trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
             "-1",
             "-map_chapters",
             "-1",
-            "-fps_mode",
-            "vfr",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "18",
-            "-threads:v",
-            "2",
-            "-pix_fmt",
-            "yuv420p",
+            "-write_tmcd",
+            "0",
+            *codec,
+            "-frames:v",
+            str(len(pts)),
+            "-video_track_timescale",
+            str(source.time_base.denominator),
+            "-movie_timescale",
+            str(source.time_base.denominator),
             "-fs",
             str(available),
             str(path),
         ],
-        60 + length // 500,
+        60 + ceil(2 * (stop - pts[0]) * source.time_base),
     )
-    item.path.unlink()
-    result = {"path": str(path), "angle": "rink", "offset": offset}
-    actual = probe(0, result)
+    require(0 < path.stat().st_size <= available, "input_limit")
+    actual = probe(0, {"path": str(path), "angle": "rink", "offset": 0})
+    output = _video(actual)
     require(
-        path.stat().st_size <= available
-        and length - 2000 / source.fps - 1 <= actual.duration_ms <= length,
+        output.clean
+        and actual.time_base == source.time_base
+        and output.duration == stop - pts[0]
+        and len(output.pts) == len(pts)
+        and all(p - pts[0] == q - output.pts[0] for p, q in zip(pts, output.pts, strict=True)),
         "incomplete",
     )
-    return result
+    actual.origin = output.pts[0]
+    return actual
+
+
+def _edge_pixels(source: Source, offset: int, count: int) -> list[bytes]:
+    # Verify that the in-band H.264 parameters took effect. A splice can
+    # have perfect packet timing yet decode differently after the switch.
+    first = source.origin + offset
+    data = _local(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-copyts",
+            *_input(source, first),
+            "-map",
+            "0:v:0",
+            "-vf",
+            f"settb={source.time_base},trim=start_pts={first}",
+            "-fps_mode",
+            "passthrough",
+            "-frames:v",
+            str(count),
+            "-threads:v",
+            "1",
+            "-f",
+            "framehash",
+            "pipe:1",
+        ],
+        60,
+    )
+    hashes = [line.rsplit(b",", 1)[-1] for line in data.splitlines() if not line.startswith(b"#")]
+    require(len(hashes) == count, "incomplete")
+    return hashes
+
+
+def _join_edge(
+    source: Source,
+    video: _Video,
+    path: Path,
+    pts: list[int],
+    stop: int,
+    available: int,
+    prefix: int,
+) -> bool:
+    # A cut inside a run of B frames can need an excluded reference.
+    # Decode that reference privately. Replace only the dependent pictures
+    # with a self-contained IDR sequence on the same presentation clock.
+    tail = pts[prefix:]
+    tick = source.time_base
+    spare = available - source.path.stat().st_size
+    if (
+        not video.dts
+        or not 1 <= len(tail) <= 16
+        or (tail[0] - pts[0]) * tick < 1
+        or spare < len(tail) * video.pixels * 3 + 65536
+        or tick.denominator > 1_000_000
+    ):
+        return False
+    try:
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            folder = Path(tmp)
+            # Fixed local names only. A hard link avoids another full-size
+            # recording while the output and original coexist.
+            (folder / "original.mp4").hardlink_to(source.path)
+            edge = _mux(
+                source,
+                folder / "edge.mp4",
+                tail,
+                stop,
+                spare,
+                _input(source, tail[0]),
+                _encode_cut(source, tail, stop, video.pixels, spare, edge=True),
+            )
+            # concat cuts on absolute DTS, but places the second file at
+            # a relative PTS. Audio can start before the first video frame.
+            cut = floor(video.dts[prefix] * tick * 1_000_000)
+            elapsed = float(tail[0] * tick) - source.container_start
+            manifest = folder / "join.ffconcat"
+            manifest.write_text(
+                "ffconcat version 1.0\nfile original.mp4\n"
+                f"outpoint {cut}us\nduration {elapsed:.6f}\nfile edge.mp4\n",
+                encoding="ascii",
+            )
+            inputs = [
+                *_LIMITS,
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "concat,mov,mp4,m4a,3gp,3g2,mj2",
+                "-f",
+                "concat",
+                "-safe",
+                "1",
+                "-auto_convert",
+                "0",
+                "-i",
+                str(manifest),
+            ]
+            codec = ["-c:v", "copy", "-bsf:v", "setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS"]
+            joined = folder / "joined.mp4"
+            output = _mux(source, joined, pts, stop, available, inputs, codec)
+            require(
+                _edge_pixels(edge, 0, len(tail))
+                == _edge_pixels(output, tail[0] - pts[0], len(tail)),
+                "incomplete",
+            )
+            joined.rename(path)
+            return True
+    except (OSError, JobError, VisionError):
+        # Unusual interleaving or an incompatible muxer must never leave
+        # an unchecked splice. The original is still available locally.
+        return False
+
+
+def _trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
+    block = item.block
+    require(available > 0, "input_limit")
+    source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0})
+    video = _video(source)
+    # The quote is relative to the first video exposure. Audio may precede
+    # that exposure. Neither the container epoch nor average FPS defines a cut.
+    origin = video.pts[0]
+    tick = source.time_base * 1000
+    requested_end = min(video.duration * tick, Fraction(block.trim_end_ms))
+    require(
+        requested_end > block.trim_start_ms
+        and requested_end + MAX_SHORTFALL_MS >= block.trim_end_ms,
+        "incomplete",
+    )
+    first = bisect_left(video.pts, origin + ceil(block.trim_start_ms / tick))
+    end = origin + floor(requested_end / tick)
+    # Keep only complete exposure intervals. Never round an NTSC tail up.
+    stop = (
+        origin + video.duration
+        if end == origin + video.duration
+        else video.pts[bisect_right(video.pts, end) - 1]
+    )
+    pts = video.pts[first : bisect_left(video.pts, stop)]
+    covered = requested_end - block.trim_start_ms
+    # Use the replay clock's pause threshold. A long held final picture
+    # can make a truncated recording advertise the full requested duration.
+    require(
+        pts
+        and covered - 2000 / source.fps - 1 <= (stop - pts[0]) * tick <= covered
+        and (stop - pts[-1]) * source.time_base <= max(0.375, 1.8 / source.fps),
+        "incomplete",
+    )
+    offset = Fraction(block.start_ms - start_ms, 1000) + (pts[0] - origin) * source.time_base
+    # Keep complete variable-rate streams intact. Truncating their decode
+    # timeline can shorten the muxed track across a pause even when every
+    # requested PTS is present, so explicitly encode those partial cuts.
+    entire = len(pts) == len(video.pts)
+    prefix = video.prefix(pts) if entire or _steady(pts, stop, source.frame_ticks) else 0
+    if prefix == len(pts):
+        _mux(source, path, pts, stop, available, _input(source), ["-c:v", "copy"])
+    elif not prefix or not _join_edge(source, video, path, pts, stop, available, prefix):
+        codec = _encode_cut(source, pts, stop, video.pixels, available)
+        _mux(source, path, pts, stop, available, _input(source, pts[0]), codec)
+    item.path.unlink()
+    return {"path": str(path), "angle": "rink", "offset": float(offset)}
 
 
 def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
@@ -213,6 +546,11 @@ def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
         )
         cursor = block.start_ms + block.trim_end_ms
     require(cursor == end, "incomplete")
+
+
+def _partial_ms(block: Block) -> int:
+    length = block.trim_end_ms - block.trim_start_ms
+    return length if length < block.end_ms - block.start_ms else 0
 
 
 def _download(
@@ -234,7 +572,10 @@ def _download(
     quote = client.quote(
         recording["venue"], recording["surface"], start, end, view=recording["view"]
     )
-    require(quote.affordable and quote.required_minutes <= limit * 30, "insufficient_allowance")
+    require(
+        quote.affordable and quote.required_minutes <= limit * 30,
+        "insufficient_allowance",
+    )
     require((quote.game_start_ms, quote.game_end_ms) == (start, end), "invalid_interval")
     require(quote.view == recording["view"], "invalid_location")
     _validate_blocks(quote.blocks, start, end)
@@ -276,9 +617,19 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
     require(available >= 0 and duration <= job["footageMinutes"] * 60_000, "input_limit")
     if job.get("recording"):
         files = _download(job, raw, available, usage, gate)
+        # Reserve the later originals before sizing each output. Share spare
+        # bytes between partial cuts so the first cannot starve the last.
+        pending = sum(f.path.stat().st_size for f in files)
+        partial = sum(_partial_ms(f.block) for f in files)
         for i, item in enumerate(files):
             target = raw / f"rink-{i}.mp4"
-            inputs.append(_trim(item, target, job["startsAt"] * 1000, available))
+            size = item.path.stat().st_size
+            spare = available - pending
+            if length := _partial_ms(item.block):
+                spare = spare * length // partial
+                partial -= length
+            inputs.append(_trim(item, target, job["startsAt"] * 1000, size + spare))
+            pending -= size
             available -= target.stat().st_size
     usage.committed = True
     return inputs

@@ -21,6 +21,7 @@ import postcss from "postcss";
 import { renderToStaticMarkup } from "react-dom/server";
 import { resources as uiResources } from "../../packages/ui/llms.mjs";
 import { buildUi } from "../../scripts/build-ui.mjs";
+import { DELETE_ACCOUNT } from "../../src/core/app-head.ts";
 import {
   APP_NAMES,
   APP_THEME,
@@ -48,6 +49,7 @@ const EMOJI = join(ROOT, "assets/emojis");
 /** The guides, in sidebar order. A page's `group` names one of these, or `home` or `none`. */
 const GROUPS = [
   ["start", "Getting started"],
+  ["personal", "Account and phone"],
   ["admin", "Administration"],
   ["captain", "Captains and Alternates"],
   ["player", "Players"],
@@ -63,6 +65,7 @@ const SITE_ROUTES = new Set([
   "/terms",
   "/privacy",
   "/signin",
+  DELETE_ACCOUNT,
   "/bot",
   "/icon.svg",
 ]);
@@ -121,7 +124,7 @@ function readPage(file) {
     file,
     path: urlOf(file),
     title: meta.title,
-    aliases: meta.aliases,
+    aliases: meta.aliases?.replace(/,\s+/g, ","),
     description: meta.description,
     group: meta.group,
     order,
@@ -593,7 +596,7 @@ for (const page of pages) {
           : script,
       "js",
     ),
-    symbols: symbols(body + pagerHtml),
+    symbols: symbols(shell),
     frame: shell,
     examples: scripts.map((script) => exampleScript(page, script)).join(""),
     emoji: emojiDefs(used, emojiSource),

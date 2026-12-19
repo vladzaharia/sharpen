@@ -1,4 +1,4 @@
-"""One attempt per container. Release raw inputs before any provider review."""
+"""One attempt per container. Keep raw video local until the final cuts are known."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import re
 import shutil
 from contextlib import suppress
 from pathlib import Path
+from time import monotonic
 
 import reviewer
 import vision
@@ -15,8 +16,10 @@ from reviewer.frames import eligible
 
 from . import cache
 from .contract import REVIEW_FIELDS, VISION_FIELDS, JobError, require, validate
+from .director import Observation
 from .media import RecordingGate, Usage, acquire
-from .report import coverage, publish, within
+from .replay_delivery import OwnArchive, cameras, deliver
+from .report import coverage, publish, timed_evidence, within
 
 
 def _candidates(
@@ -26,33 +29,60 @@ def _candidates(
     work: Path,
     usage: Usage,
     gate: RecordingGate | None,
+    inputs: list[Record],
+    pano: set[int],
+    observations: list[Observation],
+    archive: OwnArchive,
 ) -> tuple[Record, list[Record]]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
         return cache.unpack(raw / "cache", work, job, scope)
-    inputs = acquire(job, raw, usage, gate)
+    inputs.extend(acquire(job, raw, usage, gate))
+    pano.update(cameras(job, inputs))
+    archive.prepare(inputs, job, gate, usage.downloads)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
+    # The signed offset locates the first video exposure. Only the job's
+    # schedule can authorize the interval scanned and sent for review.
+    options["gameSeconds"] = job["endsAt"] - job["startsAt"]
     if scope.level == "medium":
         options["maxClips"] += cache.EXTRA
     if job.get("recording"):
         options["coverage"] = "full"
-    proposal = vision.process(inputs, work, options)
+    if pano:
+        options["panorama"] = True
+
+        def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
+            if index in pano and 0 <= at < options["gameSeconds"]:
+                observations.append((index, at, tracks, cut))
+
+        proposal = vision.process(inputs, work, options, observe=observe)
+    else:
+        proposal = vision.process(inputs, work, options)
     return coverage(proposal["coverage"], job), proposal["clips"]
 
 
-def _run(root: Path, job: Record, usage: Usage, gate: RecordingGate | None) -> Record:
+def _run(
+    root: Path, job: Record, usage: Usage, gate: RecordingGate | None, archive: OwnArchive
+) -> Record:
     scope = validate(job)
+    deadline = monotonic() + job["windowSeconds"] if "windowSeconds" in job else None
     raw, work, out = root / "raw", root / "work", root / "out"
     work.mkdir()
     out.mkdir()
-    report, candidates = _candidates(job, scope, raw, work, usage, gate)
-    shutil.rmtree(raw)
+    inputs: list[Record] = []
+    pano: set[int] = set()
+    observations: list[Observation] = []
+    report, candidates = _candidates(
+        job, scope, raw, work, usage, gate, inputs, pano, observations, archive
+    )
+    archive.direct(pano, observations)
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision
         require(
             clip["id"] not in seen
             and within(clip, report)
+            and timed_evidence(clip)
             and (clip["angle"] == "rink" or (scope.level == "own" and scope.kind != "scrimmage")),
             "invalid_clip",
         )
@@ -63,6 +93,15 @@ def _run(root: Path, job: Record, usage: Usage, gate: RecordingGate | None) -> R
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
     # An unexpected adapter crash between dispatch and the final meter must
     # leave the reservation held, even if the process can still answer /status.
+    if deadline is not None:
+        # Reserve time to deliver retained media, including the entire scout
+        # context. Never borrow from that time to start another model pair.
+        reserve = (
+            150
+            if archive.index
+            else 150 + min(2 * job["footageMinutes"] * 60, 2 * len(offered) * 180)
+        )
+        options["reviewUntil"] = deadline - reserve
     usage.uncertain = True
     try:
         result = reviewer.review(offered, work, options)
@@ -71,7 +110,17 @@ def _run(root: Path, job: Record, usage: Usage, gate: RecordingGate | None) -> R
         raise
     usage.metered(job, result["openaiMicros"], result["anthropicMicros"])
     clips = publish(result, offered, work, out, scope)
-    pending = candidates[limit:] if scope.level == "medium" else []
+    replay: Record | None
+    if archive.index:
+        replay, sources = archive.index, archive.sources
+    else:
+        replay, sources = deliver(inputs, job, clips, out / "replay", pano, observations)
+    shutil.rmtree(raw)
+    pending = (
+        cache.retained_candidates(candidates[limit:], clips, offered, replay, sources=sources)
+        if scope.level == "medium"
+        else []
+    )
     if job["upgrade"] and not result["reviewed"]:
         pending = candidates
     cached = bool(pending) and cache.pack(root / "packet", work, job, scope, report, pending)
@@ -81,14 +130,16 @@ def _run(root: Path, job: Record, usage: Usage, gate: RecordingGate | None) -> R
         "clips": clips,
         "reviewed": result["reviewed"],
         "cache": cached,
+        **({"replay": replay} if replay else {}),
         **usage.counters(),
     }
 
 
 def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Record:
     usage = Usage()
+    archive = OwnArchive(root / "out" / "replay")
     try:
-        return _run(root, job, usage, gate)
+        return _run(root, job, usage, gate, archive)
     except (JobError, LiveBarnError, reviewer.ReviewError, vision.VisionError) as failure:
         code = failure.code
     except Exception:  # noqa: BLE001 - seal third-party errors at the HTTP boundary
@@ -99,13 +150,27 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
         job.clear()
         for folder in ("raw", "work"):
             shutil.rmtree(root / folder, ignore_errors=True)
-    shutil.rmtree(root / "out", ignore_errors=True)
+    if archive.index is None:
+        shutil.rmtree(root / "out", ignore_errors=True)
+    else:
+        # Only the fully encoded team rink recording survives. No clips,
+        # private reviews, samples or unpublished maps may escape on failure.
+        for path in (root / "out").iterdir():
+            if path != archive.dest:
+                if path.is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
+        if "lens" not in archive.index:
+            for path in archive.dest.glob("*.json"):
+                path.unlink(missing_ok=True)
     with suppress(OSError):
         (root / "packet").unlink(missing_ok=True)
     return {
         "state": "failed",
         "error": code if re.fullmatch("[a-z_]{1,64}", code) else "processing_failed",
         "committed": usage.committed,
+        **({"replay": archive.index} if archive.index else {}),
         "uncertain": usage.uncertain,
         **usage.counters(),
     }

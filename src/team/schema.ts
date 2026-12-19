@@ -3,7 +3,7 @@ import type { Migration } from "../core/migrations";
 import { initBudget } from "./coaching/budget";
 import { initPractice } from "./coaching/practice";
 import { scrimmageEligible } from "./coaching/scrimmage-conflicts";
-import { initAnalysis } from "./coaching/storage";
+import { initAnalysis, initReplayCleanup } from "./coaching/storage";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -1941,4 +1941,5 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           AND ${scrimmageEligible}`);
     },
   },
+  { name: "team-0058-replay-cleanup", run: initReplayCleanup },
 ];

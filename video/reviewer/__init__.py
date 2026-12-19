@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from time import monotonic
 
 from .contract import Record, ReviewError, settings, topics
 from .evidence import consensus, repeated, tracks
@@ -62,6 +63,13 @@ def review(
             ):
                 continue
             question = packet(scope, clip, sequence, registry, actors)
+            # One token preflight and two independently metered providers,
+            # each with a 60-second transport timeout. Do not start a pair
+            # that cannot fit, or retry an interrupted pair.
+            if "reviewUntil" in options and monotonic() + 195 > options["reviewUntil"]:
+                if reviewed:
+                    break
+                raise ReviewError("timeout")
             answers = meters.ask(question, options, transport)
             reviewed += 1
             agreed = consensus(scope, clip, registry, question.frames, actors, *answers)

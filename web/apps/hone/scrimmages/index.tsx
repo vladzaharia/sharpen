@@ -30,6 +30,7 @@ type Props = {
   staff: boolean;
   busy: boolean;
   write: (body: ScrimmageChange) => Promise<boolean>;
+  replay: (date: string, at: number, number?: number) => void;
   onBack: () => void;
 };
 
@@ -55,6 +56,7 @@ function Workspace({
   staff,
   busy,
   write,
+  replay,
   initialDate,
   initialNumber,
   onBack,
@@ -94,6 +96,10 @@ function Workspace({
         ? jersey(session, selected.number)
         : undefined;
     const number = String(skater?.number ?? "");
+    const playback = {
+      busy,
+      watch: (at: number) => replay(session.date, at, skater?.number),
+    };
     const { score, goals } = scoring(session);
     // A matching number on another date can belong to a different skater.
     const matches = skater
@@ -133,7 +139,12 @@ function Workspace({
             />
           </Field>
         </div>
-        <SessionSummary session={session} score={score} target={goalHeading} />
+        <SessionSummary
+          session={session}
+          score={score}
+          target={goalHeading}
+          {...playback}
+        />
         <div
           className="hsc-columns"
           key={JSON.stringify([session.date, number])}
@@ -141,7 +152,7 @@ function Workspace({
           <div className="hsc-column">
             {skater ? (
               <>
-                <JerseySummary session={session} skater={skater}>
+                <JerseySummary skater={skater}>
                   {staff && (
                     <LinkJersey
                       history={history}
@@ -162,7 +173,7 @@ function Workspace({
                     />
                   </Disclosure>
                 )}
-                <Shifts session={session} skater={skater} />
+                <Shifts skater={skater} {...playback} />
               </>
             ) : skaters.length ? (
               <section className="hsc-stack">
@@ -178,7 +189,7 @@ function Workspace({
             )}
           </div>
           <div className="hsc-column">
-            <Goals session={session} goals={goals} target={goalHeading} />
+            <Goals goals={goals} target={goalHeading} {...playback} />
             {skater && <JerseyDetails skater={skater} />}
           </div>
         </div>

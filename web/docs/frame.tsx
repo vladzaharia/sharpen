@@ -73,12 +73,11 @@ export function directory(groups: Group[]) {
         </ul>
       </Panel>
       {groups
-        .filter(
-          ({ key }) =>
-            key === "start" || key === "discord" || key === "development",
+        .filter(({ key }) =>
+          ["start", "personal", "discord", "development"].includes(key),
         )
         .map(({ key, name, pages }) => (
-          <Panel key={key} title={name}>
+          <Panel key={key} title={name} className={`directory-${key}`}>
             <ul>
               {pages.map(({ title, path }) => (
                 <li key={path}>
@@ -191,7 +190,14 @@ function GuideList({ groups, page }: Pick<FrameProps, "groups" | "page">) {
                 aria-controls={id}
               >
                 {name}
-                <ChevronRight size={17} aria-hidden />
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <use href="#i-right" />
+                </svg>
               </Button>
             </h2>
             <ul id={id}>

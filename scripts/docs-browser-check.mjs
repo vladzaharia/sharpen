@@ -81,12 +81,43 @@ async function checkGuideSearch(drawer) {
     ["  front   OFFICE ", "/docs/admin"],
     ["Managers and administrators", "/docs/admin"],
     ["setup", "/docs/start"],
-    ["sign in", "/docs/start/apps"],
-    ["sign-in", "/docs/start/apps"],
-    ["Sign‑in", "/docs/start/apps"],
-    ["signin", "/docs/start/apps"],
-    ["goalie", "/docs/captain/subs", "/docs/player/team"],
-    ["invitation", "/docs/player/team"],
+    ["sign in", "/docs/start/sign-in"],
+    ["sign-in", "/docs/start/sign-in"],
+    ["Sign‑in", "/docs/start/sign-in"],
+    ["signin", "/docs/start/sign-in"],
+    ["magic link", "/docs/start/sign-in"],
+    [
+      "blocked people",
+      "/docs/start/account",
+      "/docs/captain/game-day",
+      "/docs/player/app",
+    ],
+    ["delete account", "/docs/start/account"],
+    ["check a request", "/docs/start/account"],
+    ["app icon", "/docs/start/apps"],
+    ["live activities", "/docs/start/game-day"],
+    ["dynamic island", "/docs/start/game-day"],
+    [
+      "goalie",
+      "/docs/start/game-day",
+      "/docs/captain/subs",
+      "/docs/captain/discord",
+      "/docs/player/team",
+      "/docs/discord/captains",
+      "/docs/discord/ice-times",
+    ],
+    ["invitation", "/docs/player/team", "/docs/discord/players"],
+    ["available to sub", "/docs/player/team"],
+    ["calendar sync", "/docs/captain/game-day", "/docs/player/app"],
+    ["bench sheet", "/docs/captain/game-day"],
+    ["MVP", "/docs/captain/game-day"],
+    ["Quick Settings", "/docs/start/shortcuts"],
+    ["Siri", "/docs/start/shortcuts"],
+    ["Promotions", "/docs/admin"],
+    ["share equipment", "/docs/admin/settings"],
+    ["Test DM", "/docs/discord/players"],
+    ["who's in", "/docs/discord"],
+    ["Who’s in", "/docs/discord"],
     ["Answer a sub request", "/docs/player/team"],
     ["Find a sub", "/docs/captain/subs"],
     ["Modal", "/docs/development/sharpen-ui/navigation#Modal"],
@@ -532,12 +563,23 @@ try {
         "Grind",
         "Front Office",
       ]);
+      const personal = directory.locator(".panel").filter({
+        has: page.getByRole("heading", { name: "Account and phone" }),
+      });
+      assert.deepEqual(
+        await personal
+          .getByRole("link")
+          .evaluateAll((links) => links.map((link) => link.href)),
+        ["sign-in", "account", "game-day", "shortcuts"].map((name) =>
+          guideUrl(`/docs/start/${name}`),
+        ),
+        `${label}: account and phone links`,
+      );
       if (width >= 820) {
         const start = directory.locator(".panel").filter({
           has: page.getByRole("heading", { name: "Getting started" }),
         });
-        // The four roles share the adjacent list's rhythm even when
-        // Discord messages or Development gains a longer list below it.
+        // Keep both pairs of columns aligned as the guide directory grows.
         const rows = (links) =>
           links.evaluateAll((items) =>
             items.map((item) => [item.offsetTop, item.offsetHeight]),
@@ -546,6 +588,15 @@ try {
           await rows(roles),
           await rows(start.locator("a")),
           `${label}: compact, aligned directory rows`,
+        );
+        const discord = directory.locator(".panel").filter({
+          has: page.getByRole("heading", { name: "Discord messages" }),
+        });
+        const tasks = await rows(personal.getByRole("link"));
+        assert.deepEqual(
+          tasks,
+          (await rows(discord.getByRole("link"))).slice(0, tasks.length),
+          `${label}: account and Discord rows`,
         );
       }
       const development = directory.locator(".panel").filter({

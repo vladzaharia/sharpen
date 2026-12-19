@@ -13,8 +13,9 @@ import cv2 as cv
 
 from .index import collect, coverage
 from .jersey import palette
-from .media import Record, VisionError, probe, render
+from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
 from .selection import Pick, select
+from .tracking import Observer
 
 __all__ = ["VisionError", "process"]
 
@@ -36,21 +37,25 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
         "id": key,
         "inputIndex": src.index,
         "angle": src.angle,
-        "start": p.start_ms / 1000,
-        "end": p.end_ms / 1000,
-        "at": p.anchor.ms / 1000,
+        "start": src.review_at(p.frames[0].pts),
+        "end": src.end_us(p.end_pts) / US,
+        "at": src.review_at(p.anchor.pts),
         "path": f"{relative}/clip.mp4",
         "timeBase": str(src.time_base),
         "score": round(pick.score),
         "quality": p.quality,
         "route": pick.route,
         "frames": [
-            {"at": s.ms / 1000, "pts": s.pts, "path": f"{relative}/frame-{i}.jpg"}
+            {"at": src.review_at(s.pts), "pts": s.pts, "path": f"{relative}/frame-{i}.jpg"}
             for i, s in enumerate(p.frames, 1)
         ],
         "tracks": p.evidence(expected, skaters_only),
         "puckCandidates": [
-            {"at": s.ms / 1000, "x": round(x / src.width, 5), "y": round(y / src.height, 5)}
+            {
+                "at": src.review_at(s.pts),
+                "x": round(x / src.width, 5),
+                "y": round(y / src.height, 5),
+            }
             for s in p.frames
             for x, y in s.pucks
         ],
@@ -113,6 +118,7 @@ def _validate(
     ):
         raise VisionError("invalid_options")
     maximum = options.get("maxClips")
+    seconds = options.get("gameSeconds")
     kind = options.get("kind", "game")
     expected = options.get("expectedSide")
     if (
@@ -121,6 +127,11 @@ def _validate(
         or not isinstance(kind, str)
         or expected not in (None, "home", "away")
         or options.get("coverage") not in (None, "clips", "full")
+        or not isinstance(options.get("panorama", False), bool)
+        or (
+            "gameSeconds" in options
+            and (type(seconds) is not int or not 0 < seconds <= MAX_FEED_MS // 1000)
+        )
     ):
         raise VisionError("invalid_options")
     return maximum, kind, expected
@@ -137,15 +148,29 @@ def _abstentions(report: Record, clips: list[Record], limits: list[str], has_col
         limits.append("No uniform match had two separated, agreeing views.")
 
 
-def process(inputs: list[Record], output_dir: str | os.PathLike[str], options: Record) -> Record:
+def process(
+    inputs: list[Record],
+    output_dir: str | os.PathLike[str],
+    options: Record,
+    *,
+    observe: Observer | None = None,
+) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
     Inputs have local path, signed game-relative offset (seconds) and angle
     ("rink" or "goalie"). options.maxClips is a ceiling, not a quota. Only the
     caller may declare coverage="full"; even then no live-play census is implied.
     Seconds in the manifest include the offset. Boxes are normalized x,y,w,h.
+
+    gameSeconds restricts every source to [0, gameSeconds) before sampling.
+    Internal panorama=True enables native tiles for exact 2:1 rink inputs.
+    observe(index, at, tracks, cut) receives every sampled rink frame before
+    selection. Rows are [source-local id, x, y, w, h] on a 3840x1920 canvas.
+    A gap or scene cut breaks links. No observations are added to the report.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
+    if observe is not None and not callable(observe):
+        raise VisionError("invalid_options")
     if maximum == 0:
         return {
             "coverage": coverage([], False, 0),
@@ -169,7 +194,12 @@ def process(inputs: list[Record], output_dir: str | os.PathLike[str], options: R
                 if skaters_only
                 else "No home or away labels in practice."
             )
-        sources = [probe(i, raw) for i, raw in enumerate(inputs)]
+        sources = [
+            probe(i, raw, panorama=options.get("panorama", False)) for i, raw in enumerate(inputs)
+        ]
+        if "gameSeconds" in options:
+            for source in sources:
+                source.restrict(inputs[source.index]["offset"], options["gameSeconds"])
         if not goalie_review:
             sources = [s for s in sources if s.angle == "rink"]
         if colors is not None:
@@ -180,7 +210,9 @@ def process(inputs: list[Record], output_dir: str | os.PathLike[str], options: R
             limits.append(
                 "Behind-net timing uses the supplied offset. Synchronization and ends are unverified."
             )
-        report, proposals = collect(sources, colors, options.get("coverage") == "full", limits)
+        report, proposals = collect(
+            sources, colors, options.get("coverage") == "full", limits, observe
+        )
         clips = _export(
             select(proposals, maximum, expected, numbers),
             Path(output_dir).absolute(),

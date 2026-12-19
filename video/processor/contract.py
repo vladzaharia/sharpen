@@ -15,6 +15,8 @@ NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 VISION_FIELDS = {"kind", "level", "expectedSide", "numbers", "jerseyColors", "maxClips"}
 REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "anthropicMicros", "openaiKey", "anthropicKey"}
 JOB_FIELDS = REVIEW_FIELDS | {
+    "archiveFirst",
+    "windowSeconds",
     "startsAt",
     "endsAt",
     "feeds",
@@ -57,6 +59,15 @@ def decode(body: bytes) -> Record:
 def validate(job: Record) -> Scope:
     require(job.keys() <= JOB_FIELDS)
     scope = settings(job)
+    if "windowSeconds" in job:
+        require(integer(job["windowSeconds"], 86400) and job["windowSeconds"] > 0)
+    if "archiveFirst" in job:
+        require(
+            job["archiveFirst"] is True
+            and scope.level == "own"
+            and scope.kind in ("game", "playoff", "scrimmage")
+            and job.get("upgrade") is False
+        )
     credentials(job)
     topics()
     limit = job["maxClips"]
@@ -97,7 +108,8 @@ def validate(job: Record) -> Scope:
     for feed in feeds:
         require(
             isinstance(feed, dict)
-            and set(feed) == {"offset", "angle", "seconds"}
+            and set(feed) - {"panorama"} == {"offset", "angle", "seconds"}
+            and ("panorama" not in feed or (feed["angle"] == "rink" and feed["panorama"] is True))
             and (
                 feed["angle"] == "rink"
                 or (

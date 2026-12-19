@@ -13,6 +13,7 @@ import {
 } from "../../../../src/team/coaching/practice-reads";
 import { teaching, topics } from "../../../../src/team/coaching/topics";
 import { dayLabel, plural } from "../../../team/format";
+import { clock } from "../data";
 import { ScrimmageList } from "../hub";
 import { observationTime, type Subject } from "../review/model";
 import type { Props } from "./types";
@@ -56,9 +57,39 @@ export function Video(props: Props) {
     ? dates.find((d) => d.id === filters.game)
     : dates[0];
   const clips = moments.filter((m) => m.game.id === current?.id);
+  const games = data.replays ?? [];
+  const faceoff = recordingDates(games.map((g) => g.startsAt));
   const archive = !!data.scrimmages?.sessions.length;
   return (
     <>
+      {games.length > 0 && (
+        <section className="hp-stack">
+          <div className="hp-line">
+            <h2>Game replays</h2>
+            {games.length > 3 && (
+              <Button variant="quiet" onClick={() => go("replays")}>
+                View all {games.length}
+              </Button>
+            )}
+          </div>
+          <RowList label="Game replays" cells={{ last: true }}>
+            {games.slice(0, 3).map((g) => (
+              <ListRow
+                key={g.id}
+                name={g.opponent}
+                meta={`${faceoff(g.startsAt)} · ${clock(g.seconds)}`}
+                open={
+                  <button
+                    type="button"
+                    aria-label={`Watch replay · ${faceoff(g.startsAt)} · ${g.opponent}`}
+                    onClick={() => go("replays", g.id)}
+                  />
+                }
+              />
+            ))}
+          </RowList>
+        </section>
+      )}
       {archive && <ScrimmageList {...props} />}
       {selected && current ? (
         <section className="hp-stack">
@@ -133,7 +164,8 @@ export function Video(props: Props) {
           Recording unavailable.
         </Empty>
       ) : (
-        !archive && (
+        !archive &&
+        !games.length && (
           <Empty
             action={
               staff ? undefined : (

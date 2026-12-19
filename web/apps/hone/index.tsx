@@ -22,6 +22,7 @@ import {
   type Screen,
 } from "./data";
 import { Hub } from "./hub";
+import { ReplayAccess } from "./replay/access";
 import { type Origin, saveOrigin } from "./return";
 import type { FilmExample } from "./review/model";
 
@@ -39,6 +40,9 @@ const Review = lazy(async () => ({
 }));
 const Scrimmages = lazy(async () => ({
   default: (await import("./scrimmages")).Scrimmages,
+}));
+const Replays = lazy(async () => ({
+  default: (await import("./replay")).Replays,
 }));
 const Film = lazy(async () => ({
   default: (await import("./video")).VideoDesk,
@@ -77,15 +81,24 @@ function Workspace({
   const [busy, setBusy] = useState(false);
   const [stack, navigate] = useReducer(
     honeHistory,
-    entry.page === "hub" ? [] : [entry],
+    entry.page === "hub"
+      ? []
+      : entry.page === "scrimmages" && entry.at !== undefined
+        ? [
+            { page: "scrimmages", game: entry.game, detail: entry.detail },
+            entry,
+          ]
+        : [entry],
   );
   const {
     page = "hub",
+    at,
     game,
     player,
     detail,
     example,
     resume,
+    bookmark,
   } = stack.at(-1) ?? {};
   const pane = useRef<HTMLDivElement>(null);
   const [origins, remember] = useState<Origin[]>([]);
@@ -100,6 +113,7 @@ function Workspace({
         ? "hub"
         : page === "review" ||
             page === "players" ||
+            page === "replays" ||
             page === "scrimmages" ||
             page === "team"
           ? { page, game: detail, player }
@@ -120,11 +134,16 @@ function Workspace({
     },
     [guild, url, team],
   );
+  const surface = page === "scrimmages" && at !== undefined ? "replays" : page;
   useLayoutEffect(() => {
     // Practice and Review restore their own scroll positions.
-    if (page === "video" || page === "scrimmages")
+    if (
+      surface === "video" ||
+      surface === "scrimmages" ||
+      surface === "replays"
+    )
       pane.current?.closest(".app-page")?.scrollTo(0, 0);
-  }, [page]);
+  }, [surface]);
   if (query.error)
     return <Failure error={query.error} retry={() => void query.refetch()} />;
   if (
@@ -238,10 +257,37 @@ function Workspace({
           onBack={back}
         />
       );
+    if (
+      plus &&
+      (page === "replays" || (page === "scrimmages" && at !== undefined))
+    ) {
+      return (
+        <Replays
+          data={data}
+          scrimmage={page === "scrimmages"}
+          initialGame={game}
+          at={at ?? 0}
+          number={detail}
+          onBack={back}
+          bookmark={bookmark}
+          practice={(page, detail, fromReplay) =>
+            navigate({ page, detail, fromReplay })
+          }
+        />
+      );
+    }
     if (page === "scrimmages" && plus && data.scrimmages?.sessions.length)
       return (
         <Scrimmages
           history={data.scrimmages}
+          replay={(game, at, number) =>
+            navigate({
+              page: "scrimmages",
+              game,
+              at,
+              detail: String(number ?? ""),
+            })
+          }
           staff={staff}
           busy={busy}
           write={write}
@@ -264,6 +310,7 @@ function Workspace({
       page !== "hub" &&
       page !== "away" &&
       page !== "video" &&
+      page !== "replays" &&
       page !== "scrimmages" &&
       (staff || page === "prep" || page === "review" || page === "team")
     )
@@ -288,7 +335,9 @@ function Workspace({
   };
   return (
     <div ref={pane} className="hone-root">
-      <Suspense fallback={<Pending />}>{screen()}</Suspense>
+      <ReplayAccess guild={guild} team={team} staff={staff}>
+        <Suspense fallback={<Pending />}>{screen()}</Suspense>
+      </ReplayAccess>
     </div>
   );
 }

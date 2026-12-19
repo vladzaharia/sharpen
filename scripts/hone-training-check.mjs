@@ -1,5 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { frame as replayFrame } from "./hone-replay-check.mjs";
+import { gameId } from "./hone-replay-fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -139,12 +141,34 @@ export function checkCoaching(capture) {
     assert.equal(await button("Manage film").count(), staff ? 1 : 0);
     await capture(t, `${id}-video`);
     assert.deepEqual(traffic.clips, ["second"]);
+    assert.deepEqual(traffic.replays, [], "Browsing clips must not load video");
     await page
       .getByRole("button", { name: /^Watch 0:37 ·/ })
       .first()
       .click();
-    await page.locator('video[src^="blob:"][aria-label*="Repeat"]').waitFor();
-    assert.deepEqual(traffic.clips, ["second", "first"]);
+    if (staff) {
+      const slider = page.getByRole("slider", { name: "Game clock" });
+      await replayFrame(page, "blue");
+      assert.equal(await slider.inputValue(), "33");
+      assert.equal(await slider.getAttribute("max"), "41");
+      assert.deepEqual(traffic.clips, ["second"]);
+      assert.equal(traffic.replays[0]?.id, "team-0");
+      assert.ok(traffic.replays.every((r) => r.id === "team-0"));
+    } else {
+      await page.locator('video[src^="blob:"][aria-label*="Repeat"]').waitFor();
+      assert.deepEqual(traffic.clips, ["second", "first"]);
+      assert.deepEqual(
+        traffic.replays,
+        [],
+        "A standalone clip never needs an archive",
+      );
+    }
+    await back("Game video");
+    const before = traffic.replays.length;
+    await page.getByRole("button", { name: /^Watch replay ·/ }).click();
+    await replayFrame(page, "blue");
+    assert.equal(traffic.replays[before]?.id, gameId);
+    assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
     await back("Game video");
     await back(home);
     await button("OnIce").click();

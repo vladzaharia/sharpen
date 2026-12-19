@@ -69,17 +69,21 @@ export async function run(browser, kinds) {
         home,
         kind === "desktop"
           ? await through(page, ".player-home__stream li")
-          : {},
+          : await through(page, ".game-announcements"),
       );
     });
     await open(
       [
         "game",
-        ...(kind === "phone" ? ["game-opponent", "lineup", "note"] : []),
+        ...(kind === "phone"
+          ? ["game-opponent", "lineup", "note", "late"]
+          : []),
       ],
       "/games/o3",
       {},
       async (page, shot) => {
+        if (kind === "phone")
+          await page.setViewportSize({ width: 390, height: 906 });
         await button(page, "Full lineup").waitFor();
         await page.locator(".game-announcement").waitFor();
         await shot(
@@ -87,6 +91,11 @@ export async function run(browser, kinds) {
           kind === "desktop" ? await through(page, ".pgame-published") : {},
         );
         if (kind !== "phone") return;
+        await button(page, "Running late").click();
+        await button(dialog(page), "10 minutes late").waitFor();
+        await shot("late", sheet);
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
         await button(page, "Add note").click();
         await dialog(page).getByRole("combobox", { name: "Timing" }).click();
         await page
@@ -138,6 +147,109 @@ export async function run(browser, kinds) {
     );
     if (kind !== "phone") continue;
     await open(
+      [
+        "device-calendar",
+        "device-choices",
+        "device-alerts",
+        "device-trip",
+        "device-times",
+        "device-options",
+      ],
+      "/settings",
+      { trips: true },
+      async (page, shot) => {
+        const modal = dialog(page);
+        const setting = async (name) => {
+          if (await modal.count()) {
+            await page.keyboard.press("Escape");
+            await modal.waitFor({ state: "detached" });
+          }
+          await button(page, name).click();
+          await page.getByRole("dialog", { name, exact: true }).waitFor();
+        };
+        const enable = (name) =>
+          modal.getByRole("switch", { name, exact: true }).click();
+        await setting("Calendar sync");
+        await button(modal, "Calendar choices").click();
+        await enable("Block travel and changing as busy");
+        await modal.locator('dl[aria-label="Busy blocks"]').waitFor();
+        await shot("device-choices", sheet);
+        await button(modal, "Save calendar choices").click();
+        await enable("Keep my calendar updated");
+        await enable("Check private calendar conflicts");
+        await modal.getByText(/^Calendar conflict/).waitFor();
+        await page.locator(".toast").waitFor({ state: "detached" });
+        await shot("device-calendar", sheet);
+        await setting("Notifications");
+        await enable("Trip alerts");
+        await enable("Add my duties to Reminders");
+        await shot("device-alerts", sheet);
+        await setting("Phone features");
+        await enable("Refresh in the background");
+        await enable("Search for rinks and rules");
+        await shot("device-options", sheet);
+        await setting("Upcoming trips");
+        await modal
+          .getByRole("term")
+          .filter({ hasText: /^Leave$/ })
+          .waitFor();
+        await shot("device-trip", sheet);
+        await setting("Travel times");
+        await button(modal, "Save times").waitFor();
+        await shot("device-times", sheet);
+      },
+    );
+    await open(
+      ["reply-confirm", "reply-conflict"],
+      "/settings",
+      { trips: "reminder" },
+      async (page, shot, replyLink) => {
+        await button(page, "Calendar sync").click();
+        await dialog(page)
+          .getByRole("switch", { name: "Check private calendar conflicts" })
+          .click();
+        await dialog(page)
+          .getByText(/^Calendar conflict/)
+          .waitFor();
+        await page.goto(replyLink, { waitUntil: "domcontentloaded" });
+        await page
+          .getByText("Your calendar is busy during this trip.", { exact: true })
+          .waitFor();
+        await button(page, "Confirm In").waitFor();
+        await shot("reply-confirm", {
+          selector: ".pgame-mine > .stack",
+          pad: 8,
+        });
+        await button(page, "Confirm In").click();
+        await button(page, "Reply In").waitFor();
+        await shot("reply-conflict", {
+          selector: "[role=alertdialog], [role=dialog]",
+          pad: 0,
+        });
+        await button(page, "Cancel").click();
+      },
+    );
+    await open(
+      ["kit-bag", "kit-rink"],
+      "/settings",
+      { trips: "game" },
+      async (page, shot) => {
+        await button(page, "Bag and rink tags").click();
+        await dialog(page)
+          .getByRole("link", { name: "Open checklist" })
+          .click();
+        await page.getByRole("checkbox", { name: "Dark jersey" }).check();
+        await page.getByRole("checkbox", { name: "Helmet and gloves" }).check();
+        const selector = ".trip-kit";
+        await focus(page, selector);
+        await shot("kit-bag", { selector });
+        await page.getByRole("link", { name: "At the rink" }).click();
+        await page.getByText("Line 1, center", { exact: true }).waitFor();
+        await focus(page, selector);
+        await shot("kit-rink", { selector });
+      },
+    );
+    await open(
       ["trip-drive", "trip-ice"],
       "/settings",
       { trips: true },
@@ -178,12 +290,15 @@ export async function run(browser, kinds) {
           .waitFor();
       },
     );
-    await open(["games", "skip"], "/games", {}, async (page, shot) => {
+    await open(["games", "skip", "moved"], "/games", {}, async (page, shot) => {
       await button(page, "Skip games").waitFor();
       await shot(
         "games",
         await through(page, ".player-games__list > li:nth-child(3)", 1),
       );
+      const selector = '.player-games__list > li:has-text("Wolves")';
+      await focus(page, selector);
+      await shot("moved", { selector, pad: 0 });
       await button(page, "Skip games").click();
       const modal = dialog(page);
       await modal.getByLabel("From", { exact: true }).fill("2026-12-17");
@@ -217,6 +332,48 @@ export async function run(browser, kinds) {
         await page.locator(".player-guest").waitFor();
         await page.locator(".toast").waitFor({ state: "detached" });
         await shot("subbing", await through(page, ".pgame-replies", 20));
+      },
+    );
+    await open(["request"], "/sharpening", {}, async (page, shot) => {
+      await button(page, "Request hollow").click();
+      const modal = dialog(page);
+      await modal.getByRole("combobox", { name: "Hollow" }).click();
+      await page.getByRole("option", { name: '3/4"' }).click();
+      await modal
+        .getByRole("textbox")
+        .fill("Could we get this cut for Sunday practice?");
+      await modal.getByText("Sharpeners see your note.").click();
+      await shot("request", sheet);
+    });
+    await open(
+      ["skate-log", "skate-cut"],
+      "/sharpening",
+      {},
+      async (page, shot) => {
+        const modal = dialog(page);
+        await button(page, "Add pair").click();
+        await modal.getByLabel("Pair name on this device").fill("Home ice");
+        await modal
+          .getByRole("spinbutton", { name: "Outings between sharpenings" })
+          .fill("6");
+        await button(modal, "Add pair").click();
+        await modal.waitFor({ state: "detached" });
+        await button(page, "Log a skate").click();
+        await modal.getByLabel("Date", { exact: true }).fill("2026-12-12");
+        await button(modal, "Log a skate").click();
+        await page.getByText("1 of 6 outings", { exact: true }).waitFor();
+        await page.locator(".toast").waitFor({ state: "detached" });
+        const selector = ".player-sharp__skates:has(.player-sharp__skate)";
+        await focus(page, selector);
+        await shot("skate-log", { selector });
+        await button(page, "Link sharpening").click();
+        await modal
+          .getByRole("combobox", { name: "Completed sharpening" })
+          .click();
+        await page.getByRole("option", { name: /1\/2/ }).click();
+        await shot("skate-cut", sheet);
+        await button(modal, "Link sharpening").click();
+        await page.getByText("0 of 6 outings", { exact: true }).waitFor();
       },
     );
     await open(

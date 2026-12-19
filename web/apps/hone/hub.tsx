@@ -201,7 +201,7 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
     (selection.coach?.page === "prep" || data.next.spot || staff);
   const personal =
     recent && (staff || !(shown === "review" && data.last?.id === recent.id));
-  if (!staff && !prep && !personal) return null;
+  if (!staff && !prep && !personal && !data.replays?.length) return null;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -236,6 +236,13 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
                 onClick={() => (staff ? go("team") : go("review", recent.id))}
               />
             }
+          />
+        )}
+        {data.replays?.[0] && (
+          <ListRow
+            name="Game replays"
+            meta={`${plural(data.replays.length, "game")} · Latest ${when(data.replays[0].startsAt)}`}
+            open={<button type="button" onClick={() => go("replays")} />}
           />
         )}
         {staff && players.size > 0 && (

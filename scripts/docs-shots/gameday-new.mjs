@@ -11,6 +11,7 @@ import {
   sheet,
   team,
 } from "./gameday.mjs";
+import { gameTools } from "./gameday-tools.mjs";
 import { rulebooks, topics, viewEntries } from "./rules-book.mjs";
 
 const entry = (group, key, topic, title, body, over = {}) => ({
@@ -254,14 +255,18 @@ async function lineups(kinds, phone) {
       g.roster.slots = g.roster.slots.filter(
         (slot) => !waitlist.includes(slot.personId),
       );
-      for (const a of g.answers) a.waitlisted = waitlist.includes(a.personId);
+      for (const a of g.answers) a.waiting = waitlist.includes(a.personId);
     },
     async ({ go, page, shot, read, server }) => {
       await read("bench/waitlist", waiting(server.games[0]));
       await go("/g1", "lineup");
       await page.getByRole("button", { name: /^Waitlist/ }).click();
       await page.getByRole("heading", { name: /^Skaters/ }).waitFor();
-      await shot("waitlist");
+      const selector = ".gd-waitlist";
+      await page
+        .locator(selector)
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await shot("waitlist", { selector });
     },
   );
   await scene(
@@ -353,6 +358,7 @@ export async function run(kinds) {
   try {
     await lineups(kinds, phone);
     await contacts(kinds, phone);
+    await gameTools(phone);
   } finally {
     await shared.h.browser.close();
   }

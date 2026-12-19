@@ -3,16 +3,46 @@
   .hone-footer {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    padding: calc(var(--space-sm) + var(--space-xs)) var(--space);
-    gap: var(--space-xs);
     border-block-start: 1px solid var(--line);
     border-radius: 0 0 var(--radius) var(--radius);
     background: color-mix(in srgb, var(--surface), var(--hone-accent) 5%);
+  }
+  .hone-footer-report,
+  .hone-footer-replay {
+    padding: calc(var(--space-sm) + var(--space-xs)) var(--space);
     color: var(--ink);
     text-decoration: none;
     cursor: pointer;
   }
-  .hone-footer:hover {
+  .hone-footer-report {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+  }
+  .hone-footer-replay {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+    font-weight: var(--label-weight);
+    overflow-wrap: anywhere;
+  }
+  .hone-footer-replay svg {
+    flex: none;
+    color: var(--hone-accent);
+  }
+  .hone-footer-report + .hone-footer-replay {
+    border-block-start: 1px solid var(--line);
+  }
+  :where(.hone-footer-replay) .hone-footer-context {
+    margin-inline-start: auto;
+    font-weight: var(--weight-regular);
+  }
+  .hone-footer > :last-child {
+    border-radius: inherit;
+  }
+  .hone-footer > a:hover {
     background: var(--selected);
   }
   .hone-footer-title,

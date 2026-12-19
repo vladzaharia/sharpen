@@ -68,12 +68,15 @@ export async function capturePages(kinds, screens) {
               `${response.status()} ${new URL(response.url()).pathname}`,
             );
         });
-        await installAdmin(page, origin, role);
-        await setup?.(page, kind);
         const url = new URL(path, origin);
-        url.searchParams.set("guild", guildId);
+        if (role !== "operator") {
+          await installAdmin(page, origin, role);
+          url.searchParams.set("guild", guildId);
+        }
+        await setup?.(page, kind);
         await page.goto(url.href, { waitUntil: "domcontentloaded" });
-        await page.getByRole("link", { name: "Account Jersey 22" }).waitFor();
+        if (role !== "operator")
+          await page.getByRole("link", { name: "Account Jersey 22" }).waitFor();
         await ready?.(page, kind);
         await act?.(page, kind);
         await page.evaluate(async () => {
@@ -103,6 +106,9 @@ export async function capturePages(kinds, screens) {
 }
 
 const onShift = (page) => text(page, "3 of 5 reviewed").waitFor();
+const benchPhone = (p) => p.setViewportSize({ width: 390, height: 910 });
+const reportsPhone = (p, kind) =>
+  kind === "phone" && p.setViewportSize({ width: 390, height: 1000 });
 async function changeHollow(page) {
   await button(page, /Kim .*jersey 19/).click();
   await page.getByRole("combobox", { name: "Actual hollow" }).click();
@@ -115,13 +121,15 @@ const benchTour = {
   path: "/apps/sharpening",
   role: "sharpener",
   only: "phone",
-  setup: (p) =>
-    mockTours(p, origin, [
+  setup: async (p) => {
+    await benchPhone(p);
+    await mockTours(p, origin, [
       "grindPair",
       "grindHollow",
       "grindFinish",
       "grindReceipt",
-    ]),
+    ]);
+  },
   ready: async (p) => {
     await onShift(p);
     await button(p, "Scan label").waitFor();
@@ -229,6 +237,8 @@ const screens = [
     name: "game",
     path: "/games/g-next",
     role: "manager",
+    setup: (p, kind) =>
+      kind === "phone" && p.setViewportSize({ width: 390, height: 960 }),
     ready: (p) => p.locator(".game-hero").waitFor(),
     act: async (p, kind) => {
       if (kind === "phone") await button(p, "Lineup").click();
@@ -264,6 +274,7 @@ const screens = [
   {
     name: "reports",
     path: "/sessions?view=reports",
+    setup: reportsPhone,
     ready: (p) => button(p, "Export CSV").waitFor(),
     photo: { fit: true },
   },
@@ -321,7 +332,9 @@ const screens = [
     name: "scan",
     path: "/apps/sharpening",
     setup: (p, kind) =>
-      kind === "desktop" && p.setViewportSize({ width: 1440, height: 1220 }),
+      kind === "desktop"
+        ? p.setViewportSize({ width: 1440, height: 1220 })
+        : benchPhone(p),
     role: "sharpener",
     ready: onShift,
     photo: (_, kind) => (kind === "desktop" ? { full: true } : {}),
@@ -391,6 +404,7 @@ const screens = [
   {
     name: "grind-reports",
     path: grindPaths.reports,
+    setup: reportsPhone,
     role: "sharpener",
     only: "phone",
     ready: (p) => button(p, "By person").waitFor(),

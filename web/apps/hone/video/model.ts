@@ -27,7 +27,12 @@ export type Player = {
   number: string;
   role: "" | "skater" | "goalie";
 };
-export type Source = { angle: Angle; file: File; offset: string };
+export type Source = {
+  panorama?: boolean;
+  angle: Angle;
+  file: File;
+  offset: string;
+};
 export type Draft = {
   level: RunRequest["level"];
   home: string;
@@ -98,7 +103,7 @@ export function liveBarn({ game, recent }: Target): Recording {
   return {
     venue: recent?.venue ?? game?.rink ?? "",
     surface: recent?.surface ?? "",
-    view: "auto",
+    view: "pano",
   };
 }
 

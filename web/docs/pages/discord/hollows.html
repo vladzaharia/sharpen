@@ -1,21 +1,26 @@
 <!--
 title: Skate notifications
-description: See what a player receives about finished pairs, newly available hollows and requests.
+description: Check a sharpening result or find out what happened to your hollow request.
+aliases: skates sharpened, not sharpened, hollow available, hollow request done, request dismissed
 group: discord
 order: 5
 -->
 <p>These messages go to the player who <a href="/docs/player/sharpening">booked a slot or requested a hollow</a>.</p>
 
 <h2 id="result">Finished pairs</h2>
-<p>The result depends on what the Sharpener records for each reservation.</p>
+<p>Check the session date and hollow. <strong>Open session</strong> takes you to the Discord post or its channel. If you track outings in Stride, <a href="/docs/player/sharpening#track-outings-between-sharpenings">link the completed sharpening</a> to the pair you used.</p>
 {{post:sharpened:dm}}
+<p><strong>Not sharpened</strong> leaves your skate count unchanged. Check with the Sharpener if you expected a different result.</p>
 {{post:notSharpened:dm}}
 
 <h2 id="requests">Hollow requests</h2>
-<p>Players hear when a hollow becomes available or when someone <a href="/docs/admin/sharpening#requests">answers their request</a>.</p>
+<p>A Sharpener can <a href="/docs/admin/sharpening#requests">answer your request</a> and change availability separately. You still need to <a href="/docs/discord/sharpening#session">reserve a slot</a>.</p>
 <h3 id="available">Back in stock</h3>
+<p>Open the session to check the time and remaining slots. If the button says <strong>Open server</strong>, look for <strong>View sessions</strong> on the service panel.</p>
 {{post:hollowAvailable:dm}}
 <h3 id="resolved">Fulfilled</h3>
+<p>The Sharpener marked the request fulfilled. Check the session’s hollow list before you book.</p>
 {{post:requestDone:dm}}
 <h3 id="dismissed">Dismissed</h3>
+<p>The request is closed. Choose <strong>Open server</strong> and use <strong>Browse hollows</strong> to compare other cuts.</p>
 {{post:requestDismissed:dm}}

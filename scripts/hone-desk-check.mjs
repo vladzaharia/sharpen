@@ -210,7 +210,10 @@ async function own(ctx, desk) {
     awayGame.rink,
   );
   await page.getByLabel("Sheet", { exact: true }).fill("North");
-  await page.getByRole("radio", { name: "Panoramic" }).check();
+  assert.equal(
+    await page.getByRole("radio", { name: /Panoramic|^Auto$/ }).count(),
+    0,
+  );
   await opponent.fill();
   const confirm = page.getByRole("checkbox", { name: /Confirm sides/ });
   await confirm.check();
@@ -315,7 +318,7 @@ async function scout(ctx, desk) {
       fixture: { key, home, away, minutes, startsAt },
       level: "deep",
       feeds: [],
-      recording: { venue, surface, view: "auto" },
+      recording: { venue, surface, view: "pano" },
       assignment: { expectedSide: "home", colors, numbers: [] },
     });
   }

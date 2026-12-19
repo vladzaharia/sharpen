@@ -13,6 +13,13 @@ import {
 } from "./gameday-harness.mjs";
 import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
+import {
+  checkGameReplay,
+  checkScrimmageReplay,
+  privateScreen,
+  frame as replayFrame,
+} from "./hone-replay-check.mjs";
+import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkSessions } from "./hone-session-check.mjs";
 import {
   checkAway,
@@ -154,7 +161,11 @@ async function enter(t, options) {
   if (plus && t.size[0] === "phone") {
     const action = button(
       page,
-      staff ? "Manage film" : options.archive ? "View all 2" : "My review",
+      staff
+        ? "Manage film"
+        : options.archive
+          ? `View all ${dates.length}`
+          : "My review",
     );
     const box = await action.boundingBox();
     const bar = await page.locator(".app-nav").boundingBox();
@@ -302,6 +313,7 @@ async function clips(t, traffic) {
 async function player(t, traffic) {
   const { page } = t;
   await capture(t, "stride");
+  await checkGameReplay(t, traffic);
   await page
     .getByRole("button", { name: /^History and examples · On-time entries/ })
     .click();
@@ -334,6 +346,7 @@ async function staffReview(t, traffic) {
   const { page } = t;
   await button(page, "Manage film").waitFor();
   await capture(t, "rally");
+  await checkGameReplay(t, traffic, { staff: true });
   await checkDesk({ page, origin, output });
   await button(page, "Opponent brief").click();
   await button(page, "Bench").click();
@@ -365,6 +378,18 @@ async function finalReview(t, traffic) {
   await review.waitFor();
   assert.match((await review.textContent()) ?? "", /12:00 on ice/);
   assert.match((await review.textContent()) ?? "", /On-time entries · 1 of 2/);
+  const replay = page.getByRole("link", { name: /^Watch replay/ });
+  const href = await replay.getAttribute("href");
+  assert.ok(href);
+  const replayUrl = new URL(href, origin);
+  assert.equal(replayUrl.searchParams.get("game"), gameId);
+  assert.equal(replayUrl.searchParams.get("section"), "replays");
+  assert.deepEqual(traffic.replays, []);
+  await replay.click();
+  await heading(page, "Game replays");
+  await replayFrame(page, "blue");
+  assert.equal(traffic.replays[0]?.id, gameId);
+  await nav(page, "Home").click();
   await review.click();
   await heading(page, "My review");
   await heading(page, "Video estimates");
@@ -393,7 +418,10 @@ async function scrimmages(t, traffic, { staff }) {
   const { page } = t;
   const screen = staff ? "rally" : "stride";
   await capture(t, `${screen}-archive-home`);
-  const archive = button(page, staff ? "Scrimmages" : "View all 2");
+  const archive = button(
+    page,
+    staff ? "Scrimmages" : `View all ${dates.length}`,
+  );
   if (!staff) {
     await page.getByRole("button", { name: /Jan 5 · vs Visitors/ }).click();
     await heading(page, "Scrimmages");
@@ -407,29 +435,49 @@ async function scrimmages(t, traffic, { staff }) {
   await heading(page, "Scrimmages");
   const date = page.getByRole("combobox", { name: "Scrimmage date" });
   const jersey = page.getByRole("combobox", { name: "Jersey" });
+  assert.deepEqual(
+    await date
+      .locator("option")
+      .evaluateAll((items) => items.map((item) => item.getAttribute("value"))),
+    dates,
+  );
   assert.equal(await date.inputValue(), "2025-01-12");
   assert.equal(await jersey.inputValue(), "");
-  const timestamp = async (/** @type {string} */ name) =>
-    page.getByRole("link", { name, exact: true }).getAttribute("href");
-  assert.equal(
-    await timestamp("Follow from faceoff"),
-    "https://www.youtube.com/watch?v=test-video1&t=12s",
-  );
-  assert.equal(
-    await timestamp("Rink at goal 1"),
-    "https://www.youtube.com/watch?v=test-video2&t=50s",
+  await privateScreen(page);
+  assert.deepEqual(
+    traffic.replays,
+    [],
+    "Browsing dates must not load a replay",
   );
   await capture(t, `${screen}-archive`);
+  await checkScrimmageReplay(t, traffic, "Watch replay", 0, async () =>
+    capture(t, `${screen}-replay`),
+  );
+  // Each app opens all six recordings across the three viewport sizes.
+  const pair = sizes.indexOf(t.size) * 2;
+  const goalDate = dates[pair];
+  const shiftDate = dates[pair + 1];
+  assert.ok(goalDate && shiftDate);
+  await date.selectOption(goalDate);
+  await page
+    .getByRole("list", { name: "Goals" })
+    .getByText("0:30 · For")
+    .waitFor();
+  await checkScrimmageReplay(t, traffic, "Watch goal 1", 24);
   await jersey.selectOption("0");
   await heading(page, "Shifts");
-  assert.equal(
-    await timestamp("Follow at shift 2"),
-    "https://www.youtube.com/watch?v=test-video1&t=222s",
-  );
+  const before = traffic.replays.length;
   await page.getByText("Compare dates", { exact: true }).click();
-  await date.selectOption("2025-01-05");
+  await date.selectOption(shiftDate);
   assert.equal(await jersey.inputValue(), "0");
+  await privateScreen(page);
+  assert.equal(
+    traffic.replays.length,
+    before,
+    "Comparing jerseys must not load video",
+  );
   await capture(t, `${screen}-jersey`);
+  await checkScrimmageReplay(t, traffic, "Watch shift 2", 210);
   const trigger = button(page, "Link player to #0");
   if (staff) {
     await trigger.click();
@@ -445,7 +493,7 @@ async function scrimmages(t, traffic, { staff }) {
     await button(page, "Unlink Test skater from #0").waitFor();
     const request = traffic.writes[0];
     assert.ok(request?.action === "scrimmage-link");
-    assert.deepEqual(request.dates, ["2025-01-05"]);
+    assert.deepEqual(request.dates, [shiftDate]);
     assert.equal(request.version, "a".repeat(24));
     assert.equal(request.person, "skater");
   } else {
@@ -463,6 +511,7 @@ async function scrimmages(t, traffic, { staff }) {
   await heading(page, "Shifts");
   assert.equal(await date.inputValue(), "2025-01-05");
   assert.equal(await jersey.inputValue(), "8");
+  await privateScreen(page);
   assert.deepEqual(t.errors, []);
 }
 
@@ -491,6 +540,22 @@ async function gated(t, traffic, { staff, tier }) {
     await page.goto(entry.href);
     await heading(page, "Training");
     assert.equal(await button(page, "Scrimmages").count(), 0);
+    for (const [section, game] of Object.entries({
+      replays: gameId,
+      scrimmages: "2025-01-12",
+    })) {
+      entry.searchParams.set("section", section);
+      entry.searchParams.set("game", game);
+      entry.searchParams.set("replay", "24");
+      await page.goto(entry.href);
+      await heading(page, "Training");
+      assert.equal(await button(page, "Game replays").count(), 0);
+      assert.equal(await button(page, "Watch replay").count(), 0);
+      assert.equal(
+        await page.getByRole("slider", { name: "Game clock" }).count(),
+        0,
+      );
+    }
   }
   if (!staff) {
     const reads = traffic.reads;
@@ -503,6 +568,7 @@ async function gated(t, traffic, { staff, tier }) {
       "No coaching request for an unrelated team",
     );
   }
+  assert.deepEqual(traffic.replays, []);
 }
 
 /** @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
@@ -513,6 +579,7 @@ async function check(size, options, run) {
   try {
     const traffic = await mockHone(t, origin, options);
     await enter(t, options);
+    assert.deepEqual(traffic.replays, [], "The hub must not prefetch replays");
     await run(t, traffic, options);
     console.log(
       "Hone",
@@ -526,7 +593,8 @@ async function check(size, options, run) {
   }
 }
 
-try {
+async function runChecks() {
+  const replayOnly = process.argv.includes("--replay");
   assert.ok(
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
     "Use a local preview.",
@@ -534,6 +602,11 @@ try {
   for (const size of sizes) {
     for (const staff of [false, true])
       await check(size, { archive: true, staff, tier: "plus" }, scrimmages);
+    if (replayOnly) {
+      for (const staff of [false, true])
+        await check(size, { staff, tier: "plus" }, checkGameReplay);
+      continue;
+    }
     await check(
       size,
       { tier: "plus", theme: size[0] === "tablet" ? "team" : "app" },
@@ -549,6 +622,7 @@ try {
       staffReview,
     );
   }
+  if (replayOnly) return checkAccess();
   for (const [i, size] of sizes.entries()) {
     const staff = i === 1;
     await check(size, { tier: "plus", staff }, checkCoaching(capture));
@@ -579,9 +653,17 @@ try {
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
   await check(sizes[0], { tier: "plus", scenario: "final" }, finalReview);
   await check(sizes[0], {}, practice);
+  await checkAccess();
+}
+
+async function checkAccess() {
   await check(sizes[0], { tier: "training" }, gated);
   await check(sizes[1], { tier: "plus" }, gated);
   await check(sizes[2], { staff: true }, gated);
+}
+
+try {
+  await runChecks();
 } finally {
   await browser.close();
 }

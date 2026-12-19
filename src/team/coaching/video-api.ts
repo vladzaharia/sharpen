@@ -5,6 +5,7 @@ import type { Angle, Metric, Side } from "./topics";
 export type { JerseyColors };
 export type NumberLink = { number: number; personId: string; goalie: boolean };
 export type VideoFeed = {
+  panorama?: true;
   id: string;
   angle: Angle;
   offset: number;
@@ -86,6 +87,7 @@ export type AnalysisResult = {
   usage: BudgetUsage;
 };
 export type VideoJob = {
+  replayOnly?: true;
   id: string;
   gameId: string | null;
   title: string;
