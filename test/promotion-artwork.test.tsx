@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 import { artwork } from "../web/promotion/artwork";
-import { text } from "../web/promotion/graphics";
+import { qr, text } from "../web/promotion/graphics";
 import { guide } from "../web/promotion/guide";
 import { channels } from "../web/promotion/links";
+import { pairedGuide } from "../web/promotion/paired";
 
 const links = [
   { label: "Stride", platform: "iPhone", url: "https://example.test/player" },
@@ -350,4 +351,90 @@ it("wraps a full-length code and international club names without losing text", 
     );
     expect(lines[1]).not.toMatch(/^\p{Mark}/u);
   }
+});
+
+it("shows a playing captain both views of the same example and links to the exact steps", () => {
+  const original = channels(null, "generic", "both");
+  const { svg, links: chosen } = pairedGuide("Ice & Co", original);
+  expect(chosen.map(({ label }) => label)).toEqual([
+    "Stride guide",
+    "Rally guide",
+  ]);
+  expect(chosen.map(({ url }) => url)).toEqual([
+    `${original.player[0]?.url}#follow-trip`,
+    `${original.gameday[0]?.url}#follow-team`,
+  ]);
+  expect(svg).toContain("Ice &amp; Co");
+  expect(svg.match(/<image [^>]*href="data:image\/webp;base64,/g)).toHaveLength(
+    3,
+  );
+  for (const label of [
+    "Follow trip",
+    "Follow team",
+    "iPhone · Lock Screen",
+    "Android · Notifications",
+    "Example game",
+    "“In” is a reply.",
+    "published lines if available",
+    "Stride still shows your drive home.",
+  ])
+    expect(svg).toContain(label);
+  expect(svg).not.toMatch(
+    /TestFlight|App Store|Google Play|invited Google account/,
+  );
+});
+
+it("keeps each caption, QR and PDF target together when paired guides have different download options", () => {
+  for (const player of [true, false])
+    for (const gameday of [true, false]) {
+      const defaults = channels(null, "generic", "both");
+      const both = (app: string) =>
+        [
+          {
+            platform: "iPhone",
+            label: "TestFlight",
+            url: `https://example.test/${app}/ios`,
+          },
+          {
+            platform: "Android",
+            label: "Play closed test",
+            url: `https://example.test/${app}/android`,
+          },
+        ] as const;
+      const input = {
+        player: player ? [...both("player")] : defaults.player,
+        gameday: gameday ? [...both("gameday")] : defaults.gameday,
+      };
+      const { svg, links: chosen } = pairedGuide("", input);
+      const areas = Array.from(
+        svg.matchAll(
+          /data-link-index="(\d)" data-link-box="([\d ]+)">([\s\S]*?)<\/g>/g,
+        ),
+      );
+      expect(areas.length).toBe(input.player.length + input.gameday.length);
+      expect(chosen).toHaveLength(areas.length);
+      let end = 0;
+      chosen.forEach((link, index) => {
+        const [, id, box = "", drawing = ""] = areas[index] ?? [];
+        const [x = 0, y = 0, w = 0, h = 0] = box.split(" ").map(Number);
+        expect(id).toBe(String(index));
+        expect(x).toBeGreaterThan(end);
+        end = x + w;
+        if (index < input.player.length) expect(end).toBeLessThanOrEqual(510);
+        else expect(x).toBeGreaterThan(510);
+        expect(end).toBeLessThan(1020);
+        expect(y + h).toBeLessThan(1320);
+        const center = x + w / 2;
+        const side = Number(drawing.match(/<rect [^>]*width="(\d+)"/)?.[1]);
+        expect(side).toBeGreaterThan(150);
+        expect(drawing).toContain(qr(link.url, center - side / 2, y, side));
+        expect(drawing).toContain(`>${link.label}</text>`);
+        if ("channel" in link)
+          expect(drawing).toContain(`>${link.channel}</text>`);
+      });
+      if (player || gameday) {
+        expect(svg).toContain("install TestFlight");
+        expect(svg).toContain("invited Google account");
+      }
+    }
 });

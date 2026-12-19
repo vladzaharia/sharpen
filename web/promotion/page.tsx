@@ -40,6 +40,7 @@ import { type Phone, phoneScreens, steps } from "./steps";
 
 const materials = {
   guide: "Game-day guide",
+  paired: "Playing and captaining",
   steps: "Game-day steps",
   poster: "App poster",
   "game-day": "Game-day poster",
@@ -47,7 +48,7 @@ const materials = {
   square: "Square post",
   story: "Story",
   discord: "Discord posts",
-} satisfies Record<Artwork | "guide" | "steps" | "discord", string>;
+} satisfies Record<Artwork | "guide" | "paired" | "steps" | "discord", string>;
 type Material = keyof typeof materials;
 const editions: Record<Edition, string> = {
   generic: "General guides",
@@ -324,7 +325,7 @@ function PrintAndShare({
   layout: PrintLayout;
 } & (
     | {
-        material: Artwork | "guide";
+        material: Artwork | "guide" | "paired";
         app: Selection;
         phone?: never;
         image?: never;
@@ -338,7 +339,15 @@ function PrintAndShare({
   )) {
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const paired = useQuery({
+    queryKey: ["promotion-screens", "paired"],
+    enabled: material === "paired",
+    queryFn: () => import("./paired"),
+    staleTime: Infinity,
+  });
   const { svg, links: targets } = useMemo(() => {
+    if (material === "paired")
+      return paired.data?.pairedGuide(team, links) ?? { svg: null, links: [] };
     if (material === "guide") return guide(team, links, edition);
     if (material === "steps")
       return image
@@ -349,7 +358,11 @@ function PrintAndShare({
       svg: artwork(material, { app, team, links: chosen }),
       links: chosen,
     };
-  }, [app, links, material, team, edition, phone, image]);
+  }, [app, links, material, team, edition, phone, image, paired.data]);
+  if (material === "paired" && paired.isError)
+    return (
+      <QueryFailure error={paired.error} retry={() => void paired.refetch()} />
+    );
   const print = material !== "story" && material !== "square";
   const body = !print ? caption(material, app, team, links) : "";
   const title = [
@@ -418,8 +431,8 @@ function PrintAndShare({
       {svg ? (
         <img
           className="promotion-art"
-          width={phone ? 1020 : undefined}
-          height={phone ? 1320 : undefined}
+          width={phone || material === "paired" ? 1020 : undefined}
+          height={phone || material === "paired" ? 1320 : undefined}
           src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
           alt={`${title}. ${targets.map((l) => (l.channel ? `${l.label} · ${l.channel}` : l.label)).join(", ")}`}
         />
@@ -470,7 +483,8 @@ export default function Promotions() {
       }),
     refetchOnWindowFocus: "always",
   });
-  const illustrated = material !== "guide" && material !== "discord";
+  const handout = material === "guide" || material === "paired";
+  const illustrated = !handout && material !== "discord";
   const byRole = material === "card" || material === "steps";
   const product = byRole ? audienceApp : illustrated ? app : "sharpen";
   const onePhone =
@@ -589,7 +603,7 @@ export default function Promotions() {
                 }}
               />
             ) : (
-              (material === "guide" ||
+              (handout ||
                 material === "steps" ||
                 material === "poster" ||
                 material === "game-day") && (
