@@ -230,7 +230,12 @@ export function lessonLinks(c: Training, i: number, x: Activity) {
   );
 }
 
-export function lesson(c: Training, i: number, x: Activity, session?: number) {
+export function lesson(
+  c: Training,
+  i: number,
+  x: Activity,
+  back = c.button("library", "Drill library"),
+) {
   const saved = c.practice.favorites.includes(i);
   const plan = c.practice.plan;
   const included = plan?.drills.includes(i);
@@ -269,13 +274,7 @@ export function lesson(c: Training, i: number, x: Activity, session?: number) {
           : c.button("adjust", "Adjust plan"),
       c.button("single", "Log drill", arg),
     ),
-    row(
-      session === undefined
-        ? c.button("library", "Drill library")
-        : c.button("session", "Back to session", session),
-      c.plan,
-      c.home,
-    ),
+    row(back, c.plan),
     lessonLinks(c, i, x),
   );
   return c.page(x.title, lessonLines(i, x), rows);

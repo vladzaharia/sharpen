@@ -83,7 +83,7 @@ function filtered(c: Training, role: Role) {
   return selectExercises({ role, query, ...where });
 }
 
-function movements(c: Training, xs: Exercise[]): MessageRows {
+function movements(c: Training, xs: Exercise[], workout?: string): MessageRows {
   const menus: MessageRows = [];
   for (let i = 0; i < xs.length; i += 15) {
     const part = xs.slice(i, i + 15);
@@ -98,7 +98,7 @@ function movements(c: Training, xs: Exercise[]): MessageRows {
           value: x.id,
           description: `${workload(x)} · ${equipmentLabel(x.equipment)} · ${x.level}`,
         })),
-        i,
+        workout ?? i,
       ),
     );
   }
@@ -202,7 +202,13 @@ function detail(c: Training, key: string) {
         `${plan.minutes} min · ${plan.requirements}`,
         ...plan.moves.map((x, i) => `${i + 1}. ${x.title} · ${workload(x)}`),
       ];
-  const rows: MessageRows = x ? [references(c, x)] : movements(c, plan.moves);
+  const parent =
+    x &&
+    c.value &&
+    workouts.find((w) => w.id === c.arg && w.exercises.includes(x.id));
+  const rows: MessageRows = x
+    ? [references(c, x)]
+    : movements(c, plan.moves, key);
   rows.push(
     row(
       c.practice.strength?.active
@@ -214,8 +220,10 @@ function detail(c: Training, key: string) {
             1,
           ),
       ...(x ? [bookmark(c, x)] : []),
+      parent
+        ? c.button("away-show", "Back to workout", parent.id)
+        : c.button("away", "TrainAway", plan.role),
     ),
-    row(c.button("away", "TrainAway", plan.role), c.home),
   );
   return c.page(plan.title, [...lines, safety], rows);
 }
@@ -251,7 +259,7 @@ function active(c: Training) {
         c.button("away-end", "End workout", stamp),
       ),
       references(c, x),
-      row(bookmark(c, x), c.button("away", "TrainAway", plan.role), c.home),
+      row(bookmark(c, x), c.button("away", "TrainAway", plan.role)),
     ],
   );
 }

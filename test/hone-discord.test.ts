@@ -299,6 +299,8 @@ describe("Private training in Discord", () => {
         seen.add(id);
         const lesson = await click(String(menu.custom_id), me, option.value);
         expect(lesson.text).toContain(option.label);
+        expect(lesson.id("Drill library")).toBe(`${personal}-library`);
+        expect(lesson.has("Training")).toBe(false);
         for (const label of ["Setup", "1. ", "Target", "Technique"])
           expect(lesson.text).toContain(label);
         const url = lesson.url("Animated lesson");
@@ -1831,6 +1833,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         const path = await choose(p, "Choose a skill", me, o.value);
         expect(path.text).toContain(o.label);
         const first = await choose(path, "Practice a drill");
+        expect((await click(first.id("Back to skill"))).text).toBe(path.text);
+        expect(path.id("Skills")).toBe(home.id(title));
+        expect(p.id("Training")).toBe(personal);
         expect(first.url("Animated lesson").searchParams.get("detail")).toMatch(
           title === "OnIce" ? /s$/ : /g$/,
         );
@@ -1886,6 +1891,14 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const keeper = await click(skater.id("Goalie"));
     for (const page of [skater, keeper]) {
       expect(page.control("Choose a workout").options).toHaveLength(7);
+      const role = page === skater ? "skater" : "goalie";
+      expect(page.id("Training")).toBe(personal);
+      for (const o of page.control("Choose a workout").options ?? []) {
+        const plan = await choose(page, "Choose a workout", me, o.value);
+        expect(plan.id("TrainAway")).toBe(`${personal}-away:${role}`);
+        const move = await choose(plan, "Choose an exercise");
+        expect((await click(move.id("Back to workout"))).text).toBe(plan.text);
+      }
       const exercises = page.items
         .filter((n) => n.placeholder?.startsWith("Exercises "))
         .flatMap((n) => n.options ?? []);
@@ -1894,6 +1907,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         const r = await click(`${personal}-away-show:${x.value}`);
         expect(r.text).toContain(x.label);
         expect(r.text).toContain("Form check");
+        expect(r.id("TrainAway")).toBe(`${personal}-away:${role}`);
+        expect(r.has("Training")).toBe(false);
         const url = r.url("Movement demo");
         expect(url.searchParams.get("detail")).toBe(x.value);
         expect(url.searchParams.get("section")).toBe("away");

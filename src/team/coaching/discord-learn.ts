@@ -10,7 +10,7 @@ import { goalieSessionPace } from "../../training/summary";
 import { draftReasons, draftSummary } from "../smartmatch/reasons";
 import { button, check, keyOf, row, type Training } from "./discord-controls";
 import { drillLinks, observation } from "./discord-game";
-import { drillOption } from "./discord-library";
+import { drillOption, lesson } from "./discord-library";
 import { lessons, profiles, recordingDates, sample } from "./practice-reads";
 import { count, sampleLabel } from "./reads";
 import { topics } from "./topics";
@@ -68,23 +68,29 @@ function skillMenu(c: Training, goalie: boolean) {
   return c.page(goalie ? "Goaltending" : "On the ice", [], rows);
 }
 
-function path(c: Training) {
-  const p = skills.find((p) => p.id === (c.value ?? c.arg));
+function path(c: Training, drill: boolean) {
+  const p = skills.find((p) => p.id === (drill ? c.arg : (c.value ?? c.arg)));
   check(p);
-  const moves = stages(p).flatMap((s) => {
+  const steps = stages(p).flatMap((s) => {
     const x = previewDrill(s.i, s);
-    return x ? [drillOption(s.i, x)] : [];
+    return x ? [{ i: s.i, x, option: drillOption(s.i, x) }] : [];
   });
+  if (drill) {
+    const step = steps.find(({ option }) => option.value === c.value);
+    check(step, "Drill unavailable.");
+    return lesson(c, step.i, step.x, c.button("skill", "Back to skill", p.id));
+  }
+  const moves = steps.map(({ option }) => option);
   const offIce = c.data.hone && c.data.plus && exercise(p.away);
   return c.page(
     p.title,
     [p.cue, ...moves.map((x, i) => `${i + 1}. ${x.label} · ${x.description}`)],
     [
-      c.select("drill", "Practice a drill", moves),
+      c.select("skill-drill", "Practice a drill", moves, p.id),
       ...(offIce
         ? [row(c.button("away-show", `TrainAway · ${offIce.title}`, offIce.id))]
         : []),
-      row(c.button(p.goalie ? "goalies" : "skills", "Skills"), c.home),
+      row(c.button(p.goalie ? "goalies" : "skills", "Skills")),
     ],
   );
 }
@@ -246,7 +252,8 @@ export function learnAction(c: Training, action: string) {
     case "goalies":
       return skillMenu(c, action === "goalies");
     case "skill":
-      return path(c);
+    case "skill-drill":
+      return path(c, action === "skill-drill");
     case "coaching":
     case "coach-pick":
     case "coach-person":
