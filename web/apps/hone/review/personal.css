@@ -14,6 +14,52 @@
   .hr-personal .game-figures {
     padding-block: var(--space-sm);
   }
+  .hr-personal :is(.hr-ice, .hr-lengths) {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+  }
+  .hr-personal .hr-ice > .ui-disclosure {
+    padding-inline: var(--space);
+  }
+  .hr-personal .hr-lengths {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr));
+    text-align: center;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .hr-personal .hr-lengths li {
+    padding-block: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+  }
+  .hr-personal .hr-lengths strong {
+    display: block;
+    font-size: var(--text-lg);
+  }
+  .hr-personal .ui-disclosure > summary {
+    min-block-size: var(--control-height);
+    color: var(--accent);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .hr-personal .hr-partners {
+    display: grid;
+    gap: var(--space);
+  }
+  .hr-personal .hr-partners:has(.ui-disclosure) {
+    padding-block-end: var(--space-xs);
+    row-gap: var(--space-sm);
+  }
+  .hr-personal .hr-measured .ui-action-link {
+    /* Preserve the full touch target without shifting the row of figures. */
+    margin-block: calc((1.25em - var(--control-height)) / 2);
+    gap: var(--space-xs);
+    text-decoration: none;
+  }
+  .hr-personal .hr-measured .ui-action-link:hover {
+    text-decoration: underline;
+  }
   .hone-review .hr-lead .hr-count {
     font:
       var(--display-weight) var(--text-xl) / var(--leading-tight)

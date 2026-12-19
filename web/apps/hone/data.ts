@@ -1,9 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { HoneData, Recap } from "../../../src/team/coaching/view";
+import { filmClock as clock } from "../../../src/team/film-facts";
 import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
 import { drillBookmark } from "./bookmark";
-import type { FilmExample } from "./review/model";
+import type { FilmExample, ReviewReturn } from "./review/model";
 
 export type Screen =
   | "hub"
@@ -29,6 +30,7 @@ type Visit = {
   player?: string;
   detail?: string;
   example?: FilmExample;
+  resume?: ReviewReturn;
 };
 
 export function honeEntry(
@@ -69,9 +71,16 @@ export function honeHistory(
     | Screen
     | "back"
     | { page: number | "sessions"; detail: string }
+    | { page: number; detail?: string; fromReview: ReviewReturn }
     | { page: "review"; game: string }
     | { page: "review"; example: FilmExample },
 ): Visit[] {
+  if (typeof next === "object" && "fromReview" in next) {
+    const { fromReview, ...drill } = next;
+    const visit = stack.at(-1);
+    if (!visit) return [drill];
+    return [...stack.slice(0, -1), { ...visit, resume: fromReview }, drill];
+  }
   if (typeof next === "object") return [...stack, next];
   if (next === "back") return stack.slice(0, -1);
   return next === "hub" ? [] : [...stack, { page: next }];
@@ -109,7 +118,4 @@ export const when = (at: number) =>
 export function iceTime(review: Pick<Recap, "seconds" | "role">) {
   return `${clock(review.seconds)} ${review.role === "goalie" ? "in net" : "on ice"}`;
 }
-export function clock(seconds: number) {
-  const duration = Math.max(0, Math.round(seconds));
-  return `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`;
-}
+export { clock };

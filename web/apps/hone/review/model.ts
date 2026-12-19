@@ -32,7 +32,12 @@ export type ReviewProps = {
   player?: string;
   example?: FilmExample;
   onBack: () => void;
-  practice: (drill: number, detail?: string) => void;
+  resume?: ReviewReturn;
+  practice: (
+    drill: number,
+    detail: string | undefined,
+    from: ReviewReturn,
+  ) => void;
   clip: (id: string, signal: AbortSignal) => Promise<Blob>;
   dispute: (request: Dispute) => Promise<boolean>;
 };
@@ -60,11 +65,57 @@ export type Page =
 
 export type FilmExample = Omit<Extract<Page, { name: "film" }>, "watch">;
 
-export type Surface = Pick<ReviewProps, "data" | "staff" | "practice"> & {
+export type ReviewVisit = { page: Page; top: number; focus?: number };
+export type ReviewReturn = {
+  scope: string;
+  history: readonly ReviewVisit[];
+  current: ReviewVisit;
+};
+
+export type Surface = Pick<ReviewProps, "data" | "staff"> & {
+  practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
   select: (page: Page) => void;
   report: (game: string) => (() => void) | undefined;
 };
+
+export function reviewScope({
+  data,
+  staff,
+  start,
+  game,
+  player,
+  example,
+}: ReviewProps) {
+  return JSON.stringify([
+    data.team,
+    data.practice.self?.id,
+    staff,
+    start,
+    game,
+    player,
+    data.hone && data.plus,
+    example,
+  ]);
+}
+
+// A clip request is a one-time action. Remember the film room without opening
+// a video again, and pin even an implicit latest game before the feed changes.
+export function returnPage(page: Page, data: HoneData, staff: boolean): Page {
+  if (page.name === "film") {
+    const { subject, key, game } = page;
+    return { name: "film", subject, key, game };
+  }
+  if (page.name !== "review" || page.game) return page;
+  const id = staff ? page.player : data.practice.self?.id;
+  if (!id) return page;
+  const findings = staff
+    ? data.evidence?.players.find((p) => p.id === id)?.findings
+    : data.evidence?.personal;
+  const reviews = data.reviews?.filter((r) => r.personId === id);
+  const latest = gameDates(findings ?? [], reviews)[0];
+  return { ...page, game: latest?.id ?? (staff ? undefined : data.last?.id) };
+}
 
 export function personalGame(
   data: HoneData,

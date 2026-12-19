@@ -9,6 +9,10 @@ export async function run(h, size) {
     seconds: 420,
     shifts: 7,
     longest: 82,
+    neutral: 27,
+    estimatedEdges: 1,
+    located: 78,
+    shiftSeconds: [57, 56, 59, 82, 55, 61, 50],
     goalsFor: 1,
     goalsAgainst: 2,
     offensive: 31,
@@ -123,6 +127,10 @@ export async function run(h, size) {
     .click();
   await panel.getByText("League stats").waitFor();
   assert.match(await panel.textContent(), /31% offensive/);
+  assert.match(await panel.textContent(), /27% neutral/);
+  assert.match(await panel.textContent(), /Located time 78%/);
+  assert.match(await panel.textContent(), /1 estimated start or end/);
+  assert.match(await panel.textContent(), /0:57 · 0:56 · 0:59 · 1:22/);
   await button("Before").click();
   await panel
     .getByText(/Agree on a change/)

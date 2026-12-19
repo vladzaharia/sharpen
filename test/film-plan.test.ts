@@ -4,6 +4,7 @@ import type { Review } from "../src/team/film-types";
 
 const review = (data: Partial<Review> = {}): Review => ({
   gameId: "g",
+  kind: "game",
   personId: "me",
   startsAt: 100,
   number: 12,
@@ -19,7 +20,7 @@ const review = (data: Partial<Review> = {}): Review => ({
 });
 
 describe("film coaching", () => {
-  it("uses zone work for a single long scrimmage, then checks for recurring long changes", () => {
+  it("uses zone work for one game, then checks for recurring change opportunities", () => {
     const latest = review({
       offensive: 0,
       defensive: 100,
@@ -34,7 +35,7 @@ describe("film coaching", () => {
     expect(first.strength).toContain("100%");
     expect(first.drill).toContain("rim");
     const repeated = filmPlan([latest, review({ gameId: "old" })]);
-    expect(repeated.strength).toContain("176 s");
+    expect(repeated.strength).toContain("2:56");
     expect(repeated.measure).toContain("safe change");
   });
 

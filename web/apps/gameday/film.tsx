@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { filmClock, filmFacts } from "../../../src/team/film-facts";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
 import { dayLabel, plural } from "../../team/format";
 import { Button, SelectField, Sheet } from "../../ui";
@@ -8,9 +9,6 @@ import { stepStarts } from "./steps";
 
 type FilmRead = NonNullable<ScreenProps["game"]["film"]>;
 const phases = { before: "Before", during: "During", after: "After" };
-const duration = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-
 export function GameFilm({
   props,
   film,
@@ -94,81 +92,117 @@ export function GameFilm({
               rows.length > 0 && (
                 <section key={role}>
                   <h3>{role === "goalie" ? "Goalies" : "Skaters"}</h3>
-                  {rows.map((r) => (
-                    <details key={r.personId}>
-                      <summary>
-                        <strong>
-                          #{r.number} {r.name}
-                        </strong>{" "}
-                        · {r.plan[phase]}
-                      </summary>
-                      <div className="gd-film-plan">
-                        <p className="game-line">
-                          {dayLabel(r.startsAt, game.timeZone)} ·{" "}
-                          {duration(r.seconds)} on ice ·{" "}
-                          {plural(r.shifts, "shift")} · {duration(r.longest)}{" "}
-                          longest
-                        </p>
-                        {r.official && (
-                          <>
-                            <strong>League stats</strong>
-                            <GameFigures
-                              items={
-                                r.official.goalie
-                                  ? goalieLine(
-                                      r.official.saves,
-                                      null,
-                                      r.official.goalsAgainst,
-                                    )
-                                  : skaterLine(
-                                      r.official.goals,
-                                      r.official.assists,
-                                      r.official.points,
-                                      r.official.pim,
-                                    )
-                              }
-                            />
-                          </>
-                        )}
-                        <p>
-                          On ice · {r.goalsFor} for · {r.goalsAgainst} against
-                          {r.offensive != null &&
-                            ` · ${r.offensive}% offensive`}
-                          {r.defensive != null &&
-                            ` · ${r.defensive}% defensive`}
-                        </p>
-                        {r.partners.length > 0 && (
-                          <p>
-                            Shared ice ·{" "}
-                            {r.partners
-                              .map(
-                                (p) => `#${p.number} (${duration(p.seconds)})`,
-                              )
-                              .join(" · ")}
+                  {rows.map((r) => {
+                    const { ice, longest, average, zones, overlaps, source } =
+                      filmFacts(r);
+                    return (
+                      <details key={r.personId}>
+                        <summary>
+                          <strong>
+                            #{r.number} {r.name}
+                          </strong>{" "}
+                          · {r.plan[phase]}
+                        </summary>
+                        <div className="gd-film-plan">
+                          <p className="game-line">
+                            {dayLabel(r.startsAt, game.timeZone)} ·{" "}
+                            {r.role === "goalie"
+                              ? `${ice} in net`
+                              : [
+                                  `${ice} on ice`,
+                                  plural(r.shifts, "shift"),
+                                  average && `${average} average`,
+                                  average && longest && `${longest} longest`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                           </p>
-                        )}
-                        {r.focus && (
+                          {r.official && (
+                            <>
+                              <strong>League stats</strong>
+                              <GameFigures
+                                items={
+                                  r.official.goalie
+                                    ? goalieLine(
+                                        r.official.saves,
+                                        null,
+                                        r.official.goalsAgainst,
+                                      )
+                                    : skaterLine(
+                                        r.official.goals,
+                                        r.official.assists,
+                                        r.official.points,
+                                        r.official.pim,
+                                      )
+                                }
+                              />
+                            </>
+                          )}
                           <p>
-                            <strong>Focus</strong> {r.focus}
+                            On ice · {r.goalsFor} for · {r.goalsAgainst} against
                           </p>
-                        )}
-                        <p>
-                          <strong>Strength</strong> {r.plan.strength}
-                        </p>
-                        <p>
-                          <strong>Drill</strong> {r.plan.drill}
-                        </p>
-                        <p>
-                          <strong>Track</strong> {r.plan.measure}
-                        </p>
-                        {r.url && (
-                          <a href={r.url} target="_blank" rel="noreferrer">
-                            Open report
-                          </a>
-                        )}
-                      </div>
-                    </details>
-                  ))}
+                          {r.role === "skater" &&
+                            r.shiftSeconds &&
+                            r.shiftSeconds.length > 1 && (
+                              <p>
+                                Shift lengths ·{" "}
+                                {r.shiftSeconds.map(filmClock).join(" · ")}
+                              </p>
+                            )}
+                          {r.role === "skater" && !!r.estimatedEdges && (
+                            <p>
+                              {r.estimatedEdges === 1
+                                ? "1 estimated start or end"
+                                : `${r.estimatedEdges} estimated starts or ends`}
+                            </p>
+                          )}
+                          {zones.length > 0 && (
+                            <p>
+                              Located time
+                              {r.located !== undefined && ` ${r.located}%`} ·{" "}
+                              {zones
+                                .map(
+                                  (z) =>
+                                    `${z.percent}% ${z.label.toLowerCase()}`,
+                                )
+                                .join(" · ")}
+                            </p>
+                          )}
+                          {overlaps.length > 0 && (
+                            <p>
+                              Shared ice ·{" "}
+                              {overlaps
+                                .map((p) => `#${p.number} (${p.time})`)
+                                .join(" · ")}
+                            </p>
+                          )}
+                          {r.focus && (
+                            <p>
+                              <strong>Focus</strong> {r.focus}
+                            </p>
+                          )}
+                          <p>
+                            <strong>Film report</strong> {r.plan.strength}
+                          </p>
+                          <p>
+                            <strong>Drill</strong> {r.plan.drill}
+                          </p>
+                          <p>
+                            <strong>Track</strong> {r.plan.measure}
+                          </p>
+                          {source && (
+                            <a
+                              href={source}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Open report
+                            </a>
+                          )}
+                        </div>
+                      </details>
+                    );
+                  })}
                 </section>
               )
             );

@@ -6,6 +6,13 @@ import { drills, groupFit, groupLabel } from "../../../src/training/practice";
 import { drillDestination } from "./bookmark";
 import { honeEntry, honeHistory } from "./data";
 import { Practice } from "./practice";
+import { ReviewSurface } from "./review";
+import {
+  type ReviewProps,
+  type ReviewReturn,
+  returnPage,
+  reviewScope,
+} from "./review/model";
 import type { Desk } from "./video/api";
 import { Fixtures } from "./video/fixtures";
 
@@ -21,6 +28,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
     return null;
   },
 }));
+vi.mock("./review/review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
@@ -88,13 +96,13 @@ describe("Hone navigation", () => {
       page: "plan",
     });
   });
-  it("opens the selected game's information for imports even without paid video", () => {
+  it("opens the selected game's information for imports even when video analysis is off", () => {
     const desk = {
       guild: "server",
       data: { team: "team" },
       busy: false,
       options: {
-        billed: false,
+        enabled: false,
         games: [
           {
             id: "selected",
@@ -227,5 +235,179 @@ describe("Animated lesson links", () => {
     for (const detail of ["", "0s", "4g", "2", "2G", "1g", "2s.1g", "02s"])
       expect(lesson("6", detail)).toContain("Drill unavailable");
     expect(lesson("999", "1s")).toContain("Drill unavailable");
+  });
+});
+
+describe("Back from a review drill", () => {
+  const self = { id: "me", name: "Alex" };
+  const other = { id: "teammate", name: "Robin" };
+  const recent = {
+    id: "new",
+    title: "Bears",
+    at: 1800000000,
+    hits: 1,
+    seen: 2,
+    unclear: 0,
+    clips: [],
+  };
+  const old = {
+    ...recent,
+    id: "old",
+    title: "Hawks",
+    at: recent.at - 86400,
+    seen: 5,
+    clips: [
+      {
+        id: "private",
+        angle: "rink" as const,
+        at: 37,
+        matched: true,
+        score: 90,
+      },
+    ],
+  };
+  const findings = [
+    {
+      key: "onTime" as const,
+      hits: 2,
+      seen: 7,
+      unclear: 0,
+      games: [recent, old],
+    },
+  ];
+  const props: ReviewProps = {
+    start: "review",
+    staff: false,
+    game: recent.id,
+    data: {
+      team: "home",
+      name: "Home",
+      hone: true,
+      plus: true,
+      practice: { ...state, self, roster: [self, other] },
+      now: recent.at,
+      next: null,
+      last: null,
+      evidence: {
+        personal: findings,
+        players: [{ id: other.id, findings }],
+        scouts: [],
+        team: [],
+        matchups: [],
+      },
+    },
+    practice: vi.fn(),
+    clip: vi.fn(),
+    dispute: vi.fn(),
+    onBack: vi.fn(),
+  };
+  const render = (current: ReviewProps) =>
+    renderToStaticMarkup(
+      <StrictMode>
+        <ReviewSurface {...current} />
+      </StrictMode>,
+    );
+
+  it("restores the picker's new date over the entry date for this visit only", () => {
+    const visit = honeHistory([], { page: "review", game: recent.id });
+    const page = returnPage(
+      { name: "review", game: old.id },
+      props.data,
+      false,
+    );
+    const current = { page, top: 320, focus: 5 };
+    const drill = honeHistory(visit, {
+      page: 7,
+      detail: "3g",
+      fromReview: { scope: reviewScope(props), history: [], current },
+    });
+    expect(drill.at(-1)).toEqual({ page: 7, detail: "3g" });
+    const back = honeHistory(drill, "back");
+    const resume = back.at(-1)?.resume;
+    expect(resume?.current).toEqual(current);
+    expect(render({ ...props, resume })).toContain("1 of 5");
+    expect(render(props)).toContain("1 of 2");
+    expect(visit[0]?.resume).toBeUndefined();
+    expect(honeHistory(honeHistory(back, "back"), "review")).toEqual([
+      { page: "review" },
+    ]);
+    expect(returnPage({ name: "review" }, props.data, false)).toEqual({
+      name: "review",
+      game: recent.id,
+    });
+  });
+
+  it("resolves a nested player and date against the current evidence only", () => {
+    const staff = { ...props, staff: true, start: "players" as const };
+    const page = returnPage(
+      { name: "review", player: other.id, game: old.id },
+      staff.data,
+      true,
+    );
+    const resume: ReviewReturn = {
+      scope: reviewScope(staff),
+      history: [{ page: { name: "players" }, top: 50 }],
+      current: { page, top: 90 },
+    };
+    const html = render({ ...staff, resume });
+    expect(html).toContain("Player review");
+    expect(html).toContain(other.name);
+    expect(html).toContain("1 of 5");
+    expect(html).not.toContain(self.name);
+    const withdrawn = render({
+      ...staff,
+      resume,
+      data: { ...staff.data, evidence: undefined },
+    });
+    expect(withdrawn).toContain("Game review unavailable");
+    expect(withdrawn).not.toMatch(/Robin|Alex|1 of 5/);
+  });
+
+  it("keeps the staff player and film history without replaying the watch request", () => {
+    const staff = { ...props, staff: true };
+    const player = { name: "review" as const, player: other.id, game: old.id };
+    const page = returnPage(
+      {
+        name: "film",
+        subject: { kind: "player", id: other.id },
+        key: "onTime",
+        game: old.id,
+        watch: "private",
+      },
+      staff.data,
+      true,
+    );
+    const fromReview: ReviewReturn = {
+      scope: reviewScope(staff),
+      history: [
+        { page: { name: "team", game: recent.id }, top: 24 },
+        { page: { name: "players" }, top: 50 },
+        { page: returnPage(player, staff.data, true), top: 90, focus: 3 },
+      ],
+      current: { page, top: 112 },
+    };
+    const stack = honeHistory(
+      [honeEntry({ section: "review", game: recent.id })],
+      { page: 0, detail: "2s", fromReview },
+    );
+    const resume = honeHistory(stack, "back").at(-1)?.resume;
+    expect(resume?.history.at(-1)).toEqual({ page: player, top: 90, focus: 3 });
+    expect(resume?.current.page).not.toHaveProperty("watch");
+    const html = render({ ...staff, resume });
+    expect(html).toContain("Film room");
+    expect(html).toContain(other.name);
+    expect(html).not.toMatch(/aria-expanded="true"|Loading clip|<video/);
+    expect(staff.clip).not.toHaveBeenCalled();
+    for (const changed of [
+      props,
+      { ...staff, game: old.id },
+      { ...staff, data: { ...staff.data, team: "away" } },
+      {
+        ...staff,
+        data: { ...staff.data, practice: { ...state, self: other } },
+      },
+      { ...staff, data: { ...staff.data, plus: false } },
+    ])
+      expect(render({ ...changed, resume })).not.toMatch(/Film room|Robin/);
   });
 });

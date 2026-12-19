@@ -371,6 +371,7 @@ describe("coaching review", () => {
   it("keeps teaching ahead of history, names the sample and defers every media request", () => {
     const surface = {
       ...props(),
+      practice: vi.fn(),
       open: vi.fn(),
       report: vi.fn(),
       select: vi.fn(),
@@ -425,6 +426,7 @@ describe("coaching review", () => {
           page={{ ...example, game, watch }}
           surface={{
             ...props(),
+            practice: vi.fn(),
             data: dataForGame,
             open: vi.fn(),
             select: vi.fn(),

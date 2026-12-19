@@ -115,10 +115,16 @@ function view(response: object) {
   const items = controls as Control[];
   if (type !== 9) {
     expect([4, 7]).toContain(type);
-    expect(data.flags).toBe(32832);
+    const chart = items.some((n) => n.label === "Shift chart");
+    expect(data.flags).toBe(chart ? 32836 : 32832);
     expect(data.allowed_mentions).toEqual({ parse: [] });
     expect(messageSize(data).components).toBeLessThanOrEqual(40);
     expect(messageSize(data).text).toBeLessThanOrEqual(4000);
+    for (const container of data.components ?? [])
+      if (container.type === 17)
+        for (const row of container.components)
+          if (row.type === 1)
+            expect(row.components.length).toBeLessThanOrEqual(5);
     const ids = items.flatMap((n) => (n.custom_id ? [n.custom_id] : []));
     expect(new Set(ids).size).toEqual(ids.length);
     for (const id of ids.filter((id) => id.startsWith("tm:me:")))
@@ -810,6 +816,110 @@ function film(sql: SqlStorage) {
 }
 
 describe("Review and game prep", () => {
+  it("shows the same clock, measured zones and two longest overlaps only on the player's private recaps", async () => {
+    await seed();
+    const chart = "https://skyblue-hockey.pages.dev/2030-01-01/1/";
+    await db((sql) => {
+      film(sql);
+      sql.exec(
+        "UPDATE game_film SET report=json_patch(report,?) WHERE person_id='p0'",
+        JSON.stringify({
+          url: chart,
+          seconds: 244,
+          shifts: 4,
+          longest: 88,
+          shiftSeconds: [50, 51, 55, 88],
+          neutral: 23,
+          located: 73,
+          estimatedEdges: 1,
+          offensive: 32,
+          defensive: 45,
+          partners: [
+            { number: 53, seconds: 38 },
+            { number: 26, seconds: 65 },
+            { number: 72, seconds: 127 },
+          ],
+        }),
+      );
+    });
+    const training = `tm:me:${team}:film`;
+    const stats = await click(training, me, undefined, 0);
+    const review = await click(stats.id("My review"), me, undefined, 0);
+    for (const page of [
+      stats,
+      review,
+      await choose(review, "Choose a finding"),
+    ]) {
+      expect(page.text).toContain(
+        "4:04 on ice · 4 shifts · 1:01 average · 1:28 longest",
+      );
+      expect(page.text).toContain(
+        "**Located time** 73% · Offensive 32% · Neutral 23% · Defensive 45%",
+      );
+      expect(page.text).toContain(
+        "**Shift lengths** · 0:50 · 0:51 · 0:55 · 1:28",
+      );
+      expect(page.text).toContain("1 estimated start or end");
+      expect(page.text).toContain(
+        "**Shared ice** · #72 for 2:07 · #26 for 1:05",
+      );
+      expect(page.text).not.toMatch(/#53|chemistry|skyblue-hockey|…/);
+      expect(page.control("Shift chart")).toMatchObject({
+        type: 2,
+        style: 5,
+        url: chart,
+      });
+      expect(page.data.flags).toBe(32836);
+    }
+    expect(stats.type).toBe(4);
+    expect(review.type).toBe(4);
+    expect(await workshop().handle(press(training))).toMatchObject({
+      type: 7,
+      data: { flags: 32772 },
+    });
+    for (const page of [
+      await click(training, peer, undefined, 0),
+      await click(`${personal}-review`, peer),
+      await click(`${staff}-review`, captain),
+    ]) {
+      expect(page.has("Shift chart")).toBe(false);
+      expect(page.text).not.toMatch(
+        /Located time|Shared ice|#72|4:04 on ice|32%|45%/,
+      );
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("keeps a measured zero, omits missing zones and rejects a chart for another jersey", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(`UPDATE game_film SET report=json_set(report,
+        '$.shifts',1,'$.longest',100,
+        '$.offensive',0)
+        WHERE person_id='p0'`);
+    });
+    for (const id of [`${personal}-review`, `tm:me:${team}:film`]) {
+      const page = await click(id, me, undefined, 0);
+      expect(page.text).toContain("1:40 on ice · 1 shift · 1:40 longest");
+      expect(page.text).toContain("**Located time** · Offensive 0%");
+      expect(page.text).not.toMatch(
+        /\d:\d\d average|(?:Defensive|Neutral) \d+%|\*\*Shared ice\*\*/,
+      );
+      expect(page.has("Shift chart")).toBe(false);
+      expect(JSON.stringify(page.data)).not.toContain("skyblue-hockey");
+    }
+    await db((sql) => {
+      sql.exec(`UPDATE game_film SET report=json_set(report,
+        '$.url','https://skyblue-hockey.pages.dev/2030-01-01/2/') WHERE person_id='p0'`);
+    });
+    for (const id of [`${personal}-review`, `tm:me:${team}:film`]) {
+      const page = await click(id, me, undefined, 0);
+      expect(page.has("Shift chart")).toBe(false);
+      expect(page.text).not.toMatch(/1:40 on ice|Located time/);
+      expect(JSON.stringify(page.data)).not.toContain("skyblue-hockey");
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
   it("keeps support and two-forechecker exits at three skaters despite a solo plan", async () => {
     await seed();
     await db((sql) => {
@@ -844,6 +954,13 @@ describe("Review and game prep", () => {
     });
     await build("1s");
     const review = await click(`${personal}-review`);
+    for (const page of [
+      review,
+      await click(`tm:me:${team}:film`, me, undefined, 0),
+    ]) {
+      expect(page.text).toContain("1:40 in net");
+      expect(page.text).not.toMatch(/2 shifts|0:50 average|0:51 longest/);
+    }
     expect(
       review.control("Practice a drill").options?.map((o) => o.value),
     ).toEqual(["30.2g"]);
@@ -978,20 +1095,26 @@ describe("Review and game prep", () => {
   });
   it("opens the same game when moving from a previous shift chart into a review", async () => {
     await seed();
+    const chart = "https://skyblue-hockey.pages.dev/2029-12-31/1/";
     await db((sql) => {
       film(sql);
       sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
       SELECT 'previous',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-31',local_time,'Bears',source,status,0,0 FROM games WHERE id='past'`);
       sql.exec(
-        `INSERT INTO game_film(game_id,person_id,report) SELECT 'previous',person_id,report FROM game_film WHERE game_id='past' AND person_id='p0'`,
+        `INSERT INTO game_film(game_id,person_id,report) SELECT 'previous',person_id,json_set(report,'$.url',?) FROM game_film WHERE game_id='past' AND person_id='p0'`,
+        chart,
       );
     });
     const latest = await click(`tm:me:${team}:film`, me, undefined, 0);
+    expect(latest.has("Shift chart")).toBe(false);
     const old = await click(latest.id("Older review"), me, undefined, 0);
+    expect(old.url("Shift chart").href).toBe(chart);
     const review = await click(old.id("My review"));
     expect(review.text).toContain("Bears");
+    expect(review.url("Shift chart").href).toBe(chart);
     expect(review.url("Full review").searchParams.get("game")).toBe("previous");
     const recent = await choose(review, "Choose a game");
+    expect(recent.has("Shift chart")).toBe(false);
     expect(recent.url("Full review").searchParams.get("game")).toBe("past");
   });
   it("abstains on a stale review after evidence replacement, team or server switch and loss of rank", async () => {

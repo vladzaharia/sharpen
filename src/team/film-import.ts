@@ -1,3 +1,4 @@
+import { validFilmDetail } from "./film-detail.ts";
 import type { Film } from "./film-types";
 
 const origin = "https://skyblue-hockey.pages.dev";
@@ -70,6 +71,7 @@ export function parseFilm(html: string, input: string) {
     if (roster.has(number)) throw new Error(`Duplicate #${number}`);
     if (roster.size >= 50 || number > 99 || count(get("Shifts")) > 1000)
       throw new Error("Unexpected roster");
+    const edges = get("Est.");
     roster.set(number, {
       number,
       role: "skater",
@@ -77,6 +79,15 @@ export function parseFilm(html: string, input: string) {
       seconds: duration(get("Time on ice")),
       shifts: count(get("Shifts")),
       longest: 0,
+      shiftSeconds: [],
+      estimatedEdges:
+        edges === undefined || edges === "—" ? undefined : count(edges),
+      located: headings.includes("Located")
+        ? percentage(get("Located"))
+        : undefined,
+      neutral: headings.includes("Neutral")
+        ? percentage(get("Neutral"))
+        : undefined,
       goalsFor: count(get("GF")),
       goalsAgainst: count(get("GA")),
       offensive: percentage(get("Off. zone")),
@@ -95,8 +106,12 @@ export function parseFilm(html: string, input: string) {
     const player = roster.get(Number(id));
     if (!player || Number(index) < 1 || Number(index) > player.shifts)
       throw new Error("Unexpected shift");
-    seen.add(`${id}:${index}`);
-    player.longest = Math.max(player.longest, duration(time));
+    const shift = `${Number(id)}:${Number(index)}`;
+    if (seen.has(shift)) throw new Error("Duplicate shift");
+    seen.add(shift);
+    const seconds = duration(time);
+    if (player.shiftSeconds) player.shiftSeconds[Number(index) - 1] = seconds;
+    player.longest = Math.max(player.longest, seconds);
   }
 
   // The visible cells round to minutes. Titles give both directions in m:ss.
@@ -122,6 +137,8 @@ export function parseFilm(html: string, input: string) {
       if (!seen.has(`${player.number}:${i}`))
         throw new Error(`Missing shift for #${player.number}`);
     }
+    if (!validFilmDetail(player))
+      throw new Error("Check shifts and zone totals");
     player.partners.sort(
       (a, b) => b.seconds - a.seconds || a.number - b.number,
     );

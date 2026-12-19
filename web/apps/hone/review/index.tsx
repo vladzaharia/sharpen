@@ -15,6 +15,9 @@ import {
   type Page,
   personalGame,
   type ReviewProps,
+  type ReviewVisit,
+  returnPage,
+  reviewScope,
   type Surface,
 } from "./model";
 import { PlayerReview, Players, Preparation } from "./personal";
@@ -105,30 +108,30 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
 }
 
 export function ReviewSurface(props: ReviewProps) {
-  const { data, staff, start, game, player } = props;
+  const { data, staff, start, resume } = props;
   const allowed =
     data.hone &&
     data.plus &&
     (staff || start === "prep" || start === "review" || start === "team");
-  const key = JSON.stringify([
-    data.team,
-    data.practice.self?.id,
-    staff,
-    start,
-    game,
-    player,
-    allowed,
-    props.example,
-  ]);
-  return <Workspace key={key} {...props} allowed={allowed} />;
+  const scope = reviewScope(props);
+  return (
+    <Workspace
+      key={scope}
+      {...props}
+      allowed={allowed}
+      resume={allowed && resume?.scope === scope ? resume : undefined}
+    />
+  );
 }
 
-type Visit = { page: Page; top: number; focus?: number };
 function Workspace(props: ReviewProps & { allowed: boolean }) {
-  const { data, staff, practice, onBack, clip, dispute, allowed } = props;
+  const { data, staff, practice, onBack, clip, dispute, allowed, resume } =
+    props;
   const root = useRef<HTMLDivElement>(null);
-  const stack = useRef<Visit[]>([]);
-  const [view, show] = useState<Visit>(() => ({ page: first(props), top: 0 }));
+  const stack = useRef<readonly ReviewVisit[]>(resume?.history ?? []);
+  const [view, show] = useState<ReviewVisit>(
+    () => resume?.current ?? { page: first(props), top: 0 },
+  );
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
   const [saving, save] = useState(false);
   const locked = useRef(false);
@@ -166,27 +169,32 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     (opener ?? element).focus({ preventScroll: true });
   }, [view]);
 
-  function open(next: Page) {
-    stopPlayback();
+  function capture(): ReviewVisit {
     const element = root.current;
     const buttons = element?.querySelectorAll("button");
     const focus =
       buttons && document.activeElement instanceof HTMLButtonElement
         ? Array.from(buttons).indexOf(document.activeElement)
         : undefined;
-    stack.current.push({
-      page,
+    return {
+      page: returnPage(page, data, staff),
       top: element?.closest(".app-page")?.scrollTop ?? 0,
       focus,
-    });
+    };
+  }
+
+  function open(next: Page) {
+    stopPlayback();
+    stack.current = [...stack.current, capture()];
     show({ page: next, top: 0 });
   }
 
   function back() {
     stopPlayback();
-    const prior = stack.current.pop();
-    if (prior) show(prior);
-    else onBack();
+    const prior = stack.current.at(-1);
+    if (!prior) return onBack();
+    stack.current = stack.current.slice(0, -1);
+    show(prior);
   }
 
   function report(game: string) {
@@ -222,7 +230,14 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const surface: Surface = {
     data,
     staff,
-    practice,
+    practice: (drill, detail) => {
+      stopPlayback();
+      practice(drill, detail, {
+        scope: reviewScope(props),
+        history: stack.current,
+        current: capture(),
+      });
+    },
     open,
     report,
     select: (page) => show({ page, top: -1 }),
