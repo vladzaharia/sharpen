@@ -9,6 +9,7 @@ import {
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
 import { effectiveRank, type Rank } from "../ranks";
+import { lineupSettings } from "../smartmatch/method";
 import type {
   IcePlan,
   IceSetup,
@@ -19,10 +20,12 @@ import type {
   PracticeState,
   SharedSkate,
 } from "./practice-api";
+import { recordStrength } from "./strength";
 
 type Sql = Pick<SqlStorage, "exec">;
 type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
 type Stored = {
+  strength?: PracticeState["strength"];
   revision: number;
   favorites: number[];
   plan: StoredPlan | null;
@@ -300,6 +303,8 @@ export function practiceState(sql: Sql, a: PracticeActor): PracticeState {
   const roster = available(sql, a);
   const sessions = shared(sql, a, roster);
   const state = read(sql, a);
+  if (state.strength && !lineupSettings(sql, a.teamId).honePlusEnabled)
+    delete state.strength;
   return {
     ...state,
     plan: state.plan ? hydrate(state.plan, roster) : null,
@@ -463,6 +468,13 @@ export function applyPractice(
   check(input && typeof input === "object");
   const change = input as PracticeChange;
   switch (change.op) {
+    case "strength":
+      check(
+        lineupSettings(sql, a.teamId).honePlusEnabled,
+        "Workout unavailable.",
+      );
+      state.strength = recordStrength(state.strength, change, a.now);
+      break;
     case "favorite": {
       check(known(change.drill) && typeof change.save === "boolean");
       const rest = state.favorites.filter((i) => i !== change.drill);
@@ -534,13 +546,13 @@ export function applyPractice(
     default:
       throw new InputError("Choose a training action.");
   }
-  const { favorites, plan, log } = state;
+  const { favorites, plan, log, strength } = state;
   sql.exec(
     `INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES (?,?,?,?,?)
     ON CONFLICT(team_id,owner,staff) DO UPDATE SET revision=excluded.revision,data=excluded.data`,
     ...keys(a),
     state.revision + 1,
-    JSON.stringify({ favorites, plan, log }),
+    JSON.stringify({ favorites, plan, log, strength }),
   );
   return practiceState(sql, a);
 }
