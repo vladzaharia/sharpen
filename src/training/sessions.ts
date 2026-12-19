@@ -35,4 +35,10 @@ export const quickSessions = [
   session("Basics on skates", 1, [16, 17, 19], { basics: true }),
   session("Basics with a partner", 2, [14, 2, 32], { basics: true }),
   session("Basics for three", 3, [2, 34, 38], { basics: true }),
+  session("Crease basics", 1, [40, 28, 41], { goalie: true, basics: true }),
+  session("Angles and recoveries", 1, [29, 41, 42], { goalie: true }),
+  session("First saves", 2, [29, 45, 44], { goalie: true, basics: true }),
+  session("Tracking the rush", 2, [45, 47, 30], { goalie: true }),
+  session("Behind the net", 3, [43, 46, 50], { goalie: true }),
+  session("Second chances", 3, [48, 49, 51], { goalie: true }),
 ];

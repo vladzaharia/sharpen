@@ -1,0 +1,402 @@
+import { ArrowRight, Play } from "lucide-react";
+import {
+  Button,
+  Empty,
+  Field,
+  Meter,
+  Options,
+  Panel,
+} from "../../../../packages/ui/src";
+import { MANAGE_FILM } from "../../../../src/copy";
+import {
+  exampleFor,
+  lessons,
+  type PracticeSubject,
+  profileKey,
+  profiles,
+  recordingDates,
+  sample,
+} from "../../../../src/team/coaching/practice-reads";
+import { count, roleOf } from "../../../../src/team/coaching/reads";
+import { type Finding, topics } from "../../../../src/team/coaching/topics";
+import type { Recap } from "../../../../src/team/coaching/view";
+import { previewDrill } from "../../../../src/training/practice";
+import { relatedSkill } from "../../../../src/training/skills";
+import { goaliePace } from "../../../../src/training/summary";
+import { dayLabel, plural } from "../../../team/format";
+import { sampleScope } from "../card";
+import { iceTime } from "../data";
+import { DrillPreview } from "../lesson/preview";
+import { coachingSetup } from "../training-choice";
+import { SkillLinks } from "./ice";
+import type { Props } from "./types";
+
+type Selection = ReturnType<typeof sample> & {
+  subject: PracticeSubject;
+  props: Props;
+};
+export function ReviewLink({ props, subject, date, dates }: Selection) {
+  const { go } = props;
+  if (subject.kind === "team")
+    return (
+      <Button variant="quiet" onClick={() => go("team", date?.id)}>
+        Team findings
+        <ArrowRight size={16} aria-hidden />
+      </Button>
+    );
+  const player = subject.kind === "player" ? subject.id : undefined;
+  return (
+    <Button
+      variant="quiet"
+      onClick={() => go("review", date?.id ?? dates[0]?.id, player)}
+    >
+      {player ? "Player review" : "My review"}
+      <ArrowRight size={16} aria-hidden />
+    </Button>
+  );
+}
+
+function Observation({ f, selection }: { f: Finding; selection: Selection }) {
+  const {
+    subject,
+    date,
+    props: { examples, go },
+  } = selection;
+  const topic = topics[f.key];
+  const moment = exampleFor(f);
+  const link = { name: "film", key: f.key, subject } as const;
+  const skill = relatedSkill(topic.drill, roleOf(f) === "goalie");
+  // Repeated controls need a stable name when the player returns from film.
+  const action = (name: string) =>
+    selection.findings.length > 1 ? `${name} · ${topic.name}` : undefined;
+  return (
+    <div className="hl-reading">
+      <Meter label={topic.name} value={f.hits} max={f.seen} />
+      <p>{topic.observed}</p>
+      <span className="hone-meta">
+        {[sampleScope(f, !date), topic.denom].filter(Boolean).join(" · ")}
+      </span>
+      <div className="hp-actions">
+        {moment && (
+          <Button
+            aria-label={action("Watch clip")}
+            onClick={() => examples({ ...link, ...moment })}
+          >
+            <Play size={16} aria-hidden />
+            Watch clip
+          </Button>
+        )}
+        <Button
+          aria-label={action("History")}
+          onClick={() => examples({ ...link, game: date?.id })}
+        >
+          History
+        </Button>
+        {skill && (
+          <Button
+            variant="quiet"
+            aria-label={action(skill.title)}
+            onClick={() => go("path", skill.id)}
+          >
+            {skill.title}
+            <ArrowRight size={16} aria-hidden />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Readings({ selection }: { selection: Selection }) {
+  const {
+    findings,
+    recap,
+    props: { coach, filters, page },
+  } = selection;
+  return (
+    <section className="hp-stack hp-sessions">
+      <div className="hp-line">
+        <h2>
+          {page === "goalies" ? "In net" : plural(findings.length, "finding")}
+        </h2>
+        <ReviewLink {...selection} />
+      </div>
+      {findings.length > 0 && page === "goalies" && (
+        <Button variant="primary" onClick={() => coach(filters)}>
+          Goalie coaching
+          <ArrowRight size={16} aria-hidden />
+        </Button>
+      )}
+      {findings.length ? (
+        <div className="hp-history">
+          {findings.map((f) => (
+            <Observation key={f.key} f={f} selection={selection} />
+          ))}
+        </div>
+      ) : (
+        recap && <RecapFocus recap={recap} selection={selection} />
+      )}
+    </section>
+  );
+}
+
+function Lesson({
+  i,
+  detail,
+  title,
+  cue,
+  caption,
+  measure,
+  selection,
+  f,
+}: {
+  i: number;
+  detail: string;
+  title: string;
+  cue: string;
+  caption: string;
+  measure?: string;
+  selection: Selection;
+  f?: Finding;
+}) {
+  const {
+    subject,
+    date,
+    props: { go, examples, data },
+  } = selection;
+  const net = detail.endsWith("g");
+  const x = previewDrill(i, { count: Number(detail[0]), net });
+  const path = relatedSkill(i, net);
+  const moment = f && exampleFor(f);
+  if (!x) return null;
+  return (
+    <div className="hp-columns">
+      <Panel className="hl-session">
+        <div className="hl-heading">
+          <div>
+            <h2>{title}</h2>
+            {caption && <span className="hone-meta">{caption}</span>}
+          </div>
+          {f && <strong>{count(f)}</strong>}
+        </div>
+        <p>{cue}</p>
+        <div className="hone-exercise">
+          <DrillPreview x={x} className="hone-rink-map" />
+          <div>
+            <h3>{x.title}</h3>
+            <span className="hp-meta">
+              {[`${x.minutes} min`, x.players, net && goaliePace(i)]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </div>
+        </div>
+        <p>{measure ?? x.target}</p>
+        <div className="hp-actions">
+          <Button variant="primary" onClick={() => go(i, detail)}>
+            Open drill
+          </Button>
+          {f && (
+            <Button
+              onClick={() =>
+                examples({
+                  name: "film",
+                  subject,
+                  key: f.key,
+                  game: date?.id,
+                  ...moment,
+                })
+              }
+            >
+              {moment ? "Watch clip" : "History"}
+            </Button>
+          )}
+        </div>
+      </Panel>
+      {path && (
+        <section className="hp-stack">
+          <h2>{path.title}</h2>
+          <p>{path.cue}</p>
+          <SkillLinks
+            skill={path}
+            current={i + detail}
+            go={go}
+            plus={data.plus}
+          />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function RecapFocus({
+  recap: r,
+  selection,
+}: {
+  recap: Recap;
+  selection: Selection;
+}) {
+  const detail = coachingSetup(r.drill);
+  if (!detail) return null;
+  return (
+    <Lesson
+      i={r.drill}
+      detail={detail}
+      selection={selection}
+      title={r.title}
+      cue={r.plan.strength}
+      measure={r.plan.measure}
+      caption={`${dayLabel(r.startsAt)} · ${iceTime(r)}`}
+    />
+  );
+}
+function Coaching({ selection }: { selection: Selection }) {
+  const {
+    findings,
+    recap,
+    date,
+    props: { change, filters },
+  } = selection;
+  const picks = lessons(findings);
+  const pick = picks.find(({ f }) => f.key === filters.topic) ?? picks[0];
+  if (!pick)
+    return (
+      recap && (
+        <>
+          <div className="hp-line">
+            <h2>From game film</h2>
+            <ReviewLink {...selection} />
+          </div>
+          <RecapFocus selection={selection} recap={recap} />
+        </>
+      )
+    );
+  const { f, setup, missed } = pick;
+  const topic = topics[f.key];
+  return (
+    <>
+      <div className="hp-line hl-focus">
+        {picks.length > 1 ? (
+          <Field label="Focus">
+            <Options
+              options={picks.map((item) => ({
+                id: item.f.key,
+                name: topics[item.f.key].name,
+              }))}
+              value={f.key}
+              onChange={(e) =>
+                change({ ...filters, topic: e.currentTarget.value })
+              }
+            />
+          </Field>
+        ) : (
+          <h2>{missed > 0 ? "Next adjustment" : "Repeat"}</h2>
+        )}
+        <ReviewLink {...selection} />
+      </div>
+      <Lesson
+        i={setup.i}
+        detail={setup.detail}
+        selection={selection}
+        title={
+          picks.length > 1
+            ? missed > 0
+              ? "Next adjustment"
+              : "Repeat"
+            : topic.name
+        }
+        cue={topic.action}
+        caption={sampleScope(f, !date)}
+        f={f}
+      />
+    </>
+  );
+}
+
+export function Reports(props: Props) {
+  const { data, staff, go, filters, change, page, detail } = props;
+  const goalies = page === "goalies" || detail === "goalie";
+  const all = profiles(data, staff, goalies);
+  const subject = filters.subject
+    ? all.find((p) => profileKey(p) === filters.subject)
+    : all[0];
+  if (!subject) {
+    if (goalies && page === "goalies" && !filters.subject) return null;
+    return (
+      <Empty
+        action={
+          filters.subject ? (
+            <Button onClick={() => change({})}>Show reports</Button>
+          ) : (
+            <Button
+              onClick={() =>
+                go(goalies ? "goalies" : staff ? "video" : "onice")
+              }
+            >
+              {goalies ? "Goalies" : staff ? MANAGE_FILM : "OnIce"}
+            </Button>
+          )
+        }
+      >
+        {goalies ? "No goalie footage reviewed." : "No observations yet."}
+      </Empty>
+    );
+  }
+  const result = sample(subject, filters.game);
+  const { dates, date, findings, recap } = result;
+  const dateLabel = recordingDates(dates.map((d) => d.at));
+  const selection = { ...result, subject: subject.subject, props };
+  const choose = all.length > 1;
+  return (
+    <div className="hp-stack">
+      <div className="hp-fields hl-filters">
+        {choose ? (
+          <Field label={staff ? "Team or player" : "Review"}>
+            <Options
+              options={all.map((p) => ({ id: profileKey(p), name: p.label }))}
+              value={profileKey(subject)}
+              onChange={(e) => change({ subject: e.currentTarget.value })}
+            />
+          </Field>
+        ) : (
+          <strong>{subject.label}</strong>
+        )}
+        {dates.length > 0 && (
+          <Field label="Footage">
+            <Options
+              options={dates.map((d) => ({
+                id: d.id,
+                name: `${dateLabel(d.at)} · ${d.title}`,
+              }))}
+              value={date?.id ?? ""}
+              empty="All dates"
+              onChange={(e) =>
+                change({
+                  subject: profileKey(subject),
+                  game: e.currentTarget.value || undefined,
+                })
+              }
+            />
+          </Field>
+        )}
+      </div>
+      {filters.game && !date ? (
+        <Empty
+          action={
+            <Button onClick={() => change({ subject: profileKey(subject) })}>
+              All dates
+            </Button>
+          }
+        >
+          Recording unavailable.
+        </Empty>
+      ) : !findings.length && !recap ? (
+        <Empty>No clear observations.</Empty>
+      ) : page === "coaching" ? (
+        <Coaching selection={selection} />
+      ) : (
+        <Readings selection={selection} />
+      )}
+    </div>
+  );
+}

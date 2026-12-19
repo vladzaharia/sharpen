@@ -109,6 +109,34 @@ const target = (section: string, game = "final") => ({
 });
 
 describe("game coaching links", () => {
+  it.each([false, true])(
+    "resolves an exact recording independently of a report, staff %s",
+    (staff) => {
+      const { data, card, evidence } = fixture();
+      const replay = {
+        id: "game-first",
+        game: "final",
+        opponent: "Bears",
+        startsAt: 10,
+        seconds: 3650,
+      };
+      data.replays = [{ ...replay, id: "game-other", game: "other" }, replay];
+      const own = card(staff);
+      expect(own.search).toEqual(target("replays", replay.id));
+      expect(own.html).toContain("Watch replay");
+      expect(own.html).toContain("60:50");
+      expect(card(staff, "missing").html).toBe("");
+      if (staff) evidence.team.push(finding("support"));
+      else evidence.personal.push(finding("onTime"));
+      expect(card(staff).search).toEqual(target(staff ? "team" : "review"));
+      expect(linked.mock.calls[1]?.[0]).toEqual(target("replays", replay.id));
+      data.hone = false;
+      expect(card(staff).html).toBe("");
+      data.hone = true;
+      data.plus = false;
+      expect(card(staff).html).toBe("");
+    },
+  );
   it.each(["reset", "onTime"] as const)(
     "opens player-only %s from both Rally surfaces without a personal cue",
     (key) => {

@@ -24,7 +24,11 @@
     flex: 1 1 0;
     padding-inline: var(--space-xs);
   }
-  .hone-options :where(.segmented) > .button[aria-pressed="true"] {
+  /* A dark team fill already pairs the selected segment with light ink. */
+  :where(:root:not([data-dark-fill]))
+    .hone-options
+    :where(.segmented)
+    > .button[aria-pressed="true"] {
     color: var(--accent);
     border-block-end-color: currentColor;
   }
@@ -217,6 +221,24 @@
     background: var(--accent);
   }
 
+  /* Keep the movement beside its controls and cue when height is scarce. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    @container hone-lesson (inline-size >= 29rem) {
+      .hone-board {
+        grid-template-columns: minmax(0, 1fr) minmax(17rem, 1.05fr);
+        column-gap: var(--space);
+      }
+      .hone-legend {
+        grid-column: 1 / -1;
+      }
+      .hone-board > svg {
+        grid-column: 1;
+        grid-row: span 3;
+        max-block-size: min(46svh, 13rem);
+        align-self: start;
+      }
+    }
+  }
   @container hone-lesson (inline-size < 16.5rem) {
     .hone-tools {
       grid-template-columns: repeat(2, minmax(0, 1fr));

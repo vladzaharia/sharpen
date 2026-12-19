@@ -119,14 +119,14 @@ export async function run(h, size) {
       : undefined,
   });
   const p = t.page;
-  let entitled = true;
+  let access = { hone: true, plus: true };
   await p.route(/\/api\/gameday\/hone\?/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     return route.fulfill({
       json: {
         guildId: query.get("guild"),
         team: query.get("team"),
-        plus: entitled,
+        ...access,
       },
     });
   });
@@ -274,19 +274,27 @@ export async function run(h, size) {
     },
   ]);
   await dialog.waitFor({ state: "detached" });
-  entitled = false;
-  // A cached premium snapshot must wait for the current grant.
-  const access = p.waitForResponse(
-    (res) => new URL(res.url()).pathname === "/api/gameday/hone",
-  );
-  await go("g1");
-  assert.equal((await (await access).json()).plus, false);
-  await p.evaluate(
-    () =>
-      new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
-      ),
-  );
-  assert.equal(await panel.count(), 0);
+  // Neither the cached report nor a stale grant can stand in for both flags.
+  for (const grant of [
+    { hone: true, plus: false },
+    { hone: false, plus: true },
+  ]) {
+    access = grant;
+    const refreshed = p.waitForResponse(
+      (res) => new URL(res.url()).pathname === "/api/gameday/hone",
+    );
+    await go("g1");
+    const { hone, plus } = await (await refreshed).json();
+    assert.deepEqual({ hone, plus }, grant);
+    await p.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => resolve(null)),
+          ),
+        ),
+    );
+    assert.equal(await panel.count(), 0);
+  }
   await t.context.close();
 }

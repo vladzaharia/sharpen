@@ -53,7 +53,7 @@ export async function privateScreen(page) {
 // Check decoded pixels in the composited surface. The renderer may use
 // WebGL or Canvas 2D, and radio state alone cannot detect a blank frame.
 /** @param {Page} page @param {"red"|"green"|"blue"} color */
-async function frame(page, color) {
+export async function frame(page, color) {
   const surface = page.locator(".hone-replay-surface");
   await surface.waitFor();
   await page.locator(".rp-wait").waitFor({ state: "hidden" });

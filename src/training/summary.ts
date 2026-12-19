@@ -74,7 +74,24 @@ export function smallArea(i: number) {
   return [3, 8, 9, 12, 14, 15].includes(i);
 }
 export function netReq(i: number) {
-  return [6, 7, 28, 29, 30, 31, 34, 35, 37, 39].includes(i);
+  return summaries[i]?.goalie === true || [6, 34, 35, 37, 39].includes(i);
+}
+
+// Classify the in-net version only. Never assume a new lesson permits
+// sightline work without shots until its instructions have been reviewed.
+export function goaliePace(i: number) {
+  if (i === 44) return "Slow feeds";
+  if ([6, 30, 31, 51].includes(i)) return "Low shots";
+  if ([7, 28, 29, 40, 41, 42, 43, 45, 46, 47, 48, 49, 50].includes(i))
+    return "No shots";
+}
+
+export function goalieSessionPace(ids: readonly number[]) {
+  const pace = ids.map(goaliePace);
+  if (!pace.length || pace.includes(undefined)) return;
+  if (pace.includes("Low shots")) return "Low shots";
+  if (pace.includes("Slow feeds")) return "Slow feeds";
+  return "No shots";
 }
 
 export function validSetup(
@@ -181,13 +198,18 @@ function firstDrills({
   personal,
   team,
 }: SessionOptions) {
+  // Give partners an active job. A two-person drill in a trio rotates the
+  // skaters, while solo crease work would leave both watching.
+  if (goalie) {
+    if (people === 1) return [40, 28, 41, 29, 7, 42, 43];
+    if (basics) return [45, 44, 29, 40, 41, 7, 6];
+    return people === 2 ? [45, 44, 46, 30, 47, 7] : [7, 50, 48, 49, 31, 51];
+  }
   if (basics) {
-    if (goalie) return [28, 29, 7, 6];
     return people === 1
       ? [8, 12, 14, 16, 17, 9, 19, 6]
       : [14, 2, 32, 38, 8, 16, 12, 34];
   }
-  if (goalie) return [28, 29, 7, 30, 31];
   if (people === 1)
     return personal ? [0, 2, 16, 14, 8] : [16, 8, 3, 14, 23, 9, 13];
   if (group) return team ? [1, 0, 4, 5, 24] : [24, 1, 5, 4];

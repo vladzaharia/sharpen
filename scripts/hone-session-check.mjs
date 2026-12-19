@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 // Exercise the solo and goalie setups from src/training/sessions.ts.
 const basics = /** @type {const} */ ({
   filter: "Basics",
-  count: 4,
+  count: 6,
   title: "Basics at the boards",
   group: "1 skater",
   drills: [
@@ -19,7 +19,7 @@ const basics = /** @type {const} */ ({
 });
 const goalie = /** @type {const} */ ({
   filter: "Goalie",
-  count: 3,
+  count: 9,
   title: "Goalie and two skaters",
   group: "1 goalie + 2 skaters",
   drills: ["Post to angle", "Shuffle and set", "Across and set"],
@@ -37,7 +37,9 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     page.getByRole("list", { name, exact: true }).getByRole("button");
 
   const paired = staff || tier === "plus";
-  const hero = await page.locator(".hone-feature h2").textContent();
+  const hero = await page
+    .locator(".hone-feature h2, .hone-today h2")
+    .textContent();
   assert.ok(hero);
   await button("Open drill").click();
   await heading(hero);
@@ -47,14 +49,15 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   );
   await button("Back").click();
 
+  if (tier === "plus") await button("OnIce").click();
   await heading("Sessions", 2);
   const pick = paired ? "Give and go" : basics.title;
   await button(pick).click();
   await heading(pick);
   await button("Back").click();
-  await button("View all 16").click();
+  await button("View all 22").click();
   await heading("Practice sessions");
-  assert.equal(await rows("Sessions").count(), 16);
+  assert.equal(await rows("Sessions").count(), 22);
   const show = page.getByRole("combobox", { name: "Show", exact: true });
   await show.click();
   const { filter, title, group, drills, count } = staff ? goalie : basics;

@@ -96,7 +96,11 @@ function Workspace(props: Props) {
   }));
   const { page } = view;
   const [filters, changeFilters] = useState(() =>
-    props.start === "basics" ? { ...allDrills, category: "Basics" } : allDrills,
+    props.start === "basics"
+      ? { ...allDrills, category: "Basics" }
+      : props.start === "library" && props.detail === "goalie"
+        ? { ...allDrills, role: "With a goalie", expanded: true }
+        : allDrills,
   );
   const [filter, filterSessions] = useState("All sessions");
   const [draft, stage] = useState<{ base: Draft; next: Draft }>();

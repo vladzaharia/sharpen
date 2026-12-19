@@ -1,3 +1,7 @@
+import type {
+  StrengthChange,
+  StrengthState,
+} from "../../training/away/session";
 import type { RankRoles } from "../ranks";
 
 /** Drill keys index the stable catalog. Never use an index as a player-facing number. */
@@ -29,6 +33,7 @@ export type PracticeLog = {
   goalie: boolean;
 };
 export type PracticeState = {
+  strength?: StrengthState;
   revision: number;
   favorites: number[];
   plan: IcePlan | null;
@@ -39,6 +44,7 @@ export type PracticeState = {
   priorities: number[];
 };
 export type PracticeChange =
+  | StrengthChange
   | { op: "favorite"; drill: number; save: boolean }
   | {
       op: "build";

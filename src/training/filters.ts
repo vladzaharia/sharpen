@@ -1,6 +1,6 @@
 import { drillAt } from "./drills";
 import type { Activity } from "./practice";
-import { ratingFor } from "./summary";
+import { goaliePace, ratingFor } from "./summary";
 
 export const categories = [
   "All skills",
@@ -71,12 +71,40 @@ const alias: Record<number, string> = {
   36: "offsides offside chip",
   37: "breakout reverse",
   38: "bench sub shift",
+  40: "standing short side seal",
+  41: "t push tpush lateral crease movement",
+  42: "butterfly recover rebound stand up",
+  43: "pass puck handling outlet stick handling",
+  44: "freeze cover rebound glove control hold",
+  45: "puck angle square shooting line",
+  46: "wraparound wrap around post to post",
+  47: "breakaway speed depth retreat",
+  48: "vision screen traffic tracking",
+  49: "backdoor pass short side near post",
+  50: "stickhandling breakout outlet dump in",
+  51: "rebound second shot reset recovery",
 };
 
 export function appearsFor(x: Activity, query: string) {
   const { difficulty, intensity, basic } = ratingFor(x);
   const index = Number(x.idKey.slice(1));
   const source = drillAt(index);
+  const pace = x.selectedGoalie ? goaliePace(index) : undefined;
+  const terms = query
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/\b(no|low)-shots?\b/g, "$1 shots")
+    .replace(/\bslow-feeds?\b/g, "slow feeds");
+  // "No second shot" still describes a live shot. For goalie setups match
+  // the actual pace instead of unrelated words in the instructions.
+  const requested = terms.match(/\b(?:(?:no|low) shots?|slow feeds?)\b/)?.[0];
+  if (
+    x.selectedGoalie &&
+    requested &&
+    !pace?.toLowerCase().startsWith(requested)
+  )
+    return false;
   const text = [
     x.title,
     source.title,
@@ -89,21 +117,19 @@ export function appearsFor(x: Activity, query: string) {
     x.why,
     x.players,
     x.space[0],
+    pace ? `goaltending goaltender netminder ${pace}` : "",
     basic ? "basics learn to play fundamentals" : "",
     levels[difficulty],
     effortLabels[intensity],
   ]
     .join(" ")
     .toLowerCase();
-  return query
-    .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .every((token) => text.includes(token));
+  return terms.split(" ").every((token) => text.includes(token));
 }
 
 export const fundamentalOrder = [
-  8, 12, 14, 9, 16, 17, 6, 2, 19, 21, 1, 5, 7, 28, 29, 32, 34, 35, 38,
+  8, 12, 14, 9, 16, 17, 6, 2, 19, 21, 1, 5, 7, 28, 29, 40, 41, 45, 44, 32, 34,
+  35, 38,
 ];
 
 function basicRank(i: number) {

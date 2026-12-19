@@ -12,6 +12,7 @@ import {
   levels,
   matchesClass,
   needsLane,
+  netReq,
   peopleRange,
   planIDs,
   previewDrill,
@@ -25,6 +26,8 @@ import { cueTime, resources } from "../src/training/resources";
 import { quickSessions } from "../src/training/sessions";
 import {
   fitsSession,
+  goaliePace,
+  goalieSessionPace,
   type SessionOptions,
   selectSession,
   summaries,
@@ -40,7 +43,7 @@ const groups = [1, 2, 3].flatMap((people) =>
 
 describe("training catalog", () => {
   it("keeps the same drill identifiers, instructions and ratings across views", () => {
-    expect(summaries).toHaveLength(40);
+    expect(summaries).toHaveLength(52);
     expect(drills).toHaveLength(summaries.length);
     expect(new Set(drills.map((d) => d.id)).size).toBe(drills.length);
     const setups = new Set<string>();
@@ -84,8 +87,8 @@ describe("training catalog", () => {
         }
       }
     }
-    expect(setups.size).toBe(70);
-    expect(basics).toHaveLength(19);
+    expect(setups.size).toBe(82);
+    expect(basics).toHaveLength(23);
     expect(basics.sort(byBasics)).toEqual(fundamentalOrder);
   });
 
@@ -122,7 +125,7 @@ describe("training catalog", () => {
             ).toHaveLength(1);
         }
       }
-    expect([setups, lanes]).toEqual([109, 57]);
+    expect([setups, lanes]).toEqual([133, 57]);
     expect(
       turnList(activity(8, 3, false), [1, 2, 3]).every(
         (t) => t.role === "Control the puck" && !t.letter,
@@ -139,7 +142,7 @@ describe("training catalog", () => {
   });
 
   it("fits every named session to its people and goalie", () => {
-    expect(quickSessions).toHaveLength(16);
+    expect(quickSessions).toHaveLength(22);
     for (const { title, setup, drills: ids, work } of quickSessions) {
       const { people: count, goalie: net } = setup;
       expect(setup.minutes).toBe(work + 4);
@@ -165,6 +168,76 @@ describe("training catalog", () => {
       "Puck skills",
     );
     expect(previewDrill(7, { category: "Goalie" })?.selectedGoalie).toBe(true);
+  });
+
+  it("keeps a no-shot search separate from slow feeds and live shots", () => {
+    for (const people of [1, 2, 3]) {
+      for (const i of drills.keys()) {
+        const x = previewDrill(i, { count: people, net: true });
+        if (!x) continue;
+        const pace =
+          i === 44
+            ? "Slow feeds"
+            : [6, 30, 31, 51].includes(i)
+              ? "Low shots"
+              : "No shots";
+        expect(goaliePace(i), x.title).toBe(pace);
+        expect(x.gear, x.title).toContain("full goalie gear");
+        expect(netReq(i), x.title).toBe(true);
+        expect(appearsFor(x, "  no  shots  "), x.title).toBe(
+          pace === "No shots",
+        );
+        expect(appearsFor(x, "no-shot goalie"), x.title).toBe(
+          pace === "No shots",
+        );
+        expect(appearsFor(x, "low shots"), x.title).toBe(pace === "Low shots");
+        expect(appearsFor(x, "slow-feed goaltender"), x.title).toBe(
+          pace === "Slow feeds",
+        );
+      }
+    }
+    expect(appearsFor(activity(7, 1, false), "no shots")).toBe(false);
+    expect(appearsFor(activity(46, 2, true), "wraparound")).toBe(true);
+    expect(appearsFor(activity(51, 3, true), "rebound reset")).toBe(true);
+    expect(goalieSessionPace([29, 45, 44])).toBe("Slow feeds");
+    expect(goalieSessionPace([44, 30, 7])).toBe("Low shots");
+    expect(goalieSessionPace([40, 28, 41])).toBe("No shots");
+    expect(goalieSessionPace([40, 0])).toBeUndefined();
+    expect(goalieSessionPace([])).toBeUndefined();
+  });
+
+  it("covers solo, partner and team goalie skills without changing the original session IDs", () => {
+    expect(quickSessions[9]?.drills).toEqual([28, 29, 7]);
+    expect(quickSessions[10]?.drills).toEqual([28, 30, 7]);
+    expect(quickSessions[11]?.drills).toEqual([7, 29, 31]);
+    const sessions = quickSessions.slice(16, 22);
+    expect(sessions.map(({ setup }) => setup.people)).toEqual([
+      1, 1, 2, 2, 3, 3,
+    ]);
+    const featured = new Set(sessions.flatMap((s) => s.drills));
+    for (const { setup, drills: ids } of sessions) {
+      expect(setup.goalie).toBe(true);
+      expect(goalieSessionPace(ids)).toBeDefined();
+      expect(
+        ids.some(
+          (i) =>
+            activity(i, setup.people, true).roles.length === setup.people - 1,
+        ),
+      ).toBe(true);
+    }
+    for (let i = 40; i <= 51; i++) {
+      const d = drillAt(i);
+      expect(featured.has(i), d.title).toBe(true);
+      expect(d.category).toBe("Goalie");
+      expect(d.goalie).toBe(true);
+      expect(
+        d.setup && d.fix && d.why && d.target && d.progression,
+        d.title,
+      ).toBeTruthy();
+      expect(validSetup(i, d.min - 1, true)).toBe(false);
+      expect(validSetup(i, d.min, false)).toBe(false);
+      expect(activity(i, d.min, true).roles).toHaveLength(d.min - 1);
+    }
   });
 
   it("links every setup to a timed demonstration and one matching guide without fetching them", () => {
@@ -211,6 +284,18 @@ const defaults: SessionOptions = {
 };
 
 describe("session selection", () => {
+  it("uses the available partners in short goalie sessions while respecting review priorities", () => {
+    for (const people of [1, 2, 3]) {
+      const picks = selectSession({ ...defaults, people, goalie: true });
+      expect(picks.length).toBeGreaterThan(0);
+      for (const i of picks)
+        expect(activity(i, people, true).roles).toHaveLength(people - 1);
+    }
+    const options = { ...defaults, goalie: true, people: 3, priority: [51] };
+    expect(selectSession(options)[0]).toBe(51);
+    expect(selectSession({ ...options, basics: true })).not.toContain(51);
+    expect(selectSession({ ...options, people: 2 })).not.toContain(51);
+  });
   it("reserves four minutes and respects area, people and Basics across the picker", () => {
     for (const { people, goalie } of groups)
       for (const basics of flags)
@@ -289,7 +374,7 @@ describe("session selection", () => {
   });
 
   it("rejects invalid IDs and infeasible setups before reading a lesson", () => {
-    for (const id of [-1, 0.5, 40, Number.NaN]) {
+    for (const id of [-1, 0.5, summaries.length, Number.NaN]) {
       expect(validSetup(id, 2, false)).toBe(false);
       expect(previewDrill(id)).toBeNull();
       expect(() => technique(id)).toThrow(TrainingError);
