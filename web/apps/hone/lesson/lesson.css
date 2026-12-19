@@ -24,7 +24,11 @@
     flex: 1 1 0;
     padding-inline: var(--space-xs);
   }
-  .hone-options :where(.segmented) > .button[aria-pressed="true"] {
+  /* A dark team fill already pairs the selected segment with light ink. */
+  :where(:root:not([data-dark-fill]))
+    .hone-options
+    :where(.segmented)
+    > .button[aria-pressed="true"] {
     color: var(--accent);
     border-block-end-color: currentColor;
   }

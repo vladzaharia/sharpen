@@ -2,7 +2,7 @@
 // The two real apps share coaching screens but never share player and staff API grants.
 import assert from "node:assert/strict";
 import { productPalette } from "../src/core/theme.ts";
-import { assertTouchLink } from "./browser-media.mjs";
+import { assertReadable, assertTouchLink } from "./browser-media.mjs";
 import {
   browser,
   open,
@@ -563,6 +563,13 @@ try {
         { staff, tier: "plus", theme },
         async function kits(t) {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
+          await button(t.page, "TrainAway").click();
+          await heading(t.page, "Off-ice training");
+          await assertReadable(
+            t.page,
+            '.hone-options .segmented > .button[aria-pressed="true"]',
+            `Selected workout and position in ${theme}`,
+          );
         },
       );
     }
