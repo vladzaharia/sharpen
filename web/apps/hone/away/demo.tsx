@@ -2,7 +2,7 @@ import { Rotate3D } from "lucide-react";
 import { useState } from "react";
 import { Button, IconButton } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
-import { ReplayControls } from "../lesson/lesson";
+import { ReplayControls, SpeedButton } from "../lesson/lesson";
 import { usePlayback } from "../lesson/playback";
 import { LessonStyles } from "../lesson/styles";
 import { Figure } from "./figure";
@@ -44,14 +44,7 @@ export function Demo({ exercise: x }: { exercise: Exercise }) {
               </Button>
             ))}
           </fieldset>
-          <Button
-            variant="quiet"
-            aria-label="Half speed"
-            aria-pressed={slow}
-            onClick={() => speed(!slow)}
-          >
-            {slow ? "0.5×" : "1×"}
-          </Button>
+          <SpeedButton slow={slow} speed={speed} />
           <IconButton
             label="Change angle"
             aria-pressed={other}

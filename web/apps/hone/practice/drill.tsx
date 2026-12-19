@@ -6,7 +6,7 @@ import {
   ListPlus,
   Play,
 } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   Button,
   Disclosure,
@@ -163,7 +163,6 @@ export function Detail({
   start: (skate: Skate) => void;
 }) {
   const { i, x } = choice;
-  const duration = useId();
   const { selectedCount: people, selectedGoalie: goalie } = x;
   const { busy, plan } = actions;
   const inPlan = plan.drills.includes(i);
@@ -213,8 +212,6 @@ export function Detail({
             <Button
               className="hp-go"
               variant="primary"
-              aria-label="Start drill"
-              aria-describedby={duration}
               disabled={busy}
               onClick={() =>
                 start({ people, goalie, drills: [i], participants: [] })
@@ -222,7 +219,7 @@ export function Detail({
             >
               <Play size={16} aria-hidden />
               <span>
-                Start drill <span id={duration}>{x.minutes} min</span>
+                Start drill <span>{x.minutes} min</span>
               </span>
             </Button>
             <Button

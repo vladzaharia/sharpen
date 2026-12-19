@@ -10,6 +10,32 @@ import { LessonStyles } from "./styles";
 
 const steps = ["Setup", "Read", "Finish"] as const;
 
+// Keep the toggle's name stable and include both visible voice commands.
+export function SpeedButton({
+  slow,
+  speed,
+  disabled,
+  label = "Half speed",
+}: {
+  slow: boolean;
+  speed: (half: boolean) => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  return (
+    <Button
+      variant="quiet"
+      title={label}
+      aria-label={`${label} · 1× to 0.5×`}
+      aria-pressed={slow}
+      disabled={disabled}
+      onClick={() => speed(!slow)}
+    >
+      {slow ? "0.5×" : "1×"}
+    </Button>
+  );
+}
+
 export function ToggleGroup({
   label,
   labels,
@@ -205,15 +231,7 @@ function Board({
             </Button>
           ))}
         </fieldset>
-        <Button
-          variant="quiet"
-          title="Half speed"
-          aria-label="Half speed"
-          aria-pressed={slow}
-          onClick={() => speed(!slow)}
-        >
-          {slow ? "0.5×" : "1×"}
-        </Button>
+        <SpeedButton slow={slow} speed={speed} />
         <Button
           variant="quiet"
           title="Show full path"

@@ -205,7 +205,7 @@ async function practice(t, traffic) {
   const { change } = edit;
   assert.equal(change.setup.people, 2);
   assert.deepEqual(change.drills, [0]);
-  await button(page, "Start drill").click();
+  await button(page, "Start drill 8 min").click();
   await button(page, "Start timer").click();
   await button(page, "Pause timer").click();
   await button(page, "Complete drill").click();
@@ -265,11 +265,14 @@ async function clips(t, traffic) {
   );
   await recent.click();
   const video = page.locator(".hone-root video");
-  const slow = button(page, "Half speed for clip");
+  const slow = button(page, "Half speed for clip · 1× to 0.5×");
+  await slow.waitFor();
+  assert.equal(await slow.textContent(), "1×");
   await slow.click();
   await page
-    .locator('button[aria-label="Half speed for clip"][aria-pressed=true]')
+    .getByRole("button", { name: /^Half speed for clip/, pressed: true })
     .waitFor();
+  assert.equal(await slow.textContent(), "0.5×");
   assert.equal(
     await video.evaluate(
       (node) => node instanceof HTMLVideoElement && node.playbackRate,
@@ -287,7 +290,7 @@ async function clips(t, traffic) {
   await page.getByText("Clip 2 of 2").waitFor();
   await page.locator("video[src^='blob:'][aria-label*='Improve']").waitFor();
   await page
-    .locator('button[aria-label="Half speed for clip"]:enabled')
+    .getByRole("button", { name: /^Half speed for clip/, disabled: false })
     .waitFor();
   assert.deepEqual(traffic.clips, ["first", "second"]);
   assert.ok(await button(page, "Next clip").isDisabled());

@@ -157,7 +157,7 @@ describe("teaching rink", () => {
     );
     expect(html).toContain("&lt;script&gt;bad()&lt;/script&gt;");
     expect(html).toContain('aria-label="Rink replay"');
-    expect(html).toContain('aria-label="Half speed"');
+    expect(html).toContain('aria-label="Half speed · 1× to 0.5×"');
     expect(html).not.toMatch(/<script|<video|<iframe|<image/);
     const invalid = {
       ...pair.show,

@@ -68,8 +68,13 @@ function GameFocus({ selection, go, staff, data, examples }: Selected) {
   const prep = coach.page === "prep";
   const game = prep ? data.next : data.last;
   const { i, x } = lead;
-  const scope = f && sampleScope(f);
   const subject = example?.subject.kind;
+  const scope = [
+    subject === "scout" ? "Opponent" : subject === "team" ? "Team" : undefined,
+    f && sampleScope(f),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <Panel className="hone-today">
       {game && (
@@ -86,28 +91,17 @@ function GameFocus({ selection, go, staff, data, examples }: Selected) {
           aria-label={[
             "History and examples",
             topics[f.key].name,
-            count(f),
             scope,
+            count(f),
           ]
             .filter(Boolean)
             .join(" · ")}
           onClick={() => examples(example)}
         >
           <span>
-            <strong>{topics[f.key].name}</strong>
-            <span className="hone-meta">
-              {[
-                subject === "scout"
-                  ? "Opponent"
-                  : subject === "team"
-                    ? "Team"
-                    : undefined,
-                scope,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </span>
+            <strong>{topics[f.key].name}</strong>{" "}
+            <span className="hone-meta">{scope}</span>
+          </span>{" "}
           <strong>{count(f)}</strong>
           <ChevronRight size={18} aria-hidden />
         </Button>

@@ -297,11 +297,11 @@ export function checkAway(capture) {
     assert.equal(await slider.inputValue(), "50");
     await button("Change angle").click();
     assert.notEqual(await model.innerHTML(), scene);
-    await button("Half speed").click();
-    assert.equal(
-      await button("Half speed").getAttribute("aria-pressed"),
-      "true",
-    );
+    const speed = button("Half speed · 1× to 0.5×");
+    assert.equal(await speed.textContent(), "1×");
+    await speed.click();
+    assert.equal(await speed.getAttribute("aria-pressed"), "true");
+    assert.equal(await speed.textContent(), "0.5×");
     await button("Save exercise").click();
     await button("Unsave exercise").waitFor();
     await capture(t, `${name}-bird-dog`);

@@ -222,7 +222,7 @@ describe("Training home", () => {
       id: game.opponent,
     });
     expect(render(data)).toContain(
-      "History and examples · On-time entries · 3 of 5 · 1 game",
+      "History and examples · On-time entries · 1 game · 1 unclear, excluded · 3 of 5",
     );
     expect(render(data, true)).not.toContain("On-time entries");
     const team = { ...data, evidence: { ...data.evidence, personal: [] } };
