@@ -9,7 +9,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .media import US
 from .windows import Proposal
+
+SCOUT_CONTEXT_SECONDS = 60
 
 Exposure = tuple[str | None, str] | tuple[int, int]
 
@@ -48,14 +51,40 @@ def _duplicates(a: Proposal, b: Proposal) -> bool:
     return similar(a.signature, b.signature)
 
 
+def _nearby(pool: list[Proposal], offered: list[Pick], kit: dict[str, bool]) -> list[Proposal]:
+    """Skip renders that cannot be retained even if every offered clip is published."""
+    pad = SCOUT_CONTEXT_SECONDS * US
+    contexts = []
+    for pick in offered:
+        p = pick.item
+        if kit[p.token]:
+            start = p.source.measured_us(p.frames[0].pts)
+            contexts.append((p.source.index, start - pad, p.source.end_us(p.end_pts) + pad))
+    nearby = []
+    for p in pool:
+        if not kit[p.token]:
+            continue
+        start, end = p.source.measured_us(p.frames[0].pts), p.source.end_us(p.end_pts)
+        if any(p.source.index == src and lo <= start and end <= hi for src, lo, hi in contexts):
+            nearby.append(p)
+    return nearby
+
+
 def select(
-    pool: list[Proposal], limit: int, expected: str | None, numbers: set[str] | None = None
+    pool: list[Proposal],
+    limit: int,
+    expected: str | None,
+    numbers: set[str] | None = None,
+    *,
+    review_limit: int | None = None,
 ) -> list[Pick]:
     """Use observed time bands and views as strata. Periods and identities are unknown."""
-    if not pool or not limit:
+    review = limit if review_limit is None else review_limit
+    if not pool or not 0 < review <= limit:
         return []
+    strata = min(review, len(pool))
     ordered = sorted(pool, key=lambda c: (c.anchor.ms, c.token))
-    bands = {p.token: i * min(limit, len(pool)) // len(pool) for i, p in enumerate(ordered)}
+    bands = {p.token: i * strata // len(pool) for i, p in enumerate(ordered)}
     tie = {p.token: hashlib.sha256(p.token.encode()).digest() for p in pool}
     focus = {}
     kit = {}
@@ -84,7 +113,7 @@ def select(
     angles: Counter[str] = Counter()
     seen = set()
     out: list[Pick] = []
-    audit = math.ceil(0.15 * min(limit, len(pool))) if min(limit, len(pool)) >= 5 else 0
+    audit = math.ceil(0.15 * strata) if strata >= 5 else 0
 
     def score(p: Proposal) -> float:
         n = visits[groups[p.token]]
@@ -93,6 +122,12 @@ def select(
         return round(0.30 * p.quality + 25 * focus[p.token] + coverage + variety, 2)
 
     while pool and len(out) < limit:
+        if len(out) == review:
+            # Continue the same duplicate and exposure limits. Publication
+            # still checks the actual approved windows and retained frames.
+            pool = _nearby(pool, out, kit)
+            if not pool:
+                break
         eligible = [p for p in pool if kit[p.token]] or pool
         if len(out) < audit:
             choice = min(eligible, key=lambda p: tie[p.token])

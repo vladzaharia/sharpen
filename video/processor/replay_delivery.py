@@ -7,6 +7,7 @@ from pathlib import Path
 
 from reviewer.contract import Record
 from vision.media import probe
+from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .director import Observation, direct_replay
 from .media import RecordingGate
@@ -38,7 +39,7 @@ def _retained(
             round(t * 1_000_000)
             for c in scout
             if c["angle"] == "rink"
-            for t in (c["start"] - 60, c["end"] + 60)
+            for t in (c["start"] - SCOUT_CONTEXT_SECONDS, c["end"] + SCOUT_CONTEXT_SECONDS)
         }
     )
     result: list[Observation] = []
