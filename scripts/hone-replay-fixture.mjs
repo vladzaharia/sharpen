@@ -23,6 +23,7 @@ export const scoutClip = {
   matched: true,
   score: 94,
   replay: { start: 160, end: 170 },
+  sequence: { before: 161, after: 167 },
 };
 export const dates = [
   "2025-01-12",

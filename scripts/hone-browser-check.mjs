@@ -313,7 +313,7 @@ async function clips(t, traffic) {
 async function player(t, traffic) {
   const { page } = t;
   await capture(t, "stride");
-  await checkGameReplay(t, traffic);
+  await checkGameReplay(t, traffic, {}, capture);
   await page
     .getByRole("button", { name: /^History and examples · On-time entries/ })
     .click();
@@ -346,7 +346,7 @@ async function staffReview(t, traffic) {
   const { page } = t;
   await button(page, "Manage film").waitFor();
   await capture(t, "rally");
-  await checkGameReplay(t, traffic, { staff: true });
+  await checkGameReplay(t, traffic, { staff: true }, capture);
   await checkDesk({ page, origin, output });
   await button(page, "Opponent brief").click();
   await button(page, "Bench").click();
@@ -604,7 +604,13 @@ async function runChecks() {
       await check(size, { archive: true, staff, tier: "plus" }, scrimmages);
     if (replayOnly) {
       for (const staff of [false, true])
-        await check(size, { staff, tier: "plus" }, checkGameReplay);
+        await check(
+          size,
+          { staff, tier: "plus" },
+          async function replay(t, traffic, options) {
+            await checkGameReplay(t, traffic, options, capture);
+          },
+        );
       continue;
     }
     await check(

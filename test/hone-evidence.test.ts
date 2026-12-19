@@ -1,16 +1,19 @@
-import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import {
   clipLocation,
   evidence,
   saveEvidence,
 } from "../src/team/coaching/evidence";
+import { replayLocation } from "../src/team/coaching/replays";
 import { matchupAdvisory, matchupSignals } from "../src/team/coaching/signals";
-import type { Metric, Side } from "../src/team/coaching/topics";
+import { type Metric, type Side, teaching } from "../src/team/coaching/topics";
 import type { Read, ReviewedClip } from "../src/team/coaching/video-api";
+import { honeView } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
-import { workshop } from "./helpers";
+import { guildId, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -19,6 +22,7 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
+afterEach(() => expect(outbound).not.toHaveBeenCalled());
 const now = Date.UTC(2030, 0, 15, 20) / 1000;
 const rival = JSON.stringify(["name", "wolves"]);
 const report = (sql: SqlStorage, staff = false, person = "t-a") =>
@@ -132,6 +136,261 @@ function deliver(
 }
 
 describe("Hone+ reviewed observations", () => {
+  it("keeps source times per decision in a skater scrimmage without identifying a player", () =>
+    run((sql) => {
+      const first = { before: 0, after: 2.1375 };
+      const second = { before: 6.1, after: 8.999 };
+      const anonymous = { number: undefined, unit: undefined };
+      session(
+        sql,
+        "skate",
+        [
+          clip(0, [
+            read("touch", { ...anonymous, at: 2.1, sequence: first }),
+            read("finish", {
+              ...anonymous,
+              at: 7.21,
+              sequence: second,
+              observed: false,
+              confidence: 0.8,
+            }),
+            read("change", anonymous),
+          ]),
+        ],
+        true,
+        1,
+        true,
+      );
+      sql.exec(
+        `UPDATE hone_jobs SET ends_at=starts_at+3600, coverage='{"replay":{"parts":1,"mapped":true}}'`,
+      );
+      const staff = {
+        guildId,
+        userId,
+        teamId: "t",
+        staff: true,
+        admin: false,
+        review: false,
+        now,
+      };
+      const panel = honeView(sql, staff);
+      const marker = (key: Metric) =>
+        panel.evidence?.team.find((f) => f.key === key)?.games[0]?.clips[0];
+      const shared = {
+        id: expect.any(String),
+        reel: "game-skate",
+        replay: { start: 0, end: 9 },
+        angle: "rink",
+        score: 86,
+      };
+      expect(marker("touch")).toStrictEqual({
+        ...shared,
+        at: 2.1,
+        matched: true,
+        sequence: first,
+      });
+      expect(marker("finish")).toStrictEqual({
+        ...shared,
+        at: 7.21,
+        matched: false,
+        sequence: second,
+      });
+      expect(marker("change")).toStrictEqual({
+        ...shared,
+        at: 4,
+        matched: true,
+      });
+      expect(panel.evidence?.personal).toEqual([]);
+      expect(panel.evidence?.players).toEqual([]);
+      expect(panel.replays?.[0]?.id).toBe(shared.reel);
+      const id = marker("touch")?.id ?? "";
+      expect(replayLocation(sql, staff, id, () => rival)?.seconds).toBe(3600);
+      const player = { ...staff, staff: false, personId: "t-a" };
+      expect(honeView(sql, player).evidence?.team).toEqual([]);
+      expect(replayLocation(sql, player, id, () => rival)).toBeUndefined();
+    }));
+
+  it("omits malformed pairs while counting and retaining each ordinary read", () =>
+    run((sql) => {
+      const invalid: ((at: number) => unknown)[] = [
+        (at) => ({ before: false, after: at + 1 }),
+        () => null,
+        () => "before",
+        (at) => [at - 1, at + 1],
+        (at) => ({ before: at - 1 }),
+        (at) => ({ after: at + 1 }),
+        (at) => ({ before: at - 1, after: at + 1, source: "private" }),
+        (at) => ({ before: String(at - 1), after: at + 1 }),
+        (at) => ({ before: at - 1, after: String(at + 1) }),
+        (at) => ({ before: NaN, after: at + 1 }),
+        (at) => ({ before: at - 1, after: Infinity }),
+        (at) => ({ before: at - 4.01, after: at + 1 }),
+        (at) => ({ before: at, after: at + 1 }),
+        (at) => ({ before: at + 1, after: at + 2 }),
+        (at) => ({ before: at - 1, after: at }),
+        (at) => ({ before: at - 2, after: at - 1 }),
+        (at) => ({ before: at - 1, after: at + 5 }),
+        (at) => ({ before: at - 1, after: at + 5.01 }),
+      ];
+      session(
+        sql,
+        "bad-context",
+        invalid.map((make, i) => {
+          const sequence = make(i * 10 + 4) as Read["sequence"];
+          return clip(i * 10, [read("touch", { sequence })]);
+        }),
+      );
+      const finding = report(sql).personal[0];
+      expect(finding?.seen).toBe(invalid.length);
+      expect(finding?.games[0]?.clips).toHaveLength(invalid.length);
+      for (const marker of finding?.games[0]?.clips ?? [])
+        expect(marker).not.toHaveProperty("sequence");
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM hone_reads WHERE before_at IS NOT NULL OR after_at IS NOT NULL",
+          )
+          .toArray(),
+      ).toEqual([]);
+    }));
+
+  it("never promotes uncertain, duplicate, off-clock or suppressed reads with context", () =>
+    run((sql) => {
+      const timed = (start: number, patch: Partial<Read>) =>
+        clip(start, [
+          read("touch", {
+            sequence: { before: start + 2, after: start + 6 },
+            ...patch,
+          }),
+        ]);
+      session(sql, "suppressed", [
+        clip(0, [read("touch")]),
+        timed(1, {}),
+        timed(10, { observed: null }),
+        timed(20, { confidence: 0.79 }),
+        timed(30, { sideConfidence: 0.89 }),
+        { ...timed(40, {}), score: 74 },
+        timed(-3, {}),
+      ]);
+      expect(report(sql).personal[0]).toMatchObject({
+        hits: 1,
+        seen: 1,
+        unclear: 2,
+      });
+      expect(
+        sql
+          .exec("SELECT at,before_at,after_at FROM hone_reads ORDER BY at")
+          .toArray(),
+      ).toEqual(
+        [4, 14, 24].map((at) => ({ at, before_at: null, after_at: null })),
+      );
+    }));
+
+  it("keeps marker context behind the whole clip's permissions, opt-out and expiry", () =>
+    run((sql) => {
+      const sequence = { before: 2, after: 6 };
+      session(sql, "controlled", [
+        clip(0, [
+          read("touch", { sequence }),
+          read("scout0", { sequence }, "away"),
+        ]),
+      ]);
+      const current = report(sql);
+      expect(current.personal[0]?.games[0]?.clips[0]?.sequence).toEqual(
+        sequence,
+      );
+      expect(
+        current.scouts[0]?.findings[0]?.games[0]?.clips[0]?.sequence,
+      ).toEqual(sequence);
+      const restricted = report(sql, false, "t-b");
+      expect(restricted.team[0]?.games[0]?.clips).toEqual([]);
+      expect(restricted.scouts[0]?.findings[0]?.games[0]?.clips).toEqual([]);
+      const expiry = now + 30 * 86400;
+      const staff = (at: number) =>
+        evidence(sql, "t", at, undefined, true, rival);
+      expect(staff(expiry - 1).team[0]?.games[0]?.clips[0]?.sequence).toEqual(
+        sequence,
+      );
+      expect(staff(expiry).team[0]?.games[0]).toMatchObject({
+        seen: 1,
+        clips: [],
+      });
+      expect(JSON.stringify(staff(expiry))).not.toContain("sequence");
+      sql.exec("UPDATE team_hone SET plus_enabled=0");
+      expect(staff(now).team).toEqual([]);
+      sql.exec("UPDATE team_hone SET plus_enabled=1");
+      sql.exec("UPDATE hone_numbers SET disputed=1 WHERE number=85");
+      expect(report(sql).personal).toEqual([]);
+      expect(staff(now).scouts).toEqual([]);
+      expect(staff(now).team).toEqual([]);
+    }));
+
+  it("migrates legacy reads and safely resumes a partially applied migration on restart", async () => {
+    const migration = "team-0059-reviewed-frames";
+    await run((sql) => {
+      session(sql, "legacy", [clip(0, [read("touch")])]);
+      sql.exec("ALTER TABLE hone_reads DROP COLUMN before_at");
+      sql.exec("ALTER TABLE hone_reads DROP COLUMN after_at");
+      sql.exec("DELETE FROM _migrations WHERE name=?", migration);
+    });
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), (_, state) => {
+      const { sql } = state.storage;
+      expect(
+        sql
+          .exec("SELECT module FROM _migrations WHERE name=?", migration)
+          .one(),
+      ).toEqual({ module: "team" });
+      expect(
+        sql
+          .exec(
+            `SELECT name,type,"notnull" FROM pragma_table_info('hone_reads') WHERE name IN ('before_at','after_at') ORDER BY name`,
+          )
+          .toArray(),
+      ).toEqual([
+        { name: "after_at", type: "REAL", notnull: 0 },
+        { name: "before_at", type: "REAL", notnull: 0 },
+      ]);
+      expect(
+        sql.exec("SELECT before_at,after_at FROM hone_reads").one(),
+      ).toEqual({ before_at: null, after_at: null });
+      expect(report(sql).personal[0]?.games[0]?.clips[0]).not.toHaveProperty(
+        "sequence",
+      );
+      sql.exec("UPDATE hone_reads SET before_at=1.25");
+      sql.exec("ALTER TABLE hone_reads DROP COLUMN after_at");
+      sql.exec("DELETE FROM _migrations WHERE name=?", migration);
+    });
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), (_, state) => {
+      const { sql } = state.storage;
+      expect(
+        sql.exec("SELECT before_at,after_at FROM hone_reads").one(),
+      ).toEqual({ before_at: 1.25, after_at: null });
+      const marker = () => report(sql).personal[0]?.games[0]?.clips[0];
+      expect(marker()).not.toHaveProperty("sequence");
+      for (const after of [4, 9, "invalid"]) {
+        sql.exec("UPDATE hone_reads SET after_at=?", after);
+        expect(marker()).not.toHaveProperty("sequence");
+      }
+      sql.exec("UPDATE hone_reads SET after_at=6.125");
+      sql.exec("DELETE FROM _migrations WHERE name=?", migration);
+    });
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), (_, state) => {
+      expect(
+        report(state.storage.sql).personal[0]?.games[0]?.clips[0]?.sequence,
+      ).toEqual({ before: 1.25, after: 6.125 });
+    });
+  });
+
+  it("preserves both scout and technique labels", () => {
+    const labels = (key: Metric) => [teaching(key, true), teaching(key, false)];
+    expect(labels("scout15")).toEqual(["Watch for", "Other look"]);
+    expect(labels("touch")).toEqual(["Repeat", "Improve"]);
+    expect(labels("goalieSet")).toEqual(["Repeat", "Improve"]);
+  });
+
   it("keeps distinct denominator, uncertain plays and clip history, with scope checks", () =>
     run((sql) => {
       session(sql, "first", [

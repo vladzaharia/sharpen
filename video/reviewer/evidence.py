@@ -236,6 +236,13 @@ def consensus(
             "confidence": confidence / 100,
             "sideConfidence": min(a["sideConfidence"], b["sideConfidence"]) / 100,
         }
+        # The decision already agrees. Resolve the other two citations only
+        # against the submitted packet, which may omit some source frames.
+        if observed is not None and a["before"] == b["before"] and a["after"] == b["after"]:
+            before = frames[a["before"] - 1].at
+            after = frames[a["after"] - 1].at
+            if 0 <= clip["start"] <= before < at < after < clip["end"]:
+                read["sequence"] = {"before": before, "after": after}
         if observed is not None and side == scope.side:
             read.update(
                 _identity(scope, frames, actors, a, b, topics[metric]["kind"] == "goalie", at)

@@ -36,6 +36,7 @@ import type { ReadReplay } from "./access";
 import { Deck, type DeckState } from "./deck";
 import { Decision } from "./moments";
 import { Breakdown, Chapters, type Study } from "./plays";
+import { ReviewStops, reviewStops } from "./stops";
 import { ReplaySurface, type ReplaySurfaceHandle } from "./surface";
 import {
   events,
@@ -166,6 +167,7 @@ export function Player({
   load,
   index,
   clip,
+  review,
   session,
   number,
   plays,
@@ -226,6 +228,9 @@ export function Player({
     bookmark && range ? { start: range.start, end: range.end } : undefined,
   );
   const spans = useMemo(() => ranges(index, range), [index, range]);
+  const citation =
+    moment ?? (clip && review ? { ...clip, ...review } : undefined);
+  const stops = reviewStops(citation, spans);
   const first = spans[0]?.start ?? 0;
   const last = spans.at(-1)?.end ?? first;
   const flat = useMemo(() => {
@@ -378,6 +383,10 @@ export function Player({
     image.current?.reset();
     showScreen();
   }
+  function freeze(t: number) {
+    go(t, true);
+    showScreen();
+  }
   function onStep(i: number) {
     const s = study?.play.steps[i];
     if (!s || !study) return;
@@ -521,6 +530,17 @@ export function Player({
           </div>
           <div className="rp-console">
             <Timeline list={spans} now={state.seconds} seek={go} />
+            {stops && (
+              <ReviewStops
+                stops={stops}
+                current={
+                  state.playing || state.loading || state.ended
+                    ? undefined
+                    : state.seconds
+                }
+                freeze={freeze}
+              />
+            )}
             <div className="rp-line rp-actions">
               <IconButton
                 label="Back 5 seconds"
@@ -656,10 +676,7 @@ export function Player({
           moment={moment}
           back={back}
           watch={watch}
-          freeze={() => {
-            go(moment.decision, true);
-            showScreen();
-          }}
+          freeze={stops ? undefined : () => freeze(moment.decision)}
           practice={drill}
           next={next ? () => pick(next) : undefined}
         />

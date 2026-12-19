@@ -13,6 +13,7 @@ from array import array
 from bisect import bisect_left, bisect_right
 from collections import deque
 from collections.abc import Generator, Iterator
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import pairwise
@@ -22,6 +23,8 @@ from typing import Any
 import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
+
+from .end_motion import CROP_SHAPE, EndScan
 
 Image = NDArray[np.uint8]
 Record = dict[str, Any]
@@ -105,6 +108,7 @@ class Source:
     offset_us: int | None = None
     duration_pts: int | None = None
     window: GameWindow | None = None
+    end_scan: EndScan | None = None
 
     def restrict(self, offset: float, seconds: int) -> None:
         # A native NTSC timestamp can precede a cut even when its rounded
@@ -308,7 +312,7 @@ def repeated_opening(src: Source) -> bool:
     return bool(diff.max() < 12 and diff.mean() < 0.5)
 
 
-_PTS = re.compile(rb"\[showinfo@(scan|clock)\s+@[^\]]+\]\s+n:\s*(\d+)\s+pts:\s*(-?\d+)")
+_PTS = re.compile(rb"\[showinfo@(scan|clock|ends)\s+@[^\]]+\]\s+n:\s*(\d+)\s+pts:\s*(-?\d+)")
 _DURATION = re.compile(rb"\bduration:\s*(\d+)")
 
 
@@ -321,6 +325,7 @@ class _Clock:
         self.log = b""
         self.native = 0
         self.scans = 0
+        self.crops = 0
         self.last: int | None = None
         self.step = source.frame_ticks
         self.gap_ticks = max(0.375, 1.8 / source.fps) / float(source.time_base)
@@ -343,6 +348,18 @@ class _Clock:
         src = self.src
         window = src.window
         n, pts = int(match[2]), int(match[3])
+        if match[1] == b"ends":
+            pos = n + int(src.skip_opening_frame)
+            if (
+                src.end_scan is None
+                or window is None
+                or n != self.crops
+                or pos >= len(window.pts)
+                or window.pts[pos] != pts + src.origin
+            ):
+                raise VisionError("invalid_timestamps", src.index)
+            self.crops += 1
+            return
         if match[1] == b"scan":
             if n != self.scans:
                 raise VisionError("invalid_timestamps", src.index)
@@ -405,8 +422,44 @@ class _Clock:
             src.end_pts = min(src.end_pts, src.origin + window.stop)
 
 
-def _frames(proc: subprocess.Popen[bytes], src: Source) -> Iterator[tuple[int, Image]]:
-    # Drain both pipes. The scan clock pairs selected PTS with pixels.
+class _EndFrames:
+    """Match the second FFmpeg output to the same restricted native clock."""
+
+    def __init__(self, clock: _Clock) -> None:
+        self.clock = clock
+        self.src = clock.src
+        self.next = 0
+        self.buffer = bytearray()
+
+    def feed(self, chunk: bytes) -> None:
+        window = self.src.window
+        scan = self.src.end_scan
+        assert window and scan
+        self.buffer.extend(chunk)
+        size = math.prod(CROP_SHAPE)
+        while self.next < self.clock.crops and len(self.buffer) >= size:
+            pts = window.pts[self.next + int(self.src.skip_opening_frame)]
+            frame = np.frombuffer(self.buffer, dtype=np.uint8, count=size).reshape(CROP_SHAPE)
+            scan.push(self.src.measured_us(pts), frame)
+            self.next += 1
+            self.buffer = self.buffer[size:]
+        if len(self.buffer) > 3 * size + 65536:
+            raise VisionError("decode_limit", self.src.index)
+
+    def finish(self) -> None:
+        window = self.src.window
+        scan = self.src.end_scan
+        assert window and scan
+        expected = max(0, len(window.pts) - int(self.src.skip_opening_frame))
+        if self.buffer or self.next != expected or self.clock.crops != expected:
+            raise VisionError("decode_failed", self.src.index)
+        scan.finish()
+
+
+def _frames(
+    proc: subprocess.Popen[bytes], src: Source, end_fd: int | None = None
+) -> Iterator[tuple[int, Image]]:
+    # Drain each pipe. Pair pixels only with their own checked clock.
     assert proc.stdout and proc.stderr
     w, h = src.panorama or (src.width, src.height)
     # A selected 3840x1920 exposure is 10.55 MiB in 4:2:0. Even for a long
@@ -422,6 +475,10 @@ def _frames(proc: subprocess.Popen[bytes], src: Source) -> Iterator[tuple[int, I
     with selectors.DefaultSelector() as selector:
         selector.register(proc.stdout, selectors.EVENT_READ)
         selector.register(proc.stderr, selectors.EVENT_READ)
+        ends = None
+        if end_fd is not None:
+            ends = _EndFrames(clock)
+            selector.register(end_fd, selectors.EVENT_READ)
         while selector.get_map():
             ready = selector.select(20)
             if not ready or time.monotonic() > deadline:
@@ -433,8 +490,12 @@ def _frames(proc: subprocess.Popen[bytes], src: Source) -> Iterator[tuple[int, I
                     continue
                 if key.fileobj is proc.stdout:
                     pixels.extend(chunk)
+                elif ends and key.fd == end_fd:
+                    ends.feed(chunk)
                 else:
                     clock.read(chunk)
+                    if ends:
+                        ends.feed(b"")
                 if len(pixels) > size * 3 + 65536:
                     raise VisionError("decode_limit", src.index)
                 while pending and len(pixels) >= size:
@@ -457,6 +518,8 @@ def _frames(proc: subprocess.Popen[bytes], src: Source) -> Iterator[tuple[int, I
                     yield pts, np.asarray(image, dtype=np.uint8)
                     deadline += time.monotonic() - handed_off
                     del image
+    if ends:
+        ends.finish()
     empty = src.window and not src.window.pts and clock.last is not None
     if (
         (not empty and (not emitted or src.end_pts is None))
@@ -484,9 +547,23 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
         if src.panorama and h % 2 == 0
         else f"scale={w}:{h},format=bgr24"
     )
+    # Both products come from the same decode *after* the time restriction.
+    # Preserve the native luma for both ends, pointing the far end the same
+    # way for one calibration. Only bounded in-memory crops cross this pipe.
+    # hstack can rescale very fine MP4 clocks to microseconds. Validate the
+    # single native timestamp before splitting the same picture into crops.
+    # Still require one full paired output per checked tick in _EndFrames.
+    ends = (
+        "split=2[main][ends];[ends]format=yuv420p,extractplanes=y,"
+        "showinfo@ends=checksum=0,split=2[l][r];"
+        "[l]crop=320:200:496:816[left];[r]crop=320:200:3068:802,hflip[right];"
+        "[left][right]hstack=inputs=2[crops];[main]"
+        if src.end_scan
+        else ""
+    )
     filters = (
         f"[0:v:0]settb={src.time_base},showinfo@clock=checksum=0,"
-        f"{trim}{opening}"
+        f"{trim}{opening}{ends}"
         f"select='isnan(prev_selected_t)+gt({bucket},{prior})',"
         f"{output},showinfo@scan=checksum=0[raw]"
     )
@@ -510,15 +587,44 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
         "pipe:1",
     ]
     try:
-        with subprocess.Popen(
-            args,
-            env=_MEDIA_ENV,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        ) as proc:
+        with ExitStack() as stack:
+            end_fd = None
+            inherit: tuple[int, ...] = ()
+            if src.end_scan:
+                end_fd, sender = os.pipe()
+                stack.callback(os.close, end_fd)
+                write = stack.enter_context(os.fdopen(sender, "wb"))
+                inherit = (sender,)
+                args.extend(
+                    [
+                        "-map",
+                        "[crops]",
+                        "-an",
+                        "-sn",
+                        "-dn",
+                        "-fps_mode",
+                        "passthrough",
+                        "-threads:v",
+                        "1",
+                        "-f",
+                        "rawvideo",
+                        f"pipe:{sender}",
+                    ]
+                )
+            proc = stack.enter_context(
+                subprocess.Popen(
+                    args,
+                    env=_MEDIA_ENV,
+                    pass_fds=inherit,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+            )
+            if src.end_scan:
+                write.close()
             try:
-                yield from _frames(proc, src)
+                yield from _frames(proc, src, end_fd)
             finally:
                 if proc.poll() is None:
                     proc.kill()

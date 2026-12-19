@@ -115,6 +115,47 @@ describe("Pano optics", () => {
     expect(focusCamera(view, [{ x: NaN, y: 0 }])).toBe(view);
   });
 
+  it("shows a marked net in close-up at either end of the rink", () => {
+    const ends = [
+      [
+        { x: 598, y: 899 },
+        { x: 658, y: 876 },
+      ],
+      [
+        { x: 3225, y: 869 },
+        { x: 3285, y: 892 },
+      ],
+    ];
+    for (const [end, points] of ends.entries()) {
+      const wide = shot([end ? 62 : -62, 10, 45]);
+      expect(focusCamera(wide, points)).toBe(wide);
+      const view = focusCamera(wide, points, true);
+      expect(view?.pose[2]).toBe(23);
+      expect(view?.pose).toEqual(
+        focusCamera(shot([0, 18, 56]), [...points].reverse(), true)?.pose,
+      );
+      for (const { x, y } of points) {
+        const pin = view?.project(x, y);
+        expect(pin?.[0]).toBeGreaterThan(0.41);
+        expect(pin?.[0]).toBeLessThan(0.59);
+        expect(pin?.[1]).toBeGreaterThan(0.33);
+        expect(pin?.[1]).toBeLessThan(0.44);
+      }
+      expect(wide.pose[2]).toBe(45);
+    }
+  });
+
+  it("keeps context for duplicate pins, single targets and spread-out teaching marks", () => {
+    const view = shot([0, 17, 60]);
+    const single = { x: 1950, y: 910 };
+    expect(focusCamera(view, [single, single])).toBe(view);
+    expect(focusCamera(view, [single, { x: -1, y: 900 }])).toBe(view);
+    expect(focusCamera(view, [single, { x: 2100, y: 910 }])).toBe(view);
+    expect(
+      focusCamera(view, [single, { x: 2000, y: 910 }, { x: 2120, y: 850 }]),
+    ).toBe(view);
+  });
+
   it("reuses buffers and invalidates the projection on a lens change", () => {
     const pose: Pose = [0, 14, 56];
     const grid = mesh(80, 45);

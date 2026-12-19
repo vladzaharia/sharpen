@@ -16,6 +16,7 @@ import type { ReplayReturn } from "../data";
 import { ReadContext } from "./access";
 import { Player } from "./player";
 import styles from "./replay.css?url";
+import type { ReviewFrame } from "./stops";
 import { type Jump, ranges, validIndex, type Window } from "./timeline";
 
 export type ViewProps = {
@@ -31,6 +32,7 @@ export type ViewProps = {
     position: Omit<ReplayReturn, "game">,
   ) => void;
   clip?: Window;
+  review?: ReviewFrame;
   fallback?: ReactNode;
 };
 

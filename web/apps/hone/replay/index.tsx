@@ -10,6 +10,7 @@ import { Viewer } from "./viewer";
 
 type Props = {
   data: HubData;
+  staff: boolean;
   scrimmage: boolean;
   initialGame?: string;
   number?: string;
@@ -21,6 +22,7 @@ type Props = {
 
 export function Replays({
   data,
+  staff,
   scrimmage,
   initialGame,
   number,
@@ -78,7 +80,7 @@ export function Replays({
           at={choice === initialGame ? at : 0}
           session={session}
           number={number}
-          jumps={game ? moments(data, game) : []}
+          jumps={game ? moments(data, game, staff) : []}
           bookmark={bookmark?.game === choice ? bookmark : undefined}
           practice={(i, detail, position) =>
             practice(i, detail, { game: session?.date ?? id, ...position })

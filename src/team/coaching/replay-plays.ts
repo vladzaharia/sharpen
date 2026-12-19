@@ -7,6 +7,8 @@ export type ReplayStep = {
   read: string;
   action: string;
   marks: ReplayMarker[];
+  // Only an authored pair of goal posts may request this paused close-up.
+  framing?: "net";
 };
 export type ReplayPlay = {
   start: number;
@@ -73,12 +75,17 @@ export function validPlays(
       return play.steps.every((step: unknown) => {
         if (
           !record(step) ||
-          Object.keys(step).length !== 5 ||
+          Object.keys(step).length !== (step.framing === "net" ? 6 : 5) ||
           !inside(step.seconds, last, end - 0.001) ||
           ![step.title, step.read, step.action].every(copy) ||
           !Array.isArray(step.marks) ||
           step.marks.length > 10 ||
-          !step.marks.every(marker)
+          !step.marks.every(marker) ||
+          (step.framing === "net" &&
+            (step.marks.length !== 2 ||
+              !step.marks[0] ||
+              !step.marks[1] ||
+              step.marks[0].x >= step.marks[1].x))
         )
           return false;
         last = step.seconds;

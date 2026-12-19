@@ -54,6 +54,15 @@ export function initAnalysis(sql: Sql) {
   )`);
 }
 
+export function initReviewedFrames(sql: Sql) {
+  const columns = sql
+    .exec<{ name: string }>("PRAGMA table_info(hone_reads)")
+    .toArray();
+  for (const column of ["before_at", "after_at"])
+    if (!columns.some((c) => c.name === column))
+      sql.exec(`ALTER TABLE hone_reads ADD COLUMN ${column} REAL`);
+}
+
 // Store only the seven inputs to historyPrefix. The JSON arrow preserves the
 // original fractional offsets. Re-encoding a REAL in SQL can change the hash.
 const recording = (row: string) =>
