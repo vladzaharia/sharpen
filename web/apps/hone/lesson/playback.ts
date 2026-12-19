@@ -26,7 +26,10 @@ export function phaseAt(scene: Scene, time: number) {
   return time < read ? 0 : time < finish ? 1 : 2;
 }
 
-export function usePlayback(scene: Scene, slow: boolean) {
+export function usePlayback(
+  scene: Pick<Scene, "duration" | "decision">,
+  slow: boolean,
+) {
   const stage = useRef<HTMLFieldSetElement>(null);
   const position = useRef(0);
   const [time, setTime] = useState(0);

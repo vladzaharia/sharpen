@@ -95,6 +95,62 @@ const Legend = memo(function Legend({ scene }: { scene: Scene }) {
   );
 });
 
+export function ReplayControls({
+  playback,
+  label,
+  step,
+  duration,
+  decision,
+}: {
+  playback: ReturnType<typeof usePlayback>;
+  label: string;
+  step: string;
+  duration: number;
+  decision: number;
+}) {
+  const { time, playing, play, pause, seek } = playback;
+  const elapsed = ((time * duration) / 100).toFixed(1);
+  const action = playing ? "Pause" : time >= 100 ? "Replay" : "Play";
+  const Glyph = playing ? Pause : time >= 100 ? RotateCcw : Play;
+  return (
+    <div className="hone-controls">
+      <IconButton
+        label={action}
+        variant="primary"
+        onClick={playing ? pause : play}
+      >
+        <Glyph size={18} aria-hidden />
+      </IconButton>
+      <div className="hone-seek">
+        <svg aria-hidden="true" viewBox="0 0 100 12" preserveAspectRatio="none">
+          <rect y={4} width={100} height={4} fill="var(--line-strong)" />
+          <rect y={4} width={time} height={4} fill="var(--accent)" />
+          <path
+            d={`M${decision} 0V12`}
+            stroke="var(--ink)"
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={0.1}
+          value={time}
+          aria-label={label}
+          aria-valuetext={`${step}, ${Math.round(time * 10) / 10} percent`}
+          onPointerDown={stopPlayback}
+          onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+        />
+      </div>
+      <span className="hone-time">
+        {elapsed} / {duration}s
+      </span>
+    </div>
+  );
+}
+
 function Board({
   scene,
   pair,
@@ -106,8 +162,8 @@ function Board({
   slow: boolean;
   speed: (next: boolean) => void;
 }) {
-  const { stage, time, playing, play, pause, seek, path, togglePath } =
-    usePlayback(scene, slow);
+  const playback = usePlayback(scene, slow);
+  const { stage, time, playing, pause, seek, path, togglePath } = playback;
   const [preview, setPreview] = useState(true);
   const opening = preview && time === 0 && !playing;
   // Compare in place. A few pairs move the read itself to a different instant.
@@ -121,55 +177,20 @@ function Board({
       seek(scene.decision);
   }, [scene, pause, seek, time]);
   const phase = phaseAt(scene, time);
-  const elapsed = ((time * scene.duration) / 100).toFixed(1);
   const calls = scene.calls?.filter(
     ({ from, to }) => time >= from && time <= to,
   );
-  const action = playing ? "Pause" : time >= 100 ? "Replay" : "Play";
-  const Glyph = playing ? Pause : time >= 100 ? RotateCcw : Play;
   return (
     <fieldset className="hone-board" aria-label={scene.title} ref={stage}>
       <Legend scene={scene} />
       <Rink scene={scene} time={time} path={opening || path} calls={calls} />
-      <div className="hone-controls">
-        <IconButton
-          label={action}
-          variant="primary"
-          onClick={playing ? pause : play}
-        >
-          <Glyph size={18} aria-hidden />
-        </IconButton>
-        <div className="hone-seek">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 100 12"
-            preserveAspectRatio="none"
-          >
-            <rect y={4} width={100} height={4} fill="var(--line-strong)" />
-            <rect y={4} width={time} height={4} fill="var(--accent)" />
-            <path
-              d={`M${scene.decision} 0V12`}
-              stroke="var(--ink)"
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
-            />
-          </svg>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={0.1}
-            value={time}
-            aria-label="Rink replay"
-            aria-valuetext={`${steps[phase]}, ${Math.round(time * 10) / 10} percent`}
-            onPointerDown={stopPlayback}
-            onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-          />
-        </div>
-        <span className="hone-time">
-          {elapsed} / {scene.duration}s
-        </span>
-      </div>
+      <ReplayControls
+        playback={playback}
+        label="Rink replay"
+        step={steps[phase]}
+        decision={scene.decision}
+        duration={scene.duration}
+      />
       <div className="hone-tools">
         <fieldset className="hone-steps" aria-label="Jump to step">
           {steps.map((text, index) => (

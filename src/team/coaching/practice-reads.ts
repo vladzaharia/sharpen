@@ -1,0 +1,148 @@
+import {
+  comparisonGames,
+  firstShift,
+  forGame,
+  gameDates,
+  roleOf,
+  teachingSetup,
+} from "./reads";
+import { type Finding, isRisk, topics } from "./topics";
+import type { HoneData, Recap } from "./view";
+
+// This only selects a starting tab. Unassigned players can still train,
+// and a team view never inherits the role of the last person reviewed.
+export function trainingPosition(data: HoneData, staff: boolean) {
+  if (staff) return "skater";
+  const { next, practice, reviews = [], evidence } = data;
+  const film = data.plus && data.hone;
+  const own = film
+    ? reviews.filter((r) => r.personId === practice.self?.id)
+    : [];
+  const personal = (film && evidence?.personal) || [];
+  const upcoming = next && firstShift(next, personal, own).role;
+  if (upcoming) return upcoming;
+  const latest = own.reduce<Recap | undefined>(
+    (last, r) => (!last || last.startsAt < r.startsAt ? r : last),
+    undefined,
+  );
+  if (latest) return latest.role;
+  const date = gameDates(personal)[0];
+  const reads = forGame(personal, date?.id);
+  return reads.length && reads.every((f) => roleOf(f) === "goalie")
+    ? "goalie"
+    : "skater";
+}
+
+export type PracticeSubject =
+  | { kind: "team" | "personal" }
+  | { kind: "player"; id: string };
+type Profile = {
+  subject: PracticeSubject;
+  label: string;
+  findings: Finding[];
+  reviews: Recap[];
+};
+
+// Always rebuild choices from the authorized view. A roster seat by itself
+// says nothing about whether someone was in net for a particular recording.
+export function profiles(
+  data: HoneData,
+  staff: boolean,
+  goalies = false,
+): Profile[] {
+  if (!data.plus || !data.hone) return [];
+  const { practice, evidence: e, reviews: history = [] } = data;
+  const result: Profile[] = [];
+  function add(
+    subject: PracticeSubject,
+    label: string,
+    findings: Finding[] = [],
+    reviews: Recap[] = [],
+  ) {
+    const reads = findings.filter(
+      (f) =>
+        f.seen > 0 &&
+        topics[f.key].kind !== "scout" &&
+        (!goalies || roleOf(f) === "goalie"),
+    );
+    const recent = reviews.filter((r) => !goalies || r.role === "goalie");
+    if (reads.length || recent.length)
+      result.push({ subject, label, findings: reads, reviews: recent });
+  }
+  if (!staff) {
+    add(
+      { kind: "personal" },
+      "My game",
+      e?.personal,
+      history.filter((r) => r.personId === practice.self?.id),
+    );
+  }
+  if (!goalies) add({ kind: "team" }, data.name, e?.team);
+  if (!staff) return result;
+  const known = new Set([
+    ...(e?.players ?? []).map((p) => p.id),
+    ...history.map((r) => r.personId),
+  ]);
+  for (const id of known) {
+    const person = practice.roster.find((p) => p.id === id);
+    const reviews = history.filter((r) => r.personId === id);
+    const name = person?.name || reviews[0]?.name;
+    if (!name) continue;
+    const label = person?.number ? `${name} · #${person.number}` : name;
+    add(
+      { kind: "player", id },
+      label,
+      e?.players.find((p) => p.id === id)?.findings,
+      reviews,
+    );
+  }
+  const names = result.map((p) => p.label);
+  return result.map((p, i) =>
+    names.indexOf(p.label) === names.lastIndexOf(p.label)
+      ? p
+      : {
+          ...p,
+          label: `${p.label} (${names.slice(0, i + 1).filter((n) => n === p.label).length})`,
+        },
+  );
+}
+export function profileKey(p: Profile) {
+  return p.subject.kind === "player"
+    ? `player-${p.subject.id}`
+    : p.subject.kind;
+}
+
+export function sample(p: Profile, game?: string) {
+  const dates = gameDates(p.findings, p.reviews);
+  const date = dates.find((d) => d.id === game);
+  if (game && !date) return { dates, date, findings: [], recap: undefined };
+  const findings = forGame(p.findings, date?.id);
+  const recap = date
+    ? p.reviews.find((r) => r.gameId === date.id)
+    : p.reviews[0];
+  return { dates, date, findings, recap };
+}
+
+// Preserve the evidence service's sample weighting. When dates are narrowed
+// prioritize the reads with a visible alternative over a perfect sample.
+export function lessons(findings: Finding[]) {
+  return findings
+    .flatMap((f) => {
+      const setup = teachingSetup(f.key);
+      if (!setup || !f.seen || topics[f.key].kind === "scout") return [];
+      const missed = isRisk(f.key) ? f.hits : f.seen - f.hits;
+      return [{ f, setup, missed }];
+    })
+    .sort((a, b) => Number(b.missed > 0) - Number(a.missed > 0));
+}
+
+export function exampleFor(f: Finding) {
+  const group = comparisonGames(f);
+  for (const g of group) {
+    const clip = g.clips.find((c) => c.matched === isRisk(f.key));
+    if (clip) return { game: g.id, watch: clip.id };
+  }
+  const first = group.find((g) => g.clips.length);
+  const clip = first?.clips[0];
+  if (first && clip) return { game: first.id, watch: clip.id };
+}
