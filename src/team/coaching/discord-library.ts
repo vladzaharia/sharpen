@@ -22,7 +22,12 @@ import {
   ratingFor,
   searchRank,
 } from "../../training/practice";
-import { fitsSession, technique, validSetup } from "../../training/summary";
+import {
+  fitsSession,
+  goaliePace,
+  technique,
+  validSetup,
+} from "../../training/summary";
 import { check, link, row, select, type Training } from "./discord-controls";
 
 export const groups = [1, 2, 3].flatMap((people) =>
@@ -89,7 +94,7 @@ export function drillOption(i: number, x: Activity) {
   return {
     label: x.title,
     value: drillValue(i, x),
-    description: `${x.minutes} min · ${x.players} · ${x.category}`,
+    description: `${x.minutes} min · ${x.players} · ${x.selectedGoalie ? goaliePace(i) : x.category}`,
   };
 }
 function pick(c: Training, i: number, group?: string) {
@@ -201,10 +206,11 @@ function library(c: Training, action: string) {
   );
 }
 
-export function lessonLines(x: Activity) {
+export function lessonLines(i: number, x: Activity) {
   const rating = ratingFor(x);
   return [
     `${x.minutes} min · ${x.players} · ${levels[rating.difficulty]} · ${effortLabels[rating.intensity]} intensity`,
+    x.selectedGoalie ? (goaliePace(i) ?? "") : "",
     `**Gear** ${x.gear}`,
     `**Setup** ${x.setup}`,
     x.space[1],
@@ -272,7 +278,7 @@ export function lesson(c: Training, i: number, x: Activity, session?: number) {
     ),
     lessonLinks(c, i, x),
   );
-  return c.page(x.title, lessonLines(x), rows);
+  return c.page(x.title, lessonLines(i, x), rows);
 }
 
 export function libraryAction(c: Training, action: string) {

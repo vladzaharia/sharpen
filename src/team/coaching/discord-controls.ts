@@ -114,6 +114,10 @@ export class Training {
       | { drill: number; group: string }
       | { session: number }
       | { scrimmage: string; number: number }
+      | { away: string }
+      | "goalies"
+      | "watch"
+      | "coaching"
       | "library"
       | "plan"
       | "shared"
@@ -135,6 +139,9 @@ export class Training {
     if (typeof section === "string") {
       url.searchParams.set("section", section);
       if (game) url.searchParams.set("game", game);
+    } else if ("away" in section) {
+      url.searchParams.set("section", "away");
+      url.searchParams.set("detail", section.away);
     } else if ("scrimmage" in section) {
       url.searchParams.set("section", "scrimmages");
       url.searchParams.set("game", section.scrimmage);

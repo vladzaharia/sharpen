@@ -9,6 +9,8 @@ import { myGamesRow, rankRoles } from "../card";
 import type { TeamContext } from "../discord";
 import { gameWho } from "../games";
 import { personOf } from "../positions";
+import { draftSummary } from "../smartmatch/reasons";
+import { awayAction } from "./discord-away";
 import {
   button,
   check,
@@ -16,10 +18,12 @@ import {
   Training,
   trainingButton,
 } from "./discord-controls";
+import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
 import { reviewAction } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
+import { trainingPosition } from "./practice-reads";
 import { coachingAccess } from "./service";
 
 function hub(c: Training, picker: MessageRows) {
@@ -30,10 +34,7 @@ function hub(c: Training, picker: MessageRows) {
       `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
       !c.staff && next.spot ? escapeMarkdown(next.spot) : "",
     );
-  if (c.staff && draft)
-    lines.push(
-      `${counted(draft.skaters, "skater")} · ${counted(draft.goalies, "goalie")} · ${counted(draft.open, "open spot")}`,
-    );
+  if (c.staff && draft) lines.push(draftSummary(draft));
   const plan = practice.plan;
   lines.push(
     plan
@@ -43,6 +44,24 @@ function hub(c: Training, picker: MessageRows) {
   const rows: MessageRows = [
     ...picker,
     ...sessionMenu(c),
+    row(
+      c.button("skills", "OnIce"),
+      c.button("goalies", "Goalies"),
+      ...(plus
+        ? [c.button("away", "TrainAway", trainingPosition(c.data, c.staff))]
+        : []),
+    ),
+    ...(plus
+      ? [
+          row(
+            c.button("coaching", "Coaching"),
+            c.open("Video", "watch"),
+            ...(practice.strength?.active
+              ? [c.button("away-resume", "Resume workout")]
+              : []),
+          ),
+        ]
+      : []),
     row(
       c.button("library", "Drill library"),
       c.button("saved", "Saved drills"),
@@ -71,6 +90,9 @@ function hub(c: Training, picker: MessageRows) {
         c.staff
           ? trainingButton(c.actor.teamId)
           : button(c.id("", "", true), "Group ice"),
+        ...(c.staff && draft && next
+          ? [c.button("why-lines", "Why these lines")]
+          : []),
       ),
     );
   return c.page(c.staff ? "Group ice" : "Training", lines, rows);
@@ -122,9 +144,14 @@ export function training(
     if (!c.practice.self)
       return privateReply("Training unavailable", [myGamesRow()]);
     const action = target.action?.slice(6) ?? "";
-    check((i.type === 5) === ["find", "built", "edited"].includes(action));
+    check(
+      (i.type === 5) ===
+        ["find", "built", "edited", "away-find"].includes(action),
+    );
     if (!action) return hub(c, picker);
     const response =
+      awayAction(c, action) ??
+      learnAction(c, action) ??
       libraryAction(c, action) ??
       planAction(c, action) ??
       reviewAction(c, action) ??

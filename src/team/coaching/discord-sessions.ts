@@ -3,7 +3,7 @@ import { clock, dayLabel } from "../../core/game-clock";
 import { escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import { activity, groupLabel, turnList } from "../../training/practice";
-import { validSetup } from "../../training/summary";
+import { goalieSessionPace, validSetup } from "../../training/summary";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import {
   groups,
@@ -26,6 +26,7 @@ export function setupLines(plan: IcePlan | PracticeLog) {
   const names = "participants" in plan ? plan.participants : [];
   return [
     `${plan.minutes} min · ${groupLabel(plan.people, plan.goalie)}`,
+    ...(plan.goalie ? [goalieSessionPace(plan.drills) ?? ""] : []),
     ...names.map(
       (p, i) =>
         `${plan.goalie && i === 0 ? "Goalie" : "Skater"} · ${escapeMarkdown(label(p))}`,
@@ -234,7 +235,7 @@ function runDrill(c: Training) {
     ...rotation.map(
       (t) => `${t.letter ? `${t.letter} · ` : ""}${t.name} · ${t.role}`,
     ),
-    ...lessonLines(x),
+    ...lessonLines(i, x),
   ];
   return c.page(x.title, lines, [
     row(
