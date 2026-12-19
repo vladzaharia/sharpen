@@ -71,6 +71,9 @@ def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int
     for p in parts:
         tail = p.end - clock.times[p.stop - 1]
         duration = f"if(eq(N,{p.stop - first - 1}),{tail},{duration})"
+    # Budget for 4K scene refreshes before they starve jersey detail. The
+    # lookahead sees only this trimmed run and keeps the same bitrate ceiling.
+    quality = ["-x264-params", "rc-lookahead=30:mbtree=0"] if source.panorama else []
     _local(
         [
             *_FFMPEG,
@@ -110,6 +113,7 @@ def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int
             "superfast",
             "-threads:v",
             "2",
+            *quality,
             "-crf",
             "19",
             "-maxrate",

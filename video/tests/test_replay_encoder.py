@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from processor import replay
 from processor.contract import JobError
+from processor.media import _local
 from processor.replay import build_replay
 from reviewer.contract import Record
 
@@ -249,6 +250,19 @@ class ReplayEncoder(unittest.TestCase):
             list(range(5, 489)),
         )
 
+    def test_panorama_lookahead_stops_at_each_scout_window(self) -> None:
+        movie = synthetic(self.root / "pano.mp4", 980)
+        request = job(245, "medium", feeds=[{"panorama": True}])
+        # The two-frame hole is much shorter than the lookahead.
+        clips = [clip(61.125, 62.125), clip(182.625, 183)]
+        with patch.object(replay, "_encode", wraps=replay._encode) as encode:
+            parts = self.archive([feed(movie)], request, clips)
+        self.assertEqual(encode.call_count, 2)
+        self.assertEqual(
+            [n for i in range(len(parts)) for n in decode(self.out / f"{i}.mp4")],
+            list(range(5, 489)) + list(range(491, 972)),
+        )
+
     def test_fractional_cadence_does_not_drift_or_duplicate_an_exposure(self) -> None:
         movie = synthetic(self.root / "ntsc.mp4", 1380, "30000/1001")
         parts = self.archive([feed(movie, -22.25)], job(23))
@@ -335,7 +349,20 @@ class ReplayEncoder(unittest.TestCase):
                     ],
                     check=True,
                 )
-                self.archive([feed(movie)], job(2))
+                with patch.object(replay, "_local", wraps=_local) as local:
+                    self.archive([feed(movie)], job(2, feeds=[{"panorama": True}]))
+                (command,) = [
+                    call.args[0] for call in local.call_args_list if call.args[0][0] == "ffmpeg"
+                ]
+                if size == "3840x1920":
+                    self.assertEqual(
+                        command[command.index("-x264-params") + 1], "rc-lookahead=30:mbtree=0"
+                    )
+                else:
+                    self.assertNotIn("-x264-params", command)
+                self.assertEqual(command[command.index("-bf") + 1], "0")
+                for flag in ("-maxrate", "-bufsize"):
+                    self.assertEqual(command[command.index(flag) + 1], "12000000")
                 (stream,) = inspect(self.out / "0.mp4")["streams"]
                 width, height = stream["width"], stream["height"]
                 self.assertEqual(height, 1920)

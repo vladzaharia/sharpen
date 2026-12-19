@@ -39,6 +39,7 @@ type Slot = {
   blob?: string;
   ticks?: ReplayTick[];
   offset: number;
+  decoderTarget?: number;
   exposure?: number;
   leading?: Pose;
   prepared: boolean;
@@ -48,6 +49,19 @@ type Slot = {
 };
 
 const endOf = (part: ReplayPart) => part.start + part.seconds;
+
+// Our replays have microsecond timestamps or 30 Hz frame boundaries. After
+// subtracting a segment start, truncation in the decoder can land just before
+// the chosen picture. Nudge only those boundaries, never the displayed clock.
+function decoderTime({ offset, part }: Slot, end: number) {
+  if (offset === 0) return 0;
+  const onBoundary = (rate: number) =>
+    Math.abs(Math.round(offset * rate) / rate - offset) < 1e-10;
+  if (!onBoundary(1e6) && !onBoundary(30)) return offset;
+  const inside = offset + 0.5e-6;
+  return inside < part.seconds && part.start + inside < end ? inside : offset;
+}
+
 const hasFrameCallback = (video: HTMLVideoElement) =>
   typeof video.requestVideoFrameCallback === "function";
 
@@ -253,9 +267,22 @@ export class Deck {
     }
     const slot = this.current;
     slot.leading = leading;
-    slot.offset = this.seconds - part.start;
-    if (slot.ready && Math.abs(slot.video.currentTime - slot.offset) < 1e-6) {
-      this.paint(slot, slot.video.currentTime);
+    const local = at - part.start;
+    const same = slot.offset === local;
+    slot.offset = local;
+    const target = decoderTime(slot, this.end);
+    const head = slot.video.currentTime;
+    // A new cue can exclude the primed picture or allow a more precise seek.
+    if (
+      slot.ready &&
+      part.start + Math.max(head, slot.exposure ?? local) <
+        Math.min(this.end, endOf(part)) &&
+      (head === target ||
+        (same &&
+          slot.decoderTarget === target &&
+          Math.abs(head - local) < 1e-6))
+    ) {
+      this.paint(slot, local);
     } else {
       this.options.clear();
       slot.ready = false;
@@ -268,7 +295,12 @@ export class Deck {
 
   redraw() {
     const slot = this.current;
-    if (slot?.ready && !this.ended) this.paint(slot, slot.video.currentTime);
+    if (!slot?.ready || this.ended) return;
+    const head = slot.video.currentTime;
+    // Pause may cancel the callback after the decoder has advanced a picture.
+    if (slot.part.start + head >= Math.min(this.end, endOf(slot.part))) return;
+    const local = this.seconds - slot.part.start;
+    this.paint(slot, Math.abs(head - local) < 1e-6 ? local : head);
   }
 
   dispose() {
@@ -454,9 +486,11 @@ export class Deck {
     if (!slot.prepared || video.readyState < 1) return;
     if (Number.isFinite(video.duration) && video.duration < offset)
       return this.fail(video.error);
-    if (video.currentTime !== offset) {
+    const target = decoderTime(slot, this.end);
+    slot.decoderTarget = target;
+    if (video.currentTime !== target) {
       cancelFrame(slot);
-      video.currentTime = offset;
+      video.currentTime = target;
     }
     // A paused native decoder can present its only frame before the map
     // arrives. Probe that picture instead of waiting for another callback.
@@ -536,11 +570,19 @@ export class Deck {
       if (slot.probe !== undefined) cancelAnimationFrame(slot.probe);
       slot.probe = undefined;
       slot.primed = true;
-      slot.exposure = time;
+      // Apply the exclusive end to the picture before snapping the game clock.
+      const limit = Math.min(this.end, endOf(slot.part));
+      if (slot === this.current && slot.part.start + time >= limit) {
+        slot.ready = false;
+        slot.exposure = undefined;
+        return this.playing ? this.advance(slot) : this.finish(limit);
+      }
       const first = !slot.ready;
+      const local = first && time < slot.offset + 1e-6 ? slot.offset : time;
+      slot.exposure = native ? time : local;
       slot.ready = true;
       if (slot !== this.current) return;
-      this.paint(slot, first ? Math.max(slot.offset, time) : time);
+      this.paint(slot, local);
       if (slot !== this.current || !this.playing) return;
       if (first && !hasFrameCallback(video)) this.resume(slot);
       else this.watch(slot);
