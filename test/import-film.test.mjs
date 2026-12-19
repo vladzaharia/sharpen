@@ -36,6 +36,7 @@ it("downloads one dated page and exports only skater observations for Rally", as
       seconds: 245,
       shifts: 2,
       longest: 176,
+      shiftSeconds: [69, 176],
       goalsFor: 3,
       goalsAgainst: 1,
       offensive: 0,
@@ -49,11 +50,43 @@ it("downloads one dated page and exports only skater observations for Rally", as
       seconds: 120,
       shifts: 1,
       longest: 120,
+      shiftSeconds: [120],
       goalsFor: 1,
       goalsAgainst: 0,
       partners: [{ number: 12, seconds: 69 }],
     },
   ]);
+});
+
+it("keeps neutral, location coverage, estimated boundaries and independently rounded lengths", () => {
+  const enriched = report
+    .replace(
+      "<th>Def. zone</th>",
+      "<th>Def. zone</th><th>Neutral</th><th>Located</th><th>Est.</th>",
+    )
+    .replace("<td>100%</td>", "<td>40%</td><td>59%</td><td>74%</td><td>1</td>")
+    .replace(
+      "<td>—</td><td>—</td>",
+      "<td>—</td><td>—</td><td>—</td><td>0%</td><td>—</td>",
+    )
+    .replace("5:00:00 PM, 1:09", "5:00:00 PM, 1:10");
+  const [first, second] = parseFilm(enriched, date);
+  expect(first).toMatchObject({
+    neutral: 59,
+    located: 74,
+    estimatedEdges: 1,
+    seconds: 245,
+    shiftSeconds: [70, 176],
+  });
+  expect(second.located).toBe(0);
+  expect(second.neutral).toBeUndefined();
+  expect(second.estimatedEdges).toBeUndefined();
+  for (const html of [
+    enriched.replace("59%", "71%"),
+    enriched.replace("1:10", "1:20"),
+    enriched.replace("74%", "101%"),
+  ])
+    expect(() => parseFilm(html, date)).toThrow();
 });
 
 it("omits zero overlaps", () => {
@@ -68,7 +101,7 @@ it.each([
   ["2026-12-06", report, "date mismatch"],
   [date, report.replace("100%", "101%"), "percentage"],
   [date, report.replace("4:05", "4:60"), "ice time"],
-  [date, report.replace("#12 shift 2", "#12 shift 1"), "Missing shift"],
+  [date, report.replace("#12 shift 2", "#12 shift 1"), "Duplicate shift"],
   [date, report.replace("#7 and #12", "unknown"), "Incomplete partner matrix"],
   [date, report.replace("<td>7</td>", "<td>12</td>"), "Duplicate"],
 ])("rejects invalid reports (%s) case %#", (input, html, message) => {

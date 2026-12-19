@@ -23,6 +23,7 @@ import {
   reservedWake,
   sources,
   type Update,
+  videoJobs,
   videoOptions,
   withdraw,
 } from "../src/team/coaching/jobs";
@@ -361,7 +362,7 @@ describe("Hone+ video admission", () => {
       });
       expect(budget().heldMicros).toBe(0);
       expect(() => commit(request, quote.totalMicros - 1)).toThrow(
-        /cost changed/i,
+        /availability changed/i,
       );
       for (const table of [
         "hone_jobs",
@@ -843,6 +844,47 @@ describe("Team film lifecycle", () => {
       expect(sql.exec("SELECT * FROM hone_clips").toArray()).toEqual([]);
     }),
   );
+
+  it("projects a populated job history without amounts or internal failure details", () =>
+    run(({ sql, reserve, begin, update }) => {
+      const q = reserve(own()).quote;
+      const projected = () => {
+        const result = videoJobs(sql, "t");
+        const fields = [
+          "id",
+          "gameId",
+          "startsAt",
+          "created",
+          "level",
+          "state",
+          "title",
+          "coverage",
+          "error",
+          "clips",
+          "seen",
+        ];
+        expect(result).toHaveLength(1);
+        expect(Object.keys(result[0] ?? {}).sort()).toEqual(fields.sort());
+        return result[0];
+      };
+      expect(jobs(sql, "t")[0]?.heldMicros).toBeGreaterThan(0);
+      expect(projected()?.error).toBeNull();
+      begin(q.jobId);
+      expect(update(q.jobId, { action: "failed", uncertain: true })).toEqual({
+        state: "uncertain",
+      });
+      expect(projected()?.error).toBe("Analysis needs review.");
+      sql.exec(
+        "UPDATE hone_jobs SET state='failed',error='Private operator detail' WHERE id=?",
+        q.jobId,
+      );
+      expect(projected()?.error).toBe("Analysis failed.");
+      sql.exec(
+        "UPDATE hone_jobs SET error='No recording found.' WHERE id=?",
+        q.jobId,
+      );
+      expect(projected()?.error).toBe("No recording found.");
+    }));
 
   it("keeps an uncertain debit attached to the surviving game after a schedule merge", () =>
     run(({ sql, tx, reserve, begin, update, budget }) => {

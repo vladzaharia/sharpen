@@ -18,13 +18,13 @@ import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { assignedNumbers, linked } from "./identity";
 import {
   allocation,
-  allowances,
   cachePath,
   clipPath,
   keyOf,
   mediaPermission,
   type Runtime,
   uploadPath,
+  videoUsage,
 } from "./resources";
 import { scoutTeams } from "./scout";
 import type {
@@ -83,7 +83,7 @@ export type Reply = {
   allowed?: boolean;
 };
 
-export function jobs(sql: Sql, teamId: string): VideoJob[] {
+export function jobs(sql: Sql, teamId: string) {
   const rows = sql
     .exec<
       Job & {
@@ -124,6 +124,43 @@ export function jobs(sql: Sql, teamId: string): VideoJob[] {
     seen: r.seen,
   }));
 }
+/** Whitelist client fields, including for old jobs with accounting messages. */
+export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
+  return jobs(sql, teamId).map(
+    ({
+      id,
+      gameId,
+      title,
+      state,
+      level,
+      startsAt,
+      created,
+      clips,
+      seen,
+      coverage,
+      error,
+    }) => ({
+      id,
+      gameId,
+      title,
+      state,
+      level,
+      startsAt,
+      created,
+      clips,
+      seen,
+      coverage,
+      error:
+        state === "uncertain"
+          ? "Analysis needs review."
+          : state === "failed"
+            ? error && publicFailures.has(error)
+              ? error
+              : "Analysis failed."
+            : null,
+    }),
+  );
+}
 export function videoOptions(
   sql: Sql,
   a: CoachingActor,
@@ -150,11 +187,11 @@ export function videoOptions(
     }));
   const colors = teamMarks(sql, [a.teamId]).get(a.teamId)?.jerseyColors;
   return {
-    ...allowances(sql, a, env),
+    ...videoUsage(sql, a, env),
     ...(colors && { colors }),
     games,
     teams: scoutTeams(sql, a.teamId, env),
-    jobs: jobs(sql, a.teamId),
+    jobs: videoJobs(sql, a.teamId),
   };
 }
 
@@ -200,33 +237,25 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
     ...(previous && { previous }),
   };
 }
-const failure = (code?: string) => {
-  switch (code) {
-    case "invalid_cache":
-      return "Additional clips are unavailable.";
-    case "no_evidence":
-      return "No additional clips qualified.";
-    case "recording_conflict":
-      return "Recording already used or awaiting confirmation.";
-    case "no_recording":
-    case "no_blocks":
-      return "No recording found.";
-    case "insufficient_allowance":
-      return "Insufficient recording time.";
-    case "login_failed":
-    case "unauthorized":
-    case "authentication":
-      return "Recording access failed.";
-    case "input":
-    case "invalid_media":
-    case "duration":
-      return "Check the recording and its duration.";
-    case "timeout":
-      return "Analysis time ran out.";
-    default:
-      return "Couldn’t complete the review.";
-  }
-};
+const failures = new Map([
+  ["invalid_cache", "Additional clips are unavailable."],
+  ["no_evidence", "No additional clips qualified."],
+  ["recording_conflict", "Recording already used or awaiting confirmation."],
+  ["no_recording", "No recording found."],
+  ["no_blocks", "No recording found."],
+  ["insufficient_allowance", "Insufficient recording time."],
+  ["login_failed", "Recording access failed."],
+  ["unauthorized", "Recording access failed."],
+  ["authentication", "Recording access failed."],
+  ["input", "Check the recording and its duration."],
+  ["invalid_media", "Check the recording and its duration."],
+  ["duration", "Check the recording and its duration."],
+  ["timeout", "Analysis time ran out."],
+]);
+const failure = (code?: string) =>
+  failures.get(code ?? "") ?? "Couldn’t complete the review.";
+// Stored details can also include old operator messages. Only send recognized copy.
+const publicFailures = new Set([...failures.values(), failure()]);
 
 // Called only by the team's Workshop in a synchronous transaction. The runner
 // receives jersey labels, never the list of person ids or a provider secret.

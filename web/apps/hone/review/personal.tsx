@@ -20,6 +20,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../../src/team/coaching/view";
+import { filmFacts } from "../../../../src/team/film-facts";
 import { previewDrill } from "../../../../src/training/practice";
 import {
   GameFigures,
@@ -30,6 +31,7 @@ import { dayLabel, plural, stamp } from "../../../team/format";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
 import { Drill, Examples, Findings } from "./findings";
+import { IceDetails, IceHistory, Measured } from "./measurements";
 import {
   count,
   counter,
@@ -131,37 +133,6 @@ function Identity({
         {detail && <p className="hr-meta">{detail}</p>}
       </div>
     </div>
-  );
-}
-
-function Measured({ review }: { review: Recap }) {
-  const net = review.role === "goalie";
-  return (
-    <section className="hr-tight">
-      <div className="hr-spread">
-        <h3>Video estimates</h3>
-        <span className="hr-meta">
-          On-ice goals · {review.goalsFor} for · {review.goalsAgainst} against
-        </span>
-      </div>
-      <GameFigures
-        items={[
-          {
-            label: net ? "In net" : "Ice time",
-            value: observationTime(review.seconds),
-          },
-          ...(net
-            ? []
-            : [
-                {
-                  label: review.shifts === 1 ? "Shift" : "Shifts",
-                  value: review.shifts,
-                },
-                { label: "Longest", value: observationTime(review.longest) },
-              ]),
-        ]}
-      />
-    </section>
   );
 }
 
@@ -507,6 +478,7 @@ export function PlayerReview({
       </Empty>
     );
   const review = reviews.find((r) => r.gameId === date.id);
+  const facts = review && filmFacts(review);
   const recent = date.id === last?.id ? last : null;
   const findings = forGame(all, date.id);
   const confirmed = review?.role ?? (findings[0] && roleOf(findings[0]));
@@ -541,7 +513,9 @@ export function PlayerReview({
         />
       </header>
       <div className="hr-stack">
-        {review && <Measured review={review} />}
+        {review && facts && (
+          <Measured key={review.gameId} review={review} facts={facts} />
+        )}
         <Coaching
           surface={surface}
           subject={subject}
@@ -553,6 +527,9 @@ export function PlayerReview({
       </div>
       <div className="hr-stack">
         <Official line={official ?? null} />
+        {review && facts && (
+          <IceDetails key={review.gameId} review={review} facts={facts} />
+        )}
         {id && (
           <Control times={data.evidence?.times} game={date.id} player={id} />
         )}
@@ -570,6 +547,13 @@ export function PlayerReview({
           findings={rest.filter(improve)}
           open={open}
         />
+        {review && (
+          <IceHistory
+            review={review}
+            reviews={reviews}
+            open={(game) => open({ name: "review", player, game })}
+          />
+        )}
         {focus && review && (
           <Report surface={surface} review={review} focus={focus} />
         )}

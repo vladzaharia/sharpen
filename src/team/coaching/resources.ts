@@ -4,6 +4,7 @@ import { sha256Hex } from "../../sha256";
 import { lineupSettings } from "../smartmatch/method";
 import { type BudgetConfig, budgetMonth, getBudget } from "./budget";
 import { checkedConfig } from "./budget-pricing";
+import type { VideoUsage } from "./video-api";
 import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -79,6 +80,30 @@ export function allowances(sql: Sql, a: CoachingActor, env: Runtime) {
     budget.remaining.downloads > 0 &&
     budget.remaining.downloadMinutes >= 30;
   return { budget, billed, upload, livebarn };
+}
+
+/** Only non-monetary usage belongs on a team surface. */
+export function videoUsage(
+  sql: Sql,
+  a: CoachingActor,
+  env: Runtime,
+): VideoUsage {
+  const { budget, billed, upload, livebarn } = allowances(sql, a, env);
+  const { teamId, month, spent, held, remaining } = budget;
+  const { footageMinutes, downloadMinutes, downloads } = remaining;
+  return {
+    teamId,
+    month,
+    enabled: billed,
+    upload,
+    livebarn,
+    used: {
+      footageMinutes: spent.footageMinutes + held.footageMinutes,
+      downloadMinutes: spent.downloadMinutes + held.downloadMinutes,
+      downloads: spent.downloads + held.downloads,
+    },
+    remaining: { footageMinutes, downloadMinutes, downloads },
+  };
 }
 
 export function keyOf(guild: string, team: string) {

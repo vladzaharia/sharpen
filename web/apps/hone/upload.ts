@@ -6,7 +6,6 @@ type FileUpload = {
   team: string;
   csrf: string;
   level: "own" | "medium" | "deep";
-  ceiling: number;
   file: File;
   signal: AbortSignal;
   progress: (percent: number) => void;
@@ -17,7 +16,6 @@ export async function uploadVideo({
   team,
   csrf,
   level,
-  ceiling,
   file,
   signal,
   progress,
@@ -31,13 +29,14 @@ export async function uploadVideo({
       action: "start",
       id: crypto.randomUUID(),
       level,
-      ceiling,
       bytes: file.size,
     },
     signal,
   );
+  if (typeof id !== "string" || !id.trim())
+    throw new Error("Upload unavailable.");
   try {
-    if (!id || !Number.isSafeInteger(chunk) || chunk < 1)
+    if (!Number.isSafeInteger(chunk) || chunk < 1)
       throw new Error("Upload unavailable.");
     for (let start = 0, part = 1; start < file.size; start += chunk, part++) {
       const body = file.slice(start, Math.min(file.size, start + chunk));
@@ -58,7 +57,14 @@ export async function uploadVideo({
         Math.min(99, Math.floor((100 * (start + body.size)) / file.size)),
       );
     }
-    await post(path, guild, csrf, { team, id, action: "finish" }, signal);
+    const reply = await post<{ ok: true }>(
+      path,
+      guild,
+      csrf,
+      { team, id, action: "finish" },
+      signal,
+    );
+    if (reply?.ok !== true) throw new Error("Upload unavailable.");
     progress(100);
     return id;
   } catch (error) {

@@ -10,7 +10,7 @@ import {
   it,
 } from "vitest";
 import type { Env } from "../src/env";
-import type { FilmConfirmation } from "../src/platform-film";
+import type { FilmConfirmation, FilmReservation } from "../src/platform-film";
 import {
   type BudgetConfig,
   getBudget,
@@ -250,7 +250,7 @@ async function api(id = operator) {
   const get = (guild?: string) =>
     SELF.fetch(endpoint(guild), { headers: { Cookie: cookie } });
   const post = (
-    body: unknown = confirmation,
+    body: unknown,
     headers: Record<string, string> = {},
     guild?: string,
   ) =>
@@ -265,34 +265,49 @@ async function api(id = operator) {
       },
       body: JSON.stringify(body),
     });
-  return { get, post, csrf };
+  async function review(guild?: string) {
+    const response = await get(guild);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    const data = await response.json<{ reservations: FilmReservation[] }>();
+    expect(data).toEqual({
+      csrf,
+      reservations: [
+        {
+          jobId,
+          created,
+          version: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+        },
+      ],
+    });
+    return { ...data.reservations[0], confirmed: true };
+  }
+  return { get, post, csrf, review };
 }
 const audit = async () =>
   (await directory().platformAudit()).filter(
     (r) => r.action === "film-reconcile",
   );
 
-describe("platform charge controls", () => {
+describe("platform analysis review", () => {
   beforeEach(async () => {
     await directory().reportSummary(guildId, {});
   });
 
-  it("lists only charge references and audits a concurrent confirmation once, even across eviction", async () => {
-    const { get, post, csrf } = await api();
+  it("lists only reservation references and audits a concurrent confirmation once, even across eviction", async () => {
+    const { get, post, csrf, review } = await api();
     await workshop().platformSuspend(true, operator);
-    const response = await get();
-    expect(response.headers.get("Cache-Control")).toContain("no-store");
-    expect(await response.json()).toEqual({
-      csrf,
-      charges: [{ jobId, created, maxMicros: confirmation.maxMicros }],
-    });
-    const results = await Promise.all([post(), post()]);
+    const approval = await review();
+    await evictDurableObject(workshop());
+    expect(await review()).toEqual(approval);
+    const results = await Promise.all([post(approval), post(approval)]);
     expect(await Promise.all(results.map((r) => r.json()))).toEqual(
       expect.arrayContaining([{ status: "closed" }, { status: "duplicate" }]),
     );
     await evictDurableObject(workshop());
-    expect(await (await post()).json()).toEqual({ status: "duplicate" });
-    expect(await (await get()).json()).toEqual({ csrf, charges: [] });
+    expect(await (await post(approval)).json()).toEqual({
+      status: "duplicate",
+    });
+    expect(await (await get()).json()).toEqual({ csrf, reservations: [] });
     expect(await audit()).toEqual([
       expect.objectContaining({ operatorId: operator, guildId }),
     ]);
@@ -302,24 +317,46 @@ describe("platform charge controls", () => {
       ),
     ).toBe(confirmation.maxMicros);
     expect((await workshop().platformSummary()).suspended).toBe(true);
+    const detail = await runInDurableObject(
+      directory(),
+      (_, state) =>
+        state.storage.sql
+          .exec(
+            "SELECT detail FROM platform_audit WHERE action='film-reconcile'",
+          )
+          .one().detail,
+    );
+    expect(detail).toBe(JSON.stringify([jobId, confirmation.maxMicros]));
+    const history = await SELF.fetch(`${origin}/api/platform/audit`, {
+      headers: { Cookie: (await signedIn({ id: operator })).cookie },
+    });
+    expect(history.status).toBe(200);
+    expect(await history.text()).not.toMatch(/detail|maxMicros|private-team/);
   });
 
   it("rejects impersonation, forged writes, missing confirmation, tampered values and attempts to submit usage", async () => {
+    const { post, review } = await api();
+    const approval = await review();
     const stranger = await api("100000000000000901");
     expect((await stranger.get()).status).toBe(403);
-    expect((await stranger.post()).status).toBe(403);
-    const { post } = await api();
+    expect((await stranger.post(approval)).status).toBe(403);
+    expect((await post(confirmation)).status).toBe(400);
     const badHeaders: Record<string, string>[] = [
       { Origin: "https://other.example" },
       { "X-CSRF-Token": "invalid" },
       { "Content-Type": "text/plain" },
     ];
     for (const headers of badHeaders)
-      expect((await post(confirmation, headers)).status).toBe(403);
+      expect((await post(approval, headers)).status).toBe(403);
     for (const change of [
       { confirmed: false },
       { confirmed: undefined },
       { confirmed: "true" },
+      { version: undefined },
+      { version: null },
+      { version: "a".repeat(42) },
+      { version: "/".repeat(43) },
+      { maxMicros: confirmation.maxMicros },
       { maxMicros: 0 },
       { maxMicros: 1.25 },
       { jobId: "wrong" },
@@ -329,17 +366,16 @@ describe("platform charge controls", () => {
       { operatorId: operator },
       { completed: true },
     ]) {
-      const denied = await post({ ...confirmation, ...change });
+      const denied = await post({ ...approval, ...change });
       expect(denied.status).toBe(400);
       expect(await denied.json()).toMatchObject({ code: "confirmation" });
     }
     for (const change of [
-      { maxMicros: confirmation.maxMicros - 1 },
-      { maxMicros: confirmation.maxMicros + 1 },
+      { version: "a".repeat(43) },
       { created: created + 1 },
       { jobId: aliasId },
     ]) {
-      const refused = await post({ ...confirmation, ...change });
+      const refused = await post({ ...approval, ...change });
       expect(refused.status).toBe(409);
       expect(await refused.json()).toMatchObject({ code: "stale" });
     }
@@ -349,16 +385,48 @@ describe("platform charge controls", () => {
     );
   });
 
+  it("requires fresh confirmation if only the original maximum changes", async () => {
+    const { post, review } = await api();
+    const approval = await review();
+    await withStorage(({ sql }) => {
+      sql.exec(`UPDATE hone_jobs SET quote=json_set(quote,
+        '$.attemptMicros',json_extract(quote,'$.attemptMicros')+1,
+        '$.totalMicros',json_extract(quote,'$.totalMicros')+1)`);
+      sql.exec(
+        "UPDATE hone_budget_jobs SET held=(SELECT quote FROM hone_jobs)",
+      );
+    });
+    const fresh = await review();
+    expect(fresh.version).not.toBe(approval.version);
+    expect((await post(approval)).status).toBe(409);
+    expect(await audit()).toEqual([]);
+    expect(await (await post(fresh)).json()).toEqual({ status: "closed" });
+    expect(
+      await withStorage(
+        ({ sql }) => getBudget(sql, teamId, created).spentMicros,
+      ),
+    ).toBe(confirmation.maxMicros + 1);
+  });
+
   it("never crosses servers or acts on an unlisted or removed server", async () => {
-    const { get, post } = await api();
+    const { get, post, review } = await api();
+    const approval = await review();
     expect((await get(other)).status).toBe(404);
-    expect((await post(confirmation, {}, other)).status).toBe(404);
+    expect((await post(approval, {}, other)).status).toBe(404);
     await directory().reportSummary(other, {});
-    expect(await (await get(other)).json()).toMatchObject({ charges: [] });
-    expect((await post(confirmation, {}, other)).status).toBe(409);
+    expect(await (await get(other)).json()).toMatchObject({ reservations: [] });
+    expect((await post(approval, {}, other)).status).toBe(409);
+    // An identical job in another Workshop must still have a different version.
+    await runInDurableObject(namespace().getByName(other), (_, state) =>
+      seed(state.storage),
+    );
+    const second = await review(other);
+    expect(second.version).not.toBe(approval.version);
+    expect((await post(approval, {}, other)).status).toBe(409);
+    expect((await post(second)).status).toBe(409);
     await directory().platformRemoved(guildId);
     expect((await get()).status).toBe(404);
-    expect((await post()).status).toBe(404);
+    expect((await post(approval)).status).toBe(404);
     expect(await audit()).toEqual([]);
     expect(await withStorage(({ sql }) => filmStatus(sql, confirmation))).toBe(
       "pending",
@@ -366,13 +434,16 @@ describe("platform charge controls", () => {
   });
 
   it("does not access a failed module’s missing tables", async () => {
-    const { get, post } = await api();
+    const { get, post, review } = await api();
+    const approval = await review();
     await directory().reportSummary(other, {});
     const restore = registerTeamStub();
     try {
       expectLogs("module_migration_failed", "module_enabled_failed");
-      expect(await (await get(other)).json()).toMatchObject({ charges: [] });
-      expect((await post(confirmation, {}, other)).status).toBe(409);
+      expect(await (await get(other)).json()).toMatchObject({
+        reservations: [],
+      });
+      expect((await post(approval, {}, other)).status).toBe(409);
       await runInDurableObject(namespace().getByName(other), (_, state) => {
         expect(state.storage.kv.get("module-broken:team")).toBe(
           "team-0001-broken",
@@ -397,20 +468,22 @@ describe("platform charge controls", () => {
     expect(await coordinator.authorize("first", blocks)).toBe(true);
     // Simulate the runner closing with an unknown debit in this isolated fixture.
     await coordinator.release("first", null, true);
-    const { post } = await api();
-    expect(await (await post()).json()).toEqual({ status: "closed" });
+    const { post, review } = await api();
+    const approval = await review();
+    expect(await (await post(approval)).json()).toEqual({ status: "closed" });
     expect(await coordinator.enter("second", true, deadline)).toBe(true);
     for (const block of blocks)
       expect(await coordinator.authorize("second", [block])).toBe(false);
   });
 
   it("keeps a broken Teams module and a review club isolated from the operator ledger", async () => {
-    const { get, post } = await api();
+    const { get, post, review } = await api();
+    const approval = await review();
     await withStorage((storage) =>
       storage.kv.put("module-broken:team", "test"),
     );
-    expect(await (await get()).json()).toMatchObject({ charges: [] });
-    expect((await post()).status).toBe(409);
+    expect(await (await get()).json()).toMatchObject({ reservations: [] });
+    expect((await post(approval)).status).toBe(409);
     expect(await withStorage(({ sql }) => filmStatus(sql, confirmation))).toBe(
       "pending",
     );

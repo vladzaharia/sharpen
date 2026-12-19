@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
+import { validFilmDetail } from "../../../src/team/film-detail";
+import { filmClock } from "../../../src/team/film-facts";
 import type { Film, Review } from "../../../src/team/film-types";
 import { get } from "../../client";
 import { HockeySweater } from "../../entry-sweater";
@@ -30,6 +32,10 @@ function reportOf({
   seconds,
   shifts,
   longest,
+  shiftSeconds,
+  estimatedEdges,
+  located,
+  neutral,
   goalsFor,
   goalsAgainst,
   offensive,
@@ -44,6 +50,10 @@ function reportOf({
     seconds,
     shifts,
     longest,
+    shiftSeconds,
+    estimatedEdges,
+    located,
+    neutral,
     goalsFor,
     goalsAgainst,
     offensive,
@@ -72,6 +82,7 @@ function valid(r: Film, game: Game) {
           (zone || Number.isInteger(n)))
       );
     }) &&
+    validFilmDetail(r) &&
     (r.offensive ?? 0) + (r.defensive ?? 0) <= 101 &&
     r.longest * r.shifts >= r.seconds &&
     r.longest + r.shifts - 1 <= r.seconds &&
@@ -330,7 +341,7 @@ export function FilmEditor({
             />
             {r.url ? (
               <p className="game-line">
-                {plural(r.seconds, "second")} · {plural(r.shifts, "shift")} ·{" "}
+                {filmClock(r.seconds)} on ice · {plural(r.shifts, "shift")} ·{" "}
                 {r.goalsFor} for · {r.goalsAgainst} against
               </p>
             ) : (

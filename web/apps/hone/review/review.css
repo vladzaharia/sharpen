@@ -200,7 +200,7 @@
   .hone-review .hr-dates > div > section {
     padding: var(--space);
   }
-  .hone-review meter {
+  .hone-review meter:not(.sr-only) {
     display: block;
     inline-size: 100%;
     block-size: 6px;
@@ -211,14 +211,14 @@
     border-radius: var(--radius);
     overflow: hidden;
   }
-  .hone-review meter::-webkit-meter-bar {
+  .hone-review meter:not(.sr-only)::-webkit-meter-bar {
     background: var(--steel);
     border: none;
   }
-  .hone-review meter::-webkit-meter-optimum-value {
+  .hone-review meter:not(.sr-only)::-webkit-meter-optimum-value {
     background: var(--accent);
   }
-  .hone-review meter::-moz-meter-bar {
+  .hone-review meter:not(.sr-only)::-moz-meter-bar {
     background: var(--accent);
   }
   .hone-review .hr-clips {
@@ -269,7 +269,7 @@
     }
   }
   @media (forced-colors: active) {
-    .hone-review meter {
+    .hone-review meter:not(.sr-only) {
       appearance: auto;
     }
   }

@@ -3,8 +3,10 @@ import { dayLabel } from "../../core/game-clock";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
+import { filmClock, filmFacts } from "../film-facts";
+import type { Film } from "../film-types";
 import { resultLineOf } from "../result";
-import { check, keyOf, row, type Training } from "./discord-controls";
+import { check, keyOf, link, row, type Training } from "./discord-controls";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import {
   comparisonGames,
@@ -17,7 +19,49 @@ import { sampleTime } from "./time";
 import { topics } from "./topics";
 import type { Recap } from "./view";
 
-function recapLines(review: Recap) {
+const SUPPRESS_EMBEDS = 1 << 2;
+
+export function discordFilmFacts(review: Film) {
+  const { ice, average, longest, zones, overlaps, source } = filmFacts(review);
+  const clock = [review.role === "goalie" ? `${ice} in net` : `${ice} on ice`];
+  if (review.role === "skater") clock.push(counted(review.shifts, "shift"));
+  if (average) clock.push(`${average} average`);
+  if (longest) clock.push(`${longest} longest`);
+  const lines = [clock.join(" · ")];
+  if (
+    review.role === "skater" &&
+    review.shiftSeconds?.length &&
+    review.shiftSeconds.length <= 6 &&
+    review.shiftSeconds.length > 1
+  )
+    lines.push(
+      `**Shift lengths** · ${review.shiftSeconds.map(filmClock).join(" · ")}`,
+    );
+  if (review.role === "skater" && review.estimatedEdges)
+    lines.push(
+      review.estimatedEdges === 1
+        ? "1 estimated start or end"
+        : `${review.estimatedEdges} estimated starts or ends`,
+    );
+  if (zones.length)
+    lines.push(
+      `**Located time**${review.located !== undefined ? ` ${review.located}%` : ""} · ${zones.map((z) => `${z.label} ${z.percent}%`).join(" · ")}`,
+    );
+  if (overlaps.length)
+    lines.push(
+      `**Shared ice** · ${overlaps
+        .slice(0, 2)
+        .map((p) => `#${p.number} for ${p.time}`)
+        .join(" · ")}`,
+    );
+  return {
+    lines,
+    chart: source ? link("Shift chart", source) : undefined,
+    flags: source ? SUPPRESS_EMBEDS : 0,
+  };
+}
+
+function recapLines(review: Recap, facts: string[]) {
   const { plan, official, role, number, goalsFor, goalsAgainst } = review;
   return [
     official
@@ -28,9 +72,7 @@ function recapLines(review: Recap) {
         }`
       : "",
     `**On ice** · ${role === "goalie" ? "Goalie" : "Skater"} #${number} · ${goalsFor} for · ${goalsAgainst} against`,
-    role === "skater"
-      ? `${counted(review.shifts, "shift")} · ${Number((review.seconds / 60).toFixed(1))} min on ice`
-      : "",
+    ...facts,
     plan.strength,
     `**Before** ${escapeMarkdown(plan.before)}`,
     `**During** ${plan.during}`,
@@ -98,7 +140,8 @@ function review(c: Training, action: string) {
       .toArray().length
   )
     lines.push(resultLineOf(c.sql, date.id) ?? "");
-  if (recap) lines.push(...recapLines(recap));
+  const facts = recap && discordFilmFacts(recap);
+  if (recap && facts) lines.push(...recapLines(recap, facts.lines));
   const times = c.data.evidence?.times?.find((t) => t.id === date.id);
   const player = times?.players.find((p) => p.id === c.actor.personId);
   if (c.staff && times?.side && !times.practice)
@@ -181,7 +224,10 @@ function review(c: Training, action: string) {
   rows.push(row(...nav, c.home, c.plan));
   if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
     rows.push(row(c.open("Full review", "review", date.id)));
-  return c.page(title, lines, rows);
+  if (facts?.chart) rows.push(row(facts.chart));
+  const reply = c.page(title, lines, rows);
+  reply.data.flags |= facts?.flags ?? 0;
+  return reply;
 }
 
 export function reviewAction(c: Training, action: string) {

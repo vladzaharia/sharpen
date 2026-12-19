@@ -723,6 +723,12 @@ describe("Hone access", () => {
       seconds: 330,
       shifts: 4,
       longest: 120,
+      shiftSeconds: [60, 70, 80, 120],
+      offensive: 31,
+      neutral: 27,
+      defensive: 42,
+      located: 76,
+      estimatedEdges: 2,
       goalsFor: 1,
       goalsAgainst: 1,
       partners: [],
@@ -747,6 +753,9 @@ describe("Hone access", () => {
       [{ ...one, report: { ...report, role: "goalie", url: "" } }],
       [{ ...one, report: { ...report, url: "https://example.org/" } }],
       [{ ...one, report: { ...report, seconds: -1 } }],
+      [{ ...one, report: { ...report, shiftSeconds: [60, 70, 81, 119] } }],
+      [{ ...one, report: { ...report, estimatedEdges: 9 } }],
+      [{ ...one, report: { ...report, neutral: 37 } }],
     ]) {
       expect(await refusal(op(skater, { ...payload, reports }))).toMatchObject({
         code: "bad-input",
@@ -781,6 +790,7 @@ describe("Hone access", () => {
         reviews: [
           {
             ...one.report,
+            kind: "scrimmage",
             personId: "cap",
             plan: { drill: expect.any(String) },
           },

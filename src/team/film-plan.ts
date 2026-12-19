@@ -1,3 +1,4 @@
+import { comparableFilm, filmFacts } from "./film-facts.ts";
 import type { Plan, Review } from "./film-types";
 
 type Coaching = Omit<Plan, "strength">;
@@ -6,8 +7,7 @@ const support: Coaching = {
   before: "Agree on a call for a short pass with your puck carrier.",
   during:
     "Move out of the defender’s shadow. Show your blade a stick length outside their reach.",
-  after:
-    "Pause on a teammate’s first touch. Could they see your blade without passing through a stick?",
+  after: "Pause as a teammate gets the puck. Is the lane to your blade clear?",
   drill:
     "Skate through a gate. Show your blade and have a partner lead you with a pass. Cushion the catch and keep skating for two strides.",
   measure: "Keep the puck in reach on 6 of 8 playable passes.",
@@ -18,7 +18,7 @@ const changes: Coaching = {
   during:
     "Check the bench on a controlled clear. Change one at a time while the puck is deep.",
   after:
-    "Replay the end of your longest shift. Find the first safe change and check who covered your lane.",
+    "At the end of your longest shift, was the puck deep and was your lane covered?",
   drill:
     "Mark a gate away from the bench. Have a partner call puck control and middle cover. Change only when both are confirmed. Otherwise hold the middle.",
   measure: "Take the safe change or hold the middle on 5 of 6 calls.",
@@ -65,7 +65,7 @@ const recovery: Coaching = {
   during:
     "Follow the puck off the first save. Turn your head and shoulders to the rebound before pushing across.",
   after:
-    "Replay a low shot. Did the puck stay in reach, go wide or come back into the slot?",
+    "After a low shot, did the puck stay in reach, go wide or come back into the slot?",
   drill:
     "On the goalie’s signal, send one gentle low shot toward the agreed pad. Track the rebound and recover toward it. No second shot. Collect only on the goalie’s call.",
   measure: "Cover or steer wide and recover on 5 of 6 low shots.",
@@ -78,11 +78,9 @@ export function filmPlan(
 ): Plan {
   const latest = history[0];
   if (!latest) return { strength: "No shifts to review yet", ...support };
-  const recent = history
-    .filter((r) => r.role === latest.role && r.personId === latest.personId)
-    .slice(0, 3);
-  const { seconds, shifts, longest, offensive, defensive, partners, focus } =
-    latest;
+  const recent = history.filter((r) => comparableFilm(r, latest)).slice(0, 3);
+  const { seconds, shifts, longest, offensive, defensive, focus } = latest;
+  const facts = filmFacts(latest);
   const plan = (strength: string, coaching: Coaching): Plan => ({
     strength,
     ...coaching,
@@ -92,26 +90,36 @@ export function filmPlan(
   if (latest.role === "goalie") {
     // Goals against never identify what the goalie could see or control.
     return plan(
-      `${Number((seconds / 60).toFixed(1))} min in net. Use the net view if available to check your first move after release.`,
+      `${facts.ice} in net. Use the net view if available to check your first move after release.`,
       goalieFocus === "reset" || goalieFocus === "hold" ? recovery : angle,
     );
   }
 
-  const timed = recent.filter((r) => r.shifts >= 2 && r.seconds > 0);
+  const timed = recent.filter(
+    (r) => !r.estimatedEdges && r.shifts >= 2 && r.seconds > 0,
+  );
   const typical = (r: Review) => Math.round(r.seconds / r.shifts);
-  // A single long scrimmage rotation may be intentional. Prefer zone work
-  // unless the footage shows a recurring opportunity to shorten shifts.
+  // Timed scrimmage and practice rotations say nothing about missed changes.
+  const game =
+    !latest.kind || latest.kind === "game" || latest.kind === "playoff";
   const zones =
+    (latest.located === undefined || latest.located >= 50) &&
     defensive !== undefined &&
     offensive !== undefined &&
     Math.abs(defensive - offensive) >= 10;
-  if (shifts >= 2 && seconds > 0 && (typical(latest) > 60 || longest >= 90)) {
+  if (
+    game &&
+    !latest.estimatedEdges &&
+    shifts >= 2 &&
+    seconds > 0 &&
+    (typical(latest) > 60 || longest >= 90)
+  ) {
     const repeated = timed
       .slice(1)
       .some((r) => typical(r) > 60 || r.longest >= 90);
     if (repeated || !zones)
       return plan(
-        `Average shift ${typical(latest)} s, longest ${longest} s.${repeated ? " Long shifts also show up in earlier footage." : ""}`,
+        `Average shift ${facts.average}, longest ${facts.longest}.${repeated ? " Check your change options across both games." : ""}`,
         changes,
       );
   }
@@ -119,21 +127,19 @@ export function filmPlan(
   if (zones) {
     return defensive > offensive
       ? plan(
-          `${defensive}% in your end and ${offensive}% in theirs. Look for a chance to start the breakout.`,
+          `You spent ${defensive}% of your located time in your end. Look for a chance to start the breakout.`,
           breakout,
         )
       : plan(
-          `${offensive}% in their end and ${defensive}% in yours. Build a second option after the first pass.`,
+          `You spent ${offensive}% of your located time in their end. Build a second option after the first pass.`,
           attack,
         );
   }
 
-  const partner = partners
-    .filter((p) => p.seconds > 0)
-    .sort((a, b) => b.seconds - a.seconds)[0];
+  const partner = facts.overlaps[0];
   return plan(
     partner
-      ? `Most shared ice with #${partner.number} (${partner.seconds} s). Show a target while moving.`
+      ? `You shared ${partner.time} with #${partner.number}. Look for a pass you could take in stride.`
       : "Start with puck support. Look for a shift where you gave a teammate an open outlet.",
     support,
   );

@@ -22,6 +22,7 @@
   @container descriptions (width > 17rem) {
     .hone-usage .ui-pair dd {
       text-align: end;
+      text-wrap: balance;
     }
   }
 }

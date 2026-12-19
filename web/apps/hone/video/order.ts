@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import type { BudgetQuote } from "../../../../src/team/coaching/budget";
-import { stagingMicros } from "../../../../src/team/coaching/staging";
+import type { VideoReview } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
 import { stamp } from "../../../team/format";
 import { uploadVideo } from "../upload";
-import { type Desk, failure, path, readOptions } from "./api";
+import { type Desk, failure, path } from "./api";
 import { feedsFor } from "./media";
 import {
   available,
   type Draft,
   gameTitle,
   initial,
-  type Offer,
   prepare,
   type Target,
 } from "./model";
-import { type Item, type Outcome, quoteAll, runApproved } from "./payment";
+import { type Analysis, type Item, preview, runApproved } from "./review";
 
 type Review = { id: string; target: Target; draft: Draft };
 const fresh = (target: Target, desk: Desk): Review => ({
@@ -28,22 +26,18 @@ export function useOrder(desk: Desk, targets: Target[]) {
   const { data, options, guild, lock, refresh } = desk;
   const { team, csrf } = data;
   const [reviews, set] = useState(() => targets.map((t) => fresh(t, desk)));
-  const [offers, show] = useState<Offer[]>([]);
+  const [analysis, show] = useState<Analysis>();
   const [progress, report] = useState<number>();
-  const [stage, stageAs] = useState<"quote" | "run">();
+  const [stage, stageAs] = useState<"check" | "run">();
   const [error, fail] = useState<Error>();
-  const [outcomes, results] = useState<Outcome[]>([]);
+  const [outcomes, results] = useState<Awaited<ReturnType<typeof runApproved>>>(
+    [],
+  );
   const cache = useRef(new WeakMap<File, { id: string; seconds: number }>());
   const pending = useRef<AbortController | null>(null);
-  const perIngest = options.budget.perIngestMicros ?? 0;
   const transfer = reviews
     .flatMap((r) => r.draft.sources)
-    .reduce(
-      (sum, { file }) =>
-        sum +
-        (cache.current.has(file) ? 0 : stagingMicros(file.size, perIngest)),
-      0,
-    );
+    .filter((s) => !cache.current.has(s.file));
   useEffect(
     () => () => {
       if (pending.current) {
@@ -54,7 +48,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
     [lock],
   );
   function edit(changes: Partial<Draft>, only?: Review) {
-    if (pending.current || offers.length) return;
+    if (pending.current || analysis) return;
     fail(undefined);
     results([]);
     set(
@@ -92,7 +86,6 @@ export function useOrder(desk: Desk, targets: Target[]) {
           team,
           csrf,
           level: request.level,
-          ceiling: stagingMicros(file.size, perIngest),
           file,
           signal,
           progress,
@@ -109,7 +102,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
       request: { ...request, id, feeds },
     };
   }
-  function begin(action: "quote" | "run") {
+  function begin(action: "check" | "run") {
     const controller = new AbortController();
     pending.current = controller;
     stageAs(action);
@@ -125,63 +118,42 @@ export function useOrder(desk: Desk, targets: Target[]) {
     report(undefined);
   }
 
-  // Transfer and analysis require separate approval. Requoting an uploaded file never transfers it again.
-  async function quote() {
-    if (desk.busy || pending.current || offers.length || !available(options))
-      return;
-    const signal = begin("quote");
+  async function check() {
+    if (desk.busy || pending.current || analysis || !available(options)) return;
+    const signal = begin("check");
     try {
       const items = [];
       for (const r of reviews) items.push(await item(r, signal));
       report(undefined);
-      const checked = await quoteAll(options, items, (request) => {
-        signal.throwIfAborted();
-        return post<BudgetQuote>(
-          path,
-          guild,
-          csrf,
-          { team, action: "quote", request },
-          signal,
-        );
-      });
+      signal.throwIfAborted();
+      const checked = await preview(options, items, (body) =>
+        post<VideoReview>(path, guild, csrf, body, signal),
+      );
       if (!signal.aborted) show(checked);
     } catch (e) {
       if (!signal.aborted)
-        fail(failure(e, "Couldn’t check the cost. Try again."));
+        fail(failure(e, "Couldn’t check the video. Try again."));
     } finally {
       finish();
-      if (transfer > 0 && !signal.aborted) refresh();
+      if (transfer.length && !signal.aborted) refresh();
     }
   }
   async function run() {
-    if (desk.busy || pending.current || !offers.some((o) => !o.quote.duplicate))
-      return;
+    if (desk.busy || pending.current || !analysis) return;
     const signal = begin("run");
     try {
-      const current =
-        offers.length > 1 ? await readOptions(guild, team, signal) : options;
-      const response = await runApproved(current, offers, (payment) => {
-        signal.throwIfAborted();
-        return post<BudgetQuote>(path, guild, csrf, payment);
-      });
+      const response = await runApproved(options, analysis, (body) =>
+        post<VideoReview>(path, guild, csrf, body),
+      );
       if (signal.aborted) return;
-      results(response.outcomes);
-      if (response.error)
-        fail(
-          failure(
-            response.error,
-            "Check analysis history before trying again.",
-          ),
-        );
-      else {
-        cache.current = new WeakMap();
-        set(targets.map((t) => fresh(t, desk)));
-      }
+      results(response);
+      cache.current = new WeakMap();
+      set(targets.map((t) => fresh(t, desk)));
     } catch (e) {
       if (!signal.aborted)
-        fail(failure(e, "Couldn’t confirm the cost. Check analysis history."));
+        fail(failure(e, "Check analysis history before trying again."));
     } finally {
-      show([]);
+      show(undefined);
       finish();
       refresh();
     }
@@ -190,18 +162,18 @@ export function useOrder(desk: Desk, targets: Target[]) {
     reviews,
     transfer,
     edit,
-    quote,
+    check,
     run,
-    offers,
+    analysis,
     error,
     outcomes,
     stage,
     progress,
     close: () => {
-      if (!pending.current) show([]);
+      if (!pending.current) show(undefined);
     },
     cancel: () => {
-      if (stage === "quote") pending.current?.abort();
+      if (stage === "check") pending.current?.abort();
     },
   };
 }

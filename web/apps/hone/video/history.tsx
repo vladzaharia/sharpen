@@ -14,32 +14,26 @@ import { scopedSearch } from "../../../workspace";
 import { rallyReview } from "../card";
 import { clock } from "../data";
 import { type Desk, failure, path } from "./api";
-import { money } from "./costs";
 import { Relay } from "./relay";
-
 import { levels, outcome } from "./status";
 
 export const inProgress = (job: VideoJob) =>
   job.state === "running" || job.state === "reserved";
 
 function Summary({ job }: { job: VideoJob }) {
-  const cost =
-    job.paidMicros !== null
-      ? money(job.paidMicros)
-      : job.heldMicros
-        ? `${money(job.heldMicros)} held`
-        : null;
   return (
     <>
       <span>{stamp(job.startsAt)} PT</span>
-      <span>{[levels[job.level], cost].filter(Boolean).join(" · ")}</span>
+      <span>{levels[job.level]}</span>
       {job.coverage && (
         <span>
           {clock(job.coverage.seconds)} sampled · {plural(job.clips, "clip")} ·{" "}
           {plural(job.seen, "observation")}
         </span>
       )}
-      {job.error && <span className="hv-issue">{job.error}</span>}
+      {job.error && job.state !== "uncertain" && (
+        <span className="hv-issue">{job.error}</span>
+      )}
     </>
   );
 }

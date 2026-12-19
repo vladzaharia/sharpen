@@ -11,20 +11,13 @@ import {
 } from "../../../../packages/ui/src";
 import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
+import { ReviewAnalysis } from "./analysis";
 import type { Desk } from "./api";
-import { money, Price } from "./costs";
 import { Manual } from "./manual";
 import type { Edit, Target } from "./model";
 import { useOrder } from "./order";
 import { Sources } from "./sources";
 import { PlayerLinks, Uniforms } from "./uniforms";
-
-const outcome = {
-  started: "Started",
-  existing: "Already requested",
-  unknown: "Check history",
-  skipped: "Not started",
-};
 
 export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
   const { data, options, busy } = desk;
@@ -32,28 +25,28 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
     reviews,
     transfer,
     edit,
-    quote,
+    check,
     run,
     close,
     cancel,
-    offers,
+    analysis,
     error,
     outcomes,
     stage,
     progress,
   } = useOrder(desk, targets);
-  const [confirm, ask] = useState<number | null>(null);
+  const [confirm, ask] = useState<typeof reviews>();
   const first = reviews[0];
   if (!first) return null;
-  const upload = transfer > 0;
+  const upload = transfer.length > 0;
   return (
     <>
       <Form
         className="hv-stack"
         onSubmit={(e) => {
           e.preventDefault();
-          if (upload) ask(transfer);
-          else void quote();
+          if (upload) ask(reviews);
+          else void check();
         }}
       >
         <fieldset className="hv-stack" disabled={busy}>
@@ -121,15 +114,15 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
             );
           })}
           <Button type="submit" variant="primary" disabled={busy}>
-            {upload ? "Upload and check cost" : "Check cost"}
+            {upload ? "Upload and check video" : "Check video"}
           </Button>
         </fieldset>
-        {stage === "quote" && (
+        {stage === "check" && (
           <>
             {progress !== undefined ? (
               <Progress label="Uploading" value={progress} />
             ) : (
-              <InFlight>Checking video and cost</InFlight>
+              <InFlight>Checking video</InFlight>
             )}
             <Button variant="quiet" onClick={cancel}>
               Cancel
@@ -137,17 +130,17 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
           </>
         )}
       </Form>
-      {upload && confirm === transfer && !busy && (
+      {upload && confirm === reviews && !busy && (
         <ConfirmDialog
-          title={`Upload for ${money(transfer)} USD?`}
+          title="Upload video?"
           confirm="Upload"
-          onClose={() => ask(null)}
+          onClose={() => ask(undefined)}
           onConfirm={() => {
-            ask(null);
-            void quote();
+            ask(undefined);
+            void check();
           }}
         >
-          Review the analysis cost separately.
+          <p>{transfer.map(({ file }) => file.name).join(" · ")}</p>
         </ConfirmDialog>
       )}
       {error && <Failure error={error} />}
@@ -155,15 +148,20 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
         <div role="status">
           <DescriptionList>
             {outcomes.map((result) => (
-              <KeyValue key={result.title} label={result.title}>
-                {outcome[result.status]}
+              <KeyValue key={result.id} label={result.title}>
+                {result.duplicate ? "Already requested" : "Started"}
               </KeyValue>
             ))}
           </DescriptionList>
         </div>
       )}
-      {offers.length > 0 && (
-        <Price offers={offers} busy={busy} close={close} run={run} />
+      {analysis && (
+        <ReviewAnalysis
+          analysis={analysis}
+          busy={busy}
+          close={close}
+          run={run}
+        />
       )}
     </>
   );

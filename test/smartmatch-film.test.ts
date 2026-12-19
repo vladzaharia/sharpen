@@ -73,6 +73,25 @@ function input(sql: SqlStorage, gameId = "draft"): DraftInput {
 const scores = (sql: SqlStorage) => draftPairs(input(sql), true) ?? {};
 
 describe("Hone+ skater familiarity", () => {
+  it("withholds a dated import after rescheduling while keeping a manual review", () =>
+    run((sql) => {
+      session(sql, "practice", 1);
+      const reviews = (person: string) =>
+        playerFilm(sql, "t", person, Date.UTC(2031, 0, 1) / 1000);
+      sql.exec("UPDATE games SET local_date='2030-01-01' WHERE id='practice'");
+      sql.exec(
+        "UPDATE game_film SET report=json_set(report,'$.url','https://skyblue-hockey.pages.dev/2030-01-01/1/') WHERE person_id='t-a'",
+      );
+      expect(reviews("t-a")).toHaveLength(1);
+      expect(filmOverlaps(sql, "t")).toHaveLength(1);
+      sql.exec("UPDATE games SET local_date='2030-01-02' WHERE id='practice'");
+      expect(reviews("t-a")).toEqual([]);
+      expect(reviews("t-b")).toHaveLength(1);
+      expect(filmOverlaps(sql, "t")).toEqual([]);
+      sql.exec("UPDATE games SET local_date='2030-01-01' WHERE id='practice'");
+      expect(filmOverlaps(sql, "t")).toHaveLength(1);
+    }));
+
   it("withholds imported reviews and partner minutes on an attendance conflict", () =>
     run((sql) => {
       session(sql, "practice", 1);

@@ -115,6 +115,7 @@ describe("Coaching on the authenticated team routes", () => {
       "evidence",
       "jobs",
       "finance",
+      "usage",
       "corrections",
       "draft",
     ])
@@ -182,6 +183,7 @@ describe("Coaching on the authenticated team routes", () => {
       disabled: [],
     });
     expect(normal).not.toHaveProperty("finance");
+    expect(normal).not.toHaveProperty("usage");
     expect(
       (
         await call(office, {
@@ -207,16 +209,21 @@ describe("Coaching on the authenticated team routes", () => {
     };
     const edit = await call(office, settings);
     expect(edit.status).toBe(200);
-    expect(await edit.json()).toMatchObject({
+    const updated = await edit.json();
+    expect(JSON.stringify(updated)).not.toMatch(
+      /"(?:\w*micros|budget|billed|finance|cost|currency|USD)"\s*:/i,
+    );
+    expect(updated).toMatchObject({
       plus: true,
       revision: 1,
       disabled: ["production", "matchup"],
       jobs: [],
-      finance: {
-        billed: false,
+      usage: {
+        teamId: "t",
+        enabled: false,
         upload: false,
         livebarn: false,
-        budget: { configured: false, limitMicros: 100000000 },
+        remaining: { downloads: 0, footageMinutes: 0, downloadMinutes: 0 },
       },
     });
     expect(
@@ -225,8 +232,11 @@ describe("Coaching on the authenticated team routes", () => {
     ).toBe(400);
     as(member, alternate);
     const info = await (await call(`${rally}/video`)).json();
+    expect(JSON.stringify(info)).not.toMatch(
+      /"(?:\w*micros|budget|billed|finance|cost|currency|USD)"\s*:/i,
+    );
     expect(info).toMatchObject({
-      billed: false,
+      enabled: false,
       livebarn: false,
       upload: false,
       jobs: [],

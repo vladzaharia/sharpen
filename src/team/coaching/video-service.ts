@@ -1,12 +1,13 @@
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
-import { admit } from "./admission";
 import { clipLocation, expectVideo, jobKey } from "./evidence";
 import { runner, videoOptions, withdraw } from "./jobs";
 import { clipPath, mediaPermission } from "./resources";
+import { reviewOrder } from "./review-order";
 import { scheduledScout, scoutSchedule, scoutTeams } from "./scout";
 import { receivedPart, uploadOperation } from "./uploads";
+import type { RunRequest } from "./video-api";
 import { type CoachingActor, opponentFor } from "./view";
 
 type Access = () => CoachingActor;
@@ -52,7 +53,14 @@ export async function mediaOperation(
     receivedPart(sql, who, task.id, task.part);
     return { ok: true } as const;
   }
-  return uploadOperation(storage, who, env, task.body);
+  // The operator's active policy is the only source of upload rates.
+  expectVideo(
+    !Object.hasOwn(task.body, "ceiling"),
+    "Refresh before uploading.",
+  );
+  const reply = await uploadOperation(storage, who, env, task.body);
+  if ("chunk" in reply) return { id: reply.id, chunk: reply.chunk };
+  return reply;
 }
 export async function videoOperation(
   { core, access, ctx, env, schedule }: Task,
@@ -82,37 +90,48 @@ export async function videoOperation(
     if (paths.length) ctx.waitUntil(env.HONE_FILM.delete(paths));
     return { ok: true } as const;
   }
-  if (body.action !== "quote" && body.action !== "run")
+  if (body.action !== "preview" && body.action !== "run")
     throw new InputError("Choose a review.");
-  const fixture = (
-    body.request as { fixture?: import("./video-api").ScoutFixture } | undefined
-  )?.fixture;
-  if (fixture?.key !== undefined)
+  const requests = body.requests;
+  expectVideo(
+    Array.isArray(requests) &&
+      requests.length <= 10 &&
+      !Object.hasOwn(body, "ceiling"),
+  );
+  if (body.action === "run")
     expectVideo(
-      scheduledScout(core, teamId, fixture, who.now),
-      "Schedule changed. Choose the games again.",
+      typeof body.confirmation === "string",
+      "Check the video first.",
     );
-  const { dispatch, quote } = storage.transactionSync(() =>
-    admit(
-      sql,
+  for (const request of requests as RunRequest[]) {
+    const fixture = request?.fixture;
+    if (fixture?.key !== undefined)
+      expectVideo(
+        scheduledScout(core, teamId, fixture, who.now),
+        "Schedule changed. Choose the games again.",
+      );
+  }
+  const { dispatch, result } = storage.transactionSync(() =>
+    reviewOrder(
+      storage,
       who,
       env,
-      body.request,
       scoutTeams(sql, teamId, env),
-      body.action === "run",
-      body.ceiling,
+      requests,
+      body.action === "run" ? body.confirmation : undefined,
     ),
   );
-  if (dispatch) {
-    const ticket = { guildId, teamId, id: dispatch.id };
-    // Save the outbox wake before the external RPC. The durable ticket makes
-    // a dropped acknowledgement safe and starts at most one container.
+  if (dispatch.length) {
+    // All reservations and durable tickets exist before the first runner starts.
     await schedule();
-    ctx.waitUntil(
-      runner(env, ticket)
-        .start(ticket)
-        .catch(() => {}),
-    );
+    for (const { id } of dispatch) {
+      const ticket = { guildId, teamId, id };
+      ctx.waitUntil(
+        runner(env, ticket)
+          .start(ticket)
+          .catch(() => {}),
+      );
+    }
   }
-  return quote;
+  return result;
 }

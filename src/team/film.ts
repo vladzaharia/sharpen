@@ -1,12 +1,13 @@
 import { fixtureSide, type JerseyColors } from "../core/jerseys";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
+import { validFilmDetail } from "./film-detail";
 import { filmPlan } from "./film-plan";
 import type { Film, Review } from "./film-types";
 import { gamePeople } from "./gameday";
 import { refreshHone } from "./hone";
 import { onGameMerged } from "./league/game-merged";
-import { attendanceAgrees } from "./smartmatch/evidence";
+import { attendanceAgrees, filmDateAgrees } from "./smartmatch/evidence";
 import { lineupSettings } from "./smartmatch/method";
 import { gameLines } from "./stats";
 
@@ -65,7 +66,7 @@ function parseFilm(value: unknown, date: string, kind: string): Film {
   requireFilm(longest * shifts >= seconds && longest + shifts - 1 <= seconds);
   const offensive = zone(r.offensive),
     defensive = zone(r.defensive);
-  requireFilm((offensive ?? 0) + (defensive ?? 0) <= 101);
+  requireFilm((offensive ?? 0) + (defensive ?? 0) <= 101 && validFilmDetail(r));
   requireFilm(Array.isArray(r.partners) && r.partners.length <= 50);
   const seen = new Set([number]);
   const partners = r.partners.map((p) => {
@@ -83,6 +84,10 @@ function parseFilm(value: unknown, date: string, kind: string): Film {
     seconds,
     shifts,
     longest,
+    neutral: r.neutral,
+    located: r.located,
+    shiftSeconds: r.shiftSeconds,
+    estimatedEdges: r.estimatedEdges,
     goalsFor: count(r.goalsFor, 99),
     goalsAgainst: count(r.goalsAgainst, 99),
     offensive,
@@ -188,17 +193,18 @@ function history(
       personId: string;
       report: string;
       startsAt: number;
+      kind: string;
     }>(
       `
  WITH ranked AS (
- SELECT g.id gameId,g.starts_at startsAt,f.person_id personId,f.report,
+ SELECT g.id gameId,g.starts_at startsAt,g.kind,f.person_id personId,f.report,
  row_number() OVER (PARTITION BY f.person_id,json_extract(f.report,'$.role') ORDER BY g.starts_at DESC,g.id DESC) n
  FROM game_film f JOIN games g ON g.id=f.game_id
  LEFT JOIN attendance a ON a.game_id=f.game_id AND a.person_id=f.person_id
- WHERE ${attendanceAgrees} AND g.team_id=?1 AND g.starts_at<=?2 AND g.archived_at IS NULL
+ WHERE ${attendanceAgrees} AND ${filmDateAgrees} AND g.team_id=?1 AND g.starts_at<=?2 AND g.archived_at IS NULL
  AND g.status IN ('final','scheduled') AND (?3 IS NULL OR f.person_id=?3)
  AND (g.kind!='scrimmage' OR json_extract(f.report,'$.role')='skater'))
- SELECT gameId,personId,report,startsAt FROM ranked WHERE n<=10 ORDER BY startsAt DESC,gameId DESC`,
+ SELECT gameId,personId,report,startsAt,kind FROM ranked WHERE n<=10 ORDER BY startsAt DESC,gameId DESC`,
       teamId,
       until,
       personId,

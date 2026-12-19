@@ -68,7 +68,14 @@ function Workspace({
     honeHistory,
     entry.page === "hub" ? [] : [entry],
   );
-  const { page = "hub", game, player, detail, example } = stack.at(-1) ?? {};
+  const {
+    page = "hub",
+    game,
+    player,
+    detail,
+    example,
+    resume,
+  } = stack.at(-1) ?? {};
   const pane = useRef<HTMLDivElement>(null);
   const go = (page: Screen, detail?: string) =>
     navigate(
@@ -93,8 +100,9 @@ function Workspace({
     [guild, url, team],
   );
   useLayoutEffect(() => {
-    if (!page && page !== 0) return;
-    pane.current?.closest(".app-page")?.scrollTo(0, 0);
+    // Practice and Review restore their own scroll positions.
+    if (page === "hub" || page === "video")
+      pane.current?.closest(".app-page")?.scrollTo(0, 0);
   }, [page]);
   if (query.error)
     return <Failure error={query.error} retry={() => void query.refetch()} />;
@@ -179,7 +187,10 @@ function Workspace({
           player={player}
           clip={clip}
           onBack={back}
-          practice={go}
+          resume={resume}
+          practice={(page, detail, fromReview) =>
+            navigate({ page, detail, fromReview })
+          }
           dispute={write}
         />
       );

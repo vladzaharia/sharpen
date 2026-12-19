@@ -1,6 +1,13 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { awayGame, games, jerseys, mockDesk } from "./hone-desk-fixture.mjs";
+import {
+  awayGame,
+  games,
+  jerseys,
+  mockDesk,
+  recordingLimit,
+  sample,
+} from "./hone-desk-fixture.mjs";
 import { person } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -15,8 +22,36 @@ async function select(page, label, choice) {
   await page.getByRole("option", { name: choice, exact: true }).click();
 }
 
+/** @param {Page} page */
+async function noPrices(page) {
+  const screens = page.locator(".hone-video, .hone-review, [role=dialog]");
+  // Keep adjacent labels separate, even when their rendered text runs together.
+  const copy = await screens.evaluateAll((roots) => {
+    const words = [];
+    for (const root of roots) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) words.push(walker.currentNode.textContent);
+      for (const el of root.querySelectorAll(
+        "[aria-label],[title],[aria-valuetext]",
+      ))
+        words.push(
+          el.getAttribute("aria-label"),
+          el.getAttribute("title"),
+          el.getAttribute("aria-valuetext"),
+        );
+    }
+    return words.join(" ");
+  });
+  assert.ok(copy.trim());
+  assert.doesNotMatch(
+    copy,
+    /[$€£¢]|\b(?:usd|dollars?|costs?|budgets?|charges?|charged|charging|credits?|prices?|pricing|paid|payments?|billing|billed|spend|spending|spent|fees?|openai|anthropic)\b/i,
+  );
+}
+
 /** @param {Context} ctx @param {string} name */
 async function capture({ page, output }, name) {
+  await noPrices(page);
   const width = page.viewportSize()?.width;
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page
@@ -60,9 +95,11 @@ async function openDesk(ctx, desk) {
   await button(page, "Scouting").click();
   const scouting = page.locator(".hone-review");
   await scouting.getByRole("heading", { name: "Upcoming opponent" }).waitFor();
+  await noPrices(page);
   await button(scouting, "Ice Hogs vs Blue Team").click();
   await scouting.getByRole("heading", { name: "Game review" }).waitFor();
   await scouting.getByText(/^1 of 2 /).waitFor();
+  await noPrices(page);
   await button(scouting, "Back").click();
   await scouting.getByRole("heading", { name: "Scouting" }).waitFor();
   await button(scouting, "Back").click();
@@ -90,12 +127,15 @@ async function openDesk(ctx, desk) {
     (await cancelled.textContent()) ?? "",
     /sampled|clips|observations/,
   );
-  assert.equal(desk.quotes.length, 0);
+  await video.getByText("Needs review", { exact: true }).waitFor();
+  await noPrices(page);
+  assert.equal(desk.previews.length, 0);
   desk.enabled = true;
   await button(video, "Refresh").click();
-  await button(video, "Check cost").waitFor();
+  await button(video, "Check video").waitFor();
   assert.ok(await video.getByRole("radio", { name: "Team film" }).isChecked());
-  await video.getByText("$70.00", { exact: true }).waitFor();
+  await video.getByText("300 min", { exact: true }).waitFor();
+  await video.getByText("600 min", { exact: true }).waitFor();
   // A missing SharpenUI files stylesheet exposes a second native picker.
   const inputs = video.locator('.ui-file-trigger > input[type="file"]');
   assert.deepEqual(
@@ -109,10 +149,58 @@ async function openDesk(ctx, desk) {
 }
 
 /** @param {Context} ctx @param {Desk} desk */
-async function own(ctx, desk) {
+async function upload(ctx, desk) {
   const { page } = ctx;
   await kit(page, "Home · Blue Team", jerseys.home);
-  await kit(page, "Away · Kites");
+  await (await kit(page, "Away · Kites")).fill(kites);
+  await page.getByRole("checkbox", { name: /Confirm sides/ }).check();
+  await page
+    .locator('.hone-video input[type="file"]')
+    .first()
+    .setInputFiles(sample);
+  const check = button(page, "Upload and check video");
+  const transfer = page.getByRole("dialog", { name: "Upload video?" });
+  await check.click();
+  await transfer.getByText(sample.name, { exact: true }).waitFor();
+  await noPrices(page);
+  await button(transfer, "Cancel").click();
+  await transfer.waitFor({ state: "hidden" });
+  assert.equal(desk.upload, "idle");
+  assert.equal(desk.previews.length, 0);
+  await check.click();
+  await transfer.waitFor();
+  desk.allowUpload = true;
+  await button(transfer, "Upload").click();
+  const review = page.getByRole("dialog", { name: "Review analysis" });
+  await review.getByText("1 upload", { exact: true }).waitFor();
+  await noPrices(page);
+  assert.equal(desk.upload, "complete");
+  const order = desk.previews[0]?.[0];
+  assert.ok(order);
+  assert.equal(order.gameId, "paper-home");
+  assert.deepEqual(order.feeds, [
+    { id: desk.uploadId, angle: "rink", offset: 0, seconds: 4 },
+  ]);
+  await button(review, "Cancel").click();
+  await review.waitFor({ state: "hidden" });
+
+  // Another captain started this game. Checking again reuses the upload.
+  desk.requested.add(order.gameId);
+  await button(page, "Check video").click();
+  const existing = page.getByRole("dialog", { name: "Already requested" });
+  await existing.waitFor();
+  assert.equal(await button(existing, "Start analysis").count(), 0);
+  await noPrices(page);
+  await button(existing.locator("footer"), "Close").click();
+  await existing.waitFor({ state: "hidden" });
+  assert.deepEqual(desk.previews, [[order], [order]]);
+  assert.equal(desk.runs.length, 0);
+}
+
+/** @param {Context} ctx @param {Desk} desk */
+async function own(ctx, desk) {
+  const { page } = ctx;
+  const before = desk.previews.length;
   await select(page, "Game", /^Cranes/);
   await kit(page, "Away · Blue Team", jerseys.away);
   const opponent = await kit(page, "Home · Cranes");
@@ -131,26 +219,25 @@ async function own(ctx, desk) {
     !(await confirm.isChecked()),
     "Editing a kit invalidates confirmation",
   );
-  await button(page, "Check cost").click();
+  await button(page, "Check video").click();
   await page.getByText("Required.", { exact: true }).waitFor();
-  assert.equal(desk.quotes.length, 0);
+  assert.equal(desk.previews.length, before);
   await confirm.check();
   await button(page, "Link player").click();
   await select(page, "Player 1", person.name);
   await page.getByRole("radio", { name: "Skater" }).check();
   await page.getByRole("checkbox", { name: /Confirm these players/ }).check();
   await capture(ctx, "jerseys");
-  const dialog = page.getByRole("dialog", { name: "Review cost" });
-  await button(page, "Check cost").click();
-  await dialog.getByText("$1.220153 USD", { exact: true }).waitFor();
+  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  await button(page, "Check video").click();
   await dialog
-    .getByText("10 clips · 60 min of video · 2 LiveBarn blocks (60 min)")
+    .getByText("Up to 10 clips · 60 min of video · 2 LiveBarn blocks (60 min)")
     .waitFor();
-  assert.equal(desk.quotes.length, 1);
-  const [quote] = desk.quotes;
-  assert.ok(quote);
-  assert.deepEqual(quote, {
-    id: quote.id,
+  assert.equal(desk.previews.length, before + 1);
+  const order = desk.previews[before]?.[0];
+  assert.ok(order);
+  assert.deepEqual(order, {
+    id: order.id,
     gameId: awayGame.id,
     level: "own",
     feeds: [],
@@ -167,23 +254,27 @@ async function own(ctx, desk) {
       ],
     },
   });
-  await capture(ctx, "quote");
+  await capture(ctx, "review");
   await button(dialog, "Cancel").click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(desk.runs.length, 0);
-  await button(page, "Check cost").click();
+  await button(page, "Check video").click();
+  await dialog.waitFor();
+  desk.allowRun = true;
   await button(dialog, "Start analysis").click();
   await page
     .locator(".hv-fixtures")
     .getByText("Started", { exact: true })
     .waitFor();
-  assert.deepEqual(desk.quotes, [quote, quote]);
-  assert.deepEqual(desk.runs, [quote]);
+  assert.deepEqual(desk.previews.slice(before), [[order], [order]]);
+  assert.deepEqual(desk.runs, [[order]]);
+  await noPrices(page);
 }
 
 /** @param {Context} ctx @param {Desk} desk */
 async function scout(ctx, desk) {
   const { page } = ctx;
+  const before = desk.previews.length;
   await page.getByRole("radio", { name: "Scouting" }).check();
   await select(page, "Opponent", "Cranes");
   const all = button(page, "Select all");
@@ -225,39 +316,57 @@ async function scout(ctx, desk) {
       assignment: { expectedSide: "home", colors, numbers: [] },
     });
   }
-  const dialog = page.getByRole("dialog", { name: "Review cost" });
-  const check = button(page, "Check cost");
+  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  const check = button(page, "Check video");
   const run = button(dialog, "Update both teams");
   await check.click();
   await dialog.getByText("Deep scouting").waitFor();
   await dialog
-    .getByText("10 clips · 120 min of video · 4 LiveBarn blocks (120 min)")
+    .getByText(
+      "Up to 10 clips · 120 min of video · 4 LiveBarn blocks (120 min)",
+    )
     .waitFor();
-  await dialog.getByText("Maximum new spend").waitFor();
-  await dialog.getByText("$1.330306 USD", { exact: true }).waitFor();
   await capture(ctx, "scouting");
-  const quoted = desk.quotes.slice(2);
+  const batch = desk.previews[before];
+  assert.ok(batch);
   assert.deepEqual(
-    quoted.map(({ id, ...order }) => order),
+    batch.map(({ id, ...order }) => order),
     expected,
   );
+  assert.equal(desk.previews.length, before + 1);
   assert.equal(desk.runs.length, 1);
-  // Each game still fits individually. A fresh batch check must prevent both runs.
-  desk.downloads = 3;
-  await run.click();
-  await page.getByText(/These games exceed the remaining budget/).waitFor();
-  assert.equal(desk.runs.length, 1);
+
+  // The server rechecks the entire set. Each game still fits individually.
   const video = page.locator(".hone-video");
-  await video.getByText("Costs and allowances").click();
+  desk.downloads = 3;
+  desk.allowRun = true;
+  await run.click();
+  await video.getByText(recordingLimit).waitFor();
   await video.getByText("90 min", { exact: true }).waitFor();
+  await noPrices(page);
+  assert.deepEqual(desk.runs.slice(1), [batch]);
+  assert.equal(await video.getByText("Started", { exact: true }).count(), 0);
+
+  // A concurrent request has covered one of the games. Keep both IDs, in order.
+  const first = batch[0]?.fixture?.key;
+  assert.ok(first);
+  desk.requested.add(first);
   desk.downloads = 10;
   await button(video, "Refresh").click();
   await video.getByText("300 min", { exact: true }).waitFor();
   await check.click();
+  await dialog.getByText("Already requested", { exact: true }).waitFor();
+  await dialog
+    .getByText("Up to 6 clips · 60 min of video · 2 LiveBarn blocks (60 min)")
+    .waitFor();
+  await noPrices(page);
+  desk.allowRun = true;
   await run.click();
-  await video.getByText("Started", { exact: true }).nth(1).waitFor();
-  assert.deepEqual(desk.quotes.slice(4), quoted);
-  assert.deepEqual(desk.runs.slice(1), quoted);
+  await video.getByText("Started", { exact: true }).waitFor();
+  await video.getByText("Already requested", { exact: true }).waitFor();
+  assert.deepEqual(desk.previews.slice(before), [batch, batch]);
+  assert.deepEqual(desk.runs.slice(1), [batch, batch]);
+  await noPrices(page);
 }
 
 /** Start and return on the staff Hone+ hub after mockHone installs its API and network guard.
@@ -272,6 +381,7 @@ export async function checkDesk(ctx) {
   const desk = await mockDesk(page, origin);
   try {
     await openDesk(ctx, desk);
+    await upload(ctx, desk);
     await own(ctx, desk);
     await scout(ctx, desk);
     await button(page.locator(".hone-video"), "Back").click();

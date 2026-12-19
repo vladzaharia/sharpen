@@ -10,7 +10,7 @@
   .hone-video :is(h1, h2, h3, p) {
     margin: 0;
   }
-  .hone-video :is(.hv-grid, .hv-stack, .hv-pair, .hv-player, .panel) {
+  .hone-video :is(.hv-grid, .hv-stack, .hv-pair, .hv-player) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -55,13 +55,13 @@
   .hone-video .hv-line > .icon-button:first-child {
     margin-inline-start: calc(-1 * var(--space-sm));
   }
-  .hone-video .hv-budget .ui-pair {
+  .hone-video .hv-usage .ui-pair {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-xs) var(--space-sm);
     justify-content: space-between;
   }
-  .hone-video .hv-budget .ui-pair dt {
+  .hone-video .hv-usage .ui-pair dt {
     flex: 1 1 55%;
   }
   .hone-video .hv-rule {
@@ -86,13 +86,6 @@
     align-items: center;
     gap: var(--space-xs);
   }
-  .hone-video summary {
-    display: list-item;
-    min-block-size: var(--control-height);
-    align-content: center;
-    color: var(--accent);
-    cursor: pointer;
-  }
   .hone-video input[type="color"] {
     cursor: pointer;
     inline-size: var(--control-height);
@@ -109,13 +102,17 @@
   @container hone-video (min-width: 48rem) {
     .hone-video .hv-grid {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      grid-template-areas: "fixtures budget" "fixtures history";
+      grid-template-areas: "fixtures usage" "fixtures history";
       grid-template-rows: max-content 1fr;
       align-items: start;
       column-gap: clamp(calc(1.5 * var(--space)), 4cqi, 3.25rem);
     }
-    .hone-video .hv-budget {
-      grid-area: budget;
+    .hone-video .hv-grid:not(:has(.hv-usage)) {
+      grid-template-areas: "fixtures history";
+      grid-template-rows: auto;
+    }
+    .hone-video .hv-usage {
+      grid-area: usage;
     }
     .hone-video .hv-fixtures {
       grid-area: fixtures;

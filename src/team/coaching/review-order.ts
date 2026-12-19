@@ -1,0 +1,150 @@
+import { sha256Hex } from "../../sha256";
+import { admit } from "./admission";
+import { type BudgetQuote, budgetMonth } from "./budget";
+import { BudgetError } from "./budget-pricing";
+import { expectVideo } from "./evidence";
+import { allowances, mediaPermission, type Runtime } from "./resources";
+import type { ScoutTeam } from "./scout";
+import type {
+  RunRequest,
+  VideoCheck,
+  VideoDispatch,
+  VideoReview,
+} from "./video-api";
+import type { CoachingActor } from "./view";
+
+const digest = (value: unknown) =>
+  sha256Hex(new TextEncoder().encode(JSON.stringify(value)));
+const changed = "Availability changed. Check the video again.";
+
+type Approval = {
+  confirmation: string;
+  expires: number;
+  request: string;
+  checked: string[];
+  completed?: VideoCheck[];
+};
+
+function check(request: RunRequest, q: BudgetQuote): VideoCheck {
+  const {
+    duplicate,
+    upgrade,
+    clips,
+    downloads,
+    downloadMinutes,
+    footageMinutes,
+  } = q;
+  return {
+    id: request.id,
+    level: request.level,
+    duplicate,
+    upgrade,
+    clips,
+    downloads,
+    downloadMinutes,
+    footageMinutes,
+  };
+}
+
+function capacity(
+  quotes: BudgetQuote[],
+  budget: ReturnType<typeof allowances>["budget"],
+) {
+  const active = quotes.filter((q) => !q.duplicate);
+  const pool = active[0]?.level === "own" ? budget.own : budget.scout;
+  const sum = (key: keyof typeof budget.remaining | "totalMicros") =>
+    active.reduce((n, q) => n + q[key], 0);
+  const remaining = budget.remaining;
+  if (
+    sum("downloads") > remaining.downloads ||
+    sum("downloadMinutes") > remaining.downloadMinutes ||
+    sum("footageMinutes") > remaining.footageMinutes
+  )
+    throw new BudgetError("allowance");
+  if (
+    sum("totalMicros") >
+      Math.min(pool.availableMicros, budget.availableMicros) ||
+    sum("openaiMicros") > remaining.openaiMicros ||
+    sum("anthropicMicros") > remaining.anthropicMicros
+  )
+    throw new BudgetError("budget");
+}
+
+/** Run inside the Workshop transaction. Only a random confirmation and the
+ * observable scope leave the server. A newer preview replaces the actor's
+ * previous one for this team, without reserving a download or retaining a roster. */
+export function reviewOrder(
+  storage: DurableObjectStorage,
+  who: CoachingActor,
+  env: Runtime,
+  teams: ScoutTeam[],
+  input: unknown,
+  confirm?: unknown,
+): { result: VideoReview; dispatch: VideoDispatch[] } {
+  const { sql, kv } = storage;
+  const { guildId, teamId, userId, now } = who;
+  mediaPermission(sql, who);
+  expectVideo(Array.isArray(input) && input.length > 0 && input.length <= 10);
+  const requests = input as RunRequest[];
+  expectVideo(new Set(requests.map((r) => r?.id)).size === requests.length);
+  if (requests.length > 1)
+    expectVideo(
+      requests.every(
+        (r) =>
+          r?.level !== "own" &&
+          r?.recording &&
+          Array.isArray(r.feeds) &&
+          r.feeds.length === 0,
+      ),
+      "Choose scouting games with recordings.",
+    );
+  const key = `hone:review:${digest([guildId, teamId, userId])}`;
+  const request = digest([budgetMonth(now), requests]);
+  const pending = confirm === undefined ? undefined : kv.get<Approval>(key);
+  if (confirm !== undefined) {
+    expectVideo(
+      pending &&
+        pending.confirmation === confirm &&
+        pending.request === request &&
+        pending.expires > now,
+      changed,
+    );
+    if (pending.completed)
+      return {
+        result: {
+          teamId,
+          confirmation: pending.confirmation,
+          games: pending.completed.map((g) => ({ ...g, duplicate: true })),
+        },
+        dispatch: [],
+      };
+  }
+  const decisions = requests.map((r) => admit(sql, who, env, r, teams, false));
+  const quotes = decisions.map((d) => d.quote);
+  const checked = decisions.map(({ game, quote }) => digest([game, quote]));
+  expectVideo(
+    new Set(quotes.map((q) => q.fixtureId)).size === quotes.length,
+    "Choose each game once.",
+  );
+  capacity(quotes, allowances(sql, who, env).budget);
+  const confirmation = pending?.confirmation ?? crypto.randomUUID();
+  const dispatch: VideoDispatch[] = [];
+  const games = quotes.map((quote, i) => {
+    const r = requests[i] as RunRequest;
+    if (!pending) return check(r, quote);
+    // Re-evaluate the whole batch before any runner is woken. A concurrent
+    // duplicate is harmless. Replacing an existing game with new work is not.
+    expectVideo(quote.duplicate || pending.checked[i] === checked[i], changed);
+    const held = admit(sql, who, env, r, teams, true, quote.totalMicros);
+    if (held.dispatch) {
+      expectVideo(!quote.duplicate && held.quote.clips <= quote.clips, changed);
+      dispatch.push(held.dispatch);
+    }
+    return check(r, held.quote);
+  });
+  const approval: Approval = pending
+    ? { ...pending, checked: [], completed: games }
+    : { confirmation, request, expires: now + 15 * 60, checked };
+  kv.put(key, approval);
+  return { result: { teamId, confirmation, games }, dispatch };
+}

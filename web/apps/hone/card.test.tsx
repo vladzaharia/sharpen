@@ -92,8 +92,6 @@ function fixture() {
     seen: 2,
     coverage: null,
     error: null,
-    heldMicros: 0,
-    paidMicros: 0,
   };
   const desk = { guild: data.guildId, data, options: { jobs: [job] } } as Desk;
   query.mockReturnValue({ data, isFetchedAfterMount: true });

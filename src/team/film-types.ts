@@ -7,12 +7,17 @@ export type Film = {
   longest: number;
   goalsFor: number;
   goalsAgainst: number;
+  shiftSeconds?: number[];
+  estimatedEdges?: number;
+  located?: number;
+  neutral?: number;
   offensive?: number;
   defensive?: number;
   partners: { number: number; seconds: number }[];
   focus?: string;
 };
 export type Review = Film & {
+  kind?: string;
   personId: string;
   gameId: string;
   startsAt: number;

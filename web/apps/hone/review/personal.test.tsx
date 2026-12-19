@@ -121,6 +121,72 @@ describe("personal coaching", () => {
     expect(props.report).toHaveBeenCalledWith(recent.id);
   });
 
+  it("shows the selected scrimmage, source and comparable history without mixing roles or inferring a play", () => {
+    const props = surface([]);
+    const reviews = props.data.reviews;
+    const r = reviews?.[0];
+    if (!r || !reviews) throw Error();
+    const source = "https://skyblue-hockey.pages.dev/2030-01-01/12/";
+    Object.assign(r, {
+      kind: "scrimmage",
+      url: source,
+      neutral: 51,
+      located: 74,
+      estimatedEdges: 1,
+      offensive: 21,
+      defensive: 28,
+      shifts: 3,
+      seconds: 243,
+      longest: 97,
+      shiftSeconds: [75, 97, 71],
+      partners: [
+        { number: 22, seconds: 180 },
+        { number: 9, seconds: 90 },
+        { number: 7, seconds: 85 },
+        { number: 8, seconds: 42 },
+      ],
+    });
+    const earlier = {
+      ...r,
+      gameId: "earlier",
+      startsAt: r.startsAt - 604800,
+      seconds: 250,
+    };
+    reviews.push(
+      earlier,
+      { ...earlier, gameId: "practice", kind: "practice", seconds: 90 },
+      { ...earlier, gameId: "net", role: "goalie", seconds: 92 },
+      { ...earlier, gameId: "theirs", personId: "someone", seconds: 94 },
+    );
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    expect(html).toContain(`href="${source}"`);
+    expect(html).toContain('rel="noopener noreferrer"');
+    for (const fact of [
+      "4:03",
+      "1:15",
+      "1:37",
+      "1:11",
+      "1 estimated start or end",
+      "74% of ice time located",
+      "51%",
+      "28%",
+      "21%",
+      "3:00 · 74%",
+      "1 more jersey",
+      "Recent scrimmages",
+      "4:10 on ice",
+    ])
+      expect(html).toContain(fact);
+    expect(html).not.toMatch(
+      /1:30 on ice|1:32 on ice|1:34 on ice|on puck|possession|<video|<iframe/i,
+    );
+    const old = renderToStaticMarkup(
+      <PlayerReview surface={props} game="net" />,
+    );
+    expect(old).not.toMatch(
+      /Recent scrimmages|Shared ice|Open report|Shift lengths|Zone time/,
+    );
+  });
   it("keeps the older denominator and history without borrowing a newer clip, jersey or stats", () => {
     const props = surface();
     const html = renderToStaticMarkup(

@@ -24,6 +24,7 @@ import {
   rankRoles,
 } from "./card";
 import { keyOf } from "./coaching/discord-controls";
+import { discordFilmFacts } from "./coaching/discord-review";
 import type { TeamContext } from "./discord";
 import { playerFilm } from "./film";
 import { filmPlan } from "./film-plan";
@@ -198,6 +199,7 @@ export function filmHandler(context: TeamContext) {
   );
   const index = Number(target.arg ?? 0);
   const review = history[index];
+  const facts = review && discordFilmFacts(review);
   const buttons = [myStatsButton()];
   const rows: MessageRows = [];
   if (teams.length > 1)
@@ -218,13 +220,11 @@ export function filmHandler(context: TeamContext) {
       ],
     });
   const lines: string[] = [];
-  if (review) {
+  if (review && facts) {
     const plan = filmPlan(history.slice(index));
     lines.push(
       `<t:${review.startsAt}:D> · ${review.role === "goalie" ? "Goalie" : "Skater"} #${review.number}`,
-      review.role === "skater"
-        ? `${counted(review.shifts, "shift")} · ${Number((review.seconds / 60).toFixed(1))} min on ice`
-        : "",
+      ...facts.lines,
       `On ice · ${review.goalsFor} for · ${review.goalsAgainst} against`,
       plan.strength,
       `**Before** ${escapeMarkdown(plan.before)}`,
@@ -233,14 +233,7 @@ export function filmHandler(context: TeamContext) {
       `**Stick and puck** ${plan.drill}`,
       `**Track** ${plan.measure}`,
     );
-    if (review.url)
-      buttons.push(
-        new ButtonBuilder()
-          .setStyle(5)
-          .setLabel("Shift chart")
-          .setURL(review.url)
-          .toJSON(),
-      );
+    if (facts.chart) buttons.push(facts.chart);
     if (index > 0)
       buttons.push(
         statsButton("Newer review", `tm:me:${team.id}:film:${index - 1}`),
@@ -268,6 +261,7 @@ export function filmHandler(context: TeamContext) {
     lines.filter(Boolean),
     rows,
   );
+  message.flags = (message.flags ?? 0) | (facts?.flags ?? 0);
   return (i.message?.flags ?? 0) & 64
     ? { type: 7, data: message }
     : privateMessage(message);

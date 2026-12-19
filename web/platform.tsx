@@ -45,7 +45,7 @@ import { Crest, useChangeMotion } from "./brand";
 import { ApiError, appHref, get, post } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
 import styles from "./platform.css?url";
-import { FilmCharges } from "./platform-film";
+import { FilmReview } from "./platform-film";
 import { PrivateRead } from "./platform-read";
 import { accessLost } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
@@ -545,7 +545,7 @@ function ServerHeader({
               <RowMenuItem onClick={() => choose("suspend")}>Pause</RowMenuItem>
             )}
             <RowMenuItem onClick={() => choose("film")}>
-              Analysis charges
+              Analysis review
             </RowMenuItem>
             <RowMenuItem destructive onClick={() => choose("remove")}>
               Remove Sharpen
@@ -766,7 +766,7 @@ function DetailView({ detail }: { detail: Detail }) {
         <EmptyReport>Nothing reported yet.</EmptyReport>
       )}
       {step === "film" ? (
-        <FilmCharges guild={server.id} close={() => choose(null)} />
+        <FilmReview guild={server.id} close={() => choose(null)} />
       ) : (
         step &&
         !stale && (
@@ -787,7 +787,7 @@ function DetailView({ detail }: { detail: Detail }) {
 const ACTIONS: Record<string, string> = {
   "hone-on": "Turned on Hone",
   "hone-off": "Turned off Hone",
-  "film-reconcile": "Closed an analysis charge",
+  "film-reconcile": "Counted an analysis reservation in full",
   suspend: "Paused",
   forget: "Cleared lineup data",
   resume: "Resumed",

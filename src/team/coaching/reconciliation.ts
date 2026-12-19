@@ -17,12 +17,19 @@ const matching = `FROM hone_jobs j JOIN hone_budget_jobs b
   AND b.level=j.level AND b.created_at=j.created AND b.held=j.quote
   WHERE j.active=0`;
 
-export function filmCharges(sql: Sql): FilmCharge[] {
+export function filmCharges(sql: Sql, jobId?: string): FilmCharge[] {
+  // Only a retry for one specific job can see its original reservation after
+  // closure. lookup still requires the matching failed outcome and settlement.
+  const filter =
+    jobId === undefined
+      ? "j.state='uncertain' AND b.actual IS NULL"
+      : "j.id=? AND j.state IN ('uncertain','failed')";
   return sql
     .exec<FilmCharge>(
       `SELECT j.id AS jobId,j.created,json_extract(b.held,'$.totalMicros') AS maxMicros
-     ${matching} AND j.state='uncertain' AND b.actual IS NULL
+     ${matching} AND ${filter}
      ORDER BY j.created,j.id LIMIT 50`,
+      ...(jobId === undefined ? [] : [jobId]),
     )
     .toArray();
 }

@@ -1,4 +1,4 @@
-import { attendanceAgrees } from "./evidence";
+import { attendanceAgrees, filmDateAgrees } from "./evidence";
 import { pairKey } from "./rating";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -28,7 +28,7 @@ export function filmOverlaps(sql: Sql, teamId: string, gameId?: string) {
        FROM games g JOIN game_film f ON f.game_id = g.id
        LEFT JOIN attendance a ON a.game_id=f.game_id AND a.person_id=f.person_id
        WHERE ${attendanceAgrees} AND g.team_id = ?1 AND ((g.status='final' AND g.kind IN ('game','playoff')) OR (g.kind='scrimmage' AND g.status IN ('scheduled','final')))
-         AND g.archived_at IS NULL AND g.ends_at > g.starts_at AND json_valid(f.report)
+         AND g.archived_at IS NULL AND g.ends_at > g.starts_at AND json_valid(f.report) AND ${filmDateAgrees}
          AND (?2 IS NULL OR g.ends_at <= (
            SELECT starts_at FROM games WHERE id=?2 AND team_id=?1 AND archived_at IS NULL AND status='scheduled'
          ))

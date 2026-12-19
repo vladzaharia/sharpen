@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Empty, IconButton } from "../../../../packages/ui/src";
 import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
+import { Activity } from "./analysis";
 import { failure, readOptions, videoKey } from "./api";
-import { Budget } from "./costs";
 import { Fixtures } from "./fixtures";
 import { History, inProgress } from "./history";
 import styles from "./video.css?url";
@@ -71,13 +71,12 @@ function Workspace({ guild, data, onBack, refresh }: Props) {
     const desk = { guild, data, options, busy, lock, refresh: reload };
     return (
       <div className="hv-grid">
-        <div className="hv-budget">
-          <Budget budget={options.budget} />
-        </div>
+        {options.enabled && <Activity usage={options} />}
         <div className="hv-fixtures">
           <Fixtures
             key={JSON.stringify([
-              options.budget.month,
+              options.month,
+              options.enabled,
               options.livebarn,
               options.upload,
             ])}

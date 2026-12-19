@@ -26,7 +26,7 @@ export function outcome(state: VideoJob["state"], mark?: ReactNode) {
     case "failed":
       return <Badge tone="error">Failed</Badge>;
     case "uncertain":
-      return <Badge tone="warning">Cost pending</Badge>;
+      return <Badge tone="warning">Needs review</Badge>;
     case "cancelled":
       return <Badge>Cancelled</Badge>;
     case "withdrawn":
