@@ -1,7 +1,5 @@
-import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import {
-  ActionLink,
   Disclosure,
   ListRow,
   Meter,
@@ -68,21 +66,16 @@ export function JerseyList({
 }
 
 export function JerseySummary({
-  session,
   skater,
   children,
-}: Selection & { children?: ReactNode }) {
-  const { ice, average, longest, source } = filmFacts(skater);
+}: {
+  skater: ScrimmageSkater;
+  children?: ReactNode;
+}) {
+  const { ice, average, longest } = filmFacts(skater);
   return (
     <section className="hsc-stack">
-      <div className="hsc-line">
-        <h2>Video estimates</h2>
-        {source?.endsWith(`/${session.date}/${skater.number}/`) && (
-          <ActionLink href={source} target="_blank" rel="noopener noreferrer">
-            Open report <ArrowUpRight size={16} aria-hidden />
-          </ActionLink>
-        )}
-      </div>
+      <h2>Video estimates</h2>
       <GameFigures
         items={[
           { label: "Ice time", value: ice },

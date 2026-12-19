@@ -20,6 +20,8 @@ import {
   goalieCounters,
   roleOf,
 } from "./reads";
+import type { ReplayListing } from "./replay-format";
+import { gameReplays } from "./replays";
 import type { ScrimmageHistory } from "./scrimmage-types";
 import { scrimmageHistory } from "./scrimmages";
 import { type Finding, isRisk, topics } from "./topics";
@@ -56,6 +58,7 @@ export type HoneData = {
   draft?: DraftInsights | null;
   evidence?: Evidence;
   scrimmages?: ScrimmageHistory;
+  replays?: ReplayListing[];
   reviews?: Recap[];
   reviewVersions?: Record<string, string>;
   notes?: { game: string; title: string; at: number; note: string }[];
@@ -236,6 +239,7 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
         const line = lines.get(r.gameId);
         return {
           ...r,
+          url: "",
           name,
           title: game
             ? gameTitle(game)
@@ -329,6 +333,8 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
   if (plus) {
     const archive = scrimmageHistory(sql, a);
     if (archive) data.scrimmages = archive;
+    const replays = gameReplays(sql, a);
+    if (replays.length) data.replays = replays;
     data.evidence = report;
     data.reviews = reviews;
     if (report && !a.staff && a.personId)

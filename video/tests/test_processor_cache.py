@@ -1,7 +1,8 @@
-"""A scouting upgrade can only use the funded, unreviewed suffix of a private packet."""
+"""A scouting upgrade can only use a private packet inside retained replay."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import shutil
@@ -11,7 +12,7 @@ from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import vision
-from reviewer.contract import Record
+from reviewer.contract import Record, settings
 from test_processor import Offline, request
 
 
@@ -20,7 +21,7 @@ def deep(**fields: object) -> Record:
 
 
 class PacketTests(Offline):
-    def medium(self, count: int = 2) -> bytes:
+    def medium(self, count: int = 2, *, cached: bool = True, **changes: object) -> bytes:
         process = vision.process
 
         def scan(inputs: list[Record], root: Path, options: Record) -> Record:
@@ -37,6 +38,7 @@ class PacketTests(Offline):
                 clip["path"] = f"{folder.name}/clip.mp4"
                 for row in clip["frames"]:
                     row["path"] = f"{folder.name}/{Path(row['path']).name}"
+                clip.update(changes)
                 data["clips"].append(clip)
             return data
 
@@ -46,9 +48,12 @@ class PacketTests(Offline):
             state = api.finish()
             self.assertEqual(state["state"], "complete", state)
             self.assertEqual(state["reviewed"], 1)
-            self.assertTrue(state["cache"])
+            self.assertEqual(state["cache"], cached)
             self.assertEqual(api.call("GET", "/clip/extra-1")[0], 404)
             code, packet = api.call("GET", "/cache")
+            if not cached:
+                self.assertEqual(code, 404)
+                return b""
             self.assertEqual(code, 200)
             with ZipFile(io.BytesIO(packet)) as archive:
                 manifest = archive.read("manifest")
@@ -57,6 +62,9 @@ class PacketTests(Offline):
                     b"number",
                     b"path",
                     b"reads",
+                    b"inputIndex",
+                    b"sources",
+                    b"replay",
                     state["clips"][0]["id"].encode(),
                 ):
                     self.assertNotIn(secret, manifest)
@@ -64,6 +72,23 @@ class PacketTests(Offline):
                 for name in archive.namelist():
                     self.assertRegex(name, "^[a-zA-Z0-9_-]{1,80}$")
             return packet
+
+    def test_no_publication_leaves_no_archive_even_after_paid_review(self) -> None:
+        self.review.return_value = {
+            "clips": [],
+            "reviewed": 1,
+            "openaiMicros": 1900,
+            "anthropicMicros": 3800,
+        }
+        self.medium(cached=False)
+
+    def test_other_input_at_identical_times_leaves_no_archive(self) -> None:
+        self.medium(cached=False, inputIndex=1)
+
+    def test_encoded_exposure_extending_past_the_declared_cut_is_not_archived(self) -> None:
+        # The last JPEG is at 3.8. The MP4 continues to 4, inside the general
+        # review duration tolerance but longer than the proposed interval.
+        self.medium(cached=False, end=3.9)
 
     def test_round_trip_only_unreviewed_candidates_and_no_scan_on_deep(self) -> None:
         packet = self.medium(22)
@@ -80,6 +105,7 @@ class PacketTests(Offline):
             self.assertEqual(state["reviewed"], 1)
             self.assertEqual(state["clips"][0]["id"], "extra-1")
             self.assertFalse(state["cache"])
+            self.assertNotIn("replay", state)
             self.assertEqual(api.call("GET", "/clip/extra-1")[0], 200)
             self.assertEqual(api.call("GET", "/clip/extra-2")[0], 404)
             self.assertEqual(api.call("GET", "/cache")[0], 404)
@@ -101,7 +127,14 @@ class PacketTests(Offline):
             state = api.finish()
             self.assertTrue(state["cache"])
             self.assertEqual(state["reviewed"], 0)
-            self.assertEqual(api.call("GET", "/cache")[0], 200)
+            self.assertNotIn("replay", state)
+            code, kept = api.call("GET", "/cache")
+            self.assertEqual(code, 200)
+            with ZipFile(io.BytesIO(packet)) as old, ZipFile(io.BytesIO(kept)) as new:
+                self.assertEqual(
+                    {k: old.read(k) for k in old.namelist()},
+                    {k: new.read(k) for k in new.namelist()},
+                )
 
     def test_malformed_relabelled_or_untrusted_packet_fails_before_any_paid_work(self) -> None:
         packet = self.medium()
@@ -117,8 +150,20 @@ class PacketTests(Offline):
             return out.getvalue()
 
         bad_id = parts["manifest"].replace(b"extra-1", b"../oops")
+        overlong = json.loads(parts["manifest"])
+        overlong["clips"][0]["end"] = 3.9
+        late = json.loads(parts["manifest"])
+        late["clips"][0]["times"][-1] = late["clips"][0]["end"]
+        old = json.loads(parts["manifest"])
+        config = deep()
+        scope = settings(config)
+        fields = [config["startsAt"], config["endsAt"], scope.kind, scope.side, scope.colors]
+        old["binding"] = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
         for body, job in (
             (b"junk", deep()),
+            (corrupt("manifest", json.dumps(old).encode()), deep()),
+            (corrupt("manifest", json.dumps(overlong).encode()), deep()),
+            (corrupt("manifest", json.dumps(late).encode()), deep()),
             (packet[:-1], deep()),
             (packet, deep(expectedSide="away")),
             (packet, deep(endsAt=1_800_000_061)),

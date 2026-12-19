@@ -37,7 +37,12 @@ else
   zstd -qdc "$bundle/film.tar.zst" | docker image load --quiet
   image_id | cmp - "$bundle/identity"
   if [ "$1" = test ]; then
-    docker run --rm --network none -v "$PWD/video/tests:/app/video/tests:ro" \
-      -e HONE_YOLOX_PATH= "$image" python3 -B -m unittest discover -s tests
+    offline=(--rm --network none -v "$PWD/video/tests:/app/video/tests:ro")
+    # Require the image's own detector before exercising the no-model fallback.
+    docker run "${offline[@]}" "$image" sh -ec '
+      : "${HONE_YOLOX_PATH:?Missing bundled detector setting}"
+      exec python3 -B -m unittest tests/test_image_detector.py
+    '
+    docker run "${offline[@]}" -e HONE_YOLOX_PATH= "$image" python3 -B -m unittest discover -s tests
   fi
 fi

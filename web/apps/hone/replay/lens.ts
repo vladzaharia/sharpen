@@ -1,0 +1,565 @@
+import type {
+  ReplayLens,
+  ReplayTick,
+} from "../../../../src/team/coaching/replay-format";
+
+export type Lens = ReplayLens;
+export type Pose = [yaw: number, pitch: number, fov: number];
+export type Point = [number, number];
+export type Mark = { x: number; y: number };
+type Vector = [number, number, number];
+type Basis = [Vector, Vector, Vector];
+const rad = Math.PI / 180;
+const aspect = 16 / 9;
+const clamp = (n: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(hi, n));
+function interpolate(
+  a: Pose | ReplayTick,
+  b: Pose | ReplayTick,
+  t: number,
+): Pose {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+}
+
+// Interpolate the lens only. Track positions and confidence are observations
+// from this tick, never estimates derived from the next frame.
+export function replayTickAt(
+  map: readonly ReplayTick[],
+  partSeconds: number,
+  edge?: { end: number; tick: ReplayTick },
+): ReplayTick | null {
+  if (partSeconds < 0) return null;
+  const at = partSeconds * 5;
+  const i = Math.floor(at + 1e-7);
+  const current = map[i];
+  if (!current) return null;
+  const fraction = at - i;
+  if (fraction <= 1e-7) return current;
+  const adjacent = map[i + 1];
+  if (adjacent)
+    return [
+      ...interpolate(current, adjacent, fraction),
+      current[3],
+      current[4],
+    ];
+  // Only the pose may cross a file seam. The next map must already be
+  // authorized and available on this clock. Require a direct continuing
+  // track and bound angular speed even when the final tick is short.
+  if (!edge || partSeconds >= edge.end) return current;
+  const next = edge.tick;
+  const duration = edge.end * 5 - i;
+  if (
+    !next[4]?.some(
+      (spot) =>
+        spot[9] === 1 && current[4]?.some((prior) => prior[0] === spot[0]),
+    ) ||
+    duration <= 0 ||
+    Math.abs(next[0] - current[0]) > 8 * duration ||
+    Math.abs(next[1] - current[1]) > 5 * duration ||
+    Math.abs(next[2] - current[2]) > 5 * duration
+  )
+    return current;
+  return [
+    ...interpolate(current, next, fraction / duration),
+    current[3],
+    current[4],
+  ];
+}
+
+type CameraStep = {
+  tick: ReplayTick;
+  pose: Pose;
+  seconds: number;
+  from: Pose;
+  start: number;
+  repeated: boolean;
+};
+
+// A deck may deliver the same measured tick for several frames instead of
+// sampling the path ahead. In that case move toward each *received* pose
+// over one sample interval. Already interpolated input passes straight through.
+export function advanceCamera(
+  tick: ReplayTick,
+  seconds: number,
+  previous?: CameraStep,
+): CameraStep {
+  const target: Pose = [tick[0], tick[1], tick[2]];
+  if (
+    !previous ||
+    seconds < previous.seconds ||
+    seconds - previous.seconds > 0.2
+  )
+    return {
+      tick,
+      seconds,
+      pose: target,
+      from: target,
+      start: seconds,
+      repeated: false,
+    };
+  const repeated = previous.tick === tick;
+  const from = repeated
+    ? previous.from
+    : previous.repeated
+      ? previous.pose
+      : target;
+  const start = repeated ? previous.start : previous.seconds;
+  return {
+    tick,
+    seconds,
+    pose: interpolate(from, target, clamp((seconds - start) * 5, 0, 1)),
+    from,
+    start,
+    repeated,
+  };
+}
+
+// Right, down, forward in rink coordinates. The lens includes roll, the
+// perspective view stays level. All public angles are in degrees.
+function axes(yaw: number, pitch: number, roll = 0): Basis {
+  const c = Math.cos(yaw * rad),
+    s = Math.sin(yaw * rad);
+  const t = Math.cos(pitch * rad),
+    p = Math.sin(pitch * rad);
+  const u = Math.cos(roll * rad),
+    v = Math.sin(roll * rad);
+  return [
+    [u * c - v * p * s, v * t, -u * s - v * p * c],
+    [-u * p * s - v * c, u * t, -u * p * c + v * s],
+    [s * t, p, c * t],
+  ];
+}
+
+function dot(a: Vector, b: Vector) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function inBasis(v: Vector, b: Basis): Vector {
+  return [dot(v, b[0]), dot(v, b[1]), dot(v, b[2])];
+}
+
+function sourceRay(x: number, y: number): Vector {
+  const lon = ((x + 0.5) / 3840 - 0.5) * Math.PI;
+  const lat = (((y + 0.5) / 1920 - 0.5) * Math.PI) / 2;
+  return [
+    Math.sin(lon) * Math.cos(lat),
+    Math.sin(lat),
+    Math.cos(lon) * Math.cos(lat),
+  ];
+}
+
+// Leave two native pixels beyond the outermost texel centre. Longitude is
+// bounded by the corners. Latitude can also peak inside each edge.
+const margin = (2.5 * Math.PI) / 3840;
+const horizontal = Math.tan(Math.PI / 2 - margin);
+const vertical = Math.sin(Math.PI / 4 - margin);
+function edgeFits(y: number, slope: number, span: number, q: number) {
+  if (y === 0) return true;
+  const t = (q * slope) / y;
+  return (
+    Math.abs(t) >= span ||
+    Math.abs(y + t * slope) <= vertical * Math.sqrt(q + t * t)
+  );
+}
+
+function fits([r, d, f]: Basis, a: number, b: number) {
+  const corner = vertical * Math.sqrt(1 + a * a + b * b);
+  for (let i = -1; i <= 1; i += 2) {
+    for (let j = -1; j <= 1; j += 2) {
+      const z = f[2] + i * a * r[2] + j * b * d[2];
+      if (
+        z <= 0 ||
+        Math.abs(f[0] + i * a * r[0] + j * b * d[0]) > horizontal * z ||
+        Math.abs(f[1] + i * a * r[1] + j * b * d[1]) > corner
+      )
+        return false;
+    }
+    if (
+      !edgeFits(f[1] + i * a * r[1], d[1], b, 1 + a * a) ||
+      !edgeFits(f[1] + i * b * d[1], r[1], a, 1 + b * b)
+    )
+      return false;
+  }
+  return true;
+}
+
+export type Camera = {
+  lens: Lens;
+  pose: Pose;
+  // Texture coordinates start at the top left. Spot pixels use integer centres.
+  uv: (u: number, v: number) => Point;
+  project: (x: number, y: number) => Point | null;
+  reframe: (from: Point, to: Point, scale?: number) => Pose;
+};
+
+export function camera(lens: Lens, requested: Pose): Camera | null {
+  if (!lens.every(Number.isFinite) || !requested.every(Number.isFinite))
+    return null;
+  const source = axes(...lens);
+  const yaw = clamp(requested[0], -90, 90),
+    pitch = clamp(requested[1], -10, 75);
+  const fov = clamp(requested[2], 23, 94);
+  const a = Math.tan((fov * rad) / 2),
+    b = a / aspect;
+  function at(amount: number) {
+    const y = lens[0] + amount * (yaw - lens[0]);
+    const p = lens[1] + amount * (pitch - lens[1]);
+    const [right, down, forward] = axes(y, p);
+    const basis: Basis = [
+      inBasis(right, source),
+      inBasis(down, source),
+      inBasis(forward, source),
+    ];
+    return fits(basis, a, b) ? { y, p, basis } : null;
+  }
+  let view = at(1);
+  if (!view) {
+    view = at(0);
+    if (!view) return null;
+    let low = 0,
+      high = 1;
+    for (let i = 0; i < 16; i++) {
+      const amount = (low + high) / 2;
+      const candidate = at(amount);
+      if (candidate) {
+        view = candidate;
+        low = amount;
+      } else high = amount;
+    }
+  }
+  const {
+    y,
+    p,
+    basis: [r, d, f],
+  } = view;
+  return {
+    lens,
+    pose: [y, p, fov],
+    uv(u, v) {
+      const x = (2 * u - 1) * a,
+        z = (2 * v - 1) * b;
+      const X = f[0] + x * r[0] + z * d[0],
+        Y = f[1] + x * r[1] + z * d[1],
+        Z = f[2] + x * r[2] + z * d[2];
+      return [
+        0.5 + Math.atan2(X, Z) / Math.PI,
+        0.5 + (2 * Math.atan2(Y, Math.sqrt(X * X + Z * Z))) / Math.PI,
+      ];
+    },
+    project(x, y) {
+      const ray = sourceRay(x, y);
+      const depth = dot(f, ray);
+      if (depth <= 0) return null;
+      return [
+        0.5 + dot(r, ray) / (2 * a * depth),
+        0.5 + dot(d, ray) / (2 * b * depth),
+      ];
+    },
+    // Anchor a drag or pinch to the original rink ray. Recompute from the
+    // gesture start so coalesced pointer events don't accumulate drift.
+    reframe([u, v], [targetU, targetV], scale = 1) {
+      const x = (2 * u - 1) * a,
+        z = (2 * v - 1) * b;
+      const c = Math.cos(p * rad),
+        s = Math.sin(p * rad);
+      const azimuth = y * rad + Math.atan2(x, c - z * s);
+      const down = (s + z * c) / Math.sqrt(1 + x * x + z * z);
+      const zoom = clamp((2 * Math.atan(a / scale)) / rad, 23, 94);
+      const tangent = Math.tan((zoom * rad) / 2);
+      const tx = (2 * targetU - 1) * tangent,
+        ty = ((2 * targetV - 1) * tangent) / aspect;
+      const angle =
+        Math.asin(
+          clamp(down * Math.sqrt(1 + (tx * tx) / (1 + ty * ty)), -1, 1),
+        ) - Math.atan(ty);
+      return [
+        (azimuth - Math.atan2(tx, Math.cos(angle) - ty * Math.sin(angle))) /
+          rad,
+        angle / rad,
+        zoom,
+      ];
+    },
+  };
+}
+
+export function onPano({ x, y }: Mark) {
+  return x >= 0 && x < 3840 && y >= 0 && y < 1920;
+}
+
+// Keep the selected step in its original shot when it fits. Otherwise aim
+// between the extreme rays and widen until every mark has room. A step wider
+// than the safe perspective uses the full source for that paused frame.
+export function focusCamera(
+  view: Camera,
+  marks: readonly Mark[],
+): Camera | null {
+  const points = marks.filter(onPano);
+  const contains = (candidate: Camera) =>
+    points.every(({ x, y }) =>
+      candidate.project(x, y)?.every((n) => n >= 0.075 && n <= 0.925),
+    );
+  if (contains(view)) return view;
+  const [right, down, forward] = axes(...view.lens);
+  let left = Infinity,
+    top = Infinity,
+    bottom = -Infinity,
+    end = -Infinity;
+  for (const { x, y } of points) {
+    const [a, b, c] = sourceRay(x, y);
+    const u = a * right[0] + b * down[0] + c * forward[0];
+    const v = a * right[1] + b * down[1] + c * forward[1];
+    const w = a * right[2] + b * down[2] + c * forward[2];
+    const yaw = Math.atan2(u, w) / rad,
+      pitch = Math.atan2(v, Math.hypot(u, w)) / rad;
+    left = Math.min(left, yaw);
+    end = Math.max(end, yaw);
+    top = Math.min(top, pitch);
+    bottom = Math.max(bottom, pitch);
+  }
+  for (let fov = Math.min(46, view.pose[2]); ; fov = Math.min(94, fov + 4)) {
+    const candidate = camera(view.lens, [
+      (left + end) / 2,
+      (top + bottom) / 2,
+      fov,
+    ]);
+    if (candidate && contains(candidate)) return candidate;
+    if (fov === 94) return null;
+  }
+}
+
+// Equal screen spacing and a fixed clip-space w give affine texture sampling
+// in each triangle. Reuse the grid for all frames of a player.
+export function mesh(cols: number, rows: number) {
+  const count = (cols + 1) * (rows + 1);
+  const positions = new Float32Array(2 * count);
+  const uv = new Float32Array(2 * count);
+  const indices = new Uint16Array(6 * cols * rows);
+  let n = 0;
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= cols; i++) {
+      const k = j * (cols + 1) + i;
+      positions[2 * k] = (2 * i) / cols - 1;
+      positions[2 * k + 1] = 1 - (2 * j) / rows;
+      if (i && j) {
+        indices[n++] = k - cols - 2;
+        indices[n++] = k - cols - 1;
+        indices[n++] = k - 1;
+        indices[n++] = k;
+        indices[n++] = k - 1;
+        indices[n++] = k - cols - 1;
+      }
+    }
+  }
+  let last: Camera | undefined;
+  function update(view: Camera) {
+    if (
+      last?.pose.every((value, i) => value === view.pose[i]) &&
+      last.lens.every((value, i) => value === view.lens[i])
+    )
+      return false;
+    let k = 0;
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const [u, v] = view.uv(i / cols, j / rows);
+        uv[k++] = u;
+        uv[k++] = v;
+      }
+    }
+    last = view;
+    return true;
+  }
+  return { positions, indices, uv, update };
+}
+
+// A single texture upload per decoded frame. On a paused reframe the texture
+// stays put. The shader samples the original sRGB image without tint or gain.
+export function videoMesh(canvas: HTMLCanvasElement) {
+  const gl = canvas.getContext("webgl2", {
+    failIfMajorPerformanceCaveat: true,
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+  });
+  if (!gl || gl.isContextLost()) return null;
+  const program = gl.createProgram();
+  if (!program) return null;
+  const attach = (type: number, source: string) => {
+    const shader = gl.createShader(type);
+    if (!shader) return;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  };
+  attach(
+    gl.VERTEX_SHADER,
+    `#version 300 es
+    layout(location=0) in vec2 position;
+    layout(location=1) in vec2 texturePoint;
+    uniform bool pano;
+    uniform vec2 size;
+    out vec2 uv;
+    void main() {
+      gl_Position = vec4(position * size, 0., 1.);
+      uv = pano ? vec2(.5) + position * vec2(.5,-.5) : texturePoint;
+    }`,
+  );
+  attach(
+    gl.FRAGMENT_SHADER,
+    `#version 300 es
+    precision highp float;
+    uniform sampler2D frame;
+    in vec2 uv;
+    out vec4 colour;
+    void main() { colour = texture(frame, uv); }`,
+  );
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  // biome-ignore lint/correctness/useHookAtTopLevel: WebGL API, not a React hook.
+  gl.useProgram(program);
+  const pano = gl.getUniformLocation(program, "pano");
+  const size = gl.getUniformLocation(program, "size");
+  const grid = mesh(80, 45);
+  const positions = gl.createBuffer(),
+    uv = gl.createBuffer(),
+    indices = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+  gl.bufferData(gl.ARRAY_BUFFER, grid.positions, gl.STATIC_DRAW);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, grid.indices, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, uv);
+  gl.bufferData(gl.ARRAY_BUFFER, grid.uv.byteLength, gl.DYNAMIC_DRAW);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(1);
+  const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  let texture: WebGLTexture | null = null;
+  let slow = 0;
+  const clear = () => {
+    gl.deleteTexture(texture);
+    texture = null;
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  };
+  return {
+    upload(video: HTMLVideoElement) {
+      if (
+        gl.isContextLost() ||
+        video.videoWidth > max ||
+        video.videoHeight > max
+      )
+        return false;
+      const first = !texture;
+      if (first) {
+        texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+      const start = performance.now();
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        video,
+      );
+      // Software WebGL can synchronously copy a whole 4K decoder surface.
+      // Keep the frame budget for playback when this consistently stalls.
+      if (!first) slow = performance.now() - start > 14 ? slow + 1 : 0;
+      return slow < 3 && (!first || gl.getError() === gl.NO_ERROR);
+    },
+    draw(view: Camera | null, width: number, height: number) {
+      if (view && grid.update(view))
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, grid.uv);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1i(pano, view ? 0 : 1);
+      gl.uniform2f(size, width, height);
+      gl.drawElements(gl.TRIANGLES, grid.indices.length, gl.UNSIGNED_SHORT, 0);
+    },
+    clear,
+    dispose() {
+      clear();
+      gl.deleteBuffer(positions);
+      gl.deleteBuffer(uv);
+      gl.deleteBuffer(indices);
+      gl.deleteProgram(program);
+    },
+  };
+}
+
+// Canvas fallback for browsers without WebGL. Each cell draws only its own
+// source rectangle. Clip triangles overlap slightly to avoid antialias seams.
+export function drawPerspective(
+  ctx: CanvasRenderingContext2D,
+  src: HTMLCanvasElement,
+  view: Camera,
+) {
+  const cols = view.pose[2] > 70 ? 24 : 16,
+    rows = Math.ceil(cols / aspect);
+  const w = ctx.canvas.width / cols,
+    h = ctx.canvas.height / rows;
+  function vertex(i: number, j: number): Point {
+    const [u, v] = view.uv(i / cols, j / rows);
+    return [u * src.width, v * src.height];
+  }
+  function triangle(
+    x: number,
+    y: number,
+    sign: number,
+    [u, v]: Point,
+    [bx, by]: Point,
+    [cx, cy]: Point,
+  ) {
+    const du = bx - u,
+      dv = by - v,
+      eu = cx - u,
+      ev = cy - v;
+    const inverse = sign / (du * ev - dv * eu);
+    const a = w * ev * inverse,
+      b = -h * dv * inverse,
+      c = -w * eu * inverse,
+      d = h * du * inverse;
+    const left = Math.min(u, bx, cx) - 4,
+      top = Math.min(v, by, cy) - 4;
+    const width = Math.max(u, bx, cx) + 4 - left,
+      height = Math.max(v, by, cy) + 4 - top;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x - sign, y - sign);
+    ctx.lineTo(x + sign * (w + 3), y - sign);
+    ctx.lineTo(x - sign, y + sign * (h + 3));
+    ctx.closePath();
+    ctx.clip();
+    ctx.setTransform(a, b, c, d, x - u * a - v * c, y - u * b - v * d);
+    ctx.drawImage(src, left, top, width, height, left, top, width, height);
+    ctx.restore();
+  }
+  const row = Array.from({ length: cols + 1 }, (_, i) => vertex(i, 0));
+  for (let j = 1; j <= rows; j++) {
+    let left = vertex(0, j);
+    for (let i = 1; i <= cols; i++) {
+      const right = vertex(i, j),
+        top = row[i],
+        corner = row[i - 1];
+      if (top && corner) {
+        triangle((i - 1) * w, (j - 1) * h, 1, corner, top, left);
+        triangle(i * w, j * h, -1, right, left, top);
+      }
+      row[i - 1] = left;
+      left = right;
+    }
+    row[cols] = left;
+  }
+}

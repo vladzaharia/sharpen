@@ -9,20 +9,24 @@ import re
 import selectors
 import subprocess
 import time
-from bisect import bisect_right
+from array import array
+from bisect import bisect_left, bisect_right
 from collections import deque
 from collections.abc import Generator, Iterator
 from dataclasses import dataclass, field
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 
 Image = NDArray[np.uint8]
 Record = dict[str, Any]
 SCAN_HZ = 5
+US = 1_000_000
 MAX_FEED_MS = 4 * 3600 * 1000
 MAX_BYTES = 8 * 1024**3
 MAX_PIXELS = 4096 * 2160
@@ -65,6 +69,21 @@ class VisionError(Exception):
 
 
 @dataclass(slots=True)
+class GameWindow:
+    # Native ticks from the first displayed video frame, exclusive stop.
+    first: int
+    stop: int
+    offset: Fraction
+    end_us: int
+    # One int64 per in-scope picture (under 14 MiB at the four-hour, 120 Hz
+    # limit). Check exported clips against the actual variable-rate clock.
+    pts: array[int] = field(default_factory=lambda: array("q"))
+
+    def trim(self) -> str:
+        return f"setpts=PTS-STARTPTS,trim=start_pts={self.first}:end_pts={self.stop},"
+
+
+@dataclass(slots=True)
 class Source:
     index: int
     path: Path
@@ -81,13 +100,62 @@ class Source:
     gaps: dict[int, int] = field(default_factory=dict)
     end_pts: int | None = None
     skip_opening_frame: bool = False
+    # Native scan dimensions only. Review media and tracking retain width/height.
+    panorama: tuple[int, int] | None = None
+    offset_us: int | None = None
+    duration_pts: int | None = None
+    window: GameWindow | None = None
+
+    def restrict(self, offset: float, seconds: int) -> None:
+        # A native NTSC timestamp can precede a cut even when its rounded
+        # microsecond stamp equals it. Require both clocks to be in range.
+        start = Fraction(str(offset))
+        self.offset_us = round(start * US)
+        length = (
+            self.duration_pts * self.time_base
+            if self.duration_pts is not None
+            else Fraction(self.duration_ms, 1000)
+        )
+        end = min(start + length, Fraction(seconds))
+        end_us = math.floor(end * US)
+        tick = self.time_base
+        first = max(0, math.ceil(-start / tick))
+        stop = min(
+            math.ceil((end - start) / tick),
+            math.ceil((end_us - self.offset_us - Fraction(1, 2)) / (tick * US)),
+        )
+        self.window = GameWindow(first, stop, start, end_us)
 
     @property
     def frame_ticks(self) -> int:
         return max(1, round(1 / self.fps / float(self.time_base)))
 
     def at(self, pts: int) -> int:
+        if self.window:
+            return round(self.measured_us(pts) / 1000)
         return self.offset_ms + round((pts - self.origin) * self.time_base * 1000)
+
+    def measured_us(self, pts: int) -> int:
+        # Replay parts use half-open microsecond boundaries. Match FFmpeg's
+        # settb rounding from the first displayed PTS.
+        offset = self.offset_us if self.offset_us is not None else self.offset_ms * 1000
+        num = (pts - self.origin) * self.time_base.numerator * US
+        den = self.time_base.denominator
+        return offset + (num + den // 2) // den
+
+    def observed_at(self, pts: int) -> float:
+        return self.measured_us(pts) / US
+
+    def review_at(self, pts: int) -> float:
+        return self.observed_at(pts) if self.window else self.at(pts) / 1000
+
+    def end_us(self, pts: int) -> int:
+        if self.window is None:
+            return self.at(pts) * 1000
+        if pts - self.origin == self.window.stop:
+            return self.window.end_us
+        end = self.window.offset + (pts - self.origin) * self.time_base
+        return min(math.floor(end * US), self.window.end_us)
 
 
 def _run(command: list[str], index: int, code: str, timeout: int) -> bytes:
@@ -121,7 +189,7 @@ def _local_file(index: int, path: str) -> Path:
     return file
 
 
-def probe(index: int, raw: Record) -> Source:
+def probe(index: int, raw: Record, *, panorama: bool = False) -> Source:
     path, angle, offset = raw.get("path"), raw.get("angle"), raw.get("offset")
     if (
         not isinstance(path, str)
@@ -144,7 +212,7 @@ def probe(index: int, raw: Record) -> Source:
             "v:0",
             "-show_entries",
             (
-                "stream=width,height,time_base,duration,avg_frame_rate,r_frame_rate:"
+                "stream=width,height,time_base,duration,duration_ts,avg_frame_rate,r_frame_rate:"
                 "stream_side_data=rotation:format=duration,start_time"
             ),
             "-of",
@@ -197,6 +265,9 @@ def probe(index: int, raw: Record) -> Source:
             tb,
             fps,
             start,
+            panorama=(w, h) if panorama and angle == "rink" and w == 2 * h else None,
+            offset_us=round(offset * 1_000_000),
+            duration_pts=int(stream["duration_ts"]) if "duration_ts" in stream else None,
         )
     except (KeyError, IndexError, ValueError, TypeError, ArithmeticError):
         raise VisionError("invalid_video", index) from None
@@ -204,6 +275,9 @@ def probe(index: int, raw: Record) -> Source:
 
 def repeated_opening(src: Source) -> bool:
     """Verify a suspected extra exposure before shifting the scan cadence."""
+    if src.window and src.window.first:
+        return False  # The original opening is outside the schedule.
+    trim = src.window.trim() if src.window else ""
     pixels = _run(
         [
             *_FFMPEG,
@@ -212,7 +286,7 @@ def repeated_opening(src: Source) -> bool:
             "-map",
             "0:v:0",
             "-vf",
-            "scale=64:36:flags=area,format=bgr24",
+            f"{trim}scale=64:36:flags=area,format=bgr24",
             "-frames:v",
             "2",
             "-fps_mode",
@@ -239,12 +313,13 @@ _DURATION = re.compile(rb"\bduration:\s*(\d+)")
 
 
 class _Clock:
-    """Consume FFmpeg timing messages without retaining a full game's timeline."""
+    """Pair sampled pictures with native PTS and bound the source clock."""
 
     def __init__(self, source: Source) -> None:
         self.src = source
         self.pending = deque[int]()
         self.log = b""
+        self.native = 0
         self.scans = 0
         self.last: int | None = None
         self.step = source.frame_ticks
@@ -266,43 +341,83 @@ class _Clock:
         if not match:
             return
         src = self.src
+        window = src.window
         n, pts = int(match[2]), int(match[3])
         if match[1] == b"scan":
             if n != self.scans:
                 raise VisionError("invalid_timestamps", src.index)
+            if window:
+                # trim operates after subtracting STARTPTS. Restore the
+                # original epoch for rendering and verify before inference.
+                if not window.first <= pts < window.stop:
+                    raise VisionError("invalid_timestamps", src.index)
+                pts += src.origin
+                pos = bisect_left(window.pts, pts)
+                if (
+                    pos == len(window.pts)
+                    or window.pts[pos] != pts
+                    or not 0 <= src.measured_us(pts) < window.end_us
+                ):
+                    raise VisionError("invalid_timestamps", src.index)
             self.pending.append(pts)
             self.scans += 1
             return
+        if window and n != self.native:
+            # A filter restart (e.g. a resolution change) cannot silently
+            # rebase STARTPTS and authorize another interval.
+            raise VisionError("invalid_timestamps", src.index)
+        self.native += 1
         if n == 0:
             # The native clock includes any padding skipped by the sampler.
             src.origin = pts
         if n > src.duration_ms * 120 // 1000 + 120:
             raise VisionError("decode_limit", src.index)
-        if self.last is not None:
-            if pts < self.last:
-                raise VisionError("invalid_timestamps", src.index)
-            if pts - self.last > self.gap_ticks and src.end_pts is not None:
-                src.gaps[pts] = src.end_pts
+        previous, self.last = self.last, pts
+        if previous is not None and pts < previous:
+            raise VisionError("invalid_timestamps", src.index)
         if b"iskey:1" in line and (
             not src.keyframes or (pts - src.keyframes[-1]) * src.time_base >= 1
         ):
             src.keyframes.append(pts)
+        if window:
+            if pts - src.origin < window.first:
+                return
+            if pts - src.origin >= window.stop:
+                # A cut may fall inside the last picture, or in a pause.
+                # Only a continuous next exposure can extend the tail.
+                if (
+                    previous is not None
+                    and window.pts
+                    and previous == window.pts[-1]
+                    and pts - previous <= self.gap_ticks
+                ):
+                    src.end_pts = src.origin + window.stop
+                return
+            if previous == pts:
+                raise VisionError("invalid_timestamps", src.index)
+            window.pts.append(pts)
+        if previous is not None and pts - previous > self.gap_ticks and src.end_pts is not None:
+            src.gaps[pts] = src.end_pts
         duration = _DURATION.search(line)
         ticks = int(duration[1]) if duration else self.step
         src.end_pts = pts + (ticks if 0 < ticks <= self.gap_ticks else self.step)
-        self.last = pts
+        if window:
+            src.end_pts = min(src.end_pts, src.origin + window.stop)
 
 
 def _frames(proc: subprocess.Popen[bytes], src: Source) -> Iterator[tuple[int, Image]]:
-    # Drain both pipes. The native clock records only keyframes, gaps and the
-    # final presentation time. The scan clock pairs selected PTS with pixels.
+    # Drain both pipes. The scan clock pairs selected PTS with pixels.
     assert proc.stdout and proc.stderr
-    size = src.width * src.height * 3
+    w, h = src.panorama or (src.width, src.height)
+    # A selected 3840x1920 exposure is 10.55 MiB in 4:2:0. Even for a long
+    # feed the pipe and consumer hold only a bounded number of exposures.
+    planar = src.panorama is not None and h % 2 == 0
+    size = w * h * 3 // (2 if planar else 1)
     clock = _Clock(src)
     pending = clock.pending
     emitted = 0
     pixels = bytearray()
-    last_ms = src.offset_ms - 1
+    last_ms = src.at(src.origin) - 1
     deadline = time.monotonic() + 60 + 2 * src.duration_ms / 1000
     with selectors.DefaultSelector() as selector:
         selector.register(proc.stdout, selectors.EVENT_READ)
@@ -329,14 +444,26 @@ def _frames(proc: subprocess.Popen[bytes], src: Source) -> Iterator[tuple[int, I
                         raise VisionError("invalid_timestamps", src.index)
                     last_ms = at
                     emitted += 1
-                    frame = np.frombuffer(pixels[:size], dtype=np.uint8)
-                    del pixels[:size]
+                    frame = np.frombuffer(pixels, dtype=np.uint8, count=size)
+                    pixels = pixels[size:]
+                    if planar:
+                        image = cv.cvtColor(frame.reshape(h * 3 // 2, w), cv.COLOR_YUV2BGR_I420)
+                    else:
+                        image = frame.reshape(h, w, 3)
+                    del frame
                     # The consumer runs inference while this generator is suspended.
                     # Its cost belongs to the runner's overall processing window.
                     handed_off = time.monotonic()
-                    yield pts, frame.reshape(src.height, src.width, 3)
+                    yield pts, np.asarray(image, dtype=np.uint8)
                     deadline += time.monotonic() - handed_off
-    if not emitted or src.end_pts is None or pixels or pending or proc.wait(timeout=10):
+                    del image
+    empty = src.window and not src.window.pts and clock.last is not None
+    if (
+        (not empty and (not emitted or src.end_pts is None))
+        or pixels
+        or pending
+        or proc.wait(timeout=10)
+    ):
         raise VisionError("decode_failed", src.index)
 
 
@@ -346,11 +473,22 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
     bucket = f"floor((t-start_t)*{SCAN_HZ}+0.00001)"
     prior = bucket.replace("(t-", "(prev_selected_t-")
     opening = "select='gt(n,0)'," if src.skip_opening_frame else ""
+    # Decode from the first displayed video PTS, never from a seek rounded
+    # to time or a keyframe. Select the scan cadence *after* the native cut.
+    trim = src.window.trim() if src.window else ""
+    w, h = src.panorama or (src.width, src.height)
+    # OpenCV's I420 conversion expects limited-range BT.601. Keep BGR for
+    # odd-height sources and for the unchanged ordinary scan.
+    output = (
+        f"scale={w}:{h}:out_color_matrix=bt601:out_range=tv,format=yuv420p"
+        if src.panorama and h % 2 == 0
+        else f"scale={w}:{h},format=bgr24"
+    )
     filters = (
         f"[0:v:0]settb={src.time_base},showinfo@clock=checksum=0,"
-        f"{opening}"
+        f"{trim}{opening}"
         f"select='isnan(prev_selected_t)+gt({bucket},{prior})',"
-        f"scale={src.width}:{src.height},format=bgr24,showinfo@scan=checksum=0[raw]"
+        f"{output},showinfo@scan=checksum=0[raw]"
     )
     args = [
         *_FFMPEG,
@@ -390,6 +528,69 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
         raise VisionError("decode_failed", src.index) from None
 
 
+def _clip_clock(src: Source, start: int, end: int, stills: list[int]) -> list[int]:
+    """Return the measured microseconds of every picture and the exclusive end."""
+    window = src.window
+    assert window is not None
+    first = bisect_left(window.pts, start)
+    stop = bisect_left(window.pts, end)
+    stamps = window.pts[first:stop]
+    if (
+        not stamps
+        or stamps[0] != start
+        or end > src.origin + window.stop
+        or not set(stills).issubset(stamps)
+    ):
+        raise VisionError("invalid_timestamps", src.index)
+    times = [src.measured_us(p) for p in stamps]
+    times.append(src.end_us(end))
+    if any(b <= a for a, b in pairwise(times)):
+        raise VisionError("invalid_timestamps", src.index)
+    return times
+
+
+def _verify_cut(src: Source, path: Path, times: list[int]) -> None:
+    # Duration alone can hide preroll, dropped frames, or a seek jumping
+    # past the intended keyframe. Confirm every packet before model review.
+    raw = _run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            *_LOCAL,
+            "-read_intervals",
+            f"%+#{len(times)}",
+            "-show_entries",
+            "stream=time_base,duration_ts:packet=pts,duration,flags:packet_side_data=",
+            "-of",
+            "json",
+            str(path),
+        ],
+        src.index,
+        "render_failed",
+        20,
+    )
+    try:
+        data = json.loads(raw)
+        (stream,) = data["streams"]
+        if (
+            stream["time_base"] == f"1/{US}"
+            and stream["duration_ts"] == times[-1] - times[0]
+            and len(data["packets"]) == len(times) - 1
+            and all(
+                p["pts"] == times[i] - times[0]
+                and p["duration"] == times[i + 1] - times[i]
+                and "D" not in p["flags"]
+                and "C" not in p["flags"]
+                for i, p in enumerate(data["packets"])
+            )
+        ):
+            return
+    except (KeyError, TypeError, ValueError):
+        pass
+    raise VisionError("render_failed", src.index)
+
+
 def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[int]) -> None:
     """Extract stills and a muted normal-speed H.264 view in one indexed seek."""
     # Unindexed transport streams can seek forward to the next keyframe.
@@ -397,11 +598,35 @@ def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[in
     pos = bisect_right(src.keyframes, start_pts)
     seek_pts = src.keyframes[pos - 1] if pos else src.origin
     seek = max(0.0, float(seek_pts * src.time_base) - src.container_start - 1)
+    seek_args = ["-ss", f"{seek:.6f}"] if seek > 0 else []
+    times = _clip_clock(src, start_pts, end_pts, pts) if src.window else []
+    rebase = ""
+    timing = ["-fps_mode", "vfr"]
+    if times:
+        # Same rounding as the replay clock. Keep the original cadence,
+        # including partial final pictures and cuts between native ticks.
+        rebase = f"setpts=PTS-({src.origin}),settb=1/{US},"
+        timing = [
+            "-fps_mode",
+            "passthrough",
+            "-enc_time_base",
+            f"1/{US}",
+            "-bf",
+            "0",
+            "-bsf:v",
+            f"setts=duration='if(eq(N,{len(times) - 2}),{times[-1] - times[-2]},DURATION)'",
+            "-movie_timescale",
+            str(US),
+            "-video_track_timescale",
+            str(US),
+            "-write_tmcd",
+            "0",
+        ]
     keep = "+".join(f"eq(pts,{stamp})" for stamp in pts)
     graph = (
         f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
         f"scale={src.width}:{src.height},setsar=1,split=2[v][f];"
-        "[v]setpts=PTS-STARTPTS,format=yuv420p[clip];"
+        f"[v]{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip];"
         f"[f]select='{keep}',setpts=N/TB[frames]"
     )
     _run(
@@ -409,8 +634,7 @@ def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[in
             *_FFMPEG,
             "-v",
             "error",
-            "-ss",
-            f"{seek:.6f}",
+            *seek_args,
             "-i",
             str(src.path),
             "-filter_complex",
@@ -426,8 +650,7 @@ def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[in
             "-1",
             "-map_chapters",
             "-1",
-            "-fps_mode",
-            "vfr",
+            *timing,
             "-c:v",
             "libx264",
             "-preset",
@@ -461,3 +684,5 @@ def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[in
         not (folder / f"frame-{n}.jpg").is_file() for n in range(1, len(pts) + 1)
     ):
         raise VisionError("render_failed", src.index)
+    if times:
+        _verify_cut(src, folder / "clip.mp4", times)

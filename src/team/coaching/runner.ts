@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
+import { sha256Hex } from "../../sha256";
 import type { BudgetQuote, BudgetUsage } from "./budget";
 import { emptyUsage } from "./budget-pricing";
 import { canonicalBlocks, type RecordingQuote } from "./coordinator";
@@ -11,6 +12,20 @@ import {
   type Ticket,
   type Update,
 } from "./jobs";
+import type { ReplayManifest } from "./replay-format";
+import {
+  clearFilm,
+  DeliveryError,
+  delivery,
+  forStorage,
+  keysForReplay,
+  masterIndex,
+  ready,
+  startTransfer,
+  type Transfer,
+  transferParts,
+} from "./replay-transfer";
+import { archivePrefix } from "./replays";
 import { cachePath, clipPath, type Runtime } from "./resources";
 import type { Coverage, ReviewedClip } from "./video-api";
 
@@ -25,12 +40,18 @@ type Complete = Debits & {
   clips: ReviewedClip[];
   coverage: Coverage;
   cache: boolean;
+  replay?: ReplayManifest;
 };
 type Status =
-  | { state: "empty" | "running"; downloads?: number }
+  | { state: "empty" | "running"; downloads?: number; master?: ReplayManifest }
   | RecordingQuote
   | Complete
-  | (Debits & { state: "failed"; error: string; uncertain: boolean });
+  | (Debits & {
+      state: "failed";
+      error: string;
+      uncertain: boolean;
+      replay?: ReplayManifest;
+    });
 type Run = {
   ticket: Ticket;
   token: string;
@@ -41,6 +62,11 @@ type Run = {
   staged: number;
   received: number;
   stored: string[];
+  replay?: Transfer;
+  master?: Transfer;
+  deliveryRetries?: number;
+  resultVersion?: string;
+  expires?: number;
   receipt?: Update;
   admitted?: boolean;
   recorded?: number;
@@ -82,7 +108,7 @@ export function meter(
 
 // Construct only at the moment of submission. This body must never go into
 // durable storage or an error report. No identity or source object key leaves.
-export function envelope(j: Dispatch, env: Runtime) {
+export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
   const { assignment, feeds, recording } = j.request;
   const {
     openaiMicros,
@@ -103,6 +129,8 @@ export function envelope(j: Dispatch, env: Runtime) {
   return {
     kind: j.kind,
     level: j.level,
+    ...(windowSeconds !== undefined && { windowSeconds }),
+    ...(j.level === "own" && j.kind !== "practice" && { archiveFirst: true }),
     startsAt: j.startsAt,
     endsAt: j.endsAt,
     expectedSide: assignment.expectedSide,
@@ -113,7 +141,12 @@ export function envelope(j: Dispatch, env: Runtime) {
     jerseyColors: assignment.colors,
     feeds: upgrade
       ? []
-      : feeds.map(({ angle, offset, seconds }) => ({ angle, offset, seconds })),
+      : feeds.map(({ angle, offset, seconds, panorama }) => ({
+          angle,
+          offset,
+          seconds,
+          ...(panorama && { panorama }),
+        })),
     recording: upgrade ? undefined : recording,
     maxClips,
     openaiMicros,
@@ -183,6 +216,10 @@ export class HoneRunner extends DurableObject<Env> {
         usage: run.known,
         error: "delivery",
       };
+    if (receipt.action === "failed" && run.job?.level === "own") {
+      const archive = ready(run.replay) ?? ready(run.master);
+      if (archive) receipt = { ...receipt, archive };
+    }
     run.receipt = receipt;
     // The same terminal receipt can be redelivered after an eviction. No
     // retry ever crosses the provider boundary.
@@ -204,11 +241,45 @@ export class HoneRunner extends DurableObject<Env> {
     const reply = await this.call(run, receipt);
     const paths = run.job ? sources(run.job) : [];
     if (reply.state !== "complete") paths.push(...run.stored);
+    else if (run.job && reply.discard) {
+      const j = run.job;
+      const staged = new Set(run.stored);
+      for (const source of reply.discard) {
+        if (!jobKey(source)) continue;
+        const key = clipPath(j.guildId, j.teamId, j.id, source);
+        if (staged.has(key)) paths.push(key);
+      }
+    }
+    if (run.job && (run.master || run.replay)) {
+      const j = run.job;
+      const prefix = archivePrefix(
+        j.guildId,
+        j.teamId,
+        j.id,
+        j.level === "own",
+      );
+      const kept =
+        reply.state === "complete"
+          ? ready(run.replay)
+          : reply.archived
+            ? receipt.action === "failed"
+              ? receipt.archive
+              : ready(run.replay)
+            : undefined;
+      const keep = new Set(keysForReplay(prefix, kept));
+      // Index last, and retain the base movie only when Workshop has a receipt.
+      for (const path of new Set([
+        ...keysForReplay(prefix, run.master),
+        ...keysForReplay(prefix, run.replay),
+      ])) {
+        if (!keep.has(path)) paths.push(path);
+      }
+    }
     if (reply.state === "complete" && run.job?.previous)
       paths.push(
         cachePath(run.ticket.guildId, run.ticket.teamId, run.job.previous),
       );
-    if (paths.length) await this.env.HONE_FILM.delete(paths);
+    if (paths.length) await clearFilm(this.env.HONE_FILM, paths);
     this.ctx.storage.kv.put("closed", true);
     this.ctx.storage.kv.delete("run");
     await this.ctx.storage.deleteAlarm();
@@ -241,31 +312,42 @@ export class HoneRunner extends DurableObject<Env> {
         : sources(job);
       const key = paths[run.staged];
       if (key) {
-        const file = await this.env.HONE_FILM.get(key);
+        const file = await delivery(() => this.env.HONE_FILM.get(key));
         if (!file) return this.finish(run, preflight(run, "input"));
-        const r = await fetch(
-          job.previous ? "/cache" : `/input/${run.staged}`,
-          {
+        const objectId = sha256Hex(
+          new TextEncoder().encode(
+            JSON.stringify([key, file.version, file.etag, file.size]),
+          ),
+        );
+        const r = await delivery(() =>
+          fetch(job.previous ? "/cache" : `/input/${run.staged}`, {
             method: "PUT",
             headers: {
               "Content-Length": String(file.size),
+              "X-Hone-Object": objectId,
               "Content-Type": "application/octet-stream",
             },
             body: file.body,
-          },
+          }),
         );
+        if (r.status >= 500) {
+          await r.body?.cancel();
+          throw new DeliveryError();
+        }
         if (r.status !== 204) return this.finish(run, preflight(run, "input"));
         run.staged++;
         return this.next(run, 1);
       }
       if (!(await this.call(run, { action: "check" })).allowed)
         return this.finish(run, preflight(run, "disabled"));
+      const remaining = Math.floor(((run.deadline ?? 0) - Date.now()) / SECOND);
+      if (remaining < 1) return this.finish(run, preflight(run, "timeout"));
       run.launched = true;
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(envelope(job, this.env)),
+        body: JSON.stringify(envelope(job, this.env, remaining)),
       });
       if (accepted.status !== 202) return this.finish(run, unconfirmed);
       return this.next(run, 5000);
@@ -305,11 +387,86 @@ export class HoneRunner extends DurableObject<Env> {
         );
         run.recorded = result.downloads;
       }
+      if (result.master) {
+        expectVideo(
+          job.level === "own" &&
+            result.downloads === job.quote.downloads &&
+            !result.master.lens,
+        );
+        const master = startTransfer(
+          job,
+          { replay: result.master, clips: [] },
+          run.master,
+        );
+        expectVideo(master);
+        if (!run.master) {
+          master.master = true;
+          run.master = master;
+          this.ctx.storage.kv.put("run", run);
+        }
+        if (!master.published) {
+          if (
+            !(await this.call(run, { action: "check", delivery: true })).allowed
+          )
+            return this.finish(run, unconfirmed);
+          if (
+            !(await transferParts(
+              this.env.HONE_FILM,
+              fetch,
+              job,
+              result.master,
+              master,
+            ))
+          )
+            return this.next(run, 1);
+        }
+      }
       return this.next(run, 9000);
     }
+    // The processor has already reported the transfer. A reset or stale
+    // terminal response cannot lower that checkpoint, even after eviction.
+    if (run.recorded !== undefined)
+      expectVideo(result.downloads === run.recorded);
     if (result.state === "failed") {
+      if (run.known)
+        expectVideo(
+          JSON.stringify(meter(job, result)) === JSON.stringify(run.known),
+        );
       if (result.uncertain === true)
         await this.checkpoint(run, meter(job, result));
+      if (result.replay) {
+        expectVideo(
+          job.level === "own" && result.downloads === job.quote.downloads,
+        );
+        const usage = meter(job, result);
+        if (!result.uncertain && !run.known) {
+          run.known = usage;
+          await this.checkpoint(run, usage);
+        }
+        const replay = startTransfer(
+          job,
+          { replay: result.replay, clips: [] },
+          run.replay,
+        );
+        expectVideo(replay);
+        if (!run.replay) {
+          run.replay = replay;
+          this.ctx.storage.kv.put("run", run);
+        }
+        if (
+          (await this.call(run, { action: "check", delivery: true })).allowed &&
+          !(await transferParts(
+            this.env.HONE_FILM,
+            fetch,
+            job,
+            result.replay,
+            replay,
+            undefined,
+            run.master,
+          ))
+        )
+          return this.next(run, 1);
+      }
       return this.finish(
         run,
         result.uncertain !== false
@@ -333,13 +490,50 @@ export class HoneRunner extends DurableObject<Env> {
       this.ctx.storage.kv.put("run", run);
       await this.checkpoint(run, usage);
     } else expectVideo(JSON.stringify(usage) === JSON.stringify(run.known));
+    // Bind even clip-only and cache-only deliveries across alarms. Neither
+    // the retained set nor its ordering can change after partial transfer.
+    const version = sha256Hex(
+      new TextEncoder().encode(
+        JSON.stringify([
+          result.coverage,
+          result.clips,
+          result.reviewed,
+          result.cache,
+        ]),
+      ),
+    );
+    if (run.resultVersion) expectVideo(run.resultVersion === version);
+    else {
+      run.resultVersion = version;
+      this.ctx.storage.kv.put("run", run);
+    }
+    const keep = forStorage(job, result);
+    if (run.master) {
+      expectVideo(keep.replay);
+      startTransfer(
+        job,
+        { replay: masterIndex(keep.replay), clips: [] },
+        run.master,
+      );
+    }
+    const replay = startTransfer(job, keep, run.replay);
+    if (replay && !run.replay) {
+      // Persist the cleanup range before the first R2 write, without storing
+      // an unbounded list of segment paths in the Durable Object.
+      run.replay = replay;
+      this.ctx.storage.kv.put("run", run);
+    }
     const store = async (
       path: string,
       key: string,
       limit: number,
       mime: string,
     ) => {
-      const media = await fetch(path);
+      const media = await delivery(() => fetch(path));
+      if (media.status >= 500) {
+        await media.body?.cancel();
+        throw new DeliveryError();
+      }
       const bytes = Number(media.headers.get("Content-Length"));
       expectVideo(
         media.status === 200 &&
@@ -348,13 +542,22 @@ export class HoneRunner extends DurableObject<Env> {
           bytes > 0 &&
           bytes <= limit,
       );
-      run.stored.push(key);
-      await this.env.HONE_FILM.put(key, media.body, {
-        httpMetadata: { contentType: mime, cacheControl: "private, no-store" },
-      });
+      if (!run.stored.includes(key)) {
+        run.stored.push(key);
+        this.ctx.storage.kv.put("run", run);
+      }
+      const body = media.body;
+      await delivery(() =>
+        this.env.HONE_FILM.put(key, body, {
+          httpMetadata: {
+            contentType: mime,
+            cacheControl: "private, no-store",
+          },
+        }),
+      );
     };
     // Bound R2 writes and connection count in a single alarm invocation.
-    for (const c of result.clips.slice(run.received, run.received + 8)) {
+    for (const c of keep.clips.slice(run.received, run.received + 8)) {
       expectVideo(jobKey(c.id));
       await store(
         `/clip/${c.id}`,
@@ -364,8 +567,33 @@ export class HoneRunner extends DurableObject<Env> {
       );
       run.received++;
     }
-    if (run.received < result.clips.length) return this.next(run, 1);
-    const cache = job.level === "medium" && result.cache === true;
+    if (run.received < keep.clips.length) return this.next(run, 1);
+    if (replay && keep.replay) {
+      if (!(await this.call(run, { action: "check", delivery: true })).allowed)
+        return this.finish(run, {
+          action: "failed",
+          uncertain: false,
+          usage,
+          error: "disabled",
+        });
+      if (
+        !(await transferParts(
+          this.env.HONE_FILM,
+          fetch,
+          job,
+          keep.replay,
+          replay,
+          keep.source,
+          run.master,
+        ))
+      )
+        return this.next(run, 1);
+    }
+    const cache =
+      job.level === "medium" &&
+      result.cache === true &&
+      keep.clips.length > 0 &&
+      keep.clips.length === result.clips.length;
     if (cache)
       await store(
         "/cache",
@@ -376,6 +604,7 @@ export class HoneRunner extends DurableObject<Env> {
     return this.finish(run, {
       action: "complete",
       cache,
+      ...(replay && { replay: { parts: replay.parts, mapped: replay.mapped } }),
       result: {
         coverage: result.coverage,
         clips: result.clips,
@@ -402,16 +631,26 @@ export class HoneRunner extends DurableObject<Env> {
         return;
       }
       run.job = dispatch;
-      run.deadline = Date.now() + processingWindow(dispatch.quote);
+      run.expires = Date.now() + 10 * 3600000;
     }
-    if (!run.admitted && run.deadline && Date.now() < run.deadline) {
+    if (!run.admitted) {
+      if (run.expires && Date.now() >= run.expires)
+        return this.finish(run, preflight(run, "timeout"));
+      // Pin a proposed deadline *before* the lease call. A lost receipt
+      // cannot extend an accepted lease. Rejection consumes no CPU budget.
+      run.deadline ??= Date.now() + processingWindow(run.job.quote);
+      if (run.deadline <= Date.now())
+        return this.finish(run, preflight(run, "timeout"));
       await this.next(run, 30000);
       const reserved = await this.coordinator().enter(
         this.ctx.id.toString(),
         run.job.quote.downloads > 0,
         run.deadline,
       );
-      if (!reserved) return this.next(run, 15000);
+      if (!reserved) {
+        run.deadline = undefined;
+        return this.next(run, 15000);
+      }
       run.admitted = true;
     }
     const container = this.ctx.container;
@@ -441,6 +680,14 @@ export class HoneRunner extends DurableObject<Env> {
       await this.progress(run, run.job, container);
     } catch (error) {
       if (run.receipt) throw error;
+      if (error instanceof DeliveryError && (run.deliveryRetries ?? 0) < 2) {
+        const n = run.deliveryRetries ?? 0;
+        const delay = 1000 * 2 ** n;
+        if ((run.deadline ?? 0) > Date.now() + delay) {
+          run.deliveryRetries = n + 1;
+          return this.next(run, delay);
+        }
+      }
       await this.finish(
         run,
         run.launched ? unconfirmed : preflight(run, "input"),

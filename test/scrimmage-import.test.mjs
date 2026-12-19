@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { scrimmageVideo } from "../src/team/coaching/scrimmage-types.ts";
 import {
   downloadScrimmage,
   parseScrimmage,
@@ -145,15 +144,11 @@ it("uses the offset after the Sunday clock change on each DST boundary", () => {
 
 it("applies both camera offsets to the opening, without reusing the goal button's lead-in", () => {
   const { video, goals } = parseScrimmage(report(), date);
-  expect(scrimmageVideo(video.follow, goals[0].at)).toBe(
-    `https://www.youtube.com/watch?v=${follow}&t=75s`,
-  );
-  expect(scrimmageVideo(video.rink, goals[0].at)).toBe(
-    `https://www.youtube.com/watch?v=${rink}&t=70s`,
-  );
+  expect(Math.floor(video.follow.start + goals[0].at)).toBe(75);
+  expect(Math.floor(video.rink.start + goals[0].at)).toBe(70);
   const early = parseScrimmage(report().replace("-2.625", "-14.5"), date);
-  expect(scrimmageVideo(early.video.rink)).toMatch(/&t=0s$/);
-  expect(scrimmageVideo(early.video.rink, 60)).toMatch(/&t=58s$/);
+  expect(early.video.rink.start).toBeLessThan(0);
+  expect(Math.floor(early.video.rink.start + 60)).toBe(58);
 });
 
 it("preserves independently rounded shifts and the whole published duration", () => {
@@ -319,8 +314,8 @@ it("keeps a fractional watch time and clamps a pre-faceoff jump only at zero", (
     watchAt: 51.625,
     onIce: [1],
   });
-  expect(scrimmageVideo(video.follow, goals[0].watchAt)).toMatch(/&t=66s$/);
-  expect(scrimmageVideo(video.rink, goals[0].watchAt)).toMatch(/&t=62s$/);
+  expect(Math.floor(video.follow.start + goals[0].watchAt)).toBe(66);
+  expect(Math.floor(video.rink.start + goals[0].watchAt)).toBe(62);
   const early = report()
     .replaceAll("5:13:00 PM", "5:12:04 PM")
     .replace("left:12.5%", "left:0.83%")

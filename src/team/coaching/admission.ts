@@ -212,7 +212,12 @@ function recordingRequest(r: Recording | undefined, env: Runtime) {
   if (!r) return;
   expectVideo(liveBarnAccess(env), "LiveBarn is unavailable.");
   expectVideo(r.view === "auto" || r.view === "pano");
-  return { venue: label(r.venue), surface: label(r.surface), view: r.view };
+  // Older clients can request a provider crop. All new jobs use one full-rink master.
+  return {
+    venue: label(r.venue),
+    surface: label(r.surface),
+    view: "pano" as const,
+  };
 }
 
 export function blocks(start: number, end: number) {
@@ -384,10 +389,19 @@ export function admit(
         (f.angle === "goalie" && game.kind !== "scrimmage" && !!game.id),
       "Use a rink view for this game.",
     );
+    expectVideo(
+      f.panorama === undefined || (f.angle === "rink" && f.panorama === true),
+    );
     ids.add(f.id);
     duration += f.seconds;
     size += checkedBytes(sql, a, f.id, input.level);
-    return { id: f.id, offset: f.offset, seconds: f.seconds, angle: f.angle };
+    return {
+      id: f.id,
+      offset: f.offset,
+      seconds: f.seconds,
+      angle: f.angle,
+      ...(f.panorama && { panorama: true as const }),
+    };
   });
   expectVideo(
     (duration > 0 || old) &&

@@ -1,0 +1,37 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .hone-replay-surface {
+    position: relative;
+    inline-size: 100%;
+    min-inline-size: 0;
+    aspect-ratio: 16 / 9;
+    overflow: clip;
+    background: black;
+  }
+  .hone-replay-surface > :is(canvas, button) {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    color: var(--hone-accent, var(--accent));
+    object-fit: contain;
+    user-select: none;
+  }
+  .hone-replay-surface > button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .hone-replay-surface > button:active {
+    cursor: grabbing;
+  }
+  .hone-replay-surface > button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -3px;
+  }
+}

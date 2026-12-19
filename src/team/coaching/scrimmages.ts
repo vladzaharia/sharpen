@@ -84,7 +84,6 @@ export function scrimmageHistory(
       offensive,
       goals,
       skaters,
-      video,
     } = JSON.parse(row.report) as ScrimmageReport;
     const session: Scrimmage = {
       date,
@@ -94,8 +93,7 @@ export function scrimmageHistory(
       opponent,
       offensive,
       goals,
-      skaters,
-      video,
+      skaters: skaters.map((s) => ({ ...s, url: "" })),
     };
     const matched = links.filter((l) => l.date === date);
     if (a.staff)
