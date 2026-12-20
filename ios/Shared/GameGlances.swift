@@ -129,18 +129,27 @@ extension PhoneSchedule {
     func glance(at now: Int64, followedKey: String? = nil) -> GlanceCard {
         var games = [GlanceGame]()
         var teams = Set<String>()
-        for plan in HockeyGame.choices(self, now: now) {
+        let choices = HockeyGame.choices(self, now: now).filter { $0.final != true }
+        // Reserve a place for each team's first game and the games that can
+        // roll over before expiry, then fill the remaining places in order.
+        let required = choices.map { teams.insert($0.teamId ?? "").inserted || $0.start < expires }
+        var remaining = 24 - required.filter { $0 }.count
+        for (plan, keep) in zip(choices, required) {
+            if !keep && remaining <= 0 { continue }
             guard let state = plan.activity(checked: at) else { continue }
-            // Include each team's next game, plus any second game still within this card.
-            if !teams.insert(plan.teamId ?? "").inserted, plan.start >= expires { continue }
+            if !keep { remaining -= 1 }
             let base = GlanceGame(
                 key: key(plan.id), state: state, teamID: plan.teamId,
-                team: plan.team.map { String($0.prefix(64)) }
+                team: plan.team.map { String($0.prefix(64)) },
+                opponent: plan.kind == .game ? plan.opponent.map { String($0.prefix(64)) } : nil
             )
             #if STRIDE
                 var game = base
                 game.jersey = plan.jersey.map { String($0.prefix(64)) }
                 game.duties = plan.duties?.count ?? 0
+                // The kit may show a standard assignment, never a free-form note.
+                let duties = ["Beer", "Pucks", "Water", "Snacks", "Laundry", "Scorekeeper"]
+                game.dutyNames = plan.duties?.filter { duties.contains($0) }
             #else
                 let game = base
             #endif
@@ -148,6 +157,8 @@ extension PhoneSchedule {
             if games.count == 24 { break }
         }
         var card = GlanceCard(expires: expires.date, games: games, subAvailableUntil: subAvailableUntil?.date)
+        card.linkBase = Product.current.publicURL(Product.current.root)
+        card.training = training?.filter { $0.valid(guild: guild) }.map { $0.board(in: self) }
         if let followedKey, let plan = plans.first(where: { key($0.id) == followedKey }),
             let state = followedState(plan, now: now)
         {

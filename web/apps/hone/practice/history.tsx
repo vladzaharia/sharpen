@@ -71,14 +71,16 @@ function Entry({
       {expanded && (
         <>
           <SessionDrills session={session} open={open} />
-          <SaveWorkout kind="hockey" entry={session} />
-          <Button
-            variant="quiet"
-            disabled={editor.busy}
-            onClick={() => ask(true)}
-          >
-            Remove from log
-          </Button>
+          <div className="hp-actions">
+            <SaveWorkout kind="hockey" entry={session} />
+            <Button
+              variant="quiet"
+              disabled={editor.busy}
+              onClick={() => ask(true)}
+            >
+              Remove from log
+            </Button>
+          </div>
         </>
       )}
       {remove && (

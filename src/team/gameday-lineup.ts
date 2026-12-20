@@ -19,6 +19,7 @@ import {
 import { IssuesError } from "./eligibility";
 import {
   answerRowView,
+  coachingSeat,
   type GamedayCaller,
   GamedayRefusal,
   gamedayAccess,
@@ -158,6 +159,8 @@ function moveOp(
   const at = rosterAt(sql, game.id, payload);
   if ("conflict" in at) return at.conflict;
   if (payload.evidenceVersion !== undefined) {
+    if (!coachingSeat(caller, game.team_id))
+      throw bad("Draft advice changed. Check the lineup again.");
     const advice = draftInsights(sql, game.team_id, game.id, now);
     if (
       !advice ||

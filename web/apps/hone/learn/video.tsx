@@ -188,7 +188,10 @@ export function Video(props: Props & { heading: ReactNode }) {
                     onClick={() =>
                       examples({
                         name: "film",
-                        subject: selected.subject,
+                        subject:
+                          selected.subject.kind === "team"
+                            ? { kind: "team", group: true }
+                            : selected.subject,
                         key,
                         game: game.id,
                         watch: c.id,

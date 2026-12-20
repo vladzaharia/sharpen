@@ -14,12 +14,14 @@ import {
   row,
   type Training,
 } from "./discord-controls";
+import { gameCues } from "./discord-focus";
 import { drillOption } from "./discord-library";
 import {
   benchReads,
+  briefing,
   count,
-  firstShift,
   goalieCounters,
+  groupFindings,
   teachingSetup,
 } from "./reads";
 import { type Finding, topics } from "./topics";
@@ -47,13 +49,24 @@ export function observation(f: Finding) {
   return `**${t.name}** · ${count(f)} · ${t.denom}${f.unclear ? ` · ${f.unclear} unclear` : ""}`;
 }
 
-function staffCue(f: Finding, lines: string[], setups: Setup[]) {
+function staffCue(
+  f: Finding,
+  lines: string[],
+  setups: Setup[],
+  shown?: Set<string>,
+) {
   const t = topics[f.key];
-  lines.push(observation(f), t.observed, t.action, t.more ?? "");
+  lines.push(
+    observation(f),
+    f.hits ? t.observed : "",
+    shown?.has(t.action) ? "" : t.action,
+    t.more ?? "",
+  );
   setups.push(teachingSetup(f.key));
   const counter = t.kind === "scout" && goalieCounters[f.key];
   if (counter) {
-    lines.push(`**Goalie** · ${counter.action}`);
+    if (!shown?.has(counter.action))
+      lines.push(`**Goalie** · ${counter.action}`);
     setups.push(teachingSetup(f.key, true));
   }
 }
@@ -96,30 +109,35 @@ function standings(c: Training) {
 }
 
 export function prep(c: Training) {
-  const { next, draft, evidence, plus, reviews } = c.data;
+  const { next, draft, evidence, reviews } = c.data;
+  const plus = c.data.hone && c.data.plus;
   if (!next)
     return c.page("Game prep", ["No upcoming game"], [row(c.home, c.plan)]);
+  const saved = gameCues(c, next.id);
   const lines = [
     `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
+    ...saved.lines,
     ...standings(c),
   ];
   const rows: MessageRows = [];
-  const setups: Setup[] = [];
+  const setups: Setup[] = [...saved.setups];
   let reportDrill: number | undefined;
   const opponent =
-    next.kind === "game" || next.kind === "playoff"
+    plus && next.opponent && (next.kind === "game" || next.kind === "playoff")
       ? evidence?.scouts.find((s) => s.id === next.opponent)
       : undefined;
   if (c.staff) {
     if (draft) lines.push(...draft.highlights, ...draft.tradeoffs);
     if (plus) {
-      const cues = benchReads(evidence?.team ?? [], opponent);
-      for (const { finding } of cues) staffCue(finding, lines, setups);
-      if (!cues.length) lines.push("No team cues yet");
+      const cues = benchReads(groupFindings(evidence), opponent);
+      for (const { finding } of cues)
+        staffCue(finding, lines, setups, saved.shown);
+      if (!cues.length && !saved.lines.length) lines.push("No team cues yet");
     }
     rows.push(
       row(
         button(`tm:game:${next.id}:manage`, "Manage game"),
+        ...(plus && draft ? [c.button("why-lines", "Why these lines")] : []),
         ...(opponent
           ? [c.button("scout", "Scouting", keyOf(opponent.id))]
           : []),
@@ -135,30 +153,42 @@ export function prep(c: Training) {
             (p) => `${escapeMarkdown(p.position)} · ${escapeMarkdown(p.name)}`,
           ),
       );
-    const own = reviews?.filter((r) => r.personId === c.actor.personId) ?? [];
-    const { goalie, focus, recap } = firstShift(
-      next,
-      evidence?.personal ?? [],
-      own,
+    const brief = briefing(
+      {
+        ...c.data,
+        reviews: reviews?.filter((r) => r.personId === c.actor.personId),
+      },
+      false,
     );
-    if (focus) {
-      lines.push(observation(focus), topics[focus.key].action);
-      setups.push(teachingSetup(focus.key));
-    } else if (recap) {
-      lines.push(escapeMarkdown(recap.plan.before));
-      reportDrill = recap.drill;
+    const goalie = brief?.role === "goalie";
+    if (brief?.focus && brief.source !== "scout") {
+      const cue = topics[brief.focus.key].action;
+      lines.push(observation(brief.focus), saved.shown.has(cue) ? "" : cue);
+      setups.push(teachingSetup(brief.focus.key));
+    } else if (brief?.recap) {
+      lines.push(escapeMarkdown(brief.recap.plan.before));
+      reportDrill = brief.recap.drill;
     }
-    for (const f of opponent?.findings ?? []) {
+    for (const f of brief?.against ?? []) {
       const t = topics[f.key];
       const cue = goalie ? goalieCounters[f.key] : t;
       if (!cue) continue;
-      lines.push(observation(f), cue.action, goalie ? "" : (t.more ?? ""));
+      lines.push(
+        observation(f),
+        saved.shown.has(cue.action) ? "" : cue.action,
+        goalie ? "" : (t.more ?? ""),
+      );
       setups.push(teachingSetup(f.key, goalie));
     }
   }
   rows.push(
     ...drillLinks(c, setups, reportDrill),
-    row(c.home, c.plan, ...(plus ? [c.open("Full game prep", "prep")] : [])),
+    row(
+      ...saved.buttons,
+      c.home,
+      c.plan,
+      ...(plus ? [c.open("Full game prep", "prep")] : []),
+    ),
   );
   return c.page(c.staff && plus ? "Bench cues" : "Game prep", lines, rows);
 }

@@ -124,6 +124,10 @@
   .hp-log .hp-history > details {
     padding-block: var(--space-sm);
   }
+  .hp-log .hp-history .hp-actions > .button {
+    flex-basis: 12rem;
+    align-self: stretch;
+  }
   .hp-log summary .hp-summary {
     display: inline-flex;
     inline-size: calc(100% - 1.5em);

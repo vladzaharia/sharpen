@@ -113,12 +113,15 @@ export function weightText(value: number | undefined, unit: LoadUnit) {
     Number((value / (unit === "kg" ? 1000 : 453.59237)).toFixed(2)),
   );
 }
-export function doseText(x: Exercise, dose: Dose, unit: LoadUnit) {
+export function targetText(x: Exercise, value: number) {
   const { timed, sides } = measure(x);
-  const label = timed ? "sec" : dose.value === 1 ? "rep" : "reps";
+  const label = timed ? "sec" : value === 1 ? "rep" : "reps";
+  return `${value} ${label}${sides ? " each side" : ""}`;
+}
+export function doseText(x: Exercise, dose: Dose, unit: LoadUnit) {
   return [
     dose.grams && `${weightText(dose.grams, unit)} ${unit}`,
-    `${dose.value} ${label}${sides ? " each side" : ""}`,
+    targetText(x, dose.value),
   ]
     .filter(Boolean)
     .join(" × ");
@@ -179,7 +182,7 @@ export function recorded(sheet: Workout): Workout {
   });
   return { ...sheet, lines };
 }
-export function nextSet(sheet: Workout) {
+export function nextSet(sheet: Workout, skip?: Movement) {
   for (let index = 0; index < sheet.lines.length; index++) {
     const line = sheet.lines[index];
     if (!line) continue;
@@ -190,10 +193,10 @@ export function nextSet(sheet: Workout) {
       n++
     ) {
       const first = line.sets[n];
-      if (first && first.order === undefined)
+      if (line !== skip && first && first.order === undefined)
         return { line, index, n: n + 1, set: first };
       const other = partner?.sets[n];
-      if (partner && other && other.order === undefined)
+      if (partner && partner !== skip && other && other.order === undefined)
         return { line: partner, index: index + 1, n: n + 1, set: other };
     }
     if (partner) index++;

@@ -22,12 +22,32 @@ export const features = [
   "gameDay",
   "teamFollow",
   "widget",
+  "widgetSchedule",
+  "widgetTraining",
+  "widgetKit",
+  "widgetRoll",
   "drive",
   "reminders",
   "workout",
   "training",
 ] as const;
 export type Feature = (typeof features)[number];
+export function widgetChoices(
+  app: DeviceApp,
+  supports: (name: Feature) => boolean,
+) {
+  // Only newer Android launchers advertise the individual pin actions.
+  const choices: { value: Feature; label: string }[] = [
+    { value: "widget", label: "Next game" },
+    { value: "widgetSchedule", label: "Schedule" },
+    { value: "widgetTraining", label: "Training" },
+    app === "player"
+      ? { value: "widgetKit", label: "My kit" }
+      : { value: "widgetRoll", label: "Roll call" },
+  ];
+  return choices.filter(({ value }) => supports(value));
+}
+
 type FailureCode =
   | "denied"
   | "unsupported"

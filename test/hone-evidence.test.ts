@@ -4,12 +4,19 @@ import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import {
   clipLocation,
   evidence,
+  reviewEvidence,
   saveEvidence,
   scoutVideos,
 } from "../src/team/coaching/evidence";
+import { groupFindings } from "../src/team/coaching/reads";
 import { replayLocation } from "../src/team/coaching/replays";
 import { matchupAdvisory, matchupSignals } from "../src/team/coaching/signals";
-import { type Metric, type Side, teaching } from "../src/team/coaching/topics";
+import {
+  type Finding,
+  type Metric,
+  type Side,
+  teaching,
+} from "../src/team/coaching/topics";
 import type { Read, ReviewedClip } from "../src/team/coaching/video-api";
 import { honeView } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
@@ -155,6 +162,177 @@ function deliver(
     now,
   );
 }
+
+describe("group coaching across camera angles", () => {
+  const timing = ["none", "before", "after"] as const;
+  const times = (f?: Finding) => f?.games[0]?.clips.map((c) => c.at);
+  const all = [5, 9, 13, 19, 23];
+  const safe = [5, 23];
+  const anonymous = { number: null, unit: undefined };
+  const rink = (i: number) =>
+    clip(i, [read("press2", anonymous), read("scout0", anonymous, "away")]);
+  const challenge = (sql: SqlStorage) =>
+    sql.exec(
+      "UPDATE hone_numbers SET disputed=1 WHERE job='game' AND number=99",
+    );
+
+  // The goalie camera covers [10,19). The rink cuts at 5 and 15 show
+  // the reviewed lead-in and recovery but neither shows the decision at 14.
+  // Only the cuts ending at 10 and starting at 19 are disjoint.
+  function angles(sql: SqlStorage, dispute: (typeof timing)[number]) {
+    session(sql, "game", []);
+    if (dispute === "before") challenge(sql);
+    deliver(sql, "game", [
+      ...[1, 5, 9, 15, 19].map(rink),
+      {
+        ...clip(10, [
+          read("goalieSet", {
+            number: 99,
+            unit: undefined,
+            sequence: { before: 12.25, after: 17.25 },
+          }),
+        ]),
+        angle: "goalie",
+      },
+    ]);
+    if (dispute === "after") challenge(sql);
+    sql.exec(
+      `UPDATE hone_jobs SET ends_at=starts_at+3600, coverage='{"replay":{"parts":1,"mapped":true}}' WHERE id='game'`,
+    );
+  }
+
+  it.each(timing)(
+    "uses only disjoint rink decisions for group counts, examples and saved cues (dispute timing %s)",
+    (dispute) =>
+      run((sql) => {
+        angles(sql, dispute);
+        const decisions = (person: string, staff = false) => {
+          const { report, recall } = reviewEvidence(
+            sql,
+            "t",
+            now,
+            person,
+            staff,
+            rival,
+          );
+          const group = groupFindings(report);
+          const saved = recall?.("team", "press2");
+          return {
+            group: group.map((f) => [f.key, f.hits, f.seen, times(f)]),
+            saved: [saved?.hits, saved?.seen, times(saved)],
+          };
+        };
+        const expected = {
+          group: [["press2", 2, 2, safe]],
+          saved: [2, 2, safe],
+        };
+        expect({
+          teammate: decisions("t-b"),
+          goalie: decisions("t-c"),
+          staff: decisions("t-a", true),
+        }).toEqual({ teammate: expected, goalie: expected, staff: expected });
+      }),
+  );
+
+  it("preserves the goalie's own review and staff access until dispute", () =>
+    run((sql) => {
+      angles(sql, "none");
+      const goalie = report(sql, false, "t-c");
+      const staff = report(sql, true);
+      const marker = goalie.personal[0]?.games[0]?.clips[0];
+      expect(marker).toMatchObject({
+        angle: "goalie",
+        at: 14,
+        sequence: { before: 12.25, after: 17.25 },
+      });
+      expect(staff.players).toEqual([{ id: "t-c", findings: goalie.personal }]);
+      expect(report(sql, false, "t-b").personal).toEqual([]);
+      const original = (person: string, coach = false) =>
+        clipLocation(sql, "t", now, person, coach, rival, marker?.id ?? "");
+      expect(original("t-c")?.source).toBe("clip-10");
+      expect(original("t-a", true)?.source).toBe("clip-10");
+      expect(original("t-b")).toBeNull();
+      challenge(sql);
+      expect(original("t-c")).toBeNull();
+      expect(original("t-a", true)).toBeNull();
+      expect(report(sql, false, "t-c").personal).toEqual([]);
+      expect(report(sql, true).players).toEqual([]);
+    }));
+
+  it.each(timing)(
+    "checks team, opponent, clip and replay access on the whole camera window (dispute timing %s)",
+    (dispute) =>
+      run((sql) => {
+        angles(sql, dispute);
+        // Check even retained IDs that a particular view no longer lists.
+        const stored = sql
+          .exec<{ id: string; at: number }>(
+            "SELECT id,at FROM hone_clips WHERE angle='rink' ORDER BY at",
+          )
+          .toArray();
+        const access = (person: string, staff = false) => {
+          const view = report(sql, staff, person);
+          const allowed = (replay: boolean) =>
+            stored
+              .filter((c) =>
+                clipLocation(sql, "t", now, person, staff, rival, c.id, replay),
+              )
+              .map((c) => c.at);
+          return {
+            team: times(view.team[0]),
+            opponent: times(view.scouts[0]?.findings[0]),
+            clip: allowed(false),
+            replay: allowed(true),
+          };
+        };
+        const granted = (at: number[]) => ({
+          team: at,
+          opponent: at,
+          clip: at,
+          replay: at,
+        });
+        // A pre-delivery correction can discard unsafe cuts at ingestion.
+        if (dispute !== "before")
+          expect(access("t-a", true)).toEqual(granted(all));
+        expect({ goalie: access("t-c"), teammate: access("t-b") }).toEqual({
+          goalie: granted(dispute === "none" ? all : safe),
+          teammate: granted(safe),
+        });
+      }),
+  );
+
+  it("keeps group lesson jumps on the safe game even at identical recording times", () =>
+    run((sql) => {
+      session(sql, "overlap", [
+        clip(10, [read("touch", { unit: undefined })]),
+        rink(9),
+      ]);
+      session(sql, "safe", [rink(9)], true, 4);
+      const jumps = (personId: string, staff: boolean) => {
+        const view = honeView(sql, {
+          guildId,
+          userId,
+          teamId: "t",
+          personId,
+          staff,
+          admin: false,
+          review: false,
+          now,
+        });
+        const games = (source: "team" | "opponent") =>
+          view.learning?.cards
+            .find((c) => c.source === source)
+            ?.samples.flatMap((s) => (s.jump ? [s.game] : []));
+        return { team: games("team"), opponent: games("opponent") };
+      };
+      const expected = { team: ["safe"], opponent: ["safe"] };
+      expect({
+        staff: jumps("t-b", true),
+        skater: jumps("t-a", false),
+        teammate: jumps("t-b", false),
+      }).toEqual({ staff: expected, skater: expected, teammate: expected });
+    }));
+});
 
 describe("Hone+ reviewed observations", () => {
   it("keeps source times per decision in a skater scrimmage without identifying a player", () =>

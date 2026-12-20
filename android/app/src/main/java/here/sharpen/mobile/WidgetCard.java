@@ -106,7 +106,10 @@ record WidgetCard(String phase, CharSequence value, String caption, String hint,
 
     /** Keep the rink weekday across midnight and the period on the time's baseline. */
     private static CharSequence clock(Plan plan, long time, boolean use24) {
-        String line = GameTime.timeline(plan, time, use24);
+        return styledTime(plan, time, use24, GameTime.timeline(plan, time, use24));
+    }
+
+    static CharSequence styledTime(Plan plan, long time, boolean use24, String line) {
         String clock = GameTime.chip(plan, time, use24);
         int start = line.indexOf(clock);
         if (start < 0) return line;

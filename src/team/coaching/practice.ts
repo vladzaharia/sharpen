@@ -1,6 +1,7 @@
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { recordWatchSets } from "../../training/away/actions";
+import { currentSet } from "../../training/away/session";
 import {
   fitsSession,
   selectSession,
@@ -12,7 +13,7 @@ import { watchWindow } from "../../training/watch";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
 import { effectiveRank, type Rank } from "../ranks";
-import { lineupSettings } from "../smartmatch/method";
+import { honeTier, lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
 import type {
   IcePlan,
@@ -27,6 +28,7 @@ import type {
 import { recordStrength } from "./strength";
 
 type Sql = Pick<SqlStorage, "exec">;
+type Owner = Pick<PracticeActor, "teamId" | "userId" | "staff" | "personId">;
 type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
 type Stored = {
   strength?: PracticeState["strength"];
@@ -75,10 +77,10 @@ function total(drills: number[]) {
     return t + drill.minutes;
   }, 0);
 }
-function keys(a: PracticeActor) {
+function keys(a: Owner) {
   return [a.teamId, a.userId, Number(a.staff)] as const;
 }
-function read(sql: Sql, a: PracticeActor): Stored {
+function read(sql: Sql, a: Owner): Stored {
   const row = sql
     .exec<{ data: string; revision: number }>(
       "SELECT data,revision FROM hone_practice WHERE team_id=? AND owner=? AND staff=?",
@@ -98,7 +100,7 @@ function permitted(rank: Rank | null, staff: boolean) {
   return staff ? rank === "captain" || rank === "alternate" : rank !== null;
 }
 
-function eligible(sql: Sql, a: PracticeActor) {
+function currentMember(sql: Sql, a: Owner): a is Owner & { personId: string } {
   return (
     !!a.personId &&
     sql
@@ -111,12 +113,41 @@ function eligible(sql: Sql, a: PracticeActor) {
         a.userId,
         a.personId,
       )
-      .toArray().length > 0 &&
+      .toArray().length > 0
+  );
+}
+
+function eligible(sql: Sql, a: PracticeActor) {
+  return (
+    currentMember(sql, a) &&
     permitted(
       effectiveRank(sql, a.rankRoles ?? noRoles, a.personId, a.teamId, a.roles),
       a.staff,
     )
   );
+}
+
+/** The phone has already resolved the actor’s live rank. Never load other
+ * members, shared sessions or coaching evidence to refresh a widget. */
+export function ownTraining(sql: Sql, a: Owner, rank: Rank | null) {
+  if (!permitted(rank, a.staff) || !currentMember(sql, a)) return;
+  const tier = honeTier(lineupSettings(sql, a.teamId)).hone ?? "hone";
+  const { plan, favorites, strength } = read(sql, a);
+  const ice =
+    plan?.drills.length && plan.drills.every(known)
+      ? {
+          minutes: plan.minutes,
+          people: plan.people,
+          goalie: plan.goalie,
+          drills: plan.drills,
+        }
+      : undefined;
+  return {
+    tier,
+    ice,
+    favorite: favorites.find(known),
+    active: tier === "plus" ? currentSet(strength) : undefined,
+  } as const;
 }
 
 function available(sql: Sql, a: PracticeActor) {

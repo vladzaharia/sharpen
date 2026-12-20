@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, Play } from "lucide-react";
+import { ChevronLeft, Play } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
@@ -14,8 +14,8 @@ import { highlightNames } from "../../../../src/team/coaching/replay-highlights"
 import type { MotionPoint } from "../../../../src/team/coaching/replay-motion";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import { printLabel } from "../../../../src/team/coaching/replay-print";
-import { summaries, validSetup } from "../../../../src/training/summary";
 import { sameExposure, stamp } from "./clock";
+import { FilmPractice, type PracticeActions } from "./film-practice";
 import {
   atEvent,
   duringShifts,
@@ -276,7 +276,8 @@ export function Highlight({
   back,
   watch,
   freeze,
-}: {
+  ...actions
+}: PracticeActions & {
   item: ReplayHighlight;
   now?: number;
   back: () => void;
@@ -320,6 +321,7 @@ export function Highlight({
           ))}
         </ol>
       </Panel>
+      <FilmPractice target={item} {...actions} />
     </section>
   );
 }
@@ -371,13 +373,14 @@ export function Breakdown({
   onStep,
   run,
   back,
-  practice,
-}: {
+  index,
+  ...actions
+}: PracticeActions & {
   study: Study;
+  index?: number;
   onStep: (n: number) => void;
   run: () => void;
   back: () => void;
-  practice?: (i: number, setup: string) => void;
 }) {
   const { step, play: p } = study;
   const at = step !== undefined ? p.steps[step] : undefined;
@@ -386,9 +389,6 @@ export function Breakdown({
     if (study.step !== undefined && selected.current)
       revealStep(selected.current);
   }, [study]);
-  const drill = validSetup(p.drill, p.count, false)
-    ? summaries[p.drill]
-    : undefined;
   return (
     <section className="rp-stack">
       <header className="rp-line">
@@ -437,15 +437,7 @@ export function Breakdown({
       </Panel>
       <h2>Next time</h2>
       <p>{p.counter}</p>
-      {practice && drill && (
-        <>
-          <p>{p.rep}</p>
-          <Button onClick={() => practice(p.drill, `${p.count}s`)}>
-            {drill.title}
-            <ArrowRight size={18} aria-hidden />
-          </Button>
-        </>
-      )}
+      <FilmPractice target={p} index={index} {...actions} />
     </section>
   );
 }

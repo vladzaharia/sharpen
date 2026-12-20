@@ -1,10 +1,16 @@
 import { Button, Empty, ListRow, RowList } from "../../../../packages/ui/src";
-import { goalieCounters } from "../../../../src/team/coaching/reads";
-import { isRisk, topics } from "../../../../src/team/coaching/topics";
+import {
+  goalieCounters,
+  groupFindings,
+  sharedCounters,
+  teamReads,
+} from "../../../../src/team/coaching/reads";
+import { topics } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
 import { ToggleGroup } from "../lesson";
 import { Control } from "./control";
 import { Findings } from "./findings";
+import { GameCues } from "./focus";
 import {
   benchReads,
   directGames,
@@ -86,14 +92,19 @@ export function Brief({
   const competitive = game?.kind === "game" || game?.kind === "playoff";
   const opponent = competitive ? scout(data, game.opponent) : undefined;
   const filter = after ? game?.id : undefined;
-  const team = forGame(evidence?.team ?? [], filter).filter(
-    (f) => !isRisk(f.key) || f.hits > 0,
-  );
+  const team = forGame(groupFindings(evidence), filter);
   const side = opponent && {
     ...opponent,
-    findings: forGame(opponent.findings, filter),
+    group: forGame(sharedCounters(opponent), filter),
   };
-  const cues = benchReads(team, side).map((row) => ({ ...row, game: filter }));
+  const cues = benchReads(team, side).map((row) => ({
+    ...row,
+    subject:
+      row.subject.kind === "team"
+        ? { kind: "team" as const, group: true as const }
+        : { ...row.subject, group: true as const },
+    game: filter,
+  }));
   if (after)
     cues.sort(
       (a, b) =>
@@ -116,6 +127,7 @@ export function Brief({
           <h2>
             {game.title} · {dayLabel(game.startsAt)}
           </h2>
+          <GameCues surface={surface} game={game.id} />
           {active === 1 && cues.length > 0 && (
             <Bench surface={surface} items={cues} />
           )}
@@ -168,10 +180,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
   const all = data.evidence?.team ?? [];
   const items = forGame(all, game);
   const focus =
-    staff &&
-    items.find(
-      (f) => topics[f.key].kind === "own" && (!isRisk(f.key) || f.hits > 0),
-    );
+    staff && teamReads(forGame(groupFindings(data.evidence), game))[0];
   const notes = staff ? (data.notes ?? []) : [];
   const dates = gameDates(all);
   for (const row of notes)
@@ -201,6 +210,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
             change={(id) => select({ name: "team", game: id })}
           />
         )}
+        {game && <GameCues surface={surface} game={game} />}
         <Control times={data.evidence?.times} game={game} />
       </div>
       {focus && (

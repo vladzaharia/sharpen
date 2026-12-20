@@ -50,6 +50,18 @@
                 <data android:mimeType="vnd.android.cursor.item/event" />
             </intent-filter>
         </activity>
+        <service android:name=".HockeyTile$NextGame" android:exported="true" android:icon="@drawable/app_mark"
+            android:label="@string/next_game" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service android:name=".HockeyTile$Training" android:exported="true" android:icon="@drawable/tile_training"
+            android:label="@string/widget_training" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <service android:name=".PlanRefreshService"
             android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".GameWidget" android:exported="false" android:label="@string/next_game">
@@ -57,6 +69,30 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/game_widget" />
+        </receiver>
+        <receiver android:name=".GameWidget$Schedule" android:exported="false" android:label="@string/widget_schedule">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_schedule" />
+        </receiver>
+        <receiver android:name=".GameWidget$Training" android:exported="false" android:label="@string/widget_training">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_training" />
+        </receiver>
+        <receiver android:name=".GameWidget$Team" android:exported="false" android:label="@string/widget_team">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_team" />
+        </receiver>
+        <receiver android:name=".GameWidget$LockScreen" android:exported="false" android:label="@string/widget_lock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_lock" />
         </receiver>
         <activity android:name=".WidgetTeam" android:exported="true"
             android:excludeFromRecents="true" android:theme="@style/AppDialog">

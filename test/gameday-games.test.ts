@@ -474,6 +474,7 @@ describe("Device calendars", () => {
         );
       });
     expect(await read(starts)).toMatchObject({
+      opponent: "Wolves",
       confirmed: true,
       include: true,
       jersey: "dark",
@@ -487,6 +488,7 @@ describe("Device calendars", () => {
       headHome: (ends + 25 * 60) * 1000,
       back: (ends + 50 * 60) * 1000,
     });
+    expect(returning).not.toHaveProperty("opponent");
     expect(returning).not.toHaveProperty("jersey");
     expect(returning).not.toHaveProperty("room");
     expect(await read(afterMidnight, "player", "alt")).toBeUndefined();

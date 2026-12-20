@@ -1,7 +1,7 @@
 import type { GameRow } from "../games";
 import { attendanceAgrees } from "../smartmatch/evidence";
 
-import { chartAgrees, sessionSweater } from "./scrimmage-conflicts";
+import { chartAgrees, filmAgrees, sessionSweater } from "./scrimmage-conflicts";
 
 // The evidence tables join on the same recording-local print key as replay.
 // Competitive rows keep the original number. Only a confirmed own side can
@@ -12,7 +12,7 @@ export const assignedNumbers = (jobs: "hone_jobs" | "recent" = "hone_jobs") =>
   `SELECT n.job,n.number+100*n.color AS number,n.person_id,n.goalie FROM hone_numbers n
     JOIN ${jobs} j ON j.id=n.job JOIN people p ON p.id=n.person_id
     LEFT JOIN attendance a ON a.game_id=j.game_id AND a.person_id=n.person_id
-    WHERE n.disputed=0 AND p.merged_into IS NULL AND ${attendanceAgrees} AND ${sessionSweater} AND ${chartAgrees}`;
+    WHERE n.disputed=0 AND p.merged_into IS NULL AND ${attendanceAgrees} AND ${sessionSweater} AND ${chartAgrees} AND ${filmAgrees}`;
 
 type Sql = Pick<SqlStorage, "exec">;
 export type OpponentKey = Pick<

@@ -10,7 +10,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { toast } from "../../../packages/ui/src";
+import { Button, Empty, toast } from "../../../packages/ui/src";
+import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import {
   clipSources,
@@ -18,6 +19,7 @@ import {
 } from "../../../src/team/coaching/practice-reads";
 import { endpoint, post, request } from "../../client";
 import { Failure, Pending } from "../../ui";
+import { usePhone } from "../device/context";
 import {
   type HubData,
   honeEntry,
@@ -26,11 +28,15 @@ import {
   type Screen,
 } from "./data";
 import { Hub } from "./hub";
+import { draftExample, learningVisit } from "./learning";
 import { ReplayAccess } from "./replay/access";
 import { type Origin, saveOrigin } from "./return";
 import type { FilmExample } from "./review/model";
 import { WatchTraining } from "./watch";
 
+const Focus = lazy(async () => ({
+  default: (await import("./focus")).FilmFocus,
+}));
 const Learn = lazy(async () => ({
   default: (await import("./learn")).Learn,
 }));
@@ -91,6 +97,7 @@ function Workspace({
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
+  const phone = usePhone();
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const [stack, navigate] = useReducer(
@@ -159,6 +166,7 @@ function Workspace({
   useLayoutEffect(() => {
     // Practice and Review restore their own scroll positions.
     if (
+      surface === "focus" ||
       surface === "video" ||
       surface === "scrimmages" ||
       surface === "replays"
@@ -202,13 +210,25 @@ function Workspace({
       setBusy(false);
     }
   };
-  const send = (change: PracticeChange) =>
-    write(
-      { action: "practice", revision: data.practice.revision, change },
+  const send = async (change: PracticeChange) => {
+    const saved = await write(
+      {
+        action: "practice",
+        revision: data.practice.revision,
+        change,
+      },
       change.op === "watch" ? change.result.id : undefined,
     );
+    if (saved && phone?.native) phone.refresh();
+    return saved;
+  };
+  const jump = (e: LearningJump, study?: string) => {
+    leave();
+    navigate(learningVisit(e, study));
+  };
   const shared = {
     data,
+    jump,
     staff,
     go,
     busy,
@@ -222,10 +242,27 @@ function Workspace({
   const home = <Hub {...shared} picker={picker} />;
   const plus = data.plus && data.hone;
   const screen = () => {
+    if (page === "focus") {
+      if (!plus || !data.learning) return home;
+      return (
+        <Focus
+          data={data}
+          staff={staff}
+          detail={detail}
+          recording={game}
+          busy={busy}
+          save={write}
+          jump={jump}
+          go={go}
+          choose={(choose, recording) => navigate({ choose, recording })}
+          onBack={back}
+        />
+      );
+    }
     const goalie =
       page === "goalies" ||
       ((page === "library" || page === "onice") && detail === "goalie");
-    const netReview = goalie && plus && profiles(data, staff, true).length > 0;
+    const netReview = plus && profiles(data, staff, true).length > 0;
     if (page === "watch" && !clipSources(data, staff).length) return home;
     if (
       (page === "goalies" && detail === "findings" && netReview) ||
@@ -269,6 +306,7 @@ function Workspace({
     )
       return (
         <Practice
+          learning={plus ? data.learning : undefined}
           start={
             page === "goalies"
               ? detail === "basics"
@@ -278,7 +316,7 @@ function Workspace({
           }
           goalie={goalie}
           goalieReview={netReview ? () => go("goalies", "findings") : undefined}
-          offIce={goalie && plus ? () => go("away", "goalie") : undefined}
+          offIce={plus ? () => go("away", "goalie") : undefined}
           detail={detail}
           origin={shared.origin}
           skills={stack.at(-1)?.filters?.skills}
@@ -324,6 +362,9 @@ function Workspace({
           playerView={playerView}
           onBack={back}
           bookmark={bookmark}
+          learn={(detail, fromReplay) =>
+            navigate({ page: "focus", detail, fromReplay })
+          }
           practice={(page, detail, fromReplay) =>
             navigate({ page, detail, fromReplay })
           }
@@ -361,6 +402,8 @@ function Workspace({
           data={data}
           onBack={back}
           refresh={() => void query.refetch()}
+          save={write}
+          busy={busy}
         />
       );
     if (
@@ -371,18 +414,30 @@ function Workspace({
       page !== "replays" &&
       page !== "scrimmages" &&
       (staff || page === "prep" || page === "review" || page === "team")
-    )
+    ) {
+      const selected =
+        page === "example" ? draftExample(data, staff, game, detail) : example;
+      if (page === "example" && !selected)
+        return (
+          <div className="app-content">
+            <Empty>Clip unavailable</Empty>
+            <Button onClick={back}>Back</Button>
+          </div>
+        );
       return (
         <Review
           data={data}
           staff={staff}
-          start={page}
-          example={example}
-          game={game}
+          start={page === "example" ? "review" : page}
+          example={selected}
+          game={page === "example" ? selected?.game : game}
           player={player}
           clip={clip}
           onBack={back}
           resume={resume}
+          openFocus={(detail, fromReview) =>
+            navigate({ page: "focus", detail, fromReview })
+          }
           openReplay={(target, fromReview) =>
             navigate({ ...target, fromReview })
           }
@@ -392,6 +447,7 @@ function Workspace({
           dispute={write}
         />
       );
+    }
     return home;
   };
   return (

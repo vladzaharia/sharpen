@@ -55,6 +55,7 @@ struct TeamDay: Equatable, Sendable {
     let rollAlert: String?
     let schedule: String
     let stamp: String?
+    let counts: GameActivity.Roll?
     let chip: String
 
     // The Live Activity uses one line. The widget gives the count and
@@ -154,6 +155,7 @@ struct TeamDay: Equatable, Sendable {
         }
         // Every observed value expires on the phone, even if an update is missed.
         tally = count
+        counts = phase == .replies || phase == .roll ? roll : nil
         until = observed ? min(next, state.checked.addingTimeInterval(300)) : next
         stamp = observed ? "As of \(state.time(state.checked))" : nil
         arrivalsWhenShort = rinkNotice == nil ? supporting : nil
@@ -164,7 +166,7 @@ struct TeamDay: Equatable, Sendable {
 }
 
 extension GameActivity.Roll {
-    fileprivate func coverage(practice: Bool, atRink: Bool) -> String {
+    func coverage(practice: Bool, atRink: Bool) -> String {
         if goalies == 0 { return practice ? "" : "No goalie confirmed" }
         guard atRink, let here = goaliesHere, goalies > 0 else {
             return goalies == 1 ? "1 goalie expected" : "\(goalies) goalies expected"

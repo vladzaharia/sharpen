@@ -245,7 +245,11 @@ final class DeviceBridge {
                         finish(null);
                     });
                 }
-                case "widget" -> show(() -> finish(GameWidget.pin(activity) ? null : "unavailable"));
+                case "widget", "widgetSchedule", "widgetTraining", "widgetKit", "widgetRoll" -> {
+                    WidgetKind kind = WidgetKind.forAction(request.action());
+                    if (kind == null) finish("unsupported");
+                    else show(() -> finish(GameWidget.pin(activity, kind) ? null : "unavailable"));
+                }
                 case "search" -> GameFinder.enable(activity, current, request.enabled()).thenRun(() -> work(() -> {
                     Sample sample = current();
                     if (sample != null) status(sample);
@@ -420,7 +424,9 @@ final class DeviceBridge {
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
                     "follow", "gameDay", "background", "search"));
             if (WorkoutHealth.available(activity)) features.add("workout");
-            if (GameWidget.supported(activity)) features.add("widget");
+            if (GameWidget.supported(activity)) {
+                for (WidgetKind kind : WidgetKind.values()) features.add(kind.action);
+            }
             if (stride) {
                 features.add("conflicts");
                 if (new Intent(AlarmClock.ACTION_SET_ALARM).resolveActivity(activity.getPackageManager()) != null) {

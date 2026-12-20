@@ -9,12 +9,22 @@ import {
   Sheet,
 } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
+import { monthDay } from "../../../src/core/game-clock";
+import { lineDrills } from "../../../src/team/coaching/reads";
+import { type Metric, topics } from "../../../src/team/coaching/topics";
+import { filmClock } from "../../../src/team/film-facts";
 import { slotTitle } from "../../../src/team/lineup-slots";
 import type { DraftInsights } from "../../../src/team/smartmatch/insights";
 import {
+  type DraftLine,
+  type DraftRoster,
+  draftLabels,
   draftReasons,
   draftSummary,
+  groupLabel,
+  hubNames,
 } from "../../../src/team/smartmatch/reasons";
+import type { UnitReview } from "../../../src/team/smartmatch/unit-review";
 import type { Game } from "../gameday/ops";
 import { HoneLink } from "./entry";
 
@@ -24,20 +34,41 @@ type Props = {
   disabled: boolean;
 };
 
+type ReviewProps = {
+  draft: DraftInsights;
+  game?: Game;
+  /** Only the staff hub supplies a team without an editable roster. */
+  team?: string;
+  opponent?: string;
+  next?: string;
+  roster?: DraftRoster;
+};
+
+function current(game: Game, draft: DraftInsights) {
+  return (
+    !!game.team &&
+    game.team.id === game.teamId &&
+    game.team.coaching !== false &&
+    game.team.hone !== "training" &&
+    game.honeEnabled !== false &&
+    game.lineupEnabled !== false &&
+    game.method === "smart" &&
+    Number.isSafeInteger(draft.revision) &&
+    game.roster?.revision === draft.revision &&
+    game.draftInsights?.revision === draft.revision &&
+    game.draftInsights.evidenceVersion === draft.evidenceVersion
+  );
+}
+
 export function DraftCheck(props: Props) {
   const { game } = props;
   const draft = game.draftInsights;
-  if (
-    !draft ||
-    game.roster?.revision !== draft.revision ||
-    game.team?.coaching === false ||
-    game.honeEnabled === false ||
-    game.method !== "smart"
-  )
-    return null;
+  if (!draft || !current(game, draft)) return null;
   // A poll can change who moves, even with the same two slot names.
   const key = JSON.stringify([
     game.id,
+    game.teamId,
+    game.team?.hone,
     draft.revision,
     draft.evidenceVersion,
     draft.alternative,
@@ -69,20 +100,21 @@ function CurrentDraft({
       </Button>
       {open && (
         <DraftSheet draft={draft} game={game} onClose={() => show(false)}>
-          {draft.alternative && (
-            <Swap
-              game={game}
-              draft={draft}
-              disabled={disabled}
-              onSwap={(from, to, version) => {
-                show(false);
-                onSwap(from, to, version);
-              }}
-            />
-          )}
-          {draft.matchup && (
-            <Matchup team={game.teamId} matchup={draft.matchup} />
-          )}
+          {draft.alternative &&
+            Number.isSafeInteger(draft.evidenceVersion) &&
+            ((!draft.comparison?.review &&
+              !draft.comparison?.related?.length) ||
+              game.team?.hone === "plus") && (
+              <Swap
+                game={game}
+                draft={draft}
+                disabled={disabled}
+                onSwap={(from, to, version) => {
+                  show(false);
+                  onSwap(from, to, version);
+                }}
+              />
+            )}
         </DraftSheet>
       )}
     </>
@@ -90,13 +122,10 @@ function CurrentDraft({
 }
 
 export function DraftSheet({
-  draft,
-  game,
   onClose,
   children,
-}: {
-  draft: DraftInsights;
-  game?: Game;
+  ...review
+}: ReviewProps & {
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -110,8 +139,7 @@ export function DraftSheet({
       className="hone-draft-sheet"
     >
       <DraftReasons
-        draft={draft}
-        game={game}
+        {...review}
         focusTotals={(node) => {
           totals.current = node?.querySelector("summary") ?? node;
         }}
@@ -122,31 +150,38 @@ export function DraftSheet({
 }
 
 function playerNames(game: Game) {
-  const names = new Map<string, string>();
-  const people = new Map(game.people.map((p) => [p.id, p]));
-  for (const { slot, personId } of game.roster?.slots ?? []) {
-    const person = personId && people.get(personId);
-    if (!person) continue;
-    const { id, name, number } = person;
-    const duplicate =
-      number && game.people.some((p) => p.name === name && p.id !== id);
-    names.set(slot, duplicate ? `#${number} ${name}` : name);
-  }
-  return names;
+  return new Map(draftLabels(game.roster?.slots ?? [], game.people));
 }
 
 export function DraftReasons({
   draft,
   game,
+  team: hubTeam,
+  next,
+  roster,
+  opponent,
   focusTotals,
-}: {
-  draft: DraftInsights;
-  game?: Game;
+}: ReviewProps & {
   focusTotals?: (node: HTMLElement | null) => void;
 }) {
-  const lines = draftReasons(draft);
-  const names =
-    game?.roster?.revision === draft.revision ? [...playerNames(game)] : [];
+  if (game && !current(game, draft)) return null;
+  const versioned = Number.isSafeInteger(draft.evidenceVersion);
+  const names = !versioned
+    ? undefined
+    : game
+      ? playerNames(game)
+      : hubNames(draft, hubTeam, next, roster);
+  const team =
+    versioned && (game ? game.team?.hone === "plus" && game.teamId : hubTeam);
+  const lines = draftReasons({
+    ...draft,
+    lines: team
+      ? draft.lines
+      : draft.lines?.map((line) => ({ ...line, connected: undefined })),
+  });
+  const swap = draft.alternative;
+  const proposed = swap && draft.comparison?.review;
+  const related = swap ? draft.comparison?.related : undefined;
   const totals = [
     counted(draft.skaters, "skater"),
     counted(draft.goalies, "goalie"),
@@ -176,41 +211,249 @@ export function DraftReasons({
       )}
       {lines.length > 0 && (
         <DescriptionList className="hone-draft-lines">
-          {lines.map(({ title, facts }) => {
-            const players = names
+          {lines.map(({ title, facts }, i) => {
+            const connected = draft.lines?.[i]?.connected;
+            const players = [...(names ?? [])]
               .filter(([slot]) => slotTitle(slot) === title)
-              .map(([, name]) => name)
-              .join(", ");
+              .map(([, name]) => name);
             return (
               <KeyValue key={title} label={title}>
-                {players && <span>{players}</span>}
+                {players.length > 0 &&
+                  players.length === draft.lines?.[i]?.filled && (
+                    <span>{players.join(", ")}</span>
+                  )}
                 <span className="hone-draft-facts">{facts.join(" · ")}</span>
+                {team && connected && (
+                  <Sighting team={team} connected={connected} names={names} />
+                )}
               </KeyValue>
             );
           })}
         </DescriptionList>
       )}
+      {team && (!!draft.units?.length || proposed || !!related?.length) && (
+        <section className="hone-draft-section">
+          <div className="hone-draft-heading">
+            <h3>Past plays together</h3>
+            <span className="hone-draft-facts">Manual review only</span>
+          </div>
+          <ul className="hone-draft-units">
+            {draft.units?.map((unit) => (
+              <Unit
+                key={JSON.stringify([unit.slots, unit.key])}
+                unit={unit}
+                team={team}
+                names={names}
+              />
+            ))}
+            {proposed && (
+              <Unit unit={proposed} team={team} names={names} swap={swap} />
+            )}
+            {related?.map((unit) => (
+              <Unit
+                key={JSON.stringify(["formed", unit.slots, unit.key])}
+                unit={unit}
+                team={team}
+                names={names}
+                swap={swap}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      {team && draft.matchup && (
+        <Matchup
+          team={team}
+          matchup={draft.matchup}
+          opponent={game ? String(game.opponent ?? "").trim() : opponent}
+        />
+      )}
+      {team && <LinePractice team={team} draft={draft} />}
     </>
   );
 }
 
+function LinePractice({ team, draft }: { team: string; draft: DraftInsights }) {
+  const drills = lineDrills(draft);
+  if (!drills.length) return null;
+  return (
+    <section className="hone-draft-section">
+      <h3>Practice together</h3>
+      <ul className="hone-draft-units">
+        {drills.map(({ i, count, detail, title, cue }) => (
+          <li key={`${i}.${detail}`}>
+            <div>{cue}</div>
+            <HoneLink
+              staff
+              className="button button--secondary"
+              team={team}
+              section={i}
+              detail={detail}
+            >
+              {title} · {counted(count, "skater")}
+            </HoneLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type Names = ReadonlyMap<string, string>;
+
+function Sighting({
+  team,
+  connected,
+  names,
+}: {
+  team: string;
+  connected: NonNullable<DraftLine["connected"]>;
+  names?: Names;
+}) {
+  const { source, at, slots } = connected;
+  const scrimmage = source.startsWith("scrimmage-");
+  return (
+    <HoneLink
+      staff
+      className="button button--secondary"
+      team={team}
+      section={scrimmage ? "scrimmages" : "replays"}
+      game={scrimmage ? source.slice("scrimmage-".length) : source}
+      replay={String(at)}
+    >
+      Replay {filmClock(at)} · {groupLabel(slots, names)}
+    </HoneLink>
+  );
+}
+
+const outcomes: Partial<Record<Metric, string>> = {
+  retrieval: "Completed first passes",
+  support: "Clear outlets before the pass",
+  press1: "Controlled exits",
+  press2: "Controlled exits",
+  finish: topics.finish.name,
+};
+
+function Unit({
+  unit,
+  team,
+  names,
+  swap,
+}: {
+  unit: UnitReview;
+  team: string;
+  names?: Names;
+  swap?: DraftInsights["alternative"];
+}) {
+  const { key, slots, hits, seen, example, contrast } = unit;
+  const first = slots[0];
+  if (!first || !outcomes[key]) return null;
+  // Proposed slots describe the destination. Read each occupant from the
+  // current roster before the swap, including the skaters who stay put.
+  const before = swap
+    ? slots.map((s) =>
+        s === swap.from ? swap.to : s === swap.to ? swap.from : s,
+      )
+    : slots;
+  return (
+    <li>
+      <p>
+        {swap && "After swap · "}
+        {slotTitle(first)} · {groupLabel(before, names)}
+      </p>
+      <div>
+        <h4>{outcomes[key]}</h4>
+        <p>
+          <strong>
+            {hits} of {seen}
+          </strong>{" "}
+          {topics[key].denom}
+        </p>
+        <Sample games={unit.games} unclear={unit.unclear} />
+      </div>
+      {(example || contrast) && (
+        <div className="hone-draft-examples">
+          {[example, contrast].map((play) =>
+            play ? (
+              <HoneLink
+                key={play.clip}
+                staff
+                className="button button--secondary"
+                team={team}
+                section="example"
+                game={play.clip}
+                detail={key}
+              >
+                {play === example ? "Example" : "Contrast"} {filmClock(play.at)}
+              </HoneLink>
+            ) : null,
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Sample({ games, unclear }: { games: number; unclear?: number }) {
+  return (
+    <p className="hone-draft-facts">
+      {counted(games, "game")}
+      {unclear ? ` · ${unclear} unclear, excluded` : ""}
+    </p>
+  );
+}
+
+const forecheck = { one: "One forechecker", two: "Two forecheckers" };
+
 function Matchup({
   team,
   matchup,
+  opponent,
 }: {
   team: string;
   matchup: NonNullable<DraftInsights["matchup"]>;
+  opponent?: string;
 }) {
-  const { pressure, games, attempts, unclear, reviewedOnly } = matchup;
+  const {
+    pressure,
+    games,
+    attempts,
+    matched,
+    unclear,
+    reviewedOnly,
+    examples,
+  } = matchup;
   return (
     <section className="hone-draft-section">
-      <h3>{reviewedOnly ? "Scouting only" : "Opponent matchup"}</h3>
-      <p>
-        {pressure === "one" ? "One forechecker" : "Two forecheckers"} ·{" "}
-        {counted(attempts, reviewedOnly ? "reviewed exit" : "exit")} over{" "}
-        {counted(games, "game")}
-        {unclear ? ` · ${unclear} unclear` : ""}
-      </p>
+      <div className="hone-draft-heading">
+        <h3>{opponent ? `Pressure from ${opponent}` : "Opponent matchup"}</h3>
+        {(opponent || reviewedOnly) && (
+          <span className="hone-draft-facts">
+            {reviewedOnly ? "Scouting only" : "Opponent matchup"}
+          </span>
+        )}
+      </div>
+      <div>
+        <p>
+          {forecheck[pressure]}
+          {matched === undefined ? " · " : ` on ${matched} of `}
+          {counted(attempts, reviewedOnly ? "reviewed exit" : "exit")}
+        </p>
+        <Sample games={games} unclear={unclear} />
+      </div>
+      {examples?.map((e) => (
+        <HoneLink
+          key={e.watch}
+          staff
+          className="button button--secondary"
+          team={team}
+          section="example"
+          game={e.watch}
+          detail={e.key}
+        >
+          {forecheck[e.pressure]} · {monthDay(e.startsAt)} · {filmClock(e.at)}
+        </HoneLink>
+      ))}
       <HoneLink staff team={team} section="matchups">
         Head to head
       </HoneLink>
@@ -244,7 +487,9 @@ function Swap({
         </KeyValue>
         {comparison && (
           <>
-            <KeyValue label="Gain">{comparison.gains.join(" · ")}</KeyValue>
+            {comparison.gains.length > 0 && (
+              <KeyValue label="Gain">{comparison.gains.join(" · ")}</KeyValue>
+            )}
             {comparison.costs.length > 0 && (
               <KeyValue label="Cost">{comparison.costs.join(" · ")}</KeyValue>
             )}

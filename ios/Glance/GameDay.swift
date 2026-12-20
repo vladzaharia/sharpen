@@ -72,8 +72,8 @@ struct GameDay: Equatable, Sendable {
     let shortcut: Shortcut
     let counter: ClosedRange<Date>
 
-    init?(_ state: GameActivity.Trip, at date: Date) {
-        guard state.captain != true, date < state.visibleUntil else { return nil }
+    static func remaining(_ state: GameActivity.Trip, at date: Date) -> ArraySlice<Step> {
+        guard state.captain != true, date < state.visibleUntil else { return [] }
 
         // Walking backwards keeps the later action when two times tie.
         // A zero-minute drive or a missing prep time never adds a stage.
@@ -95,10 +95,16 @@ struct GameDay: Equatable, Sendable {
             }
         }
         // An early final starts wrap-up without moving the planned journey home.
-        let future = steps.drop(while: {
+        return steps.drop(while: {
             $0.time <= date || (state.final == true && $0.target != .headHome && $0.target != .home)
         })
+    }
+
+    init?(_ state: GameActivity.Trip, at date: Date) {
+        let future = Self.remaining(state, at: date)
         guard let first = future.first else { return nil }
+        let start = Step(target: .start, time: state.start)
+        let end = Step(target: .end, time: state.end)
         next = first
         counter = date...first.time
         switch first.target {

@@ -104,7 +104,7 @@ struct DeviceReply: Encodable {
 }
 
 extension String {
-    fileprivate func isToken(max: Int = 100) -> Bool {
+    func isToken(max: Int = 100) -> Bool {
         (1...max).contains(utf8.count)
             && utf8.allSatisfy {
                 (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0)
@@ -116,7 +116,7 @@ extension String {
         utf8.count == 32 && utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
-    fileprivate func isPlainText(_ limit: Int) -> Bool {
+    func isPlainText(_ limit: Int) -> Bool {
         utf16.count <= limit && !unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 }
@@ -181,6 +181,7 @@ struct PhonePlan: Codable, Sendable {
     var cancelled: Bool
     var team: String?
     var teamId: String?
+    var opponent: String?
     var leave: Int64?
     var arrive: Int64?
     var dress: Int64?
@@ -225,7 +226,7 @@ struct PhonePlan: Codable, Sendable {
             zone.utf8.count <= 100, TimeZone(identifier: zone) != nil,
             start >= from - 86_400_000, end <= to + 3 * 86_400_000,
             start < end, end - start <= 7 * 86_400_000,
-            [team, jersey, spot, room].compactMap({ $0 }).allSatisfy({ $0.isPlainText(300) }),
+            [team, opponent, jersey, spot, room].compactMap({ $0 }).allSatisfy({ $0.isPlainText(300) }),
             (duties ?? []).count <= 32, duties?.allSatisfy({ $0.isPlainText(180) }) != false,
             (bench ?? []).count <= 100, bench?.allSatisfy({ $0.isPlainText(500) }) != false,
             [leave, arrive, dress, pack, headHome, back].compactMap({ $0 }).allSatisfy({
@@ -305,6 +306,7 @@ struct PhoneSchedule: Codable, Sendable {
     var refresh: String?
     var skates: [Skates]?
     var rules: [Rule]?
+    var training: [PhoneTraining]?
 
     func validate() throws {
         guard scope.opaqueID, (946_684_800_000...4_102_444_800_000).contains(at),
@@ -315,6 +317,12 @@ struct PhoneSchedule: Codable, Sendable {
             skates?.allSatisfy(\.valid) != false, Set((skates ?? []).map(\.id)).count == (skates ?? []).count,
             plans.count <= 512, Set(plans.map(\.id)).count == plans.count
         else { throw DeviceFailure.failed }
+        if let training {
+            guard training.count <= 12, training.isEmpty || guild != nil, training.allSatisfy({ $0.valid(guild: guild) }),
+                Set(training.map(\.id)).count == training.count,
+                Set(training.map(\.teamId)).count == training.count
+            else { throw DeviceFailure.failed }
+        }
         if let guild {
             guard (17...20).contains(guild.utf8.count), guild.utf8.allSatisfy({ (48...57).contains($0) }),
                 plans.allSatisfy({ plan in

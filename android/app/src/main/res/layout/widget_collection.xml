@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_collection"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_panel">
+    <LinearLayout
+        android:id="@+id/widget_header"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:orientation="vertical" android:layout_weight="1" />
+    <LinearLayout
+        android:id="@+id/widget_lines"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:showDividers="middle"
+        android:divider="@drawable/widget_rule" />
+    <LinearLayout
+        android:id="@+id/widget_controls"
+        android:layout_width="match_parent" android:layout_height="52dp"
+        android:paddingHorizontal="10dp" android:paddingBottom="4dp"
+        android:gravity="center_vertical" android:baselineAligned="false">
+        <Button
+            android:id="@+id/widget_primary" style="@style/WidgetAction" />
+        <Button
+            android:id="@+id/widget_secondary" style="@style/WidgetAction"
+            android:layout_marginStart="6dp" />
+    </LinearLayout>
+</LinearLayout>

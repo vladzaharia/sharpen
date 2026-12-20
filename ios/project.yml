@@ -75,6 +75,9 @@ targetTemplates:
     sources:
       - path: Glance
       - path: ${application}/Assets.xcassets
+      - path: ../assets/widget-drills/drills
+        type: folder
+        buildPhase: resources
       - path: Widgets
         excludes:
           - Info.plist
@@ -91,6 +94,7 @@ targetTemplates:
         INFOPLIST_FILE: Widgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: Widgets/Keychain.entitlements
         CODE_SIGN_STYLE: Automatic
+        SHARPEN_PARENT_NAME: ${application}
         SHARPEN_PARENT_ID: here.sharpen.${slug}
         PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.${slug}.widgets
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) ${product} WIDGETS

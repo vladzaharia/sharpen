@@ -29,8 +29,8 @@ import {
   type Reply,
   send,
 } from "./bridge";
-
 import { DeviceContext, type Options } from "./phone-state";
+import { refreshAgenda } from "./refresh";
 
 export { type Phone, usePhone } from "./phone-state";
 
@@ -144,7 +144,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       if (event.type !== "updated" || event.action.type !== "success") return;
       window.clearTimeout(active);
       active = window.setTimeout(
-        () => void client.invalidateQueries({ queryKey }),
+        () => void refreshAgenda(client, queryKey),
         250,
       );
     });
@@ -155,7 +155,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
   }, [native, client, queryKey]);
 
   const refresh = useCallback(() => {
-    if (enabled) void client.invalidateQueries({ queryKey });
+    if (enabled) void refreshAgenda(client, queryKey);
     else setRequested(true);
   }, [client, queryKey, enabled]);
   const request = useCallback(

@@ -62,6 +62,28 @@ const sweater = (row: "n" | "owner") => `CASE
 
 export const sessionSweater = sweater("n");
 
+// Re-evaluate imported jersey assignments, including rows written before
+// conflict invalidation existed. A second wearer is possible at practice
+// only when the same receipt independently confirms both different colors.
+export const filmAgrees = `NOT EXISTS (
+  SELECT 1 FROM game_film f JOIN games g ON g.id=f.game_id
+  WHERE f.game_id=j.game_id AND ${filmDateAgrees} AND (
+    (f.person_id=n.person_id AND (
+      json_extract(f.report,'$.number') IS NOT n.number OR
+      json_extract(f.report,'$.role') IS NOT CASE n.goalie WHEN 1 THEN 'goalie' ELSE 'skater' END
+    )) OR (f.person_id<>n.person_id AND json_extract(f.report,'$.number')=n.number
+      AND NOT EXISTS (
+        SELECT 1 FROM hone_numbers owner JOIN people who ON who.id=owner.person_id
+        LEFT JOIN attendance a ON a.game_id=g.id AND a.person_id=owner.person_id
+        WHERE j.kind=g.kind AND j.kind IN ('practice','scrimmage')
+          AND owner.job=n.job AND owner.person_id=f.person_id AND owner.number=n.number
+          AND owner.disputed=0 AND who.merged_into IS NULL AND ${attendanceAgrees}
+          AND owner.goalie=(json_extract(f.report,'$.role')='goalie')
+          AND n.color<>owner.color AND ${sweater("owner")}
+      ))
+  )
+)`;
+
 // A chart confirms a person and number only. Players may reuse that number
 // if the same job confirms distinct colors for them and the chart owner.
 const conflicts = `(

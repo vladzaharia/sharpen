@@ -108,11 +108,25 @@ export class Training {
     return this.button("plan", this.staff ? "Group plan" : "My plan");
   }
 
+  game(id: string) {
+    const game = encodeURIComponent(id);
+    const path = this.staff
+      ? `/apps/gameday/${game}`
+      : `${playerPaths.games}/${game}`;
+    const url = new URL(webUrl(path, this.actor.guildId));
+    url.searchParams.set("team", this.actor.teamId);
+    if (this.staff) url.searchParams.set("tab", "game");
+    return link("Open game", url.href);
+  }
+
   open(
     label: string,
     section:
       | { drill: number; group: string }
-      | { session: number }
+      | { focus: string; recording?: string }
+      | { example: string; key: string }
+      | { reel: string; replay: number }
+      | { session: number | string }
       | { scrimmage: string; number?: number; replay?: number }
       | "replays"
       | { away: string }
@@ -140,7 +154,23 @@ export class Training {
     if (typeof section === "string") {
       url.searchParams.set("section", section);
       if (game) url.searchParams.set("game", game);
+      if (section === "goalies") url.searchParams.set("detail", "findings");
       if (section === "replays" && game) url.searchParams.set("replay", "0");
+    } else if ("example" in section) {
+      check(
+        this.staff && this.data.hone && this.data.plus && !this.actor.review,
+      );
+      url.searchParams.set("section", "example");
+      url.searchParams.set("game", section.example);
+      url.searchParams.set("detail", section.key);
+    } else if ("reel" in section) {
+      url.searchParams.set("section", "replays");
+      url.searchParams.set("game", section.reel);
+      url.searchParams.set("replay", String(section.replay));
+    } else if ("focus" in section) {
+      url.searchParams.set("section", "focus");
+      url.searchParams.set("detail", section.focus);
+      if (section.recording) url.searchParams.set("game", section.recording);
     } else if ("away" in section) {
       url.searchParams.set("section", "away");
       url.searchParams.set("detail", section.away);
@@ -214,9 +244,13 @@ export class Training {
     });
   }
 
+  update(write: () => void) {
+    this.once(write);
+    this.data = honeView(this.sql, this.actor);
+  }
+
   dispute(game: string) {
     check(this.data.plus && !this.staff, "Review unavailable.");
-    this.once(() => challenge(this.sql, this.actor, game));
-    this.data = honeView(this.sql, this.actor);
+    this.update(() => challenge(this.sql, this.actor, game));
   }
 }

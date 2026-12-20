@@ -141,6 +141,79 @@ export async function accountControls(page, shot) {
     await features.textContent(),
     apple ? /Spotlight.*team event locations/ : /rinks and rulebook entries/,
   );
+  const widgetPicker = features.getByRole("combobox", { name: "Widget" });
+  const add = button(features, "Add widget");
+  if (apple) {
+    assert.equal(await widgetPicker.count(), 0);
+    assert.equal(await add.count(), 0);
+  } else {
+    const player = await page.evaluate(() =>
+      window.phoneState.features.includes("widgetKit"),
+    );
+    const widgetCalls = () =>
+      page.evaluate(() =>
+        window.phoneCalls
+          .map(({ action }) => action)
+          .filter((action) => action.startsWith("widget")),
+      );
+    const choices = [
+      ["Next game", "widget"],
+      ["Schedule", "widgetSchedule"],
+      ["Training", "widgetTraining"],
+      player ? ["My kit", "widgetKit"] : ["Roll call", "widgetRoll"],
+    ];
+    await widgetPicker.waitFor();
+    const before = await widgetCalls();
+    for (const [i, [choice, action]] of choices.entries()) {
+      await widgetPicker.click();
+      const options = page.getByRole("option");
+      await options.first().waitFor();
+      assert.deepEqual(
+        await options.allTextContents(),
+        choices.map(([label]) => label),
+      );
+      await page.getByRole("option", { name: choice, exact: true }).click();
+      assert.equal((await widgetCalls()).length, before.length + i);
+      const size = page.viewportSize();
+      if (choice === "Training" && size.width >= 1100) {
+        try {
+          await page.setViewportSize({ width: 390, height: 844 });
+          await shot("widget-training");
+          await page.setViewportSize({ width: 320, height: 680 });
+          await setTextScale(page, 200);
+          await add.scrollIntoViewIfNeeded();
+          for (const control of [widgetPicker, add]) {
+            assert.ok(
+              await control.evaluate((node) => {
+                const box = node.getBoundingClientRect();
+                return (
+                  box.left >= 0 &&
+                  box.right <= innerWidth &&
+                  node.scrollWidth <= node.clientWidth + 1
+                );
+              }),
+              "The widget controls fit a narrow screen at double text size",
+            );
+          }
+          await shot("widget-large-text");
+        } finally {
+          await setTextScale(page, null);
+          await page.setViewportSize(size);
+        }
+      }
+      await add.click();
+      await page.waitForFunction(
+        (action) =>
+          window.phoneCalls.filter((c) => c.action.startsWith("widget")).at(-1)
+            ?.action === action,
+        action,
+      );
+    }
+    assert.deepEqual(await widgetCalls(), [
+      ...before,
+      ...choices.map(([, action]) => action),
+    ]);
+  }
   await shot("phone-features");
   await page.keyboard.press("Escape");
   await features.waitFor({ state: "hidden" });
@@ -520,6 +593,13 @@ export async function installPhone(
       ];
       if (platform === "iOS") features.push("drive");
       if (platform === "iOS" && watch) features.push("training");
+      if (platform === "Android")
+        features.push(
+          "widget",
+          "widgetSchedule",
+          "widgetTraining",
+          app === "player" ? "widgetKit" : "widgetRoll",
+        );
       if (gameDay) features.push("gameDay");
       if (app === "gameday" && gameDay === "team") features.push("teamFollow");
       if (app === "player") {

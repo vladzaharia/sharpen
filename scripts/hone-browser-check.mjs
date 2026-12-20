@@ -14,6 +14,7 @@ import {
 } from "./gameday-harness.mjs";
 import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
+import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import { visitHone } from "./hone-menu.mjs";
 import {
   checkGameReplay,
@@ -135,7 +136,7 @@ async function enter(t, options) {
   );
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");
-  if (!options.archive) {
+  if (!options.archive || options.learning) {
     const opener = button(page, "Open drill");
     await opener.waitFor();
     assert.equal(
@@ -178,7 +179,8 @@ async function enter(t, options) {
   const hub = page.locator(".hone-hub");
   await page.evaluate(() => document.fonts.ready);
   const sections = await hub.locator(".hone-grid h2").allTextContents();
-  if (options.archive) assert.equal(sections[0], "Scrimmages");
+  if (options.archive && !options.learning)
+    assert.equal(sections[0], "Scrimmages");
   else if (plus)
     assert.ok(sections.includes(staff ? "Team review" : "Film room"));
   else assert.equal(sections[0], "Drills");
@@ -880,6 +882,15 @@ async function checkHealth(platform, staff) {
     await page.locator(".hp-history summary").first().click();
     await save.waitFor();
     await capture(t, `health-${platform}-ice`);
+    const saveBox = await save.boundingBox();
+    const removeBox = await button(page, "Remove from log").boundingBox();
+    assert.ok(saveBox && removeBox);
+    assert.ok(
+      saveBox.x + saveBox.width < removeBox.x ||
+        saveBox.y + saveBox.height < removeBox.y,
+      "Separate the workout export from removing a log entry",
+    );
+    assert.equal(saveBox.height, removeBox.height);
     const writes = traffic.writes.length;
     assert.deepEqual(await workouts(), []);
     await page.evaluate(() => Reflect.set(window, "deniedFeature", "workout"));
@@ -1168,6 +1179,35 @@ async function runChecks() {
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
     "Use a local preview.",
   );
+  if (!replayOnly) {
+    const studyOnly = process.argv.includes("--study");
+    for (const size of sizes)
+      for (const staff of [false, true])
+        if (
+          studyOnly ||
+          (size[0] === "phone" && !staff) ||
+          (size[0] === "desktop" && staff)
+        )
+          await check(
+            size,
+            { staff, tier: "plus", archive: true, learning: true },
+            checkTeaching(capture),
+          );
+    if (studyOnly) return;
+    for (const size of sizes)
+      for (const staff of [false, true])
+        await check(
+          size,
+          {
+            staff,
+            tier: "plus",
+            learning: true,
+            theme: size[0] === "tablet" ? "team-light" : "app",
+          },
+          checkLearning(capture),
+        );
+    if (process.argv.includes("--learning")) return;
+  }
   for (const size of sizes) {
     for (const staff of [false, true])
       await check(size, { archive: true, staff, tier: "plus" }, scrimmages);

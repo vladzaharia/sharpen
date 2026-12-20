@@ -83,37 +83,59 @@ struct OpenTripShortcut: LiveActivityIntent {
             return .result()
         }
     }
+#endif
 
-    @available(iOS 18.0, *)
-    enum HockeyTask: String, AppEnum {
+@available(iOS 18.0, *)
+enum HockeyTask: String, AppEnum {
+    case next, training
+    #if STRIDE
         case subs, bag, rink
-        static var typeDisplayRepresentation: TypeDisplayRepresentation { "Hockey" }
-        static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
-            [.subs: "Sub availability", .bag: "Pack my bag", .rink: "At the rink"]
-        }
+    #else
+        case roll
+    #endif
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Hockey" }
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
+        #if STRIDE
+            [.next: "Next game", .training: "Training", .subs: "Sub availability", .bag: "Pack my bag", .rink: "At the rink"]
+        #else
+            [.next: "Next game", .training: "Training", .roll: "Roll call"]
+        #endif
     }
+}
 
-    /// OpenIntent is in both targets. Selecting a control opens the same
-    /// authenticated, interactive choice as Shortcuts, with no side effects.
-    @available(iOS 18.0, *)
-    struct OpenHockeyTask: OpenIntent {
-        static var title: LocalizedStringResource { "Open hockey task" }
-        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
-        @Parameter(title: "Task") var target: HockeyTask
+/// The control stores only the requested action. Resolve it from the current
+/// account in the app after unlock, even when the control is used offline.
+@available(iOS 18.0, *)
+struct OpenHockeyTask: OpenIntent {
+    static var title: LocalizedStringResource { "Open hockey task" }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+    @Parameter(title: "Task") var target: HockeyTask
 
-        init() {}
-        init(_ target: HockeyTask) { self.target = target }
+    init() {}
+    init(_ target: HockeyTask) { self.target = target }
 
-        @MainActor
-        func perform() async throws -> some IntentResult {
-            #if !WIDGETS
-                switch target {
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if !WIDGETS
+            switch target {
+            case .next: open(.next)
+            case .training: open(.training)
+            #if STRIDE
                 case .subs: _ = try await OfferToSub().perform()
                 case .bag: _ = try await PackBag().perform()
                 case .rink: _ = try await AtRink().perform()
-                }
+            #else
+                case .roll: open(.roll)
             #endif
-            return .result()
-        }
+            }
+        #endif
+        return .result()
     }
-#endif
+
+    #if !WIDGETS
+        @MainActor private func open(_ kind: HockeyWidgetKind) {
+            let now = Date().milliseconds
+            SceneDelegate.open(kind.controlDestination(in: PhoneStore.current.card(at: now), at: now))
+        }
+    #endif
+}

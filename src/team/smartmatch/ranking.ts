@@ -46,11 +46,12 @@ export type Ranking = {
   alternative: Comparison | null;
   evaluated: number;
 };
+type Supported = (from: string, to: string) => boolean;
 const EPS = 1e-9;
 const MARGIN = 0.25;
 const defaults = compileSources();
 
-function groupOf(seat: Seat): Group | null {
+export function groupOf(seat: Seat): Group | null {
   switch (seat.position) {
     case "W":
     case "C":
@@ -92,7 +93,7 @@ export function validShape(slots: Seat[], positional: boolean) {
   return true;
 }
 
-function safe(before: Choice, after: Choice, original: Choice) {
+function safe(before: Choice, after: Choice, original: Choice, manual = false) {
   if (
     after.violations > before.violations ||
     after.imbalance > before.imbalance + EPS
@@ -103,6 +104,19 @@ function safe(before: Choice, after: Choice, original: Choice) {
   const spread = (x: Choice) =>
     Math.max(...x.units.map((u) => u.production)) -
     Math.min(...x.units.map((u) => u.production));
+  // A film example cannot buy a concession in production balance or
+  // coverage, even when a source is missing from the weighted score.
+  if (
+    manual &&
+    (spread(after) > spread(before) + EPS ||
+      after.units.some((unit, i) => {
+        const prior = before.units[i];
+        return (
+          !prior || unit.coverage < prior.coverage || unit.video < prior.video
+        );
+      }))
+  )
+    return false;
   if (
     (before.trace.production !== undefined &&
       spread(after) >
@@ -139,6 +153,7 @@ function evaluateGroup(
   result: Ranking,
   score: typeof defaults,
   original?: Choice,
+  supported?: Supported,
 ) {
   // A wholly open line does not participate in the comparison. Keep the
   // real line number with its facts, including when earlier lines are empty.
@@ -223,30 +238,50 @@ function evaluateGroup(
   result.current.push(before);
   if (
     units.length < 2 ||
-    (!Object.keys(before.trace).length &&
+    (!supported &&
+      !Object.keys(before.trace).length &&
       !Object.keys(pairs).length &&
       ![...members.values()].some((m) => m.together.size >= 2))
   )
     return;
   // Only a filled, unlocked place of the same kind can trade. All units are
   // evaluated on both sides. The other role group is unchanged, so cancels.
+  // A manual reunion can keep every rotation count unchanged yet put
+  // non-overlapping skaters together on the other side of the trade.
+  const canJoin = (incoming: Occupied, outgoing: Occupied) => {
+    const timing = members.get(incoming.personId)?.timing;
+    return (
+      timing &&
+      seats.every(
+        (other) =>
+          other === outgoing ||
+          slotLine(other.slot) !== slotLine(outgoing.slot) ||
+          overlap(timing, members.get(other.personId)?.timing ?? "on_time"),
+      )
+    );
+  };
   for (const [i, a] of seats.entries()) {
     if (a.locked) continue;
     for (const b of seats.slice(i + 1)) {
       if (
         b.locked ||
         a.position !== b.position ||
-        slotLine(a.slot) === slotLine(b.slot)
+        slotLine(a.slot) === slotLine(b.slot) ||
+        (supported &&
+          (!supported(a.slot, b.slot) || !canJoin(a, b) || !canJoin(b, a)))
       )
         continue;
       [a.personId, b.personId] = [b.personId, a.personId];
       const after = evaluate();
       [a.personId, b.personId] = [b.personId, a.personId];
       result.evaluated++;
-      if (!safe(before, after, original ?? before)) continue;
+      if (!safe(before, after, original ?? before, !!supported)) continue;
       const gain = after.score - before.score;
       if (result.alternative && gain <= result.alternative.gain + EPS) continue;
-      if (
+      if (supported) {
+        if (gain < 0 || losesUnderPressure(before, after, score, pressure, 0))
+          continue;
+      } else if (
         !Object.entries(after.trace).some(
           ([id, v]) =>
             v > (before.trace[id as keyof Scores["trace"]] ?? 0) + EPS,
@@ -274,6 +309,7 @@ function search(
   pairs: SmartInput["pairs"],
   score: typeof defaults,
   original?: readonly Choice[],
+  supported?: Supported,
 ): Ranking {
   const result: Ranking = { current: [], alternative: null, evaluated: 0 };
   if (!validShape(slots, projection.positional)) return result;
@@ -293,9 +329,58 @@ function search(
         result,
         score,
         original?.[result.current.length],
+        supported,
       );
   }
   return result;
+}
+
+function losesUnderPressure(
+  before: Choice,
+  after: Choice,
+  score: typeof defaults,
+  pressure: "one" | "two" | null | undefined,
+  margin: number,
+) {
+  if (!pressure) return false;
+  const opposite = pressure === "one" ? "two" : "one";
+  for (const scenario of [null, opposite] as const)
+    if (
+      score(after.units, scenario).score - score(before.units, scenario).score <
+      -margin - EPS
+    )
+      return true;
+  return false;
+}
+
+/** Staff review alone may compare a tie. The predicate can only narrow
+ * the legal exchanges. It supplies no points and never enters generation. */
+export function compareSupported(
+  slots: Seat[],
+  projection: DraftProjection,
+  levels: SmartInput["levels"],
+  pairs: SmartInput["pairs"],
+  supported: Supported,
+): Comparison | null {
+  const score = compileSources(undefined, projection.disabled);
+  const compare = (p: DraftProjection, allow: Supported) =>
+    search(slots, p, levels, pairs, score, undefined, allow).alternative;
+  const swap = compare(projection, supported);
+  if (!swap) return null;
+  // Even a tie must stay safe with each official game left out. A gain
+  // large enough for automatic selection must also keep its usual margin.
+  for (const game of new Set(projection.production.map((r) => r.game))) {
+    const next = compare(
+      {
+        ...projection,
+        production: projection.production.filter((r) => r.game !== game),
+      },
+      (from, to) => from === swap.from && to === swap.to,
+    );
+    if (!next || (swap.gain > MARGIN + EPS && next.gain <= MARGIN + EPS))
+      return null;
+  }
+  return swap;
 }
 
 /** The video gate tests each measured trend with one game removed. Check
@@ -317,18 +402,13 @@ export function compareDraft(
   const swap = result.alternative;
   if (!swap || swap.gain <= MARGIN + EPS) return result;
   const pressure = projection.signals?.pressure;
-  if (pressure && swap.after.trace.matchup !== undefined) {
-    const opposite = pressure === "one" ? "two" : "one";
-    for (const scenario of [null, opposite] as const) {
-      const gain =
-        score(swap.after.units, scenario).score -
-        score(swap.before.units, scenario).score;
-      if (gain < -MARGIN - EPS) {
-        swap.sensitive = true;
-        swap.pressureDependent = true;
-        return result;
-      }
-    }
+  if (
+    swap.after.trace.matchup !== undefined &&
+    losesUnderPressure(swap.before, swap.after, score, pressure, MARGIN)
+  ) {
+    swap.sensitive = true;
+    swap.pressureDependent = true;
+    return result;
   }
   if (!projection.production.length) return result;
   const fixed = slots.map((s) => ({

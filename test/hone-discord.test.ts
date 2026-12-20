@@ -869,7 +869,9 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
     filmJob,
   );
   sql.exec(
-    `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES('private-marker',?,'private-source','rink',1,12,5,91,?)`,
+    `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES
+      ('private-marker',?1,'private-source','rink',1,12,5,91,?2),
+      ('shared-example',?1,'bench-source','rink',70,80,75,91,?2)`,
     filmJob,
     current() + 86400,
   );
@@ -877,7 +879,7 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
     ('private-marker','home','touch',0,0.9,1,5),
     ('private-marker','home','support',1,0.9,1,5),
     ('private-marker','home','finish',0,0.9,2,5),
-    ('private-marker','away','scout1',1,0.9,NULL,5)`);
+    ('shared-example','away','scout1',1,0.9,NULL,75)`);
   if (kind === "scrimmage") {
     sql.exec("UPDATE hone_numbers SET color=14 WHERE job=?", filmJob);
     sql.exec(
@@ -1153,7 +1155,7 @@ describe("Review and game prep", () => {
         "onTime",
       ])
         sql.exec(
-          "INSERT INTO hone_reads(clip,side,metric,observed,confidence,at) VALUES('private-marker',?,?,1,0.9,5)",
+          "INSERT INTO hone_reads(clip,side,metric,observed,confidence,at) VALUES('shared-example',?,?,1,0.9,75)",
           key.startsWith("scout") ? "away" : "home",
           key,
         );
@@ -1165,7 +1167,7 @@ describe("Review and game prep", () => {
     expect(page.text).toContain("Head to head");
     expect(new Set(options).size).toBe(options.length);
     expect(options).toEqual(
-      expect.arrayContaining(["1.2s", "1.3s", "7.3g", "38.3s"]),
+      expect.arrayContaining(["1.2s", "1.3s", "7.3g", "35.1s", "38.2s"]),
     );
   });
   it("links an attributed finding to a drill and authenticated review, then disputes only that person's identity", async () => {
@@ -1893,6 +1895,19 @@ describe("Skills, coaching and TrainAway in private messages", () => {
   it("keeps team, skater and goalie reports separate after every selection", async () => {
     await seed();
     await db((sql) => film(sql));
+    const privateOnly = await click((await click(personal)).id("Coaching"));
+    expect(privateOnly.text).toContain("My game");
+    expect(privateOnly.has("Choose a report")).toBe(false);
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES ('team-clip',?,'team-source','rink',30,40,35,90,?)",
+        filmJob,
+        current() + 86400,
+      );
+      sql.exec(
+        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,at) VALUES('team-clip','home','onTime',1,0.95,35)",
+      );
+    });
     const personalPage = await click((await click(personal)).id("Coaching"));
     expect(personalPage.text).not.toMatch(/Private partner cue|Player 2/);
     expect(

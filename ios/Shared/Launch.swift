@@ -123,6 +123,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func deviceLink(_ url: URL) -> URL? {
-        CalendarMarker.destination(for: url, card: PhoneStore.current.card(), at: Date().milliseconds)
+        WidgetLink.destination(for: url, card: PhoneStore.current.card(), at: Date().milliseconds)
     }
 }
