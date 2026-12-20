@@ -1,0 +1,655 @@
+[
+  {
+    "title": "Staggered entry",
+    "minutes": 8,
+    "skill": "Entry timing",
+    "players": "2 skaters",
+    "gear": "1 puck",
+    "image": "c0",
+    "setups": {
+      "1s": "s0",
+      "2s": "c0",
+      "3s": "c0"
+    }
+  },
+  {
+    "title": "Low outlet",
+    "minutes": 8,
+    "skill": "Breakout support",
+    "players": "2 skaters",
+    "gear": "1 puck, 2 cones",
+    "image": "c1",
+    "setups": {
+      "1s": "s1",
+      "2s": "c1",
+      "3s": "t1"
+    }
+  },
+  {
+    "title": "Catch in stride",
+    "minutes": 6,
+    "skill": "Receiving in stride",
+    "players": "2 skaters",
+    "gear": "1 puck, 2 cones",
+    "image": "d2",
+    "setups": {
+      "1s": "s2",
+      "2s": "d2",
+      "3s": "d2"
+    }
+  },
+  {
+    "title": "Wall escape",
+    "minutes": 7,
+    "skill": "Puck protection",
+    "players": "2 skaters",
+    "gear": "1 puck, 3 cones",
+    "image": "c3",
+    "setups": {
+      "1s": "s3",
+      "2s": "c3",
+      "3s": "c3"
+    }
+  },
+  {
+    "title": "Far-side release",
+    "minutes": 7,
+    "skill": "Far-side support",
+    "players": "2 skaters",
+    "gear": "1 puck, 2 cones",
+    "image": "c4",
+    "setups": {
+      "1s": "s4",
+      "2s": "c4",
+      "3s": "c4"
+    }
+  },
+  {
+    "title": "Reload through the middle",
+    "minutes": 6,
+    "skill": "Defensive recovery",
+    "players": "2 skaters",
+    "gear": "3 cones",
+    "image": "c5",
+    "setups": {
+      "1s": "s5",
+      "2s": "c5",
+      "3s": "c5"
+    }
+  },
+  {
+    "title": "Catch and release",
+    "minutes": 8,
+    "skill": "Quick release",
+    "players": "2 skaters",
+    "gear": "1 empty net, 4 pucks",
+    "image": "d6",
+    "setups": {
+      "1s": "s6",
+      "2s": "d6",
+      "2g": "g6",
+      "3s": "d6",
+      "3g": "g6"
+    }
+  },
+  {
+    "title": "Post to angle",
+    "minutes": 6,
+    "skill": "Post coverage and tracking",
+    "players": "1 goalie",
+    "gear": "1 net, 1 cone, full goalie gear",
+    "image": "g7",
+    "setups": {
+      "1s": "s7",
+      "1g": "g7",
+      "2s": "c7",
+      "2g": "h7",
+      "3s": "c7",
+      "3g": "d7"
+    }
+  },
+  {
+    "title": "Three-point handles",
+    "minutes": 5,
+    "skill": "Forehand and backhand control",
+    "players": "1 skater",
+    "gear": "1 puck, 2 cones",
+    "image": "d8",
+    "setups": {
+      "1s": "d8",
+      "2s": "d8",
+      "3s": "d8"
+    }
+  },
+  {
+    "title": "Stationary figure eight",
+    "minutes": 6,
+    "skill": "Forehand and backhand turns",
+    "players": "1 skater",
+    "gear": "1 puck, 2 cones",
+    "image": "d9",
+    "setups": {
+      "1s": "d9",
+      "2s": "d9",
+      "3s": "d9"
+    }
+  },
+  {
+    "title": "Wide-lane weave",
+    "minutes": 7,
+    "skill": "Carrying through turns",
+    "players": "1 skater",
+    "gear": "1 puck, 4 cones",
+    "image": "d10",
+    "setups": {
+      "1s": "d10",
+      "2s": "d10",
+      "3s": "d10"
+    }
+  },
+  {
+    "title": "Pull around the gate",
+    "minutes": 6,
+    "skill": "Changing sides before pressure",
+    "players": "1 skater",
+    "gear": "1 puck, 3 cones",
+    "image": "d11",
+    "setups": {
+      "1s": "d11",
+      "2s": "d11",
+      "3s": "d11"
+    }
+  },
+  {
+    "title": "Flat pass through a gate",
+    "minutes": 5,
+    "skill": "Pass accuracy",
+    "players": "1 skater",
+    "gear": "1 puck, 2 cones",
+    "image": "d12",
+    "setups": {
+      "1s": "d12",
+      "2s": "d12",
+      "3s": "d12"
+    }
+  },
+  {
+    "title": "Glide and pass",
+    "minutes": 7,
+    "skill": "Passing in motion",
+    "players": "1 skater",
+    "gear": "1 puck, 3 cones",
+    "image": "d13",
+    "setups": {
+      "1s": "d13",
+      "2s": "d13",
+      "3s": "d13"
+    }
+  },
+  {
+    "title": "Wall pass and cushion",
+    "minutes": 6,
+    "skill": "Cushioning a pass",
+    "players": "1 skater",
+    "gear": "1 puck, clear boards",
+    "image": "d14",
+    "setups": {
+      "1s": "d14",
+      "2s": "d14",
+      "3s": "d14"
+    }
+  },
+  {
+    "title": "Wall pass and slide",
+    "minutes": 8,
+    "skill": "Timing a bank pass",
+    "players": "1 skater",
+    "gear": "1 puck, 2 cones, clear boards",
+    "image": "d15",
+    "setups": {
+      "1s": "d15",
+      "2s": "d15",
+      "3s": "d15"
+    }
+  },
+  {
+    "title": "Two-sided stops",
+    "minutes": 6,
+    "skill": "Two-foot stops",
+    "players": "1 skater",
+    "gear": "4 cones",
+    "image": "d16",
+    "setups": {
+      "1s": "d16",
+      "2s": "d16",
+      "3s": "d16"
+    }
+  },
+  {
+    "title": "Wide cone weave",
+    "minutes": 7,
+    "skill": "Changing edges",
+    "players": "1 skater",
+    "gear": "4 low cones",
+    "image": "d17",
+    "setups": {
+      "1s": "d17",
+      "2s": "d17",
+      "3s": "d17"
+    }
+  },
+  {
+    "title": "Figure-eight turns",
+    "minutes": 7,
+    "skill": "Linked tight turns",
+    "players": "1 skater",
+    "gear": "2 low cones",
+    "image": "d18",
+    "setups": {
+      "1s": "d18",
+      "2s": "d18",
+      "3s": "d18"
+    }
+  },
+  {
+    "title": "Backward C-cuts",
+    "minutes": 6,
+    "skill": "Backward stride",
+    "players": "1 skater",
+    "gear": "4 cones",
+    "image": "d19",
+    "setups": {
+      "1s": "d19",
+      "2s": "d19",
+      "3s": "d19"
+    }
+  },
+  {
+    "title": "Forward-to-backward pivot",
+    "minutes": 7,
+    "skill": "Forward to backward",
+    "players": "1 skater",
+    "gear": "3 cones",
+    "image": "d20",
+    "setups": {
+      "1s": "d20",
+      "2s": "d20",
+      "3s": "d20"
+    }
+  },
+  {
+    "title": "Three-stride launch",
+    "minutes": 6,
+    "skill": "Acceleration",
+    "players": "1 skater",
+    "gear": "3 cones",
+    "image": "d21",
+    "setups": {
+      "1s": "d21",
+      "2s": "d21",
+      "3s": "d21"
+    }
+  },
+  {
+    "title": "Circle crossovers",
+    "minutes": 8,
+    "skill": "Forward crossovers",
+    "players": "1 skater",
+    "gear": "Centre circle",
+    "image": "d22",
+    "setups": {
+      "1s": "d22",
+      "2s": "d22",
+      "3s": "d22"
+    }
+  },
+  {
+    "title": "Stop and restart shuttle",
+    "minutes": 7,
+    "skill": "Stops and forward starts",
+    "players": "1 skater",
+    "gear": "2 cones",
+    "image": "d23",
+    "setups": {
+      "1s": "d23",
+      "2s": "d23",
+      "3s": "d23"
+    }
+  },
+  {
+    "title": "Pass and cut",
+    "minutes": 7,
+    "skill": "Give-and-go",
+    "players": "2 skaters",
+    "gear": "1 puck",
+    "image": "c24",
+    "setups": {
+      "2s": "c24",
+      "3s": "c24"
+    }
+  },
+  {
+    "title": "Manage the gap",
+    "minutes": 8,
+    "skill": "Defensive gap",
+    "players": "2 skaters",
+    "gear": "1 cone",
+    "image": "c25",
+    "setups": {
+      "2s": "c25",
+      "3s": "c25"
+    }
+  },
+  {
+    "title": "Back and across",
+    "minutes": 8,
+    "skill": "Swing regroup",
+    "players": "2 skaters",
+    "gear": "1 puck",
+    "image": "c26",
+    "setups": {
+      "2s": "c26",
+      "3s": "c26"
+    }
+  },
+  {
+    "title": "Wide and behind",
+    "minutes": 8,
+    "skill": "Three-lane support",
+    "players": "2 skaters",
+    "gear": "1 puck",
+    "image": "c27",
+    "setups": {
+      "2s": "c27",
+      "3s": "t27"
+    }
+  },
+  {
+    "title": "Out and back",
+    "minutes": 6,
+    "skill": "Crease depth",
+    "players": "1 goalie",
+    "gear": "1 net, 1 cone, full goalie gear",
+    "image": "d28",
+    "setups": {
+      "1g": "d28",
+      "2g": "d28",
+      "3g": "d28"
+    }
+  },
+  {
+    "title": "Shuffle and set",
+    "minutes": 6,
+    "skill": "Short angle changes",
+    "players": "1 goalie",
+    "gear": "1 net, 2 cones, full goalie gear",
+    "image": "d29",
+    "setups": {
+      "1g": "d29",
+      "2g": "d29",
+      "3g": "d29"
+    }
+  },
+  {
+    "title": "Save and recover",
+    "minutes": 8,
+    "skill": "Rebound control",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 6 pucks, full goalie gear",
+    "image": "d30",
+    "setups": {
+      "2g": "d30",
+      "3g": "d30"
+    }
+  },
+  {
+    "title": "Across and set",
+    "minutes": 8,
+    "skill": "Tracking a lateral pass",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 6 pucks, full goalie gear",
+    "image": "d31",
+    "setups": {
+      "3g": "d31"
+    }
+  },
+  {
+    "title": "Guard the far outlet",
+    "minutes": 6,
+    "skill": "Second forechecker",
+    "players": "2 skaters",
+    "gear": "1 puck, 2 cones",
+    "image": "c32",
+    "setups": {
+      "2s": "c32",
+      "3s": "c32"
+    }
+  },
+  {
+    "title": "Close on the point pass",
+    "minutes": 6,
+    "skill": "Wing coverage",
+    "players": "3 skaters",
+    "gear": "1 puck",
+    "image": "d33",
+    "setups": {
+      "3s": "d33"
+    }
+  },
+  {
+    "title": "Defend above the near post",
+    "minutes": 6,
+    "skill": "Near-post coverage",
+    "players": "2 skaters",
+    "gear": "1 puck, 2 cones, 1 empty net",
+    "image": "c34",
+    "setups": {
+      "2s": "c34",
+      "3s": "c34"
+    }
+  },
+  {
+    "title": "Clear a loose rebound",
+    "minutes": 5,
+    "skill": "Rebound clearing",
+    "players": "1 skater",
+    "gear": "1 puck, 2 cones",
+    "image": "d35",
+    "setups": {
+      "1s": "d35",
+      "2s": "d35",
+      "3s": "d35"
+    }
+  },
+  {
+    "title": "Soft chip with onside support",
+    "minutes": 6,
+    "skill": "Blue-line support",
+    "players": "2 skaters",
+    "gear": "1 puck",
+    "image": "c36",
+    "setups": {
+      "2s": "c36",
+      "3s": "c36"
+    }
+  },
+  {
+    "title": "Reverse behind the net",
+    "minutes": 7,
+    "skill": "Reading breakout pressure",
+    "players": "2 skaters",
+    "gear": "1 puck, 1 empty net",
+    "image": "c37",
+    "setups": {
+      "2s": "c37",
+      "3s": "c37"
+    }
+  },
+  {
+    "title": "Time a line change",
+    "minutes": 6,
+    "skill": "Changing with cover",
+    "players": "2 skaters",
+    "gear": "2 cones",
+    "image": "c38",
+    "setups": {
+      "2s": "c38",
+      "3s": "t38"
+    }
+  },
+  {
+    "title": "Guard the cross-slot pass",
+    "minutes": 6,
+    "skill": "Weak-side coverage",
+    "players": "3 skaters",
+    "gear": "1 puck, 1 empty net",
+    "image": "c39",
+    "setups": {
+      "3s": "c39"
+    }
+  },
+  {
+    "title": "Seal the post on your feet",
+    "minutes": 5,
+    "skill": "Post awareness",
+    "players": "1 goalie",
+    "gear": "1 net, full goalie gear",
+    "image": "d40",
+    "setups": {
+      "1g": "d40",
+      "2g": "d40",
+      "3g": "d40"
+    }
+  },
+  {
+    "title": "T-push and stop",
+    "minutes": 5,
+    "skill": "Long angle changes",
+    "players": "1 goalie",
+    "gear": "1 net, 2 cones, full goalie gear",
+    "image": "d41",
+    "setups": {
+      "1g": "d41",
+      "2g": "d41",
+      "3g": "d41"
+    }
+  },
+  {
+    "title": "Recover to a new angle",
+    "minutes": 6,
+    "skill": "Butterfly recovery",
+    "players": "1 goalie",
+    "gear": "1 net, 2 cones, full goalie gear",
+    "image": "d42",
+    "setups": {
+      "1g": "d42",
+      "2g": "d42",
+      "3g": "d42"
+    }
+  },
+  {
+    "title": "Pass from the crease",
+    "minutes": 6,
+    "skill": "Goalie stickhandling",
+    "players": "1 goalie",
+    "gear": "1 net, 2 cones, 1 puck, full goalie gear",
+    "image": "d43",
+    "setups": {
+      "1g": "d43",
+      "2g": "d43",
+      "3g": "d43"
+    }
+  },
+  {
+    "title": "Cover a slow feed",
+    "minutes": 5,
+    "skill": "Freezing the puck",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d44",
+    "setups": {
+      "2g": "d44",
+      "3g": "d44"
+    }
+  },
+  {
+    "title": "Track the blade",
+    "minutes": 5,
+    "skill": "Squaring up to the puck",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d45",
+    "setups": {
+      "2g": "d45",
+      "3g": "d45"
+    }
+  },
+  {
+    "title": "Follow behind the net",
+    "minutes": 7,
+    "skill": "Post-to-post tracking",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d46",
+    "setups": {
+      "2g": "d46",
+      "3g": "d46"
+    }
+  },
+  {
+    "title": "Match the rush",
+    "minutes": 7,
+    "skill": "Breakaway depth",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+    "image": "d47",
+    "setups": {
+      "2g": "d47",
+      "3g": "d47"
+    }
+  },
+  {
+    "title": "Track through traffic",
+    "minutes": 7,
+    "skill": "Finding the puck through a screen",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d48",
+    "setups": {
+      "3g": "d48"
+    }
+  },
+  {
+    "title": "Read the low pass",
+    "minutes": 8,
+    "skill": "Holding the short side",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d49",
+    "setups": {
+      "3g": "d49"
+    }
+  },
+  {
+    "title": "Stop the rim and pass",
+    "minutes": 8,
+    "skill": "Breakout communication",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d50",
+    "setups": {
+      "3g": "d50"
+    }
+  },
+  {
+    "title": "Reset after the save",
+    "minutes": 8,
+    "skill": "Reading a second chance",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d51",
+    "setups": {
+      "3g": "d51"
+    }
+  }
+]
