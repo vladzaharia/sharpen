@@ -574,7 +574,10 @@ export async function mockHone(
     data.evidence.personal = reads;
     if (staff)
       data.evidence.players = [{ id: review.personId, findings: reads }];
-    data.reviews = games.map(({ title, id, at }, i) => {
+    // Rally receives the three most recent ice-time reports. Older
+    // reviewed decisions can still open the corresponding game.
+    const timed = staff ? games.slice(0, 3) : games;
+    data.reviews = timed.map(({ title, id, at }, i) => {
       const r = {
         ...review,
         title,

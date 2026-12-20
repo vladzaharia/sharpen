@@ -205,7 +205,8 @@ export function Overall(props: Props) {
                   label:
                     unit.charAt(0).toUpperCase() +
                     unit.slice(1) +
-                    (games === 1 ? "" : "s"),
+                    (games === 1 ? "" : "s") +
+                    (games < props.dates.length ? " timed" : ""),
                   value: games,
                 },
                 { label: goalie ? "In net" : "Total ice", value: ice },

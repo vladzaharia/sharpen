@@ -207,6 +207,12 @@ export function checkProgress(capture) {
       (await dates.getByRole("listitem").first().textContent()) ?? "",
       goalie ? /Pucks held · 3 of 5/ : /Wall receptions · 3 of 5/,
     );
+    const timed = summary.locator(".game-figures div").first();
+    assert.equal(
+      await timed.locator("dt").textContent(),
+      staff ? "Games timed" : "Games",
+    );
+    assert.equal(await timed.locator("dd").textContent(), staff ? "3" : "6");
     await capture(t, goalie ? "progress-goalie" : "progress-skater");
     const wrapped = await summary
       .locator(".game-figures strong")
@@ -226,7 +232,11 @@ export function checkProgress(capture) {
     const game = select("Game");
     await game.click();
     await page.getByRole("option", { name: /Wolves/ }).click();
-    await heading("Video estimates");
+    await page.locator(".hr-lead").waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: "Video estimates" }).count(),
+      staff ? 0 : 1,
+    );
     assert.equal(await summary.count(), 0);
     assert.match(
       (await page.locator(".hr-lead").textContent()) ?? "",
