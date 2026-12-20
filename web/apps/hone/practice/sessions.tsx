@@ -13,6 +13,8 @@ import { goalieSessionPace, summaries } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
 import { TrainingStats } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
+import { ToWatch } from "../watch";
+import { iceOffer, iceSession } from "../watch-plan";
 import {
   Catalog,
   Choice,
@@ -186,6 +188,11 @@ export function SessionDetail({
           >
             Edit plan
           </Button>
+          <ToWatch
+            create={(self) =>
+              iceOffer(iceSession(session.title, drills, people, goalie), self)
+            }
+          />
         </div>
       </section>
       <SessionDrills session={{ people, goalie, drills }} open={open} />

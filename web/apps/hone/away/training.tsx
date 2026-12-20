@@ -28,6 +28,8 @@ import {
 import { prescribe, type Workout } from "../../../../src/training/away/workout";
 import { plural } from "../../../team/format";
 import { TrainingStats } from "../lesson";
+import { ToWatch } from "../watch";
+import { strengthOffer } from "../watch-plan";
 import { Demo } from "./demo";
 import { ProgressHistory } from "./history";
 import { ExerciseList } from "./library";
@@ -126,6 +128,17 @@ export function Preview({
     ask(false);
     open("plan");
   }
+  const transfer = !active && (
+    <ToWatch
+      create={() =>
+        strengthOffer(
+          prescribe(plan.title, plan.moves),
+          state.unit ?? "kg",
+          plan.title,
+        )
+      }
+    />
+  );
   const begin = (
     <>
       <p className="hp-meta">{safety}</p>
@@ -167,6 +180,7 @@ export function Preview({
           <TrainingStats rating={plan.rating} detail />
           <strong>{plan.gear}</strong>
           {begin}
+          {transfer}
           <Button
             disabled={busy}
             onClick={() => customize(prescribe(plan.title, plan.moves))}
@@ -229,6 +243,7 @@ export function Preview({
             <Add size={18} aria-hidden />
             {added ? "Remove from plan" : "Add to plan"}
           </Button>
+          {transfer}
         </div>
         <Demo exercise={x} />
         <ProgressHistory state={state} x={x} open={open} />

@@ -4,6 +4,7 @@ import type { CheckRange, Preferences } from "../../../src/mobile/planner";
 import type { HealthWorkout } from "../../../src/training/timing";
 import type { Feature, Reply } from "./bridge";
 export type Options = {
+  training?: import("../../../src/training/watch").TrainingRequest;
   workout?: HealthWorkout;
   enabled?: boolean;
   plan?: string;

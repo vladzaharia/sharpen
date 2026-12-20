@@ -1,12 +1,14 @@
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
+import { recordWatchSets } from "../../training/away/actions";
 import {
   fitsSession,
   selectSession,
   summaries,
   validSetup,
 } from "../../training/summary";
-import { maxWorkoutSeconds } from "../../training/timing";
+import { healthWorkout, maxWorkoutSeconds } from "../../training/timing";
+import { watchWindow } from "../../training/watch";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
 import { effectiveRank, type Rank } from "../ranks";
@@ -470,6 +472,81 @@ export function applyPractice(
   check(input && typeof input === "object");
   const change = input as PracticeChange;
   switch (change.op) {
+    case "watch": {
+      const result = change.result;
+      check(
+        result &&
+          typeof result.id === "string" &&
+          result.recipe &&
+          Number.isInteger(result.done) &&
+          result.done > 0 &&
+          Array.isArray(result.pauses) &&
+          result.pauses.length <= 200 &&
+          result.pauses.every((p) => Array.isArray(p) && p.length === 2) &&
+          result.at >= a.now - watchWindow &&
+          result.at <= a.now + 300 &&
+          healthWorkout(result.recipe.kind, result),
+        "Check the watch workout.",
+      );
+      const { recipe, started, at, pauses, done } = result;
+      if (recipe.kind === "strength") {
+        check(
+          lineupSettings(sql, a.teamId).honePlusEnabled,
+          "Workout unavailable.",
+        );
+        check(
+          Array.isArray(recipe.lines) &&
+            recipe.lines.every((l) => l && !Object.hasOwn(l, "note")),
+        );
+        state.strength = recordWatchSets(
+          state.strength ?? { saved: [], log: [] },
+          recipe,
+          done,
+          { started, at, pauses },
+        );
+        break;
+      }
+      check(
+        recipe.kind === "hockey" &&
+          Array.isArray(recipe.drills) &&
+          Array.isArray(recipe.counts) &&
+          recipe.drills.length <= 25 &&
+          recipe.counts.length === recipe.drills.length &&
+          done <= recipe.drills.length,
+      );
+      const drills = recipe.drills.slice(0, done);
+      const counts = recipe.counts.slice(0, done);
+      const goalie = recipe.goalie;
+      const people = counts[0];
+      check(people);
+      const variants = new Set<string>();
+      for (const [index, i] of drills.entries()) {
+        const size = counts[index];
+        check(size);
+        count(size, goalie);
+        check(known(i) && validSetup(i, size, goalie));
+        variants.add(`${i}.${size}`);
+      }
+      const minutes = total(drills);
+      check(minutes > 0 && minutes <= 120 && variants.size === drills.length);
+      state.log = [
+        {
+          id: crypto.randomUUID(),
+          at,
+          started,
+          pauses,
+          people,
+          goalie,
+          minutes,
+          drills,
+          ...(counts.some((n) => n !== people) && { counts }),
+        },
+        ...state.log,
+      ]
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 100);
+      break;
+    }
     case "workout":
     case "strength":
       check(

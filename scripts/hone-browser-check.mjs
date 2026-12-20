@@ -864,6 +864,7 @@ async function checkHealth(platform, staff) {
     await button(page, "Drills").click();
     await page.getByLabel("Search drills").fill("Staggered entry");
     await button(page, "Staggered entry").click();
+    assert.equal(await button(page, "Send to Apple Watch").count(), 0);
     await button(page, "Start drill").click();
     await button(page, "Start timer").waitFor();
     await context.clock.fastForward("03:00");
@@ -953,7 +954,149 @@ async function checkHealth(platform, staff) {
   }
 }
 
+/** @param {boolean} staff */
+async function checkWatch(staff) {
+  const product = staff ? "Rally" : "Stride";
+  const t = await open(["phone", 320, 710], undefined, {
+    hasTouch: true,
+    timezoneId: zone,
+    userAgent: userAgent(product, "iOS"),
+  });
+  const { page, context } = t;
+  const send = button(page, "Send to Apple Watch");
+  const requests = () =>
+    page.evaluate(() =>
+      Reflect.get(window, "phoneCalls").filter(
+        (/** @type {{action:string}} */ c) => c.action === "training",
+      ),
+    );
+  try {
+    const traffic = await mockHone(t, origin, { tier: "plus", staff });
+    const agenda = phoneAgenda(
+      staff ? "gameday" : "player",
+      guildId,
+      PINNED_NOW,
+      t.server.teams,
+      [],
+    );
+    await installPhone(page, origin, "iOS", agenda, true, true);
+    await page.goto(staff ? url() : playerUrl(origin));
+    await visitHone(page, "Hone+ for Goalies");
+    await button(page, "Skills").click();
+    await button(page, "Post play").click();
+    await heading(page, "Post play");
+    await send.waitFor();
+    // Pairing can change after the current app screen has already loaded.
+    await page.evaluate(() => {
+      const state = Reflect.get(window, "phoneState");
+      state.features = state.features.filter(
+        (/** @type {string} */ x) => x !== "training",
+      );
+      window.dispatchEvent(new Event("sharpenwatchchange"));
+    });
+    await send.waitFor({ state: "detached" });
+    await page.evaluate(() => {
+      Reflect.get(window, "phoneState").features.push("training");
+      window.dispatchEvent(new Event("sharpenwatchchange"));
+    });
+    await send.scrollIntoViewIfNeeded();
+    const targets = await page
+      .locator(".app-nav > :is(a,button)")
+      .evaluateAll((elements) =>
+        elements.map((el) => ({
+          y: el.getBoundingClientRect().top,
+          w: el.getBoundingClientRect().width,
+        })),
+      );
+    assert.ok(
+      targets.length >= 5 &&
+        targets.every((el) => el.y === targets[0]?.y && el.w >= 44),
+    );
+    await capture(t, `watch-${product}-skill`);
+    await send.click();
+    await page.getByText("Sent to Apple Watch", { exact: true }).waitFor();
+    const first = (await requests()).find(
+      (/** @type {{training:{offer?:unknown}}} */ c) => !!c.training.offer,
+    );
+    assert.ok(first);
+    const { member, offer } = first.training;
+    assert.match(member, /^[a-f0-9]{32}$/);
+    assert.equal(offer.recipe.goalie, true);
+    assert.equal(offer.title, "Post play");
+    assert.ok(offer.intervals.length > 1);
+    assert.equal(offer.intervals.length, offer.recipe.drills.length);
+    assert.ok(offer.cards[0].map.routes.length);
+    assert.doesNotMatch(
+      JSON.stringify(offer),
+      /"(scope|csrf|roster|name|url|note|userId|member)":/,
+    );
+    assert.equal(traffic.writes.length, 0);
+    const id = "0080f39f-0d0a-4137-aef1-150966a69882";
+    const at = Math.floor(PINNED_NOW / 1000) - 60;
+    await page.evaluate(
+      (result) => {
+        Reflect.set(window, "watchResult", result);
+        window.dispatchEvent(new Event("sharpenworkout"));
+      },
+      {
+        id,
+        recipe: offer.recipe,
+        started: at - 480,
+        at,
+        pauses: [[at - 100, at - 50]],
+        done: 1,
+      },
+    );
+    await page.getByText("Watch workout logged", { exact: true }).waitFor();
+    assert.equal(traffic.writes.length, 1);
+    assert.equal(traffic.writes[0]?.requestId, id);
+    assert.deepEqual((await requests()).at(-1).training, {
+      member,
+      plus: true,
+      acknowledge: id,
+    });
+    await visitHone(page, "OnIce Training");
+    await button(page, "Drills").click();
+    await page.getByLabel("Search drills").fill("Staggered entry");
+    await button(page, "Staggered entry").click();
+    await send.waitFor();
+    await context.clock.fastForward("00:06");
+    await capture(t, `watch-${product}-drill`);
+    await send.click();
+    await page.waitForFunction(() =>
+      Reflect.get(window, "phoneCalls").some(
+        (/** @type {{training?:{offer?:{title:string}}}} */ c) =>
+          c.training?.offer?.title === "Staggered entry",
+      ),
+    );
+    await visitHone(page, "TrainAway Training");
+    await button(page, "Build workout").click();
+    await send.waitFor();
+    await send.scrollIntoViewIfNeeded();
+    await context.clock.fastForward("00:06");
+    const start = button(page, "Start workout");
+    assert.equal(
+      (await send.boundingBox())?.height,
+      (await start.boundingBox())?.height,
+    );
+    await capture(t, `watch-${product}-away`);
+    await send.click();
+    await page.waitForFunction(() =>
+      Reflect.get(window, "phoneCalls").some(
+        (/** @type {{training?:{offer?:{recipe:{kind:string}}}}} */ c) =>
+          c.training?.offer?.recipe.kind === "strength",
+      ),
+    );
+    await context.clock.fastForward("01:00");
+    assert.equal(traffic.writes.length, 1);
+    console.log(`Hone ${product} watch skill, drill, workout and receipt ok`);
+  } finally {
+    await context.close();
+  }
+}
 async function runChecks() {
+  await checkWatch(false);
+  await checkWatch(true);
   await checkHealth("iOS", false);
   await checkHealth("Android", true);
   const replayOnly = process.argv.includes("--replay");

@@ -44,6 +44,9 @@
   .hone-practice .hp-actions > .button {
     flex: 1 1 8rem;
   }
+  .hone-practice .hp-actions > .button.hp-wrist {
+    flex-basis: 13.5rem;
+  }
   .hone-practice
     :is(.hp-columns, .hp-history, .hp-stack, .hp-rule, .hp-fields) {
     display: grid;

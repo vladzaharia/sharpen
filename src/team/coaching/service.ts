@@ -126,6 +126,11 @@ export function coachingPanel(
       } else if (body.action === "scrimmage-link") {
         linkScrimmage(sql, a, body);
       } else if (body.action === "practice") {
+        const watch = body.change as
+          | { op?: unknown; result?: { id?: unknown } }
+          | undefined;
+        if (watch?.op === "watch" && watch.result?.id !== id)
+          throw new InputError("Open this watch workout again.");
         const priorities = honeView(sql, a).practice.priorities;
         applyPractice(sql, { ...a, priorities }, body.revision, body.change);
       } else if (!a.staff && body.action === "dispute") {

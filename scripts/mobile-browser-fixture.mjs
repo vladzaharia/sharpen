@@ -494,6 +494,7 @@ export async function installPhone(
   platform,
   agenda,
   gameDay = true,
+  watch = false,
 ) {
   const { app, guild, scope, at } = agenda;
   await ownMethods(page, origin);
@@ -506,7 +507,7 @@ export async function installPhone(
     return route.fulfill({ json: agenda });
   });
   await page.addInitScript(
-    ({ platform, app, scope, at, gameDay }) => {
+    ({ platform, app, scope, at, gameDay, watch }) => {
       const features = [
         "calendar",
         "alerts",
@@ -518,6 +519,7 @@ export async function installPhone(
         "search",
       ];
       if (platform === "iOS") features.push("drive");
+      if (platform === "iOS" && watch) features.push("training");
       if (gameDay) features.push("gameDay");
       if (app === "gameday" && gameDay === "team") features.push("teamFollow");
       if (app === "player") {
@@ -560,6 +562,13 @@ export async function installPhone(
         } else if (action === window.deniedFeature) {
           data.ok = false;
           data.error = "denied";
+        } else if (action === "training" && watch) {
+          if (
+            command.training.acknowledge === window.watchResult?.id &&
+            command.training.acknowledge
+          )
+            delete window.watchResult;
+          data.result = window.watchResult;
         } else if (action === "conflicts" && window.conflictError) {
           data.ok = false;
           data.error = window.conflictError;
@@ -598,7 +607,7 @@ export async function installPhone(
         };
       }
     },
-    { platform, app, scope, at, gameDay },
+    { platform, app, scope, at, gameDay, watch },
   );
 }
 

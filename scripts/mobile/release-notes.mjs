@@ -15,6 +15,20 @@ const tests = {
 
 const picker = `Find Next game in the widget gallery. Swipe between sizes. Does the preview say Sample game, even if you’re signed in? The sample should disappear when you add the widget.`;
 
+function training(app) {
+  const exercise =
+    app === "Stride"
+      ? "Pick a drill in OnIce Training. Check your number on the rink, including after you switch roles."
+      : "Choose a goalie skill. Check the group size and shot pace as you move between drills.";
+  return `Training
+
+If training is available, ${exercise[0].toLowerCase() + exercise.slice(1)}
+
+On a paired Apple Watch, try Send to Apple Watch. Start on the watch, pause and resume. Finish, then open Hone+ on your iPhone. Check the log for one entry.
+
+In TrainAway, build a workout. Change the weight or reps for one set and finish it. Check the log. If you choose Save to Apple Health, check the time in Health. Only save a workout you actually did.`;
+}
+
 const appearance = `Colors and app icon
 
 Open Settings → Theme. Choose Team light, then open App icon and choose Team dark. Tap Done. Check that the page stays light and the Home Screen icon has a dark background. Try Team color for a solid team tile.
@@ -51,6 +65,8 @@ Check your travel times
 
 Open Settings. ${plan}
 
+${training(app)}
+
 ${appearance}
 
 Sign in from a game link with Discord. If offered, try your linked email with its six-digit code or use Apple or Google. ${end}
@@ -75,6 +91,8 @@ Follow your team as a captain or alternate
 3. Within 90 minutes of puck drop, tap Roll call. Compare the arrival count and its time. A goalie who’s In can still be unmarked. After five minutes without a fresh update, counts should disappear. Leave attendance unchanged for this test.
 4. If another captain confirms roll call, look for the handoff to Team. Check the published lineup if there is one. After play, open Wrap-up. Check whether attendance or MVP still needs attention. No need to save changes.
 5. Tap Stop following while the activity is visible. Reopen Rally and check it stays gone. If Stride is following your trip, it should still be there.
+
+${training(app)}
 
 ${appearance}
 

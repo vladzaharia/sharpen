@@ -1,0 +1,159 @@
+import type { LoadUnit, Workout } from "../../../src/training/away/workout";
+import {
+  doseText,
+  measure,
+  movementFor,
+  nextSet,
+  repeatSheet,
+  target,
+} from "../../../src/training/away/workout";
+import type { Point, Scene } from "../../../src/training/motion";
+import { activity, groupLabel } from "../../../src/training/practice";
+import { goaliePace } from "../../../src/training/summary";
+import type {
+  Interval,
+  RinkMap,
+  RouteMark,
+  WatchOffer,
+} from "../../../src/training/watch";
+import { layout } from "./lesson/geometry";
+import { markerNumber, rinkCue } from "./lesson/jersey";
+
+export type IceStep = { i: number; count: number };
+export type IceRequest = {
+  title: string;
+  goalie: boolean;
+  stages: IceStep[];
+  skill?: string;
+};
+export function iceSession(
+  title: string,
+  drills: number[],
+  people: number,
+  goalie: boolean,
+): IceRequest {
+  return { title, goalie, stages: drills.map((i) => ({ i, count: people })) };
+}
+function map(scene: Scene, self?: string): RinkMap {
+  const { box, actors } = layout(scene, false);
+  // Send the authored turns, in feet, once. The watch draws the same part
+  // of the rink without a web view, images, player names or a roster.
+  const routes = actors.map(({ id, frames }): RouteMark => {
+    const label = markerNumber(scene, id, { self }) ?? id.replace(/^-/, "");
+    const role =
+      id === "p"
+        ? "puck"
+        : id.startsWith("-")
+          ? "opponent"
+          : id === "G"
+            ? "goalie"
+            : (scene.focus !== "G" && id === "A") || id === scene.focus
+              ? "lead"
+              : "partner";
+    const points = frames.flatMap(([, x, y], index): Point[] => {
+      const prior = frames[index - 1];
+      return prior && prior[1] === x && prior[2] === y ? [] : [[x, y]];
+    });
+    return { points, label, role };
+  });
+  return {
+    crop: [box.x, box.y, box.width, box.height],
+    routes,
+    cones: scene.cones,
+  };
+}
+export function iceOffer(
+  { title, goalie, stages, skill }: IceRequest,
+  self?: string,
+): WatchOffer {
+  const cards = stages.map(({ i, count }) => {
+    const x = activity(i, count, goalie);
+    const scene = x.pair.show;
+    const cue = rinkCue(scene.beats[1], scene, { self });
+    const lead = Object.keys(scene.tracks).find((id) =>
+      markerNumber(scene, id, { self }),
+    );
+    const role = lead && `${lead} · #${markerNumber(scene, lead, { self })}`;
+    const setup = [groupLabel(count, goalie), goalie && goaliePace(i)]
+      .filter(Boolean)
+      .join(" · ");
+    const steps = [
+      ...new Set(
+        [role, skill, x.gear, x.setup, ...x.steps, x.target, x.fix].filter(
+          (s): s is string => !!s,
+        ),
+      ),
+    ];
+    return { title: x.title, setup, cue, steps, map: map(scene, self) };
+  });
+  const intervals = stages.map(({ i, count }, card) => {
+    const x = activity(i, count, goalie);
+    return { card, seconds: x.minutes * 60, rest: 0, target: x.target };
+  });
+  return {
+    title,
+    cards,
+    intervals,
+    recipe: {
+      kind: "hockey",
+      goalie,
+      drills: stages.map((s) => s.i),
+      counts: stages.map((s) => s.count),
+    },
+  };
+}
+export function strengthOffer(
+  sheet: Workout & { id?: string },
+  unit: LoadUnit,
+  title?: string,
+): WatchOffer {
+  const copy = repeatSheet(sheet);
+  const cards = copy.lines.map((line) => {
+    const x = movementFor(line.id);
+    return {
+      title: x.title,
+      setup: [x.equipment === "None" ? "" : x.equipment, x.focus]
+        .filter(Boolean)
+        .join(" · "),
+      cue: x.target,
+      steps: [x.setup, ...x.steps, x.fix],
+    };
+  });
+  const lines = copy.lines.map(({ id, sets, rest, pair }) => ({
+    id,
+    sets: sets.map(target),
+    rest,
+    pair,
+  }));
+  const intervals: Interval[] = [];
+  let next = nextSet(copy);
+  while (next) {
+    const { index: card, n, set, line } = next;
+    const x = movementFor(line.id);
+    const { timed, sides } = measure(x);
+    const target = [
+      `Set ${n} of ${line.sets.length}`,
+      set.kind === "Working" ? undefined : set.kind,
+      doseText(x, set, unit),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    set.order = intervals.length + 1;
+    next = nextSet(copy);
+    const rest =
+      !next || (line.pair && next.index === card + 1) ? 0 : line.rest;
+    intervals.push({
+      card,
+      target,
+      seconds: timed ? set.value * (sides ? 2 : 1) : 0,
+      rest,
+    });
+  }
+  return {
+    title:
+      title ?? ((cards.length === 1 ? cards[0]?.title : "") || "TrainAway"),
+    cards,
+    intervals,
+    recipe: { kind: "strength", lines, name: title, saved: sheet.id },
+  };
+}

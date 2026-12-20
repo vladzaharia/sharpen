@@ -54,6 +54,22 @@ export function groupLabel(n: number, goalie: boolean) {
   return skaters ? `1 goalie + ${count}` : "1 goalie";
 }
 
+export function practiceGroupLabel(session: {
+  people: number;
+  goalie: boolean;
+  counts?: number[];
+}) {
+  const sizes = [...new Set(session.counts ?? [session.people])].sort(
+    (a, b) => a - b,
+  );
+  if (sizes.length < 2) return groupLabel(session.people, session.goalie);
+  const skaters = sizes.map((n) => n - Number(session.goalie));
+  const range = skaters.join(skaters.length === 2 ? " or " : ", ");
+  if (!session.goalie) return `${range} skaters`;
+  if (skaters[0] !== 0) return `1 goalie + ${range} skaters`;
+  if (skaters.length === 3) return "1 goalie, up to 2 skaters";
+  return `Goalie solo or with ${skaters[1]} skater${skaters[1] === 1 ? "" : "s"}`;
+}
 export function groupFit(
   d: Drill | undefined,
   i: number,
