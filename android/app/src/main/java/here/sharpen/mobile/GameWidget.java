@@ -97,6 +97,7 @@ public class GameWidget extends AppWidgetProvider {
             GameDay day = GameDay.at(plan, now);
             if (day != null) next = Math.min(next, day.target().time());
         }
+        if (BuildConfig.PRODUCT.equals("rally") && TeamDay.dressedBy(plan, now)) next = Math.min(next, plan.dress());
         return next;
     }
 

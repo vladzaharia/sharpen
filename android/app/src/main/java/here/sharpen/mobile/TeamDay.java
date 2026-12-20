@@ -17,6 +17,10 @@ record TeamDay(Phase phase, boolean fresh, int shortfall, long until) {
 
     static long rollOpens(Plan plan) { return plan.start() - 90 * MINUTE; }
 
+    static boolean dressedBy(Plan plan, long now) {
+        return plan.confirmed() && !plan.finished() && now < plan.dress() && plan.dress() <= plan.start();
+    }
+
     // The Home Screen can show the next game before the opted-in notification opens.
     static TeamDay at(Plan plan, long now, long checked) {
         if (!GameDay.eligible(plan, true, now)) return null;

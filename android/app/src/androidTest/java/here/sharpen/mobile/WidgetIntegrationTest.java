@@ -357,6 +357,38 @@ public class WidgetIntegrationTest {
         });
     }
 
+    @Test public void expandedRallyCardsUseTheTeamDeadlineAndNeverTheOldPersonalTrip() throws Exception {
+        if (stride) return;
+        long minute = DeviceMessage.MINUTE;
+        JSONObject game = game("1", 50).put("captain", true)
+                .put("pack", NOW + 5 * minute).put("leave", NOW + 10 * minute)
+                .put("arrive", NOW + 25 * minute).put("dress", NOW + 40 * minute)
+                .put("roll", new JSONObject().put("expected", 12).put("arrived", 4).put("goalies", 1)
+                        .put("goaliesHere", 0).put("missing", 1).put("active", true).put("short", 0));
+        Sample before = sample(data().put("plans", new JSONArray().put(game)));
+        Sample after = new Sample(before.snapshot(), before.elapsed() - 41 * minute, 0, 0);
+        assertEquals(NOW + 40 * minute, GameWidget.transition(before.snapshot().next(NOW), NOW + 6 * minute, NOW));
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            for (WidgetKind kind : new WidgetKind[]{WidgetKind.NEXT, WidgetKind.TEAM}) {
+                int id = kind == WidgetKind.NEXT ? PLAN : DRILL;
+                View card = show(widget(id, kind, before, 368, 388, WIDGET_CATEGORY_HOME_SCREEN));
+                String visible = all(card);
+                assertTrue(visible.contains("Dressed by"));
+                if (kind == WidgetKind.NEXT) {
+                    ViewGroup strip = card.findViewById(R.id.widget_strip);
+                    assertEquals(3, strip.getChildCount());
+                    assertEquals("Dressed by", text(strip.getChildAt(2), R.id.widget_fact_label));
+                    assertTrue(visible.contains("Scheduled end"));
+                }
+                assertFalse(visible.contains("Leave"));
+                assertFalse(visible.contains("Pack"));
+                assertFalse(visible.contains("Arrive by"));
+                widget(id, kind, after, 368, 388, WIDGET_CATEGORY_HOME_SCREEN).reapply(context, card);
+                assertFalse(all(card).contains("Dressed by"));
+            }
+        });
+    }
+
     @Test public void scheduleAndRoleSpecificDetailsSurviveResizeAndDropStaleCounts() throws Exception {
         JSONObject first = game("1", 12);
         if (stride) first.put("jersey", "dark").put("duties", new JSONArray().put("Pucks"));

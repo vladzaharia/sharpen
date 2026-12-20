@@ -46,6 +46,7 @@ public class CalendarProviderTest {
     private static final long NOW = START - 300 * DeviceMessage.MINUTE;
     private static final long HOUR = 60 * DeviceMessage.MINUTE;
     private final Routes routes = new Routes(BuildConfig.PRODUCT);
+    private final boolean stride = routes.product.equals("stride");
     private Context context;
     private ContentResolver resolver;
     private HockeyCalendars calendars;
@@ -194,18 +195,91 @@ public class CalendarProviderTest {
         }
     }
 
+    private void departureReminder(long event) {
+        if (stride) reminders(event, 65);
+        else reminders(event);
+    }
+
+    private long addAlarm(long event, int minutes) {
+        ContentValues alarm = new ContentValues();
+        alarm.put(Reminders.EVENT_ID, event);
+        alarm.put(Reminders.METHOD, Reminders.METHOD_ALERT);
+        alarm.put(Reminders.MINUTES, minutes);
+        return ContentUris.parseId(resolver.insert(Reminders.CONTENT_URI, alarm));
+    }
+
+    private void legacyAlarm(long event, int minutes) {
+        // Install the binding an older Rally version left on this exact row.
+        String key = "event:" + destination.key() + ":" + calendars.link(SCOPE).key("owls-4");
+        String[] fields = calendars.preferences.getString(key, "").split(":");
+        assertEquals(String.valueOf(event), fields[0]);
+        fields[1] = String.valueOf(addAlarm(event, minutes));
+        fields[2] = "65";
+        calendars.preferences.edit().putString(key, String.join(":", fields)).apply();
+    }
+
+    @Test public void upgradeRetiresOnlyTheOldRallyAlarmAndKeepsTheConnectedCalendar() throws Exception {
+        apply(game(START));
+        long id;
+        try (Cursor events = rows()) {
+            assertTrue(events.moveToFirst());
+            id = events.getLong(0);
+        }
+        if (!stride) legacyAlarm(id, 65);
+        addAlarm(id, 10);
+        CalendarEntries.retireDepartures(calendars, NOW); // Never write to a disconnected calendar.
+        reminders(id, 10, 65);
+        calendars.choose(SCOPE, choice);
+        CalendarEntries.retireDepartures(calendars, NOW);
+        CalendarEntries.retireDepartures(calendars, NOW);
+        assertEquals(choice, calendars.chosen(SCOPE));
+        if (stride) reminders(id, 10, 65);
+        else reminders(id, 10);
+        try (Cursor events = rows()) {
+            assertEquals(1, events.getCount());
+            assertTrue(events.moveToFirst());
+            assertEquals(id, events.getLong(0));
+            assertEquals(START, events.getLong(1));
+        }
+    }
+
+    @Test public void rallyRespectsEditedAlarmsAndRetriesAfterCalendarAccessReturns() throws Exception {
+        if (stride) return;
+        calendars.choose(SCOPE, choice);
+        apply(game(START));
+        long id;
+        try (Cursor events = rows()) {
+            assertTrue(events.moveToFirst());
+            id = events.getLong(0);
+        }
+        legacyAlarm(id, 45); // The owner edited the 65-minute alarm.
+        CalendarEntries.retireDepartures(calendars, NOW);
+        reminders(id, 45);
+        legacyAlarm(id, 65);
+        try {
+            calendarMode("WRITE_CALENDAR", "ignore");
+            CalendarEntries.retireDepartures(calendars, NOW);
+            reminders(id, 45, 65);
+        } finally {
+            calendarMode("WRITE_CALENDAR", "allow");
+        }
+        assertEquals(choice, calendars.chosen(SCOPE));
+        assertTrue(apply(game(START)).departures().isEmpty());
+        reminders(id, 45);
+    }
+
     @Test public void moveThenCancelPreservesOtherEventsNotesAndAlarms() throws Exception {
         calendars.choose(SCOPE, choice);
         assertEquals(choice, new HockeyCalendars(context).chosen(SCOPE));
         Uri other = personal(Events.AVAILABILITY_BUSY, false);
-        assertTrue(apply(game(START)).departures().contains("owls-4"));
+        assertEquals(stride, apply(game(START)).departures().contains("owls-4"));
         long id;
         try (Cursor events = rows()) {
             assertEquals(2, events.getCount());
             assertTrue(events.moveToLast());
             id = events.getLong(0);
         }
-        reminders(id, 65);
+        departureReminder(id);
         ContentValues note = new ContentValues();
         note.put(Events.DESCRIPTION, "Bring a spare");
         resolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, id), note, null, null);
@@ -224,7 +298,8 @@ public class CalendarProviderTest {
             assertEquals(START + HOUR, events.getLong(1));
             assertEquals("Bring a spare", events.getString(2));
         }
-        reminders(id, 10, 80);
+        if (stride) reminders(id, 10, 80);
+        else reminders(id, 10);
         apply(moved.put("cancelled", true));
         try (Cursor events = rows()) {
             assertEquals(1, events.getCount());
@@ -298,7 +373,7 @@ public class CalendarProviderTest {
             assertEquals(1, events.getCount());
             assertTrue(events.moveToFirst());
             assertEquals(START + HOUR, events.getLong(1));
-            reminders(events.getLong(0), 65);
+            departureReminder(events.getLong(0));
         }
     }
 
@@ -320,7 +395,7 @@ public class CalendarProviderTest {
         try (Cursor events = rows()) {
             assertEquals(1, events.getCount());
             assertTrue(events.moveToFirst());
-            reminders(events.getLong(0), 65);
+            departureReminder(events.getLong(0));
         }
     }
 
@@ -331,7 +406,7 @@ public class CalendarProviderTest {
             assertTrue(second.reminders() > 0);
             Snapshot stored = snapshot(new JSONArray().put(game(START)));
             CalendarEntries other = new CalendarEntries(calendars, SCOPE, new HockeyCalendars.Choice(second, true));
-            assertTrue(other.update(stored, NOW, false).departures().contains("owls-4"));
+            assertEquals(stride, other.update(stored, NOW, false).departures().contains("owls-4"));
             long id;
             try (Cursor rows = resolver.query(Events.CONTENT_URI, new String[]{Events._ID},
                     Events.CALENDAR_ID + "=? AND " + Events.DELETED + "=0",
@@ -341,8 +416,8 @@ public class CalendarProviderTest {
             }
             reminders(id);
             apply();
-            assertTrue(other.update(stored, NOW, false).departures().contains("owls-4"));
-            reminders(id, 65);
+            assertEquals(stride, other.update(stored, NOW, false).departures().contains("owls-4"));
+            departureReminder(id);
         } finally {
             assertEquals(1, resolver.delete(localUri(second.id()), null, null));
         }
@@ -365,14 +440,14 @@ public class CalendarProviderTest {
     }
 
     @Test public void deletedAndEditedAlarmsAreNotRecreatedOrMistakenForDeparture() throws Exception {
-        assertTrue(apply(game(START)).departures().contains("owls-4"));
+        assertEquals(stride, apply(game(START)).departures().contains("owls-4"));
         long id;
         try (Cursor events = rows()) {
             assertTrue(events.moveToFirst());
             id = events.getLong(0);
         }
         String[] args = {String.valueOf(id)};
-        assertEquals(1, resolver.delete(Reminders.CONTENT_URI, Reminders.EVENT_ID + "=?", args));
+        assertEquals(stride ? 1 : 0, resolver.delete(Reminders.CONTENT_URI, Reminders.EVENT_ID + "=?", args));
         assertTrue(apply(game(START)).departures().isEmpty());
         reminders(id);
         ContentValues alarm = new ContentValues();
@@ -382,10 +457,11 @@ public class CalendarProviderTest {
         assertNotNull(resolver.insert(Reminders.CONTENT_URI, alarm));
         assertTrue(apply(game(START)).departures().isEmpty());
         JSONObject updated = game(START).put("leave", START - 20 * DeviceMessage.MINUTE);
-        assertTrue(apply(updated).departures().contains("owls-4"));
+        assertEquals(stride, apply(updated).departures().contains("owls-4"));
         reminders(id, 20);
-        assertTrue(apply(game(START)).departures().contains("owls-4"));
-        reminders(id, 20, 65);
+        assertEquals(stride, apply(game(START)).departures().contains("owls-4"));
+        if (stride) reminders(id, 20, 65);
+        else reminders(id, 20);
     }
 
     @Test public void calendarCanReturnOnlyAnOwnedProductMarker() {
@@ -410,10 +486,10 @@ public class CalendarProviderTest {
         assertTrue(calendars.preferences.edit().clear().commit()); // Simulate an independent installation.
         Snapshot original = snapshot(new JSONArray().put(game(START)));
         assertNull(calendars.chosen(SCOPE));
-        assertTrue(CalendarEntries.departures(calendars, original, NOW).contains("owls-4"));
+        assertEquals(stride, CalendarEntries.departures(calendars, original, NOW).contains("owls-4"));
         CalendarEntries.Result blocked = apply(game(START));
         assertTrue(blocked.otherWriter());
-        assertTrue(blocked.departures().contains("owls-4"));
+        assertEquals(stride, blocked.departures().contains("owls-4"));
         assertTrue(apply(game(START + HOUR)).departures().isEmpty());
         assertTrue(apply(game(START).put("leave", START - HOUR)).departures().isEmpty());
         long tomorrow = START + DeviceMessage.DAY;
@@ -421,7 +497,7 @@ public class CalendarProviderTest {
         CalendarEntries entries = new CalendarEntries(calendars, SCOPE, choice);
         assertTrue(entries.update(changed, START + HOUR - 1, false).otherWriter());
         assertFalse(entries.update(changed, START + HOUR, false).otherWriter());
-        assertTrue(entries.update(changed, START + HOUR, false).departures().contains("owls-4"));
+        assertEquals(stride, entries.update(changed, START + HOUR, false).departures().contains("owls-4"));
         try (Cursor events = rows()) {
             assertEquals(2, events.getCount());
             assertTrue(events.moveToFirst());

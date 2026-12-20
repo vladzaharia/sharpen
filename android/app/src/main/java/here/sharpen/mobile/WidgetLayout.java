@@ -58,8 +58,10 @@ final class WidgetLayout {
         int line = room >= 440 && wide ? 62 : schedule ? 50 : room >= (training ? 332 : 280) && wide ? 44 : 36;
         int strip = 0;
         if (next != null && width >= 270 && budget >= 68 && (room < 390 || width >= 520)) {
-            // A wide glance shows the trip in order. Narrow launchers stack the very same facts.
-            while (strip < Math.min(width / 91, rows.size()) && rows.get(strip).key().isEmpty()) strip++;
+            // Allow room between a goalie count and two adjacent deadlines, including
+            // the strip's 8dp side padding. Additional facts continue on their own rows.
+            int columns = BuildConfig.PRODUCT.equals("stride") ? width / 91 : (width - 16) / 112;
+            while (strip < Math.min(columns, rows.size()) && rows.get(strip).key().isEmpty()) strip++;
             if (strip < 2) strip = 0;
         }
         if (strip > 0) budget -= 68;

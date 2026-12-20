@@ -39,6 +39,7 @@ public class GameAlertsTest {
     private static final long NOW = 1_800_000_000_000L;
     private static final long START = NOW + 100 * DeviceMessage.MINUTE;
     private final Routes routes = new Routes(BuildConfig.PRODUCT);
+    private final boolean stride = routes.product.equals("stride");
     private Context context;
     private PlanStore store;
     private GameAlerts alerts;
@@ -131,7 +132,8 @@ public class GameAlertsTest {
         String expanded = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
         assertTrue(expanded.startsWith("Now ") && expanded.contains("West"));
         assertTrue(expanded.contains("East") && expanded.indexOf("West") < expanded.indexOf("East"));
-        assertTrue(expanded.contains("\nLeave ") && expanded.contains("\nWas "));
+        assertEquals(stride, expanded.contains("\nLeave "));
+        assertTrue(expanded.contains("\nWas "));
         assertEquals(Notification.VISIBILITY_PRIVATE, change.visibility);
         save(moved.put("cancelled", true), NOW + 2, null);
         assertNull(save(game(), NOW, null));
@@ -161,13 +163,16 @@ public class GameAlertsTest {
         preferences = "{\"drive\":30}";
         save(game.put("leave", NOW + 5 * DeviceMessage.MINUTE), NOW + 1, null);
         assertNull(notification(GameNotifications.GAME));
+        if (!stride) preferences = "{}"; // Old Rally settings can change during the first team-only sync.
         game.put("dress", START - 12 * DeviceMessage.MINUTE).put("leave", NOW + 3 * DeviceMessage.MINUTE);
         Sample update = save(game, NOW + 2, null);
         Plan plan = update.snapshot().plans().get(GAME);
         Notification change = notification(GameNotifications.GAME);
-        assertEquals("Leave " + GameTime.timeline(plan, plan.leave()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertEquals(stride ? "Leave " + GameTime.timeline(plan, plan.leave())
+                : "Dressed by " + GameTime.timeline(plan, plan.dress()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
         String text = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
         assertTrue(text.contains("Dressed by") && text.contains("(was "));
+        assertEquals(stride, text.contains("Leave "));
         save(game, NOW + 3, null);
         assertSame(change, notification(GameNotifications.GAME));
     }
@@ -529,7 +534,7 @@ public class GameAlertsTest {
         save(game(), NOW, Collections.emptySet());
         assertNull(notification(GameNotifications.LEAVE));
         save(game(), NOW + 11 * DeviceMessage.MINUTE, Collections.emptySet());
-        assertNotNull(notification(GameNotifications.LEAVE));
+        assertEquals(stride, notification(GameNotifications.LEAVE) != null);
         save(game().put("cancelled", true), NOW + 12 * DeviceMessage.MINUTE, Collections.emptySet());
         assertNull(notification(GameNotifications.LEAVE));
     }
@@ -538,7 +543,7 @@ public class GameAlertsTest {
         save(game(), NOW, Collections.emptySet());
         long late = NOW + 11 * DeviceMessage.MINUTE;
         save(game(), late, Collections.emptySet());
-        assertNotNull(notification(GameNotifications.LEAVE));
+        assertEquals(stride, notification(GameNotifications.LEAVE) != null);
         JSONObject moved = game().put("place", "West");
         save(moved, late + 1, Collections.emptySet());
         assertNull(notification(GameNotifications.LEAVE));
@@ -552,8 +557,28 @@ public class GameAlertsTest {
         save(moved, late + 3, Collections.emptySet());
         save(moved, late + DeviceMessage.MINUTE, Collections.emptySet());
         Notification later = notification(GameNotifications.LEAVE);
-        assertNotNull(later);
-        assertTrue(later.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("West"));
+        assertEquals(stride, later != null);
+        if (stride) assertTrue(later.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("West"));
+    }
+
+    @Test public void upgradingRallyRetiresTheOldDepartureWithoutChangingTeamAlerts() throws Exception {
+        if (stride) return;
+        Sample current = save(game(), NOW, null);
+        String key = HockeyLink.hash(SCOPE + ":" + GAME);
+        String ticket = GameNotifications.LEAVE + ":" + key;
+        var state = context.getSharedPreferences("alert-state", Context.MODE_PRIVATE);
+        var posted = context.getSharedPreferences("posted-alerts", Context.MODE_PRIVATE);
+        state.edit().putString("alert:" + ticket, "sent").putStringSet("departures", Collections.singleton(GAME)).apply();
+        posted.edit().putStringSet("issued", Collections.singleton(ticket)).apply();
+        issued.put(ticket, new Notification());
+        alerts.receive(current, new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
+        assertNull(notification(GameNotifications.LEAVE));
+        assertFalse(state.contains("alert:" + ticket));
+        assertTrue(state.getStringSet("departures", Collections.emptySet()).isEmpty());
+        assertTrue(alerts.enabled(SCOPE));
+        save(game().put("place", "West"), NOW + 11 * DeviceMessage.MINUTE, Collections.emptySet());
+        assertNotNull(notification(GameNotifications.GAME));
+        assertNull(notification(GameNotifications.LEAVE));
     }
 
     @Test public void aMoveRequiringAnotherReplyExpiresAtPuckDrop() throws Exception {

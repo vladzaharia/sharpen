@@ -185,6 +185,11 @@ public class DeviceBridgeTest {
         assertEquals(routes.product.equals("rally"), sync.getJSONArray("features").toString().contains("\"teamFollow\""));
         if (routes.product.equals("rally")) {
             assertFalse(sync.getJSONArray("features").toString().contains("\"workout\""));
+            assertFalse(sync.getJSONArray("features").toString().contains("\"wake\""));
+            JSONObject wake = new JSONObject().put("action", "wake").put("scope", SCOPE)
+                    .put("plan", "game-34").put("time", NOW + DeviceMessage.MINUTE);
+            assertFalse(send(wake).getBoolean("ok"));
+            assertTrue(shell.clocks.isEmpty());
             JSONObject old = new JSONObject().put("id", "8960cfb1-abcd-48c9-a123-0123456789ab")
                     .put("kind", "hockey").put("start", NOW - 90000).put("end", NOW).put("pauses", new JSONArray());
             JSONObject blocked = send(new JSONObject().put("action", "workout").put("scope", SCOPE).put("workout", old));
@@ -266,6 +271,11 @@ public class DeviceBridgeTest {
 
     @Test public void recoveryShowsALastConfirmedReadOnlyCardAfterRelaunch() throws Exception {
         assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
+        SharedPreferences cache = shell.getSharedPreferences("hockey", Context.MODE_PRIVATE);
+        // Reopen a copy written before Rally stopped saving personal trip times.
+        String legacy = snapshot(SCOPE, NOW).getJSONObject("snapshot").toString();
+        long elapsed = cache.getLong("elapsed", -1);
+        assertTrue(cache.edit().putString("copy", legacy).commit());
         scenario.close();
         scenario = ActivityScenario.launch(MainActivity.class);
         scenario.onActivity(activity -> shell = (Shell) activity);
@@ -280,6 +290,9 @@ public class DeviceBridgeTest {
             assertEquals("Owls at Blue", title.getText().toString());
             String rows = details.getText().toString();
             assertTrue(rows.contains("Locker room 3"));
+            assertTrue(rows.contains("Dressed by "));
+            assertEquals(elapsed, cache.getLong("elapsed", -1));
+            assertEquals(routes.product.equals("stride"), cache.getString("copy", "").contains("\"leave\""));
             if (routes.product.equals("stride")) {
                 assertTrue(rows.startsWith("Pack "));
                 assertTrue(rows.indexOf("\nLeave ") > 0);
@@ -287,6 +300,8 @@ public class DeviceBridgeTest {
                 assertTrue(rows.contains("Duty · Pucks"));
             } else {
                 assertFalse(rows.contains("Pack "));
+                assertFalse(rows.contains("Leave "));
+                assertFalse(rows.contains("Arrive "));
                 assertTrue(rows.contains("Kelly 18"));
             }
             View retry = activity.findViewById(R.id.retry);

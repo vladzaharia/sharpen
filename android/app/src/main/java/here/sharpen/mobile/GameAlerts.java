@@ -127,6 +127,7 @@ final class GameAlerts {
         expires = snapshot.expires();
         next = expires;
         boolean enabled = enabled(scope);
+        if (!stride) calendarAlarms = Collections.emptySet();
         if (calendarAlarms == null && enabled) {
             try {
                 calendarAlarms = CalendarEntries.departures(calendars, snapshot, now);
@@ -162,10 +163,10 @@ final class GameAlerts {
                 String key = key(scope, plan.id());
                 Plan old = previous == null ? null : previous.plans().get(plan.id());
                 boolean moved = changed(plan, old);
-                boolean trip = !moved && old != null && samePreferences && changedTrip(plan, old);
+                boolean trip = !moved && old != null && (!stride || samePreferences) && changedTrip(plan, old);
                 game(key, plan, moved || trip ? old : null, trip);
                 if (!plan.active(now) || !plan.confirmed() || plan.start() <= now) continue;
-                if (plan.leave() > 0) departure(key, plan, departures.contains(plan.id()), moved || trip);
+                if (stride && plan.leave() > 0) departure(key, plan, departures.contains(plan.id()), moved || trip);
                 if (stride && plan.pack() > 0 && !plan.duties().isEmpty()) duty(key, plan);
             }
         }
@@ -206,7 +207,7 @@ final class GameAlerts {
                 || !(plan.kind().equals("game") || plan.kind().equals("practice"))
                 || plan.dress() <= 0 || old.dress() <= 0) return false;
         return plan.dress() != old.dress()
-                || plan.leave() > 0 && old.leave() > 0 && plan.leave() != old.leave();
+                || stride && plan.leave() > 0 && old.leave() > 0 && plan.leave() != old.leave();
     }
 
     private void game(String key, Plan plan, Plan previousChange, boolean trip) {

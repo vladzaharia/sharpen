@@ -127,7 +127,7 @@ final class WidgetSurface {
         WidgetCard card = next.card();
         Figure figure = card.phase().isEmpty() ? new Figure("", card.displayValue(true), card.hint())
                 : new Figure(card.phase(), card.value(), "");
-        List<Row> rows = game.captain() ? coverage() : times(true);
+        List<Row> rows = BuildConfig.PRODUCT.equals("rally") ? coverage() : times(true);
         return new Page(figure, new Summary(game.team(), card.detail(), when(), ""), rows,
                 new Action(0, next.open()), null);
     }
@@ -202,6 +202,7 @@ final class WidgetSurface {
     }
 
     private List<Row> coverage() {
+        if (!game.confirmed()) return List.of();
         List<Row> rows = new ArrayList<>();
         TeamDay day = TeamDay.at(game, feed.now(), feed.checked());
         if (day != null && day.fresh() && day.phase() == TeamDay.Phase.ROLL) {
@@ -210,9 +211,14 @@ final class WidgetSurface {
             if (roll.goalies() > 0) rows.add(new Row(word(R.string.widget_expected),
                     plural(R.plurals.roll_goalies, roll.goalies())));
         }
+        teamTimes(rows);
+        return rows;
+    }
+
+    private void teamTimes(List<Row> rows) {
+        if (TeamDay.dressedBy(game, feed.now())) deadline(rows, R.string.widget_dressed, game.dress());
         deadline(rows, R.string.widget_end, game.end());
         if (!game.place().isEmpty()) rows.add(new Row(word(R.string.widget_rink), game.place(), "", null));
-        return rows;
     }
 
     private Page team() {
@@ -242,8 +248,7 @@ final class WidgetSurface {
                 rows.add(new Row(word(R.string.widget_expected), plural(R.plurals.roll_goalies, roll.goalies())));
             }
         }
-        deadline(rows, R.string.widget_end, game.end());
-        if (!game.place().isEmpty()) rows.add(new Row(word(R.string.widget_rink), game.place(), "", null));
+        teamTimes(rows);
         return new Page(figure, new Summary(game.title(), focus, detail, detail.equals(when()) ? "" : when()), rows,
                 new Action(status.action(), pending(GameLookupActivity.team(context, key(game)))), null);
     }

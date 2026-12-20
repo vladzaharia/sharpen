@@ -93,6 +93,38 @@ public class DeviceMessageTest {
         assertThrows(JSONException.class, () -> DeviceMessage.read("é".repeat(DeviceMessage.MAX_BYTES / 2 + 1)));
     }
 
+    @Test public void onlyStrideKeepsPersonalMilestonesAndTravelBuffers() throws JSONException {
+        Routes rally = new Routes("rally");
+        for (Routes routes : new Routes[]{stride, rally}) {
+            boolean personal = routes == stride;
+            JSONObject game = game().put("path", routes.root + "?guild=42")
+                    .put("pack", NOW + 100).put("leave", NOW + 200).put("arrive", NOW + 500)
+                    .put("dress", NOW + 800).put("headHome", NOW + 2200).put("back", NOW + 2400);
+            JSONObject buffer = game().put("path", routes.root + "?guild=42")
+                    .put("id", "to-game-34").put("kind", "busy").put("title", "Busy");
+            JSONObject data = snapshot(game);
+            data.getJSONArray("plans").put(buffer);
+            DeviceMessage.Snapshot copy = DeviceMessage.snapshot(data, routes);
+            DeviceMessage.Plan plan = copy.plans().get("game-34");
+            assertEquals(personal, copy.plans().containsKey("to-game-34"));
+            assertEquals(personal, copy.json().contains("to-game-34"));
+            assertEquals(NOW + 800, plan.dress());
+            assertEquals(personal ? NOW + 100 : 0, plan.pack());
+            assertEquals(personal ? NOW + 200 : 0, plan.leave());
+            assertEquals(personal ? NOW + 500 : 0, plan.arrive());
+            assertEquals(personal ? NOW + 2200 : 0, plan.headHome());
+            assertEquals(personal ? NOW + 2400 : 0, plan.back());
+            assertEquals(copy.plans(), DeviceMessage.snapshot(DeviceMessage.read(copy.json()), routes).plans());
+        }
+        JSONObject duplicate = snapshot(game().put("path", rally.root + "?guild=42"));
+        duplicate.getJSONArray("plans").put(game().put("path", rally.root + "?guild=42").put("kind", "busy"));
+        assertThrows(JSONException.class, () -> DeviceMessage.snapshot(duplicate, rally));
+        JSONObject wake = new JSONObject().put("v", 1).put("id", "alarm").put("action", "wake")
+                .put("scope", SCOPE).put("plan", "game-34").put("time", NOW + 200);
+        assertThrows(JSONException.class, () -> DeviceMessage.parse(wake, rally));
+        assertEquals(NOW + 200, parse(wake).time());
+    }
+
     @Test public void routesNeverCrossAccountsOrCarryActions() throws JSONException {
         for (String path : new String[]{"/apps/gameday?guild=42", "//other.example?guild=42",
                 "/apps/player/schedule?guild=42&day=2026-02-29", "/apps/player?guild=42&answer=in",

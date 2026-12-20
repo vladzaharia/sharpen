@@ -38,7 +38,10 @@ def failure(flavor, case, error):
 
 status = int(sys.argv[1])
 reports = Path("app/build/outputs/androidTest-results/connected/debug/flavors")
-common = ["ShellTest", "GameAlertsTest", "DeviceBridgeTest", "WidgetIntegrationTest", "LockWidgetTest"]
+common = [
+    "ShellTest", "GameAlertsTest", "DeviceBridgeTest", "CalendarProviderTest",
+    "WidgetIntegrationTest", "LockWidgetTest",
+]
 for flavor, suites in (
     ("strideDirect", [*common, "InstallerTest"]),
     ("rallyPlay", common),

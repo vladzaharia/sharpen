@@ -76,7 +76,7 @@ final class PlanStore {
             Sample sample = new Sample(snapshot, elapsed, wall, boot);
             if (sample.valid()) {
                 if (routes.product.equals("rally") && !json.equals(snapshot.json())) {
-                    // Scrub legacy workout fields without refreshing the account or its offline lifetime.
+                    // Scrub legacy workout and trip fields without refreshing the account or its offline lifetime.
                     copy.edit().putString("copy", snapshot.json()).apply();
                 }
                 return sample;
