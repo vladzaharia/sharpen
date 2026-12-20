@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { Agenda, Commitment, Plan } from "../../../src/mobile/model";
+import {
+  type Agenda,
+  type Commitment,
+  deviceKey,
+  type Plan,
+} from "../../../src/mobile/model";
 import {
   checkRange,
   clashes,
@@ -66,6 +71,29 @@ const book: Commitment = {
 };
 const busy = (plans: Plan[]) => plans.filter((p) => p.kind === "busy");
 describe("Personal trip times", () => {
+  it("keeps training independent of calendar filters and removes stale team and guild keys", () => {
+    const agenda = data();
+    const row = {
+      teamId: deviceKey(agenda.guild, "t1"),
+      id: "t1",
+      team: "Hawks",
+      tier: "hone" as const,
+    };
+    agenda.training = [
+      row,
+      { ...row, id: "t2", teamId: deviceKey(agenda.guild, "t2") },
+      { ...row, teamId: deviceKey("other", row.id) },
+    ];
+    const settings = { ...prefs, teamIds: [], kinds: [] };
+    const phone = planned(agenda, settings);
+    expect(phone.training).toEqual([row]);
+    expect(phone.plans).toEqual([]);
+    expect(phone.refresh).toEqual(refreshOptions(settings));
+    expect(planned({ ...agenda, teams: [] }, settings)).not.toHaveProperty(
+      "training",
+    );
+  });
+
   it("works back from the captain’s target for skaters and goalies without changing puck drop", () => {
     const skater = tripTimes(game, prefs.trip);
     expect(skater).toMatchObject({
