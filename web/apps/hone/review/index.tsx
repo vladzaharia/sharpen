@@ -218,7 +218,19 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
-    select: (page) => show({ page, top: -1 }),
+    select(next) {
+      // The game picker can return to the overview that opened this row.
+      // Keep focus on the picker and avoid a second copy of that visit.
+      const prior = stack.current.at(-1)?.page;
+      if (
+        next.name === "review" &&
+        prior?.name === "review" &&
+        prior.player === next.player &&
+        prior.game === next.game
+      )
+        stack.current = stack.current.slice(0, -1);
+      show({ page: next, top: -1 });
+    },
   };
   return (
     <div className="app-content hone-review" ref={root} tabIndex={-1}>

@@ -256,6 +256,13 @@ export function checkProgress(capture) {
       await summary.waitFor();
       assert.equal(await game.textContent(), "Overall");
     }
+    await dates.getByRole("button").last().click();
+    await page.locator(".hr-lead").waitFor();
+    assert.match((await game.textContent()) ?? "", /Wolves/);
+    await game.click();
+    await page.getByRole("option", { name: "Overall", exact: true }).click();
+    await summary.waitFor();
+    await controls(t).back(staff ? "Team coaching" : "My coaching");
     assert.deepEqual(traffic.replays, []);
     assert.deepEqual(traffic.clips, []);
     assert.deepEqual(traffic.writes, []);
