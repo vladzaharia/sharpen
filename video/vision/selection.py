@@ -13,6 +13,7 @@ import numpy as np
 
 from .detail import Detail, review_detail
 from .media import US
+from .motion_cue import movement
 from .windows import Proposal
 
 SCOUT_CONTEXT_SECONDS = 60
@@ -246,6 +247,73 @@ def _prioritize(
     return rescore(ordered) or picks
 
 
+def _prioritize_motion(
+    pool: list[Proposal],
+    picks: list[Pick],
+    bands: dict[str, int],
+    groups: dict[str, Exposure],
+    focus: dict[str, float],
+    kit: dict[str, bool],
+    tie: dict[str, bytes],
+) -> None:
+    """Only swap interchangeable review windows, preserving all score inputs."""
+    paths = {p.token: c for p in pool if (c := movement(p)) and c.priority > 0}
+    capacity = len(picks) // 4 - sum(c.item.token in paths for c in picks)
+    if capacity <= 0 or not paths:
+        return
+    offered = {c.item.token for c in picks}
+    seen = _coverage(picks)
+
+    def digits(p: Proposal) -> Counter[tuple[str, int]]:
+        return Counter(
+            (n, p.lane(k)) for k in p.keys if (n := p.labels(k, "number")[0]) is not None
+        )
+
+    priority = sorted(
+        (p for p in pool if p.token in paths and p.token not in offered and kit[p.token]),
+        key=lambda p: (-paths[p.token].priority, tie[p.token]),
+    )
+    for candidate in priority:
+        new = candidate.token
+        for i, pick in enumerate(picks):
+            p = pick.item
+            old = p.token
+            if (
+                pick.route != "ranked"
+                or pick.detail
+                or old in paths
+                or candidate.source is not p.source
+                or bands[old] != bands[new]
+                or groups[old] != groups[new]
+                or focus[old] != focus[new]
+                or p.quality != candidate.quality
+                or not digits(p) <= digits(candidate)
+            ):
+                continue
+            at = paths[new].at
+            if any(
+                i != j
+                and (
+                    _duplicates(other.item, candidate)
+                    or other.item.source.measured_us(other.item.frames[0].pts)
+                    <= at
+                    < other.item.source.end_us(other.item.end_pts)
+                )
+                for j, other in enumerate(picks)
+            ):
+                continue
+            trial = picks.copy()
+            trial[i] = Pick(candidate, pick.score, pick.route)
+            span = _coverage(trial)
+            if span >= seen:
+                picks[i] = trial[i]
+                seen = span
+                capacity -= 1
+                if not capacity:
+                    return
+                break
+
+
 def select(
     pool: list[Proposal],
     limit: int,
@@ -267,7 +335,7 @@ def select(
     groups: dict[str, Exposure] = {}
     for p in pool:
         side = p.labels(p.keys[0], "side")[0]
-        number = p.labels(p.keys[0], "number")[0]
+        number = p.focus_print(p.keys[0])
         # Even repeated jersey evidence is only a balancing hint.
         # Known numbers can prioritize an already readable jersey. They
         # cannot fill an unreadable digit, assign a person, or override colour.
@@ -280,11 +348,25 @@ def select(
             or any(p.labels(k, "side")[0] == expected for k in p.keys[1:])
         )
         number_match = numbers is not None and number is not None and number in numbers
+        # An explicitly empty roster can use the local Pano reader. Keep the
+        # existing empty-set weighting on other views in the same job.
+        targets = None if not numbers and p.source.review_prints else numbers
         direct = (
-            side_match if numbers is None else number_match and (expected is None or side_match)
+            (side_match or (p.source.review_sweaters and number is not None))
+            if targets is None
+            else number_match and (expected is None or side_match)
         )
-        focus[p.token] = 1.0 if direct else 0.5
-        groups[p.token] = (side, number) if number else (p.source.index, bands[p.token])
+        # Share exposure counts across direct and carried looks at a
+        # print. Keep same-number skaters in different jerseys separate.
+        # A replay hint never supplies a missing kit or fills a linked slot.
+        hint = p.hints.get(p.keys[0])
+        tentative = None
+        if hint and not number and (expected is None or side_match):
+            tentative = f"{hint.number}@{hint.color}" if expected is None else hint.number
+        useful = tentative and (targets is None or tentative in targets)
+        focus[p.token] = 1.0 if direct else 0.75 if useful else 0.5
+        group = number or tentative
+        groups[p.token] = (side, group) if group else (p.source.index, bands[p.token])
     out: list[Pick] = []
     audit = math.ceil(0.15 * strata) if strata >= 5 else 0
 
@@ -294,7 +376,9 @@ def select(
     def score(p: Proposal, state: _Counts) -> float:
         n = state.visits[groups[p.token]]
         coverage = 20 if n == 0 else 10 if n < 3 else 0
-        variety = 7.5 * ((p.source.angle not in state.angles) + (bands[p.token] not in state.seen))
+        variety = 7.5 * (
+            (p.source.angle not in state.angles) + (bands[p.token] not in state.seen)
+        )
         return round(0.30 * p.quality + 25 * focus[p.token] + coverage + variety, 2)
 
     while pool and len(out) < limit:
@@ -330,5 +414,7 @@ def select(
         and len(out) >= 5
         and any(p.source.end_scan and p.source.end_scan.hints for p in initial)
     ):
-        return _prioritize(initial, out, bands, groups, focus, tie, score)
+        out = _prioritize(initial, out, bands, groups, focus, tie, score)
+    if review == limit and len(out) >= 4 and any(p.source.transits for p in initial):
+        _prioritize_motion(initial, out, bands, groups, focus, kit, tie)
     return out

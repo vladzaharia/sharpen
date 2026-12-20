@@ -10,10 +10,12 @@ from dataclasses import dataclass
 import cv2 as cv
 import numpy as np
 
-from . import panorama
+from . import contacts, impressions, panorama, sweater
 from .detection import Detector, Player, Point, dark_points, motion
+from .digits import Reader
 from .jersey import Palette
-from .media import Source, decode
+from .media import Image, Source, decode
+from .replay_tracker import MODEL_SHA256, ReplayTracker
 from .uprights import Uprights
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
@@ -36,6 +38,7 @@ class _Link:
     velocity: Point
     number: str | None
     side: str | None
+    sweater: int = 0
 
 
 def _feet(player: Player) -> Point:
@@ -65,6 +68,7 @@ def _distance(prev: _Link, player: Player, camera: Point) -> tuple[float, Point]
         or colour > 104
         or (prev.number and player.number and prev.number != player.number)
         or (prev.side and player.side and prev.side != player.side)
+        or (prev.sweater and player.sweater and prev.sweater != player.sweater)
     ):
         return math.inf, (dx, dy)
     return prediction + size * 0.50 + colour / 340, (dx, dy)
@@ -106,13 +110,22 @@ class Tracker:
                 old = self.active[key]
                 dx, dy = shifts[key, i]
                 movement[key] = math.hypot(dx, dy) / player.box[3]
-                velocity = (0.70 * dx + 0.30 * old.velocity[0], 0.70 * dy + 0.30 * old.velocity[1])
+                velocity = (
+                    0.70 * dx + 0.30 * old.velocity[0],
+                    0.70 * dy + 0.30 * old.velocity[1],
+                )
                 linked[key] = _Link(
-                    player, velocity, player.number or old.number, player.side or old.side
+                    player,
+                    velocity,
+                    player.number or old.number,
+                    player.side or old.side,
+                    player.sweater or old.sweater,
                 )
             else:
                 self.serial += 1
-                linked[self.serial] = _Link(player, (0.0, 0.0), player.number, player.side)
+                linked[self.serial] = _Link(
+                    player, (0.0, 0.0), player.number, player.side, player.sweater
+                )
         self.active = linked
         return {key: link.player for key, link in linked.items()}, movement
 
@@ -153,26 +166,85 @@ class PuckTracker:
         return [point for _, point in sorted(proposals)[:3]]
 
 
+def _session_colors(frame: Image, players: list[Player]) -> None:
+    # These are independent observations on actual review detections.
+    # Never convert a replay label, bridged box or registered player to evidence.
+    if not any(p.number is not None for p in players):
+        return
+    ice = sweater.neutral_frame(frame)
+    if ice is None:
+        return
+    boxes = [p.native_box or p.pano_box or p.box for p in players]
+    for i, p in enumerate(players):
+        if p.number is None:
+            continue
+        x, y, w, h = boxes[i]
+        if (
+            w < 14
+            or h < 29
+            or x <= 0
+            or y <= 0
+            or x + w >= frame.shape[1]
+            or y + h >= frame.shape[0]
+        ):
+            continue
+        if not impressions.isolated(boxes[i], (box for j, box in enumerate(boxes) if j != i)):
+            continue
+        region = cv.resize(frame[y : y + h, x : x + w], (14, 22), interpolation=cv.INTER_AREA)
+        grid = np.asarray(cv.cvtColor(region, cv.COLOR_BGR2LAB), dtype=np.uint8)
+        p.sweater = int(sweater.measure(grid, ice))
+
+
 def scan(
-    source: Source, detector: Detector, colors: Palette | None, observe: Observer | None = None
+    source: Source,
+    detector: Detector,
+    colors: Palette | None,
+    observe: Observer | None = None,
 ) -> Generator[Sample, None, None]:
     previous = None
     last_ms = None
     tracker = Tracker()
     posts = Uprights() if source.end_scan is not None else None
+    replay = (
+        ReplayTracker(source, observe)
+        if source.replay_tracking
+        and source.window is not None
+        and source.panorama
+        and source.angle == "rink"
+        and observe is not None
+        and detector.net is not None
+        else None
+    )
+    direct = bool(
+        source.review_prints
+        and source.window is not None
+        and source.panorama
+        and source.angle == "rink"
+        and detector.net is not None
+    )
+    extra = None
+    if direct and replay is None:
+        try:
+            extra = Reader(MODEL_SHA256)
+        except ValueError:
+            pass  # The legacy reader still runs on the native crop.
     puck = PuckTracker()
     w, h = source.width, source.height
     with closing(decode(source)) as frames:
         for pts, native in frames:
             ms = source.at(pts)
             image = (
-                np.asarray(cv.resize(native, (w, h), interpolation=cv.INTER_AREA), dtype=np.uint8)
+                np.asarray(
+                    cv.resize(native, (w, h), interpolation=cv.INTER_AREA),
+                    dtype=np.uint8,
+                )
                 if source.panorama and native.shape[:2] != (h, w)
                 else native
             )
             gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
             small = np.asarray(
-                cv.resize(gray, (w // 4, h // 4), interpolation=cv.INTER_AREA), dtype=np.uint8
+                cv.resize(gray, (w // 4, h // 4), interpolation=cv.INTER_AREA),
+                dtype=np.uint8,
             )
             (dx, dy), cut = motion(previous, small)
             camera = dx * w / small.shape[1], dy * h / small.shape[0]
@@ -185,15 +257,40 @@ def scan(
                 if posts:
                     posts = Uprights()
                 puck.previous.clear()
-            players = (
-                panorama.players(detector, native, image, colors)
-                if source.panorama
-                else detector.players(image, gray, colors)
-            )
-            candidates = posts.filter(native, players, ms) if posts else players
+            if replay is not None:
+                players, candidates, marks = contacts.collect(
+                    detector, native, image, colors, posts, ms
+                )
+                raw = replay.add(native, gray, marks, candidates, source.observed_at(pts), cut)
+                if direct:
+                    boxes = {p.native_box for p in candidates if p.native_box is not None}
+                    boxes.update(c.box for c in marks)
+                    impressions.attach(native, candidates, raw, list(boxes))
+            else:
+                players = (
+                    panorama.players(detector, native, image, colors)
+                    if source.panorama
+                    else detector.players(image, gray, colors)
+                )
+                candidates = posts.filter(native, players, ms) if posts else players
+                if direct:
+                    raw = {}
+                    if extra is not None:
+                        try:
+                            raw = impressions.inspect(native, candidates, extra)
+                        except ValueError:
+                            extra = None
+                    impressions.attach(
+                        native,
+                        candidates,
+                        raw,
+                        [p.native_box for p in candidates if p.native_box is not None],
+                    )
+            if source.review_sweaters:
+                _session_colors(native, candidates)
             del native
             linked, movement = tracker.update(candidates, camera)
-            if observe is not None and source.angle == "rink":
+            if replay is None and observe is not None and source.angle == "rink":
                 # Emit every real exposure, including empty observations, before
                 # windows or selection. Never hand out a mutable tracker object.
                 rows = [
@@ -208,3 +305,5 @@ def scan(
             signature = cv.resize(image, (24, 14), interpolation=cv.INTER_AREA).tobytes()
             yield Sample(pts, ms, linked, movement, pucks, signature, cut)
             previous, last_ms = small, ms
+    if replay is not None:
+        replay.finish()

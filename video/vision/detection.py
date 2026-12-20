@@ -16,6 +16,10 @@ from .media import Image, VisionError
 
 Box = tuple[int, int, int, int]
 Point = tuple[float, float]
+Scored = tuple[Box, float]
+_REVIEW_SCORE = 0.30
+# OpenCV compares scores strictly above its single-precision threshold.
+_REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
 # a model from the network or use a network specified by an upload.
 _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
@@ -30,6 +34,11 @@ class Player:
     sharpness: float
     # Retain native precision for anonymous replay, independent of clip scaling.
     pano_box: Box | None = None
+    sweater: int = 0
+    # Exact source pixels, distinct from the normalized 3840 × 1920 replay plane.
+    native_box: Box | None = None
+    stamp: int | None = None
+    ink: bool | None = None
 
 
 class Detector:
@@ -59,7 +68,7 @@ class Detector:
         self.grid = np.concatenate(grids)
         self.strides = np.concatenate(strides)
 
-    def _people(self, image: Image) -> list[Box]:
+    def _people(self, image: Image, proposals: list[Scored] | None = None) -> list[Box]:
         assert self.net is not None
         h, w = image.shape[:2]
         scale = 640 / max(h, w)
@@ -69,18 +78,29 @@ class Detector:
         self.net.setInput(cv.dnn.blobFromImage(padded, swapRB=True))
         raw = self.net.forward()[0]
         confidence = raw[:, 4] * raw[:, 5]
-        keep = confidence >= 0.30
+        threshold = _REVIEW_SCORE if proposals is None else 0.032
+        keep = confidence >= threshold
         if not keep.any():
             return []
         size = np.exp(raw[keep, 2:4]) * self.strides[keep] / scale
         corner = (raw[keep, :2] + self.grid[keep]) * self.strides[keep] / scale - size / 2
         boxes = np.column_stack((corner, size)).round().astype(int).tolist()
-        indices = cv.dnn.NMSBoxes(boxes, confidence[keep].tolist(), 0.30, 0.50)
+        scores = confidence[keep].tolist()
+        indices = cv.dnn.NMSBoxes(boxes, scores, threshold, 0.50)
+        if proposals is not None:
+            # NMS visits high scores first. Later, weaker boxes cannot suppress
+            # them. Bound only the replay proposals, never the review result.
+            proposals.extend((tuple(boxes[i]), scores[i]) for i in indices[:96])
+            return [tuple(boxes[i]) for i in indices if scores[i] > _REVIEW_SCORE_F32]
         return [tuple(boxes[i]) for i in indices]
 
-    def boxes(self, image: Image, gray: Image | None = None) -> list[Box]:
+    def boxes(
+        self, image: Image, gray: Image | None = None, *, proposals: list[Scored] | None = None
+    ) -> list[Box]:
         if self.net is not None:
-            return self._people(image)
+            return (
+                self._people(image, proposals) if proposals is not None else self._people(image)
+            )
         if gray is None:
             gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
         return _silhouettes(image, gray)
@@ -108,13 +128,17 @@ class Detector:
 
 def describe(image: Image, box: Box, colors: Palette | None) -> Player:
     x, y, bw, bh = box
-    shirt = image[y + int(bh * 0.21) : y + int(bh * 0.60), x + int(bw * 0.12) : x + int(bw * 0.88)]
+    shirt = image[
+        y + int(bh * 0.21) : y + int(bh * 0.60), x + int(bw * 0.12) : x + int(bw * 0.88)
+    ]
     torso = shirt[:, int(shirt.shape[1] * 0.16) : int(shirt.shape[1] * 0.84)]
     colour, side = appearance(torso, colors)
     sharpness = float(cv.Laplacian(cv.cvtColor(shirt, cv.COLOR_BGR2GRAY), cv.CV_32F).var())
     # Numbers run up to the shoulders. Keep the narrower kit swatch
     # separate so the background doesn't change the side estimate.
-    back = image[y + int(bh * 0.12) : y + int(bh * 0.58), x + int(bw * 0.06) : x + int(bw * 0.94)]
+    back = image[
+        y + int(bh * 0.12) : y + int(bh * 0.58), x + int(bw * 0.06) : x + int(bw * 0.94)
+    ]
     number = read_number(back) if sharpness >= 40 else None
     return Player(box, colour, side, number, sharpness)
 

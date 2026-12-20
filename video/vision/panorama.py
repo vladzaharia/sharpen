@@ -2,14 +2,33 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from typing import NamedTuple
+
 import cv2 as cv
 import numpy as np
 
-from .detection import Box, Detector, Player, describe
+from .detection import Box, Detector, Player, Scored, describe
 from .jersey import Palette
 from .media import Image
 
 PANO_SIZE = (3840, 1920)
+
+
+class _Tile(NamedTuple):
+    left: int
+    top: int
+    width: int
+    ice: Image
+    scored: list[Scored]
+
+
+@dataclass(slots=True)
+class Proposals:
+    """Per-exposure replay inputs. Keep native coordinates even above 3840px."""
+
+    tiles: list[_Tile] = field(default_factory=list)
+    selected: dict[Box, Player] = field(default_factory=dict)
 
 
 def project(box: Box, source: tuple[int, int], target: tuple[int, int] = PANO_SIZE) -> Box:
@@ -61,7 +80,9 @@ def _distinct(candidates: list[tuple[int, int, Box]]) -> list[Box]:
         x, y, w, h = box
         for other_tile, prior in kept:
             a, b, u, v = prior
-            overlap = max(0, min(x + w, a + u) - max(x, a)) * max(0, min(y + h, b + v) - max(y, b))
+            overlap = max(0, min(x + w, a + u) - max(x, a)) * max(
+                0, min(y + h, b + v) - max(y, b)
+            )
             if overlap < 0.40 * min(w * h, u * v):
                 continue
             if (
@@ -77,7 +98,14 @@ def _distinct(candidates: list[tuple[int, int, Box]]) -> list[Box]:
     return [box for _, box in kept if box not in obscured][:24]
 
 
-def players(detector: Detector, image: Image, view: Image, colors: Palette | None) -> list[Player]:
+def players(
+    detector: Detector,
+    image: Image,
+    view: Image,
+    colors: Palette | None,
+    *,
+    proposals: Proposals | None = None,
+) -> list[Player]:
     sheet = _sheet(view)
     if sheet is None:
         return []
@@ -91,7 +119,13 @@ def players(detector: Detector, image: Image, view: Image, colors: Palette | Non
     candidates = []
     for left in (0, (w - width) // 2, w - width):
         patch = image[y0:, left : left + width]
-        for a, b, bw, bh in detector.boxes(patch)[:64]:
+        if proposals is None or detector.net is None:
+            boxes = detector.boxes(patch)
+        else:
+            scored: list[Scored] = []
+            boxes = detector.boxes(patch, proposals=scored)
+            proposals.tiles.append(_Tile(left, y0, width, ice, scored))
+        for a, b, bw, bh in boxes[:64]:
             room = min(a, width - a - bw)
             if (
                 room <= margin
@@ -111,7 +145,10 @@ def players(detector: Detector, image: Image, view: Image, colors: Palette | Non
         # Kit and digit evidence must use the source pixels before any
         # scaling. Motion, puck masking and review boxes use the small view.
         player = describe(image, box, colors)
+        player.native_box = box
         player.pano_box = project(box, (w, h))
         player.box = project(box, (w, h), (view.shape[1], view.shape[0]))
+        if proposals is not None:
+            proposals.selected[box] = player
         out.append(player)
     return out

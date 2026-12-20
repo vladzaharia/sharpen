@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import unittest
 
-from reviewer.contract import settings, topics
+from test_control import calls, fixture
+from test_reviewer import read, vote
+
+from reviewer.contract import SWEATERS, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, packet
 from reviewer.providers import ANTHROPIC, ANTHROPIC_LIMIT, OPENAI, OPENAI_LIMIT
-from test_control import calls, fixture
-from test_reviewer import read, vote
+from vision.sweater import Color
 
 
 class ProtocolTests(unittest.TestCase):
@@ -28,7 +30,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(len(report["clips"][0]["samples"]), 2)
         self.assertEqual((report["openaiMicros"], report["anthropicMicros"]), (18000, 36000))
         self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18000, 36000))
-        self.assertEqual([c[0] for c in video.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC])
+        self.assertEqual(
+            [c[0] for c in video.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+        )
         count, oa, ant = [c[2] for c in video.calls]
         self.assertEqual((oa["max_output_tokens"], ant["max_tokens"]), (600, 600))
         self.assertEqual(oa["input"], count["input"])
@@ -66,10 +70,22 @@ class ProtocolTests(unittest.TestCase):
         ):
             with self.subTest(level=level, kind=kind):
                 scope = settings({**video.options, "level": level, "kind": kind})
-                question = packet(scope, video.clip, images, topics(), tracks(video.clip, scope))
+                question = packet(
+                    scope, video.clip, images, topics(), tracks(video.clip, scope)
+                )
                 self.assertEqual(question.frames, images)
                 self.assertLessEqual(question.input_bound(), 15000)
+                row = question.schema["properties"]["reads"]["items"]
+                control = question.schema["properties"]["control"]
+                self.assertEqual("sweater" in control["required"], scope.session)
+                self.assertEqual("sweater" in control["properties"], scope.session)
+                self.assertEqual("sweater" in row["required"], scope.session)
+                self.assertEqual("sweater" in row["properties"], scope.session)
                 if scope.session:
+                    self.assertEqual(
+                        row["properties"]["sweater"],
+                        {"type": "integer", "enum": list(range(17))},
+                    )
                     labels = question.schema["properties"]["control"]["properties"]["state"]
                     self.assertEqual(
                         labels["items"]["enum"], ["session", "loose", "contested", "unknown"]
@@ -77,6 +93,45 @@ class ProtocolTests(unittest.TestCase):
                     self.assertNotIn("home", question.prompt)
                     self.assertNotIn("away", question.prompt)
         self.assertFalse(video.calls)
+
+    def test_session_palette_is_blind_and_the_same_on_both_requests(self) -> None:
+        self.assertEqual(
+            SWEATERS, tuple(Color(i).name.lower().replace("_", " ") for i in range(17))
+        )
+        v = fixture(self)
+        for kind, angle, metric, phase in (
+            ("scrimmage", "rink", "touch", "live"),
+            ("practice", "goalie", "hold", "drill"),
+        ):
+            v.options.update(kind=kind, jerseyColors=None)
+            v.clip.update(angle=angle)
+            first = v.clip["tracks"][0]
+            first.update(side=None, sideEvidence=[], sweater=9, sweaterEvidence=[-1, 0, 1])
+            v.answers(vote(read(metric, "session", sweater=9, unit=[]), phase=phase))
+            requests = []
+            for color in (9, 16):
+                v.calls.clear()
+                v.options["numbers"] = [
+                    {"number": 23, "color": color, "goalie": angle == "goalie"}
+                ]
+                (row,) = v.reads()
+                self.assertEqual("number" in row, color == 9)
+                self.assertEqual(row.get("sweater"), 9 if color == 9 else None)
+                count, oa, ant = [call[2] for call in v.calls]
+                self.assertEqual((oa["max_output_tokens"], ant["max_tokens"]), (600, 600))
+                self.assertEqual(count["input"], oa["input"])
+                self.assertEqual(
+                    count["text"]["format"]["schema"], ant["output_config"]["format"]["schema"]
+                )
+                prompt = oa["input"][0]["content"][0]["text"]
+                self.assertEqual(prompt, ant["messages"][0]["content"][0]["text"])
+                for i, name in enumerate(SWEATERS):
+                    self.assertIn(f"{i} {name}", prompt)
+                self.assertNotIn("23", prompt)
+                self.assertNotIn("home", prompt)
+                self.assertNotIn("away", prompt)
+                requests.append((count, oa, ant))
+            self.assertEqual(requests[0], requests[1])
 
     def test_eight_images_three_reads_five_visible_numbers_and_no_extra_requests(self) -> None:
         video = fixture(self)

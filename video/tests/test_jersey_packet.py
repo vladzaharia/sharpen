@@ -6,13 +6,14 @@ import base64
 import unittest
 from itertools import combinations
 
+from test_control import calls, fixture
+from test_reviewer import read, vote
+
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
 from reviewer.packet import packet
 from reviewer.providers import ANTHROPIC, OPENAI
-from test_control import calls, fixture
-from test_reviewer import read, vote
 
 TIMES = [0, 1.2, 2, 3.6, 4, 4.6, 6, 7.8]
 
@@ -21,12 +22,15 @@ class JerseyPacketTests(unittest.TestCase):
     def setUp(self) -> None:
         video = self.video = fixture(self)
         video.options.update(
-            kind="scrimmage", jerseyColors=None, numbers=[{"number": 23, "goalie": False}]
+            kind="scrimmage",
+            jerseyColors=None,
+            numbers=[{"number": 23, "goalie": False, "color": 9}],
         )
         video.clip.update(start=0, at=4, end=8)
         video.images(TIMES, 1280, 720)
         self.track: Record = {
             "number": "23",
+            "sweater": 9,
             "side": None,
             "sideEvidence": [],
             "observations": [{"at": t} for t in TIMES],
@@ -39,6 +43,7 @@ class JerseyPacketTests(unittest.TestCase):
         video = self.video
         video.calls.clear()
         self.track["numberEvidence"] = [a, b]
+        self.track["sweaterEvidence"] = [a, b]
         scope = settings(video.options)
         question = packet(scope, video.clip, self.source, topics(), tracks(video.clip, scope))
         self.assertLessEqual(question.input_bound(), 15_000)
@@ -54,16 +59,26 @@ class JerseyPacketTests(unittest.TestCase):
             "session",
             decision=times.index(4) + 1,
             after=count,
-            kit=[],
+            kit=digits,
+            sweater=9,
             digits=digits,
             unit=[],
             numberConfidence=92,
         )
-        control = calls("unknown", -1, count, visible=[[]] * count, same=[False] * count)
+        control = calls(
+            "unknown",
+            -1,
+            count,
+            visible=[[]] * count,
+            same=[False] * count,
+            sweater=[0] * count,
+        )
         video.answers(vote(row, control=control), vote({**row, **second}, control=control))
         result = video.run_review()
         self.assertEqual(result["reviewed"], 1)
-        self.assertEqual([c[0] for c in video.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC])
+        self.assertEqual(
+            [c[0] for c in video.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+        )
         preflight, first, second_body = [c[2] for c in video.calls]
         self.assertEqual(preflight["input"], first["input"])
         left = first["input"][0]["content"]
@@ -88,9 +103,13 @@ class JerseyPacketTests(unittest.TestCase):
             with self.subTest(a=a, b=b):
                 finding = self.review_pair(a, b)
                 self.assertEqual((finding["number"], finding["numberConfidence"]), (23, 0.92))
+                self.assertEqual(finding["sweater"], 9)
 
     def test_two_images_alone_cannot_establish_identity(self) -> None:
         self.assertNotIn("number", self.review_pair(0, 4.6, digits=[1]))
+        self.assertNotIn("number", self.review_pair(0, 4.6, kit=[]))
+        self.assertNotIn("number", self.review_pair(0, 4.6, sweater=1))
+        self.assertNotIn("number", self.review_pair(0, 4.6, sweater=0))
         self.assertNotIn("number", self.review_pair(3.6, 4.6, numberConfidence=91))
         self.video.clip["tracks"].append(dict(self.track))
         self.assertNotIn("number", self.review_pair(3.6, 4.6))

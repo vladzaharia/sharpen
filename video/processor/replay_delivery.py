@@ -23,7 +23,9 @@ def cameras(job: Record, inputs: list[Record]) -> set[int]:
         i
         for i, raw in enumerate(inputs)
         if raw["angle"] == "rink"
-        and ((i >= first and provider) or (i < first and job["feeds"][i].get("panorama") is True))
+        and (
+            (i >= first and provider) or (i < first and job["feeds"][i].get("panorama") is True)
+        )
         and probe(i, raw, panorama=True).panorama
     }
 
@@ -64,6 +66,7 @@ def _direct(
     observations: list[Observation],
     dest: Path,
     scout: list[Record],
+    planes: frozenset[int],
 ) -> Record:
     if pano.isdisjoint(sources):
         return index
@@ -75,7 +78,10 @@ def _direct(
     ]
     mapped = {**index, "parts": parts}
     samples = _retained(mapped, sources, observations, scout)
-    direct_replay(mapped, samples, dest, pano=True)
+    if planes and not scout:
+        direct_replay(mapped, samples, dest, pano=True, planes=planes)
+    else:
+        direct_replay(mapped, samples, dest, pano=True)
     return mapped
 
 
@@ -86,6 +92,8 @@ class OwnArchive:
         self.dest = dest
         self.index: Record | None = None
         self.sources: list[int] = []
+        self.planes: frozenset[int] = frozenset()
+        self.transits: object = None
 
     def prepare(
         self, inputs: list[Record], job: Record, gate: RecordingGate | None, downloads: int
@@ -104,7 +112,9 @@ class OwnArchive:
 
     def direct(self, pano: set[int], observations: list[Observation]) -> None:
         if self.index:
-            self.index = _direct(self.index, self.sources, pano, observations, self.dest, [])
+            self.index = _direct(
+                self.index, self.sources, pano, observations, self.dest, [], self.planes
+            )
 
 
 def deliver(
@@ -114,10 +124,19 @@ def deliver(
     dest: Path,
     pano: set[int],
     observations: list[Observation],
+    planes: frozenset[int] = frozenset(),
 ) -> tuple[Record | None, list[int]]:
     sources: list[int] = []
     index = build_replay(inputs, job, clips, dest, sources=sources)
     if index:
         scout = [] if job["level"] == "own" else clips
-        index = _direct(index, sources, pano, observations, dest, scout)
+        index = _direct(
+            index,
+            sources,
+            pano,
+            observations,
+            dest,
+            scout,
+            planes if job["level"] == "own" else frozenset(),
+        )
     return index, sources

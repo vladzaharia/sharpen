@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from .contract import SIDES, Record, Scope, integer
+from .contract import SIDES, Jersey, Record, Scope, integer, shirt_color
 from .frames import Frame, numeric
 
 MAX_SAMPLES = 20
@@ -23,7 +23,7 @@ def interval(start: float, end: float, clip: Record) -> bool:
     )
 
 
-def skaters(read: Record, scope: Scope) -> set[int]:
+def skaters(read: Record, scope: Scope) -> set[Jersey]:
     """Only called with validated, non-goalie reads."""
     if (
         scope.level != "own"
@@ -37,7 +37,8 @@ def skaters(read: Record, scope: Scope) -> set[int]:
     numbers = set(read.get("unit", []))
     if "number" in read:
         numbers.add(read["number"])
-    return {n for n in numbers if scope.numbers.get(n) is False}
+    sweater = read.get("sweater") if scope.session else None
+    return {(n, sweater) for n in numbers if scope.assigned(n, False, sweater)}
 
 
 @dataclass(slots=True)
@@ -45,7 +46,7 @@ class Anchors:
     # Keep citations separate. A pair must be supported by the same track and
     # the same accepted read, never by pooling unrelated sightings.
     kits: list[set[float]] = field(default_factory=list)
-    players: list[tuple[int, set[float]]] = field(default_factory=list)
+    players: list[tuple[Jersey, set[float]]] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +55,7 @@ class Call:
     same: bool
     carrier: int
     number: int
+    sweater: int | None
     visible: set[int]
 
 
@@ -64,14 +66,17 @@ def _calls(answer: Record, scope: Scope, count: int) -> list[Call]:
     keys = ("state", "same", "carrier", "number", "visible")
     if (
         not isinstance(raw, dict)
-        or set(raw) != set(keys)
+        or set(raw) != set(keys) | ({"sweater"} if scope.session else set())
         or not all(isinstance(col, list) and len(col) == count for col in raw.values())
     ):
         return []
     sides = ("session",) if scope.session else SIDES
     own = "session" if scope.session else scope.side
     calls: list[Call] = []
-    for state, same, carrier, number, visible in zip(*(raw[k] for k in keys), strict=True):
+    colors = raw["sweater"] if scope.session else [None] * count
+    for state, same, carrier, number, visible, sweater in zip(
+        *(raw[k] for k in keys), colors, strict=True
+    ):
         if (
             state not in (*sides, *NEUTRAL)
             or type(same) is not bool
@@ -82,17 +87,33 @@ def _calls(answer: Record, scope: Scope, count: int) -> list[Call]:
             or len(visible) > MAX_VISIBLE
             or (visible and scope.level != "own")
             or not all(integer(n, 99) for n in visible)
-            or len(set(visible)) != len(visible)
             or type(number) is not int
             or (number != -1 and (state != own or number not in visible))
+            or (
+                scope.session
+                and not (integer(sweater, 0) if number == -1 else shirt_color(sweater))
+            )
         ):
             return []
-        calls.append(Call(state, same, carrier, number, set(visible)))
+        numbers = set(visible)
+        if len(numbers) != len(visible):
+            if not scope.session:
+                return []
+            # A session can have multiple colors wearing the same digits.
+            # Keep the citation in place, but neither adjacent interval can
+            # earn individual credit from an ambiguous visibility list.
+            numbers.clear()
+        calls.append(Call(state, same, carrier, number, sweater, numbers))
     return calls
 
 
 def samples(
-    scope: Scope, clip: Record, frames: list[Frame], anchors: Anchors, first: Record, second: Record
+    scope: Scope,
+    clip: Record,
+    frames: list[Frame],
+    anchors: Anchors,
+    first: Record,
+    second: Record,
 ) -> list[Record]:
     if clip["angle"] != "rink" or not (anchors.kits or anchors.players):
         return []
@@ -107,8 +128,11 @@ def samples(
             continue
         times = {start, end}
         votes = (left[i - 1], right[i - 1], left[i], right[i])
+        sweater = left[i].sweater
         visible = set.intersection(*(v.visible for v in votes))
-        visible &= {n for n, refs in anchors.players if times <= refs}
+        visible &= {
+            n for (n, color), refs in anchors.players if color == sweater and times <= refs
+        }
         state = left[i].state
         # The anonymous rank identifies a controller within one image only.
         # Both reviewers must separately attest continuity across images.
@@ -118,7 +142,7 @@ def samples(
             or any(v.state != state for v in votes)
             or left[i - 1].carrier != right[i - 1].carrier
             or left[i].carrier != right[i].carrier
-            or len({v.number for v in votes if v.number != -1}) > 1
+            or len({(v.number, v.sweater) for v in votes if v.number != -1}) > 1
             or (state in SIDES and not any(times <= kit for kit in anchors.kits))
         ):
             state = "unknown"
@@ -131,6 +155,7 @@ def samples(
         if scope.session:
             if "number" not in sample:
                 continue
+            sample["sweater"] = sweater
             visible = {number}
         if visible:
             sample["visible"] = sorted(visible)

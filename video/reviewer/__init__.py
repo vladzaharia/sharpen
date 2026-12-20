@@ -7,8 +7,9 @@ from pathlib import Path
 from time import monotonic
 
 from .contract import Record, ReviewError, settings, topics
-from .evidence import consensus, repeated, tracks
+from .evidence import batch_scope, consensus, repeated, tracks
 from .frames import eligible, frames
+from .highlights import highlight
 from .packet import packet
 from .providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, Meters, Transport, post
 
@@ -40,15 +41,19 @@ def review(
     registry = topics()
     meters = Meters()
     result: list[Record] = []
+    highlights: list[Record] = []
     reviewed = 0
     seen: set[str] = set()
     try:
+        scope = batch_scope(scope, clips[:maximum])
         root = Path(output_dir).resolve()
         for clip in clips[:maximum]:
             if not eligible(clip) or clip["id"] in seen:
                 continue
             seen.add(clip["id"])
-            if clip["angle"] == "goalie" and (scope.kind == "scrimmage" or scope.level != "own"):
+            if clip["angle"] == "goalie" and (
+                scope.kind == "scrimmage" or scope.level != "own"
+            ):
                 continue
             actors = tracks(clip, scope)
             if not scope.session and (
@@ -72,6 +77,9 @@ def review(
                 raise ReviewError("timeout")
             answers = meters.ask(question, options, transport)
             reviewed += 1
+            event = highlight(scope, clip, question.frames, *answers)
+            if event:
+                highlights.append(event)
             agreed = consensus(scope, clip, registry, question.frames, actors, *answers)
             if agreed:
                 result.append(agreed)
@@ -86,6 +94,7 @@ def review(
         raise error from None
     return {
         "clips": result,
+        **({"highlights": highlights} if highlights else {}),
         "reviewed": reviewed,
         "openaiMicros": meters.openai,
         "anthropicMicros": meters.anthropic,

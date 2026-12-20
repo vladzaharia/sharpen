@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import closing
 from fractions import Fraction
 
+from .continuity import Context
 from .detection import Detector
 from .jersey import Palette
 from .media import (
@@ -142,6 +143,14 @@ def collect(
 ) -> tuple[Record, list[Proposal]]:
     if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
         raise VisionError("input_limit")
+    context = Context()
+
+    def record(index: int, at: float, rows: list[list[int]], cut: bool) -> None:
+        context.add(index, at, rows, cut)
+        if observe is not None:
+            observe(index, at, rows, cut)
+
+    included: list[Source] = []
     detector = Detector()
     if detector.net is None:
         limits.append("Silhouette tracking can miss players or include rink markings.")
@@ -171,7 +180,8 @@ def collect(
             )
         candidates: list[Proposal] = []
         ranges: list[tuple[int, int]] = []
-        scanned, marks = _index(src, detector, colors, candidates, ranges, observe)
+        observer = record if observe and src.check_prints and src.replay_tracking else observe
+        scanned, marks = _index(src, detector, colors, candidates, ranges, observer)
         if not scanned:
             continue
         if len(sources) > 1:
@@ -184,6 +194,8 @@ def collect(
             limits.append("A duplicate source was excluded.")
             continue
         sequences.append((src.duration_ms, marks))
+        included.append(src)
         proposals.extend(candidates)
         spans.extend(ranges)
+    context.apply(included, proposals)
     return _coverage_us(spans, full, count), proposals

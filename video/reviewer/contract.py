@@ -9,7 +9,28 @@ from pathlib import Path
 from typing import Any, TypeGuard
 
 Record = dict[str, Any]
+Jersey = tuple[int, int | None]
 SIDES = ("home", "away")
+# Keep the blind review key aligned with replay-print.ts and vision.sweater.Color.
+SWEATERS = (
+    "unknown",
+    "white",
+    "black",
+    "gray",
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "teal",
+    "blue",
+    "navy",
+    "purple",
+    "pink",
+    "maroon",
+    "light blue",
+    "gold",
+    "lime",
+)
 LIMITS = {"own": 192, "medium": 40, "deep": 60}
 PRESSURE = {"press1", "press2"}
 REGISTRY = Path(__file__).resolve().parents[2] / "src/team/coaching/topics.json"
@@ -30,17 +51,50 @@ def integer(value: object, maximum: int) -> TypeGuard[int]:
     return type(value) is int and 0 <= value <= maximum
 
 
+def shirt_color(value: object) -> TypeGuard[int]:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < len(SWEATERS)
+
+
 @dataclass(frozen=True, slots=True)
 class Scope:
     level: str
     kind: str
     side: str
     colors: dict[str, tuple[str, str]]
-    numbers: dict[int, bool]
+    # A missing color is normal in a game. In legacy sessions it is a
+    # selection hint only, never a wildcard for another wearer's color.
+    links: dict[Jersey, bool]
+    disputed: frozenset[Jersey] = frozenset()
 
     @property
     def session(self) -> bool:
         return self.kind in ("practice", "scrimmage")
+
+    def assigned(self, number: int, goalie: bool, sweater: int | None = None) -> bool:
+        if self.level != "own" or not integer(number, 99):
+            return False
+        if self.session:
+            if not shirt_color(sweater):
+                return False
+        elif (
+            sweater is not None
+            or not self.colors
+            or set(self.colors["home"]) == set(self.colors["away"])
+        ):
+            return False
+        return (number, sweater) not in self.disputed and self.links.get(
+            (number, sweater)
+        ) is goalie
+
+    def permits_unit(self, actor: int | None, members: set[int], sweater: int | None) -> bool:
+        if not self.session:
+            return actor is None or actor in members
+        # A session read carries just one independently attested sweater color.
+        return (
+            actor is not None
+            and actor in members
+            and all(self.assigned(n, False, sweater) for n in members)
+        )
 
     def allows(self, metric: str, group: str, side: str, angle: str) -> bool:
         if angle == "goalie" and group != "goalie":
@@ -88,7 +142,7 @@ def settings(options: Record) -> Scope:
     links = options.get("numbers", [])
     if not isinstance(links, list):
         raise ReviewError("invalid_numbers")
-    numbers: dict[int, bool] = {}
+    roles: dict[Jersey, bool] = {}
     disputed: set[int] = set()
     for link in links:
         if (
@@ -98,12 +152,19 @@ def settings(options: Record) -> Scope:
         ):
             raise ReviewError("invalid_numbers")
         number = link["number"]
-        if number in numbers:
+        color = None
+        if "color" in link:
+            if kind not in ("practice", "scrimmage") or not shirt_color(link["color"]):
+                raise ReviewError("invalid_numbers")
+            color = link["color"]
+        if (number, color) in roles:
             disputed.add(number)
-        numbers[number] = link["goalie"]
-    for number in disputed:
-        del numbers[number]
-    return Scope(level, kind, side, colors, numbers)
+        roles[number, color] = link["goalie"]
+    # An uncolored duplicate cannot be disambiguated. The processor rejects
+    # any job where the validated count differs from the supplied link count.
+    disputed.update(n for n, c in roles if c is not None and (n, None) in roles)
+    roles = {key: role for key, role in roles.items() if key[0] not in disputed}
+    return Scope(level, kind, side, colors, roles)
 
 
 def topics() -> dict[str, Record]:

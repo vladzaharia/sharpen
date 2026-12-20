@@ -64,7 +64,9 @@ def vote(*reads: Record, **changes: object) -> Record:
 
 class ReviewerTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
+        self.enterContext(
+            patch("socket.create_connection", side_effect=AssertionError("network"))
+        )
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.options: Record = {
@@ -107,7 +109,9 @@ class ReviewerTests(unittest.TestCase):
                     "side": "home",
                     "sideEvidence": [-1, 1],
                     "numberEvidence": [-1, 1],
-                    "observations": [{"at": t, "box": [0.1, 0.1, 0.1, 0.2]} for t in (-1, 0, 1)],
+                    "observations": [
+                        {"at": t, "box": [0.1, 0.1, 0.1, 0.2]} for t in (-1, 0, 1)
+                    ],
                 }
             )
         self.images([-1, 0, 1])
@@ -156,7 +160,9 @@ class ReviewerTests(unittest.TestCase):
             vote(read(confidence=83, numberConfidence=92, unit=[14, 23]), relevance=75),
         )
         result = self.run_review()
-        self.assertEqual([c[0] for c in self.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC])
+        self.assertEqual(
+            [c[0] for c in self.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+        )
         count, oa, ant = self.calls
         self.assertEqual(oa[2]["model"], TERRA)
         self.assertEqual(ant[2]["model"], SONNET)
@@ -225,9 +231,9 @@ class ReviewerTests(unittest.TestCase):
     def test_only_attributable_competitive_evidence(self) -> None:
         for key in ("jerseyColors",):
             self.assertFalse(
-                review([self.clip], self.root, {**self.options, key: None}, transport=self.send)[
-                    "reviewed"
-                ]
+                review(
+                    [self.clip], self.root, {**self.options, key: None}, transport=self.send
+                )["reviewed"]
             )
         self.options["jerseyColors"]["away"] = self.options["jerseyColors"]["home"]
         self.assertFalse(self.run_review()["reviewed"])
@@ -288,11 +294,16 @@ class ReviewerTests(unittest.TestCase):
 
     def test_scrimmage_and_solo_practice(self) -> None:
         self.options.update(kind="scrimmage", expectedSide="away", jerseyColors=None)
+        for link in self.options["numbers"]:
+            link["color"] = 8
         for actor in self.clip["tracks"]:
-            actor["side"] = None
-            actor["sideEvidence"] = []
+            actor.update(side=None, sideEvidence=[], sweater=8, sweaterEvidence=[-1, 1])
         self.answers(
-            vote(read("touch", "session"), read("goalieSet", "session"), read("scout1", "session"))
+            vote(
+                read("touch", "session", sweater=8),
+                read("goalieSet", "session", sweater=8),
+                read("scout1", "session", sweater=8),
+            )
         )
         rows = self.reads()
         self.assertEqual(
@@ -302,7 +313,7 @@ class ReviewerTests(unittest.TestCase):
         self.clip["angle"] = "goalie"
         self.assertEqual(self.run_review()["reviewed"], 0)
         self.options["kind"] = "practice"
-        self.answers(vote(read("goalieSet", "session", number=1), phase="drill"))
+        self.answers(vote(read("goalieSet", "session", number=1, sweater=8), phase="drill"))
         self.clip["tracks"][0]["number"] = "1"
         row = self.reads()[0]
         self.assertEqual(row["number"], 1)
@@ -510,7 +521,10 @@ class ReviewerTests(unittest.TestCase):
 
         with self.assertRaises(ReviewError) as caught:
             review(
-                [self.clip, dict(self.clip, id="other")], self.root, self.options, transport=send
+                [self.clip, dict(self.clip, id="other")],
+                self.root,
+                self.options,
+                transport=send,
             )
         error = caught.exception
         self.assertTrue(error.uncertain)

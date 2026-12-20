@@ -74,7 +74,7 @@ def credentials(options: Record) -> tuple[dict[str, str], dict[str, str]]:
 def _requests(packet: Packet) -> tuple[Record, Record]:
     images = [base64.b64encode(frame.jpeg).decode("ascii") for frame in packet.frames]
     oa_content: list[Record] = [{"type": "input_text", "text": packet.prompt}]
-    ant_content: list[Record] = [{"type": "text", "text": packet.prompt}]
+    ant_content: list[Record] = [{"type": "text", "text": packet.prompt + packet.checks}]
     for data in images:
         oa_content.append(
             {

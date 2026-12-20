@@ -8,6 +8,7 @@ import os
 import re
 import selectors
 import subprocess
+import sys
 import time
 from array import array
 from bisect import bisect_left, bisect_right
@@ -18,14 +19,18 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 
+from . import closeups
 from .end_motion import CROP_SHAPE, EndScan
 from .goal_frame import END_CROPS
+
+if TYPE_CHECKING:
+    from .transits import Transit
 
 Image = NDArray[np.uint8]
 Record = dict[str, Any]
@@ -34,7 +39,17 @@ US = 1_000_000
 MAX_FEED_MS = 4 * 3600 * 1000
 MAX_BYTES = 8 * 1024**3
 MAX_PIXELS = 4096 * 2160
-_MEDIA_ENV = {"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C"}
+
+
+def media_env() -> dict[str, str]:
+    env = {"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C"}
+    if sys.platform == "darwin":
+        # With an empty environment CoreFoundation can stall on an account
+        # lookup before FFmpeg starts. Derive the hint without inheriting secrets.
+        env["__CF_USER_TEXT_ENCODING"] = f"0x{os.getuid():X}:0x0:0x0"
+    return env
+
+
 # Deny manifests, external tracks, and network protocols even on content with a .mp4 name.
 _LOCAL = [
     "-protocol_whitelist",
@@ -110,6 +125,13 @@ class Source:
     duration_pts: int | None = None
     window: GameWindow | None = None
     end_scan: EndScan | None = None
+    replay_tracking: bool = False
+    measured_plane: bool = False
+    transits: list[Transit] = field(default_factory=list)
+    review_sweaters: bool = False
+    review_prints: bool = False
+    check_prints: bool = False
+    disputed: set[tuple[str, int]] = field(default_factory=set)
 
     def restrict(self, offset: float, seconds: int) -> None:
         # A native NTSC timestamp can precede a cut even when its rounded
@@ -167,7 +189,7 @@ def _run(command: list[str], index: int, code: str, timeout: int) -> bytes:
     try:
         return subprocess.run(
             command,
-            env=_MEDIA_ENV,
+            env=media_env(),
             check=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -243,7 +265,11 @@ def probe(index: int, raw: Record, *, panorama: bool = False) -> Source:
         if nominal != "0/0" and fps <= Fraction(nominal) <= 120:
             fps = float(Fraction(nominal))
         if not (
-            min(w, h) >= 32 and 0 < fps <= 120 and tb > 0 and duration > 0 and math.isfinite(start)
+            min(w, h) >= 32
+            and 0 < fps <= 120
+            and tb > 0
+            and duration > 0
+            and math.isfinite(start)
         ):
             raise VisionError("invalid_video", index)
         if (
@@ -616,7 +642,7 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
             proc = stack.enter_context(
                 subprocess.Popen(
                     args,
-                    env=_MEDIA_ENV,
+                    env=media_env(),
                     pass_fds=inherit,
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
@@ -647,6 +673,7 @@ def _clip_clock(src: Source, start: int, end: int, stills: list[int]) -> list[in
         not stamps
         or stamps[0] != start
         or end > src.origin + window.stop
+        or any(b <= a for a, b in pairwise(stills))
         or not set(stills).issubset(stamps)
     ):
         raise VisionError("invalid_timestamps", src.index)
@@ -699,8 +726,49 @@ def _verify_cut(src: Source, path: Path, times: list[int]) -> None:
     raise VisionError("render_failed", src.index)
 
 
-def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[int]) -> None:
+def render(
+    src: Source,
+    folder: Path,
+    start_pts: int,
+    end_pts: int,
+    pts: list[int],
+    *,
+    layout: closeups.Layout | None = None,
+) -> bool:
     """Extract stills and a muted normal-speed H.264 view in one indexed seek."""
+    if not layout:
+        _render(src, folder, start_pts, end_pts, pts)
+        return False
+    if (
+        not src.review_prints
+        or not src.panorama
+        or not src.window
+        or src.angle != "rink"
+        or src.panorama[1] % 2
+        or len(pts) > 8
+        or not set(layout).issubset(pts)
+    ):
+        raise VisionError("render_failed", src.index)
+    # Eight pictures maximum, in the job's private folder, removed even on
+    # interruption. No crop or native still is sent to the replay archive.
+    raw = folder / "detail.yuv"
+    try:
+        _render(src, folder, start_pts, end_pts, pts, raw)
+        return closeups.stills(raw, src.panorama, pts, layout)
+    except (cv.error, OSError, ValueError):
+        raise VisionError("render_failed", src.index) from None
+    finally:
+        raw.unlink(missing_ok=True)
+
+
+def _render(
+    src: Source,
+    folder: Path,
+    start_pts: int,
+    end_pts: int,
+    pts: list[int],
+    raw: Path | None = None,
+) -> None:
     # Unindexed transport streams can seek forward to the next keyframe.
     # Seek before a known preceding keyframe and trim to exact source PTS.
     pos = bisect_right(src.keyframes, start_pts)
@@ -731,12 +799,38 @@ def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[in
             "0",
         ]
     keep = "+".join(f"eq(pts,{stamp})" for stamp in pts)
+    # Negotiate the movie range explicitly before splitting. Otherwise
+    # the MJPEG encoder can force a full-range detour on the H.264 stream.
+    clip_scale = f"scale={src.width}:{src.height}:out_range=tv,format=yuv420p,setsar=1"
     graph = (
         f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
-        f"scale={src.width}:{src.height},setsar=1,split=2[v][f];"
+        f"{clip_scale},split=2[v][f];"
         f"[v]{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip];"
         f"[f]select='{keep}',setpts=N/TB[frames]"
     )
+    still_args = ["-c:v", "mjpeg", "-q:v", "3", "-threads:v", "1", str(folder / "frame-%d.jpg")]
+    if raw is not None and src.panorama:
+        w, h = src.panorama
+        # Split before downscaling. Decode once, preserving exact timestamps
+        # and the same limited-range conversion used by the jersey reader.
+        graph = (
+            f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
+            f"split=2[v][f];[v]{clip_scale},"
+            f"{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip];"
+            f"[f]select='{keep}',setpts=N/TB,scale={w}:{h}:out_color_matrix=bt601:"
+            f"out_range=tv,format=yuv420p[frames]"
+        )
+        still_args = [
+            "-c:v",
+            "rawvideo",
+            "-threads:v",
+            "1",
+            "-frames:v",
+            str(len(pts) + 1),
+            "-f",
+            "rawvideo",
+            str(raw),
+        ]
     _run(
         [
             *_FFMPEG,
@@ -776,20 +870,15 @@ def render(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[in
             "-1",
             "-fps_mode",
             "passthrough",
-            "-c:v",
-            "mjpeg",
-            "-q:v",
-            "3",
-            "-threads:v",
-            "1",
-            str(folder / "frame-%d.jpg"),
+            *still_args,
         ],
         src.index,
         "render_failed",
         90,
     )
-    if not (folder / "clip.mp4").stat().st_size or any(
-        not (folder / f"frame-{n}.jpg").is_file() for n in range(1, len(pts) + 1)
+    if not (folder / "clip.mp4").stat().st_size or (
+        raw is None
+        and any(not (folder / f"frame-{n}.jpg").is_file() for n in range(1, len(pts) + 1))
     ):
         raise VisionError("render_failed", src.index)
     if times:
