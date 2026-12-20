@@ -8,7 +8,10 @@ import {
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
+import { IceSkills } from "../learn/ice";
 import { stopPlayback } from "../lesson";
+import { type Origin, restoreOrigin, saveOrigin } from "../return";
+import { type Selection, TrainingHeader, type TrainingPage } from "./catalog";
 import { Detail, Heading } from "./drill";
 import { Log, Shared } from "./history";
 import { allDrills, Library } from "./library";
@@ -26,25 +29,37 @@ import {
   samePlan,
   toggleDrill,
 } from "./session";
-import { SessionDetail, SessionLibrary } from "./sessions";
+import { SessionDetail, type SessionFilters, SessionLibrary } from "./sessions";
 import { TimedSkate } from "./skate";
 
 type Page =
-  | "sessions"
+  | TrainingPage
   | { preset: number }
-  | "library"
   | "plan"
-  | "log"
   | "shared"
   | "missing"
   | DrillChoice
   | Skate;
 
-type View = { page: Page; top?: number };
+type View = { page: Page; top?: number; focus?: string };
 
-type Props = PracticeProps & { detail?: string };
+type Props = PracticeProps & {
+  detail?: string;
+  origin?: Origin;
+  skills?: Selection;
+  explore?: (
+    filters: Selection,
+    page: "goalies" | "path",
+    detail: string,
+  ) => void;
+};
 
-function firstPage({ start, state, detail }: Props): Page {
+function firstPage({ start, state, detail, skills }: Props): Page {
+  if (skills) return "skills";
+  if (start === "onice")
+    return detail === "skills" || detail === "library" || detail === "log"
+      ? detail
+      : "sessions";
   if (start === "skate") {
     const saved = draftOf(state.plan);
     if (!saved.drills.length || !canSave(saved)) return "plan";
@@ -93,6 +108,7 @@ function Workspace(props: Props) {
   const [view, setView] = useState<View>(() => ({
     page: firstPage(props),
     top: 0,
+    ...props.origin,
   }));
   const { page } = view;
   const [filters, changeFilters] = useState(() =>
@@ -102,7 +118,8 @@ function Workspace(props: Props) {
         ? { ...allDrills, role: "With a goalie", expanded: true }
         : allDrills,
   );
-  const [filter, filterSessions] = useState("All sessions");
+  const [filter, filterSessions] = useState<SessionFilters>({});
+  const [skills, filterSkills] = useState<Selection>(props.skills ?? {});
   const [draft, stage] = useState<{ base: Draft; next: Draft }>();
   const [leaving, ask] = useState(false);
   const [saving, save] = useState(false);
@@ -123,9 +140,7 @@ function Workspace(props: Props) {
 
   useLayoutEffect(() => {
     if (view.top === undefined) return;
-    const content = root.current;
-    content?.closest(".app-page")?.scrollTo(0, view.top);
-    content?.focus({ preventScroll: true });
+    restoreOrigin(root.current, { top: view.top, focus: view.focus });
   }, [view]);
 
   function go(next: Page, replace = false) {
@@ -137,7 +152,7 @@ function Workspace(props: Props) {
     else if (!replace)
       stack.push({
         page,
-        top: root.current?.closest(".app-page")?.scrollTop ?? 0,
+        ...saveOrigin(root.current),
       });
     setView({ page: next, top: 0 });
   }
@@ -190,12 +205,7 @@ function Workspace(props: Props) {
   }
   const actions = { plan, open: go, toggle, busy };
   const title = staff ? "Group ice" : "My ice time";
-  const shortcut = (
-    <Button variant="quiet" onClick={viewPlan}>
-      {staff ? "Group plan" : "My plan"}
-      {plan.drills.length > 0 && ` · ${plan.drills.length}`}
-    </Button>
-  );
+  const planName = staff ? "Group plan" : "My plan";
   function screen() {
     if (typeof page !== "string") {
       if ("preset" in page) {
@@ -244,23 +254,42 @@ function Workspace(props: Props) {
       );
     }
     const titles = {
-      library: "Drill library",
-      sessions: "Practice sessions",
       plan: title,
-      log: "Training log",
       shared: "Shared practice",
       missing: "Drill unavailable",
     };
     return (
       <>
-        <Heading title={titles[page]} back={back} busy={busy}>
-          {((page === "log" && state.log.length > 0) ||
-            (page === "shared" && state.shared.length > 0)) &&
-            shortcut}
-        </Heading>
+        {page === "missing" || page === "plan" || page === "shared" ? (
+          <Heading title={titles[page]} back={back} busy={busy}>
+            {page === "shared" && state.shared.length > 0 && (
+              <Button variant="quiet" onClick={viewPlan}>
+                {planName}
+              </Button>
+            )}
+          </Heading>
+        ) : (
+          <TrainingHeader
+            surface="onice"
+            tab={page}
+            back={back}
+            busy={busy}
+            plan={planName}
+            count={plan.drills.length}
+            viewPlan={viewPlan}
+            browse={(next) => go(next, true)}
+          />
+        )}
+        {page === "skills" && (
+          <IceSkills
+            filters={skills}
+            change={filterSkills}
+            go={(next, detail) => props.explore?.(skills, next, detail)}
+          />
+        )}
         {page === "sessions" && (
           <SessionLibrary
-            filter={filter}
+            filters={filter}
             change={filterSessions}
             choose={(preset) => go({ preset })}
           />
@@ -271,7 +300,6 @@ function Workspace(props: Props) {
             change={changeFilters}
             actions={actions}
             favorites={state.favorites}
-            shortcut={shortcut}
           />
         )}
         {page === "plan" && (

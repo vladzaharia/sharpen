@@ -357,7 +357,7 @@ describe("Training home", () => {
       expect(view).toContain("Start session");
     }
     for (const detail of ["", "-1", "01", "100", "1g", "2.0"])
-      expect(exercise(data, detail)).toContain("Practice sessions");
+      expect(exercise(data, detail)).toContain("OnIce Training");
     expect(data.practice).toEqual(before);
   });
 });

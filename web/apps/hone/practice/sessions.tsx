@@ -1,80 +1,138 @@
 import { Play } from "lucide-react";
+import { Button, Meter, Toggle } from "../../../../packages/ui/src";
 import {
-  Button,
-  ListRow,
-  Meter,
-  RowList,
-  SelectField,
-} from "../../../../packages/ui/src";
+  compareTraining,
+  effortLabels,
+  levels,
+  matchesWords,
+} from "../../../../src/training/platform";
 import { groupLabel, previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
-import { goalieSessionPace } from "../../../../src/training/summary";
+import { goalieSessionPace, summaries } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
+import { TrainingStats } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
+import {
+  Catalog,
+  Choice,
+  fitsTime,
+  fitsTraining,
+  lengths,
+  PositionFilter,
+  type RatedRow,
+  RatingFilters,
+  type Selection,
+  TrainingList,
+} from "./catalog";
 import { PlannerStyles, SessionDrills } from "./planner";
 import type { Draft, OpenDrill, Skate } from "./session";
 
-const groups = ["All sessions", "Solo", "Pair", "Trio", "Goalie", "Basics"];
+const groups = ["Any size", "Solo", "Pair", "Trio"];
+const times = lengths.filter((label) =>
+  quickSessions.some((s) => fitsTime(s.setup.minutes, label)),
+);
+export type SessionFilters = Selection & { group?: string; basics?: boolean };
+
 export function SessionLibrary({
-  filter,
+  filters: f,
   change,
   choose,
 }: {
-  filter: string;
-  change: (value: string) => void;
+  filters: SessionFilters;
+  change: (value: SessionFilters) => void;
   choose: (index: number) => void;
 }) {
-  const matches = quickSessions.flatMap(({ title, setup, drills }, i) => {
-    const { people, goalie } = setup;
-    const include =
-      filter === groups[0] ||
-      filter === groups[people] ||
-      (filter === "Goalie" && goalie) ||
-      (filter === "Basics" && setup.basics);
-    const first = drills[0];
-    const x =
-      first === undefined
-        ? null
-        : previewDrill(first, { count: people, net: goalie });
-    return include && x ? [{ i, x, title, drills, setup }] : [];
-  });
+  const patch = (next: SessionFilters) => change({ ...f, ...next });
+  const matches = quickSessions
+    .flatMap<RatedRow>(({ title, setup, drills, rating }, i) => {
+      const { people, goalie, minutes, basics } = setup;
+      if ((f.basics && !basics) || (f.group && f.group !== groups[people]))
+        return [];
+      const first = drills[0];
+      const x =
+        first === undefined
+          ? null
+          : previewDrill(first, { count: people, net: goalie });
+      if (!x) return [];
+      const role = goalie ? "goalie" : "skater";
+      const group = groups[people];
+      const pace = goalie ? goalieSessionPace(drills) : undefined;
+      if (
+        !matchesWords(f.query ?? "", [
+          title,
+          role,
+          group,
+          pace,
+          levels[rating.difficulty],
+          effortLabels[rating.intensity],
+          basics ? "basics" : "",
+          ...drills.flatMap((d) => [
+            summaries[d]?.title,
+            summaries[d]?.skill,
+            summaries[d]?.gear,
+          ]),
+        ])
+      )
+        return [];
+      const row: RatedRow = {
+        id: String(i),
+        title,
+        role,
+        rating,
+        minutes,
+        choose: () => choose(i),
+        preview: <DrillPreview x={x} />,
+        meta: [group, plural(drills.length, "drill"), pace]
+          .filter(Boolean)
+          .join(" · "),
+      };
+      return fitsTraining(row, f) ? [row] : [];
+    })
+    .sort((a, b) => compareTraining(a, b, f.sort, f.query));
+  const count = [f.level, f.intensity, f.group, f.duration, f.basics].filter(
+    Boolean,
+  ).length;
   return (
-    <section className="hp-stack hp-sessions">
-      <div className="hp-line">
-        <h2 aria-live="polite">{plural(matches.length, "session")}</h2>
-        <SelectField
-          label="Show"
-          hideLabel
-          value={filter}
-          options={groups.map((value) => ({ value, label: value }))}
-          onValueChange={change}
-        />
-      </div>
-      <RowList
-        label="Sessions"
-        className="hone-picks"
-        cells={{ lead: true, last: true }}
-      >
-        {matches.map(({ i, x, title, setup, drills }) => (
-          <ListRow
-            key={i}
-            name={title}
-            lead={<DrillPreview x={x} />}
-            meta={
-              <>
-                <strong>{setup.minutes} min</strong> ·{" "}
-                {groupLabel(setup.people, setup.goalie)} ·{" "}
-                {plural(drills.length, "drill")}
-                {setup.goalie && ` · ${goalieSessionPace(drills)}`}
-              </>
+    <Catalog
+      item="session"
+      total={matches.length}
+      query={f.query}
+      setQuery={(query) => patch({ query })}
+      sort={f.sort}
+      setSort={(sort) => patch({ sort })}
+      quick={<PositionFilter role={f.role} set={(role) => patch({ role })} />}
+      narrow={count + Number(!!f.role)}
+      expanded={f.expanded}
+      toggle={() => patch({ expanded: !f.expanded })}
+      filters={
+        <>
+          <Choice
+            label="Group"
+            value={f.group}
+            options={groups}
+            set={(value) =>
+              patch({ group: value === groups[0] ? undefined : value })
             }
-            open={<button type="button" onClick={() => choose(i)} />}
           />
-        ))}
-      </RowList>
-    </section>
+          <RatingFilters filters={f} patch={patch} lengths={times} />
+          <Toggle
+            pressed={!!f.basics}
+            onPressedChange={(basics) => patch({ basics })}
+          >
+            Basics
+          </Toggle>
+        </>
+      }
+      clear={
+        !!(f.query || f.role || count) &&
+        (() => change({ expanded: f.expanded, sort: f.sort }))
+      }
+    >
+      <TrainingList rows={matches} label="Sessions" />
+    </Catalog>
   );
 }
+
 export function SessionDetail({
   session,
   open,
@@ -98,6 +156,7 @@ export function SessionDetail({
           {minutes} min · {groupLabel(people, goalie)}
           {goalie && ` · ${goalieSessionPace(drills)}`}
         </h2>
+        <TrainingStats rating={session.rating} detail />
         <Meter
           label={plural(drills.length, "drill")}
           value={work}

@@ -20,11 +20,13 @@ function Timeline({
   title,
   events,
   estimated,
+  duration,
   target,
 }: Playback & {
   title: "Goals" | "Shifts";
   events: Event[];
   estimated?: number;
+  duration?: number;
   target?: GoalTarget;
 }) {
   if (!events.length) return null;
@@ -65,6 +67,18 @@ function Timeline({
                 >
                   Watch
                 </Button>
+                {duration !== undefined &&
+                  duration > 0 &&
+                  at >= 0 &&
+                  at <= duration && (
+                    <span className="hsc-goal-track" aria-hidden>
+                      <span
+                        style={{
+                          insetInlineStart: `${(at / duration) * 100}%`,
+                        }}
+                      />
+                    </span>
+                  )}
                 {jerseys.length > 0 && (
                   <p className="hsc-meta hsc-on-ice">
                     On ice · {jerseys.join(", ")}
@@ -100,28 +114,13 @@ export function Shifts({
   );
 }
 
-export function scoring(session: Scrimmage) {
-  let us = 0,
-    them = 0;
-  const goals = [...session.goals]
-    .sort((a, b) => a.at - b.at)
-    .map(({ forTeam, ...goal }) => {
-      if (forTeam) us++;
-      else them++;
-      return {
-        ...goal,
-        title: `${us}–${them}`,
-        detail: forTeam ? "For" : "Against",
-      };
-    });
-  return { goals, score: `${us}–${them}` };
-}
+export { scoring } from "./score";
 
 export function Goals({
   goals,
   target,
   ...playback
-}: Playback & { goals: Event[]; target: GoalTarget }) {
+}: Playback & { goals: Event[]; target: GoalTarget; duration?: number }) {
   return (
     <Timeline {...playback} title="Goals" events={goals} target={target} />
   );

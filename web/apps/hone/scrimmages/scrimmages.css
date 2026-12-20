@@ -26,6 +26,9 @@
   .hsc-heading > .icon-button {
     margin-inline-start: calc(-1 * var(--space-sm));
   }
+  .hsc-toolbar,
+  .hsc-workspace,
+  .hsc-report,
   .hsc-column,
   .hsc-columns,
   .hsc-stack,
@@ -46,6 +49,12 @@
   .hsc-pickers {
     align-items: end;
     grid-template-columns: minmax(0, 1.7fr) minmax(6.5rem, 1fr);
+  }
+  .hsc-report {
+    container: report / inline-size;
+  }
+  .hsc-stack.hsc-dates {
+    display: none;
   }
   .hsc-line,
   .hsc-events li {
@@ -86,12 +95,19 @@
     margin: 0;
   }
   .hsc-events:has(li + li),
-  .hsc-column .list-rows:has(.list-row + .list-row) {
+  .hone-scrimmages .list-rows:has(.list-row + .list-row) {
     background: var(--surface);
     border-radius: var(--radius-panel);
   }
   .hsc-events li {
+    position: relative;
     padding: var(--space-xs) var(--space);
+  }
+  .hsc-events .button:enabled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
   }
   .hsc-on-ice {
     flex-basis: 100%;
@@ -108,14 +124,39 @@
     color: var(--accent);
     font-weight: var(--weight-strong);
   }
-  .hsc-column .list-row {
+  .hone-scrimmages .list-row {
     padding-inline-start: var(--space);
   }
   .hsc-column .list-row[aria-current] .list-row__name {
     color: var(--accent);
   }
-  .hsc-column .list-row__open {
+  .hone-scrimmages .list-row__open {
     justify-self: stretch;
+  }
+  .hsc-scale > .hsc-meta,
+  .hsc-goal-track {
+    display: none;
+  }
+  .hsc-track {
+    display: block;
+    position: relative;
+    block-size: 0.5rem;
+    background: var(--raised);
+    border-radius: var(--radius);
+    margin-block: var(--space-xs);
+    pointer-events: none;
+  }
+  .hsc-interval {
+    position: absolute;
+    inset-block: 0;
+    background: var(--accent);
+    border-radius: inherit;
+  }
+  @media (forced-colors: active) {
+    .hsc-interval {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
   }
   @container scrimmages (inline-size < 17rem) {
     .hsc-pickers {
@@ -155,30 +196,128 @@
     }
   }
   @container scrimmages (inline-size >= 43rem) {
-    .hsc-jump {
-      display: none;
+    .hsc-toolbar {
+      grid-template-columns: minmax(0, 1fr) minmax(22rem, 40%);
+      align-items: center;
     }
-    .hsc-column > .hsc-stack:first-child > :first-child {
-      min-block-size: var(--control-height);
-      align-content: center;
+    .hsc-pickers {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: var(--space);
     }
-    .hsc-pickers,
-    .hsc-columns,
+  }
+  @container scrimmages (inline-size >= 54rem) {
+    .hsc-workspace:has(.hsc-dates) {
+      grid-template-columns: minmax(14rem, 25%) minmax(0, 1fr);
+      column-gap: calc(var(--space) * 1.75);
+    }
+    .hsc-stack.hsc-dates {
+      display: grid;
+      gap: var(--space);
+    }
+    .hsc-dates h2,
+    .hsc-summary > .hsc-stack {
+      min-block-size: calc(var(--control-height) + var(--space-sm));
+    }
+    .hsc-dates .list-rows {
+      overflow: clip;
+    }
+    .hsc-dates .list-row:has([aria-current]) {
+      background: var(--selected);
+      color: var(--accent);
+    }
+    .hsc-dates .list-row__last {
+      pointer-events: none;
+      font-size: var(--text-lg);
+    }
+  }
+  @container report (inline-size >= 32rem) {
     .hsc-summary {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--space);
+    }
+    .hsc-summary .game-figures {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .hsc-summary .hsc-stack {
+      gap: var(--space-xs);
+    }
+    .hsc-actions > .button {
+      padding-inline: var(--space);
+      gap: var(--space-sm);
+    }
+    .hsc-columns {
+      --identity: 12rem;
+      --track-end: calc(var(--control-height) + var(--space-sm));
+    }
+    .hsc-team .list-row__text {
+      grid-template-columns: var(--identity) minmax(0, 1fr);
+      column-gap: 0;
+    }
+    .hsc-team .list-row__meta {
+      display: contents;
+    }
+    .hsc-team .list-row__meta > :first-child {
+      grid-area: 2 / 1;
+    }
+    .hsc-track {
+      grid-area: 1 / 2 / 3 / 3;
+      align-self: center;
+      block-size: 0.75rem;
+    }
+    .hsc-scale {
+      display: grid;
+      align-items: center;
+      grid-template-columns: calc(var(--space) + var(--identity)) minmax(0, 1fr);
+      padding-inline-end: var(--track-end);
+    }
+    .hsc-scale > .hsc-meta {
+      display: flex;
+      justify-content: space-between;
+    }
+    .hsc-events li:has(.hsc-goal-track) {
+      display: grid;
+      padding-inline: var(--space) var(--track-end);
+      grid-template-columns: minmax(0, 1fr) auto calc(100% - var(--identity));
+      column-gap: 0;
+    }
+    .hsc-events li:has(.hsc-goal-track) .button {
+      margin-inline-end: var(--space);
+    }
+    .hsc-goal-track {
+      display: block;
+      position: relative;
+      block-size: var(--space-xs);
+      border-radius: var(--radius);
+      background: var(--line);
+    }
+    .hsc-goal-track > span {
+      position: absolute;
+      inset-block-start: 50%;
+      translate: -50% -50%;
+      background: var(--ink);
+      inline-size: 0.375rem;
+      block-size: 1.125rem;
+      border-radius: var(--radius);
+      pointer-events: none;
+    }
+    .hsc-events .hsc-on-ice {
+      grid-column: 1 / -1;
+    }
+  }
+  @container report (inline-size >= 38rem) {
+    .hsc-report[data-jersey] .hsc-columns {
       column-gap: calc(var(--space) * 1.5);
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .hsc-summary {
-      align-items: center;
-    }
-    .hsc-summary .game-figures {
-      grid-column: 2;
-      grid-row: 1 / 3;
-      align-self: stretch;
-      align-content: center;
-    }
-    .hsc-actions {
-      justify-self: start;
+    .hsc-report[data-jersey] .hsc-jump,
+    .hsc-report:not([data-jersey]):has(
+        .hsc-team .list-row:last-child:nth-child(-n + 4)
+      )
+      .hsc-jump {
+      display: none;
     }
     .hsc-column:only-child,
     .hsc-column:has(+ .hsc-column:empty) {

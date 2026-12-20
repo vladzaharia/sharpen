@@ -75,7 +75,8 @@ describe("Drill detail", () => {
       expect(html).toContain(x.fix);
       expect(html).toContain(x.target);
       expect(html).toContain("<ol");
-      expect(html).toContain(`Start drill <span>${x.minutes} min</span>`);
+      expect(html).toContain(`${x.minutes} min</span>`);
+      expect(html).toContain("Start drill</button>");
       expect(html.indexOf("Start drill")).toBeLessThan(
         html.indexOf('class="hone-lesson"'),
       );

@@ -1,5 +1,37 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
+  .hl-report-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space);
+  }
+  .hone-learn .hp-heading > .hone-options {
+    flex: 1 0 min(100%, 17rem);
+  }
+  .hone-learn .hl-review > .button {
+    flex: 0 1 auto;
+  }
+  .hone-learn .hp-fields.hl-filters:empty {
+    display: none;
+  }
+  .hone-learn .hl-video .hl-filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  }
+  .hl-opponent {
+    display: grid;
+    gap: var(--space-xs);
+    flex: 1 1 9rem;
+  }
+  .hl-film-review {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+    font-size: var(--text-action);
+  }
+  :where(.hl-video) .hl-timestamp {
+    font-variant-numeric: tabular-nums;
+    min-inline-size: 3.25rem;
+  }
   .hl-skill,
   .hl-reading,
   .hl-session {
@@ -36,18 +68,24 @@
   .hl-reading .ui-progress-value {
     color: var(--accent);
   }
-  .hl-focus .field {
+  .hl-heading > div:has(.field) {
     min-inline-size: min(100%, 11rem);
     flex: 1;
     max-inline-size: 26rem;
+  }
+  .hl-heading > div > .hone-meta {
+    display: block;
+    margin-block-start: var(--space-xs);
   }
   .hl-filters > strong {
     align-self: center;
   }
   /* Reserve room for a faceoff time in the date picker, including the
      unfiltered state so picking a game never moves the controls. */
-  .hone-learn .hp-fields.hl-filters:has(> :nth-child(2) select) {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  .hone-learn
+    .hl-report-head
+    .hp-fields.hl-filters:has(> :nth-child(2) select) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   }
   .hl-session .hone-exercise {
     padding-block-end: 0;
@@ -59,6 +97,35 @@
     flex-grow: 0;
     flex-basis: auto;
   }
+  @container practice (21rem <= inline-size < 30rem) {
+    .hone-learn
+      .hl-report-head
+      .hp-fields.hl-filters:has(> :nth-child(2) select) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container practice (inline-size >= 42rem) {
+    .hone-learn .hp-heading > .hone-options {
+      max-inline-size: 22rem;
+    }
+    .hl-report-head {
+      grid-template-columns: minmax(0, 1fr) minmax(16rem, 28%);
+    }
+    .hl-report-head:has(.hl-filters > :nth-child(2)) {
+      grid-template-columns: minmax(0, 1fr) minmax(25rem, 50%);
+    }
+    .hl-report-head:has(.hl-filters:empty) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hl-video.hp-stack {
+      max-inline-size: 48rem;
+    }
+  }
+  @container practice (42rem <= inline-size < 58rem) {
+    .hone-learn .hl-net:has(.hl-filters > :nth-child(2)) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   @container practice (inline-size >= 52rem) {
     .hone-learn .hp-history {
       max-inline-size: none;
@@ -67,7 +134,7 @@
       grid-template-columns: minmax(0, 1.45fr) minmax(16rem, 1fr);
       column-gap: var(--space);
     }
-    .hl-reading > .hp-actions {
+    .hp-history .hl-reading > .hp-actions {
       grid-area: 1 / 2 / span 3;
       justify-content: center;
     }

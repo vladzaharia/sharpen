@@ -1,24 +1,36 @@
-import { Bookmark, Check, ExternalLink, RotateCcw } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ExternalLink,
+  ListMinus,
+  ListPlus,
+  Play,
+  RotateCcw,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
   ConfirmDialog,
   Disclosure,
   IconButton,
-  Panel,
   Progress,
 } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
 import {
   equipmentLabel,
+  exercise,
+  exerciseRating,
+  planKey,
+  planLimit,
   type Routine,
   type SetInfo,
   type StrengthChange,
+  type StrengthState,
   safety,
   workload,
 } from "../../../../src/training/away/session";
 import { plural } from "../../../team/format";
-import { stopPlayback } from "../lesson";
+import { stopPlayback, TrainingStats } from "../lesson";
 import { Heading } from "../practice/drill";
 import { Demo } from "./demo";
 import { ExerciseList } from "./library";
@@ -53,8 +65,8 @@ function Guide({ x }: { x: Exercise }) {
       <section className="hp-instructions">
         <div className="hp-line">
           <h2>{x.focus}</h2>
-          <span className="hp-meta">{x.level}</span>
         </div>
+        <TrainingStats rating={exerciseRating(x)} detail />
         <p>{x.why}</p>
         <strong>{x.muscles}</strong>
       </section>
@@ -95,13 +107,36 @@ export function Preview({
   busy,
   open,
   change,
-}: Actions & { plan: Routine; active?: SetInfo }) {
-  const x = plan.moves.length === 1 ? plan.moves[0] : undefined;
+  state,
+  edit,
+  library,
+}: Actions & {
+  plan: Routine;
+  active?: SetInfo;
+  state: StrengthState;
+  edit: boolean;
+  library: () => void;
+}) {
+  const [replace, ask] = useState(false);
+  const x = exercise(plan.key);
+  const planned = state.plan ?? [];
+  const added = x && planned.includes(x.id);
+  const Add = added ? ListMinus : ListPlus;
+  const matching = planKey(planned) === planKey(plan.moves.map((x) => x.id));
+  async function copy() {
+    if (!matching && !(await change("copy", plan.key))) return;
+    ask(false);
+    open("plan");
+  }
   const begin = (
     <>
       <p className="hp-meta">{safety}</p>
       {active ? (
-        <Button variant="primary" onClick={() => open("active")}>
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => open("active")}
+        >
           Resume {active.plan.title}
         </Button>
       ) : (
@@ -112,6 +147,7 @@ export function Preview({
             if (await change("start", plan.key)) open("active");
           }}
         >
+          <Play size={18} aria-hidden />
           {x ? "Start exercise" : "Start workout"}
         </Button>
       )}
@@ -119,26 +155,78 @@ export function Preview({
   );
   if (!x)
     return (
-      <div className="hp-columns">
-        <Panel
-          title={`${plan.minutes} min · ${plural(plan.sets.length, "set")}`}
-          className="ha-planned"
-        >
-          <strong>{plan.requirements}</strong>
+      <div className="hp-columns hp-preset">
+        <section className="hp-stack">
+          <h2>
+            {[
+              plan.minutes && `${plan.minutes} min`,
+              plan.position,
+              plural(plan.sets.length, "set"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </h2>
+          <TrainingStats rating={plan.rating} detail />
+          <strong>{plan.gear}</strong>
           {begin}
-        </Panel>
-        <ExerciseList moves={plan.moves} open={open} />
+          {edit ? (
+            <Button
+              disabled={busy || planned.length >= planLimit}
+              onClick={library}
+            >
+              Add exercises · {planned.length}/{planLimit}
+            </Button>
+          ) : (
+            <Button
+              disabled={busy}
+              onClick={() => {
+                if (planned.length && !matching) ask(true);
+                else void copy();
+              }}
+            >
+              {matching ? "View plan" : "Edit plan"}
+            </Button>
+          )}
+          {replace && (
+            <ConfirmDialog
+              title="Replace your plan?"
+              busy={busy}
+              tone="danger"
+              confirm="Replace"
+              onClose={() => ask(false)}
+              onConfirm={copy}
+            >
+              <p>{plural(planned.length, "exercise")} in your plan</p>
+            </ConfirmDialog>
+          )}
+        </section>
+        <ExerciseList
+          moves={plan.moves}
+          open={open}
+          busy={busy}
+          edit={edit ? (move, key) => void change(move, key) : undefined}
+        />
       </div>
     );
   return (
-    <div className="hp-columns">
+    <div className="hp-columns hp-movement">
       <div className="hp-stage">
         <div className="hp-line">
           <strong>{workload(x)}</strong>
           <span>Rest {x.rest}s</span>
         </div>
+        <div className="hp-actions ha-start">
+          {begin}
+          <Button
+            aria-pressed={!!added}
+            disabled={busy || (!added && planned.length >= planLimit)}
+            onClick={() => void change(added ? "remove" : "add", x.id)}
+          >
+            <Add size={18} aria-hidden />
+            {added ? "Remove from plan" : "Add to plan"}
+          </Button>
+        </div>
         <Demo exercise={x} />
-        {begin}
       </div>
       <Guide x={x} />
     </div>
@@ -211,7 +299,8 @@ export function Workout({
           <div className="hp-stage">
             <div className="hp-line">
               <h2 aria-live="polite" aria-atomic="true">
-                {plan.minutes ? `${x.title} · ` : ""}Set {n} of {x.sets}
+                {plan.moves.length > 1 || plan.custom ? `${x.title} · ` : ""}Set{" "}
+                {n} of {x.sets}
               </h2>
               {current.rest !== undefined ? (
                 <Rest key={current.done} end={restEnd} />
@@ -266,6 +355,7 @@ export function Workout({
       {ending && (
         <ConfirmDialog
           title="End without logging?"
+          busy={busy}
           tone="danger"
           confirm="End workout"
           onClose={() => ask(false)}
