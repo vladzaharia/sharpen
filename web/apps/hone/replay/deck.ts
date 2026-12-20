@@ -58,10 +58,14 @@ type Slot = {
   prepared: boolean;
   primed: boolean;
   ready: boolean;
+  blanks: number;
+  requestedPicture: boolean;
   cancel?: () => void;
 };
 
 const endOf = (part: ReplayPart) => part.start + part.seconds;
+// Bound only idle decoder probes. A pending fetch or seek is not a failed frame.
+const maxPictureProbes = 90;
 
 // Interpolated poses omit the local timestamp but retain the exact measured
 // array. Weak keys keep its game clock available through a handoff without
@@ -282,6 +286,7 @@ export class Deck {
     this.playing = false;
     this.cancelJoin(this.current);
     this.stop();
+    if (this.current && !this.current.ready) this.probe(this.current);
     this.update();
   }
 
@@ -345,6 +350,7 @@ export class Deck {
         this.next = undefined;
       }
       this.current = this.next ?? this.open(part);
+      this.current.blanks = 0;
       this.next = undefined;
     } else if (this.next && this.next.part.start >= this.end) {
       release(this.next);
@@ -358,6 +364,10 @@ export class Deck {
     slot.previous = previous;
     const local = at - part.start;
     const same = slot.offset === local;
+    if (!same) {
+      slot.blanks = 0;
+      slot.requestedPicture = false;
+    }
     slot.offset = local;
     const target = decoderTime(slot, this.end);
     const head = slot.video.currentTime;
@@ -475,6 +485,8 @@ export class Deck {
       prepared: false,
       ready: false,
       primed: false,
+      blanks: 0,
+      requestedPicture: false,
       offset: 0,
     };
     const { signal } = controller;
@@ -491,30 +503,9 @@ export class Deck {
     // A native decoder can finish the first paused frame before registering
     // the frame callback, even with loadedmetadata still queued. Let a real
     // presentation win. If none arrives, probe the ready picture on paint.
-    const pictureReady = () => {
-      if (
-        !slot.prepared ||
-        slot.primed ||
-        video.seeking ||
-        !hasFrameCallback(video) ||
-        slot.probe !== undefined
-      )
-        return;
-      slot.probe = requestAnimationFrame(() => {
-        slot.probe = undefined;
-        if (
-          slot.primed ||
-          video.seeking ||
-          video.readyState < 2 ||
-          signal.aborted
-        )
-          return;
-        cancelFrame(slot);
-        this.watch(slot, true);
-      });
-    };
-    video.addEventListener("loadeddata", pictureReady, { signal });
-    video.addEventListener("seeked", pictureReady, { signal });
+    const pictureReady = () => this.probe(slot);
+    for (const event of ["loadeddata", "canplay", "seeked", "suspend"])
+      video.addEventListener(event, pictureReady, { signal });
     // A second seek inside the same decoded picture need not generate a
     // video-frame callback. Only take this shortcut on a primed decoder.
     video.addEventListener(
@@ -610,11 +601,68 @@ export class Deck {
     slot.decoderTarget = target;
     if (video.currentTime !== target) {
       cancelFrame(slot);
-      video.currentTime = target;
+      try {
+        video.currentTime = target;
+      } catch (error) {
+        return this.fail(error);
+      }
     }
     // A paused native decoder can present its only frame before the map
     // arrives. Probe that picture instead of waiting for another callback.
     this.watch(slot, afterMap && video.readyState >= 2);
+    if (video.readyState === 1 && video.networkState === 1) this.probe(slot);
+  }
+
+  private probe(slot: Slot) {
+    const { video } = slot;
+    if (
+      !slot.prepared ||
+      slot.primed ||
+      video.seeking ||
+      slot.probe !== undefined
+    )
+      return;
+    slot.probe = requestAnimationFrame(() => {
+      slot.probe = undefined;
+      if (slot.primed || video.seeking || slot.controller.signal.aborted)
+        return;
+      if (video.readyState === 1 && video.networkState === 1) {
+        if (!this.requestPicture(slot) || video.seeking) return;
+        if (++slot.blanks >= maxPictureProbes) return this.fail(video.error);
+        this.probe(slot);
+      } else if (video.readyState >= 2 && hasFrameCallback(video)) {
+        cancelFrame(slot);
+        this.watch(slot, true);
+      }
+    });
+  }
+
+  // Chrome can reuse a buffered range, report HAVE_ENOUGH_DATA and leave
+  // the paused decoder with zero pictures. Re-seeking the exact requested
+  // time once asks for a picture without starting playback or advancing
+  // past a freeze frame. Never wake an unauthorized or speculative source.
+  private requestPicture(slot: Slot) {
+    const { video } = slot;
+    if (
+      this.current !== slot ||
+      (this.playing && hasFrameCallback(video)) ||
+      !slot.prepared ||
+      slot.primed ||
+      slot.controller.signal.aborted ||
+      !video.paused ||
+      video.seeking ||
+      !progressiveSource(video)
+    )
+      return false;
+    if (slot.requestedPicture) return true;
+    slot.requestedPicture = true;
+    try {
+      video.currentTime = decoderTime(slot, this.end);
+      return true;
+    } catch (error) {
+      this.fail(error);
+      return false;
+    }
   }
 
   private successor(slot: Slot) {
@@ -706,7 +754,17 @@ export class Deck {
         return this.align(slot);
       if (!native && !slot.primed) {
         try {
-          if (!drawable(video)) return this.watch(slot, true);
+          if (!drawable(video)) {
+            // A preloaded successor can remain transparent until promotion.
+            // Park its decoder without interrupting the current picture.
+            if (++slot.blanks >= 2) {
+              if (slot !== this.current) return;
+              this.requestPicture(slot);
+              if (slot.controller.signal.aborted) return;
+            }
+            if (slot.blanks >= maxPictureProbes) return this.fail(video.error);
+            return this.watch(slot, true);
+          }
         } catch (error) {
           return this.fail(error);
         }
@@ -714,6 +772,7 @@ export class Deck {
       if (slot.probe !== undefined) cancelAnimationFrame(slot.probe);
       slot.probe = undefined;
       slot.primed = true;
+      slot.blanks = 0;
       // Apply the exclusive end to the picture before snapping the game clock.
       const limit = Math.min(this.end, endOf(slot.part));
       if (slot === this.current && slot.part.start + time >= limit) {

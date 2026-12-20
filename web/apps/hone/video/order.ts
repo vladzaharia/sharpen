@@ -19,7 +19,7 @@ type Review = { id: string; target: Target; draft: Draft };
 const fresh = (target: Target, desk: Desk): Review => ({
   target,
   id: crypto.randomUUID(),
-  draft: initial(target, desk.options),
+  draft: initial(target, desk.options, desk.data.practice.roster),
 });
 
 export function useOrder(desk: Desk, targets: Target[]) {

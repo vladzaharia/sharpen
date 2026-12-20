@@ -296,6 +296,7 @@ export function Player({
   const [rate, speed] = useState("1");
   const [extended, context] = useState(false);
   const [inspection, inspect] = useState<{ id: string; time: number }>();
+  const fromStart = !!bookmark?.study && !bookmark.paused;
   const [study, open] = useState<Study | undefined>(() => {
     const play =
       bookmark?.playIndex !== undefined
@@ -303,7 +304,7 @@ export function Player({
         : plays.find((p) => p.start === bookmark?.start);
     if (play?.start !== bookmark?.start) return;
     if (!play) return;
-    const i = bookmark?.step;
+    const i = fromStart ? undefined : bookmark?.step;
     return {
       play,
       step: i !== undefined && play.steps[i]?.seconds === at ? i : undefined,
@@ -496,8 +497,14 @@ export function Player({
   );
   const report = own ? (skater ?? recap) : undefined;
   const grounded = useMemo(
-    () => personalJersey(list, catalog, report?.number),
-    [list, catalog, report?.number],
+    () =>
+      personalJersey(
+        list,
+        catalog,
+        report?.number,
+        session ? viewer : undefined,
+      ),
+    [list, catalog, report?.number, session, viewer],
   );
   // A return from practice restores only an available choice. Initial
   // resolution must never seek, interrupt playback or override a manual pick.
@@ -712,6 +719,10 @@ export function Player({
     land(key);
   }, [points, shirt]);
   const failed = useEffectEvent(unavailable);
+  // A new replay starts at its requested time. A saved frame from a drill
+  // or a teaching stop must still be there when the skater comes back.
+  const autoplay =
+    !bookmark?.paused && (fromStart || bookmark?.step === undefined);
   useLayoutEffect(() => {
     const d = new Deck({
       index,
@@ -738,8 +749,10 @@ export function Player({
     deck.current = d;
     choose(undefined);
     if (clip) d.cue(clip.start, clip.end);
-    else if (resume) d.cue(resume.start, resume.end, at);
+    else if (resume)
+      d.cue(resume.start, resume.end, fromStart ? resume.start : at);
     else d.seek(seekable(ranges(index), at));
+    if (autoplay && !document.hidden) d.play();
     const suspend = () => {
       if (document.hidden) d.pause();
     };
@@ -751,7 +764,7 @@ export function Player({
       d.dispose();
       deck.current = null;
     };
-  }, [load, id, index, at, clip, resume, flat]);
+  }, [load, id, index, at, clip, resume, flat, autoplay, fromStart]);
   useLayoutEffect(() => {
     if (active && !moment) {
       deck.current?.pause();
@@ -1040,6 +1053,7 @@ export function Player({
   function capture(): Omit<ReplayReturn, "game"> {
     return {
       at: step?.seconds ?? state.seconds,
+      paused: true,
       ...(eventFilter !== "all" && { eventFilter }),
       ...(shift !== undefined && { shift }),
       ...(own &&

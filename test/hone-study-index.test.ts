@@ -21,6 +21,7 @@ import {
   type ReplayManifest,
   type ReplayTick,
 } from "../src/team/coaching/replay-format";
+import { highlightBytes } from "../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../src/team/coaching/replay-plays";
 import {
   archivePrefix,
@@ -1019,6 +1020,52 @@ describe("Historical clocks and teaching metadata", () => {
     });
   });
 
+  it("retries an interrupted annotation body instead of publishing an empty lesson", async () => {
+    await db(({ sql }) => insertJob(sql));
+    await store(own, manifest());
+    await put(`${own}highlights.json`, [highlight]);
+    const interrupted = {
+      async get(key: string) {
+        const file = await film().get(key);
+        if (key === `${own}highlights.json`) await file?.body.cancel();
+        return file;
+      },
+    };
+    let due = now;
+    for (let attempts = 1; attempts <= 5; attempts++) {
+      await drain(interrupted, due);
+      const pending = await current();
+      expect(pending).toMatchObject({ ...unpublished, attempts });
+      expect(pending.due).toBeGreaterThan(due);
+      due = pending.due;
+    }
+    await drain(film(), due);
+    const ready = await current();
+    expect(ready).toMatchObject({ status: "ready", attempts: 0 });
+    expect(JSON.parse(ready.lessons ?? "null")).toEqual({
+      plays: [],
+      highlights: [highlight],
+    });
+  });
+
+  it("withholds motion and valid cues when the grant is revoked during a malformed annotation read", async () => {
+    await store(history, manifest(3, seconds));
+    await put(`${history}plays.json`, [teachingPlay(3)]);
+    await film().put(`${history}highlights.json`, "[");
+    await db(async (storage) => {
+      const { sql } = storage;
+      insertHistory(sql);
+      const files = observe((key) => {
+        if (key === `${history}highlights.json`)
+          sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+      });
+      await drainStudies(storage, files, guildId, allowed, now);
+      expect(files.keys).toContain(`${history}highlights.json`);
+      expect(study(sql)).toMatchObject({ ...unpublished, attempts: 0 });
+      expect(studyWake(sql)).toBeUndefined();
+    });
+  });
+
   it("treats missing optional files as empty, including on an unmapped own game", async () => {
     const index = manifest();
     delete index.lens;
@@ -1204,6 +1251,58 @@ describe("Replay study rechecks", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["plays.json", "malformed"],
+    ["highlights.json", "malformed"],
+    ["plays.json", "oversized"],
+    ["highlights.json", "oversized"],
+  ] as const)(
+    "keeps motion and the other annotations when %s is %s, then picks up the repair through inventory",
+    async (name, issue) => {
+      await db(({ sql }) => insertHistory(sql));
+      await store(history, manifest(3, seconds));
+      const annotations = {
+        "plays.json": [teachingPlay(3)],
+        "highlights.json": [highlight],
+      };
+      const badPlays = name === "plays.json";
+      const limit = badPlays ? manifestBytes : highlightBytes;
+      const other = badPlays ? "highlights.json" : "plays.json";
+      await put(history + other, annotations[other]);
+      await film().put(
+        history + name,
+        issue === "malformed"
+          ? "["
+          : JSON.stringify(annotations[name]).padEnd(limit + 1),
+      );
+      const first = await step(now);
+      expect(first).toMatchObject({ status: "ready", cursor: 3, attempts: 0 });
+      expect(JSON.parse(first.motion ?? "null")).toEqual(together(5.8, 2.9));
+      const cue = { index: 0, at: 3, cue: "Scan early", drill: 1, count: 2 };
+      expect(JSON.parse(first.lessons ?? "null")).toMatchObject({
+        plays: badPlays ? [] : [cue],
+        highlights: badPlays ? [highlight] : [],
+      });
+
+      const due = await daily(now);
+      await put(history + name, annotations[name]);
+      const fresh = await step(due);
+      expect(fresh).toMatchObject(reset);
+      expect(fresh.id).not.toBe(first.id);
+      const repaired = await step(fresh.due);
+      expect(repaired).toMatchObject({
+        id: fresh.id,
+        status: "ready",
+        manifest: first.manifest,
+        motion: first.motion,
+      });
+      expect(JSON.parse(repaired.lessons ?? "null")).toMatchObject({
+        plays: [cue],
+        highlights: [highlight],
+      });
+    },
+  );
+
   it("reindexes a corrected highlight without reviving the saved focus when the original pass returns", async () => {
     await db(({ sql }) => {
       insertHistory(sql);
@@ -1378,6 +1477,7 @@ describe("Required replay metadata", () => {
         parts: [{ start: 3599, seconds: 2 }],
       }),
     ],
+    ["invalid map JSON", "0.json", "["],
     ["invalid map", "0.json", JSON.stringify(readings(2).slice(1))],
     [
       "oversized map",

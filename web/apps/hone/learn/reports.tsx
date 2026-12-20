@@ -33,6 +33,7 @@ import { opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { coachingSetup } from "../training-choice";
 import { SkillLinks } from "./ice";
+import { personalSession, Recordings } from "./recordings";
 import type { Props } from "./types";
 
 type Selection = ReturnType<typeof sample> & {
@@ -40,10 +41,14 @@ type Selection = ReturnType<typeof sample> & {
   props: Props;
 };
 export function ReviewLink({ props, subject, date, dates }: Selection) {
-  const { go } = props;
+  const { go, busy } = props;
   if (subject.kind === "team")
     return (
-      <Button variant="quiet" onClick={() => go("team", date?.id)}>
+      <Button
+        disabled={busy}
+        variant="quiet"
+        onClick={() => go("team", date?.id)}
+      >
         Team findings
         <ArrowRight size={16} aria-hidden />
       </Button>
@@ -52,6 +57,7 @@ export function ReviewLink({ props, subject, date, dates }: Selection) {
   return (
     <Button
       variant="quiet"
+      disabled={busy}
       onClick={() => go("review", date?.id ?? dates[0]?.id, player)}
     >
       {player ? "Player review" : "My review"}
@@ -420,23 +426,67 @@ function Coaching({ selection }: { selection: Selection }) {
 }
 
 export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
-  const { data, staff, go, filters, change, page, detail } = props;
+  const { data, staff, go, filters, change, page, detail, busy } = props;
+  if (!data.hone || !data.plus) return heading;
   const goalies = page === "goalies" || detail === "goalie";
-  const all = profiles(data, staff, goalies);
-  const subject = filters.subject
-    ? all.find((p) => profileKey(p) === filters.subject)
-    : all[0];
+  // A dated archive recap needs the current viewer's link even when a
+  // refresh still contains the old report. Never consult the roster number.
+  const reviews = staff
+    ? data.reviews
+    : data.reviews?.filter(
+        (r) => !r.gameId.startsWith("scrimmage-") || personalSession(props, r),
+      );
+  const all = profiles({ ...data, reviews }, staff, goalies);
+  // Archive recaps create player profiles before there are any reviewed
+  // decisions. Keep a team view for Rally and all dates accessible in Stride.
+  const archive =
+    !goalies &&
+    !!(data.scrimmages?.sessions.length || data.replays?.length) &&
+    all.every(
+      (p) =>
+        !p.findings.length &&
+        p.reviews.every((r) => r.gameId.startsWith("scrimmage-")),
+    );
+  const options = all.map((p) => ({ id: profileKey(p), name: p.label }));
+  if (archive) options.push({ id: "recordings", name: data.name });
+  const key =
+    filters.subject ?? (archive && staff ? "recordings" : options[0]?.id);
+  const subject = all.find((p) => profileKey(p) === key);
+  const picker = options.length > 1 && (
+    <Field label={staff ? "Team or player" : "Review"}>
+      <Options
+        options={options}
+        disabled={busy}
+        value={key}
+        onChange={(e) => change({ subject: e.currentTarget.value })}
+      />
+    </Field>
+  );
+  if (archive && key === "recordings" && !filters.game && !filters.topic)
+    return (
+      <>
+        <div className="hl-report-head">
+          {heading}
+          <div className="hp-fields hl-filters">{picker}</div>
+        </div>
+        <Recordings props={props} />
+      </>
+    );
   if (!subject) {
     if (goalies && page === "goalies" && !filters.subject) return heading;
+    const stale = filters.subject || filters.game || filters.topic;
     return (
       <>
         {heading}
         <Empty
           action={
-            filters.subject ? (
-              <Button onClick={() => change({})}>Show reports</Button>
+            stale ? (
+              <Button disabled={busy} onClick={() => change({})}>
+                Show reports
+              </Button>
             ) : (
               <Button
+                disabled={busy}
                 onClick={() =>
                   go(goalies ? "goalies" : staff ? "video" : "onice")
                 }
@@ -446,7 +496,11 @@ export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
             )
           }
         >
-          {goalies ? "No goalie footage reviewed." : "No observations yet."}
+          {stale
+            ? "Recording unavailable."
+            : goalies
+              ? "No goalie footage reviewed."
+              : "No observations yet."}
         </Empty>
       </>
     );
@@ -462,7 +516,10 @@ export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
         : subject.subject,
     props,
   };
-  const choose = all.length > 1;
+  const session =
+    !findings.length && !goalies && recap
+      ? personalSession(props, recap)
+      : undefined;
   return (
     <>
       <div
@@ -472,20 +529,14 @@ export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
       >
         {heading}
         <div className="hp-fields hl-filters">
-          {choose ? (
-            <Field label={staff ? "Team or player" : "Review"}>
-              <Options
-                options={all.map((p) => ({ id: profileKey(p), name: p.label }))}
-                value={profileKey(subject)}
-                onChange={(e) => change({ subject: e.currentTarget.value })}
-              />
-            </Field>
-          ) : subject.subject.kind !== "personal" ? (
-            <strong>{subject.label}</strong>
-          ) : null}
+          {picker ||
+            (subject.subject.kind !== "personal" && (
+              <strong>{subject.label}</strong>
+            ))}
           {dates.length > 0 && (
             <Field label="Footage">
               <Options
+                disabled={busy}
                 options={dates.map((d) => ({
                   id: d.id,
                   name: `${dateLabel(d.at)} · ${d.title}`,
@@ -503,16 +554,38 @@ export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
           )}
         </div>
       </div>
-      {filters.game && !date ? (
+      {(filters.game && !date) || (filters.topic && !findings.length) ? (
         <Empty
           action={
-            <Button onClick={() => change({ subject: profileKey(subject) })}>
+            <Button
+              disabled={busy}
+              onClick={() => change({ subject: profileKey(subject) })}
+            >
               All dates
             </Button>
           }
         >
           Recording unavailable.
         </Empty>
+      ) : session && recap ? (
+        <Recordings
+          props={props}
+          session={session}
+          history={
+            !date && archive
+              ? subject.reviews
+                  .flatMap((r) => personalSession(props, r) ?? [])
+                  .sort((a, b) => b.startsAt - a.startsAt)
+              : undefined
+          }
+          review={
+            <ReviewLink
+              {...selection}
+              date={dates.find((d) => d.id === recap.gameId)}
+            />
+          }
+          fallback={<RecapFocus recap={recap} selection={selection} />}
+        />
       ) : !findings.length && !recap ? (
         <Empty>No clear observations.</Empty>
       ) : page === "coaching" ? (

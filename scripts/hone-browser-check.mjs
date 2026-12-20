@@ -17,6 +17,7 @@ import { checkDesk } from "./hone-desk-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import { visitHone } from "./hone-menu.mjs";
 import {
+  checkAutoplay,
   checkGameReplay,
   checkScrimmageReplay,
   privateScreen,
@@ -93,6 +94,31 @@ async function enter(t, options) {
         : "Training"
       : "Hone";
   await page.goto(staff ? url() : playerUrl(origin));
+  if (
+    !staff &&
+    plus &&
+    options.archive &&
+    options.learning &&
+    options.scenario === "quiet-ice"
+  ) {
+    const film = page.getByRole("link", {
+      name: /^Scrimmage · .* · #0 · Light blue ·/,
+    });
+    await film.waitFor();
+    await assertTouchLink(film);
+    await capture(t, "stride-home-film");
+    await film.click();
+    await heading(page, "Shifts");
+    assert.equal(
+      await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),
+      dates[0],
+    );
+    assert.equal(
+      await page.getByRole("combobox", { name: "Jersey" }).inputValue(),
+      "0",
+    );
+    await page.goto(playerUrl(origin));
+  }
   const link = plus
     ? page.locator(".app-nav").getByRole("button", { name, exact: true })
     : nav(page, name);
@@ -159,12 +185,15 @@ async function enter(t, options) {
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");
   if (!options.archive || options.learning) {
-    const opener = button(page, "Open drill");
+    const opener = button(
+      page,
+      options.archive && options.learning ? "Watch play" : "Open drill",
+    );
     await opener.waitFor();
     assert.equal(
       await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
       rgb(primary),
-      "Open drill uses the active team color",
+      "The lead action uses the active team color",
     );
   } else
     assert.equal(
@@ -392,6 +421,15 @@ async function clips(t, traffic) {
   );
   await recent.click();
   const video = page.locator(".hone-root video");
+  await page.waitForFunction(() => {
+    const movie = document.querySelector(".hone-root video");
+    return (
+      movie instanceof HTMLVideoElement &&
+      movie.muted &&
+      !movie.paused &&
+      movie.currentTime > 0
+    );
+  });
   const stamps = page.getByRole("group", { name: "Jersey frames" });
   const secondView = button(stamps, "Show #19 at 0:37.4");
   await secondView.click();
@@ -421,9 +459,12 @@ async function clips(t, traffic) {
     0.5,
   );
   await button(page, "Replay").click();
-  await page.waitForFunction(
-    () => (document.querySelector("video")?.played.length ?? 0) > 0,
-  );
+  await page.waitForFunction(() => {
+    const clip = document.querySelector("video");
+    return (
+      !!clip && !clip.paused && clip.currentTime > 0 && clip.currentTime < 2.4
+    );
+  });
   await video.evaluate(
     (node) => node instanceof HTMLVideoElement && node.pause(),
   );
@@ -518,6 +559,7 @@ async function finalReview(t, traffic) {
   assert.deepEqual(traffic.replays, []);
   await replay.click();
   await heading(page, "Game replays");
+  await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
   assert.equal(traffic.replays[0]?.id, gameId);
   await nav(page, "Home").click();
@@ -533,6 +575,7 @@ async function finalReview(t, traffic) {
   await capture(t, "review");
   await button(page, "Watch replay").click();
   await heading(page, "Game replays");
+  await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
   assert.equal(
     await button(page, "Player view").getAttribute("aria-pressed"),
@@ -660,7 +703,7 @@ async function scrimmages(t, traffic, { staff }) {
   } else {
     assert.ok(onIce.y >= score.y + score.height);
   }
-  await privateScreen(page);
+  await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
   assert.deepEqual(
     traffic.replays,
     [],
@@ -687,7 +730,7 @@ async function scrimmages(t, traffic, { staff }) {
   await page.getByText("Compare dates", { exact: true }).click();
   await date.selectOption(shiftDate);
   assert.equal(await jersey.inputValue(), "0");
-  await privateScreen(page);
+  await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
   assert.equal(
     traffic.replays.length,
     before,
@@ -728,7 +771,17 @@ async function scrimmages(t, traffic, { staff }) {
   await heading(page, "Shifts");
   assert.equal(await date.inputValue(), "2025-01-05");
   assert.equal(await jersey.inputValue(), "8");
-  await privateScreen(page);
+  await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
+  const profile = page.getByRole("link", { name: "Review my roster match" });
+  if (staff) assert.equal(await profile.count(), 0);
+  else {
+    await profile.click();
+    await button(page, "That's me").waitFor();
+    for (const name of ["team", "section", "game", "detail"])
+      assert.equal(new URL(page.url()).searchParams.has(name), false);
+    assert.deepEqual(traffic.writes, []);
+    assert.deepEqual(traffic.clips, []);
+  }
   assert.deepEqual(t.errors, []);
 }
 
@@ -1340,7 +1393,13 @@ async function runChecks() {
         )
           await check(
             size,
-            { staff, tier: "plus", archive: true, learning: true },
+            {
+              staff,
+              tier: "plus",
+              archive: true,
+              learning: true,
+              scenario: staff ? "day" : "quiet-ice",
+            },
             checkTeaching(capture),
           );
     if (studyOnly) return;

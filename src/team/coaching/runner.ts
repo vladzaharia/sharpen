@@ -357,7 +357,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (!check.allowed) return this.finish(run, preflight(run, "disabled"));
       // Staging can span multiple alarms. Keep only the exact sweater links
       // authorized both at the initial claim and immediately before submission.
-      if (privateSession(job.kind)) {
+      if (job.level === "own") {
         const { assignment } = job.request;
         assignment.numbers = assignment.numbers.filter(
           ({ number, goalie, color }) =>

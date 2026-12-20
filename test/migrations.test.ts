@@ -71,10 +71,18 @@ describe("migrations", () => {
       sql.exec("INSERT INTO members (id, name) VALUES ('keep-me', 'Kept')");
       // Undo dependent tables in child-first order before simulating a pre-profile server.
       sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
+      sql.exec("DROP VIEW IF EXISTS scrimmage_assignments");
+      sql.exec("DROP VIEW IF EXISTS hone_team_jerseys");
+      sql.exec("DROP VIEW IF EXISTS hone_roster_numbers");
+      // The league link table outlives the chart snapshot in this fixture.
+      sql.exec("DROP TRIGGER IF EXISTS hone_chart_unlink");
+      sql.exec("DROP TRIGGER IF EXISTS hone_chart_relink");
       for (const table of [
         "hone_game_focus",
         "hone_focus",
         "hone_studies",
+        "hone_scrimmage_roster",
+        "hone_scrimmage_colors",
         "hone_scrimmage_links",
         "hone_scrimmages",
         "hone_skaters",

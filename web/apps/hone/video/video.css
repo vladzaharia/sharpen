@@ -62,6 +62,50 @@
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space);
   }
+  .hone-video .hv-fixtures .hv-links,
+  .hone-video .hv-assignment {
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .hone-video .hv-assignment {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+  }
+  .hone-video .hv-entry + .hv-assignment {
+    padding-block-start: var(--space-xs);
+  }
+  .hone-video .hv-name {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: var(--space-sm);
+  }
+  @container hv-fixtures (width < 10rem) {
+    .hone-video .hv-sweater select {
+      padding-inline: var(--space-sm) 2rem;
+    }
+  }
+  @container hv-fixtures (min-width: 17rem) {
+    .hone-video .hv-assignment {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+  @container hv-fixtures (17rem <= width < 21rem) {
+    .hone-video .hv-assignment > .hv-sweater {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+  @container hv-fixtures (21rem <= width < 30rem) {
+    .hone-video .hv-assignment:has(.hv-sweater) > span {
+      grid-column: 1 / -1;
+    }
+  }
+  @container hv-fixtures (min-width: 30rem) {
+    .hone-video .hv-assignment:has(.hv-sweater) {
+      grid-template-columns: minmax(0, 1fr) 10rem auto;
+    }
+  }
   .hone-video .hv-pair {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.75rem), 1fr));
     gap: var(--space-sm);
@@ -79,8 +123,10 @@
   .hone-video .hv-line > * {
     min-inline-size: 0;
   }
-  .hone-video .hv-entry:has(.hv-sweater) > .hv-line > :only-child {
+  .hone-video .hv-actions {
+    gap: 0;
     margin-inline-start: auto;
+    justify-content: end;
   }
   .hone-video > header.hv-line {
     flex-wrap: nowrap;
@@ -105,7 +151,7 @@
     }
   }
   @container hv-fixtures (min-width: 26rem) {
-    .hone-video .hv-entry:has(.hv-sweater) {
+    .hone-video .hv-stack.hv-entry:has(.hv-sweater) {
       display: flex;
       flex-wrap: wrap;
       align-items: end;
@@ -114,7 +160,7 @@
       flex: 1 1 26rem;
       grid-template-columns: minmax(0, 1fr) 5em 10em;
     }
-    .hone-video .hv-entry:has(.hv-sweater) > .hv-line {
+    .hone-video .hv-stack.hv-entry:has(.hv-sweater) > .hv-line {
       flex: 1 0 auto;
     }
   }
@@ -143,7 +189,7 @@
     }
   }
   @container hv-fixtures (min-width: 38rem) {
-    .hone-video .hv-entry {
+    .hone-video .hv-stack.hv-entry {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
     }

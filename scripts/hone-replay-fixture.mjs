@@ -34,6 +34,27 @@ export const dates = [
   "2024-12-08",
 ];
 
+/** @type {import("../src/team/coaching/replay-plays").ReplayPlay} */
+export const outlet = {
+  start: 30,
+  end: 39,
+  title: "Find the low outlet",
+  focus: "Wall support",
+  cue: "Look over your shoulder before the puck arrives. Turn to show your blade.",
+  counter: "If the wall closes, stay low.",
+  limit: "One view of the wall.",
+  drill: 1,
+  count: 3,
+  rep: "Call the open lane and deliver the puck to your partner’s blade.",
+  steps: [30, 34, 37].map((seconds, i) => ({
+    seconds,
+    title: ["Scan", "Show a target", "Receive"][i] ?? "Outlet",
+    read: "The defender closes on the wall.",
+    action: "Move into the short lane.",
+    marks: [],
+  })),
+};
+
 // Mirror the private projection. A goal's displayed time and playback lead
 // are both relative to the scrimmage, never to a source recording.
 /** @param {boolean} staff */
@@ -236,7 +257,10 @@ export async function serveReplay(route, data, log) {
         params.get("plays") === "1",
     );
     log.push({ id, kind: "plays" });
-    return route.fulfill({ headers, json: [] });
+    return route.fulfill({
+      headers,
+      json: session.study?.plays ? [outlet] : [],
+    });
   }
   // Only [100,230) surrounds this scouting clip. Two parts belonging to
   // earlier clips are withheld, so the first authorized R2 index is 2.

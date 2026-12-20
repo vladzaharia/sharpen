@@ -23,6 +23,7 @@ import { GameExtras, linkedEvents } from "./game-extras";
 import { GameDetailsLink } from "./game-link";
 import { GameReply } from "./game-reply";
 import { useGameTour } from "./game-tour";
+import { HomeFilm } from "./home-film";
 import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import { NoGames } from "./no-games";
 import {
@@ -380,7 +381,8 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
         timeZone={data.timeZone}
       />
     ));
-  if (!row && !hasStream) return <NoGames teams={data.teams} />;
+  const film = !row && <HomeFilm teams={data.teams} me={me.data} />;
+  if (!row && !hasStream) return <NoGames teams={data.teams}>{film}</NoGames>;
   const activity = coming && (
     <section className="player-home__stream">
       <div className="player-stream-heading">
@@ -418,6 +420,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
           <LastGameRow row={last} now={now} />
         </ul>
       )}
+      {film}
     </div>
   );
   if (!row) return side;

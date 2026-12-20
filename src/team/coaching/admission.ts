@@ -15,6 +15,7 @@ import {
   quoteBudget,
 } from "./budget";
 import { expectVideo } from "./evidence";
+import { visiblePlayers } from "./game-jerseys";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
 import { printKey, validColor } from "./replay-print";
@@ -188,6 +189,11 @@ function assignment(
     : [];
   if (game.id && game.kind === "scrimmage" && input.numbers.length)
     prior.push(...chartAssignments(sql, game.id));
+  const visible = visiblePlayers(
+    sql,
+    a.userId,
+    input.numbers.map((n) => n?.personId),
+  );
   const used = new Set<number>();
   const numbers = input.numbers.map((n) => {
     expectVideo(
@@ -195,6 +201,7 @@ function assignment(
         int(n.number, 0, 99) &&
         !used.has(printKey(n.number, n.color)) &&
         eligible.delete(n.personId) &&
+        visible.has(n.personId) &&
         typeof n.goalie === "boolean" &&
         !(n.goalie && game.kind === "scrimmage"),
       "Confirm one player and role for each jersey.",

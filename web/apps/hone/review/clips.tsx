@@ -121,6 +121,10 @@ function Movie({
           });
     observer?.observe(video);
     document.addEventListener("visibilitychange", hide);
+    if (!document.hidden)
+      void video.play().catch(() => {
+        // Native controls stay available when autoplay is blocked.
+      });
     return () => {
       pause();
       observer?.disconnect();

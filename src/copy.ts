@@ -1125,6 +1125,7 @@ export const ACCESS_ASKED = "Access asked";
 export const CLAIM_WAITING = "Waiting for a Captain";
 export const CLAIM_CONTESTED = "A Captain or manager will sort it out";
 export const CLAIM_LINKED = "Linked";
+export const REVIEW_ROSTER_MATCH = "Review my roster match";
 export const CLAIM_PROMPT = "Is this you?";
 export const NO_ACCESS = "No access";
 export const CLAIM_TAKEN = "Linked to someone else";

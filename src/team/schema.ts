@@ -3,9 +3,11 @@ import type { Migration } from "../core/migrations";
 import { initBudget } from "./coaching/budget";
 import { initPractice } from "./coaching/practice";
 import {
+  chartNumber,
   legacyScrimmageEligible,
   scrimmageEligible,
 } from "./coaching/scrimmage-conflicts";
+import { initScrimmageRoster } from "./coaching/scrimmage-roster";
 import { initSweaters } from "./coaching/scrimmage-sweaters";
 import {
   initAnalysis,
@@ -348,14 +350,15 @@ function backfillRulebooks(sql: SqlStorage) {
 
 const confirmedScrimmages = (
   eligible: string,
+  assignments = "hone_scrimmage_links",
 ) => `CREATE VIEW IF NOT EXISTS confirmed_scrimmage_film AS
         SELECT s.team_id,s.local_date,'scrimmage-'||s.local_date game_id,
           l.person_id,l.number,r.value report,s.revision,
           json_extract(s.report,'$.startsAt') starts_at,json_extract(s.report,'$.endsAt') ends_at
-        FROM hone_scrimmage_links l JOIN hone_scrimmages s USING(team_id,local_date)
+        FROM ${assignments} l JOIN hone_scrimmages s USING(team_id,local_date)
         JOIN team_hone h ON h.team_id=s.team_id
         JOIN people p ON p.id=l.person_id AND p.merged_into IS NULL
-        JOIN json_each(s.report,'$.skaters') r ON json_extract(r.value,'$.number')=l.number
+        JOIN json_each(s.report,'$.skaters') r ON ${chartNumber}
         WHERE h.plus_granted=1 AND h.enabled=1 AND h.plus_enabled=1
           AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
           AND ${eligible}`;
@@ -1973,6 +1976,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run(sql) {
       initStudies(sql);
       initSweaters(sql);
+    },
+  },
+  {
+    name: "team-0062-scrimmage-roster",
+    run(sql) {
+      initScrimmageRoster(sql);
+      sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
+      sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
     },
   },
 ];

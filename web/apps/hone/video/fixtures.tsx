@@ -244,7 +244,11 @@ export function Fixtures({ desk }: { desk: Desk }) {
               </div>
               {ready && (
                 <Editor
-                  key={JSON.stringify([game, options.colors])}
+                  key={JSON.stringify([
+                    game,
+                    options.colors,
+                    data.practice.roster,
+                  ])}
                   desk={desk}
                   targets={[{ game }]}
                 />

@@ -10,7 +10,7 @@ import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Book } from "../../../../src/team/coaching/study-library";
 import { type HubData, honeHistory, type ReplayReturn } from "../data";
 import { learningVisit } from "../learning";
-import { filmPractice, replayLessons } from "./film-practice";
+import { currentStudy, filmPractice, replayLessons } from "./film-practice";
 import { highlightId } from "./game-log";
 import { Replays } from "./index";
 import { Player } from "./player";
@@ -177,6 +177,74 @@ function render(bookmark: ReplayReturn, input: HubData, staff = false) {
 }
 
 describe("Practice from an authorized replay", () => {
+  it("starts only the selected teaching play and preserves a real stop on return", () => {
+    const card = skates[1];
+    const jump = card?.samples[0]?.jump;
+    if (!card || !jump) throw Error();
+    const position = learningVisit(jump, card.id).bookmark;
+    if (!position) throw Error();
+    const lessons = replayLessons(data(skates), false, archive);
+    const valid = (p: ReplayReturn, target = play) =>
+      currentStudy(p, lessons, [play, target], []);
+    expect(valid(position)).toBe(true);
+    expect(valid({ ...position, playIndex: 0 })).toBe(false);
+    expect(valid({ ...position, step: 2, at: 9.125 })).toBe(false);
+    expect(valid({ ...position, at: position.at + 0.000001 })).toBe(false);
+    expect(valid({ ...position, study: "replaced" })).toBe(false);
+    expect(
+      currentStudy(
+        position,
+        { ...lessons, cards: [card, card] },
+        [play, play],
+        [],
+      ),
+    ).toBe(false);
+    const stop = { ...position, paused: true as const, step: 2, at: 9.125 };
+    expect(valid(stop)).toBe(true);
+    expect(valid({ ...stop, at: 0 })).toBe(false);
+    for (const edited of [
+      { ...play, title: "New cue" },
+      { ...play, count: 2 },
+      { ...play, drill: 0 },
+      { ...play, rep: "A different drill" },
+    ]) {
+      expect(valid(position, edited)).toBe(false);
+      expect(valid(stop, edited)).toBe(false);
+    }
+    expect(currentStudy(position, lessons, undefined, [])).toBe(false);
+    expect(currentStudy(undefined, undefined, undefined, undefined)).toBe(true);
+  });
+
+  it("requires an exact highlight even when the same clock has a second event", () => {
+    const card = skates.find((c) => c.kind === "goal");
+    const jump = card?.samples[0]?.jump;
+    if (!card || !jump) throw Error();
+    const position = learningVisit(jump, card.id).bookmark;
+    if (!position) throw Error();
+    const lessons = replayLessons(data(skates), false, archive);
+    const valid = (p: ReplayReturn, items = [shot, goal]) =>
+      currentStudy(p, lessons, [], items);
+    expect(valid(position)).toBe(true);
+    expect(valid(position, [shot])).toBe(false);
+    expect(valid({ ...position, read: highlightId(shot) })).toBe(false);
+    expect(valid({ ...position, at: goal.before })).toBe(false);
+    expect(valid({ ...position, paused: true, at: goal.before })).toBe(true);
+    expect(valid({ ...position, paused: true, at: goal.before }, [shot])).toBe(
+      false,
+    );
+    expect(
+      valid({
+        ...position,
+        paused: true,
+        read: highlightId(shot),
+        at: shot.after,
+      }),
+    ).toBe(true);
+    expect(valid({ ...position, paused: true, study: "earlier-edition" })).toBe(
+      false,
+    );
+  });
+
   it("keeps the authored setup, play index and actual step, even with an identical lead-in and cue", () => {
     const selected = skates[1];
     const jump = selected?.samples[0]?.jump;
@@ -203,8 +271,12 @@ describe("Practice from an authorized replay", () => {
     expect(html.match(/Practice from film/g)).toHaveLength(1);
     click("Low outlet");
     click("Practice from film");
-    expect(practice.mock.calls).toEqual([[1, "3s", position]]);
-    expect(learn.mock.calls).toEqual([[selected?.id, position]]);
+    expect(practice.mock.calls).toEqual([
+      [1, "3s", { ...position, paused: true }],
+    ]);
+    expect(learn.mock.calls).toEqual([
+      [selected?.id, { ...position, paused: true }],
+    ]);
     const stack = honeHistory([{ ...entry, detail: "0" }], {
       page: "focus",
       detail: selected.id,
@@ -236,11 +308,15 @@ describe("Practice from an authorized replay", () => {
     expect(html).not.toContain("Catch and release");
     click("Low sweep shot");
     click("Practice from film");
-    expect(practice.mock.calls).toEqual([[6, "1s", position]]);
+    expect(practice.mock.calls).toEqual([
+      [6, "1s", { ...position, paused: true }],
+    ]);
     const match = competition.find(
       (c) => c.kind === "shot" && c.role === "skater",
     );
-    expect(learn.mock.calls).toEqual([[match?.id, position]]);
+    expect(learn.mock.calls).toEqual([
+      [match?.id, { ...position, paused: true }],
+    ]);
     const stack = honeHistory([{ page: "replays" }], {
       page: 6,
       detail: "1s",
@@ -307,7 +383,9 @@ describe("Practice from an authorized replay", () => {
       /Practice from film|Watch highlight|Low sweep shot/,
     );
     click("Low outlet");
-    expect(practice.mock.calls).toEqual([[1, "3s", position]]);
+    expect(practice.mock.calls).toEqual([
+      [1, "3s", { ...position, paused: true }],
+    ]);
   });
 
   it("keeps a chosen goalie read through playback and practice, without carrying it to a replacement reel", () => {
@@ -439,7 +517,9 @@ describe("Practice from an authorized replay", () => {
     };
     const { practice, click, html } = render(position, data([]));
     click("Catch and release");
-    expect(practice.mock.calls).toEqual([[6, "2s", position]]);
+    expect(practice.mock.calls).toEqual([
+      [6, "2s", { ...position, paused: true }],
+    ]);
     expect(html).not.toContain("Practice from film");
     expect(filmPractice({ ...play, drill: 7, count: 2 })).toMatchObject({
       title: "Pass from below the net",

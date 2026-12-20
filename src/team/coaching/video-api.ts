@@ -143,6 +143,11 @@ export type VideoReview = {
   confirmation: string;
   games: VideoCheck[];
 };
+export type GameJersey = {
+  personId: string;
+  number: string;
+  role: "skater" | "goalie";
+};
 export type VideoOptions = VideoUsage & {
   games: {
     id: string;
@@ -152,6 +157,7 @@ export type VideoOptions = VideoUsage & {
     rink: string;
     kind: string;
     side?: Side;
+    players?: GameJersey[];
   }[];
   colors?: JerseyColors;
   teams: { id: string; name: string }[];

@@ -1,0 +1,65 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hl-recordings h2 {
+    margin: 0;
+  }
+  .hl-recordings .hl-shifts {
+    display: block;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .hl-recordings .hl-dates .list-row__last > .button {
+    inline-size: auto;
+    white-space: nowrap;
+  }
+  .hl-recordings .hl-training .list-row__lead {
+    inline-size: clamp(3.5rem, 18cqi, 6rem);
+  }
+  .hl-training .list-row__lead svg {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+  @container practice (inline-size >= 48rem) {
+    .hl-coaching > .hl-try {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+    .hl-recordings:has(> section > .hp-line) .hl-heading {
+      min-block-size: var(--control-height);
+    }
+    .hl-recordings > :only-child {
+      grid-column: 1 / -1;
+      max-inline-size: 52rem;
+    }
+  }
+  @container list-rows (inline-size < 21rem) {
+    .hl-dates .list-row__text {
+      display: contents;
+    }
+    .hl-dates .list-row__last {
+      grid-column: -2;
+    }
+    .hl-dates .list-row__open {
+      grid-area: 1 / 2;
+      align-self: center;
+    }
+    .hl-dates .list-row__meta {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+  @container list-rows (inline-size < 17rem) {
+    .hl-dates .list-row__lead {
+      grid-row: 1;
+      justify-content: start;
+    }
+    .hl-dates .list-row__open {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+    .hl-dates .list-row__meta {
+      grid-row: 3;
+    }
+  }
+}

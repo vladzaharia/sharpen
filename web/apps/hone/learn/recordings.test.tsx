@@ -1,0 +1,410 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { studyCards } from "../../../../src/team/coaching/learning-options";
+import {
+  type Scrimmage,
+  scrimmageKey,
+} from "../../../../src/team/coaching/scrimmage-types";
+import type { Finding } from "../../../../src/team/coaching/topics";
+import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import { Reports } from "./reports";
+import type { Props } from "./types";
+
+vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+});
+
+const self = { id: "me", name: "Skater", number: "18" };
+function scrimmage(day: number, myNumber?: number): Scrimmage {
+  const startsAt = Date.UTC(2030, 0, day, 17) / 1000;
+  return {
+    date: `2030-01-${String(day).padStart(2, "0")}`,
+    startsAt,
+    endsAt: startsAt + 720,
+    rink: "Rink",
+    opponent: "Visitors",
+    offensive: 0,
+    goals: [{ at: 120, forTeam: true }],
+    study: { plays: 7, highlights: 6 },
+    myNumber,
+    skaters: [
+      {
+        number: 0,
+        role: "skater",
+        url: "",
+        seconds: 80,
+        shifts: 2,
+        longest: 50,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        partners: [],
+        shiftStarts: [5, 400],
+        shiftSeconds: [30, 50],
+      },
+    ],
+  };
+}
+
+function cards(session: Scrimmage, staff = false) {
+  const source = scrimmageKey(session.date);
+  return studyCards(
+    {
+      source,
+      game: source,
+      title: "Scrimmage",
+      startsAt: session.startsAt,
+      session,
+      edition: 1,
+      plays: [
+        {
+          index: 0,
+          step: 1,
+          start: 2,
+          end: 21,
+          at: 12.95,
+          title: `Outlet on ${session.date}`,
+          cue: "Look inside first.",
+          rep: "Pass low if the lane is clear.",
+          drill: 1,
+          count: 2,
+        },
+      ],
+      highlights: [],
+    },
+    staff,
+  );
+}
+
+function recap(s: Scrimmage) {
+  const row = s.skaters[0];
+  if (!row) throw Error("Missing skater");
+  const review = {
+    ...row,
+    kind: "scrimmage",
+    title: "Scrimmage",
+    gameId: scrimmageKey(s.date),
+    startsAt: s.startsAt,
+    personId: self.id,
+    name: self.name,
+  };
+  const plan = filmPlan([review]);
+  return { ...review, plan, drill: filmDrill(plan), official: null };
+}
+
+function props(sessions: Scrimmage[], staff = false): Props {
+  return {
+    page: "findings",
+    filters: {},
+    busy: false,
+    staff,
+    go: vi.fn(),
+    jump: vi.fn(),
+    onBack: vi.fn(),
+    examples: vi.fn(),
+    change: vi.fn(),
+    coach: vi.fn(),
+    send: vi.fn(),
+    data: {
+      team: "t",
+      guildId: "g",
+      csrf: "",
+      name: "Home",
+      hone: true,
+      plus: true,
+      now: 1900000000,
+      last: null,
+      next: null,
+      practice: {
+        revision: 0,
+        plan: null,
+        self,
+        roster: [self],
+        favorites: [],
+        priorities: [],
+        log: [],
+        shared: [],
+      },
+      scrimmages: { sessions },
+      learning: { cards: sessions.flatMap((s) => cards(s, staff)) },
+    },
+  };
+}
+
+function html(p: Props) {
+  return renderToStaticMarkup(<Reports {...p} heading={<h1>Title</h1>} />);
+}
+
+describe("Findings and coaching from team film", () => {
+  it.each([false, true])(
+    "lists complete chapters, scores and available replays without a review (staff %s)",
+    (staff) => {
+      const p = props(
+        [1, 2, 3, 4, 5, 6].map((day) => scrimmage(day)),
+        staff,
+      );
+      p.data.replays = [
+        {
+          id: "game-a",
+          game: "a",
+          startsAt: 1893888000,
+          seconds: 960,
+          opponent: "Wings",
+        },
+      ];
+      const screen = html(p);
+      expect(screen).toContain("<h1>Title</h1>");
+      expect(screen).toContain('aria-label="Scrimmages"');
+      expect(screen.indexOf("Jan 6")).toBeLessThan(screen.indexOf("Jan 1"));
+      expect(screen.match(/7 teaching plays · 6 highlights/g)).toHaveLength(6);
+      expect(screen).toContain("1–0");
+      expect(screen).toContain("Watch 0:12");
+      expect(screen).toContain("Game replays");
+      expect(screen).toContain("Wings");
+      expect(screen).not.toMatch(
+        /No observations|your shift|<video|<iframe|#0|#18/,
+      );
+      expect(p.jump).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])(
+    "offers the actual team lesson, paired setup and focus (staff %s)",
+    (staff) => {
+      const p = props([scrimmage(13)], staff);
+      p.page = "coaching";
+      const screen = html(p);
+      expect(screen).toContain("Team film");
+      expect(screen).toContain("Look inside first.");
+      expect(screen).toContain("Pass low if the lane is clear.");
+      expect(screen).toContain("Watch 0:12");
+      expect(screen).toContain("Practice from film");
+      expect(screen).toContain("OnIce · Low outlet");
+      expect(screen.includes("TrainAway · ")).toBe(!staff);
+      expect(screen).not.toMatch(
+        /No observations|During your shift|My review|<video|<iframe/,
+      );
+    },
+  );
+
+  it.each(["findings", "coaching"] as const)(
+    "ties #0 to the exact selected report only on %s",
+    (page) => {
+      const a = scrimmage(6, 0),
+        b = scrimmage(13, 0);
+      const p = props([b, a]);
+      p.page = page;
+      p.data.reviews = [recap(b), recap(a)];
+      p.filters = { subject: "personal", game: scrimmageKey(a.date) };
+      const screen = html(p);
+      expect(screen).toContain("#0 · 1:20 on ice · 2 shifts");
+      expect(screen).toContain("My review");
+      expect(screen).toContain("Team film");
+      expect(screen).toContain("During your shift 1");
+      expect(screen).toContain("Outlet on 2030-01-06");
+      expect(screen).toContain("Watch 0:12");
+      expect(screen).not.toMatch(/Outlet on 2030-01-13|0 findings|#18/);
+    },
+  );
+
+  it.each(["findings", "coaching"] as const)(
+    "shows every linked date, each with its own number, on %s",
+    (page) => {
+      const latest = scrimmage(13, 0),
+        earlier = scrimmage(6, 18),
+        absent = scrimmage(11);
+      latest.myColor = 14;
+      earlier.myColor = 9;
+      earlier.skaters = earlier.skaters.map((r) => ({ ...r, number: 18 }));
+      const p = props([latest, absent, earlier]);
+      p.page = page;
+      p.data.reviews = [recap(latest), recap(earlier)];
+      const screen = html(p);
+      expect(screen).toContain("#0 · Light blue · 1:20 on ice");
+      expect(screen).toContain("#18 · Blue · 1:20 on ice");
+      if (page === "coaching") {
+        expect(screen.indexOf("Team film")).toBeLessThan(
+          screen.indexOf("What to try"),
+        );
+        expect(screen.indexOf("What to try")).toBeLessThan(
+          screen.indexOf("#0 · Light blue"),
+        );
+      }
+      expect(screen).not.toContain("Jan 11");
+      expect(screen).toContain("Jan 13 · Outlet on 2030-01-13");
+    },
+  );
+  it("keeps an expired subject, recording or goalie selection out of team film", () => {
+    const s = scrimmage(6, 0);
+    const p = props([s]);
+    for (const filters of [{ subject: "player-gone" }, { game: "missing" }]) {
+      p.filters = filters;
+      expect(html(p)).not.toMatch(/Team film|Watch|7 teaching plays/);
+    }
+    p.data.reviews = [recap(s)];
+    expect(html(p)).toContain("Recording unavailable.");
+    p.filters = {};
+    p.detail = "goalie";
+    p.page = "coaching";
+    expect(html(p)).toContain("No goalie footage reviewed.");
+    p.page = "goalies";
+    expect(html(p)).toBe("<h1>Title</h1>");
+  });
+
+  it("offers the team archive first in Rally without applying a roster or viewer number", () => {
+    const s = scrimmage(6, 0);
+    const p = props([s], true);
+    p.data.reviews = [recap(s)];
+    const screen = html(p);
+    expect(screen).toContain("Team or player");
+    expect(screen).toContain('aria-label="Scrimmages"');
+    expect(screen).not.toMatch(/on ice|your shift|Player review/);
+    p.page = "coaching";
+    expect(html(p)).toContain("Look inside first.");
+    expect(html(p)).not.toContain("your shift");
+    p.filters = { subject: "player-me" };
+    expect(html(p)).toContain("Player review");
+  });
+
+  it("respects a saved lesson but never substitutes it for a selected date", () => {
+    const a = scrimmage(6, 0),
+      b = scrimmage(13, 0);
+    const p = props([b, a]);
+    p.page = "coaching";
+    const guide = p.data.learning;
+    const card = guide?.cards[1];
+    const baseline = card?.samples[0];
+    if (!guide || !card || !baseline) throw Error("Missing lesson");
+    guide.personal = { id: card.id, baseline, since: p.data.now };
+    expect(html(p)).toContain("Outlet on 2030-01-06");
+    p.data.reviews = [recap(b)];
+    expect(html(p)).toContain("Outlet on 2030-01-13");
+    guide.cards = [card];
+    const screen = html(p);
+    expect(screen).toContain("My review");
+    expect(screen).toContain("Open drill");
+    expect(screen).not.toMatch(
+      /Outlet on 2030-01-06|Practice from film|Watch 0:12/,
+    );
+  });
+
+  it("drops private context after a jersey change even when the same number appears on both dates", () => {
+    const a = scrimmage(6, 0),
+      b = scrimmage(13);
+    const p = props([b, a]);
+    p.data.reviews = [recap(a)];
+    p.page = "coaching";
+    p.filters = { subject: "personal", game: scrimmageKey(a.date) };
+    a.myNumber = undefined;
+    expect(html(p)).not.toMatch(/your shift|1:20 on ice|My review|Watch 0:12/);
+    p.filters = {};
+    p.data.reviews = [];
+    expect(html(p)).toContain("Team film");
+    const text = html(p).replace(/<[^>]*>/g, "");
+    expect(text).not.toMatch(/your shift|#0|1:20 on ice/);
+  });
+
+  it("requires the exact scheduled game and listed replay for a game example", () => {
+    const p = props([]);
+    p.page = "coaching";
+    const g = {
+      id: "game-exact",
+      game: "a",
+      startsAt: 1893888000,
+      seconds: 900,
+      opponent: "Wings",
+    };
+    p.data.replays = [g];
+    const gameCards = studyCards(
+      {
+        source: g.id,
+        game: g.game,
+        title: g.opponent,
+        startsAt: g.startsAt,
+        edition: 1,
+        plays: [],
+        highlights: [{ kind: "pass", before: 9, at: 10, after: 11 }],
+      },
+      false,
+    );
+    p.data.learning = { cards: gameCards };
+    expect(html(p)).toContain("Completed pass");
+    expect(html(p)).toContain("Watch 0:10");
+    for (const change of [
+      { id: "other" },
+      { game: "new" },
+      { startsAt: g.startsAt + 1 },
+      { seconds: 10 },
+    ]) {
+      p.data.replays = [{ ...g, ...change }];
+      expect(html(p)).toContain("Game replays");
+      expect(html(p)).not.toContain("Watch 0:10");
+    }
+  });
+
+  it("keeps authorized totals without examples or preview requests and respects both opt-outs", () => {
+    const p = props([scrimmage(6)]);
+    p.data.learning = undefined;
+    const screen = html(p);
+    expect(screen).toContain("7 teaching plays · 6 highlights");
+    expect(screen).toContain("Replay · Sun Jan 6");
+    expect(screen).not.toMatch(/Watch 0|During your shift|Practice from film/);
+    p.jump = undefined;
+    expect(html(p)).not.toContain("Replay ·");
+    for (const key of ["plus", "hone"] as const) {
+      p.data[key] = false;
+      expect(html(p)).toBe("<h1>Title</h1>");
+      p.data[key] = true;
+    }
+    p.data.scrimmages = undefined;
+    expect(html(p)).toContain("No observations yet.");
+  });
+
+  it("disables all date, clip and training controls while a write is pending", () => {
+    const s = scrimmage(6, 0);
+    const p = props([s]);
+    p.busy = true;
+    for (const page of ["findings", "coaching"] as const) {
+      p.page = page;
+      for (const reviews of [[], [recap(s)]]) {
+        p.data.reviews = reviews;
+        const controls = html(p).match(/<(?:button|select)\b[^>]*>/g) ?? [];
+        expect(controls.length).toBeGreaterThan(0);
+        for (const control of controls) expect(control).toContain("disabled");
+      }
+    }
+  });
+
+  it("does not replace an issued finding with the archive", () => {
+    const s = scrimmage(6, 0);
+    const p = props([s]);
+    const f: Finding = {
+      key: "press1",
+      hits: 2,
+      seen: 3,
+      unclear: 0,
+      games: [
+        {
+          id: "game",
+          title: "Match",
+          at: s.startsAt,
+          hits: 2,
+          seen: 3,
+          unclear: 0,
+          clips: [],
+        },
+      ],
+    };
+    p.data.evidence = {
+      personal: [],
+      team: [f],
+      players: [],
+      scouts: [],
+      matchups: [],
+    };
+    expect(html(p)).toContain("1 finding");
+    expect(html(p)).not.toContain("7 teaching plays");
+    p.page = "coaching";
+    expect(html(p)).toContain("Open drill");
+    expect(html(p)).not.toContain("Look inside first.");
+  });
+});

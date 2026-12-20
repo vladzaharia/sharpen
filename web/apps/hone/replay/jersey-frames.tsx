@@ -43,16 +43,26 @@ export function jerseyFrames(
   };
 }
 
-// A jersey number alone is never a map selection. Use a private, positioned
-// citation on this very replay, and abstain if any personal readings disagree.
+// The viewer's dated scrimmage match and a positioned personal citation
+// are independent ways to identify a print. Neither a profile number nor
+// the jersey being viewed can select a color on its own.
 export function personalJersey(
   jumps: { moment?: Window & { scope: string; print?: ClipMarker["print"] } }[],
   catalog: ReadonlyMap<number, number[]>,
   hint?: number,
+  wearer?: { number: number; color?: number },
 ) {
-  let candidate: number | undefined;
+  if (hint !== undefined && (!Number.isInteger(hint) || hint < 0 || hint > 99))
+    return;
   let number = hint;
-  let color: number | undefined;
+  let color =
+    wearer && wearer.number === hint && validColor(wearer.color)
+      ? wearer.color
+      : undefined;
+  let candidate =
+    hint !== undefined && color !== undefined
+      ? printKey(hint, color)
+      : undefined;
   for (const { moment } of jumps) {
     if (moment?.scope !== "You" || !moment.print) continue;
     const p = moment.print;

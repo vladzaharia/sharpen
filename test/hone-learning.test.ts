@@ -1452,6 +1452,8 @@ describe("Recordings in the learning view", () => {
       data.learning?.cards.filter((c) => c.source === "highlight") ?? [];
     const before = await read();
     expect(before.scrimmages?.sessions).toHaveLength(8);
+    for (const s of before.scrimmages?.sessions ?? [])
+      expect(s.study).toEqual({ plays: 0, highlights: 14 });
     expect(highlights(before)).toHaveLength(104);
     expect(highlights(before).some((c) => c.samples[0]?.shift)).toBe(false);
     await write(captain, {
@@ -1464,6 +1466,9 @@ describe("Recordings in the learning view", () => {
     });
     const linked = await read();
     const moments = highlights(linked);
+    expect(linked.scrimmages?.sessions.map((s) => s.study)).toEqual(
+      before.scrimmages?.sessions.map((s) => s.study),
+    );
     expect(moments).toHaveLength(104);
     expect(new Set(moments.map((c) => c.id)).size).toBe(104);
     expect(moments[0]?.samples).toMatchObject([

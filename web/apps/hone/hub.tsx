@@ -7,6 +7,7 @@ import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import { clipSources } from "../../../src/team/coaching/practice-reads";
 import { count, gameDates } from "../../../src/team/coaching/reads";
+import { sessionJersey } from "../../../src/team/coaching/scrimmage-types";
 import { topics } from "../../../src/team/coaching/topics";
 import { draftSummary } from "../../../src/team/smartmatch/reasons";
 import { workouts } from "../../../src/training/away/presets";
@@ -23,6 +24,7 @@ import { DrillPreview } from "./lesson/preview";
 import { Drills, Feature, PracticeLinks } from "./onice";
 import { type Origin, useOrigin } from "./return";
 import type { FilmExample } from "./review/model";
+import { ReviewMatch } from "./scrimmages/match";
 import { scoring } from "./scrimmages/score";
 import { choices, setupCode } from "./training-choice";
 
@@ -51,6 +53,15 @@ function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
     !staff && !suggested && !shared && data.learning?.personal?.practice;
   const reading = study?.samples[0];
   const moment = reading?.jump;
+  const reviewFirst = !!(suggested && moment && jump);
+  const drill = (
+    <Button
+      variant={reviewFirst ? "secondary" : "primary"}
+      onClick={() => go(lead.i, setupCode(lead.x))}
+    >
+      Open drill
+    </Button>
+  );
   const prep = coach.page === "prep";
   const game = prep
     ? data.next
@@ -87,7 +98,9 @@ function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
             <span className="hone-meta">
               {[
                 suggested
-                  ? sources[study.source]
+                  ? study.source === "play" || study.source === "highlight"
+                    ? `Team · ${sources[study.source]}`
+                    : sources[study.source]
                   : shared
                     ? "Game focus"
                     : "My focus",
@@ -147,12 +160,13 @@ function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
         </div>
       </div>
       <div className="hone-feature-actions">
-        <Button variant="primary" onClick={() => go(i, setupCode(x))}>
-          Open drill
-        </Button>
+        {!reviewFirst && drill}
         {study ? (
           moment && jump ? (
-            <Button onClick={() => jump(moment, study.id)}>
+            <Button
+              variant={reviewFirst ? "primary" : "secondary"}
+              onClick={() => jump(moment, study.id)}
+            >
               {moment.kind === "report"
                 ? "My review"
                 : moment.kind === "replay"
@@ -173,6 +187,7 @@ function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
                 : "My review"}
           </Button>
         )}
+        {reviewFirst && drill}
       </div>
     </Panel>
   );
@@ -186,6 +201,16 @@ export function ScrimmageList({
 }: HomeProps & { extended?: boolean }) {
   const sessions = data.scrimmages?.sessions;
   if (!sessions?.length) return null;
+  const mine = staff
+    ? []
+    : sessions.flatMap((session) => {
+        const skater = session.skaters.find(
+          (s) => s.number === session.myNumber,
+        );
+        return skater ? [{ session, skater }] : [];
+      });
+  const linked = mine.length > 0;
+  const visible = linked ? mine.map(({ session }) => session) : sessions;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -199,12 +224,29 @@ export function ScrimmageList({
           <ArrowUpRight size={16} aria-hidden />
         </Button>
       </div>
+      {!staff && data.scrimmages?.reviewRoster && (
+        <ReviewMatch guild={data.guildId} />
+      )}
+      {mine.length >= 2 && (
+        <div className="hone-ice-time">
+          <strong>
+            {clock(mine.reduce((n, m) => n + m.skater.seconds, 0))} on ice
+          </strong>
+          <span>
+            {plural(
+              mine.reduce((n, m) => n + m.skater.shifts, 0),
+              "shift",
+            )}{" "}
+            · {plural(mine.length, "scrimmage")}
+          </span>
+        </div>
+      )}
       <RowList
-        className="hone-scrimmage-list"
-        label="Recent scrimmages"
+        className={linked ? undefined : "hone-scrimmage-list"}
+        label={linked ? "My scrimmages" : "Recent scrimmages"}
         cells={{ lead: true, last: true }}
       >
-        {sessions.slice(0, extended ? 6 : 2).map((s) => {
+        {visible.slice(0, linked ? 3 : extended ? 6 : 2).map((s) => {
           const me = !staff && s.skaters.find((p) => p.number === s.myNumber);
           return (
             <ListRow
@@ -213,7 +255,7 @@ export function ScrimmageList({
               name={`${when(s.startsAt)} · vs ${s.opponent}`}
               meta={
                 me
-                  ? `#${me.number} · ${clock(me.seconds)} on ice · ${plural(me.shifts, "shift")}`
+                  ? `${sessionJersey(s, me.number)} · ${clock(me.seconds)} on ice · ${plural(me.shifts, "shift")}`
                   : `${clock(s.endsAt - s.startsAt)} of play · ${plural(s.skaters.length, "skater")}`
               }
               open={
@@ -296,7 +338,15 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
       >
         {more && available && (
           <ListRow
-            name={staff ? "Game focus" : "My focus"}
+            name={
+              active
+                ? staff
+                  ? "Game focus"
+                  : "My focus"
+                : staff
+                  ? "Choose game focus"
+                  : "Choose my focus"
+            }
             meta={active?.title ?? plural(available.cards.length, "lesson")}
             open={
               <button

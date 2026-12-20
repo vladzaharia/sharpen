@@ -30,7 +30,7 @@ export {
 } from "../../../../src/team/coaching/reads";
 
 type Dispute = { action: "dispute"; game: string; version: string };
-type PersonalGame = DateRow & { version: string };
+export type PersonalGame = DateRow & { version: string };
 
 export type PlayerReplay = {
   page: "scrimmages" | "replays";

@@ -5,9 +5,14 @@ import {
   Meter,
   RowList,
 } from "../../../../packages/ui/src";
-import type {
-  Scrimmage,
-  ScrimmageSkater,
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
+import {
+  type Scrimmage,
+  type ScrimmageSkater,
+  sessionJersey,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { filmClock, filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
@@ -70,23 +75,33 @@ export function JerseyList({
   rows,
   current,
   choose,
+  personal,
   busy,
 }: {
   rows: Selection[];
+  personal?: boolean;
   current?: Selection;
   choose: (row: Selection) => void;
   busy: boolean;
 }) {
   return (
     <RowList
-      label={current ? `Jersey #${current.skater.number} by date` : "Skaters"}
+      label={
+        personal
+          ? "My scrimmages by date"
+          : current
+            ? `Jersey #${current.skater.number} by date`
+            : "Skaters"
+      }
       cells={{ last: true }}
     >
       {rows.map((row) => {
         const { session, skater } = row;
         const selected = current?.session.date === session.date;
         const name = current
-          ? sessionLabel(session)
+          ? personal
+            ? `${sessionLabel(session)} · ${sessionJersey(session, skater.number)}`
+            : sessionLabel(session)
           : `Jersey #${skater.number}${session.myNumber === skater.number ? " · you" : ""}`;
         return (
           <ListRow
@@ -120,10 +135,12 @@ export function JerseyList({
 
 export function JerseySummary({
   skater,
+  color,
   compare,
   children,
 }: {
   skater: ScrimmageSkater;
+  color?: number;
   children?: ReactNode;
   compare?: ReactNode;
 }) {
@@ -135,7 +152,14 @@ export function JerseySummary({
   );
   return (
     <section className="hsc-stack">
-      <h2>Video estimates</h2>
+      <div className="hsc-line">
+        <h2>Video estimates</h2>
+        {color !== undefined && (
+          <span className="hsc-meta">
+            {printLabel(printKey(skater.number, color))}
+          </span>
+        )}
+      </div>
       <GameFigures
         items={[
           { label: "Ice time", value: ice },

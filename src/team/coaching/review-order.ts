@@ -3,6 +3,7 @@ import { admit } from "./admission";
 import { type BudgetQuote, budgetMonth } from "./budget";
 import { BudgetError } from "./budget-pricing";
 import { expectVideo } from "./evidence";
+import { gameJerseys } from "./game-jerseys";
 import { allowances, mediaPermission, type Runtime } from "./resources";
 import type { ScoutTeam } from "./scout";
 import { chartAssignments } from "./scrimmage-conflicts";
@@ -28,7 +29,7 @@ type Approval = {
 
 // An approval covers the people behind the selected jerseys as they
 // stood at preview time. Keep account and report data inside this digest.
-function assignmentState(sql: SqlStorage, r: RunRequest) {
+function assignmentState(sql: SqlStorage, who: CoachingActor, r: RunRequest) {
   const { gameId, assignment } = r;
   if (!gameId || !assignment.numbers.length) return;
   const selected = JSON.stringify(assignment.numbers.map((n) => n.personId));
@@ -45,7 +46,23 @@ function assignmentState(sql: SqlStorage, r: RunRequest) {
       selected,
     )
     .toArray();
-  return [players, chartAssignments(sql, gameId)];
+  // Include the linked league slot, even if the new occupant would wear the
+  // same number. Changes to unselected jerseys do not invalidate a correction.
+  const proposals =
+    gameJerseys(sql, who, [gameId])
+      .get(gameId)
+      ?.filter(({ player }) =>
+        assignment.numbers.some(
+          (n) =>
+            n.personId === player.personId ||
+            n.number === Number(player.number),
+        ),
+      ) ?? [];
+  return [
+    players,
+    chartAssignments(sql, gameId),
+    ...(proposals.length ? [proposals] : []),
+  ];
 }
 
 function check(request: RunRequest, q: BudgetQuote): VideoCheck {
@@ -148,7 +165,7 @@ export function reviewOrder(
     digest([
       game,
       quote,
-      !quote.duplicate && assignmentState(sql, requests[i] as RunRequest),
+      !quote.duplicate && assignmentState(sql, who, requests[i] as RunRequest),
     ]),
   );
   expectVideo(

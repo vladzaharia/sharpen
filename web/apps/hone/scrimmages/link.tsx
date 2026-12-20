@@ -45,6 +45,7 @@ export function jerseyTarget({
       {
         date: s.date,
         owner: assignment?.personId,
+        automatic: assignment?.automatic,
         withheld: assignment?.withheld,
         sweater: assignment?.sweater,
         taken: s.links.map((link) => link.personId),
@@ -69,6 +70,7 @@ export function jerseyTarget({
     number,
     owner,
     name,
+    automatic: current.automatic,
     choices,
     dates,
     withheld: current.withheld,
@@ -98,7 +100,7 @@ export function jerseyReview(
       .map((color) => ({
         value: String(color),
         label: shirtColors[color] ?? "",
-        disabled: color === sweater?.color,
+        disabled: !opened.automatic && color === sweater?.color,
       }));
     if (sweater?.color !== undefined)
       options.push({
@@ -119,7 +121,9 @@ export function jerseyReview(
       selection.sweater === "clear" ? null : Number(selection.sweater);
     const consequence =
       color === null
-        ? "Stop using this sweater for draft pairings"
+        ? opened.automatic
+          ? "Clear the suggested sweater for this scrimmage"
+          : "Stop using this sweater for draft pairings"
         : "Give shared ice in this sweater a small weight in draft pairings";
     const body: ScrimmageChange | undefined =
       valid && selection.confirmed
@@ -202,7 +206,9 @@ function Picker({
   const sweaterLabel =
     target.sweater?.color === undefined
       ? "Choose sweater"
-      : `Sweater · ${shirtColors[target.sweater.color]}`;
+      : target.automatic
+        ? `Review · ${shirtColors[target.sweater.color]}`
+        : `Sweater · ${shirtColors[target.sweater.color]}`;
   function open(color: boolean) {
     if (opened || pending) return;
     setSelection({

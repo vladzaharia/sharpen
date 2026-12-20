@@ -81,9 +81,54 @@ export function kits(side?: Side, ours?: JerseyColors): JerseyColors {
     away: side === "away" && ours ? ours.away : { primary: "", secondary: "" },
   };
 }
+
+function proposedPlayers(
+  game: Game,
+  options: VideoOptions,
+  roster: PracticePerson[],
+): Player[] {
+  // Never seed from another date, a saved target or the general roster.
+  if (!["game", "playoff", "scrimmage"].includes(game.kind)) return [];
+  const current = options.games.find(
+    (g) =>
+      g.id === game.id &&
+      g.kind === game.kind &&
+      g.startsAt === game.startsAt &&
+      g.endsAt === game.endsAt &&
+      g.opponent === game.opponent &&
+      g.rink === game.rink &&
+      g.side === game.side,
+  );
+  const players = current?.players;
+  if (!Array.isArray(players) || players.length > 50) return [];
+  const allowed = new Set(roster.map((r) => r.id));
+  return players.flatMap((p, i) => {
+    if (
+      !p?.personId ||
+      !allowed.has(p.personId) ||
+      typeof p.number !== "string" ||
+      !/^\d{1,2}$/.test(p.number) ||
+      (p.role !== "skater" && p.role !== "goalie") ||
+      (game.kind === "scrimmage" && p.role === "goalie") ||
+      players.some(
+        (other, j) =>
+          j !== i &&
+          (other?.personId === p.personId ||
+            (!internal(game) && Number(other?.number) === Number(p.number))),
+      )
+    )
+      return [];
+    // Only these three fields are proposals. A sweater needs a fresh choice.
+    return [
+      { personId: p.personId, number: String(Number(p.number)), role: p.role },
+    ];
+  });
+}
+
 export function initial(
   { game, recent }: Target,
   options: VideoOptions,
+  roster: PracticePerson[] = [],
 ): Draft {
   const side = internal(game) ? undefined : game?.side;
   return {
@@ -96,7 +141,10 @@ export function initial(
     side,
     colors: kits(side, options.colors),
     kitsConfirmed: false,
-    players: [],
+    players:
+      game && !recent && available(options)
+        ? proposedPlayers(game, options, roster)
+        : [],
     playersConfirmed: false,
     recording:
       options.livebarn && (recent || !options.upload)

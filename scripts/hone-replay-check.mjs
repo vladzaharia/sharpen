@@ -17,9 +17,11 @@ const button = (page, name) => page.getByRole("button", { name, exact: true });
 const radio = (page, name) => page.getByRole("radio", { name, exact: true });
 /** @param {Page} page */
 const clock = (page) => page.getByRole("slider", { name: "Game clock" });
+/** @param {Page} page @param {"Play"|"Pause"} name */
+const playback = (page, name) => button(page.locator(".rp-screen"), name);
 
-/** @param {Page} page */
-export async function privateScreen(page) {
+/** @param {Page} page @param {string=} profile */
+export async function privateScreen(page, profile) {
   // The film room also contains an independent lesson with public references.
   const root = page.locator(".hone-scrimmages, .replay-room, .hr-games");
   const copy = await root.evaluate((el) => {
@@ -42,10 +44,20 @@ export async function privateScreen(page) {
     copy,
     /https?:\/\/|[$€£¢]|\b(?:usd|dollars?|costs?|budgets?|charges?|credits?|prices?|pricing|paid|billing|fees?|openai|anthropic)\b/i,
   );
-  assert.equal(
+  assert.deepEqual(
     await root
-      .locator("a[href], iframe, video[src], source[src], [download]")
-      .count(),
+      .locator("a[href]")
+      .evaluateAll((links) =>
+        links.map((a) => [
+          a.textContent,
+          a.getAttribute("href") &&
+            new URL(a.getAttribute("href") ?? "", location.href).href,
+        ]),
+      ),
+    profile ? [["Review my roster match", profile]] : [],
+  );
+  assert.equal(
+    await root.locator("iframe, video[src], source[src], [download]").count(),
     0,
   );
 }
@@ -71,6 +83,96 @@ export async function frame(page, color) {
     value > 135 && center.every((n, i) => i === channel || value > n + 30),
     `Expected ${color} center, got ${center}`,
   );
+}
+
+// Pause is available while playback is still buffering. Require the decoded
+// clock to advance by a full fixture frame after the first picture arrived.
+/** @param {Page} page @param {number} at */
+async function advancing(page, at) {
+  const pause = playback(page, "Pause");
+  await pause.waitFor();
+  await page.locator(".rp-wait").waitFor({ state: "hidden" });
+  const first = Number(await clock(page).inputValue());
+  assert.ok(
+    first >= at &&
+      Math.floor(first / partSeconds) === Math.floor(at / partSeconds),
+    `Expected playback from ${at}s, got ${first}s`,
+  );
+  await page.waitForFunction((from) => {
+    const input = document.querySelector(
+      '.rp-screen input[aria-label="Game clock"]',
+    );
+    return (
+      input instanceof HTMLInputElement && input.valueAsNumber >= from + 0.1
+    );
+  }, first);
+  return pause;
+}
+
+/** @param {Page} page @param {number} at */
+async function pauseAfterProgress(page, at) {
+  const pause = await advancing(page, at);
+  await pause.click();
+  await playback(page, "Play").waitFor();
+  assert.ok(Number(await clock(page).inputValue()) > at);
+}
+
+// Never press Play to get past a stalled open. Return to the requested
+// exposure while paused so pixel and camera checks have a stable clock.
+/** @param {Page} page @param {number} at */
+export async function checkAutoplay(page, at) {
+  await pauseAfterProgress(page, at);
+  await clock(page).fill(String(at));
+  await page.locator(".rp-wait").waitFor({ state: "hidden" });
+  await playback(page, "Play").waitFor();
+  assert.equal(Number(await clock(page).inputValue()), at);
+}
+
+// Exercise the real paused decoder in both cases. Only the autoplay policy
+// is simulated, and only until the first picture is on screen.
+/** @param {Page} page @param {"hidden"|"blocked"} reason */
+async function manualOpen(page, reason) {
+  const policy = await page.evaluateHandle((reason) => {
+    const play = HTMLMediaElement.prototype.play;
+    const muted = /** @type {boolean[]} */ ([]);
+    const hidden = Object.getOwnPropertyDescriptor(document, "hidden");
+    if (reason === "hidden")
+      Object.defineProperty(document, "hidden", {
+        value: true,
+        configurable: true,
+      });
+    HTMLMediaElement.prototype.play = function () {
+      if (!(this instanceof HTMLVideoElement) || this.isConnected)
+        return play.call(this);
+      muted.push(this.muted);
+      return Promise.reject(
+        new DOMException("Autoplay blocked", "NotAllowedError"),
+      );
+    };
+    return () => {
+      HTMLMediaElement.prototype.play = play;
+      if (reason === "hidden") {
+        if (hidden) Object.defineProperty(document, "hidden", hidden);
+        else Reflect.deleteProperty(document, "hidden");
+      }
+      return muted;
+    };
+  }, reason);
+  let attempts;
+  try {
+    await button(page, "Game replays").click();
+    await frame(page, "blue");
+    await playback(page, "Play").waitFor();
+    assert.equal(await clock(page).inputValue(), "0");
+  } finally {
+    attempts = await policy.evaluate((restore) => restore());
+    await policy.dispose();
+  }
+  assert.deepEqual(attempts, reason === "hidden" ? [] : [true], reason);
+  await playback(page, "Play").click();
+  await pauseAfterProgress(page, 0);
+  await button(page, "Back").click();
+  await button(page, "Game replays").waitFor();
 }
 
 /** @param {Traffic["replays"]} reads @param {number} seconds @param {number} [part] */
@@ -187,11 +289,10 @@ async function openReplay({ page, errors }, traffic, action, id, at) {
   await button(page, action).click();
   const name = id === gameId ? "Game replays" : "Scrimmage replay";
   await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
-  await clock(page).waitFor();
+  await checkAutoplay(page, at);
   await frame(page, "blue");
   assert.deepEqual(errors, []);
   assert.equal(Number(await clock(page).inputValue()), at, action);
-  await button(page, "Play").waitFor();
   await checkPlaybackRow(page);
   assert.equal(
     await page.getByRole("switch", { name: "Mark skaters" }).count(),
@@ -214,13 +315,26 @@ async function openReplay({ page, errors }, traffic, action, id, at) {
     reads.every((r) => r.id === id),
     "Only the selected recording may load",
   );
+  const part = Math.floor(at / partSeconds);
+  assert.ok(
+    reads.every(
+      (r) => r.part === undefined || r.part === part || r.part === part + 1,
+    ),
+    "Only the requested part and its successor may load on open",
+  );
   paired(reads, at);
   await privateScreen(page);
 }
 
-/** @param {Page} page @param {Traffic} traffic */
-async function controls(page, traffic) {
+/** @param {Page} page @param {Traffic} traffic @param {string} id */
+async function controls(page, traffic, id) {
   const before = traffic.replays.length;
+  // Autoplay primes the next part. Its first requests can reach the route
+  // handler after Pause. Never allow a second fetch or a current-part read.
+  const pending = new Set(["movie", "map"]);
+  for (const read of traffic.replays) {
+    if (read.id === id && read.part === 1) pending.delete(read.kind);
+  }
   await radio(page, "Pano").click();
   assert.ok(await radio(page, "Pano").isChecked());
   assert.ok(await button(page, "Zoom in").isDisabled());
@@ -257,9 +371,15 @@ async function controls(page, traffic) {
   await button(page, "Zoom in").click();
   await button(page, "Reset camera").click();
   assert.equal(await clock(page).inputValue(), "0");
-  assert.equal(
-    traffic.replays.slice(before).filter((r) => r.kind !== "sightings").length,
-    0,
+  const reframing = [];
+  for (const read of traffic.replays.slice(before)) {
+    if (read.id === id && read.part === 1 && pending.delete(read.kind))
+      continue;
+    reframing.push(read);
+  }
+  assert.deepEqual(
+    reframing,
+    [{ id, kind: "sightings" }],
     "Reframing must reuse the decoded video",
   );
 
@@ -300,14 +420,8 @@ async function controls(page, traffic) {
   await frame(page, "green");
   assert.equal(Number(await clock(page).inputValue()), 76);
   paired(traffic.replays.slice(before), 76);
-  await button(page, "Play").click();
-  await page.waitForFunction(() => {
-    const input = document.querySelector('input[aria-label="Game clock"]');
-    return input instanceof HTMLInputElement && input.valueAsNumber > 76;
-  });
-  await button(page, "Pause").click();
-  await button(page, "Play").waitFor();
-  assert.ok(Number(await clock(page).inputValue()) > 76);
+  await playback(page, "Play").click();
+  await pauseAfterProgress(page, 76);
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {string} action @param {number} at @param {()=>Promise<void>} [capture] */
@@ -317,7 +431,8 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   const jersey = page.getByRole("combobox", { name: "Jersey" });
   const day = await date.inputValue();
   const number = await jersey.inputValue();
-  await openReplay(t, traffic, action, `scrimmage-${day}`, at);
+  const id = `scrimmage-${day}`;
+  await openReplay(t, traffic, action, id, at);
   if (number) {
     await page.getByRole("region", { name: "Player view" }).waitFor();
     assert.equal(
@@ -341,9 +456,11 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
     await settings(page);
     if (number)
       await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
-    await controls(page, traffic);
+    await controls(page, traffic, id);
   }
   if (number === "0") {
+    assert.equal(await clock(page).getAttribute("min"), "210");
+    assert.equal(await clock(page).getAttribute("max"), "298");
     await radio(page, "Shifts").click();
     await button(page, "Shift 2 · #0").click();
     const shift = page.getByRole("combobox", { name: "Time on ice" });
@@ -367,12 +484,12 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
     await radio(page, "Shifts").click();
     await button(page, "Play all shifts").click();
     await page.getByText("Shift 1 of 2", { exact: true }).waitFor();
-    await button(page, "Pause").click();
+    await pauseAfterProgress(page, 0);
     await clock(page).fill("118.5");
     await frame(page, "green");
-    await button(page, "Play").click();
+    await playback(page, "Play").click();
     await page.getByText("Shift 2 of 2", { exact: true }).waitFor();
-    await button(page, "Pause").click();
+    await pauseAfterProgress(page, 210);
     await button(page, "Stop after shift").click();
     assert.equal(await button(page, "Play all shifts").count(), 1);
     assert.equal(await clock(page).getAttribute("min"), "210");
@@ -395,7 +512,7 @@ async function freeze(page, name, at, color) {
   assert.equal(await clock(page).inputValue(), String(at));
   assert.equal(await stop.getAttribute("aria-current"), "step");
   assert.equal(await controls.locator('[aria-current="step"]').count(), 1);
-  await button(page.locator(".rp-screen"), "Play").waitFor();
+  await playback(page, "Play").waitFor();
 }
 
 /** @param {Page} page @param {Traffic} traffic @param {()=>Promise<void>} [capture] */
@@ -412,9 +529,15 @@ async function scoutReplay(page, traffic, capture) {
     Number(await slider.getAttribute("min")),
     Number(await slider.getAttribute("max")),
   ];
+  await checkAutoplay(page, 160);
   await frame(page, "blue");
   assert.deepEqual(await bounds(), [160, 170]);
-  paired(traffic.replays.slice(start), 160, 8);
+  const opening = traffic.replays.slice(start);
+  paired(opening, 160, 8);
+  assert.ok(
+    opening.every((r) => r.part === undefined || r.part === 8),
+    "A selected clip must not preload surrounding footage",
+  );
   await freeze(page, "After 2:47", 167, "green");
   await page.getByText("Is the middle open?", { exact: true }).waitFor();
   assert.equal(await button(page, "Next clip").count(), 0);
@@ -456,11 +579,10 @@ async function scoutReplay(page, traffic, capture) {
   assert.ok(reads.every((r) => r.id === scoutClip.id));
   paired(reads, 102, 2);
   paired(reads, 226, 14);
-  const player = page.locator(".rp-screen");
-  await button(player, "Play").click();
-  await button(player, "Pause").waitFor();
+  await playback(page, "Play").click();
+  await advancing(page, 160);
   await button(page, "Avoid").click();
-  await button(player, "Play").waitFor();
+  await playback(page, "Play").waitFor();
   await privateScreen(page);
   for (const heading of ["Game review", "Scouting", "Team coaching"]) {
     await button(page, "Back").click();
@@ -477,20 +599,28 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   if (!staff && t.size[0] === "phone") {
     // Losing the viewer grant on the next part must also remove prior pixels.
     await t.context.clearCookies({ name: viewer.name });
+    const beforeSeek = traffic.replays.length;
     await clock(t.page).fill("86");
     await t.page.getByText("Replay unavailable.", { exact: true }).waitFor();
     assert.equal(await t.page.locator(".hone-replay-surface").count(), 0);
-    assert.ok(
-      traffic.replays.some((r) => r.kind === "denied" && r.id === gameId),
-    );
+    const denied = traffic.replays.slice(beforeSeek);
+    assert.ok(denied.some((r) => r.kind === "denied" && r.id === gameId));
+    assert.ok(!denied.some((r) => r.part === 8 && r.kind !== "denied"));
+    assert.equal(await clock(t.page).count(), 0);
     await t.context.addCookies([
       { ...viewer, url: new URL(t.page.url()).origin },
     ]);
     const before = traffic.replays.length;
     await button(t.page, "Retry").click();
+    await checkAutoplay(t.page, 0);
     await frame(t.page, "blue");
-    assert.equal(traffic.replays[before]?.kind, "index");
-    paired(traffic.replays.slice(before), 0);
+    // The rejected map and movie can finish in either order.
+    const retry = traffic.replays
+      .slice(before)
+      .filter((r) => r.kind !== "denied");
+    assert.equal(retry[0]?.kind, "index");
+    assert.ok(retry.every((r) => r.id === gameId));
+    paired(retry, 0);
   }
   const { page } = t;
   await button(page, "Completed pass").click();
@@ -605,6 +735,9 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(page, "Back").click();
   await button(page, "All moments").waitFor();
   await chart.waitFor();
+  await page.locator(".rp-wait").waitFor({ state: "hidden" });
+  await playback(page, "Play").waitFor();
+  assert.equal(await clock(page).inputValue(), "37");
   assert.equal(await button(page, "Next moment").count(), 0);
   await button(page, "All moments").click();
   assert.equal(await filter.inputValue(), "visible");
@@ -653,6 +786,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     .waitFor();
   await button(page, "Back").click();
   await frame(page, "green");
+  await playback(page, "Play").waitFor();
   assert.equal(await clock(page).inputValue(), "37");
   await button(page, "Next moment").click();
   await frame(page, "green");
@@ -690,6 +824,10 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   }
   await button(t.page, "Back").click();
   await button(t.page, "Game replays").waitFor();
+  if (!staff && t.size[0] === "desktop") {
+    await manualOpen(page, "hidden");
+    await manualOpen(page, "blocked");
+  }
   if (staff)
     await scoutReplay(
       t.page,
