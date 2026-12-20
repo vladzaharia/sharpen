@@ -24,7 +24,17 @@ describe("Home Screen widget requests", () => {
       expect(choices.find((c) => c.value === "widgetTraining")?.label).toBe(
         app === "player" ? "Training" : "Practice",
       );
-      for (const action of ["training", "workout"] as const)
+      for (const action of [
+        "training",
+        "workout",
+        "drive",
+        "wake",
+        "wakeReminder",
+        "reminders",
+        "clock",
+        "conflicts",
+        "widgetKit",
+      ] as const)
         expect(availableInApp(app, action)).toBe(app === "player");
       expect(availableInApp(app, "widgetTraining")).toBe(true);
       expect(choices.map(({ value }) => value)).toEqual([

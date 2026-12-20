@@ -61,7 +61,7 @@ export type Today = {
     hone?: "training" | "plus";
     coaching?: false;
   }[];
-  /** A personal trip feed requires a Captain or Alternate seat. */
+  /** The team schedule on a phone requires a Captain or Alternate seat. */
   canPlanTrips: boolean;
   timeZone: string;
   csrf: string;

@@ -92,7 +92,7 @@ export function PlanPicker({
               </span>
             ),
           }))}
-          renderValue={() => value ?? <span>Choose a trip</span>}
+          renderValue={() => value ?? <span>Choose a plan</span>}
           onValueChange={select}
         />
       )}
@@ -129,7 +129,15 @@ export function TripSummary({
   );
   return (
     <dl className="trip-summary" aria-label={`Times in ${plan.zone}`}>
-      {remaining?.length ? (
+      {plan.captain ? (
+        <>
+          {plan.dress !== undefined &&
+            plan.dress < plan.start &&
+            time("Dressed by", plan.dress)}
+          {time(plan.kind === "game" ? "Puck drop" : "Start", plan.start)}
+          {!plan.final && time("Finish", plan.end)}
+        </>
+      ) : remaining?.length ? (
         remaining.map((step) => time(step.label, step.time))
       ) : (
         <>

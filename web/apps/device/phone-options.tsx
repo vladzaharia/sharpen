@@ -1,7 +1,11 @@
 import { useId, useState } from "react";
 import { nativeClient } from "../../../src/core/native-client";
 import type { Agenda, Plan } from "../../../src/mobile/model";
-import { checkRange, type Preferences } from "../../../src/mobile/planner";
+import {
+  calendarKinds,
+  checkRange,
+  type Preferences,
+} from "../../../src/mobile/planner";
 import { Button, Notice, SelectField, Switch } from "../../ui";
 import { type Feature, widgetChoices } from "./bridge";
 import type { Phone } from "./context";
@@ -24,7 +28,9 @@ function choices(settings: Preferences, agenda: Agenda) {
       : count === 1
         ? "1 team"
         : `${count} teams`;
-  const kinds = settings.kinds.length;
+  const kinds = calendarKinds(agenda.app).filter((kind) =>
+    settings.kinds.includes(kind),
+  ).length;
   return [
     agenda.teams.length && teams,
     kinds === 1 ? "1 event type" : `${kinds} event types`,
@@ -78,14 +84,16 @@ export function PhoneOptions({
       "Get a reminder for each duty you’re assigned.",
     ],
     alerts: [
-      "Trip alerts",
+      player ? "Trip alerts" : "Schedule alerts",
       player
         ? "Get alerts for schedule changes, replies, duties and when to leave."
-        : "Get alerts for schedule changes and when to leave.",
+        : "Get alerts when team events change.",
     ],
     background: [
       "Refresh in the background",
-      "Update trips while the app is closed. Shares trip minutes and calendar choices with Sharpen.",
+      player
+        ? "Update trips while the app is closed. Shares trip minutes and calendar choices with Sharpen."
+        : "Update the team schedule while the app is closed. Shares calendar choices with Sharpen.",
     ],
     search: [
       "Search for rinks and rules",

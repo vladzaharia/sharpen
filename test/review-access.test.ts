@@ -337,7 +337,7 @@ describe("The isolated mobile demo", () => {
       expect(card.expires).toBeLessThanOrEqual(a.session.expires);
       const different = await (await b.get(path, origin)).json<Agenda>();
       expect(different.scope).not.toBe(card.scope);
-      const refresh = (scope: string) =>
+      const refresh = (scope: string, format?: "gameday" | "player") =>
         send(origin + path, {
           method: "POST",
           headers: {
@@ -347,13 +347,27 @@ describe("The isolated mobile demo", () => {
           },
           body: JSON.stringify({
             scope,
-            refresh: refreshOptions(defaults(app)),
+            refresh: refreshOptions(defaults(app), format),
           }),
         });
       expect((await refresh(different.scope)).status).toBe(403);
-      expect((await (await refresh(card.scope)).json<Snapshot>()).scope).toBe(
-        card.scope,
-      );
+      const legacy = await (await refresh(card.scope)).json<Snapshot>();
+      expect(legacy.scope).toBe(card.scope);
+      const current = await (await refresh(card.scope, app)).json<Snapshot>();
+      expect(current.scope).toBe(card.scope);
+      if (app === "gameday") {
+        for (const snapshot of [legacy, current]) {
+          expect(snapshot.plans.some((p) => p.captain)).toBe(true);
+          expect(
+            snapshot.plans.some(
+              (p) => p.leave || p.arrive || p.pack || p.back || p.headHome,
+            ),
+          ).toBe(false);
+          expect(snapshot.refresh).toBe(
+            refreshOptions(defaults("gameday"), "gameday"),
+          );
+        }
+      }
       for (const outside of [guildId, b.guild])
         expect(
           (

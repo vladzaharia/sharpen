@@ -13,7 +13,7 @@ import {
 } from "../../../src/mobile/planner";
 import type { Phone } from "./context";
 
-const personalTrip = (plan: Plan) =>
+const confirmedGame = (plan: Plan) =>
   plan.confirmed && (plan.kind === "game" || plan.kind === "practice");
 
 const tripEnd = (plan: Plan) =>
@@ -27,12 +27,15 @@ export function upcoming({ plans, at, expires }: Snapshot, gameDay = false) {
       p.kind !== "busy" &&
       !p.cancelled &&
       ((!p.final && p.end > at) ||
-        (gameDay && at < expires && personalTrip(p) && tripEnd(p) > at)),
+        (gameDay &&
+          at < expires &&
+          confirmedGame(p) &&
+          !p.captain &&
+          tripEnd(p) > at)),
   );
 }
 
-/** Older Rally builds still follow a personal trip. Only offer the new
- * team control when the installed client can render it. */
+/** Legacy Rally builds can stop an existing trip, but can't start one. */
 export function followLabel(
   phone: Pick<Phone, "supports" | "agenda">,
   plan: Plan,
@@ -57,7 +60,7 @@ export function canFollow(
   phone: Pick<Phone, "supports" | "status" | "agenda">,
   platform = nativeClient(navigator.userAgent)?.platform,
 ) {
-  if (!phone.supports("follow") || !personalTrip(plan) || plan.cancelled)
+  if (!phone.supports("follow") || !confirmedGame(plan) || plan.cancelled)
     return false;
   if (
     phone.agenda?.app === "gameday" &&
@@ -66,7 +69,11 @@ export function canFollow(
     return false;
   if (phone.status?.following === plan.id) return true;
   const team = phone.agenda?.app === "gameday" && phone.supports("teamFollow");
-  if (team && plan.teamTask === "complete") return false;
+  if (
+    phone.agenda?.app === "gameday" &&
+    (!team || plan.teamTask === "complete")
+  )
+    return false;
   const until = team
     ? plan.end + TEAM_WRAP_MS
     : phone.supports("gameDay")
@@ -83,7 +90,12 @@ export function canFollow(
 }
 
 export function canEstimate(plan: Plan, now: number) {
-  return !!plan.place && plan.arrive !== undefined && plan.arrive > now;
+  return (
+    !plan.captain &&
+    !!plan.place &&
+    plan.arrive !== undefined &&
+    plan.arrive > now
+  );
 }
 
 /** Prefer a confirmed trip, including over its linked skate drop-off. */

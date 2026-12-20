@@ -186,7 +186,7 @@ export function Trips({
                 {follows ? "Stop following" : followLabel(phone, plan)}
               </Button>
             )}
-            {canEstimate(plan, snapshot.at) && (
+            {player && canEstimate(plan, snapshot.at) && (
               <Button disabled={!!pending} variant="primary" onClick={estimate}>
                 <Navigation size={17} aria-hidden />
                 {menu.drive}
@@ -259,10 +259,12 @@ export function Trips({
         </Button>
       )}
       <div className="trip-actions trip-manage">
-        <Button variant="quiet" disabled={!!pending} onClick={travel}>
-          <Timer size={17} aria-hidden />
-          {menu.times}
-        </Button>
+        {player && (
+          <Button variant="quiet" disabled={!!pending} onClick={travel}>
+            <Timer size={17} aria-hidden />
+            {menu.times}
+          </Button>
+        )}
         <Button
           variant="quiet"
           disabled={!!pending || phone.refreshing}
