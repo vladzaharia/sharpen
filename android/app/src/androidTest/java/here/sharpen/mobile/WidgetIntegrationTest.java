@@ -246,6 +246,27 @@ public class WidgetIntegrationTest {
         });
     }
 
+    @Test public void oneCellKeepsBothWordsOfTheJerseyOrTheFullRollCount() throws Exception {
+        JSONObject first = game("1", 12);
+        if (stride) first.put("jersey", "Midnight blue").put("pack", NOW + 2 * DeviceMessage.MINUTE);
+        else first.put("captain", true).put("roll", new JSONObject().put("expected", 12).put("arrived", 4)
+                .put("goalies", 1).put("goaliesHere", 0).put("missing", 1).put("active", true).put("short", 0));
+        Sample fresh = sample(data().put("plans", new JSONArray().put(first)));
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            View card = show(widget(PLAN, WidgetKind.TEAM, fresh, 56, 56, WIDGET_CATEGORY_HOME_SCREEN));
+            int side = Math.round(56 * context.getResources().getDisplayMetrics().density);
+            int spec = View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY);
+            card.measure(spec, spec);
+            card.layout(0, 0, side, side);
+            TextView main = card.findViewById(R.id.widget_number);
+            assertEquals(stride ? "Midnight blue" : "4 / 12", main.getText().toString().replace('\n', ' '));
+            assertTrue(main.getLineCount() > 0);
+            assertEquals(main.length(), main.getLayout().getLineEnd(main.getLineCount() - 1));
+            assertTrue(main.getLayout().getHeight() <= main.getHeight() + 1);
+            if (!stride) assertTrue(text(card, R.id.widget_note).startsWith("As of "));
+        });
+    }
+
     @Test public void scheduleAndRoleSpecificDetailsSurviveResizeAndDropStaleCounts() throws Exception {
         JSONObject first = game("1", 12);
         if (stride) first.put("jersey", "dark").put("duties", new JSONArray().put("Pucks"));

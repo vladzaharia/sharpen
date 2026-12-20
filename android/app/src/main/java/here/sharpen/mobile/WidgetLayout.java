@@ -144,7 +144,9 @@ final class WidgetLayout {
         if (tiny && training && figure.total() > 0) {
             figure = new Figure(figure.label(), figure.value(), "", 0, figure.progress(), figure.total());
         }
-        if (tiny && figure.sweater() != 0) figure = new Figure(figure.label(), figure.value(), "");
+        boolean jersey = feed.kind() == WidgetKind.TEAM && feed.game() != null
+                && !feed.game().captain() && !figure.label().isEmpty();
+        if (tiny && jersey) figure = new Figure(figure.label(), figure.value(), "");
         int shape;
         if (tiny) shape = training ? R.drawable.widget_lime_score_full : R.drawable.widget_score_full;
         else if (!wide) shape = training ? R.drawable.widget_lime_score_top : R.drawable.widget_score_top;
@@ -154,19 +156,29 @@ final class WidgetLayout {
         if (wide && training) panel.setImageViewResource(R.id.widget_slant, R.drawable.widget_lime_cut);
         int inset = size < 94 ? 5 : size < 145 ? 9 : 14;
         int end = wide ? 3 : inset;
-        int edge = !wide ? 4 : available >= 150 ? 12 : available >= 100 ? 7 : 4;
+        // Keep text away from the rounded corners without squeezing the main number.
+        boolean cell = tiny && size < 94;
+        int edge = !wide ? (cell ? 6 : 4) : available >= 150 ? 12 : available >= 100 ? 7 : 4;
         if (wide && available > 210) edge += Math.round((available - 210) * scale / 2);
         int space = size - inset - end;
         panel.setViewPadding(R.id.widget_figure, px(inset), px(edge), px(end), px(edge));
         int label = available < 80 ? 12 : !wide && available < 185 ? 13
                 : size >= 210 && available >= 149 ? 21 : size >= 132 ? 17 : 14;
         if (available < 53) label = Math.max(6, Math.min(label, (available - 8) / 3));
+        if (cell && height < 70 && !figure.note().isEmpty()) label = Math.min(label, 10);
         boolean sweater = figure.sweater() != 0 && available >= (wide ? 152 : 256);
         int badge = !sweater && !tiny && space > 77 ? figure.sweater() : 0;
         panel.setTextViewCompoundDrawablesRelative(R.id.widget_label, badge, 0, 0, 0);
         text(panel, R.id.widget_label, figure.label(), fitted(figure.label(), label,
                 (space - (badge == 0 ? 0 : 20)) / scale, true));
         CharSequence value = figure.value();
+        if (jersey && figure.sweater() == 0) {
+            String color = jerseyName(value.toString(), space / scale);
+            if (color.isEmpty()) {
+                value = context.getString(R.string.widget_team);
+                panel.setViewVisibility(R.id.widget_label, View.GONE);
+            } else value = color;
+        }
         if (training && figure.total() > 0 && value.toString().matches("[1-9][0-9]{0,3} .{1,11}")) {
             // Keep the qualifier in the same TextView as its number.
             int split = value.toString().indexOf(' ');
@@ -207,6 +219,23 @@ final class WidgetLayout {
             panel.setViewVisibility(R.id.widget_diagram, View.VISIBLE);
         }
         return panel;
+    }
+
+    // Never suggest a different sweater by showing just part of a custom name.
+    private String jerseyName(String name, float room) {
+        float best = fitted(name, 16, room, true);
+        if (best >= 16) return name;
+        String chosen = name;
+        for (int i = name.indexOf(' '); i > 0; i = name.indexOf(' ', i + 1)) {
+            String first = name.substring(0, i).trim();
+            String last = name.substring(i + 1).trim();
+            float fit = Math.min(fitted(first, 16, room, true), fitted(last, 16, room, true));
+            if (fit > best) {
+                best = fit;
+                chosen = first + "\n" + last;
+            }
+        }
+        return best >= 5 ? chosen : "";
     }
 
     private void summary(RemoteViews panel, Summary summary, int side, int height) {
