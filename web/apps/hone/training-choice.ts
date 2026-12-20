@@ -1,10 +1,13 @@
+import { suggestedMoment } from "../../../src/team/coaching/focus-cues";
+import type { Opportunity } from "../../../src/team/coaching/learning-types";
 import { trainingPosition } from "../../../src/team/coaching/practice-reads";
 import {
   briefing,
-  firstShift,
   forGame,
+  groupFindings,
   roleOf,
   teachingSetup,
+  teamReads,
 } from "../../../src/team/coaching/reads";
 import {
   type Finding,
@@ -15,6 +18,7 @@ import type { HoneData } from "../../../src/team/coaching/view";
 import { type Activity, previewDrill } from "../../../src/training/practice";
 import { quickSessions } from "../../../src/training/sessions";
 import { fitsSession, summaries } from "../../../src/training/summary";
+import { currentFocus } from "./learning";
 import type { FilmExample } from "./review/model";
 
 export function setupCode(x: Activity) {
@@ -42,7 +46,9 @@ export type Assignment = {
   cue: string;
   focus?: Finding;
   example?: FilmExample;
-  page: "prep" | "review";
+  page: "prep" | "review" | "focus";
+  study?: Opportunity;
+  suggested?: true;
 };
 
 export function assignment(
@@ -51,6 +57,15 @@ export function assignment(
 ): Assignment | undefined {
   if (!data.hone || !data.plus) return;
   const { next, last, evidence, reviews } = data;
+  const pinned = currentFocus(data, staff);
+  if (pinned) {
+    const { card: study } = pinned;
+    const {
+      ice: { i: drill, detail },
+      cue,
+    } = study.lesson;
+    return { page: "focus", study, drill, detail, cue };
+  }
   const prep = briefing(data, staff);
   if (next && prep?.cue) {
     const focus = prep.focus;
@@ -68,30 +83,42 @@ export function assignment(
             name: "film",
             key: focus.key,
             subject:
-              topics[focus.key].kind === "scout"
-                ? { kind: "scout", id: next.opponent, goalie: !!counter }
-                : staff || focus === evidence?.team[0]
-                  ? { kind: "team" }
+              prep.source === "scout"
+                ? {
+                    kind: "scout",
+                    id: next.opponent,
+                    goalie: !!counter,
+                    group: true,
+                  }
+                : prep.source === "team"
+                  ? { kind: "team", group: true }
                   : { kind: "personal" },
           },
           page: "prep",
         };
     } else if (!staff) {
-      const recap = firstShift(
-        next,
-        evidence?.personal ?? [],
-        reviews ?? [],
-      ).recap;
+      const recap = prep.recap;
       const detail = recap && coachingSetup(recap.drill);
       if (recap && detail)
         return { drill: recap.drill, detail, cue: prep.cue, page: "prep" };
     }
   }
-  if (!last) return;
+  const example = suggestedMoment(data, staff);
+  const fallback = example && {
+    page: "focus" as const,
+    study: example,
+    drill: example.lesson.ice.i,
+    detail: example.lesson.ice.detail,
+    cue: example.lesson.cue,
+    suggested: true as const,
+  };
+  if (!last) return fallback;
   const pastRole =
     !staff &&
     (prep?.role ?? (last.kind === "scrimmage" ? "skater" : last.role));
-  const observations = staff ? evidence?.team : evidence?.personal;
+  const observations = staff
+    ? teamReads(groupFindings(evidence))
+    : evidence?.personal;
   const focus = forGame(observations ?? [], last.id).find(
     (f) => !pastRole || roleOf(f) === pastRole,
   );
@@ -107,7 +134,7 @@ export function assignment(
           name: "film",
           key: focus.key,
           game: last.id,
-          subject: { kind: staff ? "team" : "personal" },
+          subject: staff ? { kind: "team", group: true } : { kind: "personal" },
         },
         page: "review",
       };
@@ -115,7 +142,10 @@ export function assignment(
   const recap =
     !staff &&
     reviews?.find(
-      (r) => r.gameId === last.id && (!pastRole || r.role === pastRole),
+      (r) =>
+        r.personId === data.practice.self?.id &&
+        r.gameId === last.id &&
+        (!pastRole || r.role === pastRole),
     );
   if (recap) {
     const detail = coachingSetup(recap.drill);
@@ -127,6 +157,7 @@ export function assignment(
         page: "review",
       };
   }
+  return fallback;
 }
 
 export function choices(data: HoneData, staff: boolean) {

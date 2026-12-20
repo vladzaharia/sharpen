@@ -119,7 +119,8 @@ describe("Scouting and team adjustments", () => {
       if (topics[key].kind === "goalie") continue;
       const field = drillFor(key);
       expect(field?.i).toBe(topics[key].drill);
-      expect(field?.detail).toMatch(/^[23]s$/);
+      if (key === "scout6") expect(field?.detail).toBe("1s");
+      else expect(field?.detail).toMatch(/^[23]s$/);
       const keeper = drillFor(key, true);
       expect(keeper?.i).toBe(goalieCounters[key]?.drill);
       if (keeper) expect(keeper.detail).toMatch(/^[123]g$/);

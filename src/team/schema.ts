@@ -6,12 +6,14 @@ import {
   legacyScrimmageEligible,
   scrimmageEligible,
 } from "./coaching/scrimmage-conflicts";
+import { initSweaters } from "./coaching/scrimmage-sweaters";
 import {
   initAnalysis,
   initReplayCleanup,
   initReviewedFrames,
   initSweaterColors,
 } from "./coaching/storage";
+import { initStudies } from "./coaching/study-store";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -1964,6 +1966,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
       initSweaterColors(sql);
       sql.exec(confirmedScrimmages(scrimmageEligible));
+    },
+  },
+  {
+    name: "team-0061-replay-learning",
+    run(sql) {
+      initStudies(sql);
+      initSweaters(sql);
     },
   },
 ];

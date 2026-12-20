@@ -243,6 +243,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "cancel-confirm",
     "train-away-cancel",
     "group-away-cancel",
+    "group-focus-cancel",
   ]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
@@ -291,6 +292,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "group-log",
     "train-scrimmages",
     "group-scrimmages",
+    "train-focus-recap",
+    "group-focus-recap",
   ]),
   ...anyOf("people", ["train-players", "group-players"]),
   ...anyOf("complete", [
@@ -301,9 +304,15 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "train-away-set",
     "group-away-set",
   ]),
-  ...anyOf("game_day", ["train-prep", "group-prep"]),
+  ...anyOf("game_day", [
+    "train-prep",
+    "group-prep",
+    "group-focus",
+    "train-focus-game",
+  ]),
   ...anyOf("stats", [
     "train-review",
+    "train-focus",
     "group-review",
     "group-scout",
     "train-coaching",

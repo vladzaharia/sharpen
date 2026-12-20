@@ -3,6 +3,8 @@ import {
   type DateRow,
   gameDates,
   goalieCounters,
+  groupFindings,
+  sharedCounters,
 } from "../../../../src/team/coaching/reads";
 import {
   shirtColors,
@@ -83,6 +85,7 @@ export type ReviewProps = {
   onBack: () => void;
   resume?: ReviewReturn;
   openReplay?: (visit: PlayerReplay, from: ReviewReturn) => void;
+  openFocus?: (detail: string, from: ReviewReturn) => void;
   practice: (
     drill: number,
     detail: string | undefined,
@@ -93,9 +96,16 @@ export type ReviewProps = {
 };
 
 export type Subject =
-  | { kind: "personal" | "team" }
+  | { kind: "personal" }
+  | { kind: "team"; group?: true }
   | { kind: "player"; id: string }
-  | { kind: "scout"; id: string; goalie?: boolean; direct?: boolean }
+  | {
+      kind: "scout";
+      id: string;
+      goalie?: boolean;
+      direct?: boolean;
+      group?: true;
+    }
   | { kind: "matchup"; id: string; unit?: string[] };
 
 export type Page =
@@ -124,6 +134,7 @@ export type ReviewReturn = {
 
 export type Surface = Pick<ReviewProps, "data" | "staff"> & {
   replay?: (visit: PlayerReplay) => void;
+  learn?: (detail: string) => void;
   practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
   select: (page: Page) => void;
@@ -261,7 +272,10 @@ export function resolve(data: HoneData, subject: Subject) {
         findings: e?.personal,
       };
     case "team":
-      return { title: data.name, findings: e?.team };
+      return {
+        title: data.name,
+        findings: subject.group ? groupFindings(e) : e?.team,
+      };
     case "player":
       return {
         title: person(data, subject.id)?.name,
@@ -271,9 +285,11 @@ export function resolve(data: HoneData, subject: Subject) {
       const side = scout(data, subject.id);
       return {
         title: side?.name,
-        findings: subject.direct
-          ? counterFindings(data, subject.id)
-          : side?.findings,
+        findings: subject.group
+          ? sharedCounters(side)
+          : subject.direct
+            ? counterFindings(data, subject.id)
+            : side?.findings,
       };
     }
     case "matchup": {

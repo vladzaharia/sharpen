@@ -23,6 +23,8 @@ import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Film } from "../../../../src/team/film-types";
 import type { ReplayReturn } from "../data";
 import { ReadContext } from "./access";
+import type { ReplayLessons } from "./film-practice";
+import { isHighlightId } from "./game-log";
 import { Player } from "./player";
 import styles from "./replay.css?url";
 import type { ReviewFrame } from "./stops";
@@ -37,6 +39,8 @@ export type ViewProps = {
   recap?: Film;
   jumps?: Jump[];
   bookmark?: ReplayReturn;
+  lessons?: ReplayLessons;
+  learn?: (detail: string, position: Omit<ReplayReturn, "game">) => void;
   practice?: (
     drill: number,
     setup: string,
@@ -70,6 +74,7 @@ export function Viewer(props: ViewProps) {
   const [error, fail] = useState(false);
   const [missing, legacy] = useState<string>();
   const history = !!session;
+  const resumeHighlight = isHighlightId(props.bookmark?.read);
   useEffect(() => {
     if (error) return;
     const controller = new AbortController();
@@ -80,45 +85,46 @@ export function Viewer(props: ViewProps) {
       const index: unknown = await initial.json();
       if (!validIndex(index) || !ranges(index, clip).length) throw Error();
       if (signal.aborted) return;
-      update({ id, index });
       if (!clip && initial.headers.get("X-Replay-Highlights") === "1") {
         // Only a final, full archive can advertise play landmarks.
         const puck = index.lens && initial.headers.get("X-Replay-Puck") === "1";
-        void load(
+        const annotations = load(
           id,
           puck ? { highlights: 1, puck: 1 } : { highlights: 1 },
           signal,
-        )
-          .then(async (r) => {
-            if (signal.aborted) return;
-            if (!r.ok) {
-              fail(true);
-              return;
-            }
-            const data: unknown = await r.json();
-            if (signal.aborted) return;
-            const combined =
-              puck && data && typeof data === "object" ? data : undefined;
-            const items =
-              combined && "highlights" in combined ? combined.highlights : data;
-            const paths =
-              combined && "puckPaths" in combined
-                ? combined.puckPaths
-                : undefined;
-            if (validHighlights(items, index))
-              setHighlights({
-                id,
-                items,
-                paths:
-                  validPuckPaths(paths, index) && paths.length
-                    ? paths
-                    : undefined,
-              });
-          })
-          .catch(() => {
+        ).then(async (r) => {
+          if (signal.aborted) return;
+          if (!r.ok) throw Error();
+          const data: unknown = await r.json();
+          if (signal.aborted) return;
+          const combined =
+            puck && data && typeof data === "object" ? data : undefined;
+          const items =
+            combined && "highlights" in combined ? combined.highlights : data;
+          const paths =
+            combined && "puckPaths" in combined
+              ? combined.puckPaths
+              : undefined;
+          if (validHighlights(items, index))
+            setHighlights({
+              id,
+              items,
+              paths:
+                validPuckPaths(paths, index) && paths.length
+                  ? paths
+                  : undefined,
+            });
+        });
+        // The deck takes its initial cue once. Wait for the current grant's
+        // markers only when restoring a particular highlight.
+        if (resumeHighlight) await annotations;
+        else
+          void annotations.catch(() => {
             if (!signal.aborted) fail(true);
           });
       }
+      if (signal.aborted) return;
+      update({ id, index });
       if (history) {
         // Missing annotations must not take the game off the ice.
         const list: unknown = await load(id, { plays: 1 }, signal)
@@ -139,7 +145,7 @@ export function Viewer(props: ViewProps) {
       else fail(true);
     });
     return () => controller.abort();
-  }, [load, id, history, clip, error]);
+  }, [load, id, history, clip, error, resumeHighlight]);
   if (missing === id && props.fallback) return props.fallback;
   return (
     <div className="replay">

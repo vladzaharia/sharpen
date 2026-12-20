@@ -21,7 +21,11 @@ export type ReplayLocation = {
   required?: { start: number; end: number };
 };
 
-const enabled = (sql: Sql, a: CoachingActor) =>
+type Viewer = Pick<
+  CoachingActor,
+  "admin" | "review" | "teamId" | "guildId" | "staff" | "personId" | "now"
+>;
+const enabled = (sql: Sql, a: Viewer) =>
   !a.admin && !a.review && lineupSettings(sql, a.teamId).honePlusEnabled;
 
 export function archivePrefix(
@@ -64,7 +68,7 @@ export function gameReplays(sql: Sql, a: CoachingActor): ReplayListing[] {
   if (!enabled(sql, a)) return [];
   return sql
     .exec<ReplayListing>(
-      `SELECT 'game-'||j.id id,g.id game,j.starts_at startsAt,g.opponent opponent,j.ends_at-j.starts_at seconds
+      `SELECT 'game-'||j.id id,g.id game,j.kind kind,j.starts_at startsAt,g.opponent opponent,j.ends_at-j.starts_at seconds
  FROM hone_jobs j JOIN games g ON g.id=j.game_id WHERE ${published} AND j.level='own'
  ORDER BY j.starts_at DESC,j.id`,
       a.teamId,
@@ -75,7 +79,7 @@ export function gameReplays(sql: Sql, a: CoachingActor): ReplayListing[] {
 
 export function replayLocation(
   sql: Sql,
-  a: CoachingActor,
+  a: Viewer,
   id: string,
   opponent: () => string | undefined,
 ): ReplayLocation | undefined {

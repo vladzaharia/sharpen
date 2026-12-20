@@ -6,10 +6,12 @@ import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { premiumFactor } from "./factors";
 import { linkedFixture } from "./identity";
+import { applyFocus } from "./learning";
 import { applyPractice } from "./practice";
 import { chooseFactors, preferences } from "./preferences";
 import { supersedeScrimmageLinks } from "./scrimmage-conflicts";
 import { disputeScrimmage, linkScrimmage } from "./scrimmages";
+import { updateKits } from "./study-library";
 import { type CoachingActor, honeView } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -125,6 +127,10 @@ export function coachingPanel(
         refreshHone(sql, a.now, a.teamId);
       } else if (body.action === "scrimmage-link") {
         linkScrimmage(sql, a, body);
+      } else if (body.action === "focus") {
+        applyFocus(sql, a, honeView(sql, a), body);
+      } else if (body.action === "study-colors") {
+        updateKits(sql, a, body);
       } else if (body.action === "practice") {
         const priorities = honeView(sql, a).practice.priorities;
         applyPractice(sql, { ...a, priorities }, body.revision, body.change);

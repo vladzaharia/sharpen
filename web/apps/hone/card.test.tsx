@@ -8,6 +8,7 @@ import {
 } from "../../../src/team/coaching/topics";
 import type { VideoJob } from "../../../src/team/coaching/video-api";
 import type { Recap } from "../../../src/team/coaching/view";
+import { reviewedUnit } from "./card";
 import type { HubData } from "./data";
 import { HoneFooter } from "./entry";
 import type { Desk } from "./video/api";
@@ -109,6 +110,23 @@ const target = (section: string, game = "final") => ({
 });
 
 describe("game coaching links", () => {
+  it("names the reviewed opportunities behind every card count", () => {
+    for (const key of Object.keys(topics) as Metric[]) {
+      const one = reviewedUnit({ key, seen: 1 });
+      expect(one).toMatch(/^reviewed [a-z]+/);
+      expect(reviewedUnit({ key, seen: 2 })).not.toEqual(one);
+    }
+    expect(reviewedUnit({ key: "touch", seen: 2 })).toBe(
+      "reviewed wall passes",
+    );
+    expect(reviewedUnit({ key: "offside", seen: 1 })).toBe("reviewed entry");
+    expect(reviewedUnit({ key: "hold", seen: 2 })).toBe(
+      "reviewed shots in reach",
+    );
+    expect(reviewedUnit({ key: "scout11", seen: 3 })).toBe(
+      "reviewed wide rushes",
+    );
+  });
   it.each([false, true])(
     "resolves an exact recording independently of a report, staff %s",
     (staff) => {
@@ -223,10 +241,14 @@ describe("game coaching links", () => {
     } as HubData["next"];
     const prep = card(false, "next").html;
     expect(prep).toContain('class="hone-footer-context">Center</span>');
-    expect(prep).toContain("On-time entries · <strong>2 of 4</strong>");
+    expect(prep).toContain(
+      "On-time entries · <strong>2 of 4</strong> reviewed entries",
+    );
     expect(prep).toContain("2 games · 2 unclear, excluded");
     const final = card(false).html;
-    expect(final).toContain("On-time entries · <strong>1 of 2</strong>");
+    expect(final).toContain(
+      "On-time entries · <strong>1 of 2</strong> reviewed entries",
+    );
     expect(final).toContain("1 unclear, excluded");
     expect(final).not.toContain("2 games");
     for (const html of [prep, final]) {

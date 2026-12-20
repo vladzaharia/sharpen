@@ -9,11 +9,11 @@ import {
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
-import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import {
-  comparisonGames,
-  sampleLabel,
-} from "../../../../src/team/coaching/reads";
+  decisionExample,
+  recordingDates,
+} from "../../../../src/team/coaching/practice-reads";
+import { briefing, sampleLabel } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   isRisk,
@@ -30,14 +30,15 @@ import {
   skaterLine,
 } from "../../../brand/game-figures";
 import { dayLabel, plural, stamp } from "../../../team/format";
+import { opportunityFor } from "../learning";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
+import { GameCues } from "./focus";
 import { IceDetails, IceHistory, Measured } from "./measurements";
 import {
   counter,
   type DateRow,
-  firstShift,
   forGame,
   gameDates,
   observationTime,
@@ -184,10 +185,8 @@ function Coaching({
     review?.drill === drill && setup?.detail !== coachingSetup(drill);
   // The prep count can cover multiple games, but never mix a practice clip
   // into that sample. A review has already been narrowed to its selected game.
-  const row = comparisonGames(focus, game).find(
-    (g) => g.seen && g.clips.length,
-  );
-  const clip = row?.clips[0];
+  const { row, clip } = decisionExample(focus, game) ?? {};
+  const card = opportunityFor(surface.data, subject, key, game);
   const cue =
     subject.kind === "team"
       ? "Team cue"
@@ -224,6 +223,11 @@ function Coaching({
             }
           >
             Watch {observationTime(clip.at)}
+          </Button>
+        )}
+        {card && surface.learn && (
+          <Button onClick={() => surface.learn?.(card.id)}>
+            Practice from film
           </Button>
         )}
         <Drill
@@ -269,6 +273,11 @@ function Report({
   focus?: Finding;
 }) {
   const { plan, drill } = review;
+  const card =
+    !surface.staff &&
+    surface.data.learning?.cards.find(
+      (c) => c.source === "report" && c.samples[0]?.game === review.gameId,
+    );
   const repeated = focus && topics[focus.key].drill === drill;
   const same = repeated && drillFor(focus.key)?.detail === coachingSetup(drill);
   return (
@@ -295,6 +304,11 @@ function Report({
           <p className="hr-meta">{plan.measure}</p>
         </div>
       )}
+      {card && surface.learn && (
+        <Button onClick={() => surface.learn?.(card.id)}>
+          Practice this report
+        </Button>
+      )}
       {!same && (
         <Drill
           practice={surface.practice}
@@ -312,33 +326,29 @@ export function Preparation({ surface }: { surface: Surface }) {
   if (!game) return <Empty>No upcoming game.</Empty>;
   const me = data.practice.self;
   const mine = game.unit.find((p) => p.self);
-  const {
-    role: eligible,
-    goalie,
-    focus,
-    recap: review,
-  } = firstShift(
-    game,
-    data.evidence?.personal ?? [],
-    data.reviews?.filter((r) => r.personId === me?.id) ?? [],
-  );
+  const brief = briefing(data, false);
+  const goalie = brief?.role === "goalie";
+  const focus = brief?.source === "personal" ? brief.focus : undefined;
+  const review = brief?.recap;
   const side =
     game.kind === "game" || game.kind === "playoff"
       ? scout(data, game.opponent)
       : undefined;
-  const subject: Subject = { kind: "scout", id: game.opponent, goalie };
-  const against =
-    side?.findings.filter((f) => !goalie || counter(f.key, subject)) ?? [];
-  const team = data.evidence?.team ?? [];
-  const fallback =
-    !focus && !review && eligible
-      ? ((goalie ? undefined : team[0]) ?? against[0])
-      : undefined;
-  const source: Subject = !fallback
-    ? { kind: "personal" }
-    : fallback === team[0]
-      ? { kind: "team" }
-      : subject;
+  const subject: Subject = {
+    kind: "scout",
+    id: game.opponent,
+    goalie,
+    group: true,
+  };
+  const team = brief?.team ?? [];
+  const against = brief?.against ?? [];
+  const fallback = focus ? undefined : brief?.focus;
+  const source: Subject =
+    brief?.source === "team"
+      ? { kind: "team", group: true }
+      : brief?.source === "scout"
+        ? subject
+        : { kind: "personal" };
 
   return (
     <div className="hr-grid">
@@ -351,6 +361,7 @@ export function Preparation({ surface }: { surface: Surface }) {
           spot={game.kind === "scrimmage" ? null : game.spot}
           detail={`${game.title} · ${stamp(game.startsAt)}`}
         />
+        <GameCues surface={surface} game={game.id} />
         <Coaching
           surface={surface}
           subject={source}
@@ -388,7 +399,7 @@ export function Preparation({ surface }: { surface: Surface }) {
         {!goalie && (
           <Findings
             title="Team cues"
-            subject={{ kind: "team" }}
+            subject={{ kind: "team", group: true }}
             findings={team.filter((f) => f !== fallback).slice(0, 3)}
             open={open}
           />
@@ -534,6 +545,7 @@ export function PlayerReview({
         </div>
       )}
       <div className="hr-stack">
+        {!staff && <GameCues surface={surface} game={date.id} />}
         {surface.replay && destination && (
           <Button onClick={() => surface.replay?.(destination)}>
             Watch replay

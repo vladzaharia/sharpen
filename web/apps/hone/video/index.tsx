@@ -2,17 +2,21 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Empty, IconButton } from "../../../../packages/ui/src";
+import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
 import { Activity } from "./analysis";
 import { failure, readOptions, videoKey } from "./api";
 import { Fixtures } from "./fixtures";
 import { History, inProgress } from "./history";
+import { ReplayColors } from "./replay-colors";
 import styles from "./video.css?url";
 
 type Props = {
   guild: string;
   data: HubData;
+  save: (body: KitChange) => Promise<boolean>;
+  busy: boolean;
   onBack: () => void;
   refresh: () => void;
 };
@@ -25,10 +29,19 @@ export function VideoDesk(props: Props) {
   );
 }
 
-function Workspace({ guild, data, onBack, refresh }: Props) {
+function Workspace({
+  guild,
+  data,
+  onBack,
+  refresh,
+  save,
+  busy: writing,
+}: Props) {
   const { team } = data;
+  const heading = useRef<HTMLHeadingElement>(null);
   const client = useQueryClient();
-  const [busy, lock] = useState(false);
+  const [working, lock] = useState(false);
+  const busy = working || writing;
   const allowed = data.hone && data.plus && data.guildId === guild;
   const key = videoKey(guild, team);
   const query = useQuery({
@@ -84,6 +97,12 @@ function Workspace({ guild, data, onBack, refresh }: Props) {
           />
         </div>
         <div className="hv-stack hv-history">
+          <ReplayColors
+            data={data}
+            save={save}
+            busy={busy}
+            fallback={heading}
+          />
           <History desk={desk} />
         </div>
       </div>
@@ -101,7 +120,9 @@ function Workspace({ guild, data, onBack, refresh }: Props) {
         >
           <ChevronLeft size={22} aria-hidden />
         </IconButton>
-        <h1>Game film</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          Game film
+        </h1>
         {allowed && !!options && (
           <IconButton
             label="Refresh"

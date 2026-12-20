@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chooseFactors } from "../src/team/coaching/preferences";
 import { filmPeople, playerFilm } from "../src/team/film";
 import type { Film } from "../src/team/film-types";
 import { teamModule } from "../src/team/module";
@@ -8,9 +9,13 @@ import {
   type DraftInput,
   draftPairs,
 } from "../src/team/smartmatch/build";
-import { filmOverlaps } from "../src/team/smartmatch/film";
+import { filmOverlaps, withFilm } from "../src/team/smartmatch/film";
 import { buildSkaterLines } from "../src/team/smartmatch/skater-lines";
-import { modelVersion, pairsFor } from "../src/team/smartmatch/store";
+import {
+  modelVersion,
+  pairsFor,
+  recompute,
+} from "../src/team/smartmatch/store";
 import { workshop } from "./helpers";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -75,6 +80,67 @@ function input(sql: SqlStorage, gameId = "draft"): DraftInput {
 const scores = (sql: SqlStorage) => draftPairs(input(sql), true) ?? {};
 
 describe("Hone+ skater familiarity", () => {
+  it("turns off reciprocal and core pair costs together without erasing the team model", () =>
+    run((sql) => {
+      session(sql, "first", 4);
+      session(sql, "second", 2);
+      seedGame(sql, "t", "official", 3, { a: [1, 0], b: [0, 1] });
+      recompute(sql, "t", Date.UTC(2030, 0, 15) / 1000);
+      const core = pairsFor(sql, "t");
+      const lookup = pairsFor(sql, "t", ids);
+      const key = () => modelVersion(sql, "t", "draft", "ranking");
+      const active = key();
+      expect(core["F:t-a|t-b"]).toBeGreaterThan(0);
+      expect(scores(sql)["F:t-a|t-b"]).toBeGreaterThan(core["F:t-a|t-b"] ?? 0);
+      chooseFactors(sql, "t", "admin", 1, 0, ["chemistry"]);
+      const off = key();
+      expect(off).not.toBe(active);
+      for (const positional of [true, false]) {
+        expect(
+          withFilm(sql, "t", "draft", core, new Set(ids), positional),
+        ).toEqual({});
+        const history = lookup("draft", positional, "smartmatch");
+        expect(history.historicalPairs).toEqual({});
+        expect(history.pairs ?? {}).toEqual({});
+        expect(history.projection?.disabled).toContain("chemistry");
+      }
+      expect(pairsFor(sql, "t")).toEqual(core);
+      sql.exec("DELETE FROM game_film WHERE game_id='second'");
+      expect(key()).toBe(off);
+      chooseFactors(sql, "t", "admin", 2, 1, []);
+      expect(scores(sql)).toEqual(core);
+    }));
+
+  it("removes numbered-line familiarity from both projection and ranking key without losing production", () =>
+    run((sql) => {
+      sql.exec(
+        "INSERT INTO team_lineup_method(team_id,method,match_positions,set_by,set_at) VALUES('t','smartmatch',0,'test',0)",
+      );
+      for (const day of [2, 3]) {
+        seedGame(sql, "t", `x${day}`, day, { a: [1, 0], b: [0, 1] });
+        sql.exec(
+          "UPDATE rosters SET published_slots=? WHERE game_id=?",
+          JSON.stringify([
+            { slot: "L1S1", personId: "t-a" },
+            { slot: "L1S2", personId: "t-b" },
+          ]),
+          `x${day}`,
+        );
+      }
+      const rows = () =>
+        pairsFor(sql, "t", ids)("draft", false, "smartmatch").projection
+          ?.production;
+      expect(rows()?.map((p) => p.numberedLine)).toEqual([1, 1, 1, 1]);
+      chooseFactors(sql, "t", "admin", 1, 0, ["chemistry"]);
+      expect(rows()).toHaveLength(4);
+      expect(rows()?.some((p) => "numberedLine" in p)).toBe(false);
+      const key = modelVersion(sql, "t", "draft", "ranking");
+      sql.exec(
+        "UPDATE rosters SET published_slots=json_set(published_slots,'$[1].slot','L2S2') WHERE game_id='x2'",
+      );
+      expect(modelVersion(sql, "t", "draft", "ranking")).toBe(key);
+    }));
+
   it("withholds a dated import after rescheduling while keeping a manual review", () =>
     run((sql) => {
       session(sql, "practice", 1);
