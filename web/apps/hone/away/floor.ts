@@ -3,6 +3,7 @@ import {
   add,
   dumbbell,
   ease,
+  forward,
   hinge,
   limbs,
   mix,
@@ -11,8 +12,10 @@ import {
   rad,
   right,
   skeleton,
+  unit,
 } from "./rig";
 import { standing } from "./standing";
+import { broadJump, highPlank, quickSteps, tandem } from "./transitions";
 
 function side(p: Pose, key: ExerciseId, t: number) {
   const plank = key === "side-plank";
@@ -183,6 +186,62 @@ function prone(p: Pose, key: ExerciseId, t: number) {
   }
 }
 
+function allFours(
+  p: Pose,
+  key: "bear-hold" | "hydrant" | "donkey-kick",
+  t: number,
+) {
+  const bear = key === "bear-hold";
+  const rise = bear ? 5 * t : 0;
+  // Hover a few centimetres without sliding the toes or palms.
+  const shin = Math.sqrt(42 ** 2 - 13.5 ** 2);
+  const shift = Math.sqrt(42 ** 2 - (13.5 - rise) ** 2) - shin;
+  p.pelvis = [0, 49 + rise, shift];
+  posture(p, Math.acos((60 - p.pelvis[1]) / 51) / rad);
+  p.center = [0, 42, 7];
+  p.height = key === "donkey-kick" ? 149 : key === "hydrant" ? 137 : 119;
+  p.yaw = key === "hydrant" ? -24 : -78;
+  p.pitch = key === "hydrant" ? 22 : 2;
+  for (const l of [p.left, p.right]) {
+    const move = l === p.right ? t : 0;
+    const out = key === "hydrant" ? 46 * rad * move : 0;
+    const kick = key === "donkey-kick" ? (Math.PI / 2) * move : 0;
+    l.knee = add(
+      l.hip,
+      [Math.sin(out), -Math.cos(kick) * Math.cos(out), -Math.sin(kick)],
+      43,
+    );
+    l.ankle = bear
+      ? [9 * l.sign, 19.5, -shin]
+      : add(l.knee, [0, Math.sin(kick), -Math.cos(kick)], 42);
+    l.foot = bear ? [0, -1, 0.17] : [0, 0, -1];
+    l.wrist = [18 * l.sign, 4.4, 50];
+    l.elbow = hinge(l.shoulder, l.wrist, [l.sign * 0.4, 0, -1], 30, 26);
+    l.hand = add(l.wrist, forward, 7);
+  }
+}
+
+function proneY(p: Pose, t: number) {
+  p.pelvis = [0, 11, 0];
+  posture(p, 88);
+  p.center = [0, 12, 9];
+  p.height = 171;
+  p.yaw = 74;
+  p.pitch = 1;
+  p.other = { yaw: 112, pitch: 55 };
+  for (const l of [p.left, p.right]) {
+    const s = l.sign;
+    l.ankle = add(l.hip, unit([s * 0.05, -0.025, -1]), 85);
+    l.foot = [0, 0, -1];
+    l.knee = mix(l.hip, l.ankle, 43 / 85);
+    const direction = unit([s * 0.54, -0.145 + 0.21 * t, 0.84]);
+    l.elbow = add(l.shoulder, direction, 30);
+    l.wrist = add(l.elbow, direction, 26);
+    l.hand = add(l.wrist, direction, 6);
+    l.thumb = add(l.hand, [0, 5.5, -1]);
+  }
+}
+
 // A complete repetition. The player can stop on either end or inspect
 // any point of the movement. Locomotion uses the entire time interval.
 export function pose(key: ExerciseId, percent: number) {
@@ -191,6 +250,28 @@ export function pose(key: ExerciseId, percent: number) {
   const p = skeleton();
   if (standing(p, key, t, u)) return p;
   switch (key) {
+    case "fast-feet":
+      quickSteps(p, u);
+      break;
+    case "broad-jump":
+      broadJump(p, u);
+      break;
+    case "heel-walk":
+      tandem(p, u);
+      break;
+    case "squat-thrust":
+    case "plank-reach":
+    case "mountain-climber":
+      highPlank(p, key, t, u);
+      break;
+    case "hydrant":
+    case "donkey-kick":
+    case "bear-hold":
+      allFours(p, key, t);
+      break;
+    case "prone-y":
+      proneY(p, t);
+      break;
     case "inner-leg-lift":
     case "outer-leg-lift":
     case "side-plank":

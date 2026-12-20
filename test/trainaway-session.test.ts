@@ -1,14 +1,183 @@
 import { describe, expect, it } from "vitest";
 import { recordStrength } from "../src/team/coaching/strength";
-import { exercises } from "../src/training/away/catalog";
+import { exerciseIds, exercises } from "../src/training/away/catalog";
 import { workouts } from "../src/training/away/presets";
 import {
   currentSet,
+  exerciseRating,
+  matchesWorkout,
+  planKey,
+  planLimit,
   routine,
   type StrengthChange,
   type StrengthState,
   selectExercises,
 } from "../src/training/away/session";
+import { awaySkill, awaySkills } from "../src/training/away/skills";
+import {
+  compareTraining,
+  effortLabels,
+  levels,
+  peakRating,
+} from "../src/training/platform";
+import { previewDrill, ratingFor } from "../src/training/practice";
+import { quickSessions } from "../src/training/sessions";
+import { skills } from "../src/training/skills";
+
+describe("Training libraries", () => {
+  it("scores each session for its actual group and takes difficulty and intensity separately", () => {
+    expect(
+      peakRating([
+        { difficulty: 3, intensity: 1 },
+        { difficulty: 1, intensity: 2 },
+      ]),
+    ).toEqual({ difficulty: 3, intensity: 2 });
+    for (const { setup, drills, rating } of quickSessions) {
+      expect(rating).toEqual(
+        peakRating(
+          drills.map((i) => {
+            const x = previewDrill(i, {
+              count: setup.people,
+              net: setup.goalie,
+            });
+            if (!x) throw Error(String(i));
+            return ratingFor(x);
+          }),
+        ),
+      );
+    }
+    for (const { id } of workouts) {
+      const plan = routine(id);
+      if (!plan) throw Error(id);
+      expect(plan.rating).toEqual(peakRating(plan.moves.map(exerciseRating)));
+      expect(
+        matchesWorkout(plan, {
+          level: levels[plan.rating.difficulty],
+          intensity: effortLabels[plan.rating.intensity],
+        }),
+      ).toBe(true);
+      const noGear = plan.moves.every((x) => x.equipment === "None");
+      expect(matchesWorkout(plan, { query: "No equipment" })).toBe(noGear);
+      expect(matchesWorkout(plan, { equipment: "None" })).toBe(noGear);
+      expect(matchesWorkout(plan, { place: "Home" })).toBe(
+        plan.moves.every((x) => x.place !== "Gym"),
+      );
+      expect(
+        matchesWorkout(plan, {
+          role: plan.role === "skater" ? "goalie" : "skater",
+        }),
+      ).toBe(false);
+    }
+  });
+
+  it("gives each exercise one skill with a workout and an on-ice progression for that role", () => {
+    expect(awaySkills.flatMap((s) => s.moves.map((x) => x.id)).sort()).toEqual(
+      [...exerciseIds].sort(),
+    );
+    for (const s of awaySkills) {
+      expect(awaySkill(s.id)).toBe(s);
+      expect(s.moves.length).toBeGreaterThan(0);
+      expect(s.moves.every((x) => x.role === s.role)).toBe(true);
+      expect(skills.find((path) => path.id === s.onIce)?.goalie).toBe(
+        s.role === "goalie",
+      );
+      expect(routine(s.workout)?.role).toBe(s.role);
+      expect(routine(s.workout)?.moves.some((x) => x.focus === s.title)).toBe(
+        true,
+      );
+    }
+  });
+
+  it("prefers title matches on search and respects explicit sorting", () => {
+    const first = routine("steady-start");
+    const other = routine("lateral-drive");
+    if (!first || !other) throw Error("Workouts");
+    expect(compareTraining(first, other, undefined, " STRIDES ")).toBeLessThan(
+      0,
+    );
+    expect(
+      compareTraining(first, other, "Best match", "lateral"),
+    ).toBeGreaterThan(0);
+    expect(
+      compareTraining(first, other, "Most intense", "strides"),
+    ).toBeGreaterThan(0);
+    expect(compareTraining(first, other, "Easiest")).toBeLessThan(0);
+  });
+});
+
+describe("TrainAway plans", () => {
+  function editor() {
+    let state: StrengthState | undefined;
+    return (move: StrengthChange["move"], key: string): StrengthState => {
+      state = recordStrength(state, { op: "strength", move, key }, 500);
+      return state;
+    };
+  }
+  it("edits a copy and keeps the started and logged order across further changes", () => {
+    const apply = editor();
+    const start = apply("copy", "steady-start");
+    expect(start.plan).toEqual(["squat", "calf-raise", "bridge", "dead-bug"]);
+    expect(apply("later", "squat").plan?.[1]).toBe("squat");
+    expect(apply("earlier", "squat").plan).toEqual(start.plan);
+    apply("remove", "bridge");
+    const ids = apply("add", "wall-sit").plan;
+    if (!ids) throw Error("No plan");
+    const key = planKey(ids);
+    if (!key) throw Error("No key");
+    const session = routine(key);
+    if (!session) throw Error(key);
+    expect(session.position).toBe("Skater + goalie");
+    apply("start", key);
+    const changed = apply("copy", "set-position");
+    expect(currentSet(changed)?.plan.moves.map((x) => x.id)).toEqual(ids);
+    expect(changed.plan).not.toEqual(ids);
+    for (const set of session.sets) {
+      const next = apply("set", key);
+      expect(next.plan).toEqual(changed.plan);
+      if (set === session.sets.at(-1)) {
+        expect(next.active).toBeUndefined();
+        expect(next.log).toMatchObject([{ key, at: 500 }]);
+        expect(apply("copy", key).plan).toEqual(ids);
+      }
+    }
+    apply("start", key);
+    expect(apply("stop", key).plan).toEqual(ids);
+    expect(start.plan).toEqual(routine("steady-start")?.moves.map((x) => x.id));
+  });
+  it("keeps stable links and rejects empty, invalid, duplicate and oversized plans", () => {
+    expect(planKey(["squat", "wall-sit", "band-squat"])).toBe("p-000q1z");
+    expect(planKey([])).toBeUndefined();
+    expect(planKey(["squat", "squat"])).toBeUndefined();
+    expect(planKey(exerciseIds.slice(0, planLimit + 1))).toBeUndefined();
+    const apply = editor();
+    for (const bad of [
+      "p-",
+      "p-0",
+      "p-zz",
+      "p-0A",
+      "p-0000",
+      "p-00 ",
+      "p-00\n",
+      "p-0a".repeat(100),
+    ]) {
+      expect(routine(bad)).toBeUndefined();
+      expect(() => apply("copy", bad)).toThrow();
+      expect(() => apply("start", bad)).toThrow();
+    }
+    expect(() => apply("copy", "squat")).toThrow();
+    expect(() => apply("earlier", "squat")).toThrow();
+    expect(() => apply("add", "steady-start")).toThrow();
+    const ids = exerciseIds.slice(0, planLimit);
+    const key = planKey(ids);
+    if (!key) throw Error("No key");
+    expect(apply("copy", key).plan).toEqual(ids);
+    expect(() => apply("earlier", "squat")).toThrow();
+    expect(() => apply("later", ids.at(-1) ?? "")).toThrow();
+    expect(() => apply("add", "squat")).toThrow();
+    expect(() => apply("remove", "wall-sit")).toThrow();
+    expect(() => apply("add", "wall-sit")).toThrow();
+  });
+});
 
 describe("TrainAway", () => {
   it("requires one manual check-in per set and only logs finished work", () => {

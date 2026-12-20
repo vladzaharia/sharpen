@@ -13,8 +13,9 @@ describe("TrainAway catalog", () => {
     for (const { id } of entries) expect(id).toMatch(/^[a-z]+(?:-[a-z]+)*$/);
   });
 
-  it("gives every exercise a dose, three cues, a form check, progressions and a source", () => {
+  it("gives every exercise a dose, intensity, three cues, progressions and a source", () => {
     for (const x of exercises) {
+      expect([1, 2, 3], x.id).toContain(x.intensity);
       expect(Number.isInteger(x.sets) && x.sets > 0, x.id).toBe(true);
       expect(x.reps, x.id).toMatch(
         /^[1-9]\d* (?:reps|sec(?: each side)?|each side)$/,
@@ -41,28 +42,42 @@ describe("TrainAway catalog", () => {
   });
 
   for (const role of ["skater", "goalie"] as const) {
-    it(`covers every ${role} exercise, with a beginner workout needing no gear and a gym option`, () => {
+    it(`covers every ${role} exercise, with a short, easy workout needing no gear and a gym option`, () => {
       const moves = exercises.filter((x) => x.role === role);
-      expect(moves.length).toBeGreaterThanOrEqual(26);
+      expect(moves.length).toBeGreaterThanOrEqual(36);
       expect(new Set(moves.map((x) => x.level))).toEqual(
         new Set(["Beginner", "Intermediate", "Advanced"]),
       );
+      expect(new Set(moves.map((x) => x.intensity))).toEqual(
+        new Set([1, 2, 3]),
+      );
+      // Exercise complexity and effort are separate choices.
+      const intermediate = moves.filter((x) => x.level === "Intermediate");
+      expect(
+        new Set(intermediate.map((x) => x.intensity)).size,
+      ).toBeGreaterThan(1);
       const plans = workouts.filter((w) => w.role === role);
-      expect(plans.length).toBeGreaterThanOrEqual(4);
+      expect(plans.length).toBeGreaterThanOrEqual(14);
+      expect(new Set(plans.map((w) => w.exercises.join(","))).size).toBe(
+        plans.length,
+      );
       const byId = new Map(moves.map((x) => [x.id, x]));
       expect(new Set(plans.flatMap((w) => w.exercises))).toEqual(
         new Set(byId.keys()),
       );
       expect(
-        plans.some((w) =>
-          w.exercises.every((id) => {
-            const move = byId.get(id);
-            return (
-              move?.equipment === "None" &&
-              move.level === "Beginner" &&
-              move.place !== "Gym"
-            );
-          }),
+        plans.some(
+          (w) =>
+            w.minutes <= 10 &&
+            w.exercises.every((id) => {
+              const move = byId.get(id);
+              return (
+                move?.equipment === "None" &&
+                move.level === "Beginner" &&
+                move.intensity === 1 &&
+                move.place !== "Gym"
+              );
+            }),
         ),
       ).toBe(true);
       expect(
