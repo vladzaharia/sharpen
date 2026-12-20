@@ -213,7 +213,7 @@ describe("visible observations", () => {
       const moved = labels(marks, manual, width, h, 11, [], undefined, true);
       expect(moved).toHaveLength(2);
       for (const pin of moved) expect(pin.label[1]).toBeGreaterThan(13);
-      const angle = focusCamera(manual, marks, true);
+      const angle = focusCamera(manual, marks, "net");
       expect(angle).not.toBeNull();
       const pins = labels(marks, angle, width, h, 11, [], undefined, true);
       expect(pins).toHaveLength(2);

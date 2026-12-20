@@ -20,6 +20,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
+import { type PlayCamera, playCamera } from "./action-camera";
 import { sameExposure } from "./clock";
 import { beforeSample, observationUs, progressiveSource } from "./deck";
 import {
@@ -86,6 +87,7 @@ type Settings = {
   overlay?: boolean;
   skateLine?: boolean;
   puckPaths?: ReplayPuckPath[];
+  showPuck?: boolean;
   puckFocus?: number;
   focus?: ReplayFocus;
   onManualChange?: (manual: boolean) => void;
@@ -410,6 +412,8 @@ type Frame = {
   tick: ReplayTick | null;
   plain: boolean;
   auto?: ReturnType<typeof advanceCamera>;
+  priorPlay?: PlayCamera;
+  play?: PlayCamera;
 };
 
 function available(
@@ -579,8 +583,6 @@ export function mountSurface(
           camera(lens, manual ?? current.auto.pose))
         : null;
     if (!video.paused) selected = false;
-    if (view && !manual && selected && marks.length)
-      view = focusCamera(view, marks, net, jersey);
     const trail =
       lens &&
       puckPaths?.length &&
@@ -594,6 +596,23 @@ export function mountSurface(
             current.puckSince,
           )
         : undefined;
+    // Keep a measured puck in shot even when the viewer has hidden the
+    // trail. Repaints of a paused frame must never advance the crop.
+    if (view && !manual && !following && !pending && tick) {
+      if (selected && marks.length) {
+        view = focusCamera(view, marks, settings.focus?.framing ?? "play");
+      } else {
+        const dot = trail?.at(-1);
+        current.play ??= playCamera(
+          view,
+          tick,
+          seconds,
+          dot ? { x: dot[1], y: dot[2] } : undefined,
+          current.priorPlay,
+        );
+        view = current.play.view;
+      }
+    }
     // A requested pause may reframe this picture, never the next one.
     // Leave the director's pose and any deliberate camera choice untouched.
     if (current.puckFocus !== undefined) {
@@ -631,9 +650,10 @@ export function mountSurface(
         );
     }
     const spots = !jersey && overlay && lens ? tick?.[4] : null;
-    const puck = trail?.length
-      ? puckDots(trail, (mark) => project(mark, view))
-      : undefined;
+    const puck =
+      settings.showPuck !== false && trail?.length
+        ? puckDots(trail, (mark) => project(mark, view))
+        : undefined;
     marked = !!spots?.length || !!marks.length || !!puck?.length;
     if (marked)
       observations(
@@ -884,6 +904,7 @@ export function mountSurface(
         previous && sameExposure(previous.seconds, seconds)
           ? previous.puckFocus
           : requestedPuck,
+      priorPlay: cut ? undefined : previous?.play,
       auto: tick
         ? advanceCamera(
             tick,
@@ -1114,10 +1135,17 @@ export function mountSurface(
             ? undefined
             : next.puckFocus;
       }
+      const pathsChanged = next.puckPaths !== settings.puckPaths;
+      if (current && pathsChanged) {
+        // New path data can widen a paused shot. Forget that crop on withdrawal too.
+        current.play = undefined;
+        current.priorPlay = undefined;
+      }
       const lineChanged =
         puckChanged ||
         next.skateLine !== settings.skateLine ||
-        next.puckPaths !== settings.puckPaths;
+        next.showPuck !== settings.showPuck ||
+        pathsChanged;
       const selectionChanged =
         !!settings.onViewChange !== !!next.onViewChange ||
         !!settings.onJerseys !== !!next.onJerseys;
@@ -1264,6 +1292,7 @@ export function ReplaySurface({
   overlay,
   skateLine,
   puckPaths,
+  showPuck,
   puckFocus,
   focus,
   onManualChange,
@@ -1300,6 +1329,7 @@ export function ReplaySurface({
       overlay,
       skateLine,
       puckPaths,
+      showPuck,
       puckFocus,
       focus,
       onManualChange,
@@ -1316,6 +1346,7 @@ export function ReplaySurface({
     overlay,
     skateLine,
     puckPaths,
+    showPuck,
     puckFocus,
     focus,
     onManualChange,
