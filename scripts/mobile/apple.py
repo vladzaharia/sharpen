@@ -102,6 +102,32 @@ def verify_widget(directory, bundle, team, info, host_entitlements, read_entitle
         )
 
 
+def verify_watch(directory, bundle, info, team=None, read_entitlements=None):
+    watches = list((directory / "Watch").glob("*.app"))
+    require(len(watches) == 1, "Expected one Apple Watch companion")
+    watch = watches[0]
+    child = plistlib.loads((watch / "Info.plist").read_bytes())
+    identifier = bundle + ".watchkitapp"
+    require(
+        child.get("CFBundleIdentifier") == identifier
+        and child.get("WKCompanionAppBundleIdentifier") == bundle
+        and child.get("WKApplication") is True
+        and child.get("UIDeviceFamily") == [4],
+        "Unexpected Apple Watch companion",
+    )
+    for field in ("CFBundleVersion", "CFBundleShortVersionString", "CFBundleDisplayName"):
+        require(child.get(field) == info[field], "Mismatched watch app or version")
+    if read_entitlements:
+        entitlements = read_entitlements(watch)
+        require(
+            entitlements.get("application-identifier") == f"{team}.{identifier}"
+            and "com.apple.developer.healthkit" not in entitlements
+            and "aps-environment" not in entitlements
+            and "com.apple.developer.associated-domains" not in entitlements,
+            "Unexpected Apple Watch identity or capabilities",
+        )
+
+
 def verify(app, directory, version, code, team):
     subprocess.run(
         ["codesign", "--verify", "--deep", "--strict", directory], check=True
@@ -129,6 +155,7 @@ def verify(app, directory, version, code, team):
         "Missing write-only workout access",
     )
     verify_widget(directory, bundle, team, info, entitlements, signed_entitlements)
+    verify_watch(directory, bundle, info, team, signed_entitlements)
     host = info["Sharpen"]["host"]
     require(
         set(entitlements["com.apple.developer.associated-domains"])

@@ -8,7 +8,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from apple import verify_widget, xcode
+from apple import verify_watch, verify_widget, xcode
 
 
 @patch.dict("os.environ", clear=True)
@@ -64,6 +64,33 @@ class SigningWarnings(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Xcode signing or distribution failed"):
             xcode(["archive"], [])
         run.assert_called_once()
+
+
+class WatchArchive(unittest.TestCase):
+    def test_rejects_wrong_companion_version_identity_or_permissions(self):
+        with tempfile.TemporaryDirectory() as name:
+            parent = Path(name)
+            child = parent / "Watch" / "StrideWatch.app"
+            child.mkdir(parents=True)
+            bundle = "here.sharpen.stride"
+            shared = {"CFBundleVersion": "1", "CFBundleShortVersionString": "1.0", "CFBundleDisplayName": "Stride"}
+            info = {
+                **shared, "CFBundleIdentifier": bundle + ".watchkitapp", "WKApplication": True,
+                "WKCompanionAppBundleIdentifier": bundle, "UIDeviceFamily": [4],
+            }
+            identity = {"application-identifier": "TEAM." + info["CFBundleIdentifier"]}
+
+            def validate(plist, entitlements):
+                (child / "Info.plist").write_bytes(plistlib.dumps(plist))
+                verify_watch(parent, bundle, shared, "TEAM", lambda _: entitlements)
+
+            validate(info, identity)
+            for delta in ({"CFBundleVersion": "2"}, {"WKCompanionAppBundleIdentifier": "here.sharpen.rally"}):
+                with self.assertRaises(SystemExit):
+                    validate({**info, **delta}, identity)
+            for delta in ({"application-identifier": "wrong"}, {"com.apple.developer.healthkit": True}):
+                with self.assertRaises(SystemExit):
+                    validate(info, {**identity, **delta})
 
 
 class WidgetArchive(unittest.TestCase):

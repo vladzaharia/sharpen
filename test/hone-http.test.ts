@@ -121,6 +121,166 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("imports a changing skill setup once, preserving wrist timing and refusing invalid completions", async () => {
+    const { call } = await setup();
+    await enable();
+    const at = Math.floor(Date.now() / 1000) - 75;
+    const started = at - 540;
+    const pauses = [[started + 20, started + 60]];
+    const recipe = {
+      kind: "hockey",
+      goalie: false,
+      drills: [6, 6],
+      counts: [1, 2],
+    };
+    const make = (overrides: object = {}) => {
+      const id = crypto.randomUUID();
+      return {
+        requestId: id,
+        action: "practice",
+        revision: 0,
+        change: {
+          op: "watch",
+          result: { id, recipe, at, started, pauses, done: 2, ...overrides },
+        },
+      };
+    };
+    for (const bad of [
+      { id: crypto.randomUUID() },
+      { done: 0 },
+      { done: 3 },
+      { started: at + 1 },
+      { started: at - 86500 },
+      { at: at + 800 },
+      { at: at - 4 * 86400, started: started - 4 * 86400, pauses: [] },
+      { pauses: [false] },
+      { pauses: [[started, at]] },
+      { recipe: { ...recipe, counts: [1] } },
+      { recipe: { ...recipe, counts: [1, 1] } },
+      { recipe: { ...recipe, counts: [0, 1] } },
+      { recipe: { ...recipe, drills: [-1, 6] } },
+    ]) {
+      expect((await call(player, make(bad))).status).toBe(400);
+    }
+    const finish = make();
+    const twice = await Promise.all([
+      call(player, finish),
+      call(player, finish),
+    ]);
+    const expected = {
+      practice: {
+        revision: 1,
+        log: [
+          {
+            drills: [6, 6],
+            counts: [1, 2],
+            goalie: false,
+            at,
+            started,
+            pauses,
+          },
+        ],
+      },
+    };
+    for (const response of twice)
+      expect(await response.json()).toMatchObject(expected);
+    await evictDurableObject(workshop());
+    expect(await (await call(player, finish)).json()).toMatchObject(expected);
+    const reordered = Object.fromEntries(
+      Object.entries(finish.change.result).reverse(),
+    );
+    expect(
+      (
+        await call(player, {
+          ...finish,
+          revision: 1,
+          change: { op: "watch", result: reordered },
+        })
+      ).status,
+    ).toBe(200);
+    for (const conflicting of [
+      { done: 1 },
+      { pauses: [] },
+      { recipe: { ...recipe, counts: [2, 1] } },
+    ]) {
+      expect(
+        (
+          await call(player, {
+            ...finish,
+            revision: 1,
+            change: { op: "watch", result: { ...reordered, ...conflicting } },
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(await (await call(player, finish)).json()).toMatchObject(expected);
+  });
+  it("imports only completed watch sets in superset order without overwriting a running phone workout", async () => {
+    const { call } = await setup();
+    const at = Math.floor(Date.now() / 1000) - 120;
+    const id = crypto.randomUUID();
+    const sets = [{ value: 5, grams: 2500, order: 50 }, { value: 9 }];
+    const recipe = {
+      kind: "strength",
+      name: "Lateral drive",
+      lines: [
+        { id: "squat", rest: 45, pair: true, sets },
+        { id: "bridge", rest: 35, sets },
+      ],
+    };
+    const receipt = {
+      requestId: id,
+      action: "practice",
+      revision: 1,
+      change: {
+        op: "watch",
+        result: { recipe, id, done: 2, started: at - 180, at, pauses: [] },
+      },
+    };
+    await enable();
+    const start = await call(player, {
+      requestId: crypto.randomUUID(),
+      revision: 0,
+      action: "practice",
+      change: { op: "workout", move: "empty" },
+    });
+    expect(start.status).toBe(200);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0");
+    });
+    expect((await call(player, receipt)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=1");
+    });
+    const expected = {
+      practice: {
+        revision: 2,
+        strength: {
+          active: { key: "empty", done: 0 },
+          log: [
+            {
+              at,
+              started: at - 180,
+              sheet: {
+                name: "Lateral drive",
+                lines: [
+                  {
+                    id: "squat",
+                    pair: true,
+                    sets: [{ value: 5, grams: 2500, order: 1 }],
+                  },
+                  { id: "bridge", sets: [{ value: 5, grams: 2500, order: 2 }] },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+    expect(await (await call(player, receipt)).json()).toMatchObject(expected);
+    await evictDurableObject(workshop());
+    expect(await (await call(player, receipt)).json()).toMatchObject(expected);
+  });
   it("keeps separate on-ice widgets for a player and an alternate, even without fixtures", async () => {
     const { call, as, session, refresh } = await setup();
     const team = {

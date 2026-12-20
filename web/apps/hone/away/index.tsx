@@ -204,6 +204,7 @@ export function TrainAway({
           <Heading title={skill.title} back={back} busy={busy} />
           <SkillDetail
             skill={skill}
+            state={state}
             open={open}
             ice={(id) =>
               ice(id, {

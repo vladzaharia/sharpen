@@ -13,6 +13,19 @@
     inline-size: clamp(3.25rem, 12vi, 5rem);
     background: var(--raised);
   }
+  .hone-away .ha-summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: var(--space-sm);
+  }
+  .ha-summary > span:last-child {
+    font-family: var(--body);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    color: var(--muted);
+    text-wrap: balance;
+  }
   .ha-status {
     gap: var(--space-sm);
   }

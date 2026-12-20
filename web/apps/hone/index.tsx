@@ -32,6 +32,7 @@ import { draftExample, learningVisit } from "./learning";
 import { ReplayAccess } from "./replay/access";
 import { type Origin, saveOrigin } from "./return";
 import type { FilmExample } from "./review/model";
+import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
   default: (await import("./focus")).FilmFocus,
@@ -181,7 +182,10 @@ function Workspace({
     data.team !== team
   )
     return <Pending />;
-  const write = async (body: object) => {
+  const write = async (
+    body: object,
+    requestId = crypto.randomUUID() as string,
+  ) => {
     if (locked.current) return false;
     locked.current = true;
     setBusy(true);
@@ -190,7 +194,7 @@ function Workspace({
       const saved = await post<HubData>(url, guild, data.csrf, {
         team,
         ...body,
-        requestId: crypto.randomUUID(),
+        requestId,
       });
       client.setQueryData(options.queryKey, saved);
       return true;
@@ -207,11 +211,14 @@ function Workspace({
     }
   };
   const send = async (change: PracticeChange) => {
-    const saved = await write({
-      action: "practice",
-      revision: data.practice.revision,
-      change,
-    });
+    const saved = await write(
+      {
+        action: "practice",
+        revision: data.practice.revision,
+        change,
+      },
+      change.op === "watch" ? change.result.id : undefined,
+    );
     if (saved && phone?.native) phone.refresh();
     return saved;
   };
@@ -446,7 +453,9 @@ function Workspace({
   return (
     <div ref={pane} className="hone-root">
       <ReplayAccess guild={guild} team={team} staff={staff}>
-        <Suspense fallback={<Pending />}>{screen()}</Suspense>
+        <WatchTraining data={data} staff={staff} send={send} busy={busy}>
+          <Suspense fallback={<Pending />}>{screen()}</Suspense>
+        </WatchTraining>
       </ReplayAccess>
     </div>
   );

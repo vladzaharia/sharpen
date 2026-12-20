@@ -30,7 +30,7 @@ import { plural } from "../../../team/format";
 import { TrainingStats } from "../lesson";
 import { Demo } from "./demo";
 import { ProgressHistory } from "./history";
-import { ExerciseList } from "./library";
+import { ExerciseList, WorkoutWatch } from "./library";
 
 type Actions = {
   busy: boolean;
@@ -126,6 +126,7 @@ export function Preview({
     ask(false);
     open("plan");
   }
+  const transfer = <WorkoutWatch workout={plan} state={state} />;
   const begin = (
     <>
       <p className="hp-meta">{safety}</p>
@@ -167,6 +168,7 @@ export function Preview({
           <TrainingStats rating={plan.rating} detail />
           <strong>{plan.gear}</strong>
           {begin}
+          {transfer}
           <Button
             disabled={busy}
             onClick={() => customize(prescribe(plan.title, plan.moves))}
@@ -229,6 +231,7 @@ export function Preview({
             <Add size={18} aria-hidden />
             {added ? "Remove from plan" : "Add to plan"}
           </Button>
+          {transfer}
         </div>
         <Demo exercise={x} />
         <ProgressHistory state={state} x={x} open={open} />

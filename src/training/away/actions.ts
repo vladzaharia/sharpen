@@ -1,4 +1,5 @@
 import { InputError } from "../../errors.ts";
+import type { WatchRecipe } from "../watch.ts";
 import type { Exercise } from "./catalog.ts";
 import {
   activeSheet,
@@ -17,10 +18,12 @@ import {
   measure,
   movement,
   movementFor,
+  nextSet,
   previousSet,
   recorded,
   repeatSheet,
   secondsLeft,
+  setCount,
   target,
   type Workout,
   type WorkoutChange,
@@ -393,6 +396,47 @@ export function recordWorkout(
   }
   run.done = completed(sheet).length;
   return { ...state, active: run };
+}
+
+/** An offline workout has its own snapshot. It never replaces a workout
+ * in progress on the phone, even when the same exercise appears in both. */
+export function recordWatchSets(
+  state: StrengthState,
+  recipe: Extract<WatchRecipe, { kind: "strength" }>,
+  done: number,
+  time: { started: number; at: number; pauses: [number, number][] },
+) {
+  // Saved names and private notes never leave the phone for the watch.
+  const saved =
+    recipe.saved && state.routines?.find((r) => r.id === recipe.saved);
+  const name = saved ? saved.name : recipe.name;
+  const sheet = template({ name: name ?? "TrainAway", lines: recipe.lines });
+  valid(done > 0 && Number.isInteger(done) && done <= setCount(sheet));
+  for (let n = 1; n <= done; n++) {
+    const next = nextSet(sheet);
+    valid(next);
+    next.set.order = n;
+  }
+  const checked = recorded(sheet);
+  const first = checked.lines[0];
+  valid(first);
+  if (!name && checked.lines.length === 1)
+    checked.name = movementFor(first.id).title;
+  const entry = {
+    id: crypto.randomUUID(),
+    key: sheetKey(checked),
+    at: time.at,
+    started: time.started,
+    pauses: time.pauses,
+    unit: state.unit ?? ("kg" as const),
+    sheet: checked,
+  };
+  return {
+    ...state,
+    log: [entry, ...state.log]
+      .sort((a, b) => b.at - a.at)
+      .slice(0, limits.history),
+  };
 }
 
 export function undoLast(state: StrengthState, now: number) {

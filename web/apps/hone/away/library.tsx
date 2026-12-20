@@ -16,6 +16,7 @@ import {
   equipmentLabel,
   exerciseRating,
   loggedSheet,
+  type Routine,
   routine,
   type StrengthState,
   workload,
@@ -23,12 +24,15 @@ import {
 import type { AwaySkill } from "../../../../src/training/away/skills";
 import {
   elapsedSeconds,
+  prescribe,
   setCount,
 } from "../../../../src/training/away/workout";
 import { skills } from "../../../../src/training/skills";
 import { plural, stamp } from "../../../team/format";
 import { TrainingList } from "../practice/catalog";
 import { PlannerStyles } from "../practice/planner";
+import { ToWatch } from "../watch";
+import { strengthOffer } from "../watch-plan";
 import { Figure } from "./figure";
 import { clock } from "./tools";
 
@@ -93,12 +97,38 @@ export function ExerciseList({
   );
 }
 
+export function WorkoutWatch({
+  workout,
+  state,
+  skill,
+}: {
+  workout: Routine;
+  state: StrengthState;
+  skill?: AwaySkill;
+}) {
+  if (state.active) return null;
+  return (
+    <ToWatch
+      create={() =>
+        strengthOffer(
+          prescribe(workout.title, workout.moves),
+          state.unit ?? "kg",
+          workout.title,
+          skill,
+        )
+      }
+    />
+  );
+}
+
 export function SkillDetail({
   skill,
+  state,
   open,
   ice,
 }: {
   skill: AwaySkill;
+  state: StrengthState;
   open: Open;
   ice: (id: string) => void;
 }) {
@@ -114,6 +144,9 @@ export function SkillDetail({
           <Button variant="primary" onClick={() => open(workout.key)}>
             {workout.title} · {workout.minutes} min
           </Button>
+        )}
+        {workout && (
+          <WorkoutWatch workout={workout} state={state} skill={skill} />
         )}
         {related && (
           <Button onClick={() => ice(related.id)}>

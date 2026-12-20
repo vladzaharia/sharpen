@@ -20,13 +20,13 @@ function Timeline({
   title,
   events,
   estimated,
-  duration,
+  viewer,
   target,
 }: Playback & {
   title: "Goals" | "Shifts";
   events: Event[];
   estimated?: number;
-  duration?: number;
+  viewer?: number;
   target?: GoalTarget;
 }) {
   if (!events.length) return null;
@@ -50,6 +50,7 @@ function Timeline({
             const jerseys = onIce?.map((number) => `#${number}`) ?? [];
             if (unmatched && unmatched > 0)
               jerseys.push(`${unmatched} unidentified`);
+            const own = viewer !== undefined && onIce?.[0] === viewer;
             const event = `${title === "Goals" ? "goal" : "shift"} ${i + 1}`;
             return (
               <li key={event}>
@@ -60,6 +61,13 @@ function Timeline({
                     {detail && ` · ${detail}`}
                   </p>
                 </div>
+                {jerseys.length > 0 && (
+                  <p className="hsc-meta hsc-on-ice">
+                    On ice · {own && <strong>#{viewer}</strong>}
+                    {own && jerseys.length > 1 && ", "}
+                    {jerseys.slice(own ? 1 : 0).join(", ")}
+                  </p>
+                )}
                 <Button
                   aria-label={`Watch ${event}`}
                   disabled={busy}
@@ -69,23 +77,6 @@ function Timeline({
                 >
                   Watch
                 </Button>
-                {duration !== undefined &&
-                  duration > 0 &&
-                  at >= 0 &&
-                  at <= duration && (
-                    <span className="hsc-goal-track" aria-hidden>
-                      <span
-                        style={{
-                          insetInlineStart: `${(at / duration) * 100}%`,
-                        }}
-                      />
-                    </span>
-                  )}
-                {jerseys.length > 0 && (
-                  <p className="hsc-meta hsc-on-ice">
-                    On ice · {jerseys.join(", ")}
-                  </p>
-                )}
               </li>
             );
           },
@@ -122,7 +113,7 @@ export function Goals({
   goals,
   target,
   ...playback
-}: Playback & { goals: Event[]; target: GoalTarget; duration?: number }) {
+}: Playback & { goals: Event[]; target: GoalTarget; viewer?: number }) {
   return (
     <Timeline {...playback} title="Goals" events={goals} target={target} />
   );

@@ -15,6 +15,18 @@ const tests = {
 
 const picker = `Find Next game in the widget gallery. Swipe between sizes. Does the preview say Sample game, even if you’re signed in? The sample should disappear when you add the widget.`;
 
+function training(app) {
+  const check =
+    app === "Stride"
+      ? "Check your number on the rink in an OnIce drill."
+      : "Check the shot pace in a goalie skill.";
+  return `Training
+
+If available, try Send to Apple Watch. ${check} Start, pause and finish on the watch. Open Hone+ on iPhone and check the log for one entry.
+
+In TrainAway, build a workout. On the watch, tap the set target and change the reps. Finish and compare with the log.`;
+}
+
 function sizes(app) {
   const role =
     app === "Stride"
@@ -75,6 +87,8 @@ Check your travel times
 
 Open Settings. ${plan}
 
+${training(app)}
+
 ${appearance}
 
 Sign in from a game link with Discord. If offered, try your linked email with its six-digit code or use Apple or Google. ${end}
@@ -86,21 +100,23 @@ Next game widget and new sizes
 
 ${picker}
 
-Open your team’s game. Add Rally’s small and medium widgets to your Home Screen. Compare missing replies and goalie coverage with Team. Within 90 minutes of puck drop, compare the filled marks on the medium widget with recorded arrivals. Over 20 expected players? Check the share of the bar that’s full. Tap Roll call on the medium widget.
+Add Rally’s small and medium widgets. Compare replies and goalie coverage with Team. Within 90 minutes of puck drop, check the medium widget’s filled marks against arrivals. Over 20 players? Check the bar. Tap Roll call.
 
-If “short to start” appears in the last 15 minutes, compare the shortage with Roll call. With larger text, check that you can still read the full goalie status on the medium widget. Leave attendance unchanged.
+In the last 15 minutes compare “short to start” with Roll call. With larger text, check the full goalie status. Leave attendance unchanged.
 
-Check the “As of” time. After five minutes without an update, look for Check replies or Check arrivals instead of an old count. Open Rally to refresh.
+Check “As of”. After five minutes without updates, look for Check replies or Check arrivals. Open Rally to refresh.
 
 ${sizes(app)}
 
 Follow your team as a captain or alternate
 
 1. Open your team’s next game and tap Follow team. On iOS 26 or later you can set this up early. Look for Rally on the Lock Screen within three hours of puck drop. If you play too, tap Follow trip in Stride. Only Stride should show your drive.
-2. Before leaving, compare the expected players, missing replies and goalie coverage with Team. Check that player names stay off the Lock Screen.
-3. Within 90 minutes of puck drop, tap Roll call. Compare the arrival count and its time. A goalie who’s In can still be unmarked. After five minutes without a fresh update, counts should disappear. Leave attendance unchanged for this test.
+2. Compare expected players, missing replies and goalie coverage with Team. No names should appear on the Lock Screen.
+3. Within 90 minutes of puck drop, tap Roll call. Compare the arrival count and its time. An In goalie may be unmarked. Counts should disappear after five minutes without updates. Leave attendance unchanged.
 4. If another captain confirms roll call, look for Team. Check any published lineup. After play, open Wrap-up. Check attendance and MVP without saving.
 5. Tap Stop following while the activity is visible. Reopen Rally and check it stays gone. If Stride is following your trip, it should still be there.
+
+${training(app)}
 
 ${appearance}
 

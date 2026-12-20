@@ -7,7 +7,12 @@ import {
   Metric,
 } from "../../../../packages/ui/src";
 import type { PracticeLog } from "../../../../src/team/coaching/practice-api";
-import { groupLabel, previewDrill } from "../../../../src/training/practice";
+import {
+  groupLabel,
+  practiceGroupLabel,
+  previewDrill,
+} from "../../../../src/training/practice";
+import { elapsedSeconds } from "../../../../src/training/timing";
 import { plural, stamp } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
 import { clock } from "../away/tools";
@@ -47,7 +52,7 @@ function Entry({
           <span>
             {stamp(at)}
             <span className="hp-meta">
-              {plural(drills.length, "drill")} · {groupLabel(people, goalie)}
+              {plural(drills.length, "drill")} · {practiceGroupLabel(session)}
             </span>
             {!expanded && title && (
               <span className="hp-first">
@@ -58,7 +63,7 @@ function Entry({
           </span>
           <strong>
             {session.started !== undefined
-              ? clock(at - session.started)
+              ? clock(elapsedSeconds(session, at) ?? 0)
               : `${minutes} min`}
           </strong>
         </span>
@@ -108,13 +113,14 @@ export function Log({ editor, open, viewPlan }: HistoryProps) {
         No sessions logged.
       </Empty>
     );
-  const groups = new Set(log.map((s) => s.people));
+  const groups = new Set(log.flatMap((s) => s.counts ?? [s.people]));
   const active = groups.size > 1 && groups.has(filter) ? filter : 0;
-  const entries = active ? log.filter((s) => s.people === active) : log;
+  const entries = active
+    ? log.filter((s) => (s.counts ?? [s.people]).includes(active))
+    : log;
   const minutes = Math.round(
     entries.reduce(
-      (sum, s) =>
-        sum + (s.started === undefined ? s.minutes * 60 : s.at - s.started),
+      (sum, s) => sum + (elapsedSeconds(s, s.at) ?? s.minutes * 60),
       0,
     ) / 60,
   );

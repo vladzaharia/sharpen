@@ -287,6 +287,15 @@ test("Play instructions fit each listing and use the controls in the installed a
   assert.throws(() => playNotes("Other"), /Unknown/);
 });
 
+test("each beta covers the watch and optional workout export", () => {
+  for (const app of ["Stride", "Rally"]) {
+    const notes = whatToTest(app, "1.6.0", "1100");
+    assert.match(notes, /Send to Apple Watch/);
+    assert.match(notes, /Save to Apple Health/);
+    assert.match(notes, app === "Stride" ? /number on the rink/ : /shot pace/);
+    assert.ok(notes.length <= 4000);
+  }
+});
 test("widget instructions lead with the right task for each role", () => {
   for (const app of ["Stride", "Rally"]) {
     const flight = whatToTest(app, "1.0.0", "1006");
