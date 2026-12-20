@@ -15,6 +15,8 @@ record TeamDay(Phase phase, boolean fresh, int shortfall, long until) {
         return checked <= now && now < cutoff ? cutoff : 0;
     }
 
+    static long rollOpens(Plan plan) { return plan.start() - 90 * MINUTE; }
+
     // The Home Screen can show the next game before the opted-in notification opens.
     static TeamDay at(Plan plan, long now, long checked) {
         if (!GameDay.eligible(plan, true, now)) return null;
@@ -31,13 +33,13 @@ record TeamDay(Phase phase, boolean fresh, int shortfall, long until) {
             phase = Phase.BENCH;
             until = now < plan.start() ? plan.start() : plan.end();
             known = now < plan.start() || !plan.bench().isEmpty();
-        } else if (now >= plan.start() - 90 * MINUTE) {
+        } else if (now >= rollOpens(plan)) {
             phase = Phase.ROLL;
             until = plan.start();
             known = plan.roll() != null && plan.roll().active();
         } else {
             phase = Phase.REPLIES;
-            until = plan.start() - 90 * MINUTE;
+            until = rollOpens(plan);
             known = plan.roll() != null;
         }
 

@@ -1,6 +1,7 @@
 package here.sharpen.mobile;
 
 import static android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
+import static android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD;
 import static here.sharpen.mobile.DeviceMessage.MINUTE;
 
 import android.appwidget.AppWidgetManager;
@@ -38,6 +39,13 @@ final class WidgetPreview {
             if (manager == null) return;
             // Do not spend quota on an existing preview. Retry a declined write on a later launch.
             for (var info : manager.getInstalledProvidersForPackage(context.getPackageName(), Process.myUserHandle())) {
+                if (LockWidget.component(context).equals(info.provider)) {
+                    int hosts = WIDGET_CATEGORY_HOME_SCREEN | WIDGET_CATEGORY_KEYGUARD;
+                    if ((info.generatedPreviewCategories & hosts) != hosts
+                            && !manager.setWidgetPreview(info.provider, hosts,
+                            sizes((w, h) -> LockWidget.preview(context, w, h)))) break;
+                    continue;
+                }
                 WidgetKind kind = WidgetKind.forProvider(context, info.provider);
                 if (kind == null || (info.generatedPreviewCategories & WIDGET_CATEGORY_HOME_SCREEN) != 0) continue;
                 if (!manager.setWidgetPreview(info.provider, WIDGET_CATEGORY_HOME_SCREEN, preview(context, kind))) break;
@@ -54,7 +62,11 @@ final class WidgetPreview {
 
     @RequiresApi(35)
     static RemoteViews preview(Context context, WidgetKind kind) {
-        WidgetSurface sample = new WidgetSurface(context, 0, sample(context, kind), true);
+        return sizes(new WidgetSurface(context, 0, sample(context, kind), true)::fit);
+    }
+
+    @RequiresApi(35)
+    private static RemoteViews sizes(GameWidget.Renderer sample) {
         Map<SizeF, RemoteViews> sizes = new LinkedHashMap<>();
         for (int[] size : new int[][]{{56, 56}, {110, 78}, {150, 110}, {240, 110}, {260, 160}, {310, 230}, {360, 310}}) {
             sizes.put(new SizeF(size[0], size[1]), sample.fit(size[0], size[1]));
