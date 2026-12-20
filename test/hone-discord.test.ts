@@ -209,10 +209,17 @@ function form(page: Page, fields: Record<string, string>, member = me) {
       64,
       Object.entries(fields).map(([custom_id, value]) => ({
         type: 18,
-        component:
-          custom_id === "query" || custom_id === "minutes"
-            ? { type: 4, custom_id, value }
-            : { type: 3, custom_id, values: [value] },
+        component: [
+          "query",
+          "minutes",
+          "note",
+          "name",
+          "weight",
+          "count",
+          "rest",
+        ].includes(custom_id)
+          ? { type: 4, custom_id, value }
+          : { type: 3, custom_id, values: [value] },
       })),
     ),
   );
@@ -2050,6 +2057,83 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       sql.exec("UPDATE team_hone SET plus_enabled=0");
     });
     expect((await click(page.id("My plan"))).text).toContain("unavailable");
+  });
+  it("starts empty, logs actual sets, saves a routine and repeats only completed work", async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const root = await click(`${personal}-away:skater`);
+    const empty = await click(root.id("Start empty"));
+    expect(empty.text).toContain("No exercises yet");
+    const emptyAgain = await click(
+      (await click(personal)).id("Resume workout"),
+    );
+    const add = await click(emptyAgain.id("Add exercise"));
+    const active = await choose(add, "Skater exercises 1 to 25", me, "squat");
+    const renamed = await form(await click(active.id("Edit workout")), {
+      name: "After work",
+      note: "Light effort",
+    });
+    expect(renamed.text).toContain("Light effort");
+    const edit = await choose(renamed, "Edit exercise");
+    const more = await click(edit.id("Add set"));
+    expect(more.control("Edit set").options).toHaveLength(3);
+    const cfg = await form(await click(more.id("Rest and notes")), {
+      rest: "45",
+      note: "Slow",
+    });
+    const run = await click(cfg.id("Back to workout"));
+    const saved = await form(await click(run.id("Save routine")), {
+      name: "My squats",
+    });
+    const option = await choose(saved, "Choose a routine");
+    expect(option.text).toContain("My squats");
+    const pending = await click(option.id("Resume workout"));
+    const done = await form(await click(pending.id("Log set")), {
+      count: "9",
+      weight: "12.5",
+      kind: "Warm-up",
+      status: "Completed",
+    });
+    expect(done.text).toContain("Set 2 of 3");
+    const paused = await click(done.id("Pause workout"));
+    expect(paused.text).toContain("Paused");
+    expect(paused.has("Complete set")).toBe(false);
+    const resumed = await click(paused.id("Resume workout"));
+    const confirm = await click(resumed.id("Log completed sets"));
+    const log = await click(confirm.id("Log workout"));
+    const entry = await choose(log, "Logged workouts");
+    expect(entry.text).toContain("12.5 kg × 9 reps");
+    expect(entry.text).toContain("After work");
+    const again = await click(entry.id("Repeat workout"));
+    expect(again.text).toContain("Set 1 of 1");
+    expect(again.text).toContain("Warm-up");
+    await click((await click(again.id("End workout"))).id("End workout"));
+    const item = await choose(
+      await click(root.id("My routines")),
+      "Choose a routine",
+    );
+    const started = await click(item.id("Start workout"));
+    expect(started.text).toContain("Set 1 of 3");
+    expect((await state(peer)).strength).toBeUndefined();
+  });
+  it("builds a private goalie workout on demand and preserves the selected focus", async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const root = await click(`${personal}-away:goalie`);
+    const preview = await form(await click(root.id("Build workout")), {
+      place: "Goalie · Home",
+      time: "15 min",
+      gear: "No equipment",
+      level: "Beginner",
+      intensity: "Moderate",
+    });
+    const focus = await choose(preview, "Hockey skill", me, "1");
+    expect((await state()).strength).toBeUndefined();
+    const launched = await click(focus.id("Start workout"));
+    expect(launched.text).toContain("Goalie");
+    expect((await state()).strength?.active?.sheet?.name).toBe(
+      preview.control("Hockey skill").options?.[1]?.label,
+    );
   });
   it("checks a set once, resumes after restart and confirms removal and early exit", async () => {
     await seed();
