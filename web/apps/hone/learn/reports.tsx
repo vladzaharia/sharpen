@@ -29,6 +29,7 @@ import { goaliePace } from "../../../../src/training/summary";
 import { dayLabel, plural } from "../../../team/format";
 import { sampleScope } from "../card";
 import { iceTime } from "../data";
+import { opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { coachingSetup } from "../training-choice";
 import { SkillLinks } from "./ice";
@@ -75,6 +76,7 @@ function Observation({
   } = selection;
   const topic = topics[f.key];
   const moment = exampleFor(f);
+  const card = opportunityFor(selection.props.data, subject, f.key, date?.id);
   const link = { name: "film", key: f.key, subject } as const;
   const skill = !expanded && relatedSkill(topic.drill, roleOf(f) === "goalie");
   // Repeated controls need a stable name when the player returns from film.
@@ -103,6 +105,14 @@ function Observation({
         >
           History
         </Button>
+        {card && (
+          <Button
+            aria-label={action("Practice from film")}
+            onClick={() => go("focus", card.id)}
+          >
+            Practice from film
+          </Button>
+        )}
         {skill && (
           <Button
             variant="quiet"
@@ -251,6 +261,14 @@ function Lesson({
   const x = previewDrill(i, { count: Number(detail[0]), net });
   const path = relatedSkill(i, net);
   const moment = f && exampleFor(f);
+  const card = f
+    ? opportunityFor(data, subject, f.key, date?.id)
+    : subject.kind === "personal" &&
+      data.learning?.cards.find(
+        (c) =>
+          c.source === "report" &&
+          c.samples[0]?.game === selection.recap?.gameId,
+      );
   if (!x) return null;
   return (
     <div className="hp-columns">
@@ -279,6 +297,11 @@ function Lesson({
           <Button variant="primary" onClick={() => go(i, detail)}>
             Open drill
           </Button>
+          {card && (
+            <Button onClick={() => go("focus", card.id)}>
+              {selection.props.staff ? "Game focus" : "My focus"}
+            </Button>
+          )}
           {f && (
             <Button
               onClick={() =>
@@ -427,7 +450,14 @@ export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
   const result = sample(subject, filters.game);
   const { dates, date, findings, recap } = result;
   const dateLabel = recordingDates(dates.map((d) => d.at));
-  const selection = { ...result, subject: subject.subject, props };
+  const selection = {
+    ...result,
+    subject:
+      subject.subject.kind === "team"
+        ? { kind: "team" as const, group: true as const }
+        : subject.subject,
+    props,
+  };
   const choose = all.length > 1;
   return (
     <>

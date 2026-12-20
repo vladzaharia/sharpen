@@ -1,0 +1,404 @@
+import { sha256Hex } from "../../sha256";
+import { refreshHone } from "../hone";
+import { assignedNumbers } from "./identity";
+import {
+  manifestBytes,
+  mapBytes,
+  type ReplayIndex,
+  validReplayManifest,
+  validReplayMap,
+} from "./replay-format";
+import {
+  highlightBytes,
+  type ReplayHighlight,
+  validHighlights,
+} from "./replay-highlights";
+import { type ReplayPlay, validPlays } from "./replay-plays";
+import { type ReplayLocation, replayLocation } from "./replays";
+import {
+  addMotion,
+  finishMotion,
+  MIN_CONNECTED_SECONDS,
+  type MotionAccumulator,
+  newMotion,
+} from "./study-motion";
+import { chartCoverage, type PairCoverage } from "./study-shifts";
+import { activeStudy, hasStudies, studyWake } from "./study-store";
+import {
+  type StudyBucket as Bucket,
+  checkAfter,
+  checking,
+  claimCheck,
+  InterruptedRead,
+  inventory,
+  restartStudy,
+} from "./study-version";
+
+type Sql = Pick<SqlStorage, "exec">;
+type Work = {
+  id: number;
+  source: string;
+  team_id: string;
+  lease: number;
+  cursor: number;
+  manifest: string | null;
+  attempts: number;
+  progress: string | null;
+  inventory: string | null;
+};
+export type StudyPlay = Pick<
+  ReplayPlay,
+  "title" | "cue" | "rep" | "drill" | "count" | "start" | "end"
+> & { at: number; index: number; step: number };
+export type StudyLessons = {
+  plays: StudyPlay[];
+  highlights: ReplayHighlight[];
+};
+const batch = 8;
+
+function location(
+  sql: Sql,
+  guildId: string,
+  row: Pick<Work, "team_id" | "source">,
+  now: number,
+) {
+  if (!/^(?:game-|scrimmage-)/.test(row.source)) return;
+  const viewer = {
+    teamId: row.team_id,
+    guildId,
+    now,
+    admin: false,
+    review: false,
+    staff: false,
+  };
+  const loc = replayLocation(sql, viewer, row.source, () => undefined);
+  if (loc && !loc.master && !loc.replayOnly && (loc.history || loc.fullGame))
+    return loc;
+}
+
+// Storage interruptions are transient. Missing, malformed and superseded
+// data use the shorter retry window, including a JSON parse failure.
+async function read(
+  bucket: Bucket,
+  key: string,
+  limit: number,
+): Promise<unknown> {
+  let file: R2ObjectBody | null;
+  try {
+    file = await bucket.get(key);
+  } catch {
+    throw new InterruptedRead();
+  }
+  if (!file) return;
+  if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > limit) {
+    await file.body.cancel();
+    throw new Error("Invalid replay metadata");
+  }
+  try {
+    return await file.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw error;
+    throw new InterruptedRead();
+  }
+}
+
+function covered(index: ReplayIndex, at: number) {
+  const stamp = Math.round(at * 1e6);
+  return index.parts.some(
+    (p) =>
+      stamp >= Math.round(p.start * 1e6) &&
+      stamp < Math.round((p.start + p.seconds) * 1e6),
+  );
+}
+
+// Persist a cue and its validated jump, never the annotated frames, puck
+// paths, media keys, names or URLs. Clips cannot authorize a study.
+async function lessons(
+  bucket: Bucket,
+  loc: ReplayLocation,
+  index: ReplayIndex,
+): Promise<StudyLessons> {
+  const [raw, marks] = await Promise.all([
+    loc.history
+      ? read(bucket, `${loc.prefix}plays.json`, manifestBytes)
+      : undefined,
+    read(bucket, `${loc.prefix}highlights.json`, highlightBytes),
+  ]);
+  const plays: StudyPlay[] = [];
+  if (validPlays(raw, loc.seconds))
+    for (const [i, p] of raw.entries()) {
+      const { title, rep, cue, drill, count, start, end } = p;
+      const step = p.steps[Math.floor(p.steps.length / 2)];
+      if (step && covered(index, step.seconds))
+        plays.push({
+          index: i,
+          step: Math.floor(p.steps.length / 2),
+          title,
+          rep,
+          cue,
+          drill,
+          count,
+          start,
+          end,
+          at: step.seconds,
+        });
+    }
+  return { plays, highlights: validHighlights(marks, index) ? marks : [] };
+}
+
+async function examine(
+  bucket: Bucket,
+  work: Work,
+  loc: ReplayLocation,
+  live: () => boolean,
+  yieldBatch: () => boolean,
+  coverage?: PairCoverage,
+) {
+  const raw = await read(bucket, `${loc.prefix}index.json`, manifestBytes);
+  if (!live()) return;
+  if (
+    !validReplayManifest(raw) ||
+    raw.seconds !== loc.seconds ||
+    (loc.expected &&
+      (loc.expected.parts !== raw.parts.length ||
+        loc.expected.mapped !== !!raw.lens))
+  )
+    throw new Error("Recording changed");
+  const manifest = sha256Hex(new TextEncoder().encode(JSON.stringify(raw)));
+  if (work.manifest !== null && manifest !== work.manifest)
+    throw new Error("Parts changed");
+  const index: ReplayIndex = {
+    ...raw,
+    parts: raw.parts.map((part, index) => ({ ...part, index })),
+  };
+  const motion: MotionAccumulator = work.progress
+    ? JSON.parse(work.progress)
+    : newMotion();
+  if (motion.next !== work.cursor) throw new Error("Tracking changed");
+  let end = index.lens
+    ? Math.min(work.cursor + batch, index.parts.length)
+    : index.parts.length;
+  // Arrays can hold many small detections. Never decode a whole game at once.
+  if (index.lens)
+    for (let i = work.cursor; i < end; i += 2) {
+      if (!live()) return;
+      // Checkpoint only whole map pairs. Leave other Workshop alarm work
+      // responsive even when several metadata reads arrive late together.
+      if (i > work.cursor && yieldBatch()) {
+        end = i;
+        break;
+      }
+      const parts = index.parts.slice(i, Math.min(i + 2, end));
+      const maps = await Promise.all(
+        parts.map((p) =>
+          p.plain ? [] : read(bucket, `${loc.prefix}${p.index}.json`, mapBytes),
+        ),
+      );
+      for (const [k, p] of parts.entries()) {
+        const ticks = maps[k];
+        if (!validReplayMap(ticks, p) && !p.plain)
+          throw new Error("Incomplete map");
+        addMotion(
+          motion,
+          index,
+          p,
+          p.plain ? [] : (ticks as Parameters<typeof addMotion>[3]),
+          coverage,
+        );
+      }
+    }
+  if (!live()) return;
+  if (end < index.parts.length)
+    return { manifest, progress: JSON.stringify(motion), end };
+  const guide = await lessons(bucket, loc, index);
+  const totals = finishMotion(motion, coverage);
+  return {
+    manifest,
+    progress: null,
+    end,
+    lessons: JSON.stringify(guide),
+    motion: JSON.stringify(totals),
+    eligible: totals.pairs.some((p) => p.seconds >= MIN_CONNECTED_SECONDS),
+  };
+}
+
+// One bounded lease per alarm. Reclaim the cursor after a Worker restart.
+// A replacement, withdrawal, changed grant, pause or newer alarm wins over
+// an in-flight read. No async transaction and no model or movie request.
+export async function drainStudies(
+  storage: Pick<DurableObjectStorage, "sql" | "transactionSync">,
+  bucket: Bucket,
+  guild: string | null,
+  allowed: () => boolean,
+  at?: number,
+  readClock?: () => number,
+) {
+  const clock = readClock ?? (at === undefined ? Date.now : () => at);
+  const nowMs = at ?? clock();
+  const now = () => Math.floor(clock() / 1000);
+  const sql = storage.sql;
+  if (!guild || !bucket || !allowed()) return;
+  if ((studyWake(sql) ?? Infinity) > nowMs) {
+    if (!hasStudies(sql)) return;
+    const check = claimCheck(sql, nowMs);
+    if (!check) return;
+    const active = () => allowed() && checking(sql, check);
+    const loc = location(sql, guild, check, now());
+    const live = () =>
+      active() &&
+      !!loc &&
+      location(sql, guild, check, now())?.prefix === loc.prefix;
+    let delay = checkAfter;
+    try {
+      if (loc) {
+        const current = await inventory(bucket, loc.prefix, live);
+        if (current && current !== check.inventory && live()) {
+          restartStudy(storage, check, clock(), current);
+          return;
+        }
+      }
+    } catch {
+      // No evidence changes on a failed listing.
+      delay = 3600000;
+    }
+    if (active())
+      sql.exec(
+        "UPDATE hone_studies SET check_at=? WHERE id=? AND lease=?",
+        clock() + delay,
+        check.id,
+        check.lease,
+      );
+    return;
+  }
+  const work = sql
+    .exec<Work>(
+      `UPDATE hone_studies SET due=?1,lease=lease+1 WHERE id=(
+    SELECT s.id ${activeStudy} AND s.due<=?2 ORDER BY s.due,s.id LIMIT 1)
+    RETURNING id,source,team_id,lease,cursor,manifest,attempts,progress,inventory`,
+      nowMs + 90000,
+      nowMs,
+    )
+    .toArray()[0];
+  if (!work) return;
+  const active = () =>
+    allowed() &&
+    !!sql
+      .exec(
+        `SELECT 1 ${activeStudy} AND s.id=?1 AND s.lease=?2`,
+        work.id,
+        work.lease,
+      )
+      .toArray().length;
+  const loc = location(sql, guild, work, now());
+  const live = () =>
+    active() &&
+    !!loc &&
+    location(sql, guild, work, now())?.prefix === loc.prefix;
+  try {
+    if (!loc) throw new Error("Recording unavailable");
+    // Historical sidecars may be corrected in place. Own game jobs already
+    // get an immutable release path from the processor.
+    const revision = loc.history && (await inventory(bucket, loc.prefix, live));
+    if (!live()) return;
+    if (revision && work.inventory !== null && work.inventory !== revision) {
+      restartStudy(storage, work, clock(), revision);
+      return;
+    }
+    if (revision && !work.inventory) {
+      sql.exec(
+        "UPDATE hone_studies SET inventory=? WHERE id=? AND lease=?",
+        revision,
+        work.id,
+        work.lease,
+      );
+      work.inventory = revision;
+    }
+    const result = await examine(
+      bucket,
+      work,
+      loc,
+      live,
+      () => clock() >= nowMs + 5000,
+      chartCoverage(sql, work.team_id, work.source),
+    );
+    if (!result || !live()) return;
+    if (revision && result.progress === null) {
+      const final = await inventory(bucket, loc.prefix, live);
+      if (!final || !live()) return;
+      if (final !== revision) {
+        restartStudy(storage, work, clock(), final);
+        return;
+      }
+    }
+    storage.transactionSync(() => {
+      if (result.progress !== null) {
+        sql.exec(
+          `UPDATE hone_studies SET manifest=?,progress=?,cursor=?,due=?,attempts=0
+          WHERE id=? AND lease=?`,
+          result.manifest,
+          result.progress,
+          result.end,
+          clock() + 250,
+          work.id,
+          work.lease,
+        );
+        return;
+      }
+      sql.exec(
+        `UPDATE hone_studies SET status='ready',manifest=?,progress=NULL,cursor=?,motion=?,lessons=?,attempts=0,check_at=?
+        WHERE id=? AND lease=?`,
+        result.manifest,
+        result.end,
+        result.motion,
+        result.lessons,
+        loc.history ? clock() + checkAfter : null,
+        work.id,
+        work.lease,
+      );
+      // Session jerseys may be linked before a corrected recording finishes.
+      // Competitive colors still need a fresh staff confirmation.
+      if (
+        result.eligible &&
+        sql
+          .exec(
+            `WITH wearers AS MATERIALIZED (
+            ${assignedNumbers()} AND j.team_id=?1 AND j.id=substr(?2,6)
+            AND j.kind='scrimmage' AND n.goalie=0
+          )
+          SELECT 1 FROM json_each(?3,'$.pairs') q
+          JOIN wearers a ON a.number=100*(q.value->>'$.color')+(q.value->>'$.a')
+          JOIN wearers b ON b.number=100*(q.value->>'$.color')+(q.value->>'$.b')
+          WHERE ?2 LIKE 'game-%' AND a.person_id<>b.person_id AND q.value->>'$.seconds'>=?4
+          UNION ALL
+          SELECT 1 FROM confirmed_scrimmage_film f
+            JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
+          WHERE f.team_id=?1 AND f.game_id=?2
+          GROUP BY f.game_id,c.color HAVING count(DISTINCT f.person_id)>=2 LIMIT 1`,
+            work.team_id,
+            work.source,
+            result.motion,
+            MIN_CONNECTED_SECONDS,
+          )
+          .toArray().length
+      )
+        refreshHone(sql, now(), work.team_id);
+    });
+  } catch (error) {
+    if (!active()) return;
+    // Five attempts for incomplete sidecars. A storage outage may retry
+    // hourly for up to a day. A lost lease is not a failed read.
+    const attempts = error instanceof InterruptedRead ? 29 : 5;
+    const stop = work.attempts + 1 >= attempts;
+    sql.exec(
+      `UPDATE hone_studies SET attempts=attempts+1,due=?,status=?,check_at=?, inventory=?,
+      progress=CASE WHEN ? THEN NULL ELSE progress END WHERE id=? AND lease=?`,
+      clock() + Math.min(3600000, 10000 * 4 ** work.attempts),
+      stop ? "skipped" : "queued",
+      stop ? clock() + checkAfter : null,
+      !loc || error instanceof InterruptedRead ? null : work.inventory,
+      Number(stop),
+      work.id,
+      work.lease,
+    );
+  }
+}

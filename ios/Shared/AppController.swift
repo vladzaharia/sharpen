@@ -404,6 +404,7 @@ extension AppController: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        device.changedDocument()
         var eligible = webView.url.map(product.accepts) == true
         #if DEBUG && targetEnvironment(simulator)
             if SimulatorPreview.enabled { eligible = webView.url.map(SimulatorPreview.accepts) == true }
@@ -438,6 +439,7 @@ extension AppController: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        device.changedDocument()
         guard !restoredProcess else {
             failure()
             return

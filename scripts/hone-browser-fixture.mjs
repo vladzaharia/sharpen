@@ -6,6 +6,7 @@ import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
 import { game, people, slots } from "./gameday-fixture.mjs";
+import { filmPractice, focusChange } from "./hone-learning-fixture.mjs";
 import {
   gameId,
   scoutClip,
@@ -26,11 +27,11 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
-/** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
+/** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/learning-types").FocusChange|import("../src/team/coaching/learning-types").KitChange|import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
 /** @typedef {{clips:string[],writes:Write[],reads:number,replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
@@ -263,6 +264,8 @@ function save(data, body, staff) {
   const { practice } = data;
   assert.equal(body.team, data.team);
   assert.ok(body.requestId);
+  if (body.action === "focus" || body.action === "study-colors")
+    return focusChange(data, body, staff);
   if (body.action === "scrimmage-link") {
     const archive = data.scrimmages;
     assert.ok(
@@ -294,9 +297,10 @@ function save(data, body, staff) {
   assert.equal(body.revision, practice.revision);
   const change = body.change;
   switch (change.op) {
+    case "workout":
     case "strength":
       assert.ok(data.plus && data.hone);
-      practice.strength = recordStrength(practice.strength, change, now);
+      practice.strength = recordStrength(practice.strength, change, data.now);
       break;
     case "favorite":
       practice.favorites = change.save ? [change.drill] : [];
@@ -331,8 +335,9 @@ function save(data, body, staff) {
       practice.log = [
         {
           ...change,
-          id: "session",
-          at: now,
+          id: "12345678-9999-4444-bbbb-000000000000",
+          at: data.now,
+          ...(change.elapsed && { started: data.now - change.elapsed }),
           minutes: change.drills.reduce((total, i) => {
             const drill = catalog[i];
             assert.ok(drill);
@@ -355,6 +360,7 @@ export async function mockHone(
     staff = false,
     tier,
     archive,
+    learning,
     goalie,
     jerseyFrames,
     theme = "app",
@@ -476,6 +482,75 @@ export async function mockHone(
       },
     ];
   }
+  if (learning && archive) {
+    const s = data.scrimmages?.sessions[0];
+    assert.ok(s);
+    if (!staff) s.myNumber = 0;
+    const source = `scrimmage-${s.date}`;
+    data.learning = {
+      version: "b".repeat(24),
+      cards: [
+        {
+          id: "c".repeat(16),
+          source: "highlight",
+          kind: "pass",
+          title: "Completed pass",
+          role: "skater",
+          lesson: {
+            cue: "Watch for a lane to pass the puck back.",
+            check: "Show your blade as the puck arrives.",
+            ice: { i: 24, count: 2, net: false, detail: "2s" },
+            away: 4,
+            awayFocus: "Stay low as you receive.",
+          },
+          samples: [
+            {
+              game: source,
+              title: "Scrimmage",
+              session: "scrimmage",
+              startsAt: s.startsAt,
+              ...(!staff && { shift: 1 }),
+              jump: { kind: "replay", id: source, at: 14, highlight: "pass" },
+            },
+          ],
+        },
+      ],
+    };
+  } else if (learning) filmPractice(data, staff);
+  if (staff && learning && !archive) {
+    const captain = roster[1];
+    assert.ok(captain && captain.id !== self.id);
+    data.practice.self = captain;
+    Object.assign(server.viewer, { personId: captain.id });
+    await page.route(`${origin}/api/gameday/players**`, (route) =>
+      route.fulfill({
+        json: {
+          guildId,
+          timeZone: zone,
+          csrf: "csrf",
+          teams: [team],
+          team,
+          viewer: server.viewer,
+          count: 2,
+          groups: [
+            {
+              kind: "skater",
+              position: "C",
+              players: [self, captain].map((p) => ({
+                personId: p.id,
+                name: p.name,
+                number: p.number,
+                rank: p === captain ? "captain" : "player",
+                positions: ["C"],
+                suspended: false,
+                hasContact: false,
+              })),
+            },
+          ],
+        },
+      }),
+    );
+  }
   const base = staff ? "/api/gameday/hone" : "/api/player/hone";
   /** @type {Traffic} */
   const traffic = { clips: [], writes: [], reads: 0, replays: [] };
@@ -561,6 +636,8 @@ export async function mockHone(
         assert.equal(pathname, base);
         assert.equal(req.headers()["x-csrf-token"], data.csrf);
         const body = req.postDataJSON();
+        if (body.action === "practice")
+          data.now = await page.evaluate(() => Math.floor(Date.now() / 1000));
         save(data, body, staff);
         traffic.writes.push(body);
       } else {

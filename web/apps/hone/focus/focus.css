@@ -1,0 +1,210 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-film-focus :is(h2, h3, p) {
+    margin: 0;
+  }
+  .hf-bar,
+  .hf-browse,
+  .hf-pager,
+  .hf-line,
+  .hf-links,
+  .hf-media {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+  }
+  .hf-bar,
+  .hf-browse,
+  .hf-line {
+    justify-content: space-between;
+  }
+  .hf-bar > *,
+  .hf-line > * {
+    min-inline-size: 0;
+  }
+  .hf-pager {
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 0;
+    font-size: var(--text-sm);
+  }
+  .hf-pager span {
+    min-inline-size: 5.75em;
+    text-align: center;
+  }
+  .hf-links .button[aria-pressed="true"] {
+    color: var(--accent);
+    background: var(--selected);
+    border-color: currentColor;
+  }
+  .hf-grid,
+  .hf-stack,
+  .hf-task,
+  .hf-lead,
+  .hf-sample,
+  .hf-reading,
+  .hf-progress {
+    display: grid;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-sm);
+  }
+  .hf-grid,
+  .hf-stack {
+    gap: var(--space);
+    align-items: start;
+  }
+  .hf-lead p {
+    font-size: var(--text-lg);
+  }
+  .hf-lead > .hf-line > div {
+    flex: 1 1 9rem;
+  }
+  .hf-lead .button {
+    padding-inline: var(--space-sm);
+  }
+  .hf-meta,
+  .hf-history {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .hf-count {
+    color: var(--accent);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+  .hf-study,
+  .hf-training {
+    gap: var(--space);
+  }
+  .hf-progress,
+  .hf-reading,
+  .hf-sample {
+    gap: var(--space-xs);
+  }
+  .hf-sample,
+  :where(.hf-task) + .hf-task {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
+  .hf-media {
+    margin-block-start: var(--space-xs);
+  }
+  .hf-history > summary {
+    color: var(--accent);
+    font-weight: var(--weight-strong);
+    min-block-size: var(--control-height);
+  }
+  .hf-history .hf-sample {
+    color: var(--ink);
+    font-size: var(--text-md);
+    padding-block: var(--space-sm);
+  }
+  .hf-task {
+    grid-template-columns: min(31%, 8rem) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space);
+  }
+  .hf-task > svg {
+    display: block;
+    block-size: auto;
+    inline-size: 100%;
+    border-radius: var(--radius);
+  }
+  .hf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+  }
+  .hf-actions > .button {
+    flex: 1 1 max-content;
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+  .hf-task > .hf-actions,
+  .hf-task > p,
+  .hf-task > .button {
+    grid-column: 1 / -1;
+  }
+  .hf-task .hf-meta {
+    display: block;
+    margin-block-start: var(--space-xs);
+  }
+  .hf-progress {
+    padding-inline: clamp(12px, 3.6dvw, 20px);
+  }
+  .hf-browser {
+    block-size: min(100%, 45rem);
+  }
+  .hf-browser .layer-body {
+    gap: var(--space-sm);
+  }
+  .hf-filters {
+    display: grid;
+    min-inline-size: 0;
+    align-items: end;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--space-sm);
+  }
+  .hf-filters > :first-child {
+    grid-column: 1 / -1;
+  }
+  .hf-browser .list-row {
+    padding-inline: var(--space-sm) 0;
+  }
+  .hf-browser .list-row:has([aria-current="true"]) {
+    color: var(--accent);
+    background: var(--selected);
+  }
+  @container practice (inline-size >= 45rem) {
+    .hf-grid {
+      grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+      gap: calc(var(--space) * 1.5);
+    }
+  }
+  @container practice (inline-size < 40rem) {
+    .hf-browse,
+    .hf-links {
+      flex: 1 1 100%;
+    }
+    .hf-browse > .button,
+    .hf-links > .button,
+    .hf-media > .button {
+      flex: 1 1 auto;
+      padding-inline: var(--space-sm);
+    }
+  }
+  @container practice (inline-size < 21rem) {
+    .hf-browse:has(.hf-pager) .hf-extended {
+      display: none;
+    }
+    .hf-links > .button {
+      font-size: var(--text-sm);
+    }
+  }
+  @container (inline-size < 22rem) {
+    .hf-task {
+      column-gap: var(--space-sm);
+    }
+  }
+  @container (inline-size < 16rem) {
+    .hf-lead > .hf-line > .button {
+      flex: 1 1 100%;
+    }
+  }
+  @container (inline-size < 14rem) {
+    .hf-task {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hf-task > svg {
+      max-inline-size: 8rem;
+      justify-self: center;
+    }
+    .hf-pager {
+      margin-inline: auto;
+    }
+  }
+}

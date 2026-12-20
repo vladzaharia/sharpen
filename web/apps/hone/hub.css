@@ -257,13 +257,19 @@
   .hone-read .hone-meta {
     font-weight: var(--weight-regular);
   }
-  .hone-read > strong {
+  .hone-read > .hone-rate {
+    text-align: end;
+    margin-inline-start: auto;
+    flex: 0 0 38%;
+    text-wrap: balance;
+  }
+  .hone-rate strong {
     font-size: var(--text-xl);
     white-space: nowrap;
-    margin-inline-start: auto;
     font-variant-numeric: tabular-nums;
   }
-  .hone-read > :is(strong, svg) {
+  .hone-rate strong,
+  .hone-today .hone-read > svg {
     color: var(--accent);
     flex: none;
   }
@@ -284,7 +290,12 @@
     .hone-read > span {
       flex-basis: 100%;
     }
-    .hone-read > strong {
+    .hone-read > .hone-rate {
+      display: flex;
+      flex: 1 1 0;
+      align-items: baseline;
+      flex-wrap: wrap;
+      text-align: start;
       margin-inline-start: 0;
     }
     .hone-exercise .hone-rink-map {

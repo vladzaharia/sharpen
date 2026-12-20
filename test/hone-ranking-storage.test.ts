@@ -1,14 +1,18 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { REVIEW_GUILD } from "../src/review/club";
 import { factorKeys } from "../src/team/coaching/factors";
 import { chooseFactors } from "../src/team/coaching/preferences";
 import { gamedaySnapshot } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
+import { setOverride } from "../src/team/ranks";
 import {
   ensureRoster,
+  moveSlot,
   REBUILD_FAILED,
   readRoster,
+  SPARE,
   slotPosition,
 } from "../src/team/roster";
 import { readEvidence } from "../src/team/smartmatch/evidence";
@@ -21,7 +25,7 @@ import {
   pairsFor,
   recompute,
 } from "../src/team/smartmatch/store";
-import { workshop } from "./helpers";
+import { namespace, workshop } from "./helpers";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -171,6 +175,135 @@ const enable = (sql: SqlStorage) =>
   sql.exec(
     "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
   );
+
+describe("Workshop draft roster labels", () => {
+  function seed(sql: SqlStorage) {
+    setup(sql);
+    enable(sql);
+    sql.exec(`INSERT INTO profiles(discord_id,person_id) VALUES
+      ('captain','t-a'),('alternate','t-d'),('player','t-b')`);
+    setOverride(sql, { administrator: true }, "t", "t-a", "captain", "test");
+    setOverride(sql, { administrator: true }, "t", "t-d", "alternate", "test");
+    sql.exec("UPDATE people SET name='Player '||upper(substr(id,3)),number=''");
+    sql.exec(
+      "UPDATE people SET name='Sam',number=iif(id='t-a','0','8') WHERE id IN ('t-a','t-d')",
+    );
+  }
+
+  async function panel(
+    id = "captain",
+    surface: "gameday" | "player" = "gameday",
+    server = workshop(),
+  ) {
+    const { result } = await server.honePanel(
+      { id, name: id, roles: [], permissions: "0" },
+      surface,
+      "t",
+    );
+    if (!result || !("practice" in result))
+      throw new Error("Expected a coaching view");
+    return result;
+  }
+
+  it("keeps current on-ice labels and versions separate from anonymous draft insights", async () => {
+    await run(seed);
+    const before = await panel();
+    expect(before.draft?.revision).toBe(7);
+    expect(before.draftRoster).toMatchObject({
+      revision: 7,
+      version: before.draft?.evidenceVersion,
+    });
+    expect(before.draft).not.toHaveProperty("draftRoster");
+    expect(before.draftRoster?.labels).toContainEqual(["L1C", "#0 Sam"]);
+    expect(before.draftRoster?.labels).toContainEqual(["L2C", "#8 Sam"]);
+    await run((sql) => {
+      const swap = moveSlot(sql, "next", "captain", "L1C", "L2C", 7, now);
+      moveSlot(sql, "next", "captain", "L2W2", SPARE, swap.revision, now);
+      official(sql, 20);
+    });
+    const { draft, draftRoster } = await panel("alternate");
+    expect(draft?.revision).toBe(9);
+    expect(draft?.evidenceVersion).toBeTypeOf("number");
+    expect(draft?.evidenceVersion).not.toBe(before.draft?.evidenceVersion);
+    expect(JSON.stringify(draft)).not.toMatch(
+      /Sam|Player [A-K]\b|t-[a-k]|draftRoster|personId|rankUsed|rating/,
+    );
+    expect(draftRoster?.labels).toHaveLength(10);
+    expect(draftRoster).toStrictEqual({
+      team: "t",
+      game: "next",
+      revision: draft?.revision,
+      version: draft?.evidenceVersion,
+      labels: expect.arrayContaining([
+        ["L1W1", "Player B"],
+        ["L1C", "#8 Sam"],
+        ["L1W2", "Player C"],
+        ["L2W1", "Player E"],
+        ["L2C", "#0 Sam"],
+        ["P1L", "Player G"],
+        ["P1R", "Player H"],
+        ["P2L", "Player I"],
+        ["P2R", "Player J"],
+        ["G1", "Player K"],
+      ]),
+    });
+  });
+
+  it("rechecks contact blocks and withholds indistinguishable names even on an unchanged draft", async () => {
+    await run(seed);
+    expect((await panel()).draftRoster?.labels).toHaveLength(11);
+    await run((sql) => {
+      sql.exec(
+        "INSERT INTO person_blocks VALUES ('block','player','captain','player',0)",
+      );
+      sql.exec("UPDATE people SET number='0' WHERE id='t-d'");
+    });
+    const data = await panel();
+    expect(data.practice.roster.some((p) => p.id === "t-b")).toBe(false);
+    expect(data.draftRoster?.labels).toHaveLength(8);
+    expect(data.draftRoster?.labels.map(([slot]) => slot)).not.toContain(
+      "L1W1",
+    );
+    expect(JSON.stringify(data.draftRoster)).not.toMatch(
+      /Sam|Player B|t-[a-k]/,
+    );
+    expect((await panel("alternate")).draftRoster?.labels).toContainEqual([
+      "L1W1",
+      "Player B",
+    ]);
+    await run((sql) => {
+      sql.exec(
+        "INSERT INTO members(id,name,left_at) VALUES ('captain','Sam',1)",
+      );
+    });
+    const inactive = await panel();
+    expect(inactive.practice.roster).toEqual([]);
+    expect(inactive).not.toHaveProperty("draftRoster");
+  });
+
+  it("omits labels on the player surface, in review clubs and without a grant, Hone or a draft", async () => {
+    await run(seed);
+    expect(await panel("captain", "player")).not.toHaveProperty("draftRoster");
+    const review = namespace().getByName(REVIEW_GUILD);
+    await runInDurableObject(review, (_, { storage }) =>
+      storage.transactionSync(() => seed(storage.sql)),
+    );
+    const sample = await panel("captain", "gameday", review);
+    expect(sample).toMatchObject({ plus: true, draft: { revision: 7 } });
+    expect(sample).not.toHaveProperty("draftRoster");
+    for (const change of [
+      "UPDATE team_hone SET plus_granted=0",
+      "UPDATE team_hone SET plus_granted=1,plus_enabled=0",
+      "UPDATE team_hone SET plus_enabled=1,enabled=0",
+      "UPDATE team_hone SET enabled=1; DELETE FROM rosters WHERE game_id='next'",
+    ]) {
+      await run((sql) => {
+        sql.exec(change);
+      });
+      expect(await panel(), change).not.toHaveProperty("draftRoster");
+    }
+  });
+});
 
 describe("Workshop draft evidence", () => {
   it("uses role-specific sheet totals, honors corrections and compares without writing or identifying anyone", () =>

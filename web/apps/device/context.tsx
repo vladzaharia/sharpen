@@ -1,9 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  createContext,
   type ReactNode,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -17,7 +15,6 @@ import {
   type Snapshot,
 } from "../../../src/mobile/model";
 import {
-  type CheckRange,
   type Preferences,
   planned,
   preferenceKey,
@@ -32,34 +29,10 @@ import {
   type Reply,
   send,
 } from "./bridge";
+import { DeviceContext, type Options } from "./phone-state";
 import { refreshAgenda } from "./refresh";
 
-type Options = {
-  enabled?: boolean;
-  plan?: string;
-  ranges?: CheckRange[];
-  time?: number;
-};
-export type Phone = {
-  native: boolean;
-  agenda?: Agenda;
-  snapshot?: Snapshot;
-  settings: Preferences;
-  save: (settings: Preferences) => boolean;
-  refresh: () => void;
-  loading: boolean;
-  failed: boolean;
-  unavailable?: string;
-  refreshing: boolean;
-  supports: (feature: Feature) => boolean;
-  request: (feature: Feature, options: Options) => Promise<Reply>;
-  status?: Reply;
-  checkedAt?: number;
-  syncing: boolean;
-};
-
-const DeviceContext = createContext<Phone | null>(null);
-export const usePhone = () => useContext(DeviceContext);
+export { type Phone, usePhone } from "./phone-state";
 
 type Viewer = {
   app: DeviceApp;

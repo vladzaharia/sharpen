@@ -140,11 +140,11 @@ function bounds(scene: Scene, actors: Actor[]) {
   const width = Math.max(
     w,
     h * aspect,
-    (right - left) / 0.915,
-    (aspect * (bottom - top)) / 0.863,
+    (right - left) / 0.889,
+    (aspect * (bottom - top)) / 0.817,
   );
   const height = width / aspect;
-  const margin = width * 0.041;
+  const margin = width * 0.055;
   return {
     x: round(clamp(x + (w - width) / 2, right + margin - width, left - margin)),
     y: round(
@@ -156,100 +156,104 @@ function bounds(scene: Scene, actors: Actor[]) {
   };
 }
 
+// Stable for a whole play, measured in sweater units. Prefer a short leader.
 const offsets: Point[] = [
-  [0, -23],
-  [0, 23],
-  [-24, 0],
-  [24, 0],
-  [-19, -18],
-  [19, -18],
-  [-19, 18],
-  [19, 18],
+  [0, 0],
+  ...[24, 32, 40].flatMap((step) => {
+    const diagonal = Math.round(step * 0.78);
+    return [
+      [0, -step],
+      [0, step],
+      [-step - 3, 0],
+      [step + 3, 0],
+      [-diagonal, -diagonal],
+      [diagonal, -diagonal],
+      [-diagonal, diagonal],
+      [diagonal, diagonal],
+    ] as Point[];
+  }),
 ];
 
-/** Pick one offset for the entire move so initials stay put through a pass.
- * Work in 500 × 300 display units, including the small-area marker scale. */
+/** Numbers stay upright and never swap sides while a player moves. Compare
+ * the sweater with the puck and earlier jerseys throughout the same move.
+ * Only the drawing moves. The dot and leader keep the exact skate position. */
 function labels(scene: Scene, actors: Actor[], box: ReturnType<typeof bounds>) {
   const result = new Map<string, Point>();
-  if (!scene.tracks.p) return result;
   const scale = scene.markerScale ?? 1;
-  const puckRadius = scene.focus === "p" ? 9 : 7;
+  const unit = box.unit * scale;
   const project = ([x, y]: Point): Point => [
-    (x - box.x) / box.unit,
-    (y - box.y) / box.unit,
+    (x - box.x) / unit,
+    (y - box.y) / unit,
   ];
-  const samples = Array.from(
-    { length: 101 },
-    (_, time) =>
-      new Map(actors.map(({ id, frames }) => [id, project(at(frames, time))])),
-  );
+  const puckRadius = (scene.focus === "p" ? 11 : 9) / scale;
   const cones = scene.cones?.map(project) ?? [];
-  for (const { id } of actors) {
-    if (id === "p") continue;
-    // Reserve the initials' full box, including the puck's white edge.
-    const halfWidth = id.replace(/^-/, "").length > 1 ? 11 : 7;
-    const nearPuck = samples.some((frame) => {
-      const player = frame.get(id);
-      const puck = frame.get("p");
-      return (
-        player &&
-        puck &&
-        Math.hypot(
-          Math.max(0, Math.abs(player[0] - puck[0]) - halfWidth * scale),
-          Math.max(0, Math.abs(player[1] - puck[1]) - 9 * scale),
-        ) <= puckRadius
-      );
-    });
-    if (!nearPuck) continue;
+  const samples = actors.map(({ id, frames }) => ({
+    id,
+    points: Array.from({ length: 201 }, (_, i) => project(at(frames, i / 2))),
+  }));
+  const puck = samples.find(({ id }) => id === "p")?.points;
+  const skaters = samples
+    .filter(({ id }) => id !== "p")
+    .sort(
+      (a, b) => Number(b.id === scene.focus) - Number(a.id === scene.focus),
+    );
+  for (const [index, { id, points }] of skaters.entries()) {
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    const left = Math.min(...xs) - 26;
+    const right = 500 / scale - Math.max(...xs) - 26;
+    const top = Math.min(...ys) - 21;
+    const bottom = 300 / scale - Math.max(...ys) - (id === "G" ? 25 : 20);
+    const obstacles: [number, number, number, number][] = [];
+    const earlier = skaters.slice(0, index);
+    for (const [i, [x, y]] of points.entries()) {
+      const add = ([a, b]: Point, w: number, h: number) => {
+        if (Math.abs(x - a) < w + 50 && Math.abs(y - b) < h + 50)
+          obstacles.push([a - x, b - y, w, h]);
+      };
+      const disk = puck?.[i];
+      if (disk) add(disk, 14 + puckRadius, 10 + puckRadius);
+      for (const cone of cones) add(cone, 20, 17);
+      for (const other of earlier) {
+        const point = other.points[i];
+        if (!point) continue;
+        const [dx, dy] = result.get(other.id) ?? [0, 0];
+        add([point[0] + dx, point[1] + dy], 38, 32);
+      }
+    }
     let best = -Infinity;
     for (const [dx, dy] of offsets) {
-      let worst = Infinity;
-      let total = 0;
-      for (const frame of samples) {
-        const player = frame.get(id);
-        if (!player) continue;
-        const cx = player[0] + dx * scale;
-        const cy = player[1] + dy * scale;
-        let margin = Math.min(cx - 13, 487 - cx, cy - 10, 290 - cy);
-        const gap = (a: number, b: number) =>
-          Math.hypot(
-            Math.max(0, Math.abs(cx - a) - 11 * scale),
-            Math.max(0, Math.abs(cy - b) - 9 * scale),
-          );
-        for (const [other, [a, b]] of frame.entries()) {
-          if (other === id) continue;
-          margin = Math.min(
-            margin,
-            gap(a, b) - (other === "p" ? puckRadius : 15 * scale),
-          );
-          const placed = result.get(other);
-          if (placed)
-            margin = Math.min(
-              margin,
-              gap(a + placed[0] * scale, b + placed[1] * scale) - 11 * scale,
-            );
-        }
-        for (const [a, b] of cones) margin = Math.min(margin, gap(a, b) - 6);
-        worst = Math.min(worst, margin);
-        total += Math.min(margin, 6);
+      const margin = Math.min(left + dx, right - dx, top + dy, bottom - dy);
+      if (margin < 0 && (dx || dy)) continue;
+      let gap = 4;
+      for (const [a, b, w, h] of obstacles) {
+        gap = Math.min(
+          gap,
+          Math.max(Math.abs(dx - a) - w, Math.abs(dy - b) - h),
+        );
       }
-      const score = worst + total / 180;
+      if (!dx && !dy && gap >= 0) break;
+      // Distance is secondary to keeping every digit clear.
+      const score = gap - Math.hypot(dx, dy) / 15;
       if (score > best) {
-        result.set(id, [dx, dy]);
+        if (dx || dy) result.set(id, [dx, dy]);
         best = score;
       }
+      if (gap === 4) break;
     }
   }
   return result;
 }
 
-export function layout(scene: Scene) {
+export function layout(scene: Scene, numbered = true) {
   const actors = Object.entries(scene.tracks).map(([id, track]) => ({
     id,
     frames: course(track),
   }));
   const box = bounds(scene, actors);
-  const places = labels(scene, actors, box);
+  const places = numbered
+    ? labels(scene, actors, box)
+    : new Map<string, Point>();
   const facing = scene.facing?.map<Keyframe>(([time, degrees]) => [
     time,
     degrees,

@@ -220,6 +220,8 @@ jobs:
             profile,
             gameday-1,
             gameday-2,
+            hone,
+            identity,
             guides,
             components,
             players-1,

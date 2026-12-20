@@ -1,4 +1,5 @@
 import {
+  highlightId,
   highlightNames,
   type ReplayHighlight,
 } from "../../../../src/team/coaching/replay-highlights";
@@ -18,13 +19,17 @@ export const controlLabels = {
   contested: "Puck battle",
 } as const;
 export const atEvent = (e: Jump) => e.stamp ?? e.at;
+export { highlightId };
+// Coaching reads always include the metric after the clip id.
+export const isHighlightId = (id?: string) =>
+  !!id && !id.includes("/") && id.startsWith("highlight-");
 export const jumpId = (e: Jump) =>
   e.eventId ??
   e.moment?.id ??
   (e.control
     ? `control-${e.at}`
     : e.highlight
-      ? `highlight-${e.highlight.kind}-${e.at}`
+      ? highlightId(e.highlight)
       : e.shift !== undefined
         ? `shift-${e.shift}`
         : e.goal

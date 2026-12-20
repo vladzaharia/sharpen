@@ -10,6 +10,8 @@ import type { PracticeLog } from "../../../../src/team/coaching/practice-api";
 import { groupLabel, previewDrill } from "../../../../src/training/practice";
 import { plural, stamp } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
+import { clock } from "../away/tools";
+import { SaveWorkout } from "../health";
 import { PlannerStyles, SessionDrills } from "./planner";
 import {
   duration,
@@ -54,12 +56,17 @@ function Entry({
               </span>
             )}
           </span>
-          <strong>{minutes} min</strong>
+          <strong>
+            {session.started !== undefined
+              ? clock(at - session.started)
+              : `${minutes} min`}
+          </strong>
         </span>
       </summary>
       {expanded && (
         <>
           <SessionDrills session={session} open={open} />
+          <SaveWorkout kind="hockey" entry={session} />
           <Button
             variant="quiet"
             disabled={editor.busy}
@@ -102,7 +109,13 @@ export function Log({ editor, open, viewPlan }: HistoryProps) {
   const groups = new Set(log.map((s) => s.people));
   const active = groups.size > 1 && groups.has(filter) ? filter : 0;
   const entries = active ? log.filter((s) => s.people === active) : log;
-  const minutes = entries.reduce((sum, s) => sum + s.minutes, 0);
+  const minutes = Math.round(
+    entries.reduce(
+      (sum, s) =>
+        sum + (s.started === undefined ? s.minutes * 60 : s.at - s.started),
+      0,
+    ) / 60,
+  );
   const count = entries.reduce((sum, s) => sum + s.drills.length, 0);
   return (
     <div className="hp-stack hp-log">

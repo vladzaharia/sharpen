@@ -7,7 +7,7 @@ import { disabledFactors } from "../coaching/preferences";
 import { signalRevision } from "../coaching/signals";
 import type { DraftInput, DraftLookup } from "./build";
 import { readDivisionPrior, readEvidence } from "./evidence";
-import { filmOverlaps, withFilm } from "./film";
+import { filmPreferences, type ReplayExample, withFilm } from "./film";
 import { lineupSettings } from "./method";
 import { readProjection } from "./projection";
 import {
@@ -100,13 +100,32 @@ export function levelsFor(
   return out;
 }
 
+// Keep numbered-line history out of both the second pass and its change
+// detector when Time together is off. The same sheet still supplies totals.
+function draftProjection(...args: Parameters<typeof readProjection>) {
+  const projection = readProjection(...args);
+  if (projection?.disabled?.includes("chemistry") && !projection.positional)
+    projection.production = projection.production.map(
+      ({ numberedLine: _, ...row }) => row,
+    );
+  return projection;
+}
+
+/** Internal evidence for staff explanations, keyed by the same F key in
+ * either format. The automatic model never receives the example metadata. */
+export type PairHistory = ReturnType<DraftLookup> & {
+  replayPairs?: ReadonlySet<string>;
+  replayExamples?: ReadonlyMap<string, ReplayExample>;
+  chartExamples?: ReadonlyMap<string, ReplayExample>;
+};
+
 /** Pair scores keyed by `pairKey`; with `personIds`, only pairs whose two people are both named. */
 export function pairsFor(sql: Sql, teamId: string): Record<string, number>;
 export function pairsFor(
   sql: Sql,
   teamId: string,
   personIds: readonly string[],
-): DraftLookup;
+): (...args: Parameters<DraftLookup>) => PairHistory;
 export function pairsFor(
   sql: Sql,
   teamId: string,
@@ -146,7 +165,7 @@ export function pairsFor(
       options.lineupEnabled &&
       options.method === "smartmatch";
     const projection = active
-      ? readProjection(
+      ? draftProjection(
           sql,
           teamId,
           gameId,
@@ -155,10 +174,22 @@ export function pairsFor(
           Object.keys(out).length > 0,
         )
       : null;
-    const historicalPairs = { ...out };
+    const familiarity = !projection?.disabled?.includes("chemistry");
+    const historicalPairs = familiarity ? { ...out } : {};
+    const replayExamples = new Map<string, ReplayExample>();
+    const chartExamples = new Map<string, ReplayExample>();
     const scores =
-      active && honePlusEnabled
-        ? withFilm(sql, teamId, gameId, historicalPairs, wanted, positional)
+      active && familiarity && honePlusEnabled
+        ? withFilm(
+            sql,
+            teamId,
+            gameId,
+            historicalPairs,
+            wanted,
+            positional,
+            replayExamples,
+            chartExamples,
+          )
         : historicalPairs;
     // Both the original builder and the optional second pass must respect
     // the upcoming availability window, including when rotation is off.
@@ -189,6 +220,10 @@ export function pairsFor(
     return {
       pairs: rated ? scores : null,
       historicalPairs,
+      ...(chartExamples.size ? { chartExamples } : {}),
+      ...(replayExamples.size
+        ? { replayPairs: new Set(replayExamples.keys()), replayExamples }
+        : {}),
       projection,
     };
   };
@@ -206,7 +241,7 @@ export function modelVersion(
   const { options, honePlusEnabled } = lineupSettings(sql, teamId);
   if (!options.lineupEnabled || options.method !== "smartmatch") return version;
   const projection = gameId
-    ? readProjection(
+    ? draftProjection(
         sql,
         teamId,
         gameId,
@@ -214,8 +249,10 @@ export function modelVersion(
         honePlusEnabled,
       )
     : null;
-  const overlaps = honePlusEnabled ? filmOverlaps(sql, teamId, gameId) : [];
   const settings = gameId ? [] : disabledFactors(sql, teamId);
+  const familiarity = !(projection?.disabled ?? settings).includes("chemistry");
+  const overlaps =
+    honePlusEnabled && familiarity ? filmPreferences(sql, teamId, gameId) : [];
   const revision =
     gameId && honePlusEnabled && purpose === "review"
       ? signalRevision(sql, teamId, gameId)
@@ -239,6 +276,9 @@ export function modelVersion(
           projection,
           settings,
           revision,
+          // Cached drafts from before the switch covered the first pass
+          // may still include pair costs even with the factor disabled.
+          ...(!familiarity && version ? ["no-pair-costs"] : []),
         ]),
       ).slice(0, 12),
       16,

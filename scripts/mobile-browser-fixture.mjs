@@ -585,6 +585,7 @@ export async function installPhone(
         "alerts",
         "background",
         "directions",
+        "workout",
         "save",
         "follow",
         "search",

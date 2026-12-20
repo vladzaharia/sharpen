@@ -2,6 +2,7 @@ import type {
   StrengthChange,
   StrengthState,
 } from "../../training/away/session";
+import type { WorkoutChange } from "../../training/away/workout";
 import type { RankRoles } from "../ranks";
 
 /** Drill keys index the stable catalog. Never use an index as a player-facing number. */
@@ -25,6 +26,7 @@ export type SharedSkate = IcePlan & {
   mine: boolean;
 };
 export type PracticeLog = {
+  started?: number;
   id: string;
   at: number;
   drills: number[];
@@ -45,6 +47,7 @@ export type PracticeState = {
 };
 export type PracticeChange =
   | StrengthChange
+  | WorkoutChange
   | { op: "favorite"; drill: number; save: boolean }
   | {
       op: "build";
@@ -56,7 +59,13 @@ export type PracticeChange =
   | { op: "share" }
   | { op: "unshare"; id: string }
   | { op: "copy"; id: string }
-  | { op: "complete"; drills: number[]; people: number; goalie: boolean }
+  | {
+      op: "complete";
+      elapsed?: number;
+      drills: number[];
+      people: number;
+      goalie: boolean;
+    }
   | { op: "forget"; id: string };
 export type PracticeActor = {
   /** Server-only. The acting member's live roles take precedence over cached roles. */

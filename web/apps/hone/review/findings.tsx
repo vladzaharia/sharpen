@@ -15,6 +15,7 @@ import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
 import { summaries } from "../../../../src/training/summary";
 import { dayLabel } from "../../../team/format";
+import { opportunityFor } from "../learning";
 import { Lesson, References, stopPlayback } from "../lesson";
 import { coachingSetup, drillFor } from "../training-choice";
 import { History } from "./clips";
@@ -196,6 +197,7 @@ export function Film({
   const { data, staff, report, practice } = surface;
   const { key, subject, game } = page;
   const { title, findings } = resolve(data, subject);
+  const card = opportunityFor(data, subject, key, game);
   const history = findings?.find((f) => f.key === key);
   const finding = history && forGame([history], game)[0];
   if (!title || !history || !finding)
@@ -267,6 +269,11 @@ export function Film({
             {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
           </div>
           <Drill practice={practice} drill={drill} setup={setup} />
+          {card && surface.learn && (
+            <Button onClick={() => surface.learn?.(card.id)}>
+              Practice from film
+            </Button>
+          )}
           <details className="hr-references" onToggle={stopPlayback}>
             <summary>Videos and guides</summary>
             <References i={drill} x={setup?.x} />

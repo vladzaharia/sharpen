@@ -386,6 +386,8 @@ import {
   coachingPanel,
   type HoneSurface,
 } from "./team/coaching/service";
+import { drainStudies } from "./team/coaching/study-index";
+import { studyAlarm } from "./team/coaching/study-store";
 import {
   type MediaAction,
   mediaOperation,
@@ -882,7 +884,8 @@ export class Workshop extends DurableObject<Env> {
       // A server nobody has used since the deploy still runs its scrub, so its posts are not held.
       else if (
         scrubWake(ctx.storage) !== undefined ||
-        replayCleanupWake(ctx.storage.sql) !== undefined
+        replayCleanupWake(ctx.storage.sql) !== undefined ||
+        studyAlarm(ctx.storage.sql) !== undefined
       )
         await this.schedule();
       await this.afterMigrations();
@@ -1305,6 +1308,8 @@ export class Workshop extends DurableObject<Env> {
         }),
       );
     });
+    if (enabled && studyAlarm(this.ctx.storage.sql) !== undefined)
+      await this.schedule();
     return { honeEnabled: enabled };
   }
   /** Pauses or resumes this server. The audit row is written first, so a pause is never unrecorded. A server already in that state records and changes nothing, and two calls never interleave. */
@@ -2472,10 +2477,12 @@ export class Workshop extends DurableObject<Env> {
       update,
     );
     if (
-      (result.state === "failed" ||
+      (result.state === "complete" &&
+        studyAlarm(this.ctx.storage.sql) !== undefined) ||
+      ((result.state === "failed" ||
         result.state === "uncertain" ||
         result.state === "cancelled") &&
-      replayCleanupWake(this.ctx.storage.sql) !== undefined
+        replayCleanupWake(this.ctx.storage.sql) !== undefined)
     )
       await this.schedule();
     return result;
@@ -10030,6 +10037,19 @@ export class Workshop extends DurableObject<Env> {
       });
     await this.flushing;
     await this.heartbeat();
+    if (
+      !this.review &&
+      !this.teamOff() &&
+      (studyAlarm(this.ctx.storage.sql) ?? Infinity) <= Date.now()
+    ) {
+      await drainStudies(
+        this.ctx.storage,
+        this.env.HONE_FILM,
+        this.serverIdOrNull(),
+        () => !this.suspended() && !this.teamOff(),
+      );
+      await this.schedule();
+    }
   }
   /** The sharpening tick's series step: at most 10 due series, each in its own transaction. */
   private expandDueSeries(): void {
@@ -11117,6 +11137,10 @@ export class Workshop extends DurableObject<Env> {
     const now = Date.now();
     const times: number[] = [];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
+    if (this.serverIdOrNull() && !this.teamOff()) {
+      const study = studyAlarm(this.ctx.storage.sql);
+      if (study !== undefined) times.push(Math.max(now + 250, study));
+    }
     const activity = nextActivity(this.ctx.storage);
     if (activity !== null) times.push(Math.max(now + 100, activity));
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");

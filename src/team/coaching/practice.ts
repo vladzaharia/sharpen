@@ -7,6 +7,7 @@ import {
   summaries,
   validSetup,
 } from "../../training/summary";
+import { maxWorkoutSeconds } from "../../training/timing";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
 import { effectiveRank, type Rank } from "../ranks";
@@ -500,6 +501,7 @@ export function applyPractice(
   check(input && typeof input === "object");
   const change = input as PracticeChange;
   switch (change.op) {
+    case "workout":
     case "strength":
       check(
         lineupSettings(sql, a.teamId).honePlusEnabled,
@@ -562,8 +564,23 @@ export function applyPractice(
           minutes <= 120 &&
           drills.every((i) => validSetup(i, people, goalie)),
       );
+      const { elapsed } = change;
+      check(
+        elapsed === undefined ||
+          (Number.isSafeInteger(elapsed) &&
+            elapsed > 0 &&
+            elapsed <= maxWorkoutSeconds),
+      );
       state.log = [
-        { id: crypto.randomUUID(), at: a.now, people, goalie, minutes, drills },
+        {
+          id: crypto.randomUUID(),
+          at: a.now,
+          people,
+          goalie,
+          minutes,
+          drills,
+          ...(elapsed !== undefined && { started: a.now - elapsed }),
+        },
         ...state.log,
       ].slice(0, 100);
       break;

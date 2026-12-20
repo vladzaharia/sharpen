@@ -40,6 +40,7 @@ final class DeviceBridge {
     private final Routes routes;
     private final boolean stride;
     private final HockeyDevice device;
+    private final WorkoutHealth health;
     private final GameAlerts alerts;
     private final HockeyCalendars calendars;
     private final ActivityResultLauncher<String[]> permissions;
@@ -53,6 +54,7 @@ final class DeviceBridge {
         routes = activity.routes;
         stride = routes.product.equals("stride");
         device = new HockeyDevice(activity);
+        health = new WorkoutHealth(activity);
         alerts = device.alerts;
         calendars = device.calendars;
         permissions = activity.registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
@@ -234,6 +236,7 @@ final class DeviceBridge {
             Sample current = current();
             if (current == null) return;
             switch (request.action()) {
+                case "workout" -> workout(current);
                 case "calendar" -> calendar(current);
                 case "clock" -> {
                     if (!stride) finish("unsupported");
@@ -276,6 +279,40 @@ final class DeviceBridge {
                 case "directions", "save", "wake", "print" -> launch(current);
                 default -> finish("unsupported");
             }
+        }
+
+        boolean mayWriteWorkout(Sample current) {
+            return document == page && current != null && current.valid()
+                    && request.scope().equals(current.snapshot().scope())
+                    && request.workout().end() <= current.now() + 5 * DeviceMessage.MINUTE;
+        }
+
+        void workout(Sample sample) {
+            if (!mayWriteWorkout(sample)) {
+                finish("stale");
+                return;
+            }
+            if (!WorkoutHealth.available(activity)) {
+                finish("unsupported");
+                return;
+            }
+            DeviceMessage.Workout log = request.workout();
+            String kind = activity.getString(log.kind().equals("hockey") ? R.string.workout_ice : R.string.workout_strength);
+            long seconds = log.activeSeconds();
+            String start = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
+                    java.text.DateFormat.SHORT).format(new java.util.Date(log.start()));
+            String summary = activity.getString(R.string.workout_summary, kind, seconds / 60, seconds % 60, start);
+            show(() -> {
+                if (dialog != null && dialog.isShowing()) {
+                    finish("cancelled");
+                    return;
+                }
+                present(new AlertDialog.Builder(activity)
+                        .setTitle(R.string.workout_health).setMessage(summary)
+                        .setNegativeButton(android.R.string.cancel, (d, n) -> finish("cancelled"))
+                        .setPositiveButton(R.string.workout_save, (d, n) -> health.save(log,
+                                () -> mayWriteWorkout(device.store.read()), this::finish)));
+            });
         }
 
         void conflicts(Sample current) {
@@ -386,6 +423,7 @@ final class DeviceBridge {
             if (!alerts.following().isEmpty()) data.put("following", alerts.following());
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
                     "follow", "gameDay", "background", "search"));
+            if (WorkoutHealth.available(activity)) features.add("workout");
             if (GameWidget.supported(activity)) {
                 for (WidgetKind kind : WidgetKind.values()) features.add(kind.action);
             }

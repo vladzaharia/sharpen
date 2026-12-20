@@ -15,16 +15,22 @@ import type { Exercise } from "../../../../src/training/away/catalog";
 import {
   equipmentLabel,
   exerciseRating,
+  loggedSheet,
   routine,
   type StrengthState,
   workload,
 } from "../../../../src/training/away/session";
 import type { AwaySkill } from "../../../../src/training/away/skills";
+import {
+  elapsedSeconds,
+  setCount,
+} from "../../../../src/training/away/workout";
 import { skills } from "../../../../src/training/skills";
 import { plural, stamp } from "../../../team/format";
 import { TrainingList } from "../practice/catalog";
 import { PlannerStyles } from "../practice/planner";
 import { Figure } from "./figure";
+import { clock } from "./tools";
 
 type Open = (key: string) => void;
 export type Reorder = (
@@ -145,11 +151,11 @@ export function Log({
       </Empty>
     );
   const entries = state.log.flatMap((item) => {
-    const plan = routine(item.key);
-    return plan ? [{ item, plan }] : [];
+    const sheet = loggedSheet(item);
+    return sheet ? [{ item, sheet }] : [];
   });
-  const exercises = entries.reduce((sum, x) => sum + x.plan.moves.length, 0);
-  const sets = entries.reduce((sum, x) => sum + x.plan.sets.length, 0);
+  const exercises = entries.reduce((sum, x) => sum + x.sheet.lines.length, 0);
+  const sets = entries.reduce((sum, x) => sum + setCount(x.sheet), 0);
   return (
     <div className="hp-stack hp-log">
       <PlannerStyles />
@@ -165,23 +171,28 @@ export function Log({
         <Metric label={sets === 1 ? "Set" : "Sets"} value={sets} />
       </div>
       <RowList label="Workout log" cells={{ last: true }}>
-        {entries.map(({ item, plan }) => {
+        {entries.map(({ item, sheet }) => {
+          const duration = elapsedSeconds(item, item.at);
           return (
             <ListRow
               key={item.id}
-              name={plan.title}
+              name={sheet.name}
               meta={[
                 stamp(item.at),
-                plan.custom ? plan.moves[0]?.title : plan.position,
-                plural(plan.sets.length, "set"),
+                duration !== undefined
+                  ? clock(duration)
+                  : routine(item.key)?.position,
+                plural(setCount(sheet), "set"),
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              open={<button type="button" onClick={() => open(plan.key)} />}
+              open={
+                <button type="button" onClick={() => open(`log-${item.id}`)} />
+              }
               menu={
                 <IconButton
                   variant="quiet"
-                  label={`Remove ${plan.title} from log`}
+                  label={`Remove ${sheet.name} from log`}
                   disabled={busy}
                   onClick={() => ask(item)}
                 >
@@ -203,7 +214,7 @@ export function Log({
           }}
         >
           <p>
-            {routine(target.key)?.title} · {stamp(target.at)}
+            {loggedSheet(target)?.name} · {stamp(target.at)}
           </p>
         </ConfirmDialog>
       )}

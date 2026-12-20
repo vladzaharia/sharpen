@@ -18,11 +18,13 @@ import {
   Training,
   trainingButton,
 } from "./discord-controls";
+import { focusAction, focusButton } from "./discord-focus";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
 import { reviewAction } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
+import { suggestedMoment } from "./focus-cues";
 import { clipSources, trainingPosition } from "./practice-reads";
 import { coachingAccess } from "./service";
 
@@ -36,6 +38,21 @@ function hub(c: Training, picker: MessageRows) {
     );
   if (c.staff && draft) lines.push(draftSummary(draft));
   const plan = practice.plan;
+  const example = !c.actor.review && suggestedMoment(c.data, c.staff);
+  if (example) {
+    const sample = example.samples[0];
+    const when = sample ? `<t:${sample.startsAt}:d>` : "";
+    lines.push(
+      [
+        example.source === "play" ? "Teaching play" : "Video moment",
+        escapeMarkdown(example.title),
+        when,
+        !c.staff && sample?.shift && `During shift ${sample.shift}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+  }
   lines.push(
     plan
       ? `${plan.minutes} min · ${counted(plan.drills.length, "drill")} · ${counted(plan.people, "player")}`
@@ -54,6 +71,9 @@ function hub(c: Training, picker: MessageRows) {
     ...(plus
       ? [
           row(
+            ...(c.data.hone && !c.actor.review
+              ? [focusButton(c, example ? example.id : undefined)]
+              : []),
             c.button("coaching", "Coaching"),
             ...(clipSources(c.data, c.staff).length
               ? [c.open("Reviewed clips", "watch")]
@@ -150,10 +170,21 @@ export function training(
     const action = target.action?.slice(6) ?? "";
     check(
       (i.type === 5) ===
-        ["find", "built", "edited", "away-find"].includes(action),
+        [
+          "find",
+          "built",
+          "edited",
+          "away-find",
+          "away-settings",
+          "away-store",
+          "away-generate",
+          "away-record",
+          "away-rename",
+        ].includes(action),
     );
     if (!action) return hub(c, picker);
     const response =
+      focusAction(c, action) ??
       awayAction(c, action) ??
       learnAction(c, action) ??
       libraryAction(c, action) ??

@@ -15,14 +15,17 @@ import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
-import { rallyReview, sampleScope } from "./card";
+import { rallyReview, reviewedUnit, sampleScope } from "./card";
 import { clock, honeQuery, iceTime, type Screen } from "./data";
+import { gameFocus } from "./learning";
 import { HoneMark } from "./mark";
 
 export function HoneLink({
   staff = false,
   team,
   section,
+  detail,
+  replay,
   game,
   player,
   children,
@@ -31,6 +34,8 @@ export function HoneLink({
   staff?: boolean;
   team: string;
   section: Screen;
+  detail?: string;
+  replay?: string;
   game?: string;
   player?: string;
   children: ReactNode;
@@ -40,6 +45,8 @@ export function HoneLink({
   const search = scopedSearch(useSearch({ strict: false }), guild, {
     team,
     section: String(section),
+    detail,
+    replay,
     game,
     player,
   });
@@ -119,7 +126,8 @@ export function HoneFooter({
   // A game can have a recording before there is a coaching report.
   const replay = data.replays?.find((r) => r.game === game);
   const hasReport = cue || film || review;
-  if (!hasReport && !replay) return null;
+  const focus = gameFocus(data, staff, game)[0];
+  if (!hasReport && !replay && !focus) return null;
   const times = report?.times?.find((t) => t.id === game);
   const mine =
     !staff && times?.players.find((p) => p.id === data.practice.self?.id);
@@ -167,18 +175,42 @@ export function HoneFooter({
             </span>
             <ArrowUpRight size={18} aria-hidden />
           </span>
-          {cue && <span className="hone-footer-cue">{cue}</span>}
+          {cue && cue !== focus?.cue && (
+            <span className="hone-footer-cue">{cue}</span>
+          )}
           {(finding || puck) && (
             <span className="hone-footer-stats">
               {finding && (
                 <span>
-                  {topics[finding.key].name} · <strong>{count(finding)}</strong>
+                  {topics[finding.key].name} · <strong>{count(finding)}</strong>{" "}
+                  {reviewedUnit(finding)}
                 </span>
               )}
               {sample && <span>{sample}</span>}
               {puck && <span>{puck}</span>}
             </span>
           )}
+        </HoneLink>
+      )}
+      {focus && (
+        <HoneLink
+          className="hone-footer-report"
+          staff={staff}
+          team={team}
+          section="focus"
+          detail={focus.detail}
+        >
+          <span className="hone-footer-title">
+            <span>
+              <span className="hone-footer-label">
+                {!hasReport && <HoneMark plus size={26} />}
+                {focus.name}
+              </span>
+              <span className="hone-footer-context">{focus.title}</span>
+            </span>
+            <ArrowUpRight size={18} aria-hidden />
+          </span>
+          <span className="hone-footer-cue">{focus.cue}</span>
         </HoneLink>
       )}
       {replay && (

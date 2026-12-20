@@ -208,6 +208,41 @@ describe("Coaching on the authenticated team routes", () => {
     expect((await call("/api/gameday/device")).status).toBe(401);
   });
 
+  it("anchors on-ice duration at completion, without inventing timing for older clients", async () => {
+    const { call } = await setup();
+    await enable();
+    const finish = (revision: number, elapsed?: number) => ({
+      action: "practice",
+      requestId: crypto.randomUUID(),
+      revision,
+      change: {
+        op: "complete",
+        people: 2,
+        goalie: false,
+        drills: [0],
+        elapsed,
+        started: 11,
+        pauses: [[30, 60]],
+      },
+    });
+    for (const bad of [-1, 0, 5.5, 86401])
+      expect((await call(player, finish(0, bad))).status).toBe(400);
+    const measured = finish(0, 375);
+    expect((await call(player, measured)).status).toBe(200);
+    expect((await call(player, measured)).status).toBe(200);
+    expect((await call(player, finish(1))).status).toBe(200);
+    await evictDurableObject(workshop());
+    const { practice } = await (await call(player)).json<{
+      practice: { log: { id: string; started?: number; at: number }[] };
+    }>();
+    expect(practice.log).toHaveLength(2);
+    const [legacy, entry] = practice.log;
+    expect(legacy).not.toHaveProperty("started");
+    if (!entry) throw new Error("Missing log");
+    expect(entry.started).toBe(entry.at - 375);
+    expect(entry).not.toHaveProperty("pauses");
+  });
+
   it("keeps a private workout in order across app and Discord edits, restarts and concurrent saves", async () => {
     const { call, refresh } = await setup();
     await enable();
@@ -267,6 +302,76 @@ describe("Coaching on the authenticated team routes", () => {
     });
   });
 
+  it("saves only the viewer’s checked sets after retries and a restart, and rechecks the grant", async () => {
+    const { call } = await setup();
+    const write = (
+      revision: number,
+      move: string,
+      opts: Record<string, unknown> = {},
+    ) => ({
+      requestId: crypto.randomUUID(),
+      action: "practice",
+      revision,
+      change: { op: "workout", move, ...opts },
+    });
+    const begin = write(0, "empty");
+    expect((await call(player, begin)).status).toBe(400);
+    await enable();
+    expect((await call(player, begin)).status).toBe(200);
+    const exercise = "squat",
+      key = "p-00";
+    expect(
+      (await call(player, write(1, "insert", { key: "empty", exercise })))
+        .status,
+    ).toBe(200);
+    const check = write(2, "check", {
+      key,
+      exercise,
+      set: 0,
+      dose: { value: 9, grams: 7500, order: 11 },
+    });
+    const twice = await Promise.all([call(player, check), call(player, check)]);
+    for (const r of twice)
+      expect(await r.json()).toMatchObject({
+        practice: { revision: 3, strength: { active: { key, done: 1 } } },
+      });
+    await evictDurableObject(workshop());
+    expect((await call(player, write(2, "pause", { key }))).status).toBe(400);
+    const save = write(3, "finish", {
+      key,
+      edits: [{ exercise, set: 0, dose: { value: 10, grams: 7500 } }],
+    });
+    const actual = {
+      practice: {
+        revision: 4,
+        strength: {
+          log: [
+            {
+              key,
+              sheet: {
+                lines: [
+                  {
+                    id: exercise,
+                    sets: [{ value: 10, grams: 7500, order: 1 }],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+    expect(await (await call(player, save)).json()).toMatchObject(actual);
+    await evictDurableObject(workshop());
+    expect(await (await call(player, save)).json()).toMatchObject(actual);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'");
+    });
+    expect(await (await call(player)).json()).not.toHaveProperty(
+      "practice.strength",
+    );
+    expect((await call(player, write(4, "empty"))).status).toBe(400);
+  });
   it("can start on the phone, check in on Discord and finish privately on the phone", async () => {
     const { call, refresh } = await setup();
     await enable();

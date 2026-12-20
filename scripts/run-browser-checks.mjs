@@ -35,8 +35,16 @@ const groups = {
     suites: ["gameday-browser-check"],
     gameDayShard: "1/2",
   },
+  hone: { suites: ["hone-browser-check"] },
+  identity: {
+    suites: [
+      "hosts-browser-check",
+      "email-sign-in-browser-check",
+      "sign-in-methods-browser-check",
+    ],
+  },
   "gameday-2": {
-    suites: ["gameday-browser-check", "hone-browser-check"],
+    suites: ["gameday-browser-check"],
     gameDayShard: "2/2",
   },
   "players-1": {

@@ -34,6 +34,41 @@ public class DeviceMessageTest {
         return DeviceMessage.parse(DeviceMessage.read(object.toString()), stride);
     }
 
+    private JSONObject log() throws JSONException {
+        return new JSONObject().put("kind", "hockey").put("id", "8960cfb1-abcd-48c9-a123-0123456789ab")
+                .put("start", NOW).put("end", NOW + 180000).put("pauses",
+                        new JSONArray().put(new JSONArray().put(NOW + 60000).put(NOW + 75000)));
+    }
+
+    private JSONObject workout(JSONObject data) throws JSONException {
+        return new JSONObject().put("v", 1).put("id", "work-1").put("scope", SCOPE)
+                .put("action", "workout").put("workout", data);
+    }
+
+    @Test public void measuredWorkoutsHaveOnlyTheChosenSportAndIntervals() throws JSONException {
+        DeviceMessage.Workout record = parse(workout(log())).workout();
+        assertEquals(165, record.activeSeconds());
+        assertEquals("hockey", record.kind());
+        assertEquals(NOW + 60000, record.pauses().get(0).start());
+        assertEquals("strength", parse(workout(log().put("kind", "strength"))).workout().kind());
+        assertThrows(JSONException.class, () -> parse(workout(log()).put("action", "sync")));
+        assertThrows(JSONException.class, () -> parse(workout(log()).put("scope", "foreign")));
+        assertThrows(JSONException.class, () -> parse(workout(log()).put("enabled", true)));
+        assertThrows(JSONException.class, () -> parse(workout(log().put("note", "personal"))));
+        assertThrows(JSONException.class, () -> parse(workout(log().put("id", "name"))));
+        assertThrows(JSONException.class, () -> parse(workout(log().put("kind", "walk"))));
+        assertThrows(JSONException.class, () -> parse(workout(log().put("end", NOW + DeviceMessage.DAY + 1))));
+        for (JSONArray pauses : new JSONArray[] {
+                new JSONArray().put(new JSONArray().put(NOW + 1)),
+                new JSONArray().put(new JSONArray().put(NOW).put(NOW + 20)),
+                new JSONArray().put(new JSONArray().put(NOW + 50).put(NOW + 180000)),
+                new JSONArray().put(new JSONArray().put(NOW + 20).put(NOW + 10)),
+                new JSONArray().put(new JSONArray().put(NOW + 1).put(NOW + 10))
+                        .put(new JSONArray().put(NOW + 5).put(NOW + 11))}) {
+            assertThrows(JSONException.class, () -> parse(workout(log().put("pauses", pauses))));
+        }
+    }
+
     @Test public void snapshotsAreBoundedAndSanitizedBeforeStorage() throws JSONException {
         JSONObject data = snapshot(game().put("debug", "private")).put("unknown", "private")
                 .put("incomplete", new JSONArray().put("ice"));

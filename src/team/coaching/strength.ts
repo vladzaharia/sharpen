@@ -1,12 +1,19 @@
 import { InputError } from "../../errors.ts";
 import {
+  beginWorkout,
+  recordWorkout,
+  undoLast,
+} from "../../training/away/actions.ts";
+import {
   currentSet,
+  defaultSheet,
   exercise,
   planLimit,
   routine,
   type StrengthChange,
   type StrengthState,
 } from "../../training/away/session.ts";
+import type { WorkoutChange } from "../../training/away/workout.ts";
 
 function valid(
   value: unknown,
@@ -15,14 +22,15 @@ function valid(
   if (!value) throw new InputError(message);
 }
 
-// A check-in advances exactly one prescribed set. The member supplies no
-// timestamps, set counts, completion totals or identifiers for another member.
+// Old clients check off one prescribed set at a time. Both paths share the
+// same owner, clocks and session snapshot.
 export function recordStrength(
   prior: StrengthState | undefined,
-  change: StrengthChange,
+  change: StrengthChange | WorkoutChange,
   now: number,
 ): StrengthState {
   const state = prior ?? { saved: [], log: [] };
+  if (change.op === "workout") return recordWorkout(state, change, now);
   const { key, move } = change;
   switch (move) {
     case "copy": {
@@ -60,10 +68,11 @@ export function recordStrength(
       const rest = state.saved.filter((id) => id !== x.id);
       return { ...state, saved: move === "save" ? [x.id, ...rest] : rest };
     }
-    case "start":
-      valid(!state.active, "Finish or end your current workout first.");
-      valid(routine(key));
-      return { ...state, active: { key, done: 0, at: now } };
+    case "start": {
+      const sheet = defaultSheet(key);
+      valid(sheet);
+      return beginWorkout(state, sheet, now, key);
+    }
     case "set":
     case "undo":
     case "stop": {
@@ -71,27 +80,24 @@ export function recordStrength(
       valid(active && active.key === key, "Open your current workout.");
       const { active: _, ...rest } = state;
       if (move === "stop") return rest;
+      if (move === "undo") return undoLast(state, now);
       const step = currentSet(state);
       valid(step);
-      if (move === "undo") valid(active.done > 0, "No completed sets.");
-      if (move === "set" && step.last) {
-        return {
-          ...rest,
-          log: [{ id: crypto.randomUUID(), key, at: now }, ...state.log].slice(
-            0,
-            50,
-          ),
-        };
-      }
-      return {
-        ...rest,
-        active: {
+      const next = recordWorkout(
+        state,
+        {
+          op: "workout",
+          move: "check",
           key,
-          done: active.done + (move === "set" ? 1 : -1),
-          at: now,
-          ...(move === "set" ? { rest: step.x.rest } : {}),
+          exercise: step.x.id,
+          set: step.n - 1,
+          dose: step.set,
         },
-      };
+        now,
+      );
+      return step.last
+        ? recordWorkout(next, { op: "workout", move: "finish", key }, now)
+        : next;
     }
     case "forget":
       valid(

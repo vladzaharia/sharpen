@@ -1,0 +1,198 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .ha-form,
+  .ha-status,
+  .ha-lift {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+  .ha-form .list-row__lead .ha-figure {
+    inline-size: clamp(3.25rem, 12vi, 5rem);
+    background: var(--raised);
+  }
+  .ha-status {
+    gap: var(--space-sm);
+  }
+  .hone-away .ha-editor :is(.ha-controls, .ha-exercises) {
+    gap: var(--space-sm);
+  }
+  .ha-units > .field {
+    inline-size: min(9.5rem, 100%);
+  }
+  .ha-main-actions .button.button-quiet {
+    flex: 0 1 auto;
+  }
+  .ha-controls .hp-meta {
+    font-size: var(--text-sm);
+  }
+  .ha-time {
+    font-size: var(--text-xl);
+    font-variant-numeric: tabular-nums;
+  }
+  .ha-recovery {
+    padding-inline: var(--space-sm);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .hone-away .ha-recovery {
+    min-block-size: var(--control-height);
+  }
+  .ha-recovery .button {
+    padding-inline: var(--space-sm);
+  }
+  .ha-lift {
+    container: set-log / inline-size;
+    gap: 0;
+    padding-block-end: var(--space-xs);
+    border-block-end: 1px solid var(--line);
+  }
+  .ha-movement {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--control-height);
+    align-items: center;
+  }
+  .ha-movement h2 button {
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: start;
+    padding: 0;
+    color: var(--ink);
+    cursor: pointer;
+    min-block-size: var(--control-height);
+  }
+  .ha-movement h2 button:disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+  .ha-movement h2 button:hover:enabled {
+    color: var(--accent);
+  }
+  .ha-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .ha-details .button {
+    padding-inline: var(--space-sm);
+    color: var(--accent);
+  }
+  .ha-note {
+    margin-block-end: var(--space-sm);
+  }
+  .ha-set-grid {
+    display: grid;
+    grid-template-columns: var(--control-height) minmax(0, 1.35fr) repeat(
+        2,
+        minmax(0, 1fr)
+      );
+    align-items: center;
+    text-align: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    padding-block: var(--space-xs);
+    font-size: var(--text-sm);
+  }
+  .ha-lift[data-live] .ha-set-grid {
+    grid-template-columns: var(--control-height) minmax(0, 1.35fr) repeat(
+        2,
+        minmax(0, 1fr)
+      ) var(--control-height);
+  }
+  .ha-set-grid > * {
+    min-inline-size: 0;
+  }
+  .ha-set-labels,
+  .ha-previous {
+    color: var(--muted);
+    font-weight: var(--weight-bold);
+  }
+  .ha-set-grid .button {
+    padding-inline: 0;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .ha-set-grid input {
+    padding-inline: var(--space-xs);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+  }
+  .ha-set-entry[data-complete] input {
+    color: var(--accent);
+    background: var(--selected);
+    border-color: transparent;
+  }
+  .ha-set-entry input:read-only {
+    color: var(--muted);
+  }
+  .ha-set-grid .ha-set-type {
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .ha-invalid {
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+  .ha-add-set .button {
+    color: var(--accent);
+  }
+  .hone-away .ha-outcome {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+  }
+  .hone-away .hp-fields.ha-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @container practice (inline-size >= 48rem) {
+    .hone-away .ha-editor {
+      grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.8fr);
+    }
+    .hone-away .ha-quick > .button {
+      flex: 0 1 auto;
+    }
+    @media (min-height: 46rem) {
+      .ha-controls {
+        position: sticky;
+        inset-block-start: calc(var(--app-header-height, 4rem) + var(--space));
+      }
+    }
+  }
+  @container practice (inline-size < 48rem) {
+    .ha-controls {
+      padding-block-end: var(--space-sm);
+      border-block-end: 1px solid var(--line);
+    }
+  }
+  @container practice (inline-size < 19rem) {
+    .hone-away .hp-fields.ha-options {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container set-log (inline-size < 23rem) {
+    .ha-set-grid {
+      gap: var(--space-xs);
+    }
+  }
+  @container set-log (inline-size < 19rem) {
+    .ha-set-grid > *:nth-child(2) {
+      display: none;
+    }
+    .ha-lift .ha-set-grid {
+      grid-template-columns: var(--control-height) repeat(2, minmax(0, 1fr));
+    }
+    .ha-lift[data-live] .ha-set-grid {
+      grid-template-columns: var(--control-height) repeat(2, minmax(0, 1fr)) var(
+          --control-height
+        );
+    }
+  }
+}

@@ -8,9 +8,12 @@ import { gameDaySlotOrder, slotKind, slotLine } from "../lineup-slots";
 import { readRoster, slotWords } from "../roster";
 import { type DraftInsights, draftInsights } from "../smartmatch/insights";
 import { lineupSettings } from "../smartmatch/method";
+import { type DraftRoster, draftLabels } from "../smartmatch/reasons";
 import { type GameLine, gameLines } from "../stats";
-import { type Evidence, evidence } from "./evidence";
+import { type Evidence, reviewEvidence } from "./evidence";
 import { linkedFixture, resolvedOpponent } from "./identity";
+import { learningState, practiceOrder } from "./learning";
+import type { Learning, StudyKits } from "./learning-types";
 import { practiceState } from "./practice";
 import type { PracticeActor, PracticeState } from "./practice-api";
 import {
@@ -18,12 +21,16 @@ import {
   forGame,
   gameDates,
   goalieCounters,
+  groupFindings,
   roleOf,
+  sharedCounters,
+  teamReads,
 } from "./reads";
 import type { ReplayListing } from "./replay-format";
 import { gameReplays } from "./replays";
 import type { ScrimmageHistory } from "./scrimmage-types";
 import { scrimmageHistory } from "./scrimmages";
+import { kitChoices } from "./study-library";
 import { type Finding, isRisk, topics } from "./topics";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -47,6 +54,8 @@ export type Recap = Review & {
   official: GameLine | null;
 };
 export type HoneData = {
+  learning?: Learning;
+  studyKits?: StudyKits[];
   team: string;
   name: string;
   now: number;
@@ -56,6 +65,7 @@ export type HoneData = {
   next: HoneGame | null;
   last: HoneGame | null;
   draft?: DraftInsights | null;
+  draftRoster?: DraftRoster;
   evidence?: Evidence;
   scrimmages?: ScrimmageHistory;
   replays?: ReplayListing[];
@@ -284,9 +294,10 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
       .toArray()[0] ?? null;
   const next = gameView(sql, upcoming, a),
     last = gameView(sql, previous, a);
-  const report = plus
-    ? evidence(sql, a.teamId, a.now, a.personId, a.staff, next?.opponent)
+  const review = plus
+    ? reviewEvidence(sql, a.teamId, a.now, a.personId, a.staff, next?.opponent)
     : undefined;
+  const report = review?.report;
   const reviews = report ? sessionHistory(sql, a, report) : undefined;
   const eligible =
     next && !a.staff && report
@@ -298,14 +309,14 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
   const priorities = report
     ? [
         ...new Set([
-          ...recommendation(a.staff ? report.team : personal),
-          ...(reviewed ?? [])
+          ...recommendation(
+            a.staff ? teamReads(groupFindings(report)) : personal,
+          ),
+          ...(a.staff ? [] : (reviewed ?? []))
             .filter((r) => next?.kind !== "scrimmage" || r.role === "skater")
             .slice(0, a.staff ? 4 : 1)
             .map((r) => r.drill),
-          ...(
-            report.scouts.find((s) => s.id === next?.opponent)?.findings ?? []
-          )
+          ...sharedCounters(report.scouts.find((s) => s.id === next?.opponent))
             .flatMap((f) => {
               const response = goalieCounters[f.key];
               return eligible === "goalie"
@@ -330,7 +341,7 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
     last,
   };
   if (a.staff && options.honeEnabled && next)
-    data.draft = draftInsights(sql, a.teamId, next.id, a.now);
+    data.draft = draftInsights(sql, a.teamId, next.id, a.now, report);
   if (plus) {
     const archive = scrimmageHistory(sql, a);
     if (archive) data.scrimmages = archive;
@@ -338,6 +349,34 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
     if (replays.length) data.replays = replays;
     data.evidence = report;
     data.reviews = reviews;
+    if (!a.review) {
+      if (
+        a.staff &&
+        next &&
+        data.draft?.lines?.length &&
+        practice.roster.length
+      ) {
+        const roster = readRoster(sql, next.id);
+        if (roster?.revision === data.draft.revision) {
+          const labels = draftLabels(roster.slots, practice.roster);
+          if (labels.length)
+            data.draftRoster = {
+              game: next.id,
+              team: a.teamId,
+              revision: roster.revision,
+              version: data.draft.evidenceVersion,
+              labels,
+            };
+        }
+      }
+      const guide = learningState(sql, a, data, review?.recall);
+      if (guide) {
+        data.learning = guide;
+        data.practice.priorities = practiceOrder(data, a.staff);
+      }
+      const kits = kitChoices(sql, a);
+      if (kits.length) data.studyKits = kits;
+    }
     if (report && !a.staff && a.personId)
       data.reviewVersions = Object.fromEntries(
         gameDates(report.personal, reviews).map(({ id }) => [

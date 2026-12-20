@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { motion, variants } from "../../../../src/training/motion";
-import { layout, trace } from "./geometry";
+import { at, layout, trace } from "./geometry";
+import { DrillJerseys, markerNumber } from "./jersey";
 import { Lesson } from "./lesson";
 
 vi.mock("./lesson.css?url", () => ({ default: "/lesson.css" }));
@@ -26,7 +27,97 @@ it("shows the receiver and the outbound leg of a return off the boards", () => {
   const pair = motion.d14;
   if (!pair) throw new Error("Missing bank pass");
   const html = renderToStaticMarkup(<Lesson pair={pair} />);
-  expect(html).toContain(">A</i>Receiver");
+  expect(html).toContain('data-jersey="focus"');
+  expect(html).toContain(">A</text>");
+  expect(html).toContain("Receiver");
+  expect(html).toContain(">Boards</text>");
   expect(html).not.toContain("Teammate");
   expect(html).toContain("rotate(90)");
+});
+
+it("uses the viewer's jersey including zero, with a letter on unassigned sweaters", () => {
+  const pair = motion.d0;
+  const net = motion.d40;
+  if (!pair || !net) throw new Error("Missing drills");
+  const view = (self: string) =>
+    renderToStaticMarkup(
+      <DrillJerseys.Provider value={{ self }}>
+        <Lesson pair={pair} />
+      </DrillJerseys.Provider>,
+    );
+  for (const self of ["0", "19", "00", "123"]) {
+    const html = view(self);
+    expect(html).toContain(`A wears number ${self}`);
+    expect(html).toContain(`>${self}</text>`);
+    expect(html).toContain(">B</text>");
+    expect(html).toContain(">C</text>");
+    expect(html).toContain(">Blue line</text>");
+  }
+  expect(view("unknown")).toContain(">A</text>");
+  const html = renderToStaticMarkup(
+    <DrillJerseys.Provider value={{ self: "35" }}>
+      <Lesson pair={net} />
+    </DrillJerseys.Provider>,
+  );
+  expect(html).toContain("G wears number 35");
+  expect(html).toContain(">Crease</text>");
+  expect(html).not.toContain(">Boards</text>");
+});
+
+it("follows actual roles through changes and never fills an opponent or a vacancy", () => {
+  const scene = motion.d0?.show;
+  if (!scene) throw new Error("Missing entry");
+  const first = { self: "9", assigned: { A: "0", B: "77" } };
+  const next = { self: "9", assigned: { A: "77", B: "0" } };
+  expect(markerNumber(scene, "A", first)).toBe("0");
+  expect(markerNumber(scene, "B", first)).toBe("77");
+  expect(markerNumber(scene, "A", next)).toBe("77");
+  expect(markerNumber(scene, "B", next)).toBe("0");
+  expect(markerNumber(scene, "A", { self: "9", assigned: {} })).toBeUndefined();
+  expect(
+    markerNumber(scene, "-A", { assigned: { "-A": "19" } }),
+  ).toBeUndefined();
+});
+
+it("keeps every number on the rink and clear of the puck during a full play", () => {
+  for (const pair of [...Object.values(motion), ...Object.values(variants)]) {
+    for (const scene of [pair.show, pair.avoid]) {
+      const { skaters, box, places, puck } = layout(scene);
+      const scale = scene.markerScale ?? 1;
+      let margin = Infinity;
+      for (let t = 0; t <= 100; t += 0.5) {
+        const others: [number, number][] = [];
+        for (const { id, frames } of skaters) {
+          const [a, b] = at(frames, t);
+          const [dx, dy] = places.get(id) ?? [0, 0];
+          const x = (a - box.x) / box.unit + dx * scale,
+            y = (b - box.y) / box.unit + dy * scale;
+          margin = Math.min(
+            margin,
+            x - 26 * scale,
+            500 - x - 26 * scale,
+            y - 20 * scale,
+            300 - y - (id === "G" ? 25 : 20) * scale,
+          );
+          const gap = (u: number, v: number) =>
+            Math.hypot(
+              Math.max(0, Math.abs(x - u) - 12 * scale),
+              Math.max(0, Math.abs(y - v) - 9 * scale),
+            );
+          if (puck) {
+            const [px, py] = at(puck, t);
+            margin = Math.min(
+              margin,
+              gap((px - box.x) / box.unit, (py - box.y) / box.unit) -
+                (scene.focus === "p" ? 9 : 7),
+            );
+          }
+          for (const [u, v] of others)
+            margin = Math.min(margin, gap(u, v) - 20 * scale);
+          others.push([x, y]);
+        }
+      }
+      expect(margin, scene.asset).toBeGreaterThanOrEqual(0);
+    }
+  }
 });

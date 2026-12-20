@@ -115,6 +115,8 @@ export type ScoutProfile = {
   played: number;
   last: number;
   findings: Finding[];
+  /** Excludes individual cuts across every camera, including the owner's. */
+  group?: Finding[];
 };
 export type Matchup = {
   id: string;

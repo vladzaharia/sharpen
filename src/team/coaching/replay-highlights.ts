@@ -1,5 +1,8 @@
 import type { ReplayManifest } from "./replay-format";
 
+export const highlightId = (h: Pick<ReplayHighlight, "kind" | "at">) =>
+  `highlight-${h.kind}-${h.at}`;
+
 // An annotation on a movie never changes a score, a stat or a ruling.
 export const highlightNames = {
   pass: "Completed pass",

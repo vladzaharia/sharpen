@@ -2,6 +2,7 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { nativeClient } from "../../../src/core/native-client";
 import type { DeviceApp, Snapshot } from "../../../src/mobile/model";
 import type { CheckRange } from "../../../src/mobile/planner";
+import type { HealthWorkout } from "../../../src/training/timing";
 import { forgetCalendarChecks } from "./privacy";
 
 export const features = [
@@ -27,6 +28,7 @@ export const features = [
   "widgetRoll",
   "drive",
   "reminders",
+  "workout",
 ] as const;
 export type Feature = (typeof features)[number];
 export function widgetChoices(
@@ -78,6 +80,7 @@ type DeviceCommand =
       action: Feature;
       scope: string;
       enabled?: boolean;
+      workout?: HealthWorkout;
       ranges?: CheckRange[];
       plan?: string;
       time?: number;
@@ -225,7 +228,9 @@ export function send(command: DeviceCommand): Promise<Reply> {
     // iOS can keep the reply pending while its icon confirmation is on
     // screen. The WebKit promise owns that interaction until dismissal.
     const confirmation =
-      target.ios && command.action === "icon" && command.icon;
+      target.ios &&
+      ((command.action === "icon" && command.icon) ||
+        command.action === "workout");
     const timer = confirmation
       ? undefined
       : window.setTimeout(
