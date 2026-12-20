@@ -15,6 +15,7 @@ import { run as gamedayNewer } from "./docs-shots/gameday-newer.mjs";
 import { run as player } from "./docs-shots/player.mjs";
 import { run as playerMore } from "./docs-shots/player-more.mjs";
 import { run as start } from "./docs-shots/start.mjs";
+import { captainTraining, playerTraining } from "./docs-shots/training.mjs";
 
 const kinds = ["desktop", "phone"];
 const only = process.env.DOCS_SHOTS_ONLY || "";
@@ -38,6 +39,7 @@ if (use("captain") && process.env.DOCS_APPROVAL_ONLY) {
   await shared.h.browser.close();
 } else if (use("captain")) {
   await gameday(kinds);
+  await captainTraining();
   await gamedayMore(kinds);
   await gamedayNewer(kinds);
   await gamedayApproval(kinds);
@@ -47,6 +49,7 @@ if (use("player")) {
   const browser = await chromium.launch({ headless: true });
   await player(browser, kinds);
   await playerMore(browser, kinds);
+  await playerTraining(browser);
   await browser.close();
 }
 const bytes = written.reduce((sum, item) => sum + item.bytes, 0);

@@ -584,6 +584,11 @@ export function checkAway(capture) {
       assert.equal(roles.filter((r) => r === role).length, 14);
     if (t.size[0] === "phone") {
       await capture(t, `${name}-large-workouts`);
+      assert.ok(
+        await button("My plan")
+          .getByText("My plan", { exact: true })
+          .isVisible(),
+      );
       assert.equal(await page.locator(".hp-minutes:visible").count(), 28);
       await page.evaluate(() =>
         document.documentElement.style.removeProperty("font-size"),
@@ -591,6 +596,29 @@ export function checkAway(capture) {
       await page.setViewportSize({ width: t.size[1], height: t.size[2] });
     }
     await capture(t, `${name}-workouts`);
+    const beforeGuide = traffic.writes.length;
+    await button("Workout guide").click();
+    await heading("Workout guide");
+    await capture(t, `${name}-workout-guide`);
+    await button("Move").click();
+    await button("Change angle").click();
+    assert.equal(
+      await page.getByRole("slider", { name: "Movement" }).inputValue(),
+      "50",
+    );
+    await capture(t, `${name}-guide-movement`);
+    await landscape(t, "Move");
+    await button("Open Bird dog").click();
+    await heading("Bird dog");
+    await back("Workout guide");
+    await button("Build workout").click();
+    await heading("Build workout");
+    await back("Workout guide");
+    await button("My routines").click();
+    await heading("My routines");
+    await back("Workout guide");
+    await back(workouts);
+    assert.equal(traffic.writes.length, beforeGuide);
     await button("Skills").click();
     await heading("11 skills");
     await capture(t, `${name}-away-skills`);
@@ -775,6 +803,8 @@ export function checkWorkout(capture) {
       true,
     );
     await page.reload();
+    await button("Workout guide").click();
+    await heading("Workout guide");
     await button("Resume workout").click();
     await button("Resume").click();
     await button("Pause").waitFor();
