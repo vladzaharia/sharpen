@@ -302,6 +302,88 @@ describe("Coaching on the authenticated team routes", () => {
     });
   });
 
+  it("keeps widget sets, targets and paired exercises in the order of the edited workout", async () => {
+    const { call, refresh } = await setup();
+    await enable();
+    const write = async (revision: number, change: Record<string, unknown>) => {
+      const response = await call(player, {
+        requestId: crypto.randomUUID(),
+        action: "practice",
+        revision,
+        change: { op: "workout", ...change },
+      });
+      expect(response.status).toBe(200);
+      return ((await (await refresh("player")).json()) as Snapshot)
+        .training?.[0]?.away;
+    };
+    const first = await write(0, {
+      move: "start-sheet",
+      sheet: {
+        name: "Leg day",
+        note: "Personal note",
+        lines: [
+          {
+            id: "squat",
+            pair: true,
+            rest: 30,
+            note: "Private technique",
+            sets: [{ value: 9, grams: 7500 }, { value: 7 }, { value: 1 }],
+          },
+          { id: "wall-sit", rest: 10, sets: [{ value: 18 }, { value: 13 }] },
+        ],
+      },
+    });
+    expect(first).toEqual({
+      title: "Leg day",
+      move: "Bodyweight squat",
+      reps: "9 reps",
+      equipment: "No equipment",
+      next: "Wall sit",
+      set: 1,
+      sets: 3,
+      done: 0,
+      total: 5,
+    });
+    const check = (
+      revision: number,
+      exercise: string,
+      set: number,
+      value: number,
+    ) =>
+      write(revision, {
+        move: "check",
+        key: "p-000q",
+        exercise,
+        set,
+        dose: { value },
+      });
+    expect(await check(1, "squat", 0, 9)).toMatchObject({
+      move: "Wall sit",
+      reps: "18 sec",
+      set: 1,
+      sets: 2,
+      next: "Bodyweight squat",
+    });
+    expect(await check(2, "wall-sit", 0, 18)).toMatchObject({
+      move: "Bodyweight squat",
+      reps: "7 reps",
+      set: 2,
+      sets: 3,
+      next: "Wall sit",
+    });
+    await check(3, "wall-sit", 1, 13);
+    const last = await check(4, "squat", 1, 7);
+    expect(last).toMatchObject({
+      set: 3,
+      sets: 3,
+      reps: "1 rep",
+      done: 4,
+      total: 5,
+    });
+    expect(last).not.toHaveProperty("next");
+    expect(await check(5, "squat", 2, 1)).toBeUndefined();
+  });
+
   it("saves only the viewer’s checked sets after retries and a restart, and rechecks the grant", async () => {
     const { call } = await setup();
     const write = (

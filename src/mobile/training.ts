@@ -1,6 +1,7 @@
 import type { PlayerCtx } from "../player/games";
 import { ownTraining } from "../team/coaching/practice";
 import { equipmentLabel } from "../training/away/session";
+import { targetText } from "../training/away/workout";
 import { goalieSessionPace, summaries } from "../training/summary";
 import {
   type Agenda,
@@ -67,18 +68,17 @@ export function deviceTraining(
         };
     }
     if (active && active.plan.sets.length <= 256) {
-      const { x, index, n, current, plan } = active;
-      const next = plan.moves.find((move, i) => i > index && move.id !== x.id);
+      const { x, line, set, n, current, plan, nextMove } = active;
       item.away = {
         title: shortText(plan.title, 80),
         move: shortText(x.title, 80),
-        reps: shortText(x.reps, 80),
+        reps: shortText(targetText(x, set.value), 80),
         set: n,
-        sets: x.sets,
+        sets: line.sets.length,
         done: current.done,
         total: plan.sets.length,
         equipment: shortText(equipmentLabel(x.equipment), 80),
-        ...(next && { next: shortText(next.title, 80) }),
+        ...(nextMove && { next: shortText(nextMove.title, 80) }),
       };
     }
     items.push(item);
