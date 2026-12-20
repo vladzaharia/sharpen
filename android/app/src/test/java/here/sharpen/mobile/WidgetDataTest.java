@@ -16,6 +16,7 @@ public class WidgetDataTest {
     private static final long NOW = 1_800_000_000_000L;
     private static final String SCOPE = "0123456789abcdef0123456789abcdef";
     private final Routes routes = new Routes(BuildConfig.PRODUCT);
+    private final boolean stride = routes.product.equals("stride");
 
     private static String group(String team) {
         return HockeyLink.hash("[\"42\",\"" + team + "\"]");
@@ -63,15 +64,20 @@ public class WidgetDataTest {
         assertEquals(List.of(12, 10), saved.ice().durations());
         assertEquals("Low shots", saved.ice().pace());
         assertEquals(0, saved.favorite().drill());
-        assertEquals("Band", saved.away().equipment());
-        assertEquals("Step-ups", saved.away().next());
+        if (stride) {
+            assertEquals("Band", saved.away().equipment());
+            assertEquals("Step-ups", saved.away().next());
+        } else {
+            assertNull(saved.away());
+            assertFalse(sample.json().contains("\"away\""));
+            assertFalse(sample.json().contains("Step-ups"));
+        }
         assertEquals(saved, DeviceMessage.snapshot(new JSONObject(sample.json()), routes).training().get(0));
         assertThrows(JSONException.class, () -> training(team("blue"), team("blue")));
         assertThrows(JSONException.class, () -> training(team("blue").put("teamId", group("gold"))));
         assertThrows(JSONException.class, () -> training(team("blue&other")));
         assertThrows(JSONException.class, () -> training(team("blue").put("team", "  ")));
         assertThrows(JSONException.class, () -> training(team("blue").put("tier", "other")));
-        assertThrows(JSONException.class, () -> training(team("blue").put("tier", "hone").put("away", away())));
         assertThrows(JSONException.class, () -> training(team("blue").put("ice", ice().put("goalie", false))));
         assertThrows(JSONException.class, () -> training(team("blue").put("ice", ice().put("pace", "High shots"))));
         assertThrows(JSONException.class, () -> training(team("blue").put("ice", ice().put("people", 4))));
@@ -80,8 +86,17 @@ public class WidgetDataTest {
         assertThrows(JSONException.class, () -> training(team("blue").put("ice", ice().put("durations", new JSONArray().put(22)))));
         assertThrows(JSONException.class, () -> training(team("blue").put("favorite", favorite(1000))));
         assertThrows(JSONException.class, () -> training(team("blue").put("favorite", favorite(4).put("title", "Ice\nplan"))));
-        assertThrows(JSONException.class, () -> training(team("blue").put("tier", "plus").put("away", away().put("done", 9))));
-        assertThrows(JSONException.class, () -> training(team("blue").put("tier", "plus").put("away", away().put("set", 4))));
+        if (stride) {
+            assertThrows(JSONException.class, () -> training(team("blue").put("tier", "hone").put("away", away())));
+            assertThrows(JSONException.class, () -> training(team("blue").put("tier", "plus").put("away", away().put("done", 9))));
+            assertThrows(JSONException.class, () -> training(team("blue").put("tier", "plus").put("away", away().put("set", 4))));
+        } else {
+            // A legacy personal field cannot hide a valid team plan, even if malformed.
+            Snapshot old = training(team("blue").put("tier", "hone").put("away", "old private workout")
+                    .put("ice", ice().put("people", 1)));
+            assertFalse(old.json().contains("old private workout"));
+            assertEquals(1, old.training().get(0).ice().people());
+        }
         JSONArray many = new JSONArray();
         for (int i = 0; i < 13; i++) many.put(team("blue-" + i));
         assertThrows(JSONException.class, () -> DeviceMessage.snapshot(data().put("training", many), routes));
@@ -90,14 +105,18 @@ public class WidgetDataTest {
     @Test public void trainingChoicesRespectSpecificTeamsAndCurrentAccess() throws JSONException {
         Snapshot sample = training(team("red").put("favorite", favorite(0)), team("blue").put("ice", ice()),
                 team("gold").put("tier", "plus").put("away", away()));
-        assertEquals("gold", TrainingMode.NEXT.choose(sample.training(), "").id());
+        assertEquals(stride ? "gold" : "blue", TrainingMode.NEXT.choose(sample.training(), "").id());
         assertEquals("red", TrainingMode.FAVORITE.choose(sample.training(), "").id());
         assertEquals("blue", TrainingMode.ICE.choose(sample.training(), "").id());
         assertEquals("red", TrainingMode.NEXT.choose(sample.training(), group("red")).id());
         assertEquals("blue", TrainingMode.WORKOUT.choose(sample.training(), group("blue")).id());
-        assertTrue(TrainingMode.WORKOUT.offered(sample.training(), ""));
+        assertEquals(stride, TrainingMode.WORKOUT.offered(sample.training(), ""));
+        assertEquals(stride ? TrainingMode.WORKOUT : TrainingMode.NEXT, TrainingMode.read("workout"));
+        WidgetFeed migrated = WidgetFeed.select(WidgetKind.TRAINING, sample, NOW, group("blue"), TrainingMode.WORKOUT);
+        assertEquals(stride ? TrainingMode.WORKOUT : TrainingMode.NEXT, migrated.mode());
+        assertEquals("blue", migrated.training().id());
         assertFalse(TrainingMode.WORKOUT.offered(sample.training(), group("blue")));
-        assertTrue(TrainingMode.WORKOUT.offered(sample.training(), group("gold")));
+        assertEquals(stride, TrainingMode.WORKOUT.offered(sample.training(), group("gold")));
         assertFalse(TrainingMode.WORKOUT.offered(sample.training(), group("removed")));
         assertTrue(TrainingMode.ICE.offered(sample.training(), group("red")));
         assertEquals(TrainingMode.NEXT, TrainingMode.read("unknown"));
@@ -127,6 +146,12 @@ public class WidgetDataTest {
             };
             String key = link.key(sample, sample.training().get(0));
             assertTrue(key.matches("[0-9a-f]{32}"));
+            if (!stride && (link == WidgetLink.SESSIONS || link == WidgetLink.WORKOUT || link == WidgetLink.AWAY)) {
+                assertNull(WidgetLink.resolve(routes, sample, key, link.name(), NOW));
+                assertNull(WidgetLink.resolve(routes, sample, link.key(sample, null), link.name(), NOW));
+                if (link != WidgetLink.SESSIONS) assertFalse(routes.validNext(base + section));
+                continue;
+            }
             assertTrue(routes.validNext(base + section));
             assertEquals(base + section, WidgetLink.resolve(routes, sample, key, link.name(), NOW).path());
             assertNull(WidgetLink.resolve(routes, other, key, link.name(), NOW));
@@ -141,6 +166,26 @@ public class WidgetDataTest {
         assertNull(WidgetLink.resolve(routes, sample, key, "UNKNOWN", NOW));
         assertNull(WidgetLink.resolve(routes, sample, key, "FAVORITE", NOW));
         assertNull(WidgetLink.resolve(routes, null, key, "WORKOUT", NOW));
+    }
+
+    @Test public void captainPracticeKeepsDrillsButRejectsPersonalLinksAndLegacyTaps() throws JSONException {
+        Routes rally = new Routes("rally");
+        Routes player = new Routes("stride");
+        for (String section : List.of("away", "away&detail=active", "%61way", "log", "onice&detail=log")) {
+            assertFalse(rally.validNext(rally.root + "/team/hone?section=" + section));
+            assertTrue(player.validNext(player.root + "/hone?section=" + section));
+        }
+        for (String section : List.of("onice", "plan", "sessions", "0", "coaching", "goalies")) {
+            assertTrue(rally.validNext(rally.root + "/team/hone?section=" + section));
+        }
+        Snapshot old = DeviceMessage.snapshot(data().put("training", new JSONArray().put(
+                team("blue").put("tier", "plus").put("away", away()).put("ice", ice()))), player);
+        var team = old.training().get(0);
+        for (var link : List.of(WidgetLink.WORKOUT, WidgetLink.AWAY)) {
+            String key = link.key(old, team);
+            assertNotNull(WidgetLink.resolve(player, old, key, link.name(), NOW));
+            assertNull(WidgetLink.resolve(rally, old, key, link.name(), NOW));
+        }
     }
 
     private JSONObject event(String kind, String id, String team, int minutes) throws JSONException {

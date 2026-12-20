@@ -10,4 +10,25 @@
     <color name="widget_face">@color/accent</color>
     <color name="widget_button">#12333b</color>
     <string name="widget_team">My kit</string>
+    <string name="widget_training">Training</string>
+    <string name="widget_mode">Choose training</string>
+    <string name="widget_library">Drills and sessions</string>
+    <string name="widget_workout">Workout</string>
+    <string name="widget_away">TrainAway</string>
+    <string name="widget_sessions">Sessions</string>
+    <string name="widget_continue">Resume</string>
+    <string name="widget_set">Set %1$d of %2$d</string>
+    <plurals name="widget_progress">
+        <item quantity="one">%1$d of %2$d set done</item>
+        <item quantity="other">%1$d of %2$d sets done</item>
+    </plurals>
+    <string name="widget_up_next">Up next</string>
+    <string name="workout_save">Save workout</string>
+    <string name="workout_health">Save to Health Connect?</string>
+    <string name="workout_ice">Ice hockey</string>
+    <string name="workout_strength">Strength training</string>
+    <string name="workout_summary">%1$s · %2$d:%3$02d\n%4$s</string>
+    <string name="workout_permission">Workouts in Health Connect</string>
+    <string name="workout_data">%1$s writes only workouts you choose. Each record includes the activity, times, pauses and a workout ID. The app never reads your health records. You can change access and delete exported workouts in Health Connect.</string>
+    <string name="workout_policy">Privacy policy</string>
 </resources>

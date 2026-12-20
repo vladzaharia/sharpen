@@ -46,6 +46,7 @@ public class DeviceMessageTest {
     }
 
     @Test public void measuredWorkoutsHaveOnlyTheChosenSportAndIntervals() throws JSONException {
+        assertThrows(JSONException.class, () -> DeviceMessage.parse(workout(log()), new Routes("rally")));
         DeviceMessage.Workout record = parse(workout(log())).workout();
         assertEquals(165, record.activeSeconds());
         assertEquals("hockey", record.kind());

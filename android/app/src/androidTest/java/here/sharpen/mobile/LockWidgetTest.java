@@ -296,13 +296,15 @@ public class LockWidgetTest {
                         .put("goalie", false).put("drills", new JSONArray().put("PRIVATE drill")))
                 .put("favorite", new JSONObject().put("drill", 6).put("title", "PRIVATE favorite").put("minutes", 8));
         for (String section : new String[]{"away&detail=active", "plan", "6", "onice"}) {
-            Sample sample = sample(data(at).put("training", new JSONArray().put(team)));
+            // Snapshot parsing strips private fields from Rally in place. Each sync has its own payload.
+            Sample sample = sample(data(at).put("training", new JSONArray().put(new JSONObject(team.toString()))));
             var target = LockWidget.destination(context, ID, sample.snapshot(), at);
-            assertTrue(target.path().endsWith("?guild=42&team=blue&section=" + section));
+            String expected = !stride && section.startsWith("away") ? "plan" : section;
+            assertTrue(target.path().endsWith("?guild=42&team=blue&section=" + expected));
             assertTrue(routes.validNext(target.path()));
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
                 View view = show(display(sample, at).views());
-                assertEquals("Training", text(view, R.id.widget_number));
+                assertEquals(stride ? "Training" : "Practice", text(view, R.id.widget_number));
                 assertFalse(safe(view).contains("As of "));
             });
             if (team.has("away")) {

@@ -116,7 +116,7 @@ final class LockWidget {
             Training team = feed.training();
             WidgetLink next = WidgetLink.ON_ICE;
             if (team != null) {
-                if (team.plus() && team.away() != null) next = WidgetLink.WORKOUT;
+                if (STRIDE && team.plus() && team.away() != null) next = WidgetLink.WORKOUT;
                 else if (team.ice() != null) next = WidgetLink.PLAN;
                 else if (team.favorite() != null) next = WidgetLink.FAVORITE;
             }

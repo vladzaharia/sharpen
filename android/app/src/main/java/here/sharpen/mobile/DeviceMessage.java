@@ -159,7 +159,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
                 case "workout" -> {
-                    require(object.length() == 5);
+                    require(routes.product.equals("stride") && object.length() == 5);
                     workout = workout(object.getJSONObject("workout"));
                 }
                 case "calendar", "alerts", "background", "search" -> enabled = flag(object, "enabled");
@@ -238,7 +238,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         require(refresh.getBytes(StandardCharsets.UTF_8).length <= 8192);
         List<Rule> rules = rules(object, guild, routes);
         List<Skates> skates = skates(object, routes);
-        List<Training> training = training(object, guild);
+        List<Training> training = training(object, guild, routes.product.equals("stride"));
         // Do not retain unknown future protocol fields in the offline copy.
         keep(object, "scope", "guild", "at", "expires", "from", "to", "plans", "incomplete",
                 "subAvailableUntil", "refresh", "rules", "skates", "training");
@@ -248,7 +248,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 Collections.unmodifiableSet(incomplete), available, refresh, rules, skates, training, json);
     }
 
-    private static List<Training> training(JSONObject source, String guild) throws JSONException {
+    private static List<Training> training(JSONObject source, String guild, boolean personal) throws JSONException {
         if (!source.has("training")) return Collections.emptyList();
         JSONArray teams = source.getJSONArray("training");
         require(teams.length() <= 12 && (teams.length() == 0 || !guild.isEmpty()));
@@ -271,6 +271,9 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 favorite = new Favorite(bounded(field, "drill", 0, 999), label(field, "title"),
                         bounded(field, "minutes", 1, 120));
             }
+            // Older Rally copies may still include a member's personal set. Discard it before
+            // validation and persistence, keeping the team's drill plan intact.
+            if (!personal) item.remove("away");
             require(!item.has("away") || tier.equals("plus"));
             Away away = item.has("away") ? away(item.getJSONObject("away")) : null;
             keep(item, "teamId", "id", "team", "tier", "ice", "favorite", "away");

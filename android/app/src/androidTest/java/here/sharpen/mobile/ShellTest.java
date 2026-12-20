@@ -65,16 +65,26 @@ public class ShellTest {
     }
 
     @SuppressWarnings("deprecation") // The flags overload also works on API 26.
-    @Test public void healthAccessIsWriteOnlyAndExplainsBothPermissionFlows() throws Exception {
+    @Test public void onlyStrideWritesExerciseAndExplainsBothPermissionFlows() throws Exception {
         PackageManager packages = shell.getPackageManager();
         String name = shell.getPackageName();
         String[] permissions = packages.getPackageInfo(name, PackageManager.GET_PERMISSIONS).requestedPermissions;
-        assertArrayEquals(new String[]{"android.permission.health.WRITE_EXERCISE"}, Arrays.stream(permissions)
-                .filter(p -> p.startsWith("android.permission.health.")).toArray(String[]::new));
+        String[] health = Arrays.stream(permissions)
+                .filter(p -> p.startsWith("android.permission.health.")).toArray(String[]::new);
         Intent legacy = new Intent("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE").setPackage(name);
-        assertEquals(WorkoutPrivacyActivity.class.getName(), packages.resolveActivity(legacy, PackageManager.MATCH_DEFAULT_ONLY).activityInfo.name);
         Intent current = new Intent("android.intent.action.VIEW_PERMISSION_USAGE").setPackage(name)
                 .addCategory("android.intent.category.HEALTH_PERMISSIONS");
+        if (routes.product.equals("rally")) {
+            assertEquals(0, health.length);
+            assertNull(packages.resolveActivity(legacy, PackageManager.MATCH_DEFAULT_ONLY));
+            assertNull(packages.resolveActivity(current, PackageManager.MATCH_DEFAULT_ONLY));
+            assertThrows(ClassNotFoundException.class, () -> Class.forName("here.sharpen.mobile.WorkoutPrivacyActivity"));
+            assertThrows(ClassNotFoundException.class, () -> Class.forName("androidx.health.connect.client.HealthConnectClient"));
+            return;
+        }
+        assertArrayEquals(new String[]{"android.permission.health.WRITE_EXERCISE"}, health);
+        assertEquals("here.sharpen.mobile.WorkoutPrivacyActivity",
+                packages.resolveActivity(legacy, PackageManager.MATCH_DEFAULT_ONLY).activityInfo.name);
         assertEquals("android.permission.START_VIEW_PERMISSION_USAGE",
                 packages.resolveActivity(current, PackageManager.MATCH_DEFAULT_ONLY).activityInfo.permission);
     }

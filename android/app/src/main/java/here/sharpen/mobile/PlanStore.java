@@ -74,7 +74,13 @@ final class PlanStore {
                 elapsed = SystemClock.elapsedRealtime() - age;
             }
             Sample sample = new Sample(snapshot, elapsed, wall, boot);
-            if (sample.valid()) return sample;
+            if (sample.valid()) {
+                if (routes.product.equals("rally") && !json.equals(snapshot.json())) {
+                    // Scrub legacy workout fields without refreshing the account or its offline lifetime.
+                    copy.edit().putString("copy", snapshot.json()).apply();
+                }
+                return sample;
+            }
         } catch (JSONException invalid) {
             // Never display a damaged or incompatible copy.
         }

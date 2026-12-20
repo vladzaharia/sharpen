@@ -7,4 +7,7 @@
     <color name="widget_face">#ff3b51</color>
     <color name="widget_button">#351b20</color>
     <string name="widget_team">@string/roll_call</string>
+    <string name="widget_training">Practice</string>
+    <string name="widget_mode">Choose practice</string>
+    <string name="widget_library">OnIce drills</string>
 </resources>

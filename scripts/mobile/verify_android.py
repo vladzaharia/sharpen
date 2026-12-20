@@ -229,7 +229,7 @@ def verify_fdroid(package, app, path, digest, code, version):
             "android.permission.READ_CALENDAR",
             "android.permission.RECEIVE_BOOT_COMPLETED",
             "android.permission.WRITE_CALENDAR",
-            "android.permission.health.WRITE_EXERCISE",
+            *apk.HEALTH_PERMISSIONS[app],
             *(["com.android.alarm.permission.SET_ALARM"] if app == "stride" else []),
             f"here.sharpen.{app}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         ],

@@ -183,6 +183,14 @@ public class DeviceBridgeTest {
         assertFalse(sync.getBoolean("alerts"));
         assertTrue(sync.getJSONArray("features").toString().contains("\"gameDay\""));
         assertEquals(routes.product.equals("rally"), sync.getJSONArray("features").toString().contains("\"teamFollow\""));
+        if (routes.product.equals("rally")) {
+            assertFalse(sync.getJSONArray("features").toString().contains("\"workout\""));
+            JSONObject old = new JSONObject().put("id", "8960cfb1-abcd-48c9-a123-0123456789ab")
+                    .put("kind", "hockey").put("start", NOW - 90000).put("end", NOW).put("pauses", new JSONArray());
+            JSONObject blocked = send(new JSONObject().put("action", "workout").put("scope", SCOPE).put("workout", old));
+            assertFalse(blocked.getBoolean("ok"));
+            assertFalse(blocked.toString().contains(old.getString("id")));
+        }
         assertFalse(sync.toString().contains("Blue"));
         JSONObject stale = send(snapshot(SCOPE, NOW - 1));
         assertEquals("stale", stale.getString("error"));
