@@ -10,12 +10,15 @@ struct WatchOffer: Codable, Equatable, Sendable {
             struct Route: Codable, Equatable, Sendable {
                 enum Role: String, Codable { case lead, partner, goalie, opponent, puck }
                 var points: [[Double]]
+                var read: [Double]?
+                var exit: Int?
                 var label: String
                 var role: Role
             }
             var crop: [Double]
             var cones: [[Double]]?
             var routes: [Route]
+            var beats: [String]?
 
             var valid: Bool {
                 func points(_ values: [[Double]]) -> Bool {
@@ -23,9 +26,12 @@ struct WatchOffer: Codable, Equatable, Sendable {
                 }
                 return crop.count == 4 && crop.allSatisfy { (-100...300).contains($0) }
                     && crop[2] > 1 && crop[3] > 1 && (cones?.count ?? 0) <= 30 && points(cones ?? [])
+                    && (beats.map { $0.count == 3 && $0.allSatisfy { $0.trainingText(280) } } ?? true)
                     && (1...12).contains(routes.count)
                     && routes.allSatisfy {
                         (1...128).contains($0.points.count) && points($0.points)
+                            && ($0.read.map { points([$0]) } ?? (beats == nil))
+                            && ($0.exit.map { $0 == 1 || $0 == 2 } ?? true)
                             && $0.label.count <= 3 && $0.label.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || $0 == 112 }
                     }
             }

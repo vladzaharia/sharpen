@@ -3,10 +3,11 @@ import { workouts } from "../../../src/training/away/presets";
 import { defaultSheet } from "../../../src/training/away/session";
 import type { Workout } from "../../../src/training/away/workout";
 import { drills } from "../../../src/training/drills";
-import { practiceGroupLabel } from "../../../src/training/practice";
+import { activity, practiceGroupLabel } from "../../../src/training/practice";
 import { quickSessions } from "../../../src/training/sessions";
 import { skills, stages } from "../../../src/training/skills";
 import { validSetup } from "../../../src/training/summary";
+import { at, layout } from "./lesson/geometry";
 import { iceOffer, iceSession, strengthOffer } from "./watch-plan";
 
 describe("Apple Watch training handoff", () => {
@@ -34,6 +35,13 @@ describe("Apple Watch training handoff", () => {
             { card: 0, seconds: d.minutes * 60, rest: 0 },
           ]);
           const diagram = offer.cards[0]?.map;
+          const scene = activity(i, people, goalie).pair.show;
+          const actors = layout(scene, false).actors;
+          expect(diagram?.beats).toHaveLength(3);
+          expect(diagram?.beats[1]).toBe(offer.cards[0]?.cue);
+          expect(diagram?.routes.map((r) => r.read)).toEqual(
+            actors.map((a) => at(a.frames, scene.decision)),
+          );
           expect(diagram?.routes.every((r) => r.points.length > 0)).toBe(true);
           expect(
             diagram?.routes.some((r) => r.label === "0"),

@@ -16,7 +16,7 @@ import type {
   RouteMark,
   WatchOffer,
 } from "../../../src/training/watch";
-import { layout } from "./lesson/geometry";
+import { at, layout } from "./lesson/geometry";
 import { markerNumber, rinkCue } from "./lesson/jersey";
 
 export type IceStep = { i: number; count: number };
@@ -54,11 +54,24 @@ function map(scene: Scene, self?: string): RinkMap {
       const prior = frames[index - 1];
       return prior && prior[1] === x && prior[2] === y ? [] : [[x, y]];
     });
-    return { points, label, role };
+    const off = scene.exit?.[0] === id ? scene.exit[1] + 2 : undefined;
+    return {
+      points,
+      label,
+      role,
+      read: at(frames, scene.decision),
+      exit:
+        off === undefined || off >= 100
+          ? undefined
+          : off < scene.decision
+            ? 1
+            : 2,
+    };
   });
   return {
     crop: [box.x, box.y, box.width, box.height],
     routes,
+    beats: scene.beats.map((cue) => rinkCue(cue, scene, { self })),
     cones: scene.cones,
   };
 }
@@ -69,7 +82,8 @@ export function iceOffer(
   const cards = stages.map(({ i, count }) => {
     const x = activity(i, count, goalie);
     const scene = x.pair.show;
-    const cue = rinkCue(scene.beats[1], scene, { self });
+    const drawing = map(scene, self);
+    const cue = drawing.beats[1] ?? x.target;
     const lead = Object.keys(scene.tracks).find((id) =>
       markerNumber(scene, id, { self }),
     );
@@ -84,7 +98,7 @@ export function iceOffer(
         ),
       ),
     ];
-    return { title: x.title, setup, cue, steps, map: map(scene, self) };
+    return { title: x.title, setup, cue, steps, map: drawing };
   });
   const intervals = stages.map(({ i, count }, card) => {
     const x = activity(i, count, goalie);

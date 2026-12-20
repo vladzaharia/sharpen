@@ -133,7 +133,7 @@ struct TrainingScreen: View {
     @ViewBuilder private func overview(_ card: WatchOffer.Card, intervals: [WatchOffer.Interval]) -> some View {
         Text(card.setup).font(.footnote.weight(.semibold)).foregroundStyle(Color.team)
         if let map = card.map {
-            DrillMap(map: map)
+            DrillCues(map: map, setup: card.setup)
         } else {
             ForEach(intervals.indices, id: \.self) { i in
                 Text(intervals[i].target).font(.footnote)
@@ -186,7 +186,7 @@ struct TrainingScreen: View {
         }
         if resting { Text("Next · \(run.card.title)").font(.headline) }
         Text(run.card.cue).font(.body.weight(.medium))
-        if let map = run.card.map { DrillMap(map: map) }
+        if let map = run.card.map { DrillCues(map: map, setup: run.card.setup) }
         instructions(run.card)
         if let queued = coach.state.plan {
             Text("Up next · \(queued.title)").font(.footnote).foregroundStyle(.secondary)

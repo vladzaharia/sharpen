@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DrillMap: View {
     let map: WatchOffer.Card.Map
+    var moment: RinkMoment = .setup
 
     var body: some View {
         Canvas { context, size in
@@ -66,12 +67,18 @@ struct DrillMap: View {
                 arrow.closeSubpath()
                 context.fill(arrow, with: .color(color))
             }
-            var players: [CGPoint] = []
-            for route in routes where route.role != .puck {
-                guard let first = route.points.first else { continue }
-                let origin = point(first[0], first[1])
-                let center = CGPoint(x: min(size.width-13, max(13, origin.x)), y: min(size.height-11, max(11, origin.y)))
-                players.append(center)
+            let positions = RinkPlacement(map, at: moment, size: size)
+            for player in positions.players {
+                let origin = player.skate
+                let center = player.sweater
+                let route = player.route
+                if hypot(center.x-origin.x,center.y-origin.y) > 11 {
+                    var link = Path()
+                    link.addLines([origin, center])
+                    context.stroke(link, with: .color(ink), lineWidth: 1)
+                    context.fill(Path(ellipseIn: CGRect(x: origin.x-1.8, y: origin.y-1.8, width: 3.6, height: 3.6)),
+                                 with: .color(ink))
+                }
                 let jersey = [(0.0,-7.0),(4,-10),(10,-8),(13,0),(9,2),(8,-1),(8,10),(-8,10),(-8,-1),(-9,2),(-13,0),(-10,-8),(-4,-10)]
                 var shape = Path()
                 shape.addLines(jersey.map { CGPoint(x: center.x + $0.0 * 0.91, y: center.y + $0.1 * 0.91) })
@@ -84,28 +91,7 @@ struct DrillMap: View {
                     .foregroundStyle(lead ? Color.black : Color.white), at: CGPoint(x: center.x, y: center.y+1))
             }
 
-            // The route stays in rink coordinates. Draw a cone at a gate or
-            // a puck on a player's stick just outside the numbered sweater.
-            var markers: [CGPoint] = []
-            func marker(_ position: [Double]) -> CGPoint {
-                let p = point(position[0], position[1])
-                let choices = [p] + players.flatMap { c in
-                    [CGPoint(x: c.x-16, y: p.y), CGPoint(x: c.x+16, y: p.y),
-                     CGPoint(x: p.x, y: c.y-14), CGPoint(x: p.x, y: c.y+14)]
-                }
-                func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x-b.x, a.y-b.y) }
-                let open = choices.filter { q in
-                    q.x >= 5 && q.x <= size.width-5 && q.y >= 5 && q.y <= size.height-5
-                        && rink.contains(q)
-                        && players.allSatisfy { abs($0.x-q.x) >= 15 || abs($0.y-q.y) >= 13 }
-                        && markers.allSatisfy { distance($0, q) >= 7 }
-                }
-                let result = open.min { distance($0, p) < distance($1, p) } ?? p
-                markers.append(result)
-                return result
-            }
-            for cone in map.cones ?? [] {
-                let p = marker(cone)
+            for p in positions.cones {
                 var shape = Path()
                 shape.addLines([CGPoint(x: p.x, y: p.y-4), CGPoint(x: p.x-4, y: p.y+3),
                                 CGPoint(x: p.x+4, y: p.y+3)])
@@ -113,9 +99,7 @@ struct DrillMap: View {
                 context.fill(shape, with: .color(.orange))
                 context.stroke(shape, with: .color(ink), lineWidth: 0.75)
             }
-            for route in routes where route.role == .puck {
-                guard let first = route.points.first else { continue }
-                let p = marker(first)
+            for p in positions.pucks {
                 let puck = Path(ellipseIn: CGRect(x: p.x-3, y: p.y-3, width: 6, height: 6))
                 context.stroke(puck, with: .color(.white), lineWidth: 1.5)
                 context.fill(puck, with: .color(.black))

@@ -64,6 +64,34 @@ final class WatchTrainingTests: XCTestCase {
         }
     }
 
+    func testRinkMomentsUseTheAuthoredReadAndOnlyOffsetTheJersey() throws {
+        var choice = offer()
+        var map = try XCTUnwrap(choice.cards[0].map)
+        map.crop = [0,0,144,86.4]
+        map.beats = ["Begin", "Look", "Finish"]
+        map.routes = [
+            .init(points: [[20,42],[96,42]], read: [60,42], label: "19", role: .lead),
+            .init(points: [[20,45],[105,42]], read: [60,45], label: "p", role: .puck),
+            .init(points: [[110,70]], read: [115,70], exit: 2, label: "B", role: .partner)
+        ]
+        map.cones = [[20,36]]
+        choice.cards[0].map = map
+        try choice.validate()
+        let size = CGSize(width:144, height:86.4)
+        let frames = RinkMoment.allCases.map { RinkPlacement(map, at:$0, size:size) }
+        XCTAssertEqual(frames.map { $0.players.first?.skate.x }, [20,60,96])
+        XCTAssertEqual(frames.map { $0.players.count }, [2,2,1])
+        XCTAssertEqual(frames[1].pucks.first, CGPoint(x:60, y:45))
+        XCTAssertEqual(frames[0].cones.first, CGPoint(x:20, y:36))
+        let leader = try XCTUnwrap(frames[1].players.first)
+        XCTAssertNotEqual(leader.skate, leader.sweater)
+        choice.cards[0].map?.routes[0].read = [5]
+        XCTAssertThrowsError(try choice.validate())
+        choice.cards[0].map = map
+        choice.cards[0].map?.beats = ["Incomplete"]
+        XCTAssertThrowsError(try choice.validate())
+    }
+
     func testCountdownNeverAdvancesWithoutCompletionAndPauseSurvivesRestart() throws {
         let (_, ready) = try handoff(offer(true))
         var watch = ready

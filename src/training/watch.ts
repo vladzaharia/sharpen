@@ -4,6 +4,8 @@ import type { Point } from "./motion";
 /** Only these cues go to the wrist. Keep the recipe for the private log on iPhone. */
 export type RouteMark = {
   points: Point[];
+  read: Point;
+  exit?: 1 | 2;
   label: string;
   role: "lead" | "partner" | "goalie" | "opponent" | "puck";
 };
@@ -11,6 +13,7 @@ export type RinkMap = {
   crop: [number, number, number, number];
   cones?: Point[];
   routes: RouteMark[];
+  beats: string[];
 };
 export type WatchCard = {
   title: string;
