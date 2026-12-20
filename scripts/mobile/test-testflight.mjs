@@ -298,6 +298,10 @@ test("widget instructions lead with the right task for each role", () => {
     assert.match(flight, /small and medium/);
     assert.match(flight, /widget size/);
     assert.match(flight, app === "Stride" ? /Leave by/ : /filled marks/);
+    if (app === "Rally") {
+      assert.match(flight, /short to start/);
+      assert.match(flight, /larger text.*goalie status/);
+    }
   }
 });
 

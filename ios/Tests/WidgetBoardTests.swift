@@ -154,6 +154,35 @@ final class WidgetBoardTests: XCTestCase {
             }
         }
 
+        func testShortageKeepsTheUrgentRollCallDetailUntilTheCountExpires() throws {
+            for (goalies, warning) in [(0, "No goalie confirmed"), (1, "Goalie unmarked"), (2, "Goalies unmarked")] {
+                let game = try team(-12, goalies: goalies, shortage: 1)
+                let read = game.state.checked
+                let home = WidgetBoard(game, at: read)
+                XCTAssertEqual(home.focus, .tally(.shortage(1)))
+                XCTAssertEqual(home.arrivalsWhenShort, "4 of 12 here")
+                XCTAssertEqual(home.detail, warning)
+                XCTAssertEqual(TeamDay(game.state, at: read)?.detail, "4 of 12 here · \(warning)")
+                XCTAssertEqual(home.caption, warning)
+                XCTAssertEqual(home.action, .roll)
+                let lock = WidgetBoard(game.lockScreen, at: read, accessory: true)
+                XCTAssertEqual(lock.caption, warning)
+                let expired = WidgetBoard(game, at: read.addingTimeInterval(300))
+                XCTAssertEqual(expired.focus, .task("Check arrivals"))
+                XCTAssertNil(expired.caption)
+                XCTAssertNil(expired.arrivalsWhenShort)
+                XCTAssertNil(expired.detail)
+            }
+
+            var state = try team(-12, shortage: 1).state
+            state.roll?.goaliesHere = 1
+            XCTAssertNil(TeamDay(state, at: state.checked)?.rollAlert)
+            state.rinkChanged = true
+            state.roll?.goaliesHere = 0
+            XCTAssertEqual(TeamDay(state, at: state.checked)?.rollAlert, "Rink changed")
+            XCTAssertNil(TeamDay(state, at: state.checked)?.arrivalsWhenShort)
+        }
+
         func testCompletedOrDistantGameDoesNotLeaveAnUnrelatedCounterOnTheLockScreen() throws {
             let game = try team(-400)
             let far = WidgetBoard(game.lockScreen, at: game.state.checked, accessory: true)

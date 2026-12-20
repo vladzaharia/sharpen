@@ -50,10 +50,19 @@ struct TeamDay: Equatable, Sendable {
     let until: Date
     let headline: String
     let tally: Tally?
-    let detail: String
+    let arrivalsWhenShort: Tally?
+    let note: String
+    let rollAlert: String?
     let schedule: String
     let stamp: String?
     let chip: String
+
+    // The Live Activity uses one line. The widget gives the count and
+    // the goalie status independent space on a narrow screen.
+    var detail: String {
+        if let arrivalsWhenShort { return "\(arrivalsWhenShort.headline) · \(note)" }
+        return note
+    }
 
     init?(_ state: GameActivity.Trip, at date: Date) {
         guard state.captain == true, state.teamTask != .complete, date < state.visibleUntil else { return nil }
@@ -68,6 +77,9 @@ struct TeamDay: Equatable, Sendable {
         var next = state.visibleUntil
         var observed = false
         var count: Tally?
+        var supporting: Tally?
+        let rinkNotice = state.rinkChanged == true && !finished ? "Rink changed" : nil
+        var alert: String?
         var info = ""
         var compact: String?
         if finished {
@@ -92,19 +104,20 @@ struct TeamDay: Equatable, Sendable {
                 observed = true
                 let arrivals = Tally.arrivals(roll.arrived, of: roll.expected)
                 let coverage = roll.coverage(practice: state.practice, atRink: true)
+                if !coverage.isEmpty && (roll.goalies == 0 || roll.goaliesHere == 0) { alert = coverage }
                 let scarce = !state.practice && (roll.short ?? 0) > 0
                 if scarce, date >= state.startWindow, let short = roll.short {
                     let shortage = Tally.shortage(short)
                     count = shortage
                     headline = shortage.headline
                     if short < 100 { compact = "\(short) short" }
-                    info = "\(arrivals.headline) · \(coverage)"
+                    supporting = arrivals
                 } else {
                     if scarce { next = min(next, state.startWindow) }
                     count = arrivals
                     headline = arrivals.headline
-                    info = coverage
                 }
+                info = coverage
                 let ratio = "\(roll.arrived)/\(roll.expected)"
                 if compact == nil && ratio.count <= 6 { compact = ratio }
             } else {
@@ -143,7 +156,9 @@ struct TeamDay: Equatable, Sendable {
         tally = count
         until = observed ? min(next, state.checked.addingTimeInterval(300)) : next
         stamp = observed ? "As of \(state.time(state.checked))" : nil
-        detail = state.rinkChanged == true && !finished ? "Rink changed" : info
+        arrivalsWhenShort = rinkNotice == nil ? supporting : nil
+        note = rinkNotice ?? info
+        rollAlert = phase == .roll && observed ? rinkNotice ?? alert : nil
         chip = compact ?? phase.rawValue
     }
 }
