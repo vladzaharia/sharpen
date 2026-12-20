@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
+import { publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { channels } from "../web/promotion/links";
 import { phoneScreens, steps } from "../web/promotion/steps";
+import { widgetGuide } from "../web/promotion/widgets";
 
 it("pairs eight real game-day screens with one role and phone, including a public guide fallback", async () => {
   const images = new Set<string>();
@@ -143,4 +146,87 @@ it("keeps the invitation, advice and call to action together when either store o
     expect(svg).not.toMatch(/invited|internal test|closed test/);
     if (channel !== "testFlight") expect(svg).not.toContain("TestFlight");
   }
+});
+
+it("prints both widgets for one phone with one shared setup code", async () => {
+  const captures = new Set<string>();
+  for (const phone of ["iPhone", "Android"] as const) {
+    const image = await phoneScreens("sharpen", phone);
+    expect(image.startsWith("data:image/webp;base64,")).toBe(true);
+    captures.add(image);
+    const { svg, links } = widgetGuide(
+      "Ice & Co",
+      channels(null, "generic", phone),
+      { phone, image },
+    );
+    const section = phone === "iPhone" ? "apple-widget" : "android-widget";
+    expect(links).toEqual([
+      {
+        label: "Widget guide",
+        url: publicUrl(`/docs/start/shortcuts#${section}`, CANONICAL_ORIGIN),
+      },
+    ]);
+    expect(svg).toContain("Ice &amp; Co");
+    expect(svg).toContain(`href="${image}"`);
+    expect(svg).toContain("Captains &amp; alternates");
+    expect(svg).toContain("Mark who’s here in Roll call.");
+    expect(svg).toContain(
+      phone === "iPhone" ? "iPhone preview" : "Tap Widgets.",
+    );
+    expect(svg.match(/data-link-index=/g)).toHaveLength(1);
+    expect(svg).not.toMatch(
+      /<script|https:\/\/|TestFlight|Google Play|Play closed test/,
+    );
+  }
+  expect(captures.size).toBe(2);
+});
+
+it("keeps each widget download, fallback and tester instruction on its phone", () => {
+  const release = (app: string) => ({
+    appStore: false as const,
+    testFlight: `https://example.test/${app}/flight`,
+    googlePlay: null,
+    android: `https://example.test/${app}/direct`,
+    internal: `https://example.test/${app}/internal`,
+    closed: `https://example.test/${app}/closed`,
+  });
+  const apps = {
+    player: release("stride"),
+    gameday: { ...release("rally"), testFlight: null },
+  };
+  const image = "data:image/webp;base64,AA==";
+  const iphone = widgetGuide("", channels(apps, "available", "iPhone"), {
+    phone: "iPhone",
+    image,
+  });
+  expect(iphone.links).toMatchObject([
+    { label: "Stride", channel: "TestFlight", url: apps.player.testFlight },
+    {
+      label: "Rally",
+      channel: "Widget guide",
+      url: expect.stringMatching(/#apple-widget$/),
+    },
+  ]);
+  expect(iphone.svg).toContain("install TestFlight first");
+  expect(iphone.svg).not.toContain("invited Google account");
+  const android = { phone: "Android" as const, image };
+  const closed = widgetGuide("", channels(apps, "closed", "Android"), android);
+  expect(closed.links.map((link) => link.url)).toEqual([
+    apps.player.closed,
+    apps.gameday.closed,
+  ]);
+  expect(closed.svg).toContain("use the invited Google account");
+  expect(closed.svg).not.toContain("TestFlight");
+  expect(
+    [...closed.svg.matchAll(/data-link-index="(\d)"/g)].map((m) => m[1]),
+  ).toEqual(["0", "1"]);
+  const stores = widgetGuide("", channels(apps, "stores", "Android"), android);
+  expect(stores.links).toHaveLength(1);
+  expect(stores.svg).not.toMatch(/invited Google account|Download|TestFlight/);
+  expect(() =>
+    widgetGuide("", channels(apps, "available", "iPhone"), android),
+  ).toThrow("Choose one phone");
+  expect(() =>
+    widgetGuide("", channels(apps, "available", "both"), android),
+  ).toThrow("Choose a phone");
 });
