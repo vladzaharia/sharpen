@@ -122,6 +122,8 @@ async function checkGuideSearch(drawer) {
     ["Quick Settings tiles", "/docs/start/shortcuts"],
     ["My kit widget", "/docs/start/shortcuts"],
     ["Training widget", "/docs/start/shortcuts"],
+    ["Apple Health", "/docs/start/shortcuts"],
+    ["Health Connect", "/docs/start/shortcuts"],
     ["Favorite drill", "/docs/start/shortcuts"],
     ["Roll call widget", "/docs/start/shortcuts"],
     ["Add to home screen", "/docs/start/shortcuts"],

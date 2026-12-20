@@ -4,12 +4,12 @@ const tests = {
   Stride: {
     plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Resize the Next game widget. Sample game should disappear. Try Schedule, Training and your jersey in My kit.\nTap Follow trip, then Unpin. In Settings → Travel times add 10 min. Check you leave earlier and puck drop stays put. Restore it.",
+    play: "Resize the Next game widget. Sample game should disappear. Check your jersey in My kit. Try Schedule and Training.\nFollow trip, then Unpin. Add 10 min in Settings → Travel times. Check you leave earlier and puck drop stays put. Restore it.",
   },
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "Resize the Next game widget. Sample game should disappear. Compare arrivals with Roll call. Tap dates in Schedule. Try Training.\nTry Follow team, Wrap-up and Unpin. Check for duplicates in Settings → Calendar sync.",
+    play: "Resize the Next game widget. Sample game should disappear. Check arrivals in Roll call. Try Schedule and Training.\nTry Follow team, Wrap-up and Unpin. Check for duplicates in Settings → Calendar sync.",
   },
 };
 
@@ -29,6 +29,7 @@ function sizes(app) {
 • Add a large Schedule. Tap two different games and check the team and date each time. If you have an iPad, try the biggest sizes offered.
 • ${role}
 • Add Training. Hold it and choose Edit Widget. Pick a team and an ice plan or favorite drill. Compare the setup with the app. If a workout is available, check your next set. Opening it should never mark a set done.
+• After a timed session, try Save to Apple Health if offered. Cancel before saving. Check that your session stays in the app.
 
 On the Lock Screen
 
@@ -98,7 +99,7 @@ Follow your team as a captain or alternate
 1. Open your team’s next game and tap Follow team. On iOS 26 or later you can set this up early. Look for Rally on the Lock Screen within three hours of puck drop. If you play too, tap Follow trip in Stride. Only Stride should show your drive.
 2. Before leaving, compare the expected players, missing replies and goalie coverage with Team. Check that player names stay off the Lock Screen.
 3. Within 90 minutes of puck drop, tap Roll call. Compare the arrival count and its time. A goalie who’s In can still be unmarked. After five minutes without a fresh update, counts should disappear. Leave attendance unchanged for this test.
-4. If another captain confirms roll call, look for the handoff to Team. Check the published lineup if there is one. After play, open Wrap-up. Check whether attendance or MVP still needs attention. No need to save changes.
+4. If another captain confirms roll call, look for Team. Check any published lineup. After play, open Wrap-up. Check attendance and MVP without saving.
 5. Tap Stop following while the activity is visible. Reopen Rally and check it stays gone. If Stride is following your trip, it should still be there.
 
 ${appearance}
@@ -114,10 +115,10 @@ Send TestFlight feedback with the step, widget size, device, iOS or iPadOS versi
 export function playNotes(app) {
   return `${checks(app).play}
 
-Try Quick Settings and a Lock Screen widget if offered.
-Settings → Theme. Pair Team light with a Team dark icon. Try Enamel, Clean or Cut Steel.
+Try Quick Settings, Lock Screen widgets and Save to Health Connect if offered.
+Settings → Theme. Try Team light with a Team dark icon. Try Enamel, Clean or Cut Steel.
 
-Try Discord, email, Apple or Google. Report widget size and Android version. Leave out names and codes.`;
+Try Discord, email, Apple or Google. Report Android version. Leave out names and codes.`;
 }
 
 export function androidNotes(code) {
@@ -143,6 +144,10 @@ In Settings, open Phone features. Pick a widget and tap Add widget. You can also
 If your device offers Lock Screen widgets, add the Lock Screen option under Stride or Rally. Choose a view, then a team. Tap Show widget. Check the times in Next game or the time beside the Roll call count. Team names, rink, jersey and workout details should stay private.
 
 Swipe down twice and edit Quick Settings. Add Next game or Training in either app. In Rally, try Roll call. Tap a tile while your phone is locked. Check that you have to unlock before you can see the details.
+
+## Timed sessions
+
+Open a completed session in Training. If you see Save to Health Connect, review the workout and cancel. The session should stay in Training. Only confirm a save if you want it in Health Connect.
 
 ## Colors and app icon
 

@@ -312,7 +312,10 @@ test("widget instructions lead with the right task for each role", () => {
       flight,
       app === "Stride" ? /Pack at, Leave by/ : /Next game beside Roll call/,
     );
+    assert.match(flight, /Save to Apple Health.*Cancel before saving/);
     assert.match(play, /Quick Settings/);
+    assert.match(play, /Save to Health Connect/);
+    assert.match(androidNotes("1006"), /Save to Health Connect/);
     assert.match(androidNotes("1006"), /unlock before/);
     assert.match(flight, app === "Stride" ? /Leave by/ : /filled marks/);
     if (app === "Rally") {
