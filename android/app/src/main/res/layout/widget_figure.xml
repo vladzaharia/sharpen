@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_figure"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center" android:orientation="vertical"
+    android:importantForAccessibility="noHideDescendants">
+    <ImageView
+        android:id="@+id/widget_shirt"
+        android:layout_width="44dp" android:layout_height="36dp"
+        android:contentDescription="@null" android:visibility="gone" />
+    <TextView
+        android:id="@+id/widget_label"
+        android:drawablePadding="4dp" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-condensed" android:textStyle="bold" android:gravity="center"
+        android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/widget_ink" />
+    <TextView
+        android:id="@+id/widget_number"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:fontFamily="sans-serif-condensed" android:textStyle="bold"
+        android:includeFontPadding="false" android:gravity="center"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="5sp"
+        android:autoSizeMaxTextSize="90sp" android:autoSizeStepGranularity="1sp"
+        android:maxLines="1" android:textColor="@color/widget_ink" />
+    <ImageView
+        android:id="@+id/widget_meter"
+        android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginVertical="4dp"
+        android:scaleType="fitXY" android:contentDescription="@null" android:visibility="gone" />
+    <TextView
+        android:id="@+id/widget_note"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-condensed" android:gravity="center" android:includeFontPadding="false"
+        android:maxLines="1" android:textColor="@color/widget_ink" />
+</LinearLayout>

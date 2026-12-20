@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_summary"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:gravity="center_vertical"
+    android:importantForAccessibility="noHideDescendants">
+    <TextView
+        android:id="@+id/widget_name"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:drawableStart="@drawable/widget_mark" android:drawablePadding="5dp"
+        android:fontFamily="sans-serif-condensed" android:textStyle="bold" android:textColor="@color/snow"
+        android:gravity="center_vertical" android:includeFontPadding="false"
+        android:maxLines="1" android:ellipsize="end" />
+    <TextView
+        android:id="@+id/widget_focus"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+        android:fontFamily="sans-serif-condensed" android:textStyle="bold" android:textColor="@color/snow"
+        android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+    <TextView
+        android:id="@+id/widget_subline"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+        android:fontFamily="sans-serif-condensed" android:textColor="@color/muted"
+        android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+    <TextView
+        android:id="@+id/widget_aside"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+        android:fontFamily="sans-serif-condensed" android:textColor="@color/snow"
+        android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+    <ImageView
+        android:id="@+id/widget_diagram"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+        android:adjustViewBounds="true" android:scaleType="fitCenter" android:maxHeight="160dp"
+        android:contentDescription="@null" android:visibility="gone" />
+</LinearLayout>

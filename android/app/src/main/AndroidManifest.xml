@@ -41,6 +41,24 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/game_widget" />
         </receiver>
+        <receiver android:name=".GameWidget$Schedule" android:exported="false" android:label="@string/widget_schedule">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_schedule" />
+        </receiver>
+        <receiver android:name=".GameWidget$Training" android:exported="false" android:label="@string/widget_training">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_training" />
+        </receiver>
+        <receiver android:name=".GameWidget$Team" android:exported="false" android:label="@string/widget_team">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_team" />
+        </receiver>
         <activity android:name=".WidgetTeam" android:exported="true"
             android:excludeFromRecents="true" android:theme="@style/AppDialog">
             <intent-filter>

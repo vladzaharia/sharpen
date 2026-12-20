@@ -69,6 +69,7 @@ android {
         }
     }
     sourceSets {
+        main.assets.srcDir rootProject.file('../assets/widget-drills')
         play.java.srcDir 'src/managed/java'
         fdroid.java.srcDir 'src/managed/java'
     }
