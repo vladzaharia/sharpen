@@ -58,6 +58,7 @@ export type Plan = {
   include: boolean;
   team?: string;
   teamId?: string;
+  opponent?: string;
   /** Rally only. This member is a Captain or Alternate for this game’s team. */
   captain?: boolean;
   teamTask?: TeamTask;
@@ -80,6 +81,34 @@ export type Plan = {
   published?: number;
   roll?: Roll;
 };
+/** Private, read-only shortcuts to this member's training on each team.
+ * The route takes id. The widget uses teamId to match its team selection. */
+export type Training = {
+  teamId: string;
+  id: string;
+  team: string;
+  tier: "training" | "hone" | "plus";
+  ice?: {
+    minutes: number;
+    people: number;
+    goalie: boolean;
+    drills: string[];
+    durations?: number[];
+    pace?: "No shots" | "Low shots" | "Slow feeds";
+  };
+  favorite?: { drill: number; title: string; minutes: number };
+  away?: {
+    title: string;
+    move: string;
+    reps: string;
+    set: number;
+    sets: number;
+    done: number;
+    total: number;
+    equipment?: string;
+    next?: string;
+  };
+};
 export type Snapshot = {
   guild: string;
   scope: string;
@@ -92,6 +121,7 @@ export type Snapshot = {
   subAvailableUntil?: number;
   refresh?: string;
   rules?: { id: string; title: string; path: string }[];
+  training?: Training[];
   skates?: {
     id: string;
     name: string;
@@ -110,7 +140,7 @@ export type Commitment = {
   role?: "skater" | "goalie";
   dressMinutes?: number;
   declined?: boolean;
-  /** A recent final or yesterday's game is here only for the return trip. */
+  /** A recent final or yesterday’s game stays for Stride’s return trip or Rally’s wrap-up. */
   returnOnly?: boolean;
 };
 export type Agenda = Omit<Snapshot, "plans" | "skates"> & {

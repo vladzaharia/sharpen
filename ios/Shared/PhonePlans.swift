@@ -17,8 +17,11 @@ struct DeviceRequest: Decodable {
     var signedOut: Bool?
     var revoked: Bool?
     var ranges: [ConflictWindow]?
-    var time: Int64?
-    var workout: HealthWorkout?
+    #if STRIDE
+        var time: Int64?
+        var workout: HealthWorkout?
+        var training: TrainingRequest?
+    #endif
 
     var clearsConflicts: Bool { action == "conflicts" && enabled == false && ranges?.isEmpty == true }
 
@@ -28,15 +31,28 @@ struct DeviceRequest: Decodable {
         guard request.v == 1, request.id.isToken(max: 64), request.action.isToken(max: 24) else {
             throw DeviceFailure.unsupported
         }
-        if request.action == "workout" {
-            guard let workout = request.workout, request.scope?.opaqueID == true,
-                let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-                command.count == 5, let payload = command["workout"] as? [String: Any], payload.count == 5
-            else { throw DeviceFailure.failed }
-            try workout.validate(now: Date().milliseconds)
-        } else if request.workout != nil {
-            throw DeviceFailure.failed
-        }
+        #if STRIDE
+            if request.action == "training" {
+                guard let payload = request.training, request.scope?.opaqueID == true,
+                    let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                    command.count == 5
+                else { throw DeviceFailure.failed }
+                try payload.validate()
+            } else if request.training != nil { throw DeviceFailure.failed }
+            if request.action == "workout" {
+                guard let workout = request.workout, request.scope?.opaqueID == true,
+                    let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                    command.count == 5, let payload = command["workout"] as? [String: Any], payload.count == 5
+                else { throw DeviceFailure.failed }
+                try workout.validate(now: Date().milliseconds)
+            } else if request.workout != nil {
+                throw DeviceFailure.failed
+            }
+        #else
+            if ["training", "workout", "drive", "wake"].contains(request.action) {
+                throw DeviceFailure.unsupported
+            }
+        #endif
         if let icon = request.icon {
             guard request.action == "icon", icon.isToken(max: 32) else { throw DeviceFailure.failed }
         }
@@ -63,10 +79,13 @@ struct DeviceReply: Encodable {
     var search: Bool?
     var busy: [String]?
     var following: String?
-    var alarms: [WakeTime]?
-    var driveMinutes: Int?
-    var estimatedAt: Int64?
     var features: [String]?
+    #if STRIDE
+        var alarms: [WakeTime]?
+        var driveMinutes: Int?
+        var estimatedAt: Int64?
+        var result: TrainingResult?
+    #endif
 
     mutating func record(_ issue: Error) {
         if error == nil { error = issue as? DeviceFailure ?? .failed }
@@ -95,7 +114,7 @@ struct DeviceReply: Encodable {
 }
 
 extension String {
-    fileprivate func isToken(max: Int = 100) -> Bool {
+    func isToken(max: Int = 100) -> Bool {
         (1...max).contains(utf8.count)
             && utf8.allSatisfy {
                 (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0)
@@ -107,7 +126,7 @@ extension String {
         utf8.count == 32 && utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
-    fileprivate func isPlainText(_ limit: Int) -> Bool {
+    func isPlainText(_ limit: Int) -> Bool {
         utf16.count <= limit && !unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 }
@@ -172,12 +191,16 @@ struct PhonePlan: Codable, Sendable {
     var cancelled: Bool
     var team: String?
     var teamId: String?
-    var leave: Int64?
-    var arrive: Int64?
+    var opponent: String?
+    // Rally decodes only the team deadline, even from older offline schedules.
+    #if STRIDE
+        var leave: Int64?
+        var arrive: Int64?
+        var headHome: Int64?
+        var back: Int64?
+        var pack: Int64?
+    #endif
     var dress: Int64?
-    var headHome: Int64?
-    var back: Int64?
-    var pack: Int64?
     var jersey: String?
     var spot: String?
     var room: String?
@@ -212,17 +235,23 @@ struct PhonePlan: Codable, Sendable {
     }
 
     func validate(from: Int64, to: Int64) throws {
+        #if STRIDE
+            let deadlines = [leave, arrive, dress, pack, headHome, back]
+            if let leave, leave >= start { throw DeviceFailure.failed }
+        #else
+            let deadlines = [dress]
+        #endif
         guard id.isToken(), !title.isEmpty, title.isPlainText(300), place.isPlainText(500), destination != nil,
             zone.utf8.count <= 100, TimeZone(identifier: zone) != nil,
             start >= from - 86_400_000, end <= to + 3 * 86_400_000,
             start < end, end - start <= 7 * 86_400_000,
-            [team, jersey, spot, room].compactMap({ $0 }).allSatisfy({ $0.isPlainText(300) }),
+            [team, opponent, jersey, spot, room].compactMap({ $0 }).allSatisfy({ $0.isPlainText(300) }),
             (duties ?? []).count <= 32, duties?.allSatisfy({ $0.isPlainText(180) }) != false,
             (bench ?? []).count <= 100, bench?.allSatisfy({ $0.isPlainText(500) }) != false,
-            [leave, arrive, dress, pack, headHome, back].compactMap({ $0 }).allSatisfy({
+            deadlines.compactMap({ $0 }).allSatisfy({
                 (start - 2 * 86_400_000...end + 2 * 86_400_000).contains($0)
             }),
-            leave.map({ $0 < start }) ?? true, reply?.opaqueID != false, teamId?.opaqueID != false
+            reply?.opaqueID != false, teamId?.opaqueID != false
         else { throw DeviceFailure.failed }
         if let dutyIds {
             guard dutyIds.count == (duties?.count ?? 0), Set(dutyIds).count == dutyIds.count,
@@ -296,6 +325,7 @@ struct PhoneSchedule: Codable, Sendable {
     var refresh: String?
     var skates: [Skates]?
     var rules: [Rule]?
+    var training: [PhoneTraining]?
 
     func validate() throws {
         guard scope.opaqueID, (946_684_800_000...4_102_444_800_000).contains(at),
@@ -306,6 +336,12 @@ struct PhoneSchedule: Codable, Sendable {
             skates?.allSatisfy(\.valid) != false, Set((skates ?? []).map(\.id)).count == (skates ?? []).count,
             plans.count <= 512, Set(plans.map(\.id)).count == plans.count
         else { throw DeviceFailure.failed }
+        if let training {
+            guard training.count <= 12, training.isEmpty || guild != nil, training.allSatisfy({ $0.valid(guild: guild) }),
+                Set(training.map(\.id)).count == training.count,
+                Set(training.map(\.teamId)).count == training.count
+            else { throw DeviceFailure.failed }
+        }
         if let guild {
             guard (17...20).contains(guild.utf8.count), guild.utf8.allSatisfy({ (48...57).contains($0) }),
                 plans.allSatisfy({ plan in

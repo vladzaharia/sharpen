@@ -1,8 +1,36 @@
-#if STRIDE
-    import AppIntents
-    import SwiftUI
-    import WidgetKit
+import AppIntents
+import SwiftUI
+import WidgetKit
 
+@available(iOS 18.0, *)
+struct NextGameControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "OpenNextGame") {
+            ControlWidgetButton(action: OpenHockeyTask(.next)) {
+                #if STRIDE
+                    Label("Next game", systemImage: "figure.hockey")
+                #else
+                    Label("Next game", systemImage: "flag.fill")
+                #endif
+            }
+        }
+        .displayName("Next game")
+    }
+}
+
+@available(iOS 18.0, *)
+struct TrainingControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "OpenTraining") {
+            ControlWidgetButton(action: OpenHockeyTask(.training)) {
+                Label(HockeyWidgetKind.training.title, systemImage: HockeyWidgetKind.training.symbol)
+            }
+        }
+        .displayName(ChooseTraining.title)
+    }
+}
+
+#if STRIDE
     @available(iOS 18.0, *)
     private struct SubTime: ControlValueProvider {
         var previewValue: Date? { nil }
@@ -48,10 +76,22 @@
         var body: some ControlWidgetConfiguration {
             StaticControlConfiguration(kind: "AtRink") {
                 ControlWidgetButton(action: OpenHockeyTask(.rink)) {
-                    Label("At the rink", systemImage: "figure.hockey")
+                    Label("At the rink", systemImage: "mappin.and.ellipse")
                 }
             }
             .displayName("At the rink")
+        }
+    }
+#else
+    @available(iOS 18.0, *)
+    struct RollCallControl: ControlWidget {
+        var body: some ControlWidgetConfiguration {
+            StaticControlConfiguration(kind: "OpenRollCall") {
+                ControlWidgetButton(action: OpenHockeyTask(.roll)) {
+                    Label("Roll call", systemImage: "person.3.fill")
+                }
+            }
+            .displayName("Roll call")
         }
     }
 #endif

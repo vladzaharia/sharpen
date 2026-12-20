@@ -46,7 +46,7 @@ final class GameTime {
         return format(plan, plan.start(), (compact ? "MMM d" : "EEE, MMM d") + time + " z");
     }
 
-    private static String format(Plan plan, long millis, String pattern) {
+    static String format(Plan plan, long millis, String pattern) {
         return DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).withZone(plan.zone())
                 .format(Instant.ofEpochMilli(millis));
     }

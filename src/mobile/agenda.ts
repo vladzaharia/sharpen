@@ -38,6 +38,7 @@ import {
   type TeamTask,
 } from "./model";
 import { limits } from "./planner";
+import { deviceTraining } from "./training";
 
 // The foreground read has no access to this player's travel preferences.
 // Bound the lookback here and let the planner apply the exact return time.
@@ -97,7 +98,7 @@ export function activityGame(
          SELECT 1 FROM attendance m WHERE m.game_id = g.id AND m.person_id = ?
          AND m.status IN ('no_show','excused')))`,
       gameId,
-      now - maxReturnSeconds,
+      now - (app === "gameday" ? TEAM_WRAP_MS / 1000 : maxReturnSeconds),
       now,
       app,
       personId,
@@ -203,7 +204,7 @@ function games(
     now,
     start - 86400,
     now,
-    now - maxReturnSeconds,
+    now - (rally ? TEAM_WRAP_MS / 1000 : maxReturnSeconds),
     Number(rally),
     personId ?? "",
     PLAN_LIMIT + 1,
@@ -274,15 +275,22 @@ function games(
       gameId: id,
       ...(returnOnly && { returnOnly }),
       dressMinutes: row.dress_minutes ?? undefined,
-      role:
-        assignedRole(slot) ??
-        (personId ? seatIn(sql, row, personId, guest) : "skater"),
+      ...(!rally && {
+        role:
+          assignedRole(slot) ??
+          (personId ? seatIn(sql, row, personId, guest) : "skater"),
+      }),
       declined: !rally && !game.reconfirm && game.mine?.status === "out",
       plan: {
         id: gameKey(id),
         kind: game.kind === "practice" ? "practice" : "game",
         title: shortText(matchupName(teamName, game)),
         team: shortText(teamName),
+        ...(upcoming &&
+          game.kind !== "practice" &&
+          game.opponent.trim() && {
+            opponent: shortText(game.opponent, 64),
+          }),
         place: shortText(row.rink, 500),
         start: startsAt * 1000,
         end: endsAt * 1000,
@@ -295,7 +303,9 @@ function games(
         ...(!returnOnly && row.jersey && { jersey: shortText(row.jersey) }),
         ...(!returnOnly &&
           row.locker_room && { room: shortText(row.locker_room) }),
-        ...(!returnOnly && game.spot && { spot: shortText(game.spot) }),
+        ...(!rally &&
+          !returnOnly &&
+          game.spot && { spot: shortText(game.spot) }),
         ...(!returnOnly &&
           duties?.length && {
             // Keep existing completions for the first assignment. A handoff
@@ -407,11 +417,21 @@ function addBookings(
 
 /** Read a single consistent, signed-in view. All membership checks happen in the club's Workshop. */
 export function deviceAgenda(
-  ctx: PlayerCtx,
+  viewer: PlayerCtx,
   app: DeviceApp,
   guild: string,
   at: number,
 ): Agenda | null {
+  // A rank can require a league roster lookup. Share it across seats, games
+  // and training for this synchronous read only, never across refreshes.
+  const ranks = new Map<string, ReturnType<PlayerCtx["rank"]>>();
+  const ctx: PlayerCtx = {
+    ...viewer,
+    rank(id) {
+      if (!ranks.has(id)) ranks.set(id, viewer.rank(id));
+      return ranks.get(id) ?? null;
+    },
+  };
   const rally = app === "gameday";
   const scope = deviceScope(guild, ctx.actorId);
   const today = gameDateTime(ctx.now, ctx.zone).toPlainDate();
@@ -450,8 +470,10 @@ export function deviceAgenda(
       });
     }
   }
-  if (ctx.sharpeningOn) addBookings(ctx, entries, start, end);
-  addIce(ctx, { from, to }, entries, incomplete);
+  if (!rally) {
+    if (ctx.sharpeningOn) addBookings(ctx, entries, start, end);
+    addIce(ctx, { from, to }, entries, incomplete);
+  }
   entries.sort(
     (a, b) => a.plan.start - b.plan.start || a.plan.id.localeCompare(b.plan.id),
   );
@@ -489,12 +511,14 @@ export function deviceAgenda(
     ctx.teamOn &&
     ctx.personId &&
     playerPrefs(ctx.sql, ctx.personId, ctx.now).subAvailableUntil;
+  const training = deviceTraining(ctx, guild, app, teams);
   return {
     app,
     guild,
     ...(available && { subAvailableUntil: available * 1000 }),
     scope,
     rules,
+    ...(training.length && { training }),
     at,
     zone: ctx.zone,
     from: start * 1000,

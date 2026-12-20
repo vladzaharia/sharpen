@@ -170,13 +170,24 @@ final class HockeyCalendarTests: XCTestCase {
             try store.save(past, span: .thisEvent)
             let first = try await service.refresh(schedule, destination: destination)
             XCTAssertFalse(first.failed)
-            XCTAssertEqual(first.departures, [plan.id])
             let id = try XCTUnwrap(first.destination.links[key]?.eventID)
-            let alarms = await service.existingDepartures(schedule, excluding: [], now: schedule.at)
-            XCTAssertEqual(alarms, [plan.id])
             let event = try XCTUnwrap(store.event(withIdentifier: id))
             XCTAssertEqual(event.title, plan.title)
-            XCTAssertEqual(event.alarms?.map(\.relativeOffset), [-3900])
+            #if STRIDE
+                let source = first.destination
+                XCTAssertEqual(first.departures, [plan.id])
+                let alarms = await service.existingDepartures(schedule, excluding: [], now: schedule.at)
+                XCTAssertEqual(alarms, [plan.id])
+                XCTAssertEqual(event.alarms?.map(\.relativeOffset), [-3900])
+            #else
+                XCTAssertTrue(first.departures.isEmpty)
+                XCTAssertNil(first.destination.links[key]?.alarm)
+                XCTAssertTrue(event.alarms?.isEmpty != false)
+                // Simulate a prior version of this writer that set a personal alarm.
+                var source = first.destination
+                source.links[key] = .init(eventID: id, kind: plan.kind, start: plan.start, alarm: -3900)
+                event.addAlarm(EKAlarm(relativeOffset: -3900))
+            #endif
             event.notes = "Personal note"
             event.addAlarm(EKAlarm(relativeOffset: -300))
             try store.save(event, span: .thisEvent)
@@ -205,15 +216,22 @@ final class HockeyCalendarTests: XCTestCase {
 
             schedule.plans[0].start += 1_800_000
             schedule.plans[0].end += 1_800_000
-            schedule.plans[0].leave = try XCTUnwrap(plan.leave) + 1_800_000
-            let moved = try await service.refresh(schedule, destination: first.destination)
+            #if STRIDE
+                schedule.plans[0].leave = try XCTUnwrap(plan.leave) + 1_800_000
+            #endif
+            let moved = try await service.refresh(schedule, destination: source)
             XCTAssertFalse(moved.failed)
             XCTAssertEqual(moved.destination.links[key]?.eventID, id)
             let verification = EKEventStore()
             let updated = try XCTUnwrap(verification.event(withIdentifier: id))
             XCTAssertEqual(updated.notes, "Personal note")
             XCTAssertEqual(updated.startDate, schedule.plans[0].start.date)
-            XCTAssertEqual(updated.alarms?.map(\.relativeOffset).sorted(), [-3900, -300])
+            #if STRIDE
+                XCTAssertEqual(updated.alarms?.map(\.relativeOffset).sorted(), [-3900, -300])
+            #else
+                XCTAssertNil(moved.destination.links[key]?.alarm)
+                XCTAssertEqual(updated.alarms?.map(\.relativeOffset), [-300])
+            #endif
 
             var tentative = schedule
             tentative.plans[0].confirmed = false
@@ -224,8 +242,10 @@ final class HockeyCalendarTests: XCTestCase {
                 XCTAssertEqual(untouched.alarms?.map(\.relativeOffset), [-300])
             }
             XCTAssertTrue(unconfirmed.departures.isEmpty)
-            let remaining = await service.existingDepartures(schedule, excluding: [], now: schedule.at)
-            XCTAssertTrue(remaining.isEmpty)
+            #if STRIDE
+                let remaining = await service.existingDepartures(schedule, excluding: [], now: schedule.at)
+                XCTAssertTrue(remaining.isEmpty)
+            #endif
 
             let unavailable = EKEvent(eventStore: store)
             unavailable.title = "Private all-day block"

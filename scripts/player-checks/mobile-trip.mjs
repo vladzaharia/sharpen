@@ -216,10 +216,17 @@ async function trip(t, platform) {
   await snap(t, "phone");
   const { snapshot } = await command(page, "sync");
   assert.equal(snapshot.plans[0].leave, base.start - 60 * 60000);
-  assert.ok(
+  // Settings explicitly requested each pin on Android. Opening a trip
+  // must not send any other actions until the player taps a control.
+  assert.deepEqual(
     await page.evaluate(() =>
-      window.phoneCalls.every((c) => c.action === "sync"),
+      window.phoneCalls
+        .map(({ action }) => action)
+        .filter((name) => name !== "sync"),
     ),
+    platform === "Android"
+      ? ["widget", "widgetSchedule", "widgetTraining", "widgetKit"]
+      : [],
   );
   await button(sheet(page), "Add to calendar").click();
   assert.equal((await command(page, "save")).plan, base.id);

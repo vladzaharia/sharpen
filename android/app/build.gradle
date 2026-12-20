@@ -69,6 +69,7 @@ android {
         }
     }
     sourceSets {
+        main.assets.srcDir rootProject.file('../assets/widget-drills')
         play.java.srcDir 'src/managed/java'
         fdroid.java.srcDir 'src/managed/java'
     }
@@ -130,14 +131,16 @@ tasks.register('verifyUnsignedPlayBundles') {
                     throw new GradleException("Unexpected signature in ${file.name}")
                 }
                 def manifest = AppBundle.buildFromZip(zip).baseModule.androidManifest
+                def permissions = manifest.usesPermissions.collect {
+                    it.getAttributeIgnoringNamespace('name').orElseThrow().valueAsString
+                }
+                def health = permissions.findAll { it.startsWith('android.permission.health.') }
                 if (manifest.packageName != "here.sharpen.${product}" ||
                         manifest.versionCode.orElse(null) != buildNumber ||
                         manifest.versionName.orElse(null) != releaseName ||
                         manifest.effectiveApplicationDebuggable ||
-                        manifest.usesPermissions.any {
-                            it.getAttributeIgnoringNamespace('name').orElseThrow().valueAsString ==
-                                    'android.permission.REQUEST_INSTALL_PACKAGES'
-                        }) {
+                        permissions.contains('android.permission.REQUEST_INSTALL_PACKAGES') ||
+                        health != (product == 'stride' ? ['android.permission.health.WRITE_EXERCISE'] : [])) {
                     throw new GradleException("Wrong app, version or distribution in ${file.name}")
                 }
             }
@@ -147,9 +150,9 @@ tasks.register('verifyUnsignedPlayBundles') {
 
 dependencies {
     implementation 'androidx.activity:activity:1.13.0'
-    implementation 'androidx.health.connect:connect-client:1.1.0'
-    implementation 'androidx.lifecycle:lifecycle-runtime:2.10.0'
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    strideImplementation 'androidx.health.connect:connect-client:1.1.0'
+    strideImplementation 'androidx.lifecycle:lifecycle-runtime:2.10.0'
+    strideImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
     implementation 'androidx.browser:browser:1.10.0'
     implementation 'androidx.core:core:1.18.0'
     implementation 'androidx.webkit:webkit:1.18.0'

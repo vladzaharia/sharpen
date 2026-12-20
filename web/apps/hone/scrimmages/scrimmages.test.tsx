@@ -309,7 +309,7 @@ describe("Scrimmage reports", () => {
       html.indexOf("Jersey #0"),
     );
     expect(html.indexOf('value="7"')).toBeLessThan(html.indexOf('value="0"'));
-    expect(html).toContain("On ice · #7, #0, #8");
+    expect(html).toContain("On ice · <strong>#7</strong>, #0, #8");
     expect(sessionA.goals[0]?.onIce).toEqual([0, 8, 7]);
     const older = render({
       history,

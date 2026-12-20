@@ -13,11 +13,16 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         private weak var printout: BenchPreview?
     #endif
     private var queue: Task<Void, Never>?
-    private var estimator: DriveEstimator?
+    #if STRIDE
+        private var estimator: DriveEstimator?
+    #endif
     private var generation = 0
     private var document = 0
 
     func attach(to web: WKWebView, owner: AppController) {
+        #if STRIDE
+            WatchTraining.shared.activate()
+        #endif
         self.web = web
         self.owner = owner
         sheets.presenter = owner
@@ -94,28 +99,50 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if !signedOut, let current, let affected, current != affected { return }
         generation += 1
         dismiss()
-        RinkSelections.shared.clear()
-        #if RALLY
+        #if STRIDE
+            RinkSelections.shared.clear()
+        #else
             printout?.refresh(nil)
         #endif
         BackgroundPlans.cancel()
         HockeySearch.clear()
         GameGlances.clear()
+        #if STRIDE
+            WatchTraining.shared.clear()
+        #endif
         store.clear()
         PlanNotifications.clear()
     }
+
+    #if STRIDE
+        // The event carries no workout data. A fresh main-frame bridge request
+        // must still present the active account, team and member.
+        func watchChanged(workout: Bool = false) {
+            guard let web, let url = web.url,
+                Self.accepts(mainFrame: true, scheme: url.scheme ?? "", host: url.host ?? "",
+                             port: url.port ?? 0, document: url, current: web.url)
+            else { return }
+            web.evaluateJavaScript(workout
+                ? "window.dispatchEvent(new Event('sharpenworkout'))"
+                : "window.dispatchEvent(new Event('sharpenwatchchange'))")
+        }
+    #endif
 
     func changedDocument() { document += 1 }
 
     func dismiss() {
         changedDocument()
-        estimator?.cancel()
+        #if STRIDE
+            estimator?.cancel()
+        #endif
         sheets.cancel()
     }
 
-    func stopDrive() {
-        if estimator != nil { dismiss() }
-    }
+    #if STRIDE
+        func stopDrive() {
+            if estimator != nil { dismiss() }
+        }
+    #endif
 
     // A delivered packing action writes the same local preferences as a refresh.
     // Serialize it with the page and reject it if the session changed while waiting.
@@ -183,18 +210,22 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if request.action == "sync", let incoming = request.snapshot {
             if let prior = store.activeScope, prior != incoming.scope {
                 store.disconnect(scope: prior, revoked: false, signedOut: false)
-                RinkSelections.shared.clear()
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
                 GameGlances.clear()
+                #if STRIDE
+                    RinkSelections.shared.clear()
+                    WatchTraining.shared.clear()
+                #endif
                 store.clear()
                 PlanNotifications.clear()
                 previous = nil
             }
             try store.save(incoming, at: deviceTime)
-            if previous == nil { RinkSelections.shared.clear() }
-            RinkSelections.shared.reconcile(incoming, now: incoming.at)
-            #if RALLY
+            #if STRIDE
+                if previous == nil { RinkSelections.shared.clear() }
+                RinkSelections.shared.reconcile(incoming, now: incoming.at)
+            #else
                 printout?.refresh(incoming)
             #endif
             schedule = incoming
@@ -214,37 +245,50 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 GameGlances.clear()
                 throw DeviceFailure.stale
             }
-        case "workout":
-            guard let workout = request.workout, AppleWorkouts.available else { throw DeviceFailure.unsupported }
-            try await workout.export(
-                at: now, to: AppleWorkouts(),
-                current: {
-                    self.generation == generation && self.document == document
-                        && self.store.card()?.schedule.scope == schedule.scope
-                },
-                confirm: { title in _ = try await self.sheets.ask(title, ["Save workout"]) })
-            return result
+        #if STRIDE
+            case "training":
+                guard let payload = request.training else { throw DeviceFailure.failed }
+                if let title = payload.offer?.title {
+                    _ = try await sheets.ask(title, ["Send to Apple Watch"])
+                    guard self.generation == generation && self.document == document
+                        && self.store.card()?.schedule.scope == schedule.scope else { throw DeviceFailure.stale }
+                }
+                result.result = try WatchTraining.shared.sync(payload, schedule: schedule, now: now)
+                return result
+            case "workout":
+                guard let workout = request.workout, AppleWorkouts.available else { throw DeviceFailure.unsupported }
+                try await workout.export(
+                    at: now, to: AppleWorkouts(),
+                    current: {
+                        self.generation == generation && self.document == document
+                            && self.store.card()?.schedule.scope == schedule.scope
+                    },
+                    confirm: { title in _ = try await self.sheets.ask(title, ["Save workout"]) })
+                return result
+        #endif
         case "follow":
             guard let enabled = request.enabled, let plan = request.plan else { throw DeviceFailure.failed }
             try await GameGlances.change(plan: plan, enabled: enabled, schedule: schedule, now: now)
         case "save":
             try await sheets.saveOnce(schedule.plan(request.plan))
             return result
-        case "drive":
-            let estimator = DriveEstimator()
-            self.estimator = estimator
-            defer { self.estimator = nil }
-            let plan = try schedule.plan(request.plan)
-            let estimate = try await estimator.estimate(plan, sheets: sheets)
-            guard generation == self.generation, store.card()?.schedule.scope == schedule.scope else {
-                throw DeviceFailure.stale
-            }
-            if let rink = estimator.approvedRink {
-                RinkSelections.shared.remember(rink, for: plan, scope: schedule.scope)
-            }
-            result.driveMinutes = estimate.minutes
-            result.estimatedAt = estimate.checked
-            return result
+        #if STRIDE
+            case "drive":
+                let estimator = DriveEstimator()
+                self.estimator = estimator
+                defer { self.estimator = nil }
+                let plan = try schedule.plan(request.plan)
+                let estimate = try await estimator.estimate(plan, sheets: sheets)
+                guard generation == self.generation, store.card()?.schedule.scope == schedule.scope else {
+                    throw DeviceFailure.stale
+                }
+                if let rink = estimator.approvedRink {
+                    RinkSelections.shared.remember(rink, for: plan, scope: schedule.scope)
+                }
+                result.driveMinutes = estimate.minutes
+                result.estimatedAt = estimate.checked
+                return result
+        #endif
         case "directions":
             let plan = try schedule.plan(request.plan)
             guard await RinkSelections.shared.open(plan, scope: schedule.scope) else {
@@ -423,11 +467,11 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         #endif
         if settings.alerts {
             if await PlanNotifications.allowed() {
-                let existing = await HockeyCalendar.shared.existingDepartures(
-                    schedule, excluding: departures, now: now)
-                guard self.generation == generation else { throw DeviceFailure.stale }
-                departures.formUnion(existing)
                 #if STRIDE
+                    let existing = await HockeyCalendar.shared.existingDepartures(
+                        schedule, excluding: departures, now: now)
+                    guard self.generation == generation else { throw DeviceFailure.stale }
+                    departures.formUnion(existing)
                     schedule.migrateChecks(from: previous?.schedule, settings: &settings)
                     let dutyIDs = Set(
                         schedule.plans.filter { $0.canOpen && $0.duties?.isEmpty == false }
@@ -481,8 +525,12 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         var result = reply
         result.report(settings, for: request)
         result.following = GameGlances.current(schedule)
-        result.features = ["calendar", "alerts", "save", "directions", "drive"]
-        if AppleWorkouts.available { result.features?.append("workout") }
+        result.features = ["calendar", "alerts", "save", "directions"]
+        #if STRIDE
+            result.features?.append("drive")
+            if WatchTraining.shared.available { result.features?.append("training") }
+            if AppleWorkouts.available { result.features?.append("workout") }
+        #endif
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if GameGlances.available {
             result.features?.append("follow")

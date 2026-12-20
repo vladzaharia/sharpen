@@ -385,12 +385,8 @@ function Workspace({
               <div className="hsc-column">
                 <Goals
                   goals={goals}
+                  viewer={session.myNumber}
                   target={goalHeading}
-                  duration={
-                    !skater && skaters.length
-                      ? session.endsAt - session.startsAt
-                      : undefined
-                  }
                   {...playback}
                 />
               </div>

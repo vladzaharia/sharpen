@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "android/**"
+      - "assets/widget-drills/**"
+      - "assets/widget-drills.sha256"
       - "ios/**"
       - "scripts/mobile/**"
       - "src/native-*"

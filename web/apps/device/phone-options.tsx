@@ -1,9 +1,13 @@
 import { useId, useState } from "react";
 import { nativeClient } from "../../../src/core/native-client";
 import type { Agenda, Plan } from "../../../src/mobile/model";
-import { checkRange, type Preferences } from "../../../src/mobile/planner";
-import { Button, Notice, Switch } from "../../ui";
-import type { Feature } from "./bridge";
+import {
+  calendarKinds,
+  checkRange,
+  type Preferences,
+} from "../../../src/mobile/planner";
+import { Button, Notice, SelectField, Switch } from "../../ui";
+import { type Feature, widgetChoices } from "./bridge";
 import type { Phone } from "./context";
 import { menu, type useCommand } from "./phone";
 import { planLabel } from "./timeline";
@@ -24,7 +28,9 @@ function choices(settings: Preferences, agenda: Agenda) {
       : count === 1
         ? "1 team"
         : `${count} teams`;
-  const kinds = settings.kinds.length;
+  const kinds = calendarKinds(agenda.app).filter((kind) =>
+    settings.kinds.includes(kind),
+  ).length;
   return [
     agenda.teams.length && teams,
     kinds === 1 ? "1 event type" : `${kinds} event types`,
@@ -56,7 +62,11 @@ export function PhoneOptions({
   const id = useId();
   const [checkedTrip, setCheckedTrip] = useState<string>();
   const { status, supports, settings } = phone;
-  const { run, pending, failedAction, problem } = command;
+  const { run, pending, failedAction, problem, setProblem } = command;
+  const [selection, selectWidget] = useState("widget");
+  const widgets = widgetChoices(agenda.app, supports);
+  const widget = (widgets.find((w) => w.value === selection) ?? widgets[0])
+    ?.value;
   const feedback = (action: Feature, hint?: string) => (
     <div className="trip-stack" id={id + action}>
       {hint && <small>{hint}</small>}
@@ -74,14 +84,16 @@ export function PhoneOptions({
       "Get a reminder for each duty you’re assigned.",
     ],
     alerts: [
-      "Trip alerts",
+      player ? "Trip alerts" : "Schedule alerts",
       player
         ? "Get alerts for schedule changes, replies, duties and when to leave."
-        : "Get alerts for schedule changes and when to leave.",
+        : "Get alerts when team events change.",
     ],
     background: [
       "Refresh in the background",
-      "Update trips while the app is closed. Shares trip minutes and calendar choices with Sharpen.",
+      player
+        ? "Update trips while the app is closed. Shares trip minutes and calendar choices with Sharpen."
+        : "Update the team schedule while the app is closed. Shares calendar choices with Sharpen.",
     ],
     search: [
       "Search for rinks and rules",
@@ -169,18 +181,28 @@ export function PhoneOptions({
           )}
         </div>
       )}
-      {page === "device" && supports("widget") && (
+      {page === "device" && widget && (
         <div className="trip-stack">
+          {widgets.length > 1 && (
+            <SelectField
+              label="Widget"
+              options={widgets}
+              value={widget}
+              disabled={blocked}
+              onValueChange={(value) => {
+                setProblem("");
+                selectWidget(value);
+              }}
+            />
+          )}
           <Button
-            aria-describedby={
-              failedAction === "widget" ? `${id}widget` : undefined
-            }
+            aria-describedby={failedAction === widget ? id + widget : undefined}
             disabled={blocked}
-            onClick={() => void run("widget", {})}
+            onClick={() => void run(widget, {})}
           >
             Add widget
           </Button>
-          {failedAction === "widget" && feedback("widget")}
+          {failedAction === widget && feedback(widget)}
         </div>
       )}
     </div>

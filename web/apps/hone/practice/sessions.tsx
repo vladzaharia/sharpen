@@ -13,6 +13,8 @@ import { goalieSessionPace, summaries } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
 import { TrainingStats } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
+import { ToWatch } from "../watch";
+import { iceOffer, iceSession } from "../watch-plan";
 import {
   Catalog,
   Choice,
@@ -139,12 +141,14 @@ export function SessionLibrary({
 }
 
 export function SessionDetail({
+  staff,
   session,
   open,
   edit,
   start,
   busy,
 }: {
+  staff: boolean;
   session: (typeof quickSessions)[number];
   open: OpenDrill;
   edit: (draft: Draft) => void;
@@ -176,7 +180,7 @@ export function SessionDetail({
             onClick={() => start({ people, goalie, drills, participants: [] })}
           >
             <Play size={16} aria-hidden />
-            Start session
+            {staff ? "Run practice" : "Start session"}
           </Button>
           <Button
             disabled={busy}
@@ -186,6 +190,11 @@ export function SessionDetail({
           >
             Edit plan
           </Button>
+          <ToWatch
+            create={(self) =>
+              iceOffer(iceSession(session.title, drills, people, goalie), self)
+            }
+          />
         </div>
       </section>
       <SessionDrills session={{ people, goalie, drills }} open={open} />

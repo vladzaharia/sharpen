@@ -74,9 +74,17 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         }
     }
 
+    record Ice(int minutes, int people, boolean goalie, List<String> drills, List<Integer> durations, String pace) {}
+    record Favorite(int drill, String title, int minutes) {}
+    record Away(String title, String move, String reps, int set, int sets, int done, int total,
+                String equipment, String next) {}
+    record Training(String teamId, String id, String team, String tier, Ice ice, Favorite favorite, Away away) {
+        boolean plus() { return tier.equals("plus"); }
+    }
+
     record Snapshot(String scope, String guild, long at, long expires, long from, long to, Map<String, Plan> plans,
                     Set<String> incomplete, long subAvailableUntil, String refresh, List<Rule> rules,
-                    List<Skates> skates, String json) {
+                    List<Skates> skates, List<Training> training, String json) {
         boolean complete(String kind, long start) {
             return start >= from && start < to && !incomplete.contains(kind)
                     && (!kind.equals("busy") || incomplete.isEmpty());
@@ -151,7 +159,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
                 case "workout" -> {
-                    require(object.length() == 5);
+                    require(routes.product.equals("stride") && object.length() == 5);
                     workout = workout(object.getJSONObject("workout"));
                 }
                 case "calendar", "alerts", "background", "search" -> enabled = flag(object, "enabled");
@@ -162,7 +170,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 case "save", "directions", "print", "follow", "wake" -> {
                     plan = identifier(object, "plan", PLAN);
                     if (action.equals("follow")) enabled = flag(object, "enabled");
-                    if (action.equals("wake")) time = number(object, "time");
+                    if (action.equals("wake")) {
+                        require(routes.product.equals("stride"));
+                        time = number(object, "time");
+                    }
                 }
             }
         }
@@ -208,6 +219,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         JSONArray list = object.getJSONArray("plans");
         require(list.length() <= 512);
         Map<String, Plan> plans = new LinkedHashMap<>();
+        boolean stride = routes.product.equals("stride");
+        JSONArray teamPlans = new JSONArray();
         String guild = object.has("guild") ? text(object.get("guild"), 32) : "";
         require(guild.isEmpty() || guild.matches("[0-9]{1,32}"));
         for (int i = 0; i < list.length(); i++) {
@@ -217,6 +230,13 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             require((guild.isEmpty() || guild.equals(owner)) && plans.put(plan.id(), plan) == null
                     && plan.start() >= from - 2 * DAY && plan.start() <= to + 3 * DAY);
             guild = owner;
+            if (!stride && !plan.busy()) teamPlans.put(source);
+        }
+        if (!stride) {
+            // Only personal travel buffers have kind "busy". Validate the whole legacy
+            // payload first, including duplicate IDs and the club of each buffer.
+            plans.values().removeIf(Plan::busy);
+            object.put("plans", teamPlans);
         }
         // A review club is isolated to one short-lived reviewer session.
         if (guild.matches("9[0-9]{19}")) {
@@ -230,13 +250,95 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         require(refresh.getBytes(StandardCharsets.UTF_8).length <= 8192);
         List<Rule> rules = rules(object, guild, routes);
         List<Skates> skates = skates(object, routes);
+        List<Training> training = training(object, guild, stride);
         // Do not retain unknown future protocol fields in the offline copy.
         keep(object, "scope", "guild", "at", "expires", "from", "to", "plans", "incomplete",
-                "subAvailableUntil", "refresh", "rules", "skates");
+                "subAvailableUntil", "refresh", "rules", "skates", "training");
         String json = object.toString();
         require(json.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES);
         return new Snapshot(scope, guild, at, expires, from, to, Collections.unmodifiableMap(plans),
-                Collections.unmodifiableSet(incomplete), available, refresh, rules, skates, json);
+                Collections.unmodifiableSet(incomplete), available, refresh, rules, skates, training, json);
+    }
+
+    private static List<Training> training(JSONObject source, String guild, boolean personal) throws JSONException {
+        if (!source.has("training")) return Collections.emptyList();
+        JSONArray teams = source.getJSONArray("training");
+        require(teams.length() <= 12 && (teams.length() == 0 || !guild.isEmpty()));
+        List<Training> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < teams.length(); i++) {
+            JSONObject item = teams.getJSONObject(i);
+            String group = identifier(item, "teamId", DIGEST);
+            String id = identifier(item, "id", PLAN);
+            // Match the schedule's deviceKey(guild, id). A label is not a team identifier.
+            require(seen.add(group) && group.equals(HockeyLink.hash(new JSONArray().put(guild).put(id).toString())));
+            String name = text(item.get("team"), 64);
+            String tier = text(item.get("tier"), 8);
+            require(!name.trim().isEmpty() && (tier.equals("training") || tier.equals("hone") || tier.equals("plus")));
+            Ice ice = item.has("ice") ? ice(item.getJSONObject("ice")) : null;
+            Favorite favorite = null;
+            if (item.has("favorite")) {
+                JSONObject field = item.getJSONObject("favorite");
+                keep(field, "drill", "title", "minutes");
+                favorite = new Favorite(bounded(field, "drill", 0, 999), label(field, "title"),
+                        bounded(field, "minutes", 1, 120));
+            }
+            // Older Rally copies may still include a member's personal set. Discard it before
+            // validation and persistence, keeping the team's drill plan intact.
+            if (!personal) item.remove("away");
+            require(!item.has("away") || tier.equals("plus"));
+            Away away = item.has("away") ? away(item.getJSONObject("away")) : null;
+            keep(item, "teamId", "id", "team", "tier", "ice", "favorite", "away");
+            result.add(new Training(group, id, name, tier, ice, favorite, away));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private static Ice ice(JSONObject ice) throws JSONException {
+        List<String> drills = strings(ice, "drills", 24, 80);
+        require(!drills.isEmpty());
+        for (String drill : drills) require(!drill.trim().isEmpty());
+        List<Integer> durations = new ArrayList<>();
+        if (ice.has("durations")) {
+            JSONArray values = ice.getJSONArray("durations");
+            require(values.length() == drills.size());
+            for (int i = 0; i < values.length(); i++) {
+                Object value = values.get(i);
+                require(value instanceof Integer || value instanceof Long);
+                long minutes = ((Number) value).longValue();
+                require(minutes >= 1 && minutes <= 120);
+                durations.add((int) minutes);
+            }
+        }
+        boolean goalie = flag(ice, "goalie");
+        String pace = ice.has("pace") ? label(ice, "pace") : "";
+        require(pace.isEmpty() || goalie && (pace.equals("No shots") || pace.equals("Low shots") || pace.equals("Slow feeds")));
+        keep(ice, "drills", "durations", "minutes", "people", "goalie", "pace");
+        return new Ice(bounded(ice, "minutes", 5, 120), bounded(ice, "people", 1, 3), goalie, drills,
+                Collections.unmodifiableList(durations), pace);
+    }
+
+    private static Away away(JSONObject away) throws JSONException {
+        int total = bounded(away, "total", 1, 256);
+        int sets = bounded(away, "sets", 1, total);
+        int set = bounded(away, "set", 1, sets);
+        int done = bounded(away, "done", 0, total - 1);
+        keep(away, "title", "move", "reps", "set", "sets", "done", "total", "equipment", "next");
+        return new Away(label(away, "title"), label(away, "move"), label(away, "reps"),
+                set, sets, done, total, away.has("equipment") ? label(away, "equipment") : "",
+                away.has("next") ? label(away, "next") : "");
+    }
+
+    private static String label(JSONObject object, String field) throws JSONException {
+        String value = text(object.get(field), 80);
+        require(!value.trim().isEmpty());
+        return value;
+    }
+
+    private static int bounded(JSONObject object, String field, int min, int max) throws JSONException {
+        int value = count(object, field);
+        require(value >= min && value <= max);
+        return value;
     }
 
     private static List<Rule> rules(JSONObject source, String guild, Routes routes) throws JSONException {
@@ -336,6 +438,15 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         if (object.has("dutyIds")) {
             require(stride && dutyIds.size() == duties.size());
             for (String id : dutyIds) require(DIGEST.matcher(id).matches());
+        }
+        if (!stride) {
+            // A previously saved Rally schedule may include an individual's trip.
+            // The team's dressed-by deadline remains relevant to captains.
+            object.remove("pack");
+            object.remove("leave");
+            object.remove("arrive");
+            object.remove("headHome");
+            object.remove("back");
         }
         keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed", "captain", "final",
                 "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "headHome", "back", "pack", "jersey",

@@ -25,14 +25,18 @@ enum PhoneFixture {
         #endif
     }
 
-    static func plan(path: String = path, kind: PlanKind = .game) -> PhonePlan {
+    static func plan(path: String = path, kind: PlanKind = .game, id: String = game) -> PhonePlan {
         let start = now + 8 * 3_600_000
-        return PhonePlan(
-            id: game, kind: kind, title: "Owls at Bears", place: "West rink", start: start,
+        var plan = PhonePlan(
+            id: id, kind: kind, title: "Owls at Bears", place: "West rink", start: start,
             end: start + 3_600_000, zone: "America/Los_Angeles", path: path, confirmed: true,
-            include: true, cancelled: false, leave: start - 65 * 60_000,
-            arrive: start - 35 * 60_000, dress: start - 10 * 60_000, pack: start - 90 * 60_000,
-            jersey: "Light", duties: ["Bring pucks"])
+            include: true, cancelled: false, dress: start - 10 * 60_000, jersey: "Light", duties: ["Bring pucks"])
+        #if STRIDE
+            plan.leave = start - 65 * 60_000
+            plan.arrive = start - 35 * 60_000
+            plan.pack = start - 90 * 60_000
+        #endif
+        return plan
     }
 
     static func schedule(scope: String = scope) -> PhoneSchedule {
@@ -168,12 +172,12 @@ final class PhonePlanTests: XCTestCase {
         XCTAssertNil(plan.lockerRoomName)
     }
 
-    func testPackingOnThePreviousDayIncludesItsRinkDate() throws {
+    func testDeadlineOnThePreviousDayIncludesItsRinkDate() throws {
         // The fixture starts at midnight in Los Angeles.
         let plan = PhoneFixture.plan()
-        let pack = try XCTUnwrap(plan.pack)
-        XCTAssertEqual(plan.tripTime(pack), plan.time(pack, day: true))
-        XCTAssertNotEqual(plan.tripTime(pack), plan.time(pack))
+        let dress = try XCTUnwrap(plan.dress)
+        XCTAssertEqual(plan.tripTime(dress), plan.time(dress, day: true))
+        XCTAssertNotEqual(plan.tripTime(dress), plan.time(dress))
         XCTAssertEqual(plan.tripTime(plan.start), plan.time(plan.start))
     }
 
@@ -189,9 +193,11 @@ final class PhonePlanTests: XCTestCase {
         plan.duties = ["Pucks"]
         plan.start = now + 225 * 60_000
         plan.end = plan.start + 3_600_000
-        plan.pack = plan.start - 75 * 60_000
-        plan.leave = plan.start - 60 * 60_000
-        plan.arrive = plan.start - 35 * 60_000
+        #if STRIDE
+            plan.pack = plan.start - 75 * 60_000
+            plan.leave = plan.start - 60 * 60_000
+            plan.arrive = plan.start - 35 * 60_000
+        #endif
         plan.dress = plan.start - 10 * 60_000
         plan.published = now - 3_600_000
         plan.bench = ["Line 1 · #7 Sam · #19 Kim · #88 Moe"]
@@ -209,9 +215,9 @@ final class PhonePlanTests: XCTestCase {
         var times: [String] = []
         #if STRIDE
             times.append("Pack \(plan.time(try XCTUnwrap(plan.pack)))")
+            times.append("Leave \(plan.time(try XCTUnwrap(plan.leave)))")
+            times.append("Arrive \(plan.time(try XCTUnwrap(plan.arrive)))")
         #endif
-        times.append("Leave \(plan.time(try XCTUnwrap(plan.leave)))")
-        times.append("Arrive \(plan.time(try XCTUnwrap(plan.arrive)))")
         times.append("Dressed by \(plan.time(try XCTUnwrap(plan.dress)))")
         XCTAssertEqual(Array(words.dropFirst(3).prefix(times.count)), times)
         XCTAssertTrue(words.contains("Locker room 3"))
@@ -225,7 +231,9 @@ final class PhonePlanTests: XCTestCase {
             let changed = try details().arrangedSubviews.compactMap { ($0 as? UILabel)?.text }
             XCTAssertTrue(changed.contains("Duties · Pucks, Snacks"))
         #else
-            XCTAssertFalse(words.contains { $0.hasPrefix("Pack ") || $0.contains("Pucks") })
+            XCTAssertFalse(words.contains { text in
+                ["Pack ", "Leave ", "Arrive "].contains(where: text.hasPrefix) || text.contains("Pucks")
+            })
             XCTAssertTrue(words.contains("Line 1 · #7 Sam · #19 Kim · #88 Moe"))
         #endif
         let actions = try XCTUnwrap(stack.arrangedSubviews.last as? UIStackView)
@@ -300,7 +308,11 @@ final class PhonePlanTests: XCTestCase {
         XCTAssertFalse(a.contains(where: { $0.kind == .leave }))
         let b = after.notices(previous: after, settings: PhoneSettings(), departures: [], now: now)
         XCTAssertFalse(b.contains(where: { $0.kind == .change }))
-        XCTAssertEqual(b.filter { $0.kind == .leave }.map(\.time), [plan.leave])
+        #if STRIDE
+            XCTAssertEqual(b.filter { $0.kind == .leave }.map(\.time), [plan.leave])
+        #else
+            XCTAssertTrue(b.isEmpty)
+        #endif
         after.plans[0].cancelled = true
         let cancelled = after.notices(previous: before, settings: PhoneSettings(), departures: [], now: now)
         XCTAssertEqual(cancelled.map(\.id), [change.id])

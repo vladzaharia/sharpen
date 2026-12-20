@@ -146,7 +146,8 @@ extension State {
     fileprivate var spokenSchedule: String {
         if captain == true {
             // Don't expose a hidden, expired observation to VoiceOver.
-            return "Rally. \(title) \(time(start)). Roll call \(time(rollCall)). Scheduled end \(time(end))."
+            let dress = teamDay?.dressedBy.map { "Dressed by \($0). " } ?? ""
+            return "Rally. Roll call \(time(rollCall)). \(dress)\(title) \(time(start)). Scheduled end \(time(end))."
         }
         return stages.map {
             "\($0.next.target.label(practice: practice)) \(time($0.next.time))"
@@ -228,8 +229,12 @@ private struct TeamFooter: View {
             TeamClock(state: state) { day in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(day.schedule).font(.subheadline.bold())
-                    if !expanded, let stamp = day.stamp {
-                        Text(stamp).font(.caption).foregroundStyle(.white.opacity(0.78))
+                    if !expanded {
+                        HStack(spacing: 8) {
+                            if let stamp = day.stamp { Text(stamp).layoutPriority(1) }
+                            if let time = day.dressedBy { Text("Dressed by \(time)") }
+                        }
+                        .font(.caption).foregroundStyle(.white.opacity(0.78))
                     }
                 }
                 .monospacedDigit()

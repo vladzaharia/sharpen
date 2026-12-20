@@ -22,11 +22,52 @@ export const features = [
   "gameDay",
   "teamFollow",
   "widget",
+  "widgetSchedule",
+  "widgetTraining",
+  "widgetKit",
+  "widgetRoll",
   "drive",
   "reminders",
   "workout",
+  "training",
 ] as const;
 export type Feature = (typeof features)[number];
+// Older Rally installations may still advertise personal player actions.
+export function availableInApp(app: DeviceApp, action: Feature) {
+  return (
+    app === "player" ||
+    ![
+      "training",
+      "workout",
+      "drive",
+      "conflicts",
+      "clock",
+      "wake",
+      "wakeReminder",
+      "reminders",
+      "widgetKit",
+    ].includes(action)
+  );
+}
+export function widgetChoices(
+  app: DeviceApp,
+  supports: (name: Feature) => boolean,
+) {
+  // Only newer Android launchers advertise the individual pin actions.
+  const choices: { value: Feature; label: string }[] = [
+    { value: "widget", label: "Next game" },
+    { value: "widgetSchedule", label: "Schedule" },
+    {
+      value: "widgetTraining",
+      label: app === "player" ? "Training" : "Practice",
+    },
+    app === "player"
+      ? { value: "widgetKit", label: "My kit" }
+      : { value: "widgetRoll", label: "Roll call" },
+  ];
+  return choices.filter(({ value }) => supports(value));
+}
+
 type FailureCode =
   | "denied"
   | "unsupported"
@@ -36,6 +77,7 @@ type FailureCode =
   | "unavailable"
   | "managed";
 export type Reply = {
+  result?: import("../../../src/training/watch").WatchResult;
   ok: boolean;
   /** The current plan was saved even if Calendar or another optional service failed. */
   accepted?: boolean;
@@ -60,6 +102,7 @@ type DeviceCommand =
       action: Feature;
       scope: string;
       enabled?: boolean;
+      training?: import("../../../src/training/watch").TrainingRequest;
       workout?: HealthWorkout;
       ranges?: CheckRange[];
       plan?: string;
@@ -140,6 +183,12 @@ function receive(input: unknown) {
     if (!done) return;
     done({
       ok: data.ok,
+      result:
+        typeof data.result?.id === "string" &&
+        /^[a-f0-9-]{36}$/i.test(data.result.id) &&
+        ["hockey", "strength"].includes(data.result.recipe?.kind)
+          ? data.result
+          : undefined,
       accepted: data.accepted === true,
       error: errors.has(data.error) ? data.error : undefined,
       features: Array.isArray(data.features)
@@ -210,7 +259,8 @@ export function send(command: DeviceCommand): Promise<Reply> {
     const confirmation =
       target.ios &&
       ((command.action === "icon" && command.icon) ||
-        command.action === "workout");
+        command.action === "workout" ||
+        (command.action === "training" && !!command.training?.offer));
     const timer = confirmation
       ? undefined
       : window.setTimeout(

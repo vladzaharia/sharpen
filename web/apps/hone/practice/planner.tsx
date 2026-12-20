@@ -19,6 +19,8 @@ import { fitsSession } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
 import { DrillStats } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
+import { ToWatch } from "../watch";
+import { iceOffer, iceSession } from "../watch-plan";
 import { Choices } from "./library";
 import styles from "./planner.css?url";
 import {
@@ -51,7 +53,9 @@ export function SessionDrills({
   open,
   edit,
 }: {
-  session: Pick<IcePlan, "people" | "goalie" | "drills">;
+  session: Pick<IcePlan, "people" | "goalie" | "drills"> & {
+    counts?: number[];
+  };
   open: OpenDrill;
   edit?: { plan: Draft; busy: boolean; update: (next: Draft) => void };
 }) {
@@ -62,12 +66,13 @@ export function SessionDrills({
       ordered
       cells={{ lead: true, last: !!edit }}
     >
-      {session.drills.map((i) => {
-        const x = preview(i, session);
+      {session.drills.map((i, stage) => {
+        const people = session.counts?.[stage] ?? session.people;
+        const x = preview(i, { people, goalie: session.goalie });
         const problem = edit && issue(i, edit.plan.setup);
         return (
           <ListRow
-            key={i}
+            key={`${i}-${people}`}
             className={edit && x && !problem ? "hp-rated" : undefined}
             lead={x && !problem && <DrillPreview x={x} className="hp-map" />}
             name={x?.title ?? "Drill unavailable"}
@@ -83,6 +88,8 @@ export function SessionDrills({
                     <strong>{x.minutes} min</strong> ·{" "}
                     {problem ? (
                       <span className="hp-warning">{problem}</span>
+                    ) : session.counts ? (
+                      `${groupLabel(people, session.goalie)} · ${x.gear}`
                     ) : (
                       x.gear
                     )}
@@ -251,7 +258,7 @@ function Share({
           </strong>
           <p>
             {recipients.map(label).join(", ")} will see the players, drills and
-            timing. Your training log stays private.
+            timing.{!staff && " Your training log stays private."}
           </p>
         </Modal>
       )}
@@ -333,9 +340,18 @@ export function Planner({
               onClick={() => start({ ...setup, drills: ids, participants })}
             >
               <Play size={16} aria-hidden />
-              Start session
+              {editor.staff ? "Run practice" : "Start session"}
             </Button>
             <Share key={snapshot} plan={plan} editor={editor} dirty={dirty} />
+            <ToWatch
+              disabled={dirty || !valid}
+              create={(self) =>
+                iceOffer(
+                  iceSession("OnIce session", ids, setup.people, setup.goalie),
+                  self,
+                )
+              }
+            />
           </div>
         )}
       </div>
@@ -418,9 +434,11 @@ export function Planner({
         <Button variant="quiet" onClick={shared}>
           Shared practice
         </Button>
-        <Button variant="quiet" onClick={log}>
-          Training log
-        </Button>
+        {!editor.staff && (
+          <Button variant="quiet" onClick={log}>
+            Training log
+          </Button>
+        )}
       </div>
     </div>
   );

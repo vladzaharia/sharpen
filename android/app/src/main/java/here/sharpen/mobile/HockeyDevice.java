@@ -31,6 +31,7 @@ final class HockeyDevice {
         if (signedOut || revoked && !target.isEmpty()) {
             PlanStore.forget(calendars.preferences, target, "calendar:", "details:", "checks:", "checked:");
             alerts.forget(target);
+            LockWidget.forget(context, target);
             GameFinder.forget(context, target);
             PlanRefreshService.forget(context, target);
         }

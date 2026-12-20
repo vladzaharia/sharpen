@@ -19,6 +19,7 @@ import {
 } from "../../../src/team/coaching/practice-reads";
 import { endpoint, post, request } from "../../client";
 import { Failure, Pending } from "../../ui";
+import { usePhone } from "../device/context";
 import {
   type HubData,
   honeEntry,
@@ -31,6 +32,7 @@ import { draftExample, learningVisit } from "./learning";
 import { ReplayAccess } from "./replay/access";
 import { type Origin, saveOrigin } from "./return";
 import type { FilmExample } from "./review/model";
+import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
   default: (await import("./focus")).FilmFocus,
@@ -95,6 +97,7 @@ function Workspace({
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
+  const phone = usePhone();
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const [stack, navigate] = useReducer(
@@ -176,7 +179,10 @@ function Workspace({
     data.team !== team
   )
     return <Pending />;
-  const write = async (body: object) => {
+  const write = async (
+    body: object,
+    requestId = crypto.randomUUID() as string,
+  ) => {
     if (locked.current) return false;
     locked.current = true;
     setBusy(true);
@@ -185,7 +191,7 @@ function Workspace({
       const saved = await post<HubData>(url, guild, data.csrf, {
         team,
         ...body,
-        requestId: crypto.randomUUID(),
+        requestId,
       });
       client.setQueryData(options.queryKey, saved);
       return true;
@@ -201,8 +207,18 @@ function Workspace({
       setBusy(false);
     }
   };
-  const send = (change: PracticeChange) =>
-    write({ action: "practice", revision: data.practice.revision, change });
+  const send = async (change: PracticeChange) => {
+    const saved = await write(
+      {
+        action: "practice",
+        revision: data.practice.revision,
+        change,
+      },
+      change.op === "watch" ? change.result.id : undefined,
+    );
+    if (saved && phone?.native) phone.refresh();
+    return saved;
+  };
   const jump = (e: LearningJump, study?: string) => {
     leave();
     navigate(learningVisit(e, study));
@@ -223,6 +239,8 @@ function Workspace({
   const home = <Hub {...shared} picker={picker} />;
   const plus = data.plus && data.hone;
   const screen = () => {
+    // Old bookmarks and widget links must follow the current app’s role.
+    if (staff && (page === "log" || page === "away")) return home;
     if (page === "focus") {
       if (!plus || !data.learning) return home;
       return (
@@ -297,7 +315,7 @@ function Workspace({
           }
           goalie={goalie}
           goalieReview={netReview ? () => go("goalies", "findings") : undefined}
-          offIce={plus ? () => go("away", "goalie") : undefined}
+          offIce={plus && !staff ? () => go("away", "goalie") : undefined}
           detail={detail}
           origin={shared.origin}
           skills={stack.at(-1)?.filters?.skills}
@@ -433,7 +451,9 @@ function Workspace({
   return (
     <div ref={pane} className="hone-root">
       <ReplayAccess guild={guild} team={team} staff={staff}>
-        <Suspense fallback={<Pending />}>{screen()}</Suspense>
+        <WatchTraining data={data} staff={staff} send={send} busy={busy}>
+          <Suspense fallback={<Pending />}>{screen()}</Suspense>
+        </WatchTraining>
       </ReplayAccess>
     </div>
   );

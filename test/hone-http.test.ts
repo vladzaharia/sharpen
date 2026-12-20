@@ -5,10 +5,27 @@ import {
   SELF,
 } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { endSession } from "../src/accounts/session";
 import type { Env } from "../src/env";
+import {
+  type Agenda,
+  type DeviceApp,
+  deviceKey,
+  deviceScope,
+  type Snapshot,
+} from "../src/mobile/model";
+import { defaults, planned, refreshOptions } from "../src/mobile/planner";
+import type { PracticeState } from "../src/team/coaching/practice-api";
 import { clipPath } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
-import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  nextId,
+  teamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
@@ -88,7 +105,26 @@ async function setup() {
     roles = next;
     vi.setSystemTime(Date.now() + 61000);
   };
-  return { call, as, session };
+  const refresh = (app: DeviceApp) =>
+    SELF.fetch(new URL(`/api/${app}/device`, origin).toString(), {
+      method: "POST",
+      headers: {
+        Cookie: session.cookie,
+        "Content-Type": "application/json",
+        "X-Sharpen-Guild": guildId,
+        "X-Sharpen-Refresh": "1",
+      },
+      body: JSON.stringify({
+        scope: deviceScope(guildId, userId),
+        refresh: refreshOptions(defaults(app)),
+      }),
+    });
+  const practice = async (path: string, body?: object) => {
+    const response = await call(path, body);
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { practice: PracticeState }).practice;
+  };
+  return { call, as, session, refresh, practice };
 }
 const enable = () =>
   db((sql) => {
@@ -98,6 +134,538 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("preserves old Rally records during group edits and shows only past sessions to their owner in Stride", async () => {
+    const { call, as, refresh, practice } = await setup();
+    await enable();
+    const at = Math.floor(Date.now() / 1000);
+    const ice = [
+      { id: "old-ice", drills: [28], people: 1, goalie: true, minutes: 6, at },
+    ];
+    const away = [{ id: "old-away", key: "wall-sit", at, started: at - 200 }];
+    const strength = {
+      log: away,
+      saved: ["squat"],
+      plan: ["wall-sit"],
+      routines: [{ id: "private-routine", name: "Routine", lines: [], at }],
+      active: { key: "squat", at, done: 1 },
+    };
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES('t',?,1,4,?)",
+        userId,
+        JSON.stringify({ favorites: [0], plan: null, log: ice, strength }),
+      );
+    });
+    expect(await practice(player)).not.toHaveProperty("rallyHistory");
+    as(member, alternate);
+    const before = await practice(player);
+    expect(before.rallyHistory).toEqual({ revision: 4, ice, away });
+    expect(before).toMatchObject({
+      favorites: [],
+      revision: 0,
+      log: [],
+      plan: null,
+    });
+    expect(before).not.toHaveProperty("strength");
+    const requestId = crypto.randomUUID();
+    const edit = {
+      action: "practice",
+      requestId,
+      revision: 4,
+      change: {
+        op: "edit",
+        setup: {
+          people: 1,
+          goalie: true,
+          minutes: 20,
+          basics: false,
+          small: false,
+        },
+        drills: [29],
+        participants: [],
+      },
+    };
+    for (const response of [
+      await practice(rally),
+      await practice(rally, edit),
+      await practice(rally, edit),
+    ]) {
+      expect(response.log).toEqual([]);
+      expect(response.favorites).toEqual([0]);
+      expect(response).not.toHaveProperty("strength");
+      expect(response).not.toHaveProperty("rallyHistory");
+    }
+    for (const change of [
+      { op: "complete", drills: [28], people: 1, goalie: true },
+      { op: "forget", id: "old-ice" },
+      { op: "strength", move: "forget", key: "old-away" },
+      { op: "strength", move: "set", key: "squat" },
+      { op: "workout", move: "unit", unit: "lb" },
+      {
+        op: "watch",
+        result: {
+          id: requestId,
+          at,
+          started: at - 100,
+          done: 1,
+          pauses: [],
+          recipe: { kind: "hockey", drills: [28], counts: [1], goalie: true },
+        },
+      },
+    ]) {
+      // A pre-upgrade receipt or a forged role cannot authorize a personal write.
+      for (const id of [requestId, crypto.randomUUID()]) {
+        const denied = await call(rally, {
+          ...edit,
+          revision: 5,
+          requestId: id,
+          staff: false,
+          change,
+        });
+        expect(denied.status).toBe(400);
+        expect(await denied.json()).toEqual({
+          error: "Use Stride for personal training.",
+        });
+      }
+    }
+    await evictDurableObject(workshop());
+    const stored = await db((sql) =>
+      sql
+        .exec<{ revision: number; data: string }>(
+          "SELECT revision,data FROM hone_practice WHERE team_id='t' AND owner=? AND staff=1",
+          userId,
+        )
+        .one(),
+    );
+    expect(stored.revision).toBe(5);
+    expect(JSON.parse(stored.data)).toEqual({
+      favorites: [0],
+      plan: { ...edit.change.setup, drills: [29], participants: [] },
+      log: ice,
+      strength,
+    });
+    const active = await practice(player, {
+      action: "practice",
+      requestId: crypto.randomUUID(),
+      revision: 0,
+      change: { op: "strength", move: "start", key: "squat" },
+    });
+    expect(active.strength).toMatchObject({
+      log: [],
+      active: { key: "squat", done: 0 },
+    });
+    expect(active.rallyHistory).toEqual({ revision: 5, ice, away });
+    const agenda = (await (await call("/api/gameday/device")).json()) as Agenda;
+    const phone = (await (await refresh("gameday")).json()) as Snapshot;
+    expect(phone.training).toEqual([
+      {
+        teamId: deviceKey(guildId, "t"),
+        id: "t",
+        team: "Blues",
+        tier: "plus",
+        ice: {
+          minutes: 20,
+          people: 1,
+          goalie: true,
+          drills: ["Shuffle and set"],
+          durations: [6],
+          pace: "No shots",
+        },
+        favorite: { drill: 0, title: "Staggered entry", minutes: 8 },
+      },
+    ]);
+    expect(agenda.training).toEqual(phone.training);
+    const stride = (await (await refresh("player")).json()) as Snapshot;
+    const workout = stride.training?.[0]?.away;
+    expect(workout).toMatchObject({ move: "Bodyweight squat", done: 0 });
+    const cached = {
+      ...agenda,
+      training: agenda.training?.map((row) => ({ ...row, away: workout })),
+    };
+    expect(planned(cached, defaults("gameday")).training).toEqual(
+      phone.training,
+    );
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    expect((await practice(player)).rallyHistory).toEqual({ revision: 5, ice });
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=0,plus_granted=1");
+    });
+    expect(await practice(player)).not.toHaveProperty("rallyHistory");
+    expect((await practice(rally)).plan?.drills).toEqual([29]);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=1");
+    });
+    as(member);
+    expect(await practice(player)).not.toHaveProperty("rallyHistory");
+    expect((await call(rally)).status).toBe(403);
+    as(member, alternate);
+    await teamsOff();
+    for (const path of [player, rally])
+      expect((await call(path)).status).toBe(403);
+    expect(await (await refresh("player")).json()).not.toHaveProperty(
+      "training",
+    );
+    expect((await refresh("gameday")).status).toBe(403);
+  });
+
+  it("removes only an archived entry in Stride with current access and both records up to date", async () => {
+    const { call, as, practice } = await setup();
+    await enable();
+    const at = Math.floor(Date.now() / 1000);
+    const id = "same-id";
+    const log = [{ id, at, drills: [28], people: 1, goalie: true, minutes: 6 }];
+    const away = [{ id, at, key: "squat" }];
+    const strength = {
+      saved: ["squat"],
+      log: away,
+      active: { key: "squat", at, done: 1 },
+    };
+    const current = { favorites: [3], plan: null, log, strength };
+    const saved = {
+      ...current,
+      favorites: [2],
+      plan: {
+        people: 1,
+        goalie: true,
+        minutes: 30,
+        basics: false,
+        small: false,
+        participants: [],
+        drills: [28],
+      },
+    };
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES('t',?1,0,3,?2),('t',?1,1,8,?3)",
+        userId,
+        JSON.stringify(current),
+        JSON.stringify(saved),
+      );
+    });
+    const request = (kind: string, revision: number) => ({
+      action: "practice",
+      requestId: crypto.randomUUID(),
+      revision: 3,
+      change: { op: "forget-rally", kind, revision, id },
+    });
+    const ice = request("ice", 8);
+    expect((await call(player, ice)).status).toBe(400);
+    as(member, alternate);
+    expect((await call(rally, { ...ice, revision: 8 })).status).toBe(400);
+    for (const invalid of [
+      { ...ice, revision: 2 },
+      request("ice", 7),
+      request("other", 8),
+      { ...ice, change: { ...ice.change, id: "unknown" } },
+    ])
+      expect((await call(player, invalid)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=0");
+    });
+    expect((await call(player, ice)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=1");
+    });
+    const responses = await Promise.all([
+      practice(player, ice),
+      practice(player, ice),
+    ]);
+    for (const response of responses) {
+      expect(response).toMatchObject({ ...current, revision: 3 });
+      expect(response.rallyHistory).toEqual({ revision: 9, away });
+    }
+    await evictDurableObject(workshop());
+    expect((await practice(player, ice)).rallyHistory).toEqual({
+      revision: 9,
+      away,
+    });
+    const workout = request("away", 9);
+    expect(
+      (await call(player, { ...workout, requestId: ice.requestId })).status,
+    ).toBe(400);
+    expect((await call(player, request("away", 8))).status).toBe(400);
+    as(member);
+    for (const change of [ice, workout])
+      expect((await call(player, change)).status).toBe(400);
+    as(member, alternate);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    expect((await call(player, workout)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=1");
+    });
+    for (let i = 0; i < 2; i++)
+      expect(await practice(player, workout)).not.toHaveProperty(
+        "rallyHistory",
+      );
+    const rows = await db((sql) =>
+      sql
+        .exec<{ revision: number; data: string }>(
+          "SELECT revision,data FROM hone_practice WHERE team_id='t' AND owner=? ORDER BY staff",
+          userId,
+        )
+        .toArray()
+        .map(({ revision, data }) => ({ revision, data: JSON.parse(data) })),
+    );
+    expect(rows).toEqual([
+      { revision: 3, data: current },
+      {
+        revision: 10,
+        data: { ...saved, log: [], strength: { ...strength, log: [] } },
+      },
+    ]);
+  });
+
+  it("imports a changing skill setup once, preserving wrist timing and refusing invalid completions", async () => {
+    const { call } = await setup();
+    await enable();
+    const at = Math.floor(Date.now() / 1000) - 75;
+    const started = at - 540;
+    const pauses = [[started + 20, started + 60]];
+    const recipe = {
+      kind: "hockey",
+      goalie: false,
+      drills: [6, 6],
+      counts: [1, 2],
+    };
+    const make = (overrides: object = {}) => {
+      const id = crypto.randomUUID();
+      return {
+        requestId: id,
+        action: "practice",
+        revision: 0,
+        change: {
+          op: "watch",
+          result: { id, recipe, at, started, pauses, done: 2, ...overrides },
+        },
+      };
+    };
+    for (const bad of [
+      { id: crypto.randomUUID() },
+      { done: 0 },
+      { done: 3 },
+      { started: at + 1 },
+      { started: at - 86500 },
+      { at: at + 800 },
+      { at: at - 4 * 86400, started: started - 4 * 86400, pauses: [] },
+      { pauses: [false] },
+      { pauses: [[started, at]] },
+      { recipe: { ...recipe, counts: [1] } },
+      { recipe: { ...recipe, counts: [1, 1] } },
+      { recipe: { ...recipe, counts: [0, 1] } },
+      { recipe: { ...recipe, drills: [-1, 6] } },
+    ]) {
+      expect((await call(player, make(bad))).status).toBe(400);
+    }
+    const finish = make();
+    const twice = await Promise.all([
+      call(player, finish),
+      call(player, finish),
+    ]);
+    const expected = {
+      practice: {
+        revision: 1,
+        log: [
+          {
+            drills: [6, 6],
+            counts: [1, 2],
+            goalie: false,
+            at,
+            started,
+            pauses,
+          },
+        ],
+      },
+    };
+    for (const response of twice)
+      expect(await response.json()).toMatchObject(expected);
+    await evictDurableObject(workshop());
+    expect(await (await call(player, finish)).json()).toMatchObject(expected);
+    const reordered = Object.fromEntries(
+      Object.entries(finish.change.result).reverse(),
+    );
+    expect(
+      (
+        await call(player, {
+          ...finish,
+          revision: 1,
+          change: { op: "watch", result: reordered },
+        })
+      ).status,
+    ).toBe(200);
+    for (const conflicting of [
+      { done: 1 },
+      { pauses: [] },
+      { recipe: { ...recipe, counts: [2, 1] } },
+    ]) {
+      expect(
+        (
+          await call(player, {
+            ...finish,
+            revision: 1,
+            change: { op: "watch", result: { ...reordered, ...conflicting } },
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(await (await call(player, finish)).json()).toMatchObject(expected);
+  });
+  it("imports only completed watch sets in superset order without overwriting a running phone workout", async () => {
+    const { call } = await setup();
+    const at = Math.floor(Date.now() / 1000) - 120;
+    const id = crypto.randomUUID();
+    const sets = [{ value: 5, grams: 2500, order: 50 }, { value: 9 }];
+    const recipe = {
+      kind: "strength",
+      name: "Lateral drive",
+      lines: [
+        { id: "squat", rest: 45, pair: true, sets },
+        { id: "bridge", rest: 35, sets },
+      ],
+    };
+    const receipt = {
+      requestId: id,
+      action: "practice",
+      revision: 1,
+      change: {
+        op: "watch",
+        result: { recipe, id, done: 2, started: at - 180, at, pauses: [] },
+      },
+    };
+    await enable();
+    const start = await call(player, {
+      requestId: crypto.randomUUID(),
+      revision: 0,
+      action: "practice",
+      change: { op: "workout", move: "empty" },
+    });
+    expect(start.status).toBe(200);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0");
+    });
+    expect((await call(player, receipt)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=1");
+    });
+    const expected = {
+      practice: {
+        revision: 2,
+        strength: {
+          active: { key: "empty", done: 0 },
+          log: [
+            {
+              at,
+              started: at - 180,
+              sheet: {
+                name: "Lateral drive",
+                lines: [
+                  {
+                    id: "squat",
+                    pair: true,
+                    sets: [{ value: 5, grams: 2500, order: 1 }],
+                  },
+                  { id: "bridge", sets: [{ value: 5, grams: 2500, order: 2 }] },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+    expect(await (await call(player, receipt)).json()).toMatchObject(expected);
+    await evictDurableObject(workshop());
+    expect(await (await call(player, receipt)).json()).toMatchObject(expected);
+  });
+  it("keeps separate on-ice widgets for a player and an alternate, even without fixtures", async () => {
+    const { call, as, session, refresh } = await setup();
+    const team = {
+      id: "t",
+      team: "Blues",
+      teamId: deviceKey(guildId, "t"),
+      tier: "hone",
+    };
+    const save = async (path: string, revision: number, change: object) => {
+      const result = await call(path, {
+        requestId: crypto.randomUUID(),
+        action: "practice",
+        revision,
+        change,
+      });
+      expect(result.status).toBe(200);
+    };
+    expect(await (await refresh("player")).json()).toMatchObject({
+      plans: [],
+      training: [team],
+    });
+    expect((await refresh("gameday")).status).toBe(403);
+    await save(player, 0, { op: "favorite", drill: 8, save: true });
+    await save(player, 1, { op: "favorite", drill: 0, save: true });
+    await save(player, 2, {
+      op: "edit",
+      setup: {
+        people: 1,
+        goalie: true,
+        minutes: 30,
+        basics: false,
+        small: false,
+      },
+      drills: [28, 29],
+      participants: ["p"],
+    });
+    as(member, alternate);
+    await save(rally, 0, { op: "favorite", drill: 5, save: true });
+    const expected = {
+      player: {
+        ...team,
+        favorite: { drill: 0, title: "Staggered entry", minutes: 8 },
+        ice: {
+          minutes: 30,
+          people: 1,
+          goalie: true,
+          drills: ["Out and back", "Shuffle and set"],
+          durations: [6, 6],
+          pace: "No shots",
+        },
+      },
+      gameday: {
+        ...team,
+        favorite: { drill: 5, title: "Reload through the middle", minutes: 6 },
+      },
+    };
+    for (const app of ["player", "gameday"] as const) {
+      const response = await call(`/api/${app}/device`);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      const agenda = (await response.json()) as Agenda;
+      expect(agenda.training).toEqual([expected[app]]);
+      const snapshot = planned(agenda, defaults(app));
+      expect(snapshot.plans).toEqual([]);
+      expect(snapshot.training).toEqual(agenda.training);
+      const background = (await (await refresh(app)).json()) as Snapshot;
+      expect(background.training).toEqual(snapshot.training);
+      expect(background.refresh).toEqual(snapshot.refresh);
+      expect(
+        await (await call(app === "player" ? player : rally)).json(),
+      ).toMatchObject({
+        practice: { revision: app === "player" ? 3 : 1 },
+      });
+    }
+    as(member);
+    expect((await refresh("gameday")).status).toBe(403);
+    as();
+    expect(await (await refresh("player")).json()).not.toHaveProperty(
+      "training",
+    );
+    await endSession(
+      new Request(origin, { headers: { Cookie: session.cookie } }),
+      env as Env,
+    );
+    expect((await refresh("player")).status).toBe(401);
+    expect((await call("/api/gameday/device")).status).toBe(401);
+  });
+
   it("anchors on-ice duration at completion, without inventing timing for older clients", async () => {
     const { call } = await setup();
     await enable();
@@ -132,8 +700,9 @@ describe("Coaching on the authenticated team routes", () => {
     expect(entry.started).toBe(entry.at - 375);
     expect(entry).not.toHaveProperty("pauses");
   });
+
   it("keeps a private workout in order across app and Discord edits, restarts and concurrent saves", async () => {
-    const { call } = await setup();
+    const { call, refresh } = await setup();
     await enable();
     const move = (revision: number, move: string, key: string) => ({
       requestId: crypto.randomUUID(),
@@ -177,6 +746,100 @@ describe("Coaching on the authenticated team routes", () => {
         strength: { plan: ["squat"], active: { key: "p-0q00", done: 0 } },
       },
     });
+    const active = (await (await refresh("player")).json()) as Snapshot;
+    expect(active.training?.[0]?.away).toEqual({
+      title: "My workout",
+      move: "Wall sit",
+      reps: "20 sec",
+      equipment: "Wall",
+      next: "Bodyweight squat",
+      set: 1,
+      sets: 2,
+      done: 0,
+      total: 4,
+    });
+  });
+
+  it("keeps widget sets, targets and paired exercises in the order of the edited workout", async () => {
+    const { call, refresh } = await setup();
+    await enable();
+    const write = async (revision: number, change: Record<string, unknown>) => {
+      const response = await call(player, {
+        requestId: crypto.randomUUID(),
+        action: "practice",
+        revision,
+        change: { op: "workout", ...change },
+      });
+      expect(response.status).toBe(200);
+      return ((await (await refresh("player")).json()) as Snapshot)
+        .training?.[0]?.away;
+    };
+    const first = await write(0, {
+      move: "start-sheet",
+      sheet: {
+        name: "Leg day",
+        note: "Personal note",
+        lines: [
+          {
+            id: "squat",
+            pair: true,
+            rest: 30,
+            note: "Private technique",
+            sets: [{ value: 9, grams: 7500 }, { value: 7 }, { value: 1 }],
+          },
+          { id: "wall-sit", rest: 10, sets: [{ value: 18 }, { value: 13 }] },
+        ],
+      },
+    });
+    expect(first).toEqual({
+      title: "Leg day",
+      move: "Bodyweight squat",
+      reps: "9 reps",
+      equipment: "No equipment",
+      next: "Wall sit",
+      set: 1,
+      sets: 3,
+      done: 0,
+      total: 5,
+    });
+    const check = (
+      revision: number,
+      exercise: string,
+      set: number,
+      value: number,
+    ) =>
+      write(revision, {
+        move: "check",
+        key: "p-000q",
+        exercise,
+        set,
+        dose: { value },
+      });
+    expect(await check(1, "squat", 0, 9)).toMatchObject({
+      move: "Wall sit",
+      reps: "18 sec",
+      set: 1,
+      sets: 2,
+      next: "Bodyweight squat",
+    });
+    expect(await check(2, "wall-sit", 0, 18)).toMatchObject({
+      move: "Bodyweight squat",
+      reps: "7 reps",
+      set: 2,
+      sets: 3,
+      next: "Wall sit",
+    });
+    await check(3, "wall-sit", 1, 13);
+    const last = await check(4, "squat", 1, 7);
+    expect(last).toMatchObject({
+      set: 3,
+      sets: 3,
+      reps: "1 rep",
+      done: 4,
+      total: 5,
+    });
+    expect(last).not.toHaveProperty("next");
+    expect(await check(5, "squat", 2, 1)).toBeUndefined();
   });
 
   it("saves only the viewer’s checked sets after retries and a restart, and rechecks the grant", async () => {
@@ -250,7 +913,7 @@ describe("Coaching on the authenticated team routes", () => {
     expect((await call(player, write(4, "empty"))).status).toBe(400);
   });
   it("can start on the phone, check in on Discord and finish privately on the phone", async () => {
-    const { call } = await setup();
+    const { call, refresh } = await setup();
     await enable();
     const move = (revision: number, move: string) => ({
       requestId: crypto.randomUUID(),
@@ -277,16 +940,34 @@ describe("Coaching on the authenticated team routes", () => {
       },
     });
     expect((await call(player, move(1, "set"))).status).toBe(400);
+    expect(await (await refresh("player")).json()).toMatchObject({
+      training: [
+        {
+          tier: "plus",
+          away: {
+            move: "Bodyweight squat",
+            equipment: "No equipment",
+            set: 2,
+            sets: 2,
+            done: 1,
+            total: 2,
+          },
+        },
+      ],
+    });
     expect(await (await call(player, move(2, "set"))).json()).toMatchObject({
       practice: { revision: 3, strength: { log: [{ key: "squat" }] } },
     });
+    expect(await (await refresh("player")).json()).not.toHaveProperty(
+      "training.0.away",
+    );
     await workshop().handle(press);
     expect(await (await call(player)).json()).toMatchObject({
       practice: { revision: 3, strength: { log: [{ key: "squat" }] } },
     });
   });
   it("resumes a private workout after restart, rejects stale sets and rechecks access on every read and write", async () => {
-    const { call, as } = await setup();
+    const { call, as, refresh } = await setup();
     const move = (revision: number, move: string, key = "steady-start") => ({
       requestId: crypto.randomUUID(),
       action: "practice",
@@ -332,6 +1013,10 @@ describe("Coaching on the authenticated team routes", () => {
     expect(await (await call(player)).json()).not.toHaveProperty(
       "practice.strength",
     );
+    const revoked = (await (await refresh("player")).json()) as Snapshot;
+    expect(revoked.training).toEqual([
+      { teamId: deviceKey(guildId, "t"), id: "t", team: "Blues", tier: "hone" },
+    ]);
     expect((await call(player, move(3, "set"))).status).toBe(400);
     const keep = await call(player, {
       requestId: crypto.randomUUID(),
@@ -354,6 +1039,37 @@ describe("Coaching on the authenticated team routes", () => {
     expect(await (await call(rally)).json()).not.toHaveProperty(
       "practice.strength",
     );
+    expect(await (await refresh("gameday")).json()).not.toHaveProperty(
+      "training.0.away",
+    );
+    expect(await (await refresh("player")).json()).toMatchObject({
+      training: [
+        {
+          tier: "plus",
+          away: {
+            move: "Standing calf raise",
+            next: "Glute bridge",
+            set: 1,
+            sets: 2,
+            done: 2,
+            total: 8,
+          },
+        },
+      ],
+    });
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=0 WHERE team_id='t'");
+    });
+    const disabled = (await (await refresh("player")).json()) as Snapshot;
+    expect(disabled.training).toEqual([
+      {
+        id: "t",
+        teamId: deviceKey(guildId, "t"),
+        team: "Blues",
+        tier: "training",
+        favorite: { drill: 8, title: "Three-point handles", minutes: 5 },
+      },
+    ]);
   });
 
   it("gives ordinary members private practice, without analysis or staff controls", async () => {

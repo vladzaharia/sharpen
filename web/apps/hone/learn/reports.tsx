@@ -195,7 +195,11 @@ function SingleFinding({ f, selection }: { f: Finding; selection: Selection }) {
               <ArrowRight size={16} aria-hidden />
             </Button>
           </div>
-          <SkillLinks go={go} skill={skill} plus={data.hone && data.plus} />
+          <SkillLinks
+            go={go}
+            skill={skill}
+            plus={!selection.props.staff && data.hone && data.plus}
+          />
         </section>
       )}
     </div>
@@ -333,7 +337,7 @@ function Lesson({
             skill={path}
             current={i + detail}
             go={go}
-            plus={data.plus}
+            plus={!selection.props.staff && data.plus}
           />
         </section>
       )}

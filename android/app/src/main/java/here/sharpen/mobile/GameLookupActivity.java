@@ -1,5 +1,6 @@
 package here.sharpen.mobile;
 
+import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -27,6 +28,9 @@ import java.util.Locale;
 /** A launcher shortcut or a private AppSearch result. No WebView or network is needed for a glance. */
 public final class GameLookupActivity extends ComponentActivity {
     private static final String DIRECTIONS = BuildConfig.APPLICATION_ID + ".DIRECTIONS";
+    private static final String LOCK = BuildConfig.APPLICATION_ID + ".LOCK_WIDGET";
+    private static final String CONTROL = BuildConfig.APPLICATION_ID + ".CONTROL";
+    private static final String WIDGET = BuildConfig.APPLICATION_ID + ".WIDGET";
     private static final String WIDGET_RINK = BuildConfig.APPLICATION_ID + ".WIDGET_RINK";
     private static final String TRIP = BuildConfig.APPLICATION_ID + ".TRIP";
     private static final String TEAM = BuildConfig.APPLICATION_ID + ".TEAM";
@@ -52,6 +56,22 @@ public final class GameLookupActivity extends ComponentActivity {
                 .setData(Uri.fromParts("hockey", key, null));
     }
 
+    // The system gets only a local widget ID. Choose a destination after unlock.
+    static Intent control(Context context, WidgetKind kind) {
+        return new Intent(context, GameLookupActivity.class).setAction(CONTROL)
+                .setData(Uri.fromParts("hockey", kind.action, null));
+    }
+
+    static Intent lock(Context context, int widgetId) {
+        return new Intent(context, GameLookupActivity.class).setAction(LOCK)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+    }
+
+    static Intent widget(Context context, String key, WidgetLink task) {
+        return new Intent(context, GameLookupActivity.class).setAction(WIDGET)
+                .setData(Uri.fromParts("hockey", key, task.name()));
+    }
+
     static Intent widgetRink(Context context, String key) {
         return new Intent(context, GameLookupActivity.class).setAction(WIDGET_RINK)
                 .setData(Uri.fromParts("hockey", key, null));
@@ -69,25 +89,39 @@ public final class GameLookupActivity extends ComponentActivity {
 
     private boolean hasRoute() {
         String action = getIntent().getAction();
-        return DIRECTIONS.equals(action) || WIDGET_RINK.equals(action) || TRIP.equals(action) || TEAM.equals(action);
+        return LOCK.equals(action) || CONTROL.equals(action) || DIRECTIONS.equals(action) || WIDGET_RINK.equals(action) || WIDGET.equals(action)
+                || TRIP.equals(action) || TEAM.equals(action);
     }
 
     private void route() {
         Uri data = getIntent().getData();
         String key = data == null ? null : data.getSchemeSpecificPart();
         String action = getIntent().getAction();
+        boolean privateTap = LOCK.equals(action) || CONTROL.equals(action);
+        if (privateTap && LockWidget.locked(this)) {
+            finish();
+            return;
+        }
+        int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         int current = ++revision;
         PlanStore.SERIAL.execute(() -> {
             Sample copy = store.read();
-            var destination = copy == null || data == null ? null : switch (action) {
+            var destination = copy == null || (data == null && !LOCK.equals(action)) ? null : switch (action) {
+                case LOCK -> LockWidget.destination(this, id, copy.snapshot(), copy.now());
+                case CONTROL -> HockeyTile.destination(key, copy.snapshot(), copy.now());
                 case TRIP -> GameTarget.trip(routes, copy.snapshot(), new GameAlerts(this).followedTrip(),
                         key, data.getFragment(), copy.now());
+                case WIDGET -> WidgetLink.resolve(routes, copy.snapshot(), key, data.getFragment(), copy.now());
                 case WIDGET_RINK -> GameTarget.widgetRink(routes, copy.snapshot(), key, copy.now());
                 case TEAM -> GameTarget.widget(copy.snapshot(), key, copy.now());
                 default -> GameTarget.directions(copy.snapshot(), key, copy.now());
             };
             runOnUiThread(() -> {
                 if (current != revision || isFinishing() || isDestroyed()) return;
+                if (privateTap && LockWidget.locked(this)) {
+                    finish();
+                    return;
+                }
                 if (destination == null || !copy.valid() || destination.until() <= copy.now()) {
                     open("/");
                     return;

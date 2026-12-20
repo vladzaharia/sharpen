@@ -117,7 +117,7 @@ describe("Session planner", () => {
     expect(html).toContain("Use 24 min");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save changes/);
     expect(html).toMatch(
-      /<button[^>]*disabled=""[^>]*>[^<]*<svg.*?<\/svg>Start session/,
+      /<button[^>]*disabled=""[^>]*>[^<]*<svg.*?<\/svg>Run practice/,
     );
   });
   it("allows a saved staff plan to reach confirmation while withholding incomplete and ineligible groups", () => {
@@ -143,7 +143,7 @@ describe("Session planner", () => {
 
 describe("Session history", () => {
   it("totals only logged drill minutes and never exposes a player's roster in the log", () => {
-    const e = editor(group);
+    const e = editor(group, false);
     e.state.log = [
       { id: "1", at, people: 1, goalie: false, minutes: 5, drills: [8] },
       {
@@ -159,6 +159,27 @@ describe("Session history", () => {
       <Log editor={e} open={noop} viewPlan={noop} />,
     );
     expect(html).toContain("19</strong>");
+    const older = {
+      id: "1",
+      at: at - 172800,
+      people: 1,
+      goalie: false,
+      minutes: 8,
+      drills: [0],
+    };
+    e.state.rallyHistory = { revision: 3, ice: [older] };
+    const past = renderToStaticMarkup(
+      <Log editor={e} open={noop} viewPlan={noop} />,
+    );
+    expect(past).toContain("Saved in Rally");
+    expect(past).toContain("19</strong>");
+    expect(past).not.toContain("27</strong>");
+    expect(past.match(/<summary>/g)).toHaveLength(3);
+    expect(
+      renderToStaticMarkup(
+        <Log editor={{ ...e, staff: true }} open={noop} viewPlan={noop} />,
+      ),
+    ).toBe("");
     expect(html).toContain("1 goalie + 2 skaters");
     expect(html).toContain("Solo");
     expect(html).toContain("Trio");

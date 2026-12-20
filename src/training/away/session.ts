@@ -170,7 +170,11 @@ export function currentSet(state?: StrengthState) {
     moves,
     sets: sheet.lines.flatMap((l) => l.sets),
   };
+  // A pair can send us back to an earlier exercise. Follow the same order
+  // as the editor, skipping any remaining sets of the current movement.
+  const next = nextSet(sheet, line);
   return {
+    nextMove: next && moves[next.index],
     x: movementFor(line.id),
     line,
     index,

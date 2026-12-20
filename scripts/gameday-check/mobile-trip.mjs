@@ -62,7 +62,7 @@ async function captain(h, size, platform, gameDay = "team") {
       h.origin,
       platform,
       phoneAgenda("gameday", h.guildId, now, t.server.teams, [
-        { gameId: game.id, teamId: game.teamId, role: "skater", plan },
+        { gameId: game.id, teamId: game.teamId, dressMinutes: 10, plan },
       ]),
       gameDay,
     );
@@ -91,7 +91,7 @@ export async function run(h, size) {
         );
       }),
       true,
-      "The trip control should be reachable above the rink",
+      "The team control should be reachable above the rink",
     );
     await h.shot(t, "mobile-home");
     await page.goto(lineup);
@@ -155,7 +155,7 @@ export async function run(h, size) {
       .locator(".app-nav")
       .getByRole("link", { name: "Settings" })
       .click();
-    await button(page, "Upcoming trips").waitFor();
+    await button(page, "Team schedule").waitFor();
     assert.equal(await page.locator(".app-identity a").count(), 0);
     assert.equal(
       await page
@@ -171,7 +171,7 @@ export async function run(h, size) {
     assert.equal(await button(page, "Find ice").count(), 0);
     await h.shot(t, "mobile-settings");
     await accountControls(page, (name) => h.shot(t, `mobile-${name}`));
-    await button(page, "Upcoming trips").click();
+    await button(page, "Team schedule").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
     await button(sheet, "Add to calendar").waitFor();
@@ -183,23 +183,52 @@ export async function run(h, size) {
         .count(),
       0,
     );
-    await h.shot(t, "mobile-trip");
-    await button(sheet, "Drive estimate").click();
-    const estimate = button(sheet, "Estimate drive from here");
-    if (platform === "iOS") {
-      await estimate.click();
-      assert.equal((await command(page, "drive")).plan, plan.id);
-    } else {
-      await sheet
-        .getByRole("spinbutton", { name: "Drive in minutes" })
-        .fill("35");
-      assert.equal(await estimate.count(), 0);
-    }
-    await sheet.getByText("Leave 10 min earlier").waitFor();
-    await h.shot(t, "mobile-drive");
-    await button(sheet, "Use for this trip").click();
-    await sheet.getByText("Full schedule").waitFor();
-    await sheet.locator(".trip-summary").getByText("6:05 PM").waitFor();
+    const times = sheet.locator(".trip-summary");
+    assert.deepEqual(await times.locator("dt").allTextContents(), [
+      "Dressed by",
+      "Puck drop",
+      "Finish",
+    ]);
+    assert.deepEqual(await times.locator("dd").allTextContents(), [
+      "7:05 PM",
+      "7:15 PM",
+      "8:30 PM",
+    ]);
+    await button(sheet, "Directions").waitFor();
+    for (const label of [
+      "Drive estimate",
+      "Travel times",
+      "Trip",
+      "Upcoming trips",
+      "Pack",
+      "Head home",
+    ])
+      assert.equal(await page.getByText(label, { exact: true }).count(), 0);
+    const refresh = (await command(page, "sync")).snapshot;
+    assert.deepEqual(JSON.parse(refresh.refresh), {
+      teamIds: null,
+      kinds: ["game", "practice", "event"],
+    });
+    for (const field of ["pack", "leave", "arrive", "back", "headHome"])
+      assert.ok(!Object.hasOwn(refresh.plans[0], field));
+    await h.shot(t, "mobile-team-schedule");
+    await button(sheet, "Add to calendar").click();
+    assert.equal((await command(page, "save")).plan, plan.id);
+    await page.keyboard.press("Escape");
+    await button(page, "Notifications").click();
+    await sheet
+      .getByRole("switch", { name: "Schedule alerts", exact: true })
+      .waitFor();
+    assert.equal(await sheet.getByText(/leave|trip/i).count(), 0);
+    await page.keyboard.press("Escape");
+    await button(page, "Calendar sync").click();
+    await button(sheet, "Calendar choices").click();
+    await button(sheet, "Save calendar choices").waitFor();
+    for (const kind of ["Games", "Practices", "Team events"])
+      await sheet.getByText(kind, { exact: true }).waitFor();
+    for (const kind of ["Public ice", "Sharpening", "Confirmed plans only"])
+      assert.equal(await sheet.getByText(kind, { exact: true }).count(), 0);
+    await page.keyboard.press("Escape");
 
     if (size[0] === "phone") {
       // The cached game can still be from a previous viewer. Neither a
@@ -229,7 +258,7 @@ export async function run(h, size) {
 
       const settings = `${h.url("/team/settings")}&team=t1`;
       const device = `${h.origin}/api/gameday/device**`;
-      const denied = "Rally trips are for Captains and Alternates.";
+      const denied = "Team schedules are for captains and alternates.";
       await page.route(
         device,
         (route) =>
@@ -243,11 +272,11 @@ export async function run(h, size) {
       await page.goto(settings);
       assert.equal((await refused).status(), 403);
       await button(page, "Add email").waitFor();
-      await button(page, "Upcoming trips").waitFor({ state: "hidden" });
+      await button(page, "Team schedule").waitFor({ state: "hidden" });
       assert.equal(await page.getByText(denied, { exact: true }).count(), 0);
       assert.equal((await command(page, "clear")).revoked, true);
       assert.equal(await button(page, "Retry").count(), 0);
-      assert.equal(await button(page, "Upcoming trips").count(), 0);
+      assert.equal(await button(page, "Team schedule").count(), 0);
       await h.shot(t, "mobile-manager");
       await page.route(
         device,
@@ -259,12 +288,12 @@ export async function run(h, size) {
         { times: 1 },
       );
       await page.reload();
-      const failure = page.getByText("Couldn’t refresh trips.");
+      const failure = page.getByText("Couldn’t refresh schedule.");
       await failure.waitFor();
       await button(page, "Retry").click();
       await button(page, "Calendar sync").waitFor();
       await failure.waitFor({ state: "hidden" });
-      await button(page, "Upcoming trips").click();
+      await button(page, "Team schedule").click();
       await sheet.getByText("Locker room 2 · Light jersey").waitFor();
 
       await page.route(`${h.origin}/api/gameday/today**`, (route) =>
@@ -280,7 +309,7 @@ export async function run(h, size) {
         0,
       );
     }
-    // A result saved after the last shift does not end the trip home.
+    // A captain can follow wrap-up after a final without a personal trip home.
     const game = t.server.games[0];
     game.startsAt = now - 95 * 60;
     game.endsAt = now - 20 * 60;
@@ -295,13 +324,15 @@ export async function run(h, size) {
     await button(page, "Stop following").waitFor();
     await h.shot(t, "mobile-wrap-up");
     await page.getByRole("link", { name: "Game details" }).click();
-    await button(page, "Trip").click();
-    await sheet.locator(".trip-summary").getByText("Head home").waitFor();
-    assert.equal(await button(sheet, "Directions").count(), 0);
-    assert.equal(await button(sheet, "Add to calendar").count(), 0);
-    await h.shot(t, "mobile-return");
-    await button(sheet, "Stop following").click();
-    await button(sheet, "Follow team").waitFor();
+    await button(page, "Stop following").waitFor();
+    assert.equal(await button(page, "Trip").count(), 0);
+    assert.equal(await button(page, "Team schedule").count(), 0);
+    assert.equal(await button(page, "Directions").count(), 0);
+    assert.equal(await button(page, "Add to calendar").count(), 0);
+    await button(page, "Stop following").scrollIntoViewIfNeeded();
+    await h.shot(t, "mobile-team-final");
+    await button(page, "Stop following").click();
+    await follow.waitFor();
     assert.equal((await command(page, "follow")).enabled, false);
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.benchWrites, []);
@@ -309,11 +340,12 @@ export async function run(h, size) {
     await t.context.close();
   }
   if (size[0] === "phone") {
-    // The previous installed game-day version still presents a personal trip.
+    // A previous game-day client cannot start a personal trip under Rally.
     const { t: previous } = await captain(h, size, platform, true);
     try {
       await previous.page.goto(lineup);
-      await button(previous.page, "Follow trip").waitFor();
+      await button(previous.page, "Bench sheet").waitFor();
+      assert.equal(await button(previous.page, "Follow trip").count(), 0);
       assert.equal(await button(previous.page, "Follow team").count(), 0);
     } finally {
       await previous.context.close();
@@ -364,7 +396,9 @@ export async function run(h, size) {
         return route.abort();
       });
       await web.page.goto(settings);
-      await button(web.page, "Upcoming trips").waitFor();
+      await button(web.page, "Add email").waitFor();
+      assert.equal(await button(web.page, "Team schedule").count(), 0);
+      assert.equal(await button(web.page, "Upcoming trips").count(), 0);
       await button(web.page, "Link Apple").waitFor();
       assert.equal(await button(web.page, "Calendar sync").count(), 0);
       // Resize across the 42rem content threshold one pixel at a time. The
@@ -378,7 +412,7 @@ export async function run(h, size) {
       web.server.canPlanTrips = false;
       await web.page.reload();
       await button(web.page, "Add email").waitFor();
-      assert.equal(await button(web.page, "Upcoming trips").count(), 0);
+      assert.equal(await button(web.page, "Team schedule").count(), 0);
       assert.equal(tripReads, 0);
       assert.deepEqual(account.writes, []);
       await h.shot(web, "web-manager-settings");

@@ -287,7 +287,12 @@ public class GameSurfacesTest {
             assertEquals(plan.arrive(), GameWidget.transition(plan, plan.leave(), NOW));
             assertEquals(plan.dress(), GameWidget.transition(plan, plan.arrive(), NOW));
             assertEquals(plan.start(), GameWidget.transition(plan, plan.dress(), NOW));
-        } else assertEquals(plan.start(), GameWidget.transition(plan, plan.leave(), NOW));
+        } else {
+            assertEquals(0, plan.leave());
+            assertEquals(0, plan.arrive());
+            assertEquals(plan.dress(), GameWidget.transition(plan, NOW + 6 * DeviceMessage.MINUTE, NOW));
+            assertEquals(plan.start(), GameWidget.transition(plan, plan.dress(), NOW));
+        }
         assertEquals(plan.end(), GameWidget.transition(plan, plan.start(), NOW));
         assertEquals(Long.MAX_VALUE, GameWidget.transition(plan, plan.end(), NOW));
         assertEquals("Owls at Green", copy.snapshot().next(plan.end()).title());
@@ -390,7 +395,8 @@ public class GameSurfacesTest {
         assertEquals("short to start", shortfall.caption());
         assertNull(shortfall.arrivals());
         assertEquals(NOW + limit, GameWidget.transition(plan, NOW, NOW));
-        assertEquals(plan.start(), GameWidget.transition(plan, NOW + limit, NOW));
+        assertEquals(plan.dress(), GameWidget.transition(plan, NOW + limit, NOW));
+        assertEquals(plan.start(), GameWidget.transition(plan, plan.dress(), NOW));
         Sample stale = new Sample(fresh.snapshot(), fresh.elapsed() - limit, fresh.wall(), fresh.boot());
         int home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {

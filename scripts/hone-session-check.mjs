@@ -51,14 +51,15 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   );
   await button("Back").click();
 
-  if (tier === "plus") await visitHone(page, "OnIce Training");
+  if (tier === "plus")
+    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
   else await heading("Sessions", 2);
   const pick = paired ? "Give and go" : basics.title;
   await button(pick).click();
   await heading(pick);
   await button("Back").click();
   if (tier !== "plus") await button("View all 22").click();
-  await heading("OnIce Training");
+  await heading(staff ? "OnIce practice" : "OnIce Training");
   await heading("22 sessions", 2);
   assert.equal(await rows("Sessions").count(), 22);
   const more = button("Filters");
@@ -84,25 +85,27 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await button("Edit plan").waitFor();
   assert.deepEqual(await rows("Drills").allTextContents(), drills);
 
-  await button("Start session").click();
+  await button(staff ? "Run practice" : "Start session").click();
   await heading(drills[0]);
   await page
     .getByRole("progressbar", { name: `Drill 1 of 3 · ${group}`, exact: true })
     .waitFor();
   await page.getByText(`Next · ${drills[1]}`, { exact: true }).waitFor();
-  await button("Complete drill").click();
+  await button(staff ? "Next drill" : "Complete drill").click();
   await heading(drills[1]);
   await page
     .getByRole("progressbar", { name: `Drill 2 of 3 · ${group}`, exact: true })
     .waitFor();
   await button("Back").click();
   await page
-    .getByRole("dialog", { name: "End session?" })
-    .getByRole("button", { name: "Leave without logging" })
+    .getByRole("dialog", { name: staff ? "End practice?" : "End session?" })
+    .getByRole("button", {
+      name: staff ? "End practice" : "Leave without logging",
+    })
     .click();
   await heading(title);
   await button("Back").click();
-  await heading(staff ? "Goalie training" : "OnIce Training");
+  await heading(staff ? "Goalie practice" : "OnIce Training");
   if (!staff)
     assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();

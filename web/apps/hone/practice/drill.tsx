@@ -30,6 +30,8 @@ import {
   ToggleGroup,
   VideoShortcut,
 } from "../lesson";
+import { ToWatch } from "../watch";
+import { iceOffer, iceSession } from "../watch-plan";
 import styles from "./drill.css?url";
 import type { DrillChoice, Editor, PlanActions, Skate } from "./session";
 
@@ -239,7 +241,7 @@ export function Detail({
               }
             >
               <Play size={18} aria-hidden />
-              Start drill
+              {editor.staff ? "Time drill" : "Start drill"}
             </Button>
             <Button
               className="hp-add"
@@ -253,6 +255,11 @@ export function Detail({
               <span>{planLabel}</span>
             </Button>
           </div>
+          <ToWatch
+            create={(self) =>
+              iceOffer(iceSession(x.title, [i], people, goalie), self)
+            }
+          />
           <TeachingRink key={`${x.idKey}-${people}`} {...choice} />
         </div>
         <div className="hp-stack" key={x.idKey}>

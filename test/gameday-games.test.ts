@@ -420,7 +420,7 @@ describe("Live Activity game reads", () => {
 });
 
 describe("Device calendars", () => {
-  it("preserves signed-in player and leadership trips through puck drop, midnight and the final", async () => {
+  it("keeps the Stride return trip and Rally wrap-up distinct across midnight and the final", async () => {
     await seed();
     const gameId = await made();
     const starts = Date.parse("2040-01-13T06:30:00Z") / 1000;
@@ -474,6 +474,7 @@ describe("Device calendars", () => {
         );
       });
     expect(await read(starts)).toMatchObject({
+      opponent: "Wolves",
       confirmed: true,
       include: true,
       jersey: "dark",
@@ -487,6 +488,7 @@ describe("Device calendars", () => {
       headHome: (ends + 25 * 60) * 1000,
       back: (ends + 50 * 60) * 1000,
     });
+    expect(returning).not.toHaveProperty("opponent");
     expect(returning).not.toHaveProperty("jersey");
     expect(returning).not.toHaveProperty("room");
     expect(await read(afterMidnight, "player", "alt")).toBeUndefined();
@@ -497,10 +499,14 @@ describe("Device calendars", () => {
       confirmed: true,
       include: false,
       path: `/apps/gameday/${gameId}?guild=${guildId}&team=t1`,
-      headHome: returning?.headHome,
-      back: returning?.back,
+      teamTask: "attendance",
     });
     for (const name of [
+      "headHome",
+      "back",
+      "leave",
+      "arrive",
+      "pack",
       "roll",
       "bench",
       "published",
@@ -630,6 +636,8 @@ describe("Device calendars", () => {
       },
     });
     expect(JSON.stringify(rally)).not.toContain("Private notes");
+    expect(rally?.entries[0]).not.toHaveProperty("role");
+    expect(rally?.entries[0]?.plan).not.toHaveProperty("spot");
     const plan = player?.entries[0]?.plan;
     expect(plan).toMatchObject({
       id: `game-${gameId}`,

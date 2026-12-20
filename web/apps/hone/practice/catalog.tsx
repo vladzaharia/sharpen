@@ -38,6 +38,7 @@ export type Surface = keyof typeof TRAINING_TITLES;
 export function TrainingHeader({
   surface,
   title = TRAINING_TITLES[surface],
+  staff = false,
   tab,
   browse,
   back,
@@ -48,6 +49,7 @@ export function TrainingHeader({
 }: {
   surface: Surface;
   title?: string;
+  staff?: boolean;
   tab: TrainingPage;
   browse: (tab: TrainingPage) => void;
   back: () => void;
@@ -68,7 +70,7 @@ export function TrainingHeader({
               ice ? "Sessions" : "Workouts",
               "Skills",
               ice ? "Drills" : "Exercises",
-              "Log",
+              ...(staff ? [] : ["Log"]),
             ]}
             active={tabs.indexOf(tab)}
             set={(i) => {

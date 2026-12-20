@@ -46,32 +46,40 @@ struct HockeyGames: EntityQuery {
 }
 
 enum GameLookupError: LocalizedError {
-    case empty, departure, jersey, goalies, pair
+    case empty
+    #if STRIDE
+        case departure, jersey, pair
+    #else
+        case goalies
+    #endif
     var errorDescription: String? {
         switch self {
         case .empty: "Open \(Product.current.name) to check your games."
-        case .departure: "No departure time for this game."
-        case .jersey: "No jersey for this game."
-        case .goalies: "No goalie count for this game."
-        case .pair: "Choose a current pair."
+        #if STRIDE
+            case .departure: "No departure time for this game."
+            case .jersey: "No jersey for this game."
+            case .pair: "Choose a current pair."
+        #else
+            case .goalies: "No goalie count for this game."
+        #endif
         }
     }
 }
 
-struct GameDeparture: AppIntent {
-    static var title: LocalizedStringResource { "Get departure time" }
-    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
-    @Parameter(title: "Game") var game: HockeyGame?
-
-    func perform() async throws -> some IntentResult & ReturnsValue<Date> & ProvidesDialog {
-        let (plan, checked) = try HockeyGame.selection(game)
-        guard let leave = plan.leave else { throw GameLookupError.departure }
-        return .result(
-            value: leave.date, dialog: "Leave at \(plan.time(leave, day: true)). Last checked \(checked).")
-    }
-}
-
 #if STRIDE
+    struct GameDeparture: AppIntent {
+        static var title: LocalizedStringResource { "Get departure time" }
+        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+        @Parameter(title: "Game") var game: HockeyGame?
+
+        func perform() async throws -> some IntentResult & ReturnsValue<Date> & ProvidesDialog {
+            let (plan, checked) = try HockeyGame.selection(game)
+            guard let leave = plan.leave else { throw GameLookupError.departure }
+            return .result(
+                value: leave.date, dialog: "Leave at \(plan.time(leave, day: true)). Last checked \(checked).")
+        }
+    }
+
     struct GameJersey: AppIntent {
         static var title: LocalizedStringResource { "Get jersey" }
         static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }

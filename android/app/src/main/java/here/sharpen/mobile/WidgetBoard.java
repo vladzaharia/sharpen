@@ -21,7 +21,7 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
         return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
 
-    private static void text(RemoteViews views, int id, CharSequence line, float size) {
+    static void text(RemoteViews views, int id, CharSequence line, float size) {
         views.setTextViewText(id, line);
         views.setViewVisibility(id, line.length() == 0 ? View.GONE : View.VISIBLE);
         if (size > 0) views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size);
@@ -29,29 +29,28 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
 
     // Only the rail is an image. One segment per expected player, or a continuous
     // proportion for larger rosters. The words above always carry the exact count.
-    private Bitmap rail(Roll roll, int space) {
-        int size = Math.min(px(space), 1200);
+    static Bitmap rail(Context context, int completed, int total, int pixels, int gap) {
+        int size = Math.min(pixels, 1200);
         Bitmap image = Bitmap.createBitmap(size, 1, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
         Paint paint = new Paint();
         int ink = context.getColor(R.color.widget_ink);
-        if (roll.expected() > 20) {
+        if (total > 20) {
             image.eraseColor(0x40000000);
             paint.setColor(ink);
-            canvas.drawRect(0, 0, (float) size * roll.arrived() / roll.expected(), 1, paint);
+            canvas.drawRect(0, 0, (float) size * completed / total, 1, paint);
         } else {
-            int gap = px(2);
-            for (int i = 0; i < roll.expected(); ++i) {
-                int start = i * (size + gap) / roll.expected();
-                int end = (i + 1) * (size + gap) / roll.expected() - gap;
-                paint.setColor(i < roll.arrived() ? ink : 0x40000000);
+            for (int i = 0; i < total; ++i) {
+                int start = i * (size + gap) / total;
+                int end = (i + 1) * (size + gap) / total - gap;
+                paint.setColor(i < completed ? ink : 0x40000000);
                 canvas.drawRect(start, 0, end, 1, paint);
             }
         }
         return image;
     }
 
-    private int sweater() {
+    static int sweater(Context context, Plan plan) {
         if (plan == null || !BuildConfig.PRODUCT.equals("stride")) return 0;
         String jersey = GameLabels.jersey(context, plan.jersey());
         if (jersey.equalsIgnoreCase(context.getString(R.string.dark_jersey))) return R.drawable.widget_dark_jersey;
@@ -60,12 +59,16 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
     }
 
     // Widths here are in sp. Prefer a shorter whole fact over a clipped time or a partial count.
-    private static float fitted(String value, int size, float space, boolean bold) {
+    static float fitted(String value, int size, float space, boolean bold) {
         if (value.isEmpty()) return size;
+        return Math.min(size, (space - 2) * 100 / measured(value, 100, bold));
+    }
+
+    static float measured(String value, float size, boolean bold) {
         Paint paint = new Paint();
         paint.setTypeface(Typeface.create("sans-serif-condensed", bold ? Typeface.BOLD : Typeface.NORMAL));
-        paint.setTextSize(100);
-        return Math.min(size, (space - 2) * 100 / paint.measureText(value));
+        paint.setTextSize(size);
+        return paint.measureText(value);
     }
 
     RemoteViews fit(int width, int height) {
@@ -129,7 +132,8 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
         views.setViewVisibility(R.id.widget_arrivals, bar ? View.VISIBLE : View.GONE);
         if (bar) {
             views.setViewPadding(R.id.widget_arrivals, 0, 0, px(7), 0);
-            views.setImageViewBitmap(R.id.widget_arrivals, rail(arrivals, space - 7));
+            views.setImageViewBitmap(R.id.widget_arrivals, rail(context, arrivals.arrived(),
+                    arrivals.expected(), px(space - 7), px(2)));
         } else views.setImageViewResource(R.id.widget_arrivals, 0);
     }
 
@@ -150,9 +154,10 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
         int edge = wide ? Math.max(0, Math.min(13, (height - (stamp ? 142 : 120)) / 2)) : height < 210 ? 3 : 6;
         views.setViewPadding(R.id.widget_facts, px(wide ? 6 : 10), px(edge), px(12), px(edge));
         float titleSpace = (space - 24) / scale;
-        int titleFont = titleSpace >= 166 ? 17 : titleSpace >= 136 ? 15 : 14;
-        String name = plan != null && !plan.team().isEmpty() && fitted(title, titleFont, titleSpace, true) < titleFont
-                ? plan.team() : title;
+        boolean spacious = wide && height >= 208;
+        int titleFont = spacious ? titleSpace >= 220 ? 24 : 19 : titleSpace >= 166 ? 17 : titleSpace >= 136 ? 15 : 14;
+        String name = plan != null && !plan.team().isEmpty()
+                && fitted(title, titleFont, titleSpace, true) < (spacious ? 13 : titleFont) ? plan.team() : title;
         text(views, R.id.widget_title, name, Math.max(10, fitted(name, titleFont, titleSpace, true)));
 
         float room = space / scale;
@@ -160,20 +165,27 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
         String when = plan == null ? "" : GameTime.widgetDate(plan, !card.start(), false, use24);
         String date = plan != null && room < 145
                 ? GameTime.widgetDate(plan, !card.start() && room >= 100, true, use24) : when;
-        text(views, R.id.widget_date, height >= (wide ? 52 : 125) ? date : "", fitted(date, 13, room, false));
+        text(views, R.id.widget_date, height >= (wide ? 52 : 125) ? date : "", fitted(date, spacious ? 17 : 13, room, false));
 
         boolean multi = wide && height >= (button ? 148 : 96) + (stamp ? 12 : 0);
-        int jersey = wide && room >= 158 ? sweater() : 0;
-        int body = room >= 165 ? 14 : 12;
+        int jersey = wide && room >= 158 ? sweater(context, plan) : 0;
+        int body = spacious ? 17 : room >= 165 ? 14 : 12;
         int required = wide ? 76 : card.arrivals() != null ? 110 : 146;
         String detail = height >= required ? detail(multi, body, room - (jersey == 0 ? 0 : 20)) : "";
         views.setInt(R.id.widget_detail, "setMaxLines", multi ? 2 : 1);
         views.setTextViewCompoundDrawablesRelative(R.id.widget_detail, jersey, 0, 0, 0);
-        text(views, R.id.widget_detail, detail,
-                multi ? body : Math.max(10, fitted(detail, body, room, true)));
-        text(views, R.id.widget_checked, stamp ? card.hint() : "", fitted(card.hint(), 13, room, false));
-        views.setViewVisibility(R.id.widget_space, wide && button ? View.VISIBLE : View.GONE);
-        text(views, R.id.widget_action, button ? context.getString(card.action()) : "", 15);
+        // At large font scales a shortage and a goalie alert can each occupy a
+        // full line. Size both against the actual column, preserving both facts.
+        float detailSize = body;
+        if (!multi || plan != null && plan.roll() != null) {
+            for (String line : detail.split("\n")) {
+                detailSize = Math.min(detailSize, fitted(line, body, room, true));
+            }
+        }
+        text(views, R.id.widget_detail, detail, Math.max(Math.min(10, 12 / scale), detailSize));
+        text(views, R.id.widget_checked, stamp ? card.hint() : "", fitted(card.hint(), spacious ? 16 : 13, room, false));
+        views.setViewVisibility(R.id.widget_space, wide && button && !spacious ? View.VISIBLE : View.GONE);
+        text(views, R.id.widget_action, button ? context.getString(card.action()) : "", spacious ? 17 : 15);
 
         // One uninterrupted reading order, even if the launcher only fits the top priority.
         StringJoiner spoken = new StringJoiner(". ");

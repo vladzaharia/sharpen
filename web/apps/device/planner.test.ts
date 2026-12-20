@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { Agenda, Commitment, Plan } from "../../../src/mobile/model";
+import {
+  type Agenda,
+  type Commitment,
+  deviceKey,
+  type Plan,
+} from "../../../src/mobile/model";
 import {
   checkRange,
   clashes,
@@ -66,6 +71,29 @@ const book: Commitment = {
 };
 const busy = (plans: Plan[]) => plans.filter((p) => p.kind === "busy");
 describe("Personal trip times", () => {
+  it("keeps training independent of calendar filters and removes stale team and guild keys", () => {
+    const agenda = data();
+    const row = {
+      teamId: deviceKey(agenda.guild, "t1"),
+      id: "t1",
+      team: "Hawks",
+      tier: "hone" as const,
+    };
+    agenda.training = [
+      row,
+      { ...row, id: "t2", teamId: deviceKey(agenda.guild, "t2") },
+      { ...row, teamId: deviceKey("other", row.id) },
+    ];
+    const settings = { ...prefs, teamIds: [], kinds: [] };
+    const phone = planned(agenda, settings);
+    expect(phone.training).toEqual([row]);
+    expect(phone.plans).toEqual([]);
+    expect(phone.refresh).toEqual(refreshOptions(settings));
+    expect(planned({ ...agenda, teams: [] }, settings)).not.toHaveProperty(
+      "training",
+    );
+  });
+
   it("works back from the captain’s target for skaters and goalies without changing puck drop", () => {
     const skater = tripTimes(game, prefs.trip);
     expect(skater).toMatchObject({
@@ -192,7 +220,83 @@ describe("Personal trip times", () => {
       }).map((p) => p.id),
     ).toEqual([book.plan.id, game.plan.id]);
   });
-  it("allows leadership trips only for the authorized team, member and capable client", () => {
+  it("keeps personal travel, optional ice and sharpening off the team calendar, even after an upgrade", () => {
+    const entry = {
+      ...game,
+      plan: {
+        ...game.plan,
+        captain: true,
+        pack: start - 90 * minutes,
+        leave: start - 60 * minutes,
+        arrive: start - 35 * minutes,
+        back: end + 60 * minutes,
+        headHome: end + 15 * minutes,
+        dress: start - 5 * minutes,
+        reply: "old",
+        duties: ["Pucks"],
+        spot: "Right wing",
+      },
+    };
+    const agenda: Agenda = {
+      ...data(entry, book, {
+        ...book,
+        plan: { ...book.plan, id: "public", kind: "ice" },
+      }),
+      app: "gameday",
+    };
+    const legacy = {
+      ...defaults("player"),
+      drives: [{ id: "0".repeat(32), minutes: 52 }],
+      protect: true,
+    };
+    const snapshot = planned(agenda, legacy);
+    expect(snapshot.plans).toHaveLength(1);
+    expect(snapshot.plans[0]).toMatchObject({
+      captain: true,
+      include: true,
+      start,
+      end,
+      dress: start - 15 * minutes,
+    });
+    for (const key of [
+      "pack",
+      "leave",
+      "arrive",
+      "headHome",
+      "back",
+      "duties",
+      "reply",
+      "spot",
+    ])
+      expect(snapshot.plans[0]).not.toHaveProperty(key);
+    expect(JSON.parse(snapshot.refresh ?? "")).toEqual({
+      teamIds: null,
+      kinds: ["game", "practice", "event"],
+    });
+    expect(planned(agenda, defaults("gameday")).refresh).toBe(snapshot.refresh);
+    const prior = readPreferences(JSON.stringify(legacy), "gameday");
+    expect(prior.drives).toEqual(legacy.drives);
+    expect(planned(agenda, prior).plans).toEqual(snapshot.plans);
+    expect(
+      planned(
+        { ...agenda, entries: [{ ...entry, dressMinutes: undefined }] },
+        legacy,
+      ).plans[0],
+    ).not.toHaveProperty("dress");
+    expect(
+      planned(
+        {
+          ...agenda,
+          entries: [{ ...entry, plan: { ...entry.plan, cancelled: true } }],
+        },
+        legacy,
+      ).plans[0],
+    ).not.toHaveProperty("dress");
+    expect(
+      planned(agenda, { ...legacy, kinds: ["event"] }).plans[0]?.include,
+    ).toBe(false);
+  });
+  it("offers Follow team to a captain only on a capable client and still lets an older client stop", () => {
     const entry = {
       ...game,
       plan: { ...game.plan, captain: true, bench: ["Published line"] },
@@ -204,11 +308,20 @@ describe("Personal trip times", () => {
       agenda,
       supports: (name: string) => name === "follow" || name === "gameDay",
     };
-    expect(canFollow(plan, snapshot, phone, "iOS")).toBe(true);
+    expect(canFollow(plan, snapshot, phone, "iOS")).toBe(false);
+    expect(
+      canFollow(
+        plan,
+        snapshot,
+        { ...phone, status: { ok: true, following: plan.id } },
+        "iOS",
+      ),
+    ).toBe(true);
     const team = {
       ...phone,
       supports: (name: string) => name === "teamFollow" || phone.supports(name),
     };
+    expect(canFollow(plan, snapshot, team, "iOS")).toBe(true);
     const noDrive = { ...plan, final: true, back: undefined };
     const wrap = { ...snapshot, at: end + 59 * minutes };
     expect(canFollow(noDrive, wrap, phone, "iOS")).toBe(false);
@@ -226,10 +339,13 @@ describe("Personal trip times", () => {
     ).toBe(false);
     const late = { ...snapshot, at: end + 10 * minutes };
     expect(canFollow({ ...plan, final: true }, late, phone, "Android")).toBe(
+      false,
+    );
+    expect(canFollow({ ...plan, final: true }, late, team, "Android")).toBe(
       true,
     );
     expect(
-      canFollow({ ...plan, captain: undefined }, snapshot, phone, "iOS"),
+      canFollow({ ...plan, captain: undefined }, snapshot, team, "iOS"),
     ).toBe(false);
     expect(
       canFollow(

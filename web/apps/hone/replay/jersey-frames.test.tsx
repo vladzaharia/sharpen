@@ -362,7 +362,7 @@ describe("Paused jersey inspection", () => {
       { x: 560, y: 900 },
       { x: 3280, y: 900 },
     ]) {
-      const shot = focusCamera(wide, [mark], false, true);
+      const shot = focusCamera(wide, [mark], "jersey");
       if (!shot) throw Error("Expected a safe close-up");
       expect(shot.pose[2]).toBeCloseTo(26, 0);
       const center = shot.project(mark.x, mark.y);
@@ -383,11 +383,11 @@ describe("Paused jersey inspection", () => {
       { x: 3839, y: 959 },
       { x: 1919, y: 1919 },
     ])
-      expect(focusCamera(wide, [mark], false, true)).toBeNull();
+      expect(focusCamera(wide, [mark], "jersey")).toBeNull();
   });
 
   it("does not choose one skater for a close-up when several marks are present", () => {
-    expect(focusCamera(wide, [], false, true)).toBe(wide);
+    expect(focusCamera(wide, [], "jersey")).toBe(wide);
     expect(
       focusCamera(
         wide,
@@ -395,8 +395,7 @@ describe("Paused jersey inspection", () => {
           { x: 1830, y: 908 },
           { x: 2120, y: 950 },
         ],
-        false,
-        true,
+        "jersey",
       ),
     ).toBe(wide);
   });

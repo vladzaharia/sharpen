@@ -1,16 +1,19 @@
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
+import { recordWatchSets } from "../../training/away/actions";
+import { currentSet } from "../../training/away/session";
 import {
   fitsSession,
   selectSession,
   summaries,
   validSetup,
 } from "../../training/summary";
-import { maxWorkoutSeconds } from "../../training/timing";
+import { healthWorkout, maxWorkoutSeconds } from "../../training/timing";
+import { watchWindow } from "../../training/watch";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
 import { effectiveRank, type Rank } from "../ranks";
-import { lineupSettings } from "../smartmatch/method";
+import { honeTier, lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
 import type {
   IcePlan,
@@ -24,8 +27,10 @@ import type {
 } from "./practice-api";
 import { recordStrength } from "./strength";
 import { type TeamNumber, teamNumbers } from "./team-numbers";
+import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
+type Owner = Pick<PracticeActor, "teamId" | "userId" | "staff" | "personId">;
 type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
 type Stored = {
   strength?: PracticeState["strength"];
@@ -74,10 +79,10 @@ function total(drills: number[]) {
     return t + drill.minutes;
   }, 0);
 }
-function keys(a: PracticeActor) {
+function keys(a: Owner) {
   return [a.teamId, a.userId, Number(a.staff)] as const;
 }
-function read(sql: Sql, a: PracticeActor): Stored {
+function read(sql: Sql, a: Owner): Stored {
   const row = sql
     .exec<{ data: string; revision: number }>(
       "SELECT data,revision FROM hone_practice WHERE team_id=? AND owner=? AND staff=?",
@@ -97,7 +102,7 @@ function permitted(rank: Rank | null, staff: boolean) {
   return staff ? rank === "captain" || rank === "alternate" : rank !== null;
 }
 
-function eligible(sql: Sql, a: PracticeActor) {
+function currentMember(sql: Sql, a: Owner): a is Owner & { personId: string } {
   return (
     !!a.personId &&
     sql
@@ -110,12 +115,104 @@ function eligible(sql: Sql, a: PracticeActor) {
         a.userId,
         a.personId,
       )
-      .toArray().length > 0 &&
+      .toArray().length > 0
+  );
+}
+
+function eligible(sql: Sql, a: Omit<PracticeActor, "priorities">) {
+  return (
+    currentMember(sql, a) &&
     permitted(
       effectiveRank(sql, a.rankRoles ?? noRoles, a.personId, a.teamId, a.roles),
       a.staff,
     )
   );
+}
+
+// Older Rally clients saved personal sessions beside the group plan.
+// Stride needs both the player's account and a current coaching seat.
+function rallyArchive(sql: Sql, a: CoachingActor) {
+  if (a.staff || a.admin || a.review || a.readOnly) return;
+  const owner = { ...a, staff: true };
+  if (!eligible(sql, owner)) return;
+  const { options, honePlusEnabled } = lineupSettings(sql, a.teamId);
+  if (!options.honeEnabled) return;
+  return { owner, plus: honePlusEnabled };
+}
+
+export function rallyHistory(
+  sql: Sql,
+  a: CoachingActor,
+): PracticeState["rallyHistory"] {
+  const archive = rallyArchive(sql, a);
+  if (!archive) return;
+  const { revision, log: ice, strength } = read(sql, archive.owner);
+  const away = archive.plus ? strength?.log : undefined;
+  if (!ice?.length && !away?.length) return;
+  return {
+    revision,
+    ...(ice?.length && { ice }),
+    ...(away?.length && { away }),
+  };
+}
+
+/** Authorize even replays. Check both records and remove only the selected
+ * entry inside the Workshop mutation, leaving the current plan untouched. */
+export function prepareRallyRemoval(
+  sql: Sql,
+  a: CoachingActor,
+  revision: unknown,
+  target: Extract<PracticeChange, { op: "forget-rally" }>,
+) {
+  const archive = rallyArchive(sql, a);
+  const ice = target.kind === "ice";
+  check(
+    archive &&
+      (ice || (target.kind === "away" && archive.plus)) &&
+      typeof target.id === "string" &&
+      target.id,
+    "Session unavailable.",
+  );
+  return () => {
+    const saved = read(sql, archive.owner);
+    check(
+      revision === read(sql, a).revision && target.revision === saved.revision,
+      "Your training log changed. Open it again.",
+    );
+    const items = ice ? saved.log : saved.strength?.log;
+    const index = items?.findIndex((item) => item.id === target.id) ?? -1;
+    check(index >= 0, "Session unavailable.");
+    const path = ice ? "$.log" : "$.strength.log";
+    sql.exec(
+      `UPDATE hone_practice SET revision=revision+1, data=json_remove(data,?)
+       WHERE team_id=? AND owner=? AND staff=?`,
+      `${path}[${index}]`,
+      ...keys(archive.owner),
+    );
+  };
+}
+
+/** The phone has already resolved the actor’s live rank. Never load other
+ * members, shared sessions or coaching evidence to refresh a widget. */
+export function ownTraining(sql: Sql, a: Owner, rank: Rank | null) {
+  if (!permitted(rank, a.staff) || !currentMember(sql, a)) return;
+  const tier = honeTier(lineupSettings(sql, a.teamId)).hone ?? "hone";
+  const { plan, favorites, strength } = read(sql, a);
+  const ice =
+    plan?.drills.length && plan.drills.every(known)
+      ? {
+          minutes: plan.minutes,
+          people: plan.people,
+          goalie: plan.goalie,
+          drills: plan.drills,
+        }
+      : undefined;
+  return {
+    tier,
+    ice,
+    favorite: favorites.find(known),
+    active: !a.staff && tier === "plus" ? currentSet(strength) : undefined,
+  } as const;
 }
 
 function available(sql: Sql, a: PracticeActor, numberFor?: TeamNumber) {
@@ -307,12 +404,15 @@ export function practiceState(
     };
   const roster = available(sql, a, numberFor ?? teamNumbers(sql, a.teamId));
   const sessions = shared(sql, a, roster);
-  const state = read(sql, a);
-  if (state.strength && !lineupSettings(sql, a.teamId).honePlusEnabled)
-    delete state.strength;
+  const { revision, favorites, plan, log, strength } = read(sql, a);
   return {
-    ...state,
-    plan: state.plan ? hydrate(state.plan, roster) : null,
+    revision,
+    favorites,
+    plan: plan ? hydrate(plan, roster) : null,
+    log: a.staff ? [] : log,
+    ...(!a.staff &&
+      strength &&
+      lineupSettings(sql, a.teamId).honePlusEnabled && { strength }),
     roster: viewerFirst([...roster.values()], (p) => p.id === a.personId),
     self: roster.get(a.personId ?? "") ?? null,
     shared: sessions,
@@ -457,6 +557,26 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     );
 }
 
+const groupActions = new Set<PracticeChange["op"]>([
+  "favorite",
+  "build",
+  "edit",
+  "share",
+  "unshare",
+  "copy",
+]);
+
+/** Also check before replaying any previously accepted mutation receipt. */
+export function checkPracticeScope(staff: boolean, input: unknown) {
+  check(input && typeof input === "object");
+  const change = input as PracticeChange;
+  check(
+    !staff || groupActions.has(change.op),
+    "Use Stride for personal training.",
+  );
+  return change;
+}
+
 /** Caller has authenticated the team role and opened a Workshop transaction. */
 export function applyPractice(
   sql: Sql,
@@ -465,14 +585,90 @@ export function applyPractice(
   input: unknown,
 ): PracticeState {
   check(!a.readOnly && eligible(sql, a), "Team unavailable.");
+  const change = checkPracticeScope(a.staff, input);
+  // Edit the full stored row. A redacted team view would overwrite old
+  // personal logs and routines the next time a coach saves the ice plan.
   const state = read(sql, a);
   check(
     revision === state.revision,
     "Your plan changed. Refresh and try again.",
   );
-  check(input && typeof input === "object");
-  const change = input as PracticeChange;
   switch (change.op) {
+    case "watch": {
+      const result = change.result;
+      check(
+        result &&
+          typeof result.id === "string" &&
+          result.recipe &&
+          Number.isInteger(result.done) &&
+          result.done > 0 &&
+          Array.isArray(result.pauses) &&
+          result.pauses.length <= 200 &&
+          result.pauses.every((p) => Array.isArray(p) && p.length === 2) &&
+          result.at >= a.now - watchWindow &&
+          result.at <= a.now + 300 &&
+          healthWorkout(result.recipe.kind, result),
+        "Check the watch workout.",
+      );
+      const { recipe, started, at, pauses, done } = result;
+      if (recipe.kind === "strength") {
+        check(
+          lineupSettings(sql, a.teamId).honePlusEnabled,
+          "Workout unavailable.",
+        );
+        check(
+          Array.isArray(recipe.lines) &&
+            recipe.lines.every((l) => l && !Object.hasOwn(l, "note")),
+        );
+        state.strength = recordWatchSets(
+          state.strength ?? { saved: [], log: [] },
+          recipe,
+          done,
+          { started, at, pauses },
+        );
+        break;
+      }
+      check(
+        recipe.kind === "hockey" &&
+          Array.isArray(recipe.drills) &&
+          Array.isArray(recipe.counts) &&
+          recipe.drills.length <= 25 &&
+          recipe.counts.length === recipe.drills.length &&
+          done <= recipe.drills.length,
+      );
+      const drills = recipe.drills.slice(0, done);
+      const counts = recipe.counts.slice(0, done);
+      const goalie = recipe.goalie;
+      const people = counts[0];
+      check(people);
+      const variants = new Set<string>();
+      for (const [index, i] of drills.entries()) {
+        const size = counts[index];
+        check(size);
+        count(size, goalie);
+        check(known(i) && validSetup(i, size, goalie));
+        variants.add(`${i}.${size}`);
+      }
+      const minutes = total(drills);
+      check(minutes > 0 && minutes <= 120 && variants.size === drills.length);
+      state.log = [
+        {
+          id: crypto.randomUUID(),
+          at,
+          started,
+          pauses,
+          people,
+          goalie,
+          minutes,
+          drills,
+          ...(counts.some((n) => n !== people) && { counts }),
+        },
+        ...state.log,
+      ]
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 100);
+      break;
+    }
     case "workout":
     case "strength":
       check(

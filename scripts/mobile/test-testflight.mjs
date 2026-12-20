@@ -287,6 +287,25 @@ test("Play instructions fit each listing and use the controls in the installed a
   assert.throws(() => playNotes("Other"), /Unknown/);
 });
 
+test("only Stride testers get Watch and workout instructions", () => {
+  const stride = whatToTest("Stride", "1.0.0", "1100");
+  assert.match(stride, /Send to Apple Watch/);
+  assert.match(stride, /number on the rink/);
+  assert.match(stride, /Save to Apple Health.*Cancel before saving/);
+  assert.match(stride, /Opening it should never mark a set done/);
+  assert.match(stride, /team names, kit and training details stay private/);
+  assert.match(playNotes("Stride"), /Save to Health Connect/);
+  const rally = whatToTest("Rally", "1.0.0", "1100");
+  assert.match(rally, /Run practice.*Switch roles.*Next drill/);
+  assert.match(rally, /shot pace/);
+  assert.match(rally, /Saved in Rally/);
+  assert.match(rally, /team names, players and practice details stay private/);
+  for (const message of [rally, playNotes("Rally")])
+    assert.doesNotMatch(
+      message,
+      /Apple Watch|Apple Health|Health Connect|TrainAway|next set/i,
+    );
+});
 test("widget instructions lead with the right task for each role", () => {
   for (const app of ["Stride", "Rally"]) {
     const flight = whatToTest(app, "1.0.0", "1006");
@@ -295,10 +314,29 @@ test("widget instructions lead with the right task for each role", () => {
       assert.match(message.slice(0, 100), /Next game widget/);
       assert.match(message, /Sample game/i);
       assert.match(message, /disappear/);
+      assert.match(message, app === "Stride" ? /Training/ : /Practice/);
+      assert.match(message, /Lock Screen/);
+      assert.match(message, /Schedule/);
+      assert.match(message, app === "Stride" ? /My kit/ : /Roll call/);
       assert.match(message, app === "Stride" ? /jersey/ : /arrivals/);
     }
     assert.match(flight, /small and medium/);
     assert.match(flight, /widget size/);
+    assert.match(flight, /favorite drill/);
+    assert.match(flight, /circle, line and rectangle/);
+    assert.match(
+      flight,
+      app === "Stride"
+        ? /Training as a bottom control/
+        : /Practice as a bottom control/,
+    );
+    assert.match(
+      flight,
+      app === "Stride" ? /Pack at, Leave by/ : /Next game beside Roll call/,
+    );
+    assert.match(play, /Quick Settings/);
+    assert.match(androidNotes("1006"), /Save to Health Connect/);
+    assert.match(androidNotes("1006"), /unlock before/);
     assert.match(flight, app === "Stride" ? /Leave by/ : /filled marks/);
     if (app === "Rally") {
       assert.match(flight, /short to start/);

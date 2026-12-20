@@ -2,6 +2,7 @@ name: Sharpen
 options:
   deploymentTarget:
     iOS: "17.4"
+    watchOS: "10.4"
   developmentLanguage: en
 settings:
   base:
@@ -20,8 +21,8 @@ targetTemplates:
     sources:
       - path: Shared
         excludes:
-          - Info.plist
-          - AssociatedDomains.entitlements
+          - HealthWorkout.swift
+          - WatchTraining.swift
       - path: ${target_name}/Assets.xcassets
       - path: ${target_name}/Icons
       - path: Glance
@@ -31,12 +32,48 @@ targetTemplates:
     configFiles:
       Debug: ${target_name}/Product.xcconfig
       Release: ${target_name}/Product.xcconfig
+    info:
+      path: ${target_name}/Info.plist
+      properties:
+        CFBundleDisplayName: $(PRODUCT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        SharpenGlanceGroup: $(AppIdentifierPrefix)$(SHARPEN_PARENT_ID).glance
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).plans
+          - $(PRODUCT_BUNDLE_IDENTIFIER).game
+        UILaunchScreen:
+          UIColorName: Ink
+          UIImageName: Mark
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        WKAppBoundDomains: [$(PRODUCT_HOST), $(AUTH_HOST), $(LAUNCHER_HOST)]
+        Sharpen:
+          host: $(PRODUCT_HOST)
+          root: $(PRODUCT_ROOT)
+          auth: $(AUTH_HOST)
+          support: $(SUPPORT_EMAIL)
+          launcher: $(LAUNCHER_HOST)
+          calendar: $(CALENDAR_PATH)
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_FILE: Shared/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        CODE_SIGN_ENTITLEMENTS: Shared/AssociatedDomains.entitlements
+        CODE_SIGN_ENTITLEMENTS: ${target_name}/AssociatedDomains.entitlements
         SHARPEN_PARENT_ID: $(PRODUCT_BUNDLE_IDENTIFIER)
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -45,12 +82,38 @@ targetTemplates:
     scheme:
       testTargets:
         - ${target_name}Tests
+  Companion:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Training
+      - path: Watch
+        excludes: [Info.plist]
+      - path: ${application}/Icons/AppIcon.icon
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Watch/Info.plist
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SHARPEN_PARENT_ID: here.sharpen.${slug}
+        SHARPEN_PARENT_NAME: ${application}
+        PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.${slug}.watchkitapp
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) ${product}
   Widget:
     type: app-extension
     platform: iOS
     sources:
       - path: Glance
       - path: ${application}/Assets.xcassets
+      # App Intents extracts one display name for both apps if this
+      # entity's labels are in the same file behind #if STRIDE.
+      - path: ${application}/TrainingChoice.swift
+      - path: ../assets/widget-drills/drills
+        type: folder
+        buildPhase: resources
       - path: Widgets
         excludes:
           - Info.plist
@@ -67,13 +130,16 @@ targetTemplates:
         INFOPLIST_FILE: Widgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: Widgets/Keychain.entitlements
         CODE_SIGN_STYLE: Automatic
+        SHARPEN_PARENT_NAME: ${application}
         SHARPEN_PARENT_ID: here.sharpen.${slug}
         PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.${slug}.widgets
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) ${product} WIDGETS
   UnitTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources:
+      - path: Tests
+        excludes: [HealthWorkoutTests.swift, WatchTrainingTests.swift]
     dependencies:
       - target: ${application}
     settings:
@@ -86,15 +152,35 @@ targets:
   Stride:
     templates: [Product]
     templateAttributes: { product: STRIDE }
+    sources:
+      - path: Shared/HealthWorkout.swift
+      - path: Shared/WatchTraining.swift
+      - path: Training
+    dependencies:
+      - target: StrideWatch
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.stride
+    info:
+      properties:
+        NSCalendarsFullAccessUsageDescription: Keep hockey plans up to date on your chosen calendar and check for conflicts on this device.
+        NSAlarmKitUsageDescription: Set a wake-up alarm for the early ice times you choose.
+        NSRemindersFullAccessUsageDescription: Keep your assigned hockey duties up to date in a separate Reminders list.
+        NSLocationWhenInUseUsageDescription: Estimate the drive from here to the rink you choose with Apple Maps.
+        NSHealthUpdateUsageDescription: Save the hockey and strength workouts you choose to Apple Health.
   Rally:
     templates: [Product]
     templateAttributes: { product: RALLY }
+    info:
+      properties:
+        NSCalendarsFullAccessUsageDescription: Keep team events up to date on your chosen calendar.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.rally
+  StrideWatch:
+    templates: [Companion]
+    templateAttributes: { application: Stride, product: STRIDE, slug: stride }
   StrideWidgets:
     templates: [Widget]
     templateAttributes: { application: Stride, product: STRIDE, slug: stride }
@@ -104,6 +190,9 @@ targets:
   StrideTests:
     templates: [UnitTests]
     templateAttributes: { application: Stride, product: STRIDE }
+    sources:
+      - path: Tests/HealthWorkoutTests.swift
+      - path: Tests/WatchTrainingTests.swift
   RallyTests:
     templates: [UnitTests]
     templateAttributes: { application: Rally, product: RALLY }

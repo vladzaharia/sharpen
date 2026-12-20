@@ -161,7 +161,13 @@ export default function PhoneSettings({
           <Pending />
         ) : !loaded || phone.failed ? (
           <Failure
-            error={new Error("Couldn’t refresh trips.")}
+            error={
+              new Error(
+                initial === "trips" || initial === "drive" || initial === "ice"
+                  ? "Couldn’t refresh trips."
+                  : "Couldn’t refresh schedule.",
+              )
+            }
             retry={phone.refresh}
           />
         ) : page === "filters" ? (
@@ -184,7 +190,10 @@ export default function PhoneSettings({
               />
             )}
             {snapshot.incomplete?.length &&
-            (page === "ice" || page === "trips" || page === "drive") ? (
+            (page === "ice" ||
+              page === "trips" ||
+              page === "schedule" ||
+              page === "drive") ? (
               <Notice tone="warning">Some plans couldn’t be refreshed.</Notice>
             ) : null}
             {page === "ice" ? (
@@ -198,11 +207,12 @@ export default function PhoneSettings({
                 choose={choose}
                 travel={() => move("times")}
               />
-            ) : page === "trips" || page === "drive" ? (
+            ) : page === "trips" || page === "schedule" || page === "drive" ? (
               <>
                 {options.length > 0 ? (
                   <>
                     <PlanPicker
+                      label={page === "schedule" ? "Team schedule" : undefined}
                       options={options}
                       plan={plan}
                       disabled={!!pending}

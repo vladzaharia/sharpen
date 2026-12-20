@@ -303,8 +303,8 @@ export function checkCoaching(capture) {
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
     await back("Reviewed clips");
     await back(home);
-    await visitHone(page, "OnIce Training");
-    await heading("OnIce Training");
+    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
+    await heading(staff ? "OnIce practice" : "OnIce Training");
     await capture(t, `${id}-ice`);
     await button("Skills").click();
     await button("Entering the zone").click();
@@ -312,7 +312,7 @@ export function checkCoaching(capture) {
     await button("Staggered entry").click();
     await heading("Staggered entry");
     await back("Entering the zone");
-    await back("OnIce Training");
+    await back(staff ? "OnIce practice" : "OnIce Training");
     await button("Entering the zone").waitFor();
     await back(home);
     if (!staff) {
@@ -342,7 +342,7 @@ export function checkNet(capture) {
     const { button, heading, select, back } = controls(t);
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Hone+ for Goalies");
-    await heading("Goalie training");
+    await heading(staff ? "Goalie practice" : "Goalie training");
     await heading("9 sessions");
     await button("Goalie review").click();
     await heading("Goalie review");
@@ -372,14 +372,14 @@ export function checkNet(capture) {
     await page.getByText(/full goalie gear · Low shots/).waitFor();
     assert.equal(
       await page.locator('.hone-rink [data-jersey="focus"] text').textContent(),
-      "19",
+      staff ? "G" : "19",
     );
     await capture(t, `${id}-save`);
     await landscape(t, "Read");
     await back("What to practice");
     assert.equal(await select("Focus").inputValue(), "reset");
     await back("Goalie review");
-    await back("Goalie training");
+    await back(staff ? "Goalie practice" : "Goalie training");
     await button("Crease basics").waitFor();
     await capture(t, `${id}-crease`);
     await filters(t);
@@ -391,22 +391,26 @@ export function checkNet(capture) {
     await button("Cover a slow feed").click();
     await heading("Cover a slow feed");
     await page.getByText(/full goalie gear · Slow feeds/).waitFor();
-    await back("Goalie training");
+    await back(staff ? "Goalie practice" : "Goalie training");
     await button("Skills").click();
     await heading("30 skills");
     await button("Post play").click();
     await heading("Post play");
-    await back("Goalie training");
+    await back(staff ? "Goalie practice" : "Goalie training");
     await heading("30 skills");
-    await button("Log").click();
+    if (staff) assert.equal(await button("Log").count(), 0);
+    else await button("Log").click();
     await button("Sessions").click();
-    await button("TrainAway").click();
-    await heading("Goalie TrainAway");
-    await heading("14 workouts");
-    await back("Goalie training");
+    if (staff) assert.equal(await button("TrainAway").count(), 0);
+    else {
+      await button("TrainAway").click();
+      await heading("Goalie TrainAway");
+      await heading("14 workouts");
+      await back("Goalie training");
+    }
     await back(staff ? "Team coaching" : "My coaching");
-    await visitHone(page, "OnIce Training");
-    await heading("OnIce Training");
+    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
+    await heading(staff ? "OnIce practice" : "OnIce Training");
     await button("Skills").click();
     await heading("40 skills");
     assert.equal(await button("Post play").count(), 0);
@@ -423,11 +427,11 @@ export function checkNet(capture) {
 /** @param {Shot} capture */
 export function checkAway(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
-  return async function away(t, traffic, { staff }) {
+  return async function away(t, traffic) {
     const { page } = t;
     const { button, heading, back, select } = controls(t);
-    const name = staff ? "rally" : "stride";
-    const home = staff ? "Team coaching" : "My coaching";
+    const name = "stride";
+    const home = "My coaching";
     const workouts = "TrainAway Training";
     if (t.size[0] === "phone") {
       await page.setViewportSize({ width: 320, height: 720 });

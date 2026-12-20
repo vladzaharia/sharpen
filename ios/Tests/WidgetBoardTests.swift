@@ -49,7 +49,10 @@ final class WidgetBoardTests: XCTestCase {
         let item = try XCTUnwrap(card.games.first)
         let installed = NextGameEntry(at: now, team: item.teamID, card: card)
         XCTAssertEqual(installed.game, item)
-        XCTAssertEqual(installed.destination, item.state.game)
+        let url = try XCTUnwrap(installed.destination)
+        XCTAssertFalse(url.absoluteString.contains(PhoneFixture.game))
+        let saved = PhoneStore.Card(schedule: schedule, received: schedule.at)
+        XCTAssertEqual(WidgetLink.destination(for: url, card: saved, at: schedule.at), item.state.game)
         XCTAssertEqual(installed.date, now)
         XCTAssertEqual(installed.displayDate, now)
         XCTAssertEqual(NextGameEntry(at: now, accessory: true, card: card).game, item.lockScreen)
@@ -155,6 +158,17 @@ final class WidgetBoardTests: XCTestCase {
             guard case .time(let step) = board.focus else { return XCTFail("Missing departure") }
             XCTAssertEqual(step.target, .leave)
             XCTAssertTrue(game.state.widgetTarget(step, at: now.date).hasPrefix("Leave by · "))
+            let pack = try XCTUnwrap(LockDeadline(game.lockScreen, at: now.date, kind: .next))
+            XCTAssertTrue(pack.title.hasPrefix("Pack at · "))
+            XCTAssertTrue(pack.inline.contains(game.state.time(try XCTUnwrap(game.state.pack))))
+            XCTAssertEqual(pack.detail, "Leave \(game.state.time(step.time))")
+            let dress = try XCTUnwrap(LockDeadline(game.lockScreen, at: try XCTUnwrap(plan.arrive).date, kind: .next))
+            XCTAssertEqual(dress.title, "Dressed by")
+            XCTAssertEqual(dress.detail, "Puck drop \(game.state.time(friday))")
+            let arrivalClock = try XCTUnwrap(LockDeadline(game.lockScreen, at: step.time, kind: .next))
+            XCTAssertTrue(arrivalClock.title.hasPrefix("Arrive by · "))
+            XCTAssertEqual(arrivalClock.detail, "Dressed \(game.state.time(try XCTUnwrap(game.state.dress)))")
+            XCTAssertNotEqual(arrivalClock.compact, "Arrive")
             XCTAssertEqual(game.state.widgetTarget(.init(target: .start, time: friday), at: now.date), "Puck drop")
             schedule.plans[0].pack = nil
             schedule.plans[0].leave = nil
@@ -200,6 +214,29 @@ final class WidgetBoardTests: XCTestCase {
                 XCTAssertEqual(expired.focus, .task(fallback))
                 XCTAssertEqual(WidgetBoard(game, at: read.addingTimeInterval(-1)).focus, .task("Check replies"))
             }
+        }
+
+        func testLockScreenSeparatesTeamDeadlinesFromTheRollCount() throws {
+            func clock(_ minutes: Int64) throws -> LockDeadline {
+                let game = try team(minutes).lockScreen
+                return try XCTUnwrap(LockDeadline(game, at: game.state.checked, kind: .next))
+            }
+            XCTAssertEqual(try clock(-240).time, start.date)
+            XCTAssertEqual(try clock(-120).time, (start - 90 * 60_000).date)
+            XCTAssertEqual(try clock(-90).time, start.date)
+            XCTAssertEqual(try clock(-18).detail, "Check goalie")
+            XCTAssertEqual(try clock(0).time, PhoneFixture.plan().end.date)
+            XCTAssertEqual(try clock(0).compact, "End")
+            let arrivals = try team(-12).lockScreen
+            let read = arrivals.state.checked
+            XCTAssertNil(LockDeadline(arrivals, at: read, kind: .roll))
+            XCTAssertEqual(WidgetBoard(arrivals, at: read, accessory: true).focus, .tally(.arrivals(4, of: 12)))
+            let short = try team(-12, shortage: 1).lockScreen
+            XCTAssertNil(LockDeadline(short, at: read, kind: .next))
+            XCTAssertNil(LockDeadline(short, at: read, kind: .roll))
+            let stale = read.addingTimeInterval(300)
+            XCTAssertEqual(LockDeadline(short, at: stale, kind: .next)?.detail, "Check arrivals")
+            XCTAssertEqual(WidgetBoard(short, at: stale, accessory: true).focus, .task("Check arrivals"))
         }
 
         func testShortageKeepsTheUrgentRollCallDetailUntilTheCountExpires() throws {

@@ -343,7 +343,7 @@ function planPage(c: Training) {
     rows.push(
       row(
         c.button("run", "Start session", c.stamp(0), 1),
-        c.button("finish", "Log session", c.stamp()),
+        ...(!c.staff ? [c.button("finish", "Log session", c.stamp())] : []),
       ),
     );
   }
@@ -376,14 +376,16 @@ function planPage(c: Training) {
     row(
       ...(share ? [c.button("share", "Share session")] : []),
       c.button("shared", "Shared plans"),
-      c.button("log", "Training log"),
+      ...(!c.staff ? [c.button("log", "Training log")] : []),
     ),
   );
   rows.push(
     row(
       c.button("library", "Drill library"),
       c.home,
-      ...(active ? [c.open("Session timer", "plan")] : []),
+      ...(active
+        ? [c.open(c.staff ? "Open plan" : "Session timer", "plan")]
+        : []),
     ),
   );
   return c.page(

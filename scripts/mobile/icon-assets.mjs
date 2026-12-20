@@ -49,11 +49,14 @@ async function apple(dir, icon, { background, layers, stage }) {
   const spec = {
     fill: { solid: documentColor(background) },
     groups,
-    "supported-platforms": { squares: ["iOS"] },
+    "supported-platforms": {
+      squares: ["iOS"],
+      ...(icon.name === "AppIcon" ? { circles: ["watchOS"] } : {}),
+    },
   };
   const json = JSON.stringify(spec, null, 2).replace(
-    /\[\s*"iOS"\s*\]/,
-    '["iOS"]',
+    /\[\s*"(iOS|watchOS)"\s*\]/g,
+    '["$1"]',
   );
   await writeFile(`${root}/icon.json`, `${json}\n`);
 }

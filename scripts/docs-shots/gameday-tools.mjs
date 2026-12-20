@@ -84,7 +84,7 @@ async function device({ page, go, server, shot }) {
     ],
   };
   const agenda = phoneAgenda("gameday", guildId, pinned, server.teams, [
-    { gameId: game.id, teamId: game.teamId, role: "skater", plan },
+    { gameId: game.id, teamId: game.teamId, dressMinutes: 10, plan },
   ]);
   await installPhone(page, origin, "iOS", agenda, "team");
   await go("/g1", "lineup");
@@ -92,10 +92,10 @@ async function device({ page, go, server, shot }) {
   await button(page, "Bench sheet").waitFor();
   await shot("mobile-lineup");
   await go("/team/settings");
-  await button(page, "Upcoming trips").waitFor();
+  await button(page, "Team schedule").waitFor();
   await button(page, "Add email").waitFor();
   await shot("mobile-settings");
-  await button(page, "Upcoming trips").click();
+  await button(page, "Team schedule").click();
   const trip = page.getByRole("dialog");
   await button(trip, "Add to calendar").waitFor();
   await button(trip, "Follow team").waitFor();

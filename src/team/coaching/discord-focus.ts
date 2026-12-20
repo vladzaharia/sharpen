@@ -182,9 +182,7 @@ function lessons(
 ) {
   const { ice, start, away, check: target, awayFocus } = card.lesson;
   const drill = previewDrill(ice.i, ice);
-  const activity = exerciseIds[away];
-  const move = activity && exercise(activity);
-  check(drill && move, unavailable);
+  check(drill, unavailable);
   const practice = [c.button("drill", "OnIce", drillValue(ice.i, drill))];
   const links = [
     c.open("All examples", targetLink),
@@ -203,15 +201,20 @@ function lessons(
     );
     links.push(c.open("Solo demo", { drill: start.i, group: start.detail }));
   }
-  lines.push(`**${move.title}** · ${awayFocus}`);
-  practice.push(c.button("away-show", "TrainAway", move.id));
+  if (!c.staff) {
+    const activity = exerciseIds[away];
+    const move = activity && exercise(activity);
+    check(move, unavailable);
+    lines.push(`**${move.title}** · ${awayFocus}`);
+    practice.push(c.button("away-show", "TrainAway", move.id));
+    links.push(c.open("Movement demo", { away: move.id }));
+  }
   if (lessonSession(card.lesson))
     practice.push(
       c.button("session", "OnIce session", sessionCode(card.lesson)),
     );
-  const workout = lessonWorkout(card.lesson);
+  const workout = !c.staff && lessonWorkout(card.lesson);
   if (workout) practice.push(c.button("away-show", "Workout", workout));
-  links.push(c.open("Movement demo", { away: move.id }));
   rows.push(row(...practice), row(...links));
 }
 

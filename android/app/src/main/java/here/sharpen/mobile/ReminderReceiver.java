@@ -33,6 +33,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 if (sample == null || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
                     GameFinder.update(context, sample);
                 }
+                if (BuildConfig.PRODUCT.equals("rally") && Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                    CalendarEntries.retireDepartures(new HockeyCalendars(context), System.currentTimeMillis());
+                }
             } finally {
                 result.finish();
             }

@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CERTIFICATES = json.loads((ROOT / "src/native-certificates.json").read_text())
 APPS = ("stride", "rally")
 CHANNELS = ("direct", "fdroid")
+HEALTH_PERMISSIONS = {
+    "stride": ["android.permission.health.WRITE_EXERCISE"],
+    "rally": [],
+}
 BASE = "https://vladzaharia.github.io/sharpen"
 REPO = BASE + "/fdroid/repo"
 FINGERPRINT = CERTIFICATES["fdroid"].replace(":", "")
@@ -79,6 +83,15 @@ def inspect(apk, app, channel, code, name, signed):
             ]
         ),
         "Unexpected installer privilege",
+    )
+    health = re.findall(
+        r"^uses-permission(?:-sdk-\d+)?: name='(android\.permission\.health\.[^']+)'",
+        info,
+        re.MULTILINE,
+    )
+    require(
+        sorted(health) == HEALTH_PERMISSIONS[app],
+        f"Wrong health permissions for {app}",
     )
     if signed:
         cert = subprocess.check_output(

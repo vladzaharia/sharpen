@@ -23,14 +23,15 @@ import {
 import { ApiError, get, workspaceKey } from "../../client";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
+  availableInApp,
   clearDevice,
   type Feature,
   installed,
   type Reply,
   send,
 } from "./bridge";
-
 import { DeviceContext, type Options } from "./phone-state";
+import { refreshAgenda } from "./refresh";
 
 export { type Phone, usePhone } from "./phone-state";
 
@@ -115,15 +116,23 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
   const sequence = useRef(0);
   useEffect(() => {
     if (!native || !snapshot || query.isError || query.isPaused) return;
-    const request = ++sequence.current;
-    void send({ action: "sync", snapshot }).then((result) => {
-      if (sequence.current !== request) return;
-      setStatus(result);
-      // A protected calendar event can block a single edit. The phone may
-      // still have accepted this exact snapshot for alerts and other actions.
-      setSync({ snapshot, accepted: result.ok || result.accepted === true });
-    });
+    // The watch can finish pairing or installing after the first snapshot.
+    // A native event carries no data. Ask the same bridge for current features.
+    function syncDevice() {
+      if (!snapshot) return;
+      const request = ++sequence.current;
+      void send({ action: "sync", snapshot }).then((result) => {
+        if (sequence.current !== request) return;
+        setStatus(result);
+        // A protected calendar event can block a single edit. The phone may
+        // still have accepted this exact snapshot for alerts and other actions.
+        setSync({ snapshot, accepted: result.ok || result.accepted === true });
+      });
+    }
+    syncDevice();
+    window.addEventListener("sharpenwatchchange", syncDevice);
     return () => {
+      window.removeEventListener("sharpenwatchchange", syncDevice);
       sequence.current++;
     };
   }, [native, snapshot, query.isError, query.isPaused]);
@@ -136,7 +145,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       if (event.type !== "updated" || event.action.type !== "success") return;
       window.clearTimeout(active);
       active = window.setTimeout(
-        () => void client.invalidateQueries({ queryKey }),
+        () => void refreshAgenda(client, queryKey),
         250,
       );
     });
@@ -147,11 +156,13 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
   }, [native, client, queryKey]);
 
   const refresh = useCallback(() => {
-    if (enabled) void client.invalidateQueries({ queryKey });
+    if (enabled) void refreshAgenda(client, queryKey);
     else setRequested(true);
   }, [client, queryKey, enabled]);
   const request = useCallback(
     async (action: Feature, options: Options): Promise<Reply> => {
+      if (!availableInApp(app, action))
+        return { ok: false, error: "unsupported" };
       if (!native || !snapshot || denied)
         return { ok: false, error: "unavailable" };
       const result = await send({ action, scope, ...options });
@@ -186,7 +197,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       }
       return result;
     },
-    [scope, native, snapshot, denied],
+    [app, scope, native, snapshot, denied],
   );
 
   const save = (value: Preferences) => {
@@ -198,7 +209,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     setSettings(value);
     return true;
   };
-  const supports = (feature: Feature) => !!status?.features?.includes(feature);
+  const supports = (feature: Feature) =>
+    availableInApp(app, feature) && !!status?.features?.includes(feature);
   const phone = {
     native,
     settings,

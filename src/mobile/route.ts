@@ -86,7 +86,12 @@ export async function agendaRoute(
       if (typeof body.refresh !== "string" || body.refresh.length > 8192)
         throw new InputError("Invalid calendar choices.");
       settings = readPreferences(body.refresh, app);
-      if (refreshOptions(settings) !== body.refresh)
+      // Accept the old canonical request on upgrade. The returned Rally
+      // snapshot always uses team calendar filters only.
+      if (
+        refreshOptions(settings, app) !== body.refresh &&
+        (app !== "gameday" || refreshOptions(settings) !== body.refresh)
+      )
         throw new InputError("Invalid calendar choices.");
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
@@ -103,7 +108,7 @@ export async function agendaRoute(
     return Response.json(
       {
         code: "rally-seat",
-        error: "Rally trips are for Captains and Alternates.",
+        error: "Team schedules are for captains and alternates.",
       },
       { status: 403, headers },
     );

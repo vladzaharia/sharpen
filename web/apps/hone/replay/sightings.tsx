@@ -193,8 +193,10 @@ export function Sightings({
       aria-label={`Sightings of ${label}`}
     >
       <strong>
-        {label} ·{" "}
-        {times.length === 1 ? "1 sighting" : `${times.length} sightings`}
+        <span>{label}</span>
+        <span className="replay-meta">
+          {times.length === 1 ? "1 sighting" : `${times.length} sightings`}
+        </span>
       </strong>
       <div className="rp-line">
         <IconButton

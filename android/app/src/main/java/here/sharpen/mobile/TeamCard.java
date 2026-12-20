@@ -80,7 +80,7 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
         return new TeamCard(title, detail, stamp, schedule, chip, action);
     }
 
-    private static String coverage(Resources words, Roll roll) {
+    static String coverage(Resources words, Roll roll) {
         if (roll.goaliesHere() < 0) {
             return words.getQuantityString(R.plurals.goalies_expected, roll.goalies(), roll.goalies());
         }

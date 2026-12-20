@@ -56,7 +56,7 @@ function skillMenu(c: Training, goalie: boolean) {
           goalie ? "Goalie coaching" : "Coaching",
           goalie ? "g" : "",
         ),
-        c.button("away", "TrainAway", group),
+        ...(!c.staff ? [c.button("away", "TrainAway", group)] : []),
       ),
     );
   rows.push(
@@ -82,7 +82,7 @@ function path(c: Training, drill: boolean) {
     return lesson(c, step.i, step.x, c.button("skill", "Back to skill", p.id));
   }
   const moves = steps.map(({ option }) => option);
-  const offIce = c.data.hone && c.data.plus && exercise(p.away);
+  const offIce = !c.staff && c.data.hone && c.data.plus && exercise(p.away);
   return c.page(
     p.title,
     [

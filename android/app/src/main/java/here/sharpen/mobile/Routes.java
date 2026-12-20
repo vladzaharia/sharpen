@@ -124,7 +124,13 @@ final class Routes {
         if (!(path.isEmpty() || path.equals("/") || pages.matcher(path).matches() || profile
                 || product.equals("rally") && GAME.matcher(path).matches())) return false;
         Map<String, String> fields = query(url);
-        return fields != null && !fields.containsKey("frame_id") && !fields.containsKey("legacyInstall")
+        if (fields == null) return false;
+        if (product.equals("rally") && path.equals(root + "/team/hone")) {
+            String section = fields.get("section");
+            if ("away".equals(section) || "log".equals(section)
+                    || "onice".equals(section) && "log".equals(fields.get("detail"))) return false;
+        }
+        return !fields.containsKey("frame_id") && !fields.containsKey("legacyInstall")
                 && !(profile && fields.containsKey("id"));
     }
 

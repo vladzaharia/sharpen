@@ -93,7 +93,10 @@ class VerifyAndroid(TestCase):
                                 {"name": "android.permission.RECEIVE_BOOT_COMPLETED"},
                                 {"name": "android.permission.WRITE_CALENDAR"},
                                 *(
-                                    [{"name": "com.android.alarm.permission.SET_ALARM"}]
+                                    [
+                                        {"name": "android.permission.health.WRITE_EXERCISE"},
+                                        {"name": "com.android.alarm.permission.SET_ALARM"},
+                                    ]
                                     if app == "stride"
                                     else []
                                 ),
@@ -154,6 +157,8 @@ class VerifyAndroid(TestCase):
                 f"package: name='here.sharpen.{app}' versionCode='{CODE}' "
                 f"versionName='{VERSION}'\n"
             )
+            if app == "stride":
+                info += "uses-permission: name='android.permission.health.WRITE_EXERCISE'\n"
             if "-fdroid-" not in path.name:
                 info += "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'\n"
             return info
@@ -408,6 +413,25 @@ class VerifyAndroid(TestCase):
         self.index()
         with self.assertRaisesRegex(ValueError, "packages"):
             android.verify(VERSION)
+
+    def test_fdroid_allows_only_stride_to_write_exercise(self):
+        for app in apk.APPS:
+            package = self.packages[f"here.sharpen.{app}"]
+            manifest = next(iter(package["versions"].values()))["manifest"]
+            expected = manifest["usesPermission"]
+            write = {"name": "android.permission.health.WRITE_EXERCISE"}
+            self.assertEqual(write in expected, app == "stride")
+            for permissions in (
+                [p for p in expected if p != write] if app == "stride" else [*expected, write],
+                [*expected, {"name": "android.permission.health.READ_EXERCISE"}],
+            ):
+                with (
+                    self.subTest(app=app, permissions=permissions),
+                    mock.patch.dict(manifest, usesPermission=permissions),
+                    self.assertRaisesRegex(ValueError, f"capabilities for {app}"),
+                ):
+                    self.index()
+                    android.verify(VERSION)
 
     def test_fdroid_binds_every_file_and_manifest_to_its_release(self):
         package = self.packages["here.sharpen.stride"]

@@ -101,6 +101,8 @@ struct GlanceGame: Codable, Hashable, Sendable {
     let team: String?
     var jersey: String?
     var duties: Int = 0
+    var dutyNames: [String]?
+    var opponent: String?
 
     /// Only Home Screen entries carry team and kit details. Lock Screen
     /// entries can show phase times and aggregate Roll call counts.
@@ -114,6 +116,8 @@ struct GlanceCard: Codable, Sendable {
     let games: [GlanceGame]
     var subAvailableUntil: Date?
     var followed: GlanceGame?
+    var linkBase: URL?
+    var training: [TrainingBoard]?
 
     func next(team: String?, at date: Date, accessory: Bool = false) -> GlanceGame? {
         guard date < expires else { return nil }
@@ -125,9 +129,23 @@ struct GlanceCard: Codable, Sendable {
         return games.first { $0.state.end > date && (team == nil || $0.teamID == team) }
     }
 
-    func timeline(team: String?, now: Date) -> [Date] {
+    func schedule(team: String?, at now: Date) -> [GlanceGame] {
+        guard now < expires else { return [] }
+        return Array(games.lazy.filter {
+            $0.state.end > now && $0.state.final != true && (team == nil || $0.teamID == team)
+        }.prefix(8))
+    }
+
+    func timeline(team: String?, now: Date, kind: HockeyWidgetKind = .next) -> [Date] {
         guard now < expires else { return [now] }
         var transitions = Set([now, expires])
+        if kind == .training { return [now, expires] }
+        if kind == .schedule {
+            for game in games where team == nil || game.teamID == team {
+                if game.state.end > now && game.state.end < expires { transitions.insert(game.state.end) }
+            }
+            return transitions.sorted()
+        }
         var candidates = games
         if let followed, followed.state.tripEnd > now { candidates.append(followed) }
         for game in candidates where team == nil || game.teamID == team {

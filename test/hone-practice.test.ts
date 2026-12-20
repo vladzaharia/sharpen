@@ -1,7 +1,15 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { deviceKey } from "../src/mobile/model";
+import { deviceTraining } from "../src/mobile/training";
+import { playerTeams } from "../src/player/games";
 import { changeBlock } from "../src/team/blocks";
-import { applyPractice, practiceState } from "../src/team/coaching/practice";
+import {
+  applyPractice,
+  practiceState,
+  prepareRallyRemoval,
+  rallyHistory,
+} from "../src/team/coaching/practice";
 import type { PracticeActor } from "../src/team/coaching/practice-api";
 import { gameWho } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -71,6 +79,181 @@ function run(check: (sql: SqlStorage, storage: DurableObjectStorage) => void) {
   });
 }
 describe("Training in the Workshop", () => {
+  it("requires a linked, current captain or alternate in the same team for private history", () =>
+    run((sql, storage) => {
+      const actor = { ...user("a"), guildId, admin: false, review: false };
+      const keep = {
+        id: "keep",
+        at: actor.now,
+        drills: [28],
+        people: 1,
+        goalie: true,
+        minutes: 6,
+      };
+      const log = [keep, { ...keep, id: "one", at: actor.now - 60 }];
+      const change = {
+        op: "forget-rally",
+        kind: "ice",
+        revision: 1,
+        id: "one",
+      } as const;
+      grant(sql, "a", "captain");
+      grant(sql, "b", "alternate");
+      sql.exec("INSERT INTO team_hone(team_id,enabled) VALUES('t',1),('u',1)");
+      sql.exec(
+        "INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES('t','a',1,1,?)",
+        JSON.stringify({ favorites: [], plan: null, log }),
+      );
+      expect(rallyHistory(sql, actor)).toEqual({ revision: 1, ice: log });
+      for (const override of [
+        { staff: true },
+        { admin: true },
+        { readOnly: true },
+        { review: true },
+        { personId: undefined },
+        { personId: "t-b" },
+        { userId: "b" },
+        { ...user("b") },
+        { teamId: "u" },
+      ]) {
+        const other = { ...actor, ...override };
+        expect(rallyHistory(sql, other)).toBeUndefined();
+        expect(() => prepareRallyRemoval(sql, other, 0, change)()).toThrow();
+      }
+      sql.exec(
+        "INSERT INTO members(id,name,left_at) VALUES('a','Former player',1)",
+      );
+      expect(rallyHistory(sql, actor)).toBeUndefined();
+      expect(() => prepareRallyRemoval(sql, actor, 0, change)()).toThrow();
+      sql.exec("UPDATE members SET left_at=NULL WHERE id='a'");
+      sql.exec("UPDATE profiles SET person_id='u-a' WHERE discord_id='a'");
+      expect(rallyHistory(sql, actor)).toBeUndefined();
+      expect(() => prepareRallyRemoval(sql, actor, 0, change)()).toThrow();
+      expect(
+        sql.exec("SELECT revision FROM hone_practice").one().revision,
+      ).toBe(1);
+      sql.exec("UPDATE profiles SET person_id='t-a' WHERE discord_id='a'");
+      storage.transactionSync(prepareRallyRemoval(sql, actor, 0, change));
+      expect(rallyHistory(sql, actor)).toEqual({ revision: 2, ice: [keep] });
+      expect(sql.exec("SELECT staff FROM hone_practice").one().staff).toBe(1);
+    }));
+
+  it("prioritizes workouts, ice plans and saved drills across teams before limiting widget choices", () =>
+    run((sql) => {
+      const actor = user("a");
+      const { rank } = gameWho(
+        sql,
+        ranks,
+        { manager: false },
+        { id: actor.userId },
+      );
+      const ctx = {
+        sql,
+        actorId: actor.userId,
+        personId: actor.personId,
+        rank,
+        teamOn: true,
+      };
+      const add = (id: string, name: string) => {
+        sql.exec("INSERT INTO teams(id,name) VALUES(?,?)", id, name);
+        sql.exec(
+          "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES(?,'t-a','test',1)",
+          id,
+        );
+      };
+      for (let n = 1; n <= 13; n++) add(`a${n}`, `A${n}`);
+      add("bad?id", "A");
+      add("fav", "X");
+      add("ice", "Y");
+      add("away", `${"Z".repeat(63)}🏒`);
+      sql.exec(
+        "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES('away',1,1,1)",
+      );
+      applyPractice(sql, { ...actor, teamId: "fav" }, 0, {
+        op: "favorite",
+        drill: 5,
+        save: true,
+      });
+      applyPractice(sql, { ...actor, teamId: "ice" }, 0, {
+        ...group,
+        participants: [],
+      });
+      applyPractice(sql, { ...actor, teamId: "away" }, 0, {
+        op: "strength",
+        move: "start",
+        key: "squat",
+      });
+      const teams = playerTeams(ctx);
+      const rows = deviceTraining(ctx, guildId, "player", teams);
+      expect(rows).toHaveLength(12);
+      expect(new Set(rows.map((r) => r.teamId)).size).toBe(12);
+      expect(rows.slice(0, 4).map((r) => r.id)).toEqual([
+        "away",
+        "ice",
+        "fav",
+        "a1",
+      ]);
+      expect(rows[0]?.team).toBe("Z".repeat(63));
+      expect(rows[1]?.ice).not.toHaveProperty("pace");
+      expect(rows[2]?.teamId).toBe(deviceKey(guildId, "fav"));
+      expect(deviceTraining(ctx, guildId, "gameday", teams)).toEqual([]);
+      expect(
+        deviceTraining(
+          { ...ctx, personId: undefined },
+          guildId,
+          "player",
+          teams,
+        ),
+      ).toEqual([]);
+      expect(
+        deviceTraining({ ...ctx, personId: "t-b" }, guildId, "player", teams),
+      ).toEqual([]);
+      sql.exec(
+        "INSERT INTO members(id,name,left_at) VALUES('a','Former player',1)",
+      );
+      expect(deviceTraining(ctx, guildId, "player", teams)).toEqual([]);
+    }));
+
+  it("never promotes a shared plan, another member's saves or a suggested drill into a player's widget", () =>
+    run((sql) => {
+      grant(sql, "c", "captain");
+      publish(sql);
+      applyPractice(sql, user("b"), 0, {
+        op: "favorite",
+        drill: 8,
+        save: true,
+      });
+      const actor = user("a");
+      const { rank } = gameWho(
+        sql,
+        ranks,
+        { manager: false },
+        { id: actor.userId },
+      );
+      const ctx = {
+        sql,
+        actorId: actor.userId,
+        personId: actor.personId,
+        rank,
+        teamOn: true,
+      };
+      expect(practiceState(sql, actor).shared).toHaveLength(1);
+      const rows = () =>
+        deviceTraining(ctx, guildId, "player", playerTeams(ctx));
+      const library = [
+        {
+          teamId: deviceKey(guildId, "t"),
+          id: "t",
+          team: "Team t",
+          tier: "hone",
+        },
+      ];
+      expect(rows()).toEqual(library);
+      sql.exec("INSERT INTO person_blocks VALUES('block','a','c','player',1)");
+      expect(rows()).toEqual(library);
+      expect(practiceState(sql, actor).shared).toEqual([]);
+    }));
+
   it("isolates saved drills and logs by actor, team and role, rejecting stale changes", () =>
     run((sql) => {
       const a = user("a");

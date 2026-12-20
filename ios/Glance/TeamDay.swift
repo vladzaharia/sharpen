@@ -54,7 +54,9 @@ struct TeamDay: Equatable, Sendable {
     let note: String
     let rollAlert: String?
     let schedule: String
+    let dressedBy: String?
     let stamp: String?
+    let counts: GameActivity.Roll?
     let chip: String
 
     // The Live Activity uses one line. The widget gives the count and
@@ -71,6 +73,9 @@ struct TeamDay: Equatable, Sendable {
         let finished = date >= state.end || state.final == true
         let startLabel = state.practice ? "Practice" : date >= state.start ? "Game" : "Puck drop"
         schedule = playing ? "Scheduled end \(state.time(state.end))" : "\(startLabel) \(state.time(state.start))"
+        dressedBy = state.dress.flatMap {
+            !finished && !playing && $0 < state.start ? state.widgetTime($0, relativeTo: state.start) : nil
+        }
         let fresh = state.checked <= date && date < state.checked.addingTimeInterval(300)
         // The next-game widget can show fresh replies before the opt-in window.
         let roll = date < state.countdown && fresh ? state.roll : state.currentRoll(at: date)
@@ -154,6 +159,7 @@ struct TeamDay: Equatable, Sendable {
         }
         // Every observed value expires on the phone, even if an update is missed.
         tally = count
+        counts = phase == .replies || phase == .roll ? roll : nil
         until = observed ? min(next, state.checked.addingTimeInterval(300)) : next
         stamp = observed ? "As of \(state.time(state.checked))" : nil
         arrivalsWhenShort = rinkNotice == nil ? supporting : nil
@@ -164,7 +170,7 @@ struct TeamDay: Equatable, Sendable {
 }
 
 extension GameActivity.Roll {
-    fileprivate func coverage(practice: Bool, atRink: Bool) -> String {
+    func coverage(practice: Bool, atRink: Bool) -> String {
         if goalies == 0 { return practice ? "" : "No goalie confirmed" }
         guard atRink, let here = goaliesHere, goalies > 0 else {
             return goalies == 1 ? "1 goalie expected" : "\(goalies) goalies expected"

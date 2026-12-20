@@ -8,7 +8,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from apple import verify_widget, xcode
+from apple import verify_health, verify_plans, verify_watch, verify_widget, xcode
 
 
 @patch.dict("os.environ", clear=True)
@@ -66,6 +66,84 @@ class SigningWarnings(unittest.TestCase):
         run.assert_called_once()
 
 
+class WorkoutAccess(unittest.TestCase):
+    def test_only_stride_exports_health_workouts(self):
+        enabled = {"com.apple.developer.healthkit": True}
+        write = {"NSHealthUpdateUsageDescription": "Save workout"}
+        read = {"NSHealthShareUsageDescription": "Read workouts"}
+        stride, rally = "here.sharpen.stride", "here.sharpen.rally"
+        verify_health(stride, write, enabled)
+        verify_health(rally, {}, {})
+        for bundle, info, entitlements in (
+            (stride, {}, enabled), (stride, write, {}), (stride, {**write, **read}, enabled),
+            (rally, write, {}), (rally, {}, enabled), (rally, read, {}),
+        ):
+            with self.subTest(bundle=bundle, info=info, entitlements=entitlements):
+                with self.assertRaises(SystemExit):
+                    verify_health(bundle, info, entitlements)
+
+
+class PlanAccess(unittest.TestCase):
+    def test_calendar_for_both_and_personal_trip_permissions_for_stride(self):
+        calendar = {"NSCalendarsFullAccessUsageDescription": "Sync events"}
+        trip = {
+            "NSLocationWhenInUseUsageDescription": "Estimate drive",
+            "NSAlarmKitUsageDescription": "Set alarm",
+            "NSRemindersFullAccessUsageDescription": "Keep duties",
+        }
+        stride, rally = "here.sharpen.stride", "here.sharpen.rally"
+        verify_plans(stride, {**calendar, **trip})
+        verify_plans(rally, calendar)
+        for bundle in (stride, rally):
+            with self.assertRaisesRegex(SystemExit, "calendar"):
+                verify_plans(bundle, {})
+        for key in trip:
+            with self.subTest(key=key):
+                incomplete = {**calendar, **trip}
+                del incomplete[key]
+                with self.assertRaisesRegex(SystemExit, key):
+                    verify_plans(stride, incomplete)
+                with self.assertRaisesRegex(SystemExit, key):
+                    verify_plans(rally, {**calendar, key: trip[key]})
+
+
+class WatchArchive(unittest.TestCase):
+    def test_companion_required_for_stride_and_absent_from_rally(self):
+        with tempfile.TemporaryDirectory() as name:
+            parent = Path(name)
+            verify_watch(parent, "here.sharpen.rally", {})
+            with self.assertRaisesRegex(SystemExit, "one Apple Watch"):
+                verify_watch(parent, "here.sharpen.stride", {})
+            (parent / "Watch" / "RallyWatch.app").mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, "Only Stride"):
+                verify_watch(parent, "here.sharpen.rally", {})
+
+    def test_rejects_wrong_companion_version_identity_or_permissions(self):
+        with tempfile.TemporaryDirectory() as name:
+            parent = Path(name)
+            child = parent / "Watch" / "StrideWatch.app"
+            child.mkdir(parents=True)
+            bundle = "here.sharpen.stride"
+            shared = {"CFBundleVersion": "1", "CFBundleShortVersionString": "1.0", "CFBundleDisplayName": "Stride"}
+            info = {
+                **shared, "CFBundleIdentifier": bundle + ".watchkitapp", "WKApplication": True,
+                "WKCompanionAppBundleIdentifier": bundle, "UIDeviceFamily": [4],
+            }
+            identity = {"application-identifier": "TEAM." + info["CFBundleIdentifier"]}
+
+            def validate(plist, entitlements):
+                (child / "Info.plist").write_bytes(plistlib.dumps(plist))
+                verify_watch(parent, bundle, shared, "TEAM", lambda _: entitlements)
+
+            validate(info, identity)
+            for delta in ({"CFBundleVersion": "2"}, {"WKCompanionAppBundleIdentifier": "here.sharpen.rally"}):
+                with self.assertRaises(SystemExit):
+                    validate({**info, **delta}, identity)
+            for delta in ({"application-identifier": "wrong"}, {"com.apple.developer.healthkit": True}):
+                with self.assertRaises(SystemExit):
+                    validate(info, {**identity, **delta})
+
+
 class WidgetArchive(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -103,6 +181,11 @@ class WidgetArchive(unittest.TestCase):
 
     def test_isolated_extension(self):
         self.verify()
+
+    def test_widget_cannot_export_workouts(self):
+        self.extension["com.apple.developer.healthkit"] = True
+        with self.assertRaisesRegex(SystemExit, "Only Stride"):
+            self.verify()
 
     def test_activity_updates_belong_to_the_host(self):
         self.app_values["aps-environment"] = "production"

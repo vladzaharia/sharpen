@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <queries>
+        <package android:name="com.google.android.apps.healthdata" />
         <intent>
             <action android:name="android.intent.action.SET_ALARM" />
         </intent>
@@ -10,13 +12,28 @@
         </intent>
     </queries>
     <application>
-        <service android:name=".SubTile" android:exported="true" android:icon="@drawable/app_mark"
+        <activity android:name=".WorkoutPrivacyActivity" android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity-alias android:name=".WorkoutPermissions" android:targetActivity=".WorkoutPrivacyActivity"
+            android:exported="true" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".SubTile" android:exported="true" android:icon="@drawable/tile_sub"
             android:label="@string/available_to_sub" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-        <service android:name=".RinkTile" android:exported="true" android:icon="@drawable/app_mark"
+        <service android:name=".RinkTile" android:exported="true" android:icon="@drawable/tile_rink"
             android:label="@string/at_the_rink" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

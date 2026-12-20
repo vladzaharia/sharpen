@@ -9,13 +9,13 @@ import {
 import { exercise } from "../../../../src/training/away/session";
 import { peakRating } from "../../../../src/training/platform";
 import { previewDrill, ratingFor } from "../../../../src/training/practice";
-
 import { type Skill, skills, stages } from "../../../../src/training/skills";
 import { goaliePace } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
-
 import { DrillPreview } from "../lesson/preview";
 import { type Selection, SkillLibrary } from "../practice/catalog";
+import { ToWatch } from "../watch";
+import { iceOffer } from "../watch-plan";
 import type { Props } from "./types";
 
 type Go = Props["go"];
@@ -69,7 +69,8 @@ export function SkillDetail({
   skill,
   go,
   data,
-}: { skill?: Skill } & Pick<Props, "go" | "data">) {
+  staff,
+}: { skill?: Skill } & Pick<Props, "go" | "data" | "staff">) {
   if (!skill)
     return (
       <Empty action={<Button onClick={() => go("onice")}>OnIce</Button>}>
@@ -96,7 +97,24 @@ export function SkillDetail({
       </section>
       <section className="hp-stack">
         <h2>{plural(steps.length, "drill")}</h2>
-        <SkillLinks skill={skill} go={go} plus={data.hone && data.plus} />
+        <ToWatch
+          create={(self) =>
+            iceOffer(
+              {
+                title: skill.title,
+                skill: skill.cue,
+                goalie: skill.goalie,
+                stages: steps,
+              },
+              self,
+            )
+          }
+        />
+        <SkillLinks
+          skill={skill}
+          go={go}
+          plus={!staff && data.hone && data.plus}
+        />
       </section>
     </div>
   );

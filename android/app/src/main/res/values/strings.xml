@@ -130,6 +130,53 @@
     <string name="bench_sheet">Bench sheet</string>
     <string name="bench_unavailable">Can’t print this lineup</string>
     <string name="next_game">Next game</string>
+    <string name="widget_schedule">Schedule</string>
+    <string name="widget_lock">Lock Screen</string>
+    <string name="widget_lock_choose">Choose a Lock Screen view</string>
+    <string name="widget_lock_confirm">Show %1$s on the Lock Screen?</string>
+    <string name="widget_lock_trip">Anyone can see game, practice and trip times while this device is locked.</string>
+    <string name="widget_lock_schedule">Anyone can see game and practice times while this device is locked.</string>
+    <string name="widget_lock_team">Anyone can see game, practice and roll call times, team counts and goalie coverage while this device is locked.</string>
+    <string name="widget_lock_counts">Anyone can see team counts, goalie coverage and update times while this device is locked.</string>
+    <string name="widget_lock_action">Unlock to open %1$s.</string>
+    <string name="widget_lock_show">Show widget</string>
+    <string name="widget_lock_roll">Roll call opens</string>
+    <string name="widget_hone" translatable="false">Hone</string>
+    <string name="widget_hone_plus" translatable="false">Hone+</string>
+    <string name="widget_auto">Next up</string>
+    <string name="widget_ice_plan">Ice plan</string>
+    <string name="widget_first">First · %1$s</string>
+    <string name="widget_sample_team">Sample team</string>
+    <string name="widget_sample_practice">Sample practice</string>
+    <string name="widget_sample_training">Sample plan</string>
+    <string name="widget_ice">OnIce</string>
+    <string name="widget_plan">OnIce plan</string>
+    <string name="widget_drill_list">Browse drills</string>
+    <string name="widget_equipment">Equipment</string>
+    <string name="widget_example">Example · %1$s</string>
+    <string name="widget_open_plan">Open plan</string>
+    <string name="widget_favorite">Favorite drill</string>
+    <string name="widget_open_drill">Open drill</string>
+    <string name="widget_min">min</string>
+    <string name="widget_minutes">%1$d min</string>
+    <string name="widget_goalie">1 goalie</string>
+    <string name="widget_with_goalie">1 goalie + %1$s</string>
+    <plurals name="widget_skaters">
+        <item quantity="one">%1$d skater</item>
+        <item quantity="other">%1$d skaters</item>
+    </plurals>
+    <plurals name="widget_drills">
+        <item quantity="one">%1$d drill</item>
+        <item quantity="other">%1$d drills</item>
+    </plurals>
+    <string name="widget_here">Here</string>
+    <string name="widget_expected">Expected</string>
+    <string name="widget_replies">To reply</string>
+    <string name="widget_short">Short to start</string>
+    <string name="widget_dark">Dark</string>
+    <string name="widget_light">Light</string>
+    <string name="widget_jersey">Jersey</string>
+    <string name="widget_rink">Rink</string>
     <string name="widget_sample">Sample game</string>
     <string name="widget_pack">Pack at</string>
     <string name="widget_leave">Leave by</string>
@@ -158,12 +205,4 @@
         <item quantity="other">%1$d outings since sharpening</item>
     </plurals>
     <item name="web" type="id" />
-    <string name="workout_save">Save workout</string>
-    <string name="workout_health">Save to Health Connect?</string>
-    <string name="workout_ice">Ice hockey</string>
-    <string name="workout_strength">Strength training</string>
-    <string name="workout_summary">%1$s · %2$d:%3$02d\n%4$s</string>
-    <string name="workout_permission">Workouts in Health Connect</string>
-    <string name="workout_data">%1$s writes only workouts you choose. Each record includes the activity, times, pauses and a workout ID. The app never reads your health records. You can change access and delete exported workouts in Health Connect.</string>
-    <string name="workout_policy">Privacy policy</string>
 </resources>

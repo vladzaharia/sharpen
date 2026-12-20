@@ -13,6 +13,7 @@ import type {
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
 import {
+  printColor,
   printKey,
   printNumber,
   samePrint,
@@ -20,6 +21,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
+import { type PlayCamera, playCamera } from "./action-camera";
 import { sameExposure } from "./clock";
 import { beforeSample, observationUs, progressiveSource } from "./deck";
 import {
@@ -36,6 +38,7 @@ import {
   type Track,
   targetSize,
 } from "./follow";
+import { lookForJersey, type Selection } from "./jersey-search";
 import {
   advanceCamera,
   type Camera,
@@ -86,10 +89,12 @@ type Settings = {
   overlay?: boolean;
   skateLine?: boolean;
   puckPaths?: ReplayPuckPath[];
+  showPuck?: boolean;
   puckFocus?: number;
   focus?: ReplayFocus;
   onManualChange?: (manual: boolean) => void;
   onFollowChange?: (following: boolean) => void;
+  onSearching?: (key: number | null | undefined) => void;
   onViewChange?: (view: "auto") => void;
   onJerseys?: (list: JerseyList | undefined) => void;
   onJerseyPick?: (number: number | undefined, local: number) => void;
@@ -99,8 +104,6 @@ type Props = Settings & {
   ref?: Ref<ReplaySurfaceHandle>;
   className?: string;
 };
-
-type Selection = Follow & { trail?: SkateTrail };
 
 // A trace belongs to the current selection, never the video or jersey.
 // Only the deck can supply game-relative timestamps for its measurements.
@@ -410,6 +413,8 @@ type Frame = {
   tick: ReplayTick | null;
   plain: boolean;
   auto?: ReturnType<typeof advanceCamera>;
+  priorPlay?: PlayCamera;
+  play?: PlayCamera;
 };
 
 function available(
@@ -507,6 +512,7 @@ export function mountSurface(
   };
   // Undefined means stopped. A selected mark can lose and regain a reading.
   let reported: number | null | undefined;
+  let searching: number | null | undefined;
   const follow = (next?: Selection, defer = false) => {
     pending = undefined;
     following = next;
@@ -518,15 +524,24 @@ export function mountSurface(
           ? printKey(next.spot[14], next.spot[8])
           : null
         : null;
-    if (reported === jersey) return;
+    const sought = next?.search?.key;
+    if (reported === jersey && searching === sought) return;
+    if (searching !== sought) {
+      searching = sought;
+      settings.onSearching?.(sought);
+    }
     const changed = (reported !== undefined) !== !!next;
     reported = jersey;
     announce(
       !next
         ? "Stopped following"
-        : jersey != null
-          ? `Following ${sightingLabel(jersey)}`
-          : "Following mark",
+        : sought === null
+          ? "Player out of view"
+          : sought !== undefined
+            ? `Looking for ${sightingLabel(sought)}`
+            : jersey != null
+              ? `Following ${sightingLabel(jersey)}`
+              : "Following mark",
     );
     if (changed) settings.onFollowChange?.(!!next);
   };
@@ -579,8 +594,6 @@ export function mountSurface(
           camera(lens, manual ?? current.auto.pose))
         : null;
     if (!video.paused) selected = false;
-    if (view && !manual && selected && marks.length)
-      view = focusCamera(view, marks, net, jersey);
     const trail =
       lens &&
       puckPaths?.length &&
@@ -594,6 +607,23 @@ export function mountSurface(
             current.puckSince,
           )
         : undefined;
+    // Keep a measured puck in shot even when the viewer has hidden the
+    // trail. Repaints of a paused frame must never advance the crop.
+    if (view && !manual && !following && !pending && tick) {
+      if (selected && marks.length) {
+        view = focusCamera(view, marks, settings.focus?.framing ?? "play");
+      } else {
+        const dot = trail?.at(-1);
+        current.play ??= playCamera(
+          view,
+          tick,
+          seconds,
+          dot ? { x: dot[1], y: dot[2] } : undefined,
+          current.priorPlay,
+        );
+        view = current.play.view;
+      }
+    }
     // A requested pause may reframe this picture, never the next one.
     // Leave the director's pose and any deliberate camera choice untouched.
     if (current.puckFocus !== undefined) {
@@ -631,9 +661,10 @@ export function mountSurface(
         );
     }
     const spots = !jersey && overlay && lens ? tick?.[4] : null;
-    const puck = trail?.length
-      ? puckDots(trail, (mark) => project(mark, view))
-      : undefined;
+    const puck =
+      settings.showPuck !== false && trail?.length
+        ? puckDots(trail, (mark) => project(mark, view))
+        : undefined;
     marked = !!spots?.length || !!marks.length || !!puck?.length;
     if (marked)
       observations(
@@ -684,7 +715,11 @@ export function mountSurface(
     if (pending && !beforeSample(current.video, current.tick)) follow();
     if (
       current.video.ended &&
-      (!following || following.spot.length === 12 || !following.spot[13])
+      (!following ||
+        following.spot.length === 12 ||
+        (!following.spot[13] &&
+          !following.search &&
+          following.pinned === undefined))
     )
       follow();
     else if (
@@ -760,11 +795,12 @@ export function mountSurface(
     const start = held?.seconds ?? prior?.seconds;
     const before = held?.spots ?? prior?.tick?.[4];
     const active = held?.track ?? following;
+    let resumed: Selection | undefined;
     if (
       waiting &&
       bridge &&
       active?.spot.length === 15 &&
-      active.spot[13] &&
+      (active.spot[13] || active.search || active.pinned !== undefined) &&
       before &&
       start !== undefined &&
       seconds > start
@@ -844,7 +880,7 @@ export function mountSurface(
         gesture.hit = updated?.hidden ? null : updated;
       }
       if (active) {
-        const track = next(active, active.view);
+        const track = active.search ? null : next(active, active.view);
         // The measurement chain already passed. Limit the camera motion
         // for a late picture independently of the observation clock.
         const nextFollow =
@@ -857,7 +893,40 @@ export function mountSurface(
                 Math.min(displayStep, maxObservationSeconds),
               )
             : undefined;
-        follow(trace(nextFollow, tick?.[4], seconds, trail), !!held);
+        const spots = tick?.[4];
+        const measured = spots && observationUs(spots);
+        const selection = trace(nextFollow, spots, seconds, trail);
+        if (selection) {
+          selection.pinned = active.pinned;
+          follow(selection, !!held);
+        } else if (
+          settings.onJerseyPick &&
+          settings.overlay &&
+          !settings.pano &&
+          settings.lens &&
+          !settings.focus?.marks.length &&
+          active.spot.length === 15 &&
+          !plain &&
+          (previous || bridge) &&
+          elapsed >= 0 &&
+          (!bridge || elapsed > 0) &&
+          spots &&
+          typeof measured === "number" &&
+          Math.round(seconds * 1e6) >= measured &&
+          Math.round(seconds * 1e6) - measured <= maxObservationSeconds * 1e6 &&
+          !skipped?.some((row) => !row[4]) &&
+          replayFrameAllowed(video, seconds, settings.lens, tick)
+        ) {
+          const result = lookForJersey(
+            active,
+            spots,
+            measured,
+            seconds,
+            !!skipped?.length,
+          );
+          if (!result.search) resumed = result;
+          follow(result, !!held || !!resumed);
+        } else follow(undefined, !!held);
       }
     }
     if (current?.video !== video) {
@@ -884,6 +953,7 @@ export function mountSurface(
         previous && sameExposure(previous.seconds, seconds)
           ? previous.puckFocus
           : requestedPuck,
+      priorPlay: cut ? undefined : previous?.play,
       auto: tick
         ? advanceCamera(
             tick,
@@ -897,7 +967,9 @@ export function mountSurface(
     requestedPuck = undefined;
     upload();
     // A deferred handoff is visible only after both layers drew successfully.
-    if (held && current && !pending) follow(following);
+    if ((held || resumed) && current && !pending) follow(following);
+    if (resumed && current && following === resumed)
+      settings.onJerseyPick?.(resumed.pinned, resumed.spot[0]);
     if (current) cancelPresented = onPresented(video, upload);
   };
   const recover = () => {
@@ -985,6 +1057,8 @@ export function mountSurface(
           s === spot ||
           (number == null ? s[14] !== printNumber(key) : !samePrint(s, spot)),
       );
+    if (unique && following && key !== undefined && validColor(printColor(key)))
+      following.pinned = key;
     settings.onJerseyPick?.(unique ? key : undefined, spot[0]);
   };
   const select = (track: Track) => {
@@ -1114,10 +1188,17 @@ export function mountSurface(
             ? undefined
             : next.puckFocus;
       }
+      const pathsChanged = next.puckPaths !== settings.puckPaths;
+      if (current && pathsChanged) {
+        // New path data can widen a paused shot. Forget that crop on withdrawal too.
+        current.play = undefined;
+        current.priorPlay = undefined;
+      }
       const lineChanged =
         puckChanged ||
         next.skateLine !== settings.skateLine ||
-        next.puckPaths !== settings.puckPaths;
+        next.showPuck !== settings.showPuck ||
+        pathsChanged;
       const selectionChanged =
         !!settings.onViewChange !== !!next.onViewChange ||
         !!settings.onJerseys !== !!next.onJerseys;
@@ -1264,10 +1345,12 @@ export function ReplaySurface({
   overlay,
   skateLine,
   puckPaths,
+  showPuck,
   puckFocus,
   focus,
   onManualChange,
   onFollowChange,
+  onSearching,
   onViewChange,
   onJerseys,
   onJerseyPick,
@@ -1300,10 +1383,12 @@ export function ReplaySurface({
       overlay,
       skateLine,
       puckPaths,
+      showPuck,
       puckFocus,
       focus,
       onManualChange,
       onFollowChange,
+      onSearching,
       onViewChange,
       onJerseys,
       onJerseyPick,
@@ -1316,10 +1401,12 @@ export function ReplaySurface({
     overlay,
     skateLine,
     puckPaths,
+    showPuck,
     puckFocus,
     focus,
     onManualChange,
     onFollowChange,
+    onSearching,
     onViewChange,
     onJerseys,
     onJerseyPick,

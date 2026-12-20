@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_lead"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:layoutDirection="ltr" android:baselineAligned="false">
+    <include layout="@layout/widget_figure"
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="42" />
+    <ImageView
+        android:id="@+id/widget_slant"
+        android:layout_width="16dp" android:layout_height="match_parent"
+        android:src="@drawable/widget_cut" android:scaleType="fitXY" android:contentDescription="@null" />
+    <include layout="@layout/widget_summary"
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="58" />
+</LinearLayout>

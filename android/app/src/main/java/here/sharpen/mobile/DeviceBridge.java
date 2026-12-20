@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -40,7 +41,12 @@ final class DeviceBridge {
     private final Routes routes;
     private final boolean stride;
     private final HockeyDevice device;
-    private final WorkoutHealth health;
+    interface WorkoutWriter {
+        boolean available();
+        AlertDialog.Builder confirm(DeviceMessage.Workout log, BooleanSupplier current, Consumer<String> done);
+    }
+
+    private final WorkoutWriter health;
     private final GameAlerts alerts;
     private final HockeyCalendars calendars;
     private final ActivityResultLauncher<String[]> permissions;
@@ -54,7 +60,7 @@ final class DeviceBridge {
         routes = activity.routes;
         stride = routes.product.equals("stride");
         device = new HockeyDevice(activity);
-        health = new WorkoutHealth(activity);
+        health = TrainingExtras.writer(activity);
         alerts = device.alerts;
         calendars = device.calendars;
         permissions = activity.registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
@@ -245,7 +251,11 @@ final class DeviceBridge {
                         finish(null);
                     });
                 }
-                case "widget" -> show(() -> finish(GameWidget.pin(activity) ? null : "unavailable"));
+                case "widget", "widgetSchedule", "widgetTraining", "widgetKit", "widgetRoll" -> {
+                    WidgetKind kind = WidgetKind.forAction(request.action());
+                    if (kind == null) finish("unsupported");
+                    else show(() -> finish(GameWidget.pin(activity, kind) ? null : "unavailable"));
+                }
                 case "search" -> GameFinder.enable(activity, current, request.enabled()).thenRun(() -> work(() -> {
                     Sample sample = current();
                     if (sample != null) status(sample);
@@ -288,26 +298,16 @@ final class DeviceBridge {
                 finish("stale");
                 return;
             }
-            if (!WorkoutHealth.available(activity)) {
+            if (health == null || !health.available()) {
                 finish("unsupported");
                 return;
             }
-            DeviceMessage.Workout log = request.workout();
-            String kind = activity.getString(log.kind().equals("hockey") ? R.string.workout_ice : R.string.workout_strength);
-            long seconds = log.activeSeconds();
-            String start = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
-                    java.text.DateFormat.SHORT).format(new java.util.Date(log.start()));
-            String summary = activity.getString(R.string.workout_summary, kind, seconds / 60, seconds % 60, start);
             show(() -> {
                 if (dialog != null && dialog.isShowing()) {
                     finish("cancelled");
                     return;
                 }
-                present(new AlertDialog.Builder(activity)
-                        .setTitle(R.string.workout_health).setMessage(summary)
-                        .setNegativeButton(android.R.string.cancel, (d, n) -> finish("cancelled"))
-                        .setPositiveButton(R.string.workout_save, (d, n) -> health.save(log,
-                                () -> mayWriteWorkout(device.store.read()), this::finish)));
+                present(health.confirm(request.workout(), () -> mayWriteWorkout(device.store.read()), this::finish));
             });
         }
 
@@ -419,8 +419,10 @@ final class DeviceBridge {
             if (!alerts.following().isEmpty()) data.put("following", alerts.following());
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
                     "follow", "gameDay", "background", "search"));
-            if (WorkoutHealth.available(activity)) features.add("workout");
-            if (GameWidget.supported(activity)) features.add("widget");
+            if (health != null && health.available()) features.add("workout");
+            if (GameWidget.supported(activity)) {
+                for (WidgetKind kind : WidgetKind.values()) features.add(kind.action);
+            }
             if (stride) {
                 features.add("conflicts");
                 if (new Intent(AlarmClock.ACTION_SET_ALARM).resolveActivity(activity.getPackageManager()) != null) {

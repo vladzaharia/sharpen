@@ -268,6 +268,39 @@ describe("puck layer on a decoded picture", () => {
     surface.dispose();
   });
 
+  it("keeps a measured puck inside a tighter group even while the trail is hidden", async () => {
+    const { surface, settings, deck, dots, video, tick } = await setup();
+    const first = tick[4]?.[0];
+    if (!first || !tick[4]) throw Error("No observation");
+    for (const x of [1660, 1780, 1960, 2110, 2140])
+      tick[4].push([1 + x, x, 980, 40, 70, 0, 0, 2, 0, 0, 0, 0]);
+    surface.clear();
+    surface.configure({ ...settings, showPuck: false });
+    surface.frame(video, at, tick);
+    const zoomed = pose();
+    expect(zoomed?.[2]).toBeLessThan(50);
+    expect(dots).toHaveLength(0);
+    surface.configure(settings);
+    expect(pose()).toEqual(zoomed);
+    expect(dots.length).toBeGreaterThan(0);
+    // Path data can arrive after this exact paused exposure was painted.
+    const far = { ...settings, puckPaths: target(2440) };
+    surface.configure({ ...far, showPuck: false });
+    const protectedPose = pose();
+    expect(protectedPose?.[2]).toBeGreaterThan(zoomed?.[2] ?? 56);
+    expect(dots).toHaveLength(0);
+    surface.configure(far);
+    expect(pose()).toEqual(protectedPose);
+    expect(dots).toHaveLength(1);
+    surface.configure({ ...far, puckPaths: undefined });
+    expect(dots).toHaveLength(0);
+    expect(pose()).toEqual(zoomed);
+    surface.configure({ ...far, pano: true });
+    expect(pose()).toBeUndefined();
+    surface.dispose();
+    deck.dispose();
+  });
+
   it("reprojects every observation through the same Auto camera on paused zoom", async () => {
     const { surface, deck, dots } = await setup();
     const view = camera(lens, [0, 18, 56]);

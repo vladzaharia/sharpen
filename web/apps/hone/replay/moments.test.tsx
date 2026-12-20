@@ -7,7 +7,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { honeHistory } from "../data";
-import { Decision, type Moment, moments } from "./moments";
+import { Advice, Decision, type Moment, moments } from "./moments";
 import { questions, ReviewStops, reviewStops } from "./stops";
 
 vi.hoisted(() =>
@@ -80,6 +80,21 @@ describe("Game review", () => {
     });
     expect(jumps[1]?.moment?.scope).toBe("Against North");
     expect(jumps[3]?.detail).toContain("Watch for");
+  });
+  it("names the audience beside the video when the decision is below the fold", () => {
+    const jumps = moments({ plus: true, evidence }, movie);
+    for (const [i, title] of [
+      [0, "My focus"],
+      [2, "Team focus"],
+    ] as const) {
+      const moment = jumps[i]?.moment;
+      if (!moment) throw Error("Missing moment");
+      const compact = renderToStaticMarkup(<Advice moment={moment} inline />);
+      expect(compact).toContain(`<h2>${title}</h2>`);
+      expect(renderToStaticMarkup(<Advice moment={moment} />)).toContain(
+        "<h2>Next time</h2>",
+      );
+    }
   });
   it("withholds unrelated people, missing grants, other films and out-of-bounds events", () => {
     expect(moments({ plus: false, evidence }, movie)).toEqual([]);

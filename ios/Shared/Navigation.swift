@@ -28,7 +28,12 @@ extension Product {
             parts.fragment == nil, validScope(parts.queryItems ?? [])
         else { return false }
         let path = parts.percentEncodedPath
-        if path == "/" || path.isEmpty || path == root { return true }
+        #if RALLY
+            if path == training, (parts.queryItems ?? []).contains(where: {
+                $0.name == "section" && ($0.value == "away" || $0.value == "log")
+            }) { return false }
+        #endif
+        if path == "/" || path.isEmpty || path == root || path == training { return true }
         #if STRIDE
             if path == "/profile" || path == root + "/profile" {
                 return !(parts.queryItems ?? []).contains { $0.name == "id" }

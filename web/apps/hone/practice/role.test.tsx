@@ -28,7 +28,9 @@ const plan: IcePlan = {
 type Props = ComponentProps<typeof Practice>;
 function open(
   start: Props["start"],
-  options: Pick<Props, "detail" | "learning" | "skills" | "goalie"> = {},
+  options: Pick<Props, "detail" | "learning" | "skills" | "goalie"> & {
+    staff?: boolean;
+  } = {},
   saved: IcePlan | null = null,
 ) {
   vi.mocked(draftOf).mockClear();
@@ -60,6 +62,24 @@ function open(
 }
 
 describe("Practice library on return from a lesson", () => {
+  it("keeps team practice and redirects retired staff log shortcuts", () => {
+    for (const entry of ["onice", "log"] as const) {
+      const { html } = open(entry, { staff: true, detail: "log" });
+      expect(html).toContain("OnIce practice");
+      expect(html).toContain("22 sessions");
+      expect(html).not.toMatch(
+        />Log<|Training log|No sessions logged|TrainAway|Watch/,
+      );
+    }
+    expect(open("onice", { detail: "log" }).html).toContain(
+      "No sessions logged.",
+    );
+    expect(open("plan", { staff: true }, plan).html).toContain("Run practice");
+    expect(open("plan", { staff: true }, plan).html).not.toContain(
+      "Training log",
+    );
+    expect(open("plan", {}, plan).html).toContain("Training log");
+  });
   it("uses the exact setup of a drill shared by skaters and goalies", () => {
     const direct = open(
       7,

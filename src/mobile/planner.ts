@@ -22,6 +22,12 @@ export const personalKinds = [
   "sharpening",
 ] as const;
 export type PersonalKind = (typeof personalKinds)[number];
+const teamKinds = personalKinds.filter(
+  (k) => k !== "ice" && k !== "sharpening",
+);
+export function calendarKinds(app: DeviceApp): readonly PersonalKind[] {
+  return app === "gameday" ? teamKinds : personalKinds;
+}
 export type Trip = {
   drive: number;
   parking: number;
@@ -68,7 +74,7 @@ export function defaults(app: DeviceApp): Preferences {
       breakfast: 30,
     },
     teamIds: null,
-    kinds: [...personalKinds],
+    kinds: [...calendarKinds(app)],
     confirmedOnly: app === "player",
     protect: false,
     check: false,
@@ -275,7 +281,10 @@ function travel(plans: Plan[], agenda: Agenda) {
 
 // Only the trip allowances and calendar filters are needed by the optional
 // background read. Device calendar choices and wake-up settings stay local.
-export function refreshOptions(settings: Preferences) {
+export function refreshOptions(
+  settings: Preferences,
+  app: DeviceApp = "player",
+) {
   const {
     trip: { breakfast: _, ...trip },
     teamIds,
@@ -283,6 +292,11 @@ export function refreshOptions(settings: Preferences) {
     confirmedOnly,
     protect,
   } = settings;
+  if (app === "gameday")
+    return JSON.stringify({
+      teamIds,
+      kinds: teamKinds.filter((k) => kinds.includes(k)),
+    });
   return JSON.stringify({
     trip,
     teamIds,
@@ -347,6 +361,43 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
         settings.teamIds === null ||
         settings.teamIds.includes(teamId));
     const path = destination(data, entry);
+    if (data.app === "gameday") {
+      // A previously cached agenda may also carry public ice, personal bookings
+      // and trip details. Rebuild the team plan without any player fields.
+      if (plan.kind === "sharpening" || plan.kind === "ice") continue;
+      if (
+        entry.returnOnly &&
+        (!plan.captain ||
+          plan.teamTask === "complete" ||
+          at >= plan.end + TEAM_WRAP_MS)
+      )
+        continue;
+      const {
+        arrive: _arrive,
+        leave: _leave,
+        back: _back,
+        pack: _pack,
+        headHome: _headHome,
+        dress: _dress,
+        duties: _duties,
+        dutyIds: _ids,
+        reply: _reply,
+        spot: _spot,
+        ...team
+      } = plan;
+      plans.push({
+        ...team,
+        ...(teamId && { teamId: deviceKey(data.guild, teamId) }),
+        path,
+        include,
+        ...(isGame &&
+          !plan.cancelled &&
+          entry.dressMinutes !== undefined && {
+            dress: plan.start - entry.dressMinutes * minutes,
+          }),
+      });
+      continue;
+    }
     const earlier = isGame && gameId ? dropOff.get(gameId) : undefined;
     const linked =
       earlier !== undefined &&
@@ -355,11 +406,7 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
         ? earlier
         : undefined;
     let times = tripTimes(entry, settings.trip, linked);
-    const wrapping =
-      plan.captain &&
-      plan.teamTask !== "complete" &&
-      at < plan.end + TEAM_WRAP_MS;
-    if (entry.returnOnly && times.back <= at && !wrapping) continue;
+    if (entry.returnOnly && times.back <= at) continue;
     if (settings.drives?.length) {
       const id = driveKey({ ...plan, arrive: times.arrive });
       const estimate = settings.drives.find((item) => item.id === id);
@@ -383,9 +430,24 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
     });
   }
   plans.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
-  if (settings.protect) plans.push(...travel(plans, data));
+  if (data.app === "player" && settings.protect)
+    plans.push(...travel(plans, data));
   if (plans.length > PLAN_LIMIT)
     for (const plan of plans.splice(PLAN_LIMIT)) missing.add(plan.kind);
+  // Calendar filters do not hide a workout. Access still requires the
+  // current app's team list and the same guild-specific team key.
+  const training = data.training
+    ?.filter(
+      (row) =>
+        data.teams.some((team) => team.id === row.id) &&
+        row.teamId === deviceKey(guild, row.id),
+    )
+    .map((row) => {
+      // A cached Rally agenda from an older server can still contain a workout.
+      if (data.app !== "gameday" || !row.away) return row;
+      const { away: _, ...team } = row;
+      return team;
+    });
   return {
     guild,
     scope,
@@ -394,8 +456,9 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
     from,
     to,
     plans,
-    refresh: refreshOptions(settings),
+    refresh: refreshOptions(settings, data.app),
     rules: data.rules,
+    ...(training?.length && { training }),
     ...(missing.size && { incomplete: [...missing] }),
     ...(data.subAvailableUntil && {
       subAvailableUntil: data.subAvailableUntil,

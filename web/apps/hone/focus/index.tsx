@@ -255,7 +255,7 @@ function Workspace({
               recording={filters.recording}
             />
           </Panel>
-          <Practice selection={selected} busy={blocked} go={go} />
+          <Practice staff={staff} selection={selected} busy={blocked} go={go} />
         </div>
       ) : (
         <Empty>{detail ? "Example unavailable." : "No examples yet."}</Empty>

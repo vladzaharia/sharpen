@@ -1,5 +1,16 @@
 import Foundation
 
+enum HockeyWidgetKind: String, Sendable, CaseIterable {
+    case next = "NextGame"
+    case schedule = "Schedule"
+    case training = "Training"
+    #if STRIDE
+        case kit = "Kit"
+    #else
+        case roll = "RollCall"
+    #endif
+}
+
 /// The picker may run before sign-in. Give it an inert example without
 /// opening the shared store. Only a configured widget gets the club's game.
 struct NextGameEntry: Sendable {
@@ -7,18 +18,121 @@ struct NextGameEntry: Sendable {
     let game: GlanceGame?
     let isExample: Bool
 
-    var destination: URL? { isExample ? nil : game?.state.game }
+    let kind: HockeyWidgetKind
+    let schedule: [GlanceGame]
+    let training: TrainingBoard?
+    let focus: TrainingBoard.Focus
+    private let linkBase: URL?
+    private let selectedKey: String?
+
+    var hasAccount: Bool { linkBase != nil }
     var displayDate: Date { isExample ? (game?.state.checked ?? date) : date }
+
+    func url(_ task: WidgetTarget, game: GlanceGame? = nil) -> URL? {
+        task.link(base: linkBase, key: game?.key ?? selectedKey)
+    }
+
+    var destination: URL? {
+        guard !isExample else { return nil }
+        switch kind {
+        case .next:
+            guard let game else { return nil }
+            // A followed return trip can outlast the scheduled game.
+            if date >= game.state.end || game.state.final == true { return game.state.game }
+            return url(.game) ?? game.state.game
+        case .schedule: return url(.game)
+        case .training: return url(training?.target(for: focus) ?? focus.shortcut)
+        #if STRIDE
+            case .kit: return url(kitTarget)
+        #else
+            case .roll: return url(.roll)
+        #endif
+        }
+    }
+
+    #if STRIDE
+        /// The large card uses the space under the headline for the other
+        /// deadlines. A day change belongs to the clock it qualifies.
+        var extraSteps: [GameDay.Step] {
+            guard let game else { return [] }
+            var steps = Array(GameDay.remaining(game.state, at: displayDate))
+            if kind == .next, case .time(let main) = WidgetBoard(game, at: displayDate).focus {
+                var featured: Set<GameDay.Target> = [main.target, .start]
+                if main.target == .leave { featured.insert(.pack) }
+                if main.target == .arrive { featured.insert(.dress) }
+                if main.target == .start, displayDate < game.state.countdown { featured.insert(.leave) }
+                steps.removeAll { featured.contains($0.target) }
+            }
+            return Array(steps.prefix(3))
+        }
+
+        var kitTarget: WidgetTarget {
+            guard let state = game?.state else { return .bag }
+            return displayDate < (state.leave ?? state.arrive ?? state.start) ? .bag : .rink
+        }
+    #endif
 
     init(
         at now: Date, team: String? = nil, accessory: Bool = false, preview: Bool = false,
+        kind: HockeyWidgetKind = .next, focus: TrainingBoard.Focus = .automatic,
         card: @autoclosure () -> GlanceCard?
     ) {
         date = now
         isExample = preview
-        let selected = preview ? Self.example : card()?.next(team: team, at: now, accessory: accessory)
+        self.kind = kind
+        self.focus = focus
+        let stored = preview ? nil : card()
+        let current = stored.flatMap { now < $0.expires ? $0 : nil }
+        linkBase = current?.linkBase
+        if kind == .training {
+            // A Lock Screen shortcut has no copy of the member's training data.
+            let item = preview ? Self.samplePlan : focus.select(current?.training ?? [], team: team)
+            training = accessory ? nil : item
+            selectedKey = item?.key
+            game = nil
+            schedule = []
+            return
+        }
+        training = nil
+        var upcoming = preview ? Self.sampleSchedule : current?.schedule(team: team, at: now) ?? []
+        #if RALLY
+            if kind == .roll {
+                upcoming = upcoming.filter { TeamDay($0.state, at: preview ? $0.state.checked : now) != nil }
+            }
+        #endif
+        let selected = kind == .next && !preview
+            ? current?.next(team: team, at: now, accessory: accessory) : upcoming.first
         game = accessory ? selected?.lockScreen : selected
+        selectedKey = selected?.key
+        if kind == .schedule {
+            schedule = accessory ? upcoming.prefix(2).map(\.lockScreen) : upcoming
+        } else {
+            schedule = accessory ? [] : Array(upcoming.dropFirst().prefix(3))
+        }
     }
+
+    private static let samplePlan = TrainingBoard(
+        key: "", team: "Sample plan", tier: .training, checked: Date(timeIntervalSince1970: 0),
+        ice: .init(
+            minutes: 22, people: 2, goalie: false, drills: ["Staggered entry", "Low outlet", "Catch in stride"],
+            durations: [8, 8, 6]),
+        favorite: nil)
+
+    private static let sampleSchedule: [GlanceGame] = {
+        guard let first = example else { return [] }
+        var list = [first]
+        for (index, hours) in [46, 72, 121, 167].enumerated() {
+            let offset = Double(hours) * 3600
+            let state = GameActivity.Trip(
+                game: first.state.game, directions: false, checked: first.state.checked,
+                start: first.state.start.addingTimeInterval(offset), end: first.state.end.addingTimeInterval(offset),
+                zone: first.state.zone, practice: index.isMultiple(of: 2))
+            list.append(GlanceGame(
+                key: "", state: state, teamID: nil, team: "Sample team",
+                opponent: state.practice ? nil : (index == 1 ? "North Shore" : "River Hawks")))
+        }
+        return list
+    }()
 
     private static let example: GlanceGame? = {
         // Both pickers show the guide's Thursday game in the phone's clock format.
@@ -33,7 +147,7 @@ struct NextGameEntry: Sendable {
                 start: start, end: end, zone: zone, practice: false,
                 pack: start.addingTimeInterval(-75 * 60), leave: start.addingTimeInterval(-60 * 60),
                 arrive: start.addingTimeInterval(-30 * 60), dress: start.addingTimeInterval(-10 * 60))
-            return GlanceGame(key: "", state: trip, teamID: nil, team: "Sample game", jersey: "dark", duties: 1)
+            return GlanceGame(key: "", state: trip, teamID: nil, team: "Sample game", jersey: "dark", duties: 1, dutyNames: ["Pucks"])
         #else
             let trip = GameActivity.Trip(
                 game: game, directions: false, checked: start.addingTimeInterval(-40 * 60),

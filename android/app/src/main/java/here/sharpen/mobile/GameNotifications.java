@@ -147,12 +147,13 @@ class GameNotifications {
         } else {
             // A collapsed notification can show just one line of text. Never put the old rink there.
             body = plan.place().isEmpty() ? plan.title() : plan.place() + " · " + plan.title();
+            boolean departure = routes.product.equals("stride") && plan.leave() > 0;
             if (trip) {
-                title = plan.leave() > 0 && plan.leave() != previous.leave()
+                title = departure && plan.leave() != previous.leave()
                         ? context.getString(R.string.game_leave, GameTime.timeline(plan, plan.leave()))
                         : context.getString(R.string.game_dress, GameTime.timeline(plan, plan.dress()));
                 expanded = revisedTime(R.string.game_dress, plan, plan.dress(), previous.dress());
-                if (plan.leave() > 0) {
+                if (departure) {
                     expanded = revisedTime(R.string.game_leave, plan, plan.leave(), previous.leave()) + "\n" + expanded;
                 }
                 expanded += "\n" + details(plan);
@@ -162,7 +163,7 @@ class GameNotifications {
                 title = context.getString(endOnly ? R.string.change_end : R.string.change_start,
                         GameTime.changeTime(plan, endOnly ? plan.end() : plan.start()));
                 expanded = context.getString(R.string.change_now, details(plan));
-                if (plan.leave() > 0) expanded += "\n" + context.getString(R.string.game_leave,
+                if (departure) expanded += "\n" + context.getString(R.string.game_leave,
                         GameTime.timeline(plan, plan.leave()));
                 expanded += "\n" + context.getString(R.string.change_was, details(previous));
             }
