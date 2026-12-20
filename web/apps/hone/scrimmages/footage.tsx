@@ -12,7 +12,7 @@ import { clock } from "../../../team/format";
 type Goal = Scrimmage["goals"][number];
 type Event = Omit<Goal, "forTeam"> & { title: string; detail: string };
 type GoalTarget = RefObject<HTMLHeadingElement | null>;
-type Playback = { watch: (at: number) => void; busy: boolean };
+type Playback = { watch: (at: number, shift?: number) => void; busy: boolean };
 
 function Timeline({
   watch,
@@ -63,7 +63,9 @@ function Timeline({
                 <Button
                   aria-label={`Watch ${event}`}
                   disabled={busy}
-                  onClick={() => watch(watchAt ?? at)}
+                  onClick={() =>
+                    watch(watchAt ?? at, title === "Shifts" ? i : undefined)
+                  }
                 >
                   Watch
                 </Button>

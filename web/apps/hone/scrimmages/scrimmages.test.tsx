@@ -166,8 +166,8 @@ describe("Scrimmage reports", () => {
     watch("Watch shift 2");
     watch("Watch goal 2");
     expect(replay.mock.calls).toEqual([
-      [older.date, 0, 7],
-      [older.date, 123, 7],
+      [older.date, 0, 7, 0],
+      [older.date, 123, 7, 1],
       [older.date, 67, 7],
     ]);
   });
@@ -201,7 +201,7 @@ describe("Scrimmage reports", () => {
       [s.date, 38.6, 0],
       [s.date, 0, 0],
       [s.date, 105, 0],
-      [s.date, 123, 0],
+      [s.date, 123, 0, 1],
     ]);
   });
 
@@ -300,7 +300,7 @@ describe("Scrimmage reports", () => {
     expect(replay.mock.calls).toEqual([
       [s.date, 0, 0],
       [s.date, 30, 0],
-      [s.date, 210, 0],
+      [s.date, 210, 0, 1],
     ]);
   });
 

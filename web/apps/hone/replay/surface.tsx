@@ -12,12 +12,23 @@ import type {
   ReplaySpot,
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
-import { progressiveSource } from "./deck";
+import {
+  printKey,
+  printNumber,
+  samePrint,
+  sightingLabel,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
+import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
+import { sameExposure } from "./clock";
+import { beforeSample, observationUs, progressiveSource } from "./deck";
 import {
   aboveSkates,
   continueSkater,
   type Follow,
   followCamera,
+  jerseyTargets,
+  maxObservationSeconds,
   type PanoTarget,
   panoTargets,
   pickSkater,
@@ -37,16 +48,29 @@ import {
   type Pose,
   videoMesh,
 } from "./lens";
+import { measuredPuck, paintPuck, puckDots } from "./puck-layer";
+import { paintShirts } from "./shirts";
 import styles from "./surface.css?url";
+import { extendTrail, paintTrail, type SkateTrail } from "./trail";
 
+// Values are per-replay number and sweater-colour keys, including #0.
+export type JerseyList = { revision: number; numbers: number[] };
 export type ReplaySurfaceHandle = {
+  selectJersey(
+    list: JerseyList,
+    number: number,
+    priorLocal?: number,
+    focusCamera?: boolean,
+  ): boolean;
   frame(
     video: HTMLVideoElement,
     seconds: number,
     tick: ReplayTick | null,
     plain?: boolean,
+    join?: boolean,
+    skipped?: ReplayTick[],
   ): void;
-  clear(): void;
+  clear(join?: boolean): void;
   zoom(direction: 1 | -1): void;
   reset(): void;
 };
@@ -54,16 +78,21 @@ export type ReplaySurfaceHandle = {
 export type ReplayFocus = {
   seconds: number;
   marks: readonly Mark[];
-  framing?: "net";
+  framing?: "net" | "jersey";
 };
 type Settings = {
   lens?: ReplayLens;
   pano?: boolean;
   overlay?: boolean;
+  skateLine?: boolean;
+  puckPaths?: ReplayPuckPath[];
+  puckFocus?: number;
   focus?: ReplayFocus;
   onManualChange?: (manual: boolean) => void;
   onFollowChange?: (following: boolean) => void;
   onViewChange?: (view: "auto") => void;
+  onJerseys?: (list: JerseyList | undefined) => void;
+  onJerseyPick?: (number: number | undefined, local: number) => void;
 };
 type TargetList = { revision: number; targets: PanoTarget[] };
 type Props = Settings & {
@@ -71,7 +100,38 @@ type Props = Settings & {
   className?: string;
 };
 
+type Selection = Follow & { trail?: SkateTrail };
+
+// A trace belongs to the current selection, never the video or jersey.
+// Only the deck can supply game-relative timestamps for its measurements.
+function trace(
+  selection: Follow | undefined,
+  spots: ReplaySpot[] | null | undefined,
+  seconds: number,
+  trail: SkateTrail = [],
+): Selection | undefined {
+  if (!selection) return;
+  if (selection.hidden || !spots) return { ...selection, trail: undefined };
+  return {
+    ...selection,
+    trail: extendTrail(trail, selection.spot, observationUs(spots), seconds),
+  };
+}
+
 const center: Point = [0.5, 0.5];
+
+function observationStep(
+  before: ReplaySpot[],
+  after: ReplaySpot[],
+  fallback: number,
+) {
+  const from = observationUs(before);
+  const to = observationUs(after);
+  if (from === undefined && to === undefined) return fallback;
+  if (from === undefined || to === undefined) return Number.NaN;
+  if (before === after) return 0;
+  return to - from >= 100_000 ? (to - from) / 1e6 : Number.NaN;
+}
 
 export function replayFrameAllowed(
   video: HTMLVideoElement,
@@ -115,8 +175,10 @@ export function pausedMarks(
 ) {
   return paused &&
     focus &&
-    Math.abs(focus.seconds - seconds) <=
-      1 / 24 + Number.EPSILON * Math.max(1, Math.abs(seconds))
+    (focus.framing === "jersey"
+      ? sameExposure(focus.seconds, seconds)
+      : Math.abs(focus.seconds - seconds) <=
+        1 / 24 + Number.EPSILON * Math.max(1, Math.abs(seconds)))
     ? focus.marks
     : [];
 }
@@ -203,7 +265,10 @@ function observations(
   font: string,
   density: number,
   net: boolean,
+  jersey: boolean,
   following?: ReplaySpot,
+  trail?: SkateTrail,
+  puck?: Point[],
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
   const left = (ctx.canvas.width - width) / 2,
@@ -213,6 +278,10 @@ function observations(
   ctx.rect(left, top, width, height);
   ctx.clip();
   ctx.translate(left, top);
+  if (view && following && trail?.at(-1)?.spot === following)
+    paintTrail(ctx, trail, view, width, height, unit, accent);
+  if (puck?.length)
+    paintPuck(ctx, puck, width, height, Math.max(unit, density * 0.85), accent);
   ctx.beginPath();
   const feet: Point[] = [];
   const rx = unit * (view ? 9 : 6),
@@ -250,7 +319,31 @@ function observations(
     ctx.lineWidth = unit * 2;
     ctx.stroke();
   }
-  if (marks.length) {
+  if (jersey && marks[0]) {
+    // The citation is on the shirt. Leave the digits unobstructed and
+    // avoid a numbered lesson pin that could be mistaken for the print.
+    const p = project(marks[0], view);
+    if (p) {
+      const x = p[0] * width,
+        y = p[1] * height;
+      const radius = Math.max(10 * density, width * (view ? 0.055 : 0.009));
+      const arm = Math.min(10 * density, radius * 0.55);
+      ctx.beginPath();
+      for (const dx of [-1, 1])
+        for (const dy of [-1, 1]) {
+          ctx.moveTo(x + dx * (radius - arm), y + dy * radius);
+          ctx.lineTo(x + dx * radius, y + dy * radius);
+          ctx.lineTo(x + dx * radius, y + dy * (radius - arm));
+        }
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "black";
+      ctx.lineWidth = density * 4;
+      ctx.stroke();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = density * 2;
+      ctx.stroke();
+    }
+  } else if (marks.length) {
     const radius = 11 * density;
     const pins = labels(
       marks,
@@ -290,6 +383,18 @@ function observations(
       ctx.fillStyle = "white";
       ctx.fillText(String(number), x, y + density * 0.5, 1.65 * radius);
     }
+  } else if (spots.some((s) => s[14] != null)) {
+    paintShirts(
+      ctx,
+      spots,
+      view,
+      width,
+      height,
+      density,
+      font,
+      accent,
+      following,
+    );
   }
   ctx.restore();
 }
@@ -298,6 +403,9 @@ type Frame = {
   video: HTMLVideoElement;
   source: string;
   local: number;
+  pausedAt?: number;
+  puckFocus?: number;
+  puckSince?: number;
   seconds: number;
   tick: ReplayTick | null;
   plain: boolean;
@@ -354,11 +462,25 @@ export function mountSurface(
   let gpu: ReturnType<typeof videoMesh> | undefined;
   let backing: HTMLCanvasElement | undefined;
   let current: Frame | undefined;
+  let requestedPuck: number | undefined;
   let cancelPresented: (() => void) | undefined;
   let view: Camera | null = null;
   let manual: Pose | undefined;
-  let following: Follow | undefined;
+  let following: Selection | undefined;
+  // A late chapter can carry one pending selection, never a video, decoded
+  // picture or unvalidated overlay. A cancellation invalidates it immediately.
+  let pending:
+    | { track: Selection; seconds: number; spots: ReplaySpot[] }
+    | undefined;
   let revision = 0;
+  let shirts:
+    | { frame: Frame; list?: JerseyList; readings: Map<number, ReplaySpot> }
+    | undefined;
+  const withdrawNumbers = () => {
+    const active = shirts?.list;
+    shirts = undefined;
+    if (active) settings.onJerseys?.(undefined);
+  };
   let offered:
     | { frame: Frame; width: number; targets: PanoTarget[] }
     | undefined;
@@ -383,23 +505,46 @@ export function mountSurface(
     pointers.clear();
     gesture = undefined;
   };
-  const follow = (next?: Follow) => {
-    const changed = !!following !== !!next;
+  // Undefined means stopped. A selected mark can lose and regain a reading.
+  let reported: number | null | undefined;
+  const follow = (next?: Selection, defer = false) => {
+    pending = undefined;
     following = next;
-    if (changed) {
-      announce(next ? "Following mark" : "Stopped following");
-      settings.onFollowChange?.(!!next);
-    }
+    if (defer) return;
+    const jersey = !next
+      ? undefined
+      : !next.hidden && next.spot[7] === 2
+        ? next.spot[14] != null
+          ? printKey(next.spot[14], next.spot[8])
+          : null
+        : null;
+    if (reported === jersey) return;
+    const changed = (reported !== undefined) !== !!next;
+    reported = jersey;
+    announce(
+      !next
+        ? "Stopped following"
+        : jersey != null
+          ? `Following ${sightingLabel(jersey)}`
+          : "Following mark",
+    );
+    if (changed) settings.onFollowChange?.(!!next);
   };
   const withdraw = () => {
     if (!offered) return;
     offered = undefined;
     present?.();
   };
-  const clear = () => {
+  const clear = (join = false) => {
+    const keep =
+      join && current?.tick?.[4] && following?.spot.length === 15
+        ? { track: following, seconds: current.seconds, spots: current.tick[4] }
+        : undefined;
     withdraw();
+    withdrawNumbers();
     cancel();
     follow();
+    pending = keep;
     cancelPresented?.();
     cancelPresented = undefined;
     current?.video.removeEventListener("play", playback);
@@ -414,21 +559,59 @@ export function mountSurface(
   const paint = () => {
     if (!current) return;
     const { video, seconds, tick } = current;
-    const { pano, overlay } = settings;
+    const { pano, overlay, puckPaths } = settings;
     const lens = current.plain ? undefined : settings.lens;
     if (!available(current, lens)) return clear();
+    // The pause clock can be ahead of the last presented texture. Bind
+    // choices to that first paused paint, never to a later clock change.
+    if (video.paused) current.pausedAt ??= video.currentTime;
+    else current.pausedAt = undefined;
     const marks = current.plain
       ? []
       : pausedMarks(settings.focus, seconds, video.paused);
     const net = settings.focus?.framing === "net";
+    const jersey = settings.focus?.framing === "jersey" && marks.length === 1;
     if (marks.length) follow();
     view =
       lens && !pano && current.auto
-        ? (following?.view ?? camera(lens, manual ?? current.auto.pose))
+        ? (following?.view ??
+          pending?.track.view ??
+          camera(lens, manual ?? current.auto.pose))
         : null;
     if (!video.paused) selected = false;
     if (view && !manual && selected && marks.length)
-      view = focusCamera(view, marks, net);
+      view = focusCamera(view, marks, net, jersey);
+    const trail =
+      lens &&
+      puckPaths?.length &&
+      tick?.[4]?.length &&
+      !video.ended &&
+      (!video.paused || current.pausedAt === video.currentTime)
+        ? measuredPuck(
+            puckPaths,
+            seconds,
+            observationUs(tick[4]),
+            current.puckSince,
+          )
+        : undefined;
+    // A requested pause may reframe this picture, never the next one.
+    // Leave the director's pose and any deliberate camera choice untouched.
+    if (current.puckFocus !== undefined) {
+      const spot = trail?.at(-1);
+      if (
+        spot &&
+        view &&
+        video.paused &&
+        !manual &&
+        !following &&
+        !pending &&
+        !settings.focus &&
+        Math.round(current.puckFocus * 1e6) === spot[0] &&
+        Math.round(seconds * 1e6) === spot[0]
+      )
+        view = focusCamera(view, [{ x: spot[1], y: spot[2] }]) ?? view;
+      else current.puckFocus = undefined;
+    }
     const ratio = video.videoWidth / video.videoHeight / (16 / 9);
     const w = view ? 1 : Math.min(1, ratio),
       h = view ? 1 : Math.min(1, 1 / ratio);
@@ -447,8 +630,11 @@ export function mountSurface(
           height,
         );
     }
-    const spots = overlay && lens ? tick?.[4] : null;
-    marked = !!spots?.length || !!marks.length;
+    const spots = !jersey && overlay && lens ? tick?.[4] : null;
+    const puck = trail?.length
+      ? puckDots(trail, (mark) => project(mark, view))
+      : undefined;
+    marked = !!spots?.length || !!marks.length || !!puck?.length;
     if (marked)
       observations(
         ctx,
@@ -461,18 +647,31 @@ export function mountSurface(
         font,
         density,
         net,
-        following?.spot,
+        jersey,
+        following?.hidden ? undefined : following?.spot,
+        settings.skateLine ? following?.trail : undefined,
+        puck,
       );
-    if (
-      present &&
+    const paused =
       settings.onViewChange &&
-      pano &&
-      lens &&
-      spots?.length &&
       video.paused &&
       !video.ended &&
-      !settings.focus?.marks.length
-    ) {
+      !settings.focus?.marks.length;
+    if (paused && settings.onJerseys && lens && spots?.length) {
+      if (shirts?.frame !== current) {
+        const readings = new Map<number, ReplaySpot>();
+        for (const [number, target] of jerseyTargets(lens, spots, seconds))
+          readings.set(number, [...target.spot]);
+        const numbers = Array.from(readings.keys()).sort((a, b) => a - b);
+        const list = numbers.length
+          ? { numbers, revision: ++revision }
+          : undefined;
+        const previous = shirts?.list;
+        shirts = { frame: current, list, readings };
+        if (list || previous) settings.onJerseys(list);
+      }
+    } else withdrawNumbers();
+    if (present && paused && pano && lens && spots?.length) {
       const displayed = width / density;
       if (offered?.frame === current && offered.width === displayed) return;
       const targets = panoTargets(lens, spots, displayed, seconds);
@@ -482,8 +681,18 @@ export function mountSurface(
   };
   function playback() {
     if (!current) return;
-    if (current.video.ended) follow();
-    else if (!settings.focus && !(settings.pano && settings.overlay)) return;
+    if (pending && !beforeSample(current.video, current.tick)) follow();
+    if (
+      current.video.ended &&
+      (!following || following.spot.length === 12 || !following.spot[13])
+    )
+      follow();
+    else if (
+      !settings.focus &&
+      !settings.puckPaths?.length &&
+      !((settings.pano || settings.onJerseys) && settings.overlay)
+    )
+      return;
     paint();
   }
   const upload = () => {
@@ -521,6 +730,8 @@ export function mountSurface(
     seconds: number,
     tick: ReplayTick | null,
     plain = false,
+    join = false,
+    skipped?: ReplayTick[],
   ) => {
     cancelPresented?.();
     if (plain && manual) {
@@ -531,39 +742,122 @@ export function mountSurface(
       current?.video === video && current.source === video.currentSrc
         ? current
         : undefined;
-    if (!previous) {
-      cancel();
-      follow();
-    } else if (following || gesture?.hit) {
-      const elapsed = seconds - previous.seconds;
-      const before = previous.tick?.[4],
-        spots = tick?.[4];
-      const next = (track: Track) =>
-        before && spots && view
-          ? continueSkater(
-              track,
-              before,
-              spots,
-              view,
-              layer.width / density,
-              elapsed,
-            )
-          : null;
-      // If a track is lost while a finger is down, never pick its replacement.
-      if (gesture?.hit) gesture.hit = next(gesture.hit);
-      if (following) {
-        const track = next(following);
-        follow(
-          track
-            ? followCamera(
-                following.view,
-                track,
-                following.since,
-                seconds,
-                elapsed,
-              )
-            : undefined,
+    const waiting = beforeSample(video, tick);
+    const bridge =
+      (previous
+        ? pending &&
+          seconds >= previous.seconds &&
+          (waiting || beforeSample(video, previous.tick))
+        : join) &&
+      !plain &&
+      !settings.pano &&
+      settings.overlay &&
+      !settings.focus?.marks.length;
+    const held = bridge ? pending : undefined;
+    pending = undefined;
+    if (!previous) cancel();
+    const prior = previous ?? (bridge ? current : undefined);
+    const start = held?.seconds ?? prior?.seconds;
+    const before = held?.spots ?? prior?.tick?.[4];
+    const active = held?.track ?? following;
+    if (
+      waiting &&
+      bridge &&
+      active?.spot.length === 15 &&
+      active.spot[13] &&
+      before &&
+      start !== undefined &&
+      seconds > start
+    ) {
+      // Show the new camera without a marker. The first measured picture
+      // must still pass every skipped sample and the reciprocal link check.
+      if (following && !following.hidden)
+        follow({ ...following, hidden: true });
+      pending = { track: active, seconds: start, spots: before };
+    } else if (active || gesture?.hit) {
+      const elapsed = start === undefined ? -1 : seconds - start;
+      let trail = active?.trail ?? [];
+      const displayStep = elapsed / ((skipped?.length ?? 0) + 1);
+      const next = (
+        selected: Track,
+        camera: Camera | null,
+        pressing = false,
+      ): Track | null => {
+        const spots = tick?.[4];
+        if (
+          !camera ||
+          !before ||
+          !spots ||
+          plain ||
+          !(elapsed >= 0 && Number.isFinite(elapsed)) ||
+          (bridge && elapsed <= 0) ||
+          (skipped?.length ?? 0) > 3 ||
+          ((bridge || skipped?.length) && selected.spot.length !== 15)
+        )
+          return null;
+        const measured =
+          selected.spot.length === 15 ? observationUs(spots) : undefined;
+        if (measured !== undefined) {
+          const age = Math.round(seconds * 1e6) - measured;
+          if (age < 0 || age > maxObservationSeconds * 1e6) return null;
+        }
+        // Check the complete measured path, even if the decoder omitted
+        // some pictures. Only the last, actually displayed tick is drawn.
+        let point = selected;
+        let row = before;
+        for (const sample of skipped ?? []) {
+          if (!sample[4]) return null;
+          const update = continueSkater(
+            point,
+            row,
+            sample[4],
+            camera,
+            layer.width / density,
+            observationStep(row, sample[4], displayStep),
+          );
+          if (!update || (pressing && update.hidden)) return null;
+          if (!pressing)
+            trail = extendTrail(
+              trail,
+              update.hidden ? undefined : update.spot,
+              observationUs(sample[4]),
+            );
+          // Skipped readings can contradict a selection. They cannot become
+          // a jersey the viewer deliberately chose on screen.
+          point = { ...update, print: selected.print };
+          row = sample[4];
+        }
+        return continueSkater(
+          point,
+          row,
+          spots,
+          camera,
+          layer.width / density,
+          selected.spot.length === 15
+            ? observationStep(row, spots, displayStep)
+            : displayStep,
         );
+      };
+      // A press cannot acquire a new skater after a cut or disappearance.
+      if (gesture?.hit) {
+        const updated = next(gesture.hit, view, true);
+        gesture.hit = updated?.hidden ? null : updated;
+      }
+      if (active) {
+        const track = next(active, active.view);
+        // The measurement chain already passed. Limit the camera motion
+        // for a late picture independently of the observation clock.
+        const nextFollow =
+          track && replayFrameAllowed(video, seconds, settings.lens, tick)
+            ? followCamera(
+                active.view,
+                track,
+                active.since,
+                seconds,
+                Math.min(displayStep, maxObservationSeconds),
+              )
+            : undefined;
+        follow(trace(nextFollow, tick?.[4], seconds, trail), !!held);
       }
     }
     if (current?.video !== video) {
@@ -572,11 +866,24 @@ export function mountSurface(
       video.addEventListener("play", playback);
       video.addEventListener("pause", playback);
     }
+    // A blank map row, even one missed by the decoder, ends the trail.
+    // A fresh seek can use its own authorized path without playback history.
+    const cut =
+      (current &&
+        ((!previous && !join) ||
+          current.plain ||
+          !current.tick?.[4]?.length)) ||
+      skipped?.some((sample) => !sample[4]?.length);
     current = {
       video,
       seconds,
       tick,
       plain,
+      puckSince: cut && tick?.[4] ? observationUs(tick[4]) : current?.puckSince,
+      puckFocus:
+        previous && sameExposure(previous.seconds, seconds)
+          ? previous.puckFocus
+          : requestedPuck,
       auto: tick
         ? advanceCamera(
             tick,
@@ -587,7 +894,10 @@ export function mountSurface(
       source: video.currentSrc,
       local: video.currentTime,
     };
+    requestedPuck = undefined;
     upload();
+    // A deferred handoff is visible only after both layers drew successfully.
+    if (held && current && !pending) follow(following);
     if (current) cancelPresented = onPresented(video, upload);
   };
   const recover = () => {
@@ -642,6 +952,11 @@ export function mountSurface(
   };
   const reset = () => {
     cancel();
+    if (current) {
+      // Selecting the same path again resets the camera before the seek.
+      current.puckFocus = undefined;
+      requestedPuck = settings.puckFocus;
+    }
     choose();
   };
   const hit = (point?: Point) => {
@@ -655,6 +970,22 @@ export function mountSurface(
     );
     if (!spot) return spot;
     return spot === following?.spot ? following : startTrack(spot);
+  };
+  // Tie time jumps to the deliberate selection only. Losing a reading
+  // during playback must not change the list or pick another skater.
+  const selectHistory = ({ spot, side, print }: Track) => {
+    const number = spot[14];
+    // A tap can span a change of sample. Keep the observed pair when its
+    // color fades, and never combine separately observed color and digits.
+    const key = print ?? (validColor(side) ? undefined : (number ?? undefined));
+    const unique =
+      key !== undefined &&
+      current?.tick?.[4]?.every(
+        (s) =>
+          s === spot ||
+          (number == null ? s[14] !== printNumber(key) : !samePrint(s, spot)),
+      );
+    settings.onJerseyPick?.(unique ? key : undefined, spot[0]);
   };
   const select = (track: Track) => {
     if (!view || !current) return;
@@ -673,7 +1004,8 @@ export function mountSurface(
       manual = undefined;
       settings.onManualChange?.(false);
     }
-    follow(next);
+    follow(trace(next, current.tick?.[4], current.seconds));
+    selectHistory(next);
     paint();
   };
   const point = (event: PointerEvent): Point => {
@@ -693,41 +1025,102 @@ export function mountSurface(
       distance: Math.hypot(a[0] - b[0], ((a[1] - b[1]) * 9) / 16),
     };
   };
+  const handoff = (target: Follow) => {
+    if (
+      !current ||
+      !settings.onViewChange ||
+      !settings.overlay ||
+      settings.focus?.marks.length ||
+      !current.video.paused ||
+      current.video.ended
+    )
+      return false;
+    if (
+      !available(current, settings.lens) ||
+      current.video.currentTime !== current.pausedAt
+    ) {
+      clear();
+      return false;
+    }
+    // Commit the selected contact from this exact exposure with its camera.
+    cancel();
+    settings.onViewChange("auto");
+    settings = { ...settings, pano: false };
+    if (manual) {
+      manual = undefined;
+      settings.onManualChange?.(false);
+    }
+    // Reframing the very same observation must retain even tentative vetoes.
+    if (following?.spot === target.spot)
+      follow({ ...following, view: target.view });
+    else follow(trace(target, current.tick?.[4], current.seconds));
+    selectHistory(following ?? target);
+    paint();
+    return true;
+  };
   return {
     frame,
     clear,
     reset,
     zoom,
     selectPano(target: PanoTarget) {
+      return !!(
+        current &&
+        current === offered?.frame &&
+        offered.targets.includes(target) &&
+        settings.pano &&
+        handoff(target.follow)
+      );
+    },
+    selectJersey(list: JerseyList, number: number, priorLocal?: number) {
       if (
         !current ||
-        current !== offered?.frame ||
-        !offered.targets.includes(target) ||
-        !settings.onViewChange ||
-        !settings.pano ||
-        !settings.overlay ||
-        !current.video.paused ||
-        current.video.ended
+        current !== shirts?.frame ||
+        !list ||
+        shirts.list !== list ||
+        !settings.lens ||
+        !settings.onJerseys ||
+        !list.numbers.includes(number)
       )
         return false;
-      if (!available(current, settings.lens)) {
-        clear();
-        return false;
-      }
-      // Commit the camera and selected contact together. React will mirror
-      // the mode without interpreting the handoff as a manual camera change.
-      settings.onViewChange("auto");
-      settings = { ...settings, pano: false };
-      if (manual) {
-        manual = undefined;
-        settings.onManualChange?.(false);
-      }
-      follow(target.follow);
-      paint();
-      return true;
+      // Recheck the live picture when the native picker closes. A reused
+      // number is not a ticket to a later frame or a different selection.
+      const target = jerseyTargets(
+        settings.lens,
+        current.tick?.[4] ?? [],
+        current.seconds,
+      ).get(number);
+      const original = shirts.readings.get(number);
+      return (
+        !!target &&
+        !!original &&
+        original.every((v, i) => v === target.spot[i]) &&
+        // A history jump can seek to a different skater. Reused digits or
+        // a different track require an explicit choice on the new picture.
+        (priorLocal === undefined ||
+          (target.spot[0] === priorLocal && validColor(target.spot[8]))) &&
+        handoff(target)
+      );
     },
     configure(next: Settings) {
-      const selectionChanged = !!settings.onViewChange !== !!next.onViewChange;
+      const puckChanged = next.puckFocus !== settings.puckFocus;
+      if (puckChanged) {
+        // A synchronous seek may already have presented the requested frame.
+        if (current) current.puckFocus = next.puckFocus;
+        requestedPuck =
+          current &&
+          next.puckFocus !== undefined &&
+          sameExposure(current.seconds, next.puckFocus)
+            ? undefined
+            : next.puckFocus;
+      }
+      const lineChanged =
+        puckChanged ||
+        next.skateLine !== settings.skateLine ||
+        next.puckPaths !== settings.puckPaths;
+      const selectionChanged =
+        !!settings.onViewChange !== !!next.onViewChange ||
+        !!settings.onJerseys !== !!next.onJerseys;
       const focusChanged =
         settings.focus?.seconds !== next.focus?.seconds ||
         settings.focus?.framing !== next.focus?.framing ||
@@ -743,6 +1136,7 @@ export function mountSurface(
       const newLens =
         settings.lens?.some((v, i) => v !== next.lens?.[i]) ||
         !!next.lens !== !!settings.lens;
+      if (changed || selectionChanged || newLens) withdrawNumbers();
       settings = next;
       if (changed) {
         cancel();
@@ -753,8 +1147,8 @@ export function mountSurface(
         clear();
         if (manual) reset();
       }
-      if (changed || selectionChanged) {
-        if (next.overlay || next.focus) {
+      if (changed || selectionChanged || lineChanged) {
+        if (next.overlay || next.focus || next.puckPaths?.length) {
           const style = getComputedStyle(layer);
           accent = style.color;
           font = style.fontFamily;
@@ -868,10 +1262,15 @@ export function ReplaySurface({
   lens,
   pano,
   overlay,
+  skateLine,
+  puckPaths,
+  puckFocus,
   focus,
   onManualChange,
   onFollowChange,
   onViewChange,
+  onJerseys,
+  onJerseyPick,
   className,
 }: Props) {
   const base = useRef<HTMLCanvasElement>(null);
@@ -899,10 +1298,15 @@ export function ReplaySurface({
       lens,
       pano,
       overlay,
+      skateLine,
+      puckPaths,
+      puckFocus,
       focus,
       onManualChange,
       onFollowChange,
       onViewChange,
+      onJerseys,
+      onJerseyPick,
     });
     if (handoff.current && !pano) pan.current?.focus({ preventScroll: true });
     handoff.current = false;
@@ -910,16 +1314,29 @@ export function ReplaySurface({
     lens,
     pano,
     overlay,
+    skateLine,
+    puckPaths,
+    puckFocus,
     focus,
     onManualChange,
     onFollowChange,
     onViewChange,
+    onJerseys,
+    onJerseyPick,
   ]);
   useImperativeHandle(
     ref,
     () => ({
       frame: (...args) => surface.current?.frame(...args),
-      clear: () => surface.current?.clear(),
+      clear: (join) => surface.current?.clear(join),
+      selectJersey: (list, number, priorLocal, focusCamera = true) => {
+        if (!surface.current?.selectJersey(list, number, priorLocal))
+          return false;
+        if (!focusCamera) return true;
+        if (pan.current) pan.current.focus({ preventScroll: true });
+        else handoff.current = true;
+        return true;
+      },
       zoom: (direction) => surface.current?.zoom(direction),
       reset: () => surface.current?.reset(),
     }),
@@ -943,7 +1360,7 @@ export function ReplaySurface({
           {choices.targets.map((target, i) => (
             <IconButton
               key={`${choices.revision}-${target.follow.spot[0]}`}
-              label={`Follow skater ${i + 1} of ${choices.targets.length} in Auto`}
+              label={`Follow ${target.follow.spot[14] != null ? sightingLabel(printKey(target.follow.spot[14], target.follow.spot[8])) : "skater"} ${i + 1} of ${choices.targets.length} in Auto`}
               variant="quiet"
               style={{
                 left: `calc(50% + ${target.x - targetSize / 2}px)`,

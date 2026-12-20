@@ -3,6 +3,7 @@ import { Button, IconButton, Panel } from "../../../../packages/ui/src";
 import { goalieCounters, roleOf } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
+  type ControlWindow,
   type Finding,
   type Metric,
   teaching,
@@ -18,6 +19,7 @@ export type Moment = ReviewFrame & {
   start: number;
   end: number;
   scope: string;
+  control?: ControlWindow[];
   matched: boolean;
   goalie: boolean;
   hits: number;
@@ -51,7 +53,7 @@ export function moments(
         roleOf(f) === "skater" &&
         f.games.some((g) => g.id === game.game && g.seen > 0),
     );
-  function add(findings: Finding[], scope: string) {
+  function add(findings: Finding[], scope: string, personal = false) {
     for (const f of findings) {
       for (const g of f.games) {
         if (g.id !== game.game || !g.seen) continue;
@@ -65,6 +67,14 @@ export function moments(
           )
             continue;
           const { key } = f;
+          const print =
+            personal &&
+            c.print &&
+            Number.isInteger(c.print.number) &&
+            c.print.number >= 0 &&
+            c.print.number <= 99
+              ? c.print
+              : undefined;
           const moment = {
             id,
             key,
@@ -72,6 +82,12 @@ export function moments(
             end,
             scope,
             decision: c.at,
+            ...(c.control?.length && {
+              control: c.control.filter(
+                (w) => w.control !== "player" || !!print,
+              ),
+            }),
+            ...(print && { print }),
             ...(c.sequence && { sequence: c.sequence }),
             matched: c.matched,
             goalie,
@@ -91,7 +107,7 @@ export function moments(
       }
     }
   }
-  add(report.personal, "You");
+  add(report.personal, "You", !staff);
   for (const matchup of report.matchups)
     add(matchup.findings, `Against ${matchup.name}`);
   add(report.team, "Team");
@@ -126,22 +142,14 @@ const focus: Partial<Record<Metric, string>> = {
     "Freeze before the first pass. Is the receiver clear of the checker’s stick?",
 };
 
-export function Decision({
+export function Advice({
   moment,
-  back,
-  watch,
-  freeze,
   practice,
-  next,
 }: {
   moment: Moment;
-  back: () => void;
-  watch: () => void;
-  freeze?: () => void;
   practice?: (i: number, setup: string) => void;
-  next?: () => void;
 }) {
-  const { key, matched, decision, goalie, scope, hits, seen } = moment;
+  const { key, matched, goalie } = moment;
   const topic = topics[key];
   const opponent = topic.kind === "scout";
   const otherLook = opponent && !matched;
@@ -149,6 +157,61 @@ export function Decision({
     opponent && matched && goalie ? goalieCounters[key] : undefined;
   const skaters = goalie && !counter && topic.kind !== "goalie";
   const drill = skaters ? undefined : drillFor(key, opponent && goalie);
+  return (
+    <>
+      {otherLook ? (
+        <>
+          <h2>What changed?</h2>
+          <p>{questions[key][2]}</p>
+        </>
+      ) : (
+        <>
+          <h2>
+            {skaters
+              ? "For our skaters"
+              : opponent
+                ? counter
+                  ? "In net"
+                  : "How to counter"
+                : "Next time"}
+          </h2>
+          <p>{counter?.action ?? topic.action}</p>
+          {!counter && topic.more && (
+            <p className="replay-meta">{topic.more}</p>
+          )}
+        </>
+      )}
+      {practice && drill && !otherLook && (
+        <Button onClick={() => practice(drill.i, drill.detail)}>
+          {drill.x.title}
+          <ArrowRight size={18} aria-hidden />
+        </Button>
+      )}
+    </>
+  );
+}
+
+export function Decision({
+  moment,
+  back,
+  watch,
+  freeze,
+  practice,
+  inlineAdvice,
+  next,
+}: {
+  moment: Moment;
+  back: () => void;
+  watch: () => void;
+  freeze?: () => void;
+  practice?: (i: number, setup: string) => void;
+  inlineAdvice?: boolean;
+  next?: () => void;
+}) {
+  const { key, matched, decision, scope, hits, seen } = moment;
+  const topic = topics[key];
+  const opponent = topic.kind === "scout";
+  const otherLook = opponent && !matched;
   return (
     <section className="rp-stack">
       <header className="rp-line">
@@ -185,34 +248,7 @@ export function Decision({
           {topic.denom}
         </p>
       </Panel>
-      {otherLook ? (
-        <>
-          <h2>What changed?</h2>
-          <p>{questions[key][2]}</p>
-        </>
-      ) : (
-        <>
-          <h2>
-            {skaters
-              ? "For our skaters"
-              : opponent
-                ? counter
-                  ? "In net"
-                  : "How to counter"
-                : "Next time"}
-          </h2>
-          <p>{counter?.action ?? topic.action}</p>
-          {!counter && topic.more && (
-            <p className="replay-meta">{topic.more}</p>
-          )}
-        </>
-      )}
-      {practice && drill && !otherLook && (
-        <Button onClick={() => practice(drill.i, drill.detail)}>
-          {drill.x.title}
-          <ArrowRight size={18} aria-hidden />
-        </Button>
-      )}
+      {!inlineAdvice && <Advice moment={moment} practice={practice} />}
       {next && (
         <Button variant="quiet" onClick={next}>
           Next moment

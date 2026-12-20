@@ -17,12 +17,14 @@ import {
 import { expectVideo } from "./evidence";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
+import { printKey, validColor } from "./replay-print";
 import {
   allocation,
   liveBarnAccess,
   mediaPermission,
   type Runtime,
 } from "./resources";
+import { chartAssignments } from "./scrimmage-conflicts";
 import type { Side } from "./topics";
 import { checkedBytes, SOURCE_LIMIT } from "./uploads";
 import type {
@@ -152,8 +154,9 @@ function colors(values: JerseyColors | undefined) {
   const kits = jerseyColors(values);
   expectVideo(kits, "Check both jersey colors.");
   const { home, away } = kits;
+  // The reviewer compares the two teams' color sets, ignoring order.
   expectVideo(
-    home.primary !== away.primary || home.secondary !== away.secondary,
+    Object.values(home).sort().join() !== Object.values(away).sort().join(),
     "The jerseys need a distinguishing color.",
   );
   return { home, away };
@@ -183,25 +186,42 @@ function assignment(
         )
         .toArray()
     : [];
+  if (game.id && game.kind === "scrimmage" && input.numbers.length)
+    prior.push(...chartAssignments(sql, game.id));
   const used = new Set<number>();
   const numbers = input.numbers.map((n) => {
     expectVideo(
       n &&
         int(n.number, 0, 99) &&
-        !used.has(n.number) &&
+        !used.has(printKey(n.number, n.color)) &&
         eligible.delete(n.personId) &&
-        prior.every((p) =>
-          p.person_id === n.personId
-            ? p.number === n.number && !!p.goalie === n.goalie
-            : p.number !== n.number,
-        ) &&
         typeof n.goalie === "boolean" &&
         !(n.goalie && game.kind === "scrimmage"),
       "Confirm one player and role for each jersey.",
     );
-    used.add(n.number);
-    return { number: n.number, personId: n.personId, goalie: n.goalie };
+    used.add(printKey(n.number, n.color));
+    const link = { number: n.number, personId: n.personId, goalie: n.goalie };
+    if (competitive) {
+      expectVideo(n.color === undefined, "Confirm both teams’ jersey colors.");
+      return link;
+    }
+    expectVideo(validColor(n.color), "Confirm each player’s sweater color.");
+    return { ...link, color: n.color };
   });
+  // A number-only report cannot decide between two sweaters. The
+  // captain must confirm its owner in the very same assignment.
+  for (const p of prior) {
+    const matching = numbers.find((n) => n.personId === p.person_id);
+    const other = numbers.some(
+      (n) => n.number === p.number && n.personId !== p.person_id,
+    );
+    expectVideo(
+      (!matching ||
+        (matching.number === p.number && matching.goalie === !!p.goalie)) &&
+        (!other || (!competitive && matching)),
+      "Confirm the player and jersey in the existing report.",
+    );
+  }
   return {
     expectedSide,
     numbers,
@@ -419,12 +439,21 @@ export function admit(
       ((date.daysInMonth - date.day + 1) / 7) * (level === "own" ? 1 : 3.5),
     ),
   );
-  const request: RunRequest = {
+  // The Workshop keeps the account mapping solely in hone_numbers. Private
+  // sessions need an independent record of the color confirmed for each role.
+  const request: VideoDispatch["request"] = {
     id: input.id,
     level,
     feeds,
     recording,
-    assignment: scope,
+    assignment: {
+      ...scope,
+      numbers: scope.numbers.map(({ number, goalie, color }) => ({
+        number,
+        goalie,
+        ...(color !== undefined && { color }),
+      })),
+    },
     ...(game.id
       ? { gameId: game.id }
       : {
@@ -503,16 +532,21 @@ export function admit(
     game.home.name,
     game.away.name,
     game.side,
-    JSON.stringify({ ...request, assignment: { ...scope, numbers: [] } }),
+    JSON.stringify(
+      scope.colors
+        ? { ...request, assignment: { ...scope, numbers: [] } }
+        : request,
+    ),
     JSON.stringify(quote),
   );
-  for (const { number, personId, goalie } of scope.numbers)
+  for (const { number, personId, goalie, color } of scope.numbers)
     sql.exec(
-      "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES(?,?,?,?)",
+      "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,?,?)",
       input.id,
       personId,
       number,
       Number(goalie),
+      color ?? 0,
     );
   for (const f of feeds)
     sql.exec("UPDATE hone_uploads SET job=? WHERE id=?", input.id, f.id);

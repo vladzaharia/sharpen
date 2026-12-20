@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from statistics import median
 
+from .continuity import Hint, conflicts, independent, sustained
 from .media import Record, Source
 from .tracking import Sample
 
@@ -22,6 +23,18 @@ class Proposal:
     quality: float
     signature: bytes
     token: str
+    refused: set[int] = field(default_factory=set)
+    hints: dict[int, Hint] = field(default_factory=dict)
+
+    def lane(self, key: int) -> int:
+        if not self.source.review_sweaters:
+            return {"home": -1, "away": -2}.get(self.labels(key, "side")[0] or "", 0)
+        colors = {
+            p.sweater
+            for s in self.frames
+            if (p := s.players.get(key)) is not None and p.number is not None and p.sweater
+        }
+        return next(iter(colors)) if len(colors) == 1 else 0
 
     @property
     def start_ms(self) -> int:
@@ -36,10 +49,52 @@ class Proposal:
         visible = [(s, value) for s, value in reads if value is not None]
         if not visible or len({value for _, value in visible}) != 1:
             return None, []
+        if field == "number":
+            if key in self.refused or (
+                self.source.disputed and (visible[0][1], self.lane(key)) in self.source.disputed
+            ):
+                return None, []
+            visible = [
+                (s, s.players[key].number) for s in independent([s for s, _ in visible], key)
+            ]
+            if not visible:
+                return None, []
         first, last = visible[0][0], visible[-1][0]
-        if last.ms - first.ms < 400 or first.signature == last.signature:
+        if not sustained(self.source, first, last):
             return None, []
         return visible[0][1], [self.source.review_at(s.pts) for s, _ in visible]
+
+    def _sweater(self, key: int, number: str | None) -> Record:
+        if not self.source.review_sweaters or number is None:
+            return {}
+        # Only exposures with both readings on the identical measured box
+        # can be cited. Reject a switch even when the digits never change.
+        times = set(self.labels(key, "number")[1])
+        seen = [
+            s
+            for s in self.frames
+            if (p := s.players.get(key)) is not None
+            and p.number == number
+            and p.sweater
+            and self.source.review_at(s.pts) in times
+        ]
+        if (
+            len(seen) < 2
+            or not sustained(self.source, seen[0], seen[-1])
+            or len({s.players[key].sweater for s in seen}) != 1
+        ):
+            return {}
+        return {
+            "sweater": seen[0].players[key].sweater,
+            "sweaterEvidence": [self.source.review_at(s.pts) for s in seen],
+        }
+
+    def focus_print(self, key: int) -> str | None:
+        number = self.labels(key, "number")[0]
+        if not self.source.review_sweaters:
+            return number
+        color = self._sweater(key, number).get("sweater")
+        return f"{number}@{color}" if color else None
 
     def evidence(self, expected: str | None, skaters_only: bool) -> list[Record]:
         w, h = self.source.width, self.source.height
@@ -70,6 +125,8 @@ class Proposal:
                     "sideEvidence": side_at,
                     "number": number,
                     "numberEvidence": number_at,
+                    **self._sweater(key, number),
+                    **({"visual": self.hints[key].as_record()} if key in self.hints else {}),
                 }
             )
         return tracks
@@ -83,6 +140,16 @@ def _representative(samples: list[Sample], anchor: Sample, key: int) -> list[Sam
     visible = [s for s in samples if key in s.players]
     reads = [s for s in visible if s.players[key].number]
     if reads:
+        # Prefer a pair carrying both kit and print over an isolated
+        # glimpse of the digits at the edge of the same sequence.
+        both = [
+            s
+            for s in reads
+            if s.players[key].sweater
+            or (s.players[key].stamp is not None and s.players[key].side)
+        ]
+        if len(both) >= 2 and both[-1].ms - both[0].ms >= 400:
+            reads = both
         choices.extend([reads[0], reads[-1]])
     choices.extend([visible[0], visible[-1]])
     distances = (
@@ -129,6 +196,7 @@ def _active_tracks(
 
 
 def propose(src: Source, samples: list[Sample], end_pts: int) -> Proposal | None:
+    refused = conflicts(src, samples)
     if len(samples) < 5 or samples[-1].ms - samples[0].ms < 1000:
         return None
     by_key, active = _active_tracks(src, samples)
@@ -177,4 +245,4 @@ def propose(src: Source, samples: list[Sample], end_pts: int) -> Proposal | None
     digest = hashlib.sha256(signature).hexdigest()[:16]
     token = f"{src.angle}-{src.index + 1}-{anchor.ms}-{digest}"
     keys = sorted(active, key=lambda k: (k != key, -active[k], k))[:16]
-    return Proposal(src, end_pts, anchor, frames, keys, quality, signature, token)
+    return Proposal(src, end_pts, anchor, frames, keys, quality, signature, token, refused)

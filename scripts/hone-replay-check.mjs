@@ -112,7 +112,7 @@ async function controls(page, traffic) {
   assert.ok(await button(page, "Zoom in").isDisabled());
   await frame(page, "red");
   const marks = page.getByRole("switch", { name: "Mark skaters" });
-  const skater = button(page, "Follow skater 1 of 1 in Auto");
+  const skater = button(page, "Follow #85 · Light blue 1 of 1 in Auto");
   assert.equal(await skater.count(), 0);
   await marks.check();
   await skater.click();
@@ -125,7 +125,17 @@ async function controls(page, traffic) {
   assert.equal(await clock(page).inputValue(), "0");
   await frame(page, "green");
   await button(page, "Stop following").click();
+  // #85 is outside the opening blue crop. Reframe the same paused
+  // picture via the number list without another media fetch.
+  const picker = page.getByRole("combobox", { name: "Follow a jersey" });
+  await picker.selectOption({ label: "#85 · Light blue" });
+  await frame(page, "green");
+  await page
+    .getByRole("region", { name: "Sightings of #85 · Light blue" })
+    .waitFor();
+  await button(page, "Stop following").click();
   await marks.uncheck();
+  await picker.waitFor({ state: "hidden" });
   await radio(page, "Pano").click();
   await radio(page, "Auto").click();
   assert.ok(await radio(page, "Auto").isChecked());
@@ -134,11 +144,40 @@ async function controls(page, traffic) {
   await button(page, "Reset camera").click();
   assert.equal(await clock(page).inputValue(), "0");
   assert.equal(
-    traffic.replays.length,
-    before,
+    traffic.replays.slice(before).filter((r) => r.kind !== "sightings").length,
+    0,
     "Reframing must reuse the decoded video",
   );
 
+  assert.equal(
+    traffic.replays.slice(before).filter((r) => r.kind === "sightings").length,
+    1,
+  );
+  await marks.check();
+  await picker.selectOption({ label: "#85 · Purple · 0:33" });
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "33.1");
+  await page
+    .getByRole("region", { name: "Sightings of #85 · Purple" })
+    .waitFor();
+  await button(page, "Stop following").click();
+  await picker.selectOption({ label: "#0 · Color unclear · 0:41" });
+  await button(page, "Stop following").waitFor();
+  await frame(page, "green");
+  assert.equal(await clock(page).inputValue(), "41.1");
+  await button(page, "Stop following").click();
+  await picker.selectOption({ label: "#85 · Light blue · 0:02" });
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "2.1");
+  await button(page, "Next sighting").click();
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "12.1");
+  await frame(page, "green");
+  await button(page, "Previous sighting").click();
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "2.1");
+  await marks.uncheck();
+  await picker.waitFor({ state: "hidden" });
   await clock(page).fill("76");
   await frame(page, "green");
   assert.equal(Number(await clock(page).inputValue()), 76);
@@ -161,6 +200,15 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   const day = await date.inputValue();
   const number = await jersey.inputValue();
   await openReplay(t, traffic, action, `scrimmage-${day}`, at);
+  if (number) {
+    await page.getByRole("region", { name: "Player view" }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("combobox", { name: "Number and color" })
+        .inputValue(),
+      "",
+    );
+  }
   if (capture) {
     if (t.size[1] >= 1100) {
       const video = await page.locator(".replay-room .rp-stage").boundingBox();
@@ -171,11 +219,45 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
       );
     }
     await capture();
+    if (number)
+      await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
     await controls(page, traffic);
   }
   if (number === "0") {
     await radio(page, "Shifts").click();
-    await button(page, "Shift 2 · #0").waitFor();
+    await button(page, "Shift 2 · #0").click();
+    const shift = page.getByRole("combobox", { name: "Time on ice" });
+    await shift.waitFor();
+    assert.equal(await clock(page).getAttribute("min"), "210");
+    assert.equal(await clock(page).getAttribute("max"), "298");
+    assert.equal(await button(page, "Completed pass").count(), 0);
+    await shift.selectOption({ label: "Shift 1 · #0" });
+    await frame(page, "blue");
+    assert.equal(await clock(page).getAttribute("min"), "0");
+    assert.equal(await clock(page).getAttribute("max"), "119");
+    await button(page, "Goal for · 1–0").click();
+    await frame(page, "blue");
+    assert.equal(await clock(page).inputValue(), "24");
+    await shift.selectOption({ label: "Full game" });
+    assert.equal(await clock(page).getAttribute("max"), "430");
+    const events = page.getByRole("combobox", { name: "Show events" });
+    await events.selectOption({ label: "During shifts · #0" });
+    await button(page, "Completed pass").waitFor();
+    assert.equal(await button(page, "Shift 2 · #0").count(), 0);
+    await radio(page, "Shifts").click();
+    await button(page, "Play all shifts").click();
+    await page.getByText("Shift 1 of 2", { exact: true }).waitFor();
+    await button(page, "Pause").click();
+    await clock(page).fill("118.5");
+    await frame(page, "green");
+    await button(page, "Play").click();
+    await page.getByText("Shift 2 of 2", { exact: true }).waitFor();
+    await button(page, "Pause").click();
+    await button(page, "Stop after shift").click();
+    assert.equal(await button(page, "Play all shifts").count(), 1);
+    assert.equal(await clock(page).getAttribute("min"), "210");
+    assert.ok(Number(await clock(page).inputValue()) >= 210);
+    await privateScreen(page);
   }
   await button(page, "Back").click();
   await date.waitFor();
@@ -291,6 +373,127 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     paired(traffic.replays.slice(before), 0);
   }
   const { page } = t;
+  await button(page, "Completed pass").click();
+  await frame(page, "blue");
+  assert.equal(await clock(page).inputValue(), "14");
+  await button(page, "After 0:15.4").click();
+  await frame(page, "green");
+  assert.equal(await clock(page).inputValue(), "15.4");
+  await button(page, "Back to timeline").click();
+  assert.equal(await clock(page).getAttribute("max"), "3600");
+  await page
+    .getByRole("combobox", { name: "Show events" })
+    .selectOption({ label: "Puck control" });
+  await button(page, "Our puck").click();
+  assert.equal(await clock(page).inputValue(), "36");
+  await page
+    .getByRole("combobox", { name: "Show events" })
+    .selectOption({ label: "All events" });
+  await button(page, "Contact to review").waitFor();
+  await button(page, "Player view").click();
+  const jerseyMap = page.getByRole("combobox", { name: "Number and color" });
+  await jerseyMap.selectOption({ label: "#85 · Light blue" });
+  const map = page.locator(".rp-sheet");
+  await map.waitFor();
+  await page.getByText("150 positions", { exact: true }).waitFor();
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "29.8");
+  await page
+    .getByText("Following #85 · Light blue", { exact: true })
+    .waitFor({ state: "attached" });
+  await map.scrollIntoViewIfNeeded();
+  await capture?.(t, staff ? "rally-heat" : "stride-heat");
+  await radio(page, "Skate line").click();
+  await button(page, "Previous position").click();
+  await page.locator(".rp-sheet polyline").waitFor({ state: "attached" });
+  assert.equal(await clock(page).inputValue(), "29.6");
+  await page.getByRole("switch", { name: "Trail on video" }).check();
+  await map.scrollIntoViewIfNeeded();
+  await capture?.(t, staff ? "rally-line" : "stride-line");
+  await jerseyMap.selectOption({ label: "#85 · Purple" });
+  await page.getByText("50 positions", { exact: true }).waitFor();
+  await page
+    .getByText("Following #85 · Purple", { exact: true })
+    .waitFor({ state: "attached" });
+  assert.equal(await clock(page).inputValue(), "30");
+  await map.click();
+  const landed = Number(await clock(page).inputValue());
+  assert.ok(landed >= 30 && landed < 40);
+  const chart = page.getByRole("region", { name: "Jersey timeline" });
+  const paths = button(chart, "Puck paths");
+  const trail = page.getByRole("switch", { name: "Puck trail" });
+  assert.equal(await trail.isChecked(), false);
+  await paths.press("Home");
+  await paths.press("Enter");
+  await page
+    .locator(".rp-sheet .rp-puck-dots circle")
+    .first()
+    .waitFor({ state: "attached" });
+  assert.equal(await clock(page).inputValue(), "30.4");
+  assert.equal(await trail.isChecked(), true);
+  await button(page, "Next path · 0:34.2").click();
+  await button(page, "Next path · 0:30.4").waitFor();
+  assert.equal(await clock(page).inputValue(), "34.2");
+  await trail.uncheck();
+  assert.equal(await page.locator(".rp-sheet .rp-puck-dots").count(), 0);
+  await chart.scrollIntoViewIfNeeded();
+  const fit = button(chart, "Fit marks");
+  assert.equal(await fit.getAttribute("aria-pressed"), "true");
+  await fit.click();
+  assert.equal(await fit.getAttribute("aria-pressed"), "false");
+  await fit.click();
+  assert.equal(await fit.getAttribute("aria-pressed"), "true");
+  await button(chart, "Jersey sightings").press("Home");
+  await button(chart, "Jersey sightings").press("ArrowRight");
+  await button(chart, "Jersey sightings").press("Enter");
+  await page
+    .getByText("Following #85 · Purple", { exact: true })
+    .waitFor({ state: "attached" });
+  assert.equal(await clock(page).inputValue(), "30.2");
+  await chart.scrollIntoViewIfNeeded();
+  await capture?.(t, staff ? "rally-chart" : "stride-chart");
+  const filter = page.getByRole("combobox", { name: "Show events" });
+  await filter.selectOption({ label: "In view · #85 · Purple" });
+  assert.equal(await button(page, "Completed pass").count(), 0);
+  assert.equal(await button(page, "Contact to review").count(), 0);
+  assert.equal(await chart.locator('[data-mark="highlight"]').count(), 1);
+  assert.equal(
+    await page.locator('.rp-event-marks [data-kind="highlight"]').count(),
+    1,
+  );
+  await button(page, "Shot").click();
+  await button(page, "Watch highlight").waitFor();
+  await map.waitFor();
+  assert.equal(await clock(page).inputValue(), "32");
+  await button(page, "Back to timeline").click();
+  assert.equal(await filter.inputValue(), "visible");
+  assert.ok(await radio(page, "Skate line").isChecked());
+  assert.ok(
+    await button(page, "Shot").evaluate((b) => document.activeElement === b),
+  );
+  // A coaching review and a linked drill return must preserve the exact
+  // number-and-color scope rather than falling through to later footage.
+  await button(page, "Outlet support").first().click();
+  await button(page, "Low outlet").click();
+  await page
+    .getByRole("heading", { name: "Low outlet", exact: true })
+    .waitFor();
+  await button(page, "Back").click();
+  await button(page, "All moments").waitFor();
+  await chart.waitFor();
+  assert.equal(await button(page, "Next moment").count(), 0);
+  await button(page, "All moments").click();
+  assert.equal(await filter.inputValue(), "visible");
+  assert.equal(await button(page, "Completed pass").count(), 0);
+  await filter.selectOption({ label: "All events" });
+  assert.equal(await chart.locator('[data-mark="highlight"]').count(), 3);
+  assert.equal(
+    await page.locator('.rp-event-marks [data-kind="highlight"]').count(),
+    3,
+  );
+  await privateScreen(page);
+  await button(page, "Player view").click();
+  await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
   await button(page, "Outlet support").first().click();
   await frame(page, "blue");
   assert.equal(await clock(page).inputValue(), "33");
@@ -305,6 +508,13 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
       exact: true,
     })
     .waitFor();
+  const jersey = page.getByRole("group", { name: "Jersey frames" });
+  assert.equal(await jersey.count(), 0);
+  assert.equal(await button(page, "Low outlet").count(), 1);
+  assert.equal(
+    await page.locator(".rp-inline-advice").count(),
+    t.size[1] >= 1100 ? 0 : 1,
+  );
   await capture?.(t, staff ? "rally-frames" : "stride-frames");
   await button(page, "Low outlet").click();
   await page
@@ -324,6 +534,24 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(page, "All moments").click();
   assert.equal(await clock(page).getAttribute("max"), "3600");
   assert.equal(await clock(page).inputValue(), "92");
+  if (!staff) {
+    await button(page, "Wall receptions").click();
+    await frame(page, "blue");
+    // The default director is opposite each print. Require the decoded
+    // shirt view at both timestamps, then the director at the decision.
+    await button(jersey, "Show #19 · Blue at 1:54.2").click();
+    await frame(page, "green");
+    assert.equal(await clock(page).inputValue(), "114.2");
+    await button(jersey, "Show #19 · Blue at 1:58.0").click();
+    await frame(page, "blue");
+    assert.equal(await clock(page).inputValue(), "118");
+    await capture?.(t, "stride-print");
+    await freeze(page, "Decision 1:57", 117, "green");
+    await button(page, "All moments").click();
+    assert.equal(await jersey.count(), 0);
+  } else {
+    assert.equal(await button(page, "Wall receptions").count(), 0);
+  }
   await button(t.page, "Back").click();
   await button(t.page, "Game replays").waitFor();
   if (staff)

@@ -33,9 +33,57 @@ export const reverse = (side: Side): Side =>
 export type Angle = "rink" | "goalie";
 /** Agreed source frame times in game seconds, around this read's decision at `at`. */
 export type ReviewedSequence = { before: number; after: number };
+export type JerseyPrint = { number: number; color?: number };
+/** Keep the original microsecond clock through the processor, Workshop and player. */
+export function sightingTimes(
+  c: { start: number; end: number },
+  pair: unknown,
+): [number, number] | undefined {
+  if (!Array.isArray(pair) || pair.length !== 2) return;
+  const [first, last] = pair;
+  if (
+    Number.isFinite(c.start) &&
+    Number.isFinite(c.end) &&
+    c.start >= 0 &&
+    Number.isFinite(first) &&
+    Number.isFinite(last) &&
+    first >= c.start &&
+    last < c.end &&
+    Math.round((last - first) * 1e6) >= 400000
+  )
+    return [first, last];
+}
+/** Upper torso on the published 3840 by 1920 panorama, in seenAt order. */
+export type JerseyPoints = [[number, number], [number, number]];
+export function validJerseyPoints(value: unknown): value is JerseyPoints {
+  const point = (p: unknown) =>
+    Array.isArray(p) &&
+    p.length === 2 &&
+    Number.isInteger(p[0]) &&
+    p[0] >= 0 &&
+    p[0] < 3840 &&
+    Number.isInteger(p[1]) &&
+    p[1] >= 0 &&
+    p[1] < 1920;
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    point(value[0]) &&
+    point(value[1])
+  );
+}
+/** Half-open intervals in game seconds, limited to reviewed frames on this reel. */
+export type ControlWindow = {
+  start: number;
+  end: number;
+  control: "ours" | "theirs" | "loose" | "contested" | "player";
+};
 export type ClipMarker = {
+  sourceStart?: number;
+  print?: JerseyPrint & { seenAt?: [number, number]; points?: JerseyPoints };
   reel?: string;
   replay?: { start: number; end: number };
+  control?: ControlWindow[];
   id: string;
   at: number;
   sequence?: ReviewedSequence;
@@ -44,6 +92,7 @@ export type ClipMarker = {
   matched: boolean;
 };
 export type EvidenceGame = {
+  print?: JerseyPrint;
   id: string;
   title: string;
   at: number;

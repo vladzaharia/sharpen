@@ -14,11 +14,13 @@ import { InputError } from "../src/errors";
 import { lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import { reviewOrder } from "../src/team/coaching/review-order";
+import { challenge } from "../src/team/coaching/service";
 import type { RunRequest } from "../src/team/coaching/video-api";
 import { videoOperation } from "../src/team/coaching/video-service";
 import type { CoachingActor } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
 import { guildId, nextId, userId, workshop } from "./helpers";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -260,6 +262,166 @@ it("previews one team game without a hold and dispatches once across Workshop re
   });
 });
 
+it("binds a private preview and its receipt to the exact sweater color across eviction", async () => {
+  const request = own();
+  const link = { personId: "t-a", number: 0, goalie: false, color: 14 };
+  request.assignment = { expectedSide: "home", numbers: [link] };
+  const changed = {
+    ...request,
+    assignment: { ...request.assignment, numbers: [{ ...link, color: 9 }] },
+  };
+  const token = await run(({ sql, submit, receipts }) => {
+    sql.exec("UPDATE games SET kind='scrimmage',home=NULL WHERE id='game'");
+    const { confirmation } = submit([request]).result;
+    expect(() => submit([changed], confirmation)).toThrow(InputError);
+    receipts();
+    return confirmation;
+  });
+  await evictDurableObject(workshop());
+  await run(({ submit, receipts }) => {
+    expect(() => submit([changed], token)).toThrow(InputError);
+    receipts();
+    expect(
+      submit([request], token).dispatch[0]?.request.assignment.numbers,
+    ).toStrictEqual([{ number: 0, goalie: false, color: 14 }]);
+    receipts(request.id);
+  });
+  await evictDurableObject(workshop());
+  await run(({ submit, receipts }) => {
+    expect(() => submit([changed], token)).toThrow(InputError);
+    expect(submit([request], token).dispatch).toEqual([]);
+    receipts(request.id);
+  });
+});
+
+it.each(["link", "relink", "dispute", "restore"])(
+  "expires a private preview when a %s changes a selected skater",
+  async (action) => {
+    const request = own();
+    request.assignment = {
+      expectedSide: "home",
+      numbers: [
+        { personId: "t-a", number: 0, color: 14, goalie: false },
+        { personId: "t-b", number: 0, color: 11, goalie: false },
+      ],
+    };
+    const confirmation = await run(({ sql, submit, storage, receipts }) => {
+      sql.exec("UPDATE games SET kind='scrimmage',home=NULL WHERE id='game'");
+      if (action === "relink")
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id) VALUES ('player','t-a')",
+        );
+      const report = JSON.stringify({
+        role: "skater",
+        number: 0,
+        url: "",
+        seconds: 30,
+        shifts: 1,
+        longest: 30,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        partners: [],
+      });
+      const add = () =>
+        sql.exec(
+          "INSERT INTO game_film(game_id,person_id,report) VALUES ('game','t-a',?)",
+          report,
+        );
+      if (action === "dispute" || action === "restore") add();
+      const { confirmation } = submit([request]).result;
+      if (action === "link")
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id) VALUES ('player','t-a')",
+        );
+      else if (action === "relink")
+        sql.exec(
+          "UPDATE profiles SET person_id='t-b' WHERE discord_id='player'",
+        );
+      else {
+        storage.transactionSync(() =>
+          challenge(sql, { ...captain, staff: false, personId: "t-a" }, "game"),
+        );
+        if (action === "restore") add();
+      }
+      receipts();
+      return confirmation;
+    });
+    await evictDurableObject(workshop());
+    await run(({ submit, receipts }) => {
+      expect(() => submit([request], confirmation)).toThrow(/changed/i);
+      receipts();
+      const review = submit([request]);
+      expect(
+        submit([request], review.result.confirmation).dispatch,
+      ).toHaveLength(1);
+    });
+  },
+);
+
+it("checks number-only history and withdraws only the disputed color on a late arrival", async () => {
+  const request = own();
+  const old = scrimmageFixture("2030-01-06");
+  const links = [
+    { personId: "t-a", number: 0, color: 14, goalie: false },
+    { personId: "t-b", number: 0, color: 11, goalie: false },
+  ];
+  request.assignment = { expectedSide: "home", numbers: links };
+  const original = await run(({ sql, submit, receipts }) => {
+    sql.exec(
+      "UPDATE games SET kind='scrimmage',home=NULL,local_date=?,starts_at=?,ends_at=? WHERE id='game'",
+      old.date,
+      old.startsAt - 2400,
+      old.endsAt,
+    );
+    sql.exec(
+      "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t',?,?)",
+      old.date,
+      JSON.stringify(old),
+    );
+    const { confirmation } = submit([request]).result;
+    sql.exec(
+      "INSERT INTO hone_scrimmage_links VALUES ('t',?,0,'t-a')",
+      old.date,
+    );
+    for (const numbers of [[links[1]], [{ ...links[0], number: 8 }]]) {
+      expect(() =>
+        submit([
+          {
+            ...request,
+            assignment: {
+              ...request.assignment,
+              numbers: numbers as typeof links,
+            },
+          },
+        ]),
+      ).toThrow(/report/i);
+    }
+    receipts();
+    return confirmation;
+  });
+  await evictDurableObject(workshop());
+  await run(({ sql, submit, storage, receipts }) => {
+    expect(() => submit([request], original)).toThrow(/changed/i);
+    receipts();
+    const live = submit([request]).result;
+    expect(submit([request], live.confirmation).dispatch).toHaveLength(1);
+    storage.transactionSync(() =>
+      challenge(
+        sql,
+        { ...captain, staff: false, personId: "t-a" },
+        `scrimmage-${old.date}`,
+      ),
+    );
+    expect(
+      sql
+        .exec("SELECT number,color,disputed FROM hone_numbers ORDER BY color")
+        .toArray(),
+    ).toEqual([
+      { number: 0, color: 11, disputed: 0 },
+      { number: 0, color: 14, disputed: 1 },
+    ]);
+  });
+});
 it("binds a confirmation to the actor, team, Pacific month and exact ordered inputs", () =>
   run(({ submit, receipts }) => {
     const first = scout(1),

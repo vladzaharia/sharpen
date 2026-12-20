@@ -8,6 +8,7 @@ from pathlib import Path
 
 import cv2 as cv
 import numpy as np
+
 from vision import VisionError, _focus_numbers
 from vision.detection import Player, dark_points, motion
 from vision.index import coverage
@@ -72,7 +73,9 @@ class EvidenceTests(unittest.TestCase):
     def test_ocr_requires_readable_whole_digits_and_two_independent_images(self) -> None:
         patch = np.full((50, 73, 3), 236, np.uint8)
         self.assertIsNone(read_number(patch))
-        cv.putText(patch, "17", (13, 38), cv.FONT_HERSHEY_SIMPLEX, 1.1, (22, 22, 22), 3, cv.LINE_AA)
+        cv.putText(
+            patch, "17", (13, 38), cv.FONT_HERSHEY_SIMPLEX, 1.1, (22, 22, 22), 3, cv.LINE_AA
+        )
         self.assertEqual(read_number(patch), "17")
         self.assertIsNone(read_number(patch[30:]))
         self.assertIsNone(read_number(patch[:, :44]))
@@ -127,6 +130,41 @@ class EvidenceTests(unittest.TestCase):
         self.assertIs(select(pool, 1, "away", numbers)[0].item, ordinary)
         self.assertIsNone(ordinary.evidence("home", False)[0]["number"])
         self.assertIsNone(matched.evidence("away", False)[0]["side"])
+
+    def test_empty_roster_only_enables_print_ranking_on_approved_feeds(self) -> None:
+        ordinary, mapped = proposal(0, quality=94), proposal(1, quality=84)
+        for item in (ordinary, mapped):
+            for sample in item.frames:
+                sample.players[1].number = "25"
+                sample.players[1].side = "home"
+        pool = [ordinary, mapped]
+        flat = select([ordinary], 1, "home", set())[0].score
+        self.assertIs(select(pool, 1, "home", set())[0].item, ordinary)
+        mapped.source.review_prints = True
+        ranked = select(pool, 2, "home", set())
+        self.assertIs(ranked[0].item, mapped)
+        self.assertEqual(select([ordinary], 1, "home", set())[0].score, flat)
+        self.assertIs(select(pool, 1, "home", {"31"})[0].item, ordinary)
+        self.assertIs(select(pool, 1, "away", set())[0].item, ordinary)
+
+    def test_same_digits_with_two_confirmed_sweaters_balance_separately(self) -> None:
+        links = [{"number": 0, "color": 14}, {"number": 0, "color": 11}]
+        wanted = _focus_numbers(links, session=True)
+        self.assertEqual(wanted, {"0@14", "0@11"})
+        self.assertEqual(_focus_numbers(links + links[:1], session=True), {"0@11"})
+        self.assertEqual(_focus_numbers([{"number": 0}], session=True), set())
+        self.assertEqual(_focus_numbers(links), set())
+        blue, purple, red = [proposal(i, quality=85 + i) for i in range(3)]
+        for p, c in [(blue, 14), (purple, 11), (red, 4)]:
+            p.source.review_sweaters = True
+            for sample in p.frames:
+                sample.players[1].number = "0"
+                sample.players[1].sweater = c
+        self.assertIs(select([blue, purple, red], 1, None, wanted)[0].item, purple)
+        purple.frames[2].players[1].sweater = 4
+        self.assertIs(select([blue, purple, red], 1, None, wanted)[0].item, blue)
+        self.assertIsNone(purple.focus_print(1))
+        self.assertEqual(blue.evidence(None, True)[0]["number"], "0")
 
     def test_excessive_fragmentation_does_not_bridge_gaps(self) -> None:
         spans = [(t * 2000, t * 2000 + 1000) for t in range(33)]

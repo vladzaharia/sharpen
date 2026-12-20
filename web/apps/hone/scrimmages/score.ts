@@ -10,6 +10,7 @@ export function scoring(session: Scrimmage) {
       else them++;
       return {
         ...goal,
+        forTeam,
         title: `${us}–${them}`,
         detail: forTeam ? "For" : "Against",
       };

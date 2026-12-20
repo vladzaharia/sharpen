@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 
 import cv2 as cv
 import numpy as np
@@ -85,8 +86,14 @@ class Uprights:
         self.ends = (_End(), _End())
 
     def filter(self, image: Image, players: list[Player], ms: int) -> list[Player]:
+        return self.screen(image, players, ms)[0]
+
+    def screen(
+        self, image: Image, players: list[Player], ms: int
+    ) -> tuple[list[Player], Callable[[Box], bool]]:
+        """Observe once and reuse this exposure's bare-post test for anonymous boxes."""
         if image.shape != (1920, 3840, 3):
-            return players
+            return players, lambda _: False
         planes: list[Image] = []
         for end, (x, y) in zip(self.ends, END_CROPS, strict=True):
             # Sample the same image as the detector. The independent 30 Hz
@@ -97,13 +104,18 @@ class Uprights:
             end.observe(plane, ms)
             planes.append(plane)
 
-        def keep(player: Player) -> bool:
-            if player.pano_box is None or player.number is not None or player.side is not None:
-                return True
-            u, v, w, h = player.pano_box
+        def bare(box: Box) -> bool:
+            u, v, w, h = box
             side = int(u >= 1920)
             x, y = END_CROPS[side]
             left = 320 - (u - x) - w if side else u - x
-            return not self.ends[side].bare(planes[side], (left, v - y, w, h), ms)
+            return self.ends[side].bare(planes[side], (left, v - y, w, h), ms)
 
-        return [p for p in players if keep(p)]
+        return [
+            p
+            for p in players
+            if p.pano_box is None
+            or p.number is not None
+            or p.side is not None
+            or not bare(p.pano_box)
+        ], bare

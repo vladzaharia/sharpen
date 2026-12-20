@@ -6,6 +6,7 @@
 !video/livebarn/*.mjs
 !video/vision/
 !video/vision/*.py
+!video/vision/digits.onnx
 !video/vision/requirements.txt
 !video/reviewer/
 !video/reviewer/*.py

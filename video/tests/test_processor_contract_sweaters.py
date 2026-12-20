@@ -1,0 +1,80 @@
+"""Private job links bind one sweater to one number for this session only."""
+
+from __future__ import annotations
+
+import unittest
+
+from test_processor import request
+
+from processor.contract import JobError, validate
+from reviewer.contract import ReviewError
+
+
+class SweaterContractTests(unittest.TestCase):
+    def test_palette_is_optional_for_legacy_sessions_and_never_defaults(self) -> None:
+        for kind in ("practice", "scrimmage"):
+            self.assertFalse(validate(request(kind=kind, jerseyColors=None)).links)
+            for color in range(1, 17):
+                links = [
+                    {"number": 0, "goalie": False, "color": color},
+                    {"number": 99, "goalie": False},
+                ]
+                scope = validate(request(kind=kind, numbers=links, jerseyColors=None))
+                self.assertTrue(scope.assigned(0, False, color))
+                self.assertFalse(scope.assigned(0, True, color))
+                self.assertFalse(scope.assigned(0, False))
+                self.assertFalse(scope.assigned(99, False))
+        goalie = {"number": 0, "goalie": True, "color": 16}
+        self.assertTrue(
+            validate(request(kind="practice", numbers=[goalie])).assigned(0, True, 16)
+        )
+        with self.assertRaisesRegex(JobError, "invalid_numbers"):
+            validate(request(kind="scrimmage", numbers=[goalie]))
+
+    def test_only_positive_palette_codes_and_no_additional_fields(self) -> None:
+        link = {"number": 0, "goalie": False}
+        color: object
+        for color in (None, True, False, 0, -1, 17, 1.0, "1", [], {}):
+            with (
+                self.subTest(color=color),
+                self.assertRaisesRegex(ReviewError, "invalid_numbers"),
+            ):
+                validate(request(kind="practice", numbers=[dict(link, color=color)]))
+        colored = dict(link, color=8)
+        for links in (
+            [dict(colored, personId="local")],
+            [dict(colored, name="local")],
+            [colored, link],
+            [link, colored],
+            [colored, dict(colored)],
+            [colored, dict(colored, goalie=True)],
+        ):
+            with self.subTest(links=links), self.assertRaisesRegex(JobError, "invalid_numbers"):
+                validate(request(kind="practice", numbers=links))
+
+    def test_roles_are_per_sweater_and_number_and_all_links_count(self) -> None:
+        dark = {"number": 0, "goalie": False, "color": 9}
+        light = dict(dark, color=1, goalie=True)
+        for links in ([dark, light], [light, dark]):
+            scope = validate(request(kind="practice", numbers=links))
+            self.assertTrue(scope.assigned(0, True, 1))
+            self.assertTrue(scope.assigned(0, False, 9))
+            self.assertFalse(scope.assigned(0, False, 1))
+            self.assertFalse(scope.assigned(0, True, 9))
+            self.assertFalse(scope.assigned(0, False, 2))
+            with self.assertRaisesRegex(JobError, "invalid_numbers"):
+                validate(request(kind="scrimmage", numbers=links))
+        many = [dict(dark, number=i // 2, color=1 + i % 2) for i in range(51)]
+        validate(request(kind="scrimmage", numbers=many[:50]))
+        with self.assertRaisesRegex(JobError, "invalid_numbers"):
+            validate(request(kind="scrimmage", numbers=many))
+
+    def test_games_keep_side_kits_and_scouts_never_accept_links(self) -> None:
+        link = {"number": 0, "goalie": False}
+        for kind in ("game", "playoff"):
+            self.assertTrue(validate(request(kind=kind, numbers=[link])).assigned(0, False))
+            with self.assertRaisesRegex(ReviewError, "invalid_numbers"):
+                validate(request(kind=kind, numbers=[dict(link, color=1)]))
+            for level in ("medium", "deep"):
+                with self.assertRaisesRegex(JobError, "invalid_numbers"):
+                    validate(request(kind=kind, level=level, numbers=[link]))

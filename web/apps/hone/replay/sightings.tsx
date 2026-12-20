@@ -1,0 +1,224 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { IconButton, Options } from "../../../../packages/ui/src";
+import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
+import {
+  printColor,
+  printKey,
+  printNumber,
+  sightingLabel,
+} from "../../../../src/team/coaching/replay-print";
+import {
+  type Sighting,
+  validSightings,
+} from "../../../../src/team/coaching/replay-sightings";
+import type { ScrimmageSkater } from "../../../../src/team/coaching/scrimmage-types";
+import type { ReadReplay } from "./access";
+import type { JerseyList } from "./surface";
+import { replayClock } from "./timeline";
+
+type Catalog = Map<number, number[]>;
+
+export function byNumber(rows: Sighting[]): Catalog {
+  const out: Catalog = new Map();
+  for (const [ms, jersey, color] of rows) {
+    const key = printKey(jersey, color);
+    const times = out.get(key);
+    if (times) times.push(ms / 1000);
+    else out.set(key, [ms / 1000]);
+  }
+  return out;
+}
+
+const none: Catalog = new Map();
+
+// The time list is optional. Read it only on demand and discard the
+// result along with the recording or authorization it came from.
+export function useSightings(
+  enabled: boolean,
+  id: string,
+  load: ReadReplay,
+  index: ReplayIndex,
+  unavailable: () => void,
+) {
+  const [data, set] = useState<{
+    id: string;
+    load: ReadReplay;
+    index: ReplayIndex;
+    list: Catalog;
+  }>();
+  const list =
+    data?.id === id && data.load === load && data.index === index
+      ? data.list
+      : undefined;
+  const reject = useEffectEvent(unavailable);
+  useEffect(() => {
+    if (!enabled || list) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function request() {
+      try {
+        const response = await load(id, { sightings: 1 }, signal);
+        if (signal.aborted) return;
+        if (!response.ok) {
+          reject();
+          return;
+        }
+        const rows: unknown = await response.json();
+        if (!signal.aborted)
+          set({
+            id,
+            load,
+            index,
+            list: validSightings(rows, index) ? byNumber(rows) : none,
+          });
+      } catch {
+        if (!signal.aborted) reject();
+      }
+    }
+    void request();
+    return () => controller.abort();
+  }, [enabled, id, load, index, list]);
+  return {
+    catalog: enabled ? (list ?? none) : none,
+    loading: enabled && !list,
+  };
+}
+
+type Choice = { id: string; name: string; number: number; at?: number };
+
+function compareJerseys(a: Choice, b: Choice) {
+  return (
+    printNumber(a.number) - printNumber(b.number) ||
+    printColor(a.number) - printColor(b.number)
+  );
+}
+
+export function jerseyOptions(
+  readings: JerseyList | undefined,
+  list: Catalog,
+  now: number,
+  report?: Pick<ScrimmageSkater, "number" | "shiftStarts" | "shiftSeconds">,
+): Choice[] {
+  // A dated shift is a search hint, never a kit assignment. Show every matching
+  // color and leave selection to the viewer. Unreadable colors stay separate.
+  const i =
+    report?.shiftStarts.findIndex(
+      (start, j) => start <= now && now < start + (report.shiftSeconds[j] ?? 0),
+    ) ?? -1;
+  const start = report?.shiftStarts[i];
+  const withinShift = (key: number, t: number) =>
+    start !== undefined &&
+    report !== undefined &&
+    printColor(key) > 0 &&
+    printNumber(key) === report.number &&
+    start <= t &&
+    t < start + (report.shiftSeconds[i] ?? 0);
+  const here = readings?.numbers ?? [];
+  const instant = here.map((key) => ({
+    id: `frame-${readings?.revision}-${key}`,
+    name: sightingLabel(key),
+    number: key,
+  }));
+  const later: Choice[] = [];
+  for (const [key, times] of list) {
+    if (here.includes(key)) continue;
+    // Each option names the exact destination. Never silently change a
+    // local selection into a seek after a native menu has been opened.
+    const candidates = withinShift(key, now)
+      ? times.filter((t) => withinShift(key, t))
+      : [];
+    const at =
+      candidates.find((t) => t > now + 0.2) ??
+      candidates.at(-1) ??
+      times.find((t) => t > now + 0.2) ??
+      times[0];
+    if (at !== undefined && Math.abs(at - now) > 0.2)
+      later.push({
+        id: `jump-${key}-${at}`,
+        name: `${sightingLabel(key)} · ${replayClock(at)}`,
+        number: key,
+        at,
+      });
+  }
+  const options: Choice[] = [
+    ...instant.sort(compareJerseys),
+    ...later.sort(compareJerseys),
+  ];
+  if (start === undefined) return options;
+  return options.sort(
+    (a, b) =>
+      Number(withinShift(b.number, b.at ?? now)) -
+      Number(withinShift(a.number, a.at ?? now)),
+  );
+}
+
+export function nearby(times: number[], now: number) {
+  return {
+    previous: times.findLast((t) => t < now - 0.2),
+    current: times.find((t) => Math.abs(t - now) <= 0.2),
+    next: times.find((t) => t > now + 0.2),
+  };
+}
+
+export function Sightings({
+  number,
+  times,
+  now,
+  jump,
+}: {
+  number: number;
+  times: number[];
+  now: number;
+  jump: (seconds: number) => void;
+}) {
+  const label = sightingLabel(number);
+  const { previous, current, next } = nearby(times, now);
+  const options = useMemo(
+    () =>
+      times.map((t) => ({
+        id: String(t),
+        name: replayClock(t),
+      })),
+    [times],
+  );
+  return (
+    <section
+      className="rp-line rp-sightings"
+      aria-label={`Sightings of ${label}`}
+    >
+      <strong>
+        {label} ·{" "}
+        {times.length === 1 ? "1 sighting" : `${times.length} sightings`}
+      </strong>
+      <div className="rp-line">
+        <IconButton
+          label="Previous sighting"
+          variant="quiet"
+          disabled={previous === undefined}
+          onClick={() => previous !== undefined && jump(previous)}
+        >
+          <ChevronLeft size={19} aria-hidden />
+        </IconButton>
+        <Options
+          aria-label={`Jump to ${label}`}
+          value={current === undefined ? "" : String(current)}
+          empty="Jump to"
+          options={options}
+          onChange={(e) => {
+            const time = times.find((t) => String(t) === e.currentTarget.value);
+            if (time !== undefined) jump(time);
+          }}
+        />
+        <IconButton
+          label="Next sighting"
+          variant="quiet"
+          disabled={next === undefined}
+          onClick={() => next !== undefined && jump(next)}
+        >
+          <ChevronRight size={19} aria-hidden />
+        </IconButton>
+      </div>
+    </section>
+  );
+}

@@ -7,6 +7,10 @@ import {
   ListRow,
   RowList,
 } from "../../../../packages/ui/src";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
 import { plural, stamp } from "../../../team/format";
@@ -134,7 +138,7 @@ export function History({ desk }: { desk: Desk }) {
             {corrections.map((c) => (
               <ListRow
                 key={JSON.stringify([c.job, c.id])}
-                name={`${c.player} · #${c.number}`}
+                name={`${c.player} · ${printLabel(printKey(c.number, c.color))}`}
                 meta={stamp(c.at)}
                 action={button(
                   c.job,

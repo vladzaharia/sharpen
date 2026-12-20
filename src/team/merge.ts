@@ -7,7 +7,12 @@ import {
 } from "../copy";
 import { InputError } from "../errors";
 import { repointProfile } from "../profiles";
-import { checkReviewJerseys, withdrawSkates } from "./coaching/people";
+import {
+  checkReviewJerseys,
+  filmReceipt,
+  recheckFilm,
+  withdrawSkates,
+} from "./coaching/people";
 import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
@@ -72,11 +77,11 @@ const ROWS: Spec[] = [
   },
   { table: "player_kinds", column: "person_id", key: ["team_id"] },
   { table: "game_film", column: "person_id", key: ["game_id"] },
-  // Unlink follows only the original jersey and role. A later dispute stays with it.
+  // Unlink follows the original number, sweater and role. A later dispute stays with it.
   {
     table: "hone_numbers",
     column: "person_id",
-    key: ["job", "number", "goalie"],
+    key: ["job", "number", "color", "goalie"],
     unique: ["job"],
   },
   { table: "availability", column: "person_id", key: ["game_id"] },
@@ -286,6 +291,7 @@ type Moved = {
   table: string;
   column?: string;
   key: Row;
+  film?: string;
   originals?: Stored[];
   opened?: string[];
   /** A pass list rewritten in place: the value before and after. */
@@ -540,7 +546,10 @@ function moveRows(
         personValue(s, from),
         ...key.values,
       );
-      moved.push({ table: s.table, key: pick(row, s.key) });
+      const item: Moved = { table: s.table, key: pick(row, s.key) };
+      if (s.table === "game_film")
+        item.film = filmReceipt(sql, row.game_id as string, to);
+      moved.push(item);
     } else if (s.collide === "vacate") {
       sql.exec(
         `UPDATE ${s.table} SET ${s.column} = NULL WHERE ${s.column} = ?${key.sql}`,
@@ -1035,7 +1044,20 @@ export function unlinkAccount(
     }
     const s = spec(item.table, item.column);
     const where = s.where ? ` AND ${s.where}` : "";
-    const key = match(Object.keys(item.key), item.key);
+    // A later import belongs to the reviewed roster row. Older moves
+    // without a receipt cannot prove that this is the original assignment.
+    if (
+      s.table === "game_film" &&
+      (!item.film ||
+        filmReceipt(sql, item.key.game_id as string, to) !== item.film)
+    ) {
+      miss(s.table);
+      continue;
+    }
+    // A pre-color move can only reclaim the original uncolored assignment.
+    const priorKey =
+      s.table === "hone_numbers" ? { color: 0, ...item.key } : item.key;
+    const key = match(Object.keys(priorKey), priorKey);
     if (
       !sql.exec(
         `UPDATE OR IGNORE ${s.table} SET ${s.column} = ? WHERE ${s.column} = ?${where}${key.sql}`,
@@ -1053,6 +1075,12 @@ export function unlinkAccount(
       continue;
     }
     if (!exists(sql, item.table)) continue;
+    // New links refuse a duplicate report. Never resurrect an old collision
+    // over a later correction or a withdrawn import.
+    if (item.table === "game_film") {
+      miss(item.table);
+      continue;
+    }
     const s = spec(item.table);
     if (item.vacated) {
       const key = match(s.key, item.row);
@@ -1121,6 +1149,7 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
+  if (exists(sql, "hone_numbers")) recheckFilm(sql, from, to);
   onUnmerged(sql, to, from, now);
   recountMoved(sql, from, to, now, set);
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);

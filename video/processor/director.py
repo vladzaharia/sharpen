@@ -14,22 +14,29 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from vision.iceplane import reproject_box
+
 HZ = 5
 US = 1_000_000
 STEP = US // HZ
+MIN_STEP_US = 100_000
+MAX_STEP_US = 300_000
 WIDTH, HEIGHT = 3840, 1920
 LIMIT = 24
+MAX_STEPS = 12
+MAX_LINK_US = 2_600_000
 MAX_PART_SECONDS = 20.1
 PART_TICKS = 2 * math.ceil(MAX_PART_SECONDS * HZ) + 1
 DEFAULT_LENS = (0.0, 20.0, 0.0)
 Vec = tuple[float, float, float]
 Array = NDArray[np.float64]
-Track = tuple[int, int, float, float, float]  # anonymous ID, streak, x, y, height
 Observation = tuple[int, float, list[list[int]], bool]
 
 
 def _number(value: object, low: float, high: float) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high
+    return (
+        isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high
+    )
 
 
 def _check(ok: object) -> None:
@@ -38,34 +45,83 @@ def _check(ok: object) -> None:
 
 
 @dataclass(slots=True)
+class _Mark:
+    local: int
+    quality: int
+    previous: int = 0
+    following: int = 0
+
+
+@dataclass(slots=True)
+class _Track:
+    """Last retained measurement, kept only until the proposed return."""
+
+    mark: _Mark
+    box: list[int]
+    sample: int
+    at_us: int
+    number: int = -1
+    color: int = 0
+    age: int = 1
+
+
+@dataclass(slots=True)
 class _Frame:
     source: int
     at: float
     tracks: list[list[int]]
     cut: bool
-    locals: list[int] = field(default_factory=list)
-    quality: list[int] = field(default_factory=list)
+    marks: list[_Mark] = field(default_factory=list)
 
-    def spots(self) -> list[list[int | None]]:
+    @property
+    def at_us(self) -> int:
+        return round(self.at * US)
+
+    def spots(self, calibrated: bool = False) -> list[list[int | None]]:
         # Keep all contacts, including those outside Auto's crop. Only materialize
         # the expanded wire format for one part at a time.
-        return [
-            [
-                key,
+        spots: list[list[int | None]] = []
+        for box, mark in zip(self.tracks, self.marks, strict=True):
+            _, x, y, w, h = box[:5]
+            spot: list[int | None] = [
+                mark.local,
                 min(WIDTH - 1, round(x + w / 2)),
                 min(HEIGHT - 1, round(y + h)),
                 round(w),
                 round(h),
                 None,
                 None,
-                q,
-                0,
-                int(q > 0),
+                mark.quality,
+                box[9] if len(box) == 10 else 0,
+                int(mark.previous == 1),
                 0,
                 0,
             ]
-            for (_, x, y, w, h), key, q in zip(self.tracks, self.locals, self.quality, strict=True)
-        ]
+            if calibrated and len(box) == 10:
+                spot[5], spot[6] = reproject_box(x, y, w, h)
+            if len(box) >= 9:
+                # Only the reading at this exposure belongs on the wire.
+                spot.extend((mark.previous, mark.following, box[7] if box[7] >= 0 else None))
+            spots.append(spot)
+        return spots
+
+
+def _continuous_edge(left: list[_Frame], after: _Frame) -> bool:
+    before = left[-1]
+    # A short edit isolates the following exposure as well as its own.
+    if len(left) > 1 and before.at_us - left[-2].at_us < MIN_STEP_US:
+        return False
+    # Only measured track maps can extend an edge. Legacy/scout cameras
+    # keep their original padding, even at the same exposure cadence.
+    return (
+        not after.cut
+        and before.source == after.source
+        and MIN_STEP_US <= after.at_us - before.at_us <= MAX_STEP_US
+        and all(
+            any(isinstance(box, (list, tuple)) and len(box) >= 9 for box in frame.tracks)
+            for frame in (before, after)
+        )
+    )
 
 
 def _timeline(
@@ -84,9 +140,13 @@ def _timeline(
     for part in parts:
         _check(isinstance(part, dict))
         plain = part.get("plain") is True
-        _check(part.keys() == ({"start", "seconds", "plain"} if plain else {"start", "seconds"}))
+        _check(
+            part.keys() == ({"start", "seconds", "plain"} if plain else {"start", "seconds"})
+        )
         start, seconds = part["start"], part["seconds"]
-        _check(_number(start, 0, index["seconds"]) and _number(seconds, 0.001, MAX_PART_SECONDS))
+        _check(
+            _number(start, 0, index["seconds"]) and _number(seconds, 0.001, MAX_PART_SECONDS)
+        )
         # A decimal 0.1 + 0.2 must exclude a measurement at 0.3.
         end = float(Decimal(str(start)) + Decimal(str(seconds)))
         _check(end <= index["seconds"] + 1e-6)
@@ -113,16 +173,34 @@ def _timeline(
         _check(isinstance(tracks, list) and type(cut) is bool)
         measured[part_no].append(_Frame(source, at, tracks[:LIMIT], cut))
 
+    for scans in measured:
+        scans.sort(key=lambda f: f.at)
+    # A movie split inside one measured interval is not a missed scan.
+    # Check the retained neighbors before either part adds blank padding.
+    continuous = {
+        i
+        for i in range(1, len(parts))
+        if starts[i] == ends[i - 1]
+        and measured[i - 1]
+        and measured[i]
+        and _continuous_edge(measured[i - 1], measured[i][0])
+    }
     offsets = [0]
     frames: list[_Frame | None] = []
     stamps: list[int] = []
     isolate = False
     for i, part in enumerate(parts):
         if not part.get("plain"):
-            rows = _part_clock(starts[i], part["seconds"], measured[i])
+            rows = _part_clock(
+                starts[i],
+                part["seconds"],
+                measured[i],
+                incoming=i in continuous,
+                outgoing=i + 1 in continuous,
+            )
             for at_us, frame in rows:
                 before = frames[-1] if frames else None
-                delta = round((frame.at - before.at) * US) if frame and before else None
+                delta = frame.at_us - before.at_us if frame and before else None
                 if frame and (
                     (len(frames) == offsets[-1] and i in breaks)
                     or isolate
@@ -131,12 +209,14 @@ def _timeline(
                     or not frame.tracks
                     or before.source != frame.source
                     or delta is None
-                    or not 100_000 <= delta <= 300_000
+                    or not MIN_STEP_US <= delta <= MAX_STEP_US
                 ):
                     frame.cut = True
                 # Isolate a very short exposure on both sides of an edit,
                 # even if the next observation falls in another file.
-                isolate = len(frames) > offsets[-1] and delta is not None and delta < 100_000
+                isolate = (
+                    len(frames) > offsets[-1] and delta is not None and delta < MIN_STEP_US
+                )
                 frames.append(frame)
                 stamps.append(at_us)
         offsets.append(len(frames))
@@ -145,7 +225,12 @@ def _timeline(
 
 
 def _part_clock(
-    start: float, seconds: float, measured: list[_Frame]
+    start: float,
+    seconds: float,
+    measured: list[_Frame],
+    *,
+    incoming: bool,
+    outgoing: bool,
 ) -> list[tuple[int, _Frame | None]]:
     # The detector samples on its source clock. Splitting a movie on an
     # arbitrary frame does not restart that clock. In particular two 24 fps
@@ -156,10 +241,10 @@ def _part_clock(
     rows: list[tuple[int, _Frame | None]] = []
     next_us = 0
     previous = -1
-    for frame in sorted(measured, key=lambda f: f.at):
-        stamp = round(frame.at * US) - round(start * US)
+    for frame in measured:
+        stamp = frame.at_us - round(start * US)
         _check(previous < stamp < duration)
-        if stamp - previous > 300_000 or (previous < 0 and stamp >= STEP):
+        if stamp - previous > MAX_STEP_US or (previous < 0 and stamp >= STEP and not incoming):
             while next_us < stamp:
                 rows.append((next_us, None))
                 next_us += STEP
@@ -169,7 +254,7 @@ def _part_clock(
         rows.append((stamp, frame))
         previous = stamp
         next_us = stamp + STEP
-    while next_us < duration:
+    while next_us < duration and not outgoing:
         rows.append((next_us, None))
         next_us += STEP
     _check(0 < len(rows) <= 2 * count + 1)
@@ -209,8 +294,12 @@ class _Camera:
         u = ((x + 0.5) / WIDTH - 0.5) * math.pi
         v = ((y + 0.5) / HEIGHT - 0.5) * math.pi / 2
         a, b, c = math.sin(u) * math.cos(v), math.sin(v), math.cos(u) * math.cos(v)
-        rx, ry, rz = (a * self.right[i] + b * self.down[i] + c * self.front[i] for i in range(3))
-        return math.degrees(math.atan2(rx, rz)), math.degrees(math.atan2(ry, math.hypot(rx, rz)))
+        rx, ry, rz = (
+            a * self.right[i] + b * self.down[i] + c * self.front[i] for i in range(3)
+        )
+        return math.degrees(math.atan2(rx, rz)), math.degrees(
+            math.atan2(ry, math.hypot(rx, rz))
+        )
 
     def _fits(self, yaw: float, pitch: float, fov: float) -> bool:
         """Bound the entire 16:9 rectilinear viewport with a one-degree guard."""
@@ -271,7 +360,9 @@ def _target(camera: _Camera, points: list[Vec]) -> tuple[float, float, float, in
     # when the total number of tracks and the amount of motion are both high.
     concentration = float(reward.max() / total)
     support = (
-        concentration * min(1, len(points) / 6) * (0.22 + 0.78 * min(1.0, float(motion.sum()) / 4))
+        concentration
+        * min(1, len(points) / 6)
+        * (0.22 + 0.78 * min(1.0, float(motion.sum()) / 4))
     )
     # Keep tight groups tight. Allow separated groups room on either side.
     field = max(43 + 1.65 * spread, 89 - 46 * support)
@@ -301,40 +392,97 @@ def _smooth(plan: Array) -> None:
     plan[:, :3] = blur(curve, 5, 1.75)
 
 
+def _confirm(track: _Track, prior: _Track | None) -> None:
+    box = track.box
+    _check(all(type(n) is int for n in box))
+    back, ahead, number, quality = box[5:9]
+    color = box[9] if len(box) == 10 else 0
+    _check(0 <= color <= 16)
+    _check(0 <= back <= MAX_STEPS and 0 <= ahead <= MAX_STEPS)
+    _check(-1 <= number <= 99 and 0 <= quality <= 2)
+    track.mark.quality = quality
+    track.number = number
+    track.color = color
+    # _timeline breaks the shot at every missing or mistimed sample. Here
+    # both measurements must also agree on the exact distance in that shot.
+    if (
+        prior is None
+        or prior.box[6] != back
+        or track.sample - prior.sample != back
+        or track.at_us - prior.at_us > MAX_LINK_US
+        or (color and prior.color and color != prior.color)
+        or (number >= 0 and prior.number >= 0 and number != prior.number)
+    ):
+        return
+    if not color:
+        track.color = prior.color
+    if number < 0:
+        track.number = prior.number
+    track.mark.local = prior.mark.local
+    track.mark.previous = back
+    # Don't promise a return until it has actually survived retention.
+    prior.mark.following = back
+
+
 def _measure(
-    frame: _Frame, previous: dict[int, Track], serial: int, camera: _Camera
-) -> tuple[dict[int, Track], list[Vec], int]:
-    current: dict[int, Track] = {}
+    frame: _Frame, sample: int, previous: dict[int, _Track], serial: int, camera: _Camera
+) -> tuple[dict[int, _Track], list[Vec], int]:
+    current: dict[int, _Track] = {}
     points: list[Vec] = []
+    at_us = frame.at_us
     for box in frame.tracks:
-        _check(isinstance(box, (list, tuple)) and len(box) == 5)
-        key, x, y, w, h = box
+        _check(isinstance(box, (list, tuple)) and len(box) in (5, 9, 10))
+        key, x, y, w, h = box[:5]
         _check(type(key) is int and key >= 0 and key not in current)
         _check(_number(x, 0, WIDTH) and _number(y, 0, HEIGHT))
         _check(_number(w, 1, WIDTH - x) and _number(h, 1, HEIGHT - y))
         sx, sy = x + w / 2, y + h
-        prior = previous.get(key)
-        local, age, motion = 0, 1, 0.0
-        if prior:
-            prior_id, old, px, py, ph = prior
-            distance = math.hypot(sx - px, sy - py) / h
+        # Any intervening use of the key consumes its old proposal, even
+        # when the new observation starts over or uses another row format.
+        prior = previous.pop(key, None)
+        if prior and len(prior.box) != len(box):
+            prior = None
+        mark = _Mark(0, 0)
+        track = _Track(mark, box, sample, at_us)
+        enhanced = len(box) >= 9
+        if enhanced:
+            _confirm(track, prior)
+        motion = 0.0
+        if prior and (not enhanced or (mark.previous == 1 and prior.mark.quality)):
+            _, px, py, pw, ph = prior.box[:5]
+            distance = math.hypot(sx - (px + pw / 2), sy - (py + ph)) / h
             if 0.63 <= ph / h <= 1.6 and distance <= 1.2:
-                local, age = prior_id, old + 1
+                if not enhanced:
+                    track.age = prior.age + 1
+                    mark.local = prior.mark.local
+                    mark.previous = 1
+                    mark.quality = 2 if track.age >= 4 else 1
                 motion = min(1.0, max(0.0, (distance - 0.025) * 5))
-        if not local:
+        if not mark.local:
             serial += 1
-            local = serial
-        current[key] = local, age, sx, sy, h
-        frame.locals.append(local)
-        frame.quality.append(2 if age >= 4 else int(age > 1))
+            mark.local = serial
+        current[key] = track
+        frame.marks.append(mark)
+        if enhanced and not mark.quality:
+            continue
         yaw, pitch = camera.angles(sx, sy - h * 0.34)
         if -90 <= yaw <= 90 and -10 <= pitch <= 65:
             points.append((yaw, pitch, motion))
+    # Keep only unexpired proposals through other measured detections.
+    # No synthetic position or motion is added during an occlusion.
+    for key, waiting in previous.items():
+        if len(waiting.box) >= 9 and waiting.sample + waiting.box[6] > sample:
+            current[key] = waiting
     return current, points, serial
 
 
 def direct_replay(
-    index: dict[str, Any], observations: list[Observation], dest: Path, *, pano: bool
+    index: dict[str, Any],
+    observations: list[Observation],
+    dest: Path,
+    *,
+    pano: bool,
+    planes: frozenset[int] = frozenset(),
 ) -> None:
     """Attach local 5 Hz maps for verified 2:1 Pano parts only.
 
@@ -351,7 +499,7 @@ def direct_replay(
     # Smooth the actual observations at their usual cadence. Explicit cuts,
     # gaps, empty detections and source changes still break the shot.
     plan = np.empty((len(frames), 4), dtype=np.float64)
-    previous: dict[int, Track] = {}
+    previous: dict[int, _Track] = {}
     shot = serial = 0
     for i, frame in enumerate(frames):
         if frame is None or frame.cut:
@@ -365,7 +513,7 @@ def direct_replay(
         if frame is None:
             plan[i] = camera.yaw, camera.pitch, camera.wide, 0
             continue
-        previous, points, serial = _measure(frame, previous, serial, camera)
+        previous, points, serial = _measure(frame, i, previous, serial, camera)
         plan[i] = _target(camera, points)
     _smooth(plan[shot:])
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -383,7 +531,7 @@ def direct_replay(
             yaw, pitch, fov, score = plan[i]
             pose = camera.bound(float(yaw), float(pitch), float(fov))
             frame = frames[i]
-            spots = frame.spots() if frame else None
+            spots = frame.spots(frame.source in planes) if frame else None
             ticks.append([*(round(n, 2) for n in pose), int(score), spots])
             if timed:
                 ticks[-1].append(stamps[i])

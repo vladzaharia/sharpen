@@ -4,16 +4,28 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import { replayResponse } from "../src/replay-route";
 import { REVIEW_USER } from "../src/review/club";
 import {
   manifestBytes,
   mapBytes,
   type ReplayManifest,
+  type ReplaySpot,
   type ReplayTick,
 } from "../src/team/coaching/replay-format";
-import { archivePrefix, historyPrefix } from "../src/team/coaching/replays";
+import {
+  highlightBytes,
+  type ReplayHighlight,
+  validHighlights,
+} from "../src/team/coaching/replay-highlights";
+import type { Sighting } from "../src/team/coaching/replay-sightings";
+import {
+  archivePrefix,
+  historyPrefix,
+  type ReplayLocation,
+} from "../src/team/coaching/replays";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
@@ -36,6 +48,9 @@ const player = "/api/player/hone",
   rally = "/api/gameday/hone";
 const job = "10000000-0000-4000-8000-000000000001";
 const full = `game-${job}`;
+const sightings = "&sightings=1";
+const motion = (part = 0, jersey = 0, color = 14) =>
+  `&motion=1&part=${part}&jersey=${jersey}&color=${color}`;
 const clip = "20000000-0000-4000-8000-000000000004";
 const date = "2026-12-13";
 const past = `scrimmage-${date}`;
@@ -44,6 +59,8 @@ const db = (fn: (sql: SqlStorage) => void) =>
     fn(state.storage.sql);
   });
 const film = () => (env as Env).HONE_FILM;
+const storeSightings = (prefix: string, rows: Sighting[]) =>
+  film().put(`${prefix}sightings.json`, JSON.stringify(rows));
 
 async function setup() {
   await workshop().bootstrap(guildId);
@@ -127,6 +144,44 @@ const ticks = (seconds: number): ReplayTick[] =>
         ? [0, 18, 56, 89, [[7, 500, 700, 40, 60, null, null, 2, 0, 0, 0, 0]]]
         : [0, 18, 56, 0, null],
   );
+async function storeTracks(prefix: string, part: number, seconds: number) {
+  const extended = ticks(seconds);
+  extended[0] = [
+    0,
+    18,
+    56,
+    89,
+    [
+      [7, 500, 700, 40, 60, null, null, 2, 0, 0, 0, 0, 0, 2, 0],
+      [8, 900, 700, 40, 60, 85, 52, 1, 1, 0, 0, 0, 0, 1, null],
+    ],
+  ];
+  extended[1] = [
+    2,
+    18,
+    55,
+    90,
+    [[8, 910, 700, 40, 60, 86, 52, 2, 14, 1, 10, 0, 1, 0, 99]],
+  ];
+  extended[2] = [
+    4,
+    18,
+    54,
+    91,
+    [[7, 510, 700, 40, 60, null, null, 2, 0, 0, 5, 0, 2, 0, null]],
+  ];
+  for (const [i, tick] of extended.entries()) tick[5] = 10_000 + 200_000 * i;
+  await film().put(`${prefix}${part}.json`, JSON.stringify(extended));
+  const legacy = extended.map(([yaw, pitch, fov, quality, spots, us]) => [
+    yaw,
+    pitch,
+    fov,
+    quality,
+    spots?.map((s) => s.slice(0, 12).with(8, 0)) ?? null,
+    us,
+  ]);
+  return { extended, legacy };
+}
 async function store(prefix: string, source: ReplayManifest) {
   await film().put(`${prefix}index.json`, JSON.stringify(source));
   for (const [index, p] of source.parts.entries()) {
@@ -207,7 +262,576 @@ async function missing(reply: Promise<Response>) {
   expect(await response.json()).toEqual({ error: "Replay unavailable." });
 }
 
+describe("Jersey sightings", () => {
+  it("returns only time and jersey on a separate authorized full replay read", async () => {
+    const { get, replay, as } = await setup();
+    const { prefix } = await archive();
+    // Old maps have no sidecar. An enhanced map alone also grants no jumps.
+    expect(await json(replay(full, sightings))).toEqual([]);
+    const { extended, legacy } = await storeTracks(prefix, 1, 0.5);
+    expect(await json(replay(full, sightings))).toEqual([]);
+    expect(await film().head(`${prefix}sightings.json`)).toBeNull();
+    const rows: Sighting[] = [
+      [0, 0],
+      [0, 99],
+      [19_999, 7],
+      [43_510, 0],
+      [43_710, 99],
+    ];
+    await storeSightings(prefix, rows);
+    as(member, alternate);
+    for (const surface of [player, rally]) {
+      expect(await json(replay(full, sightings, surface))).toEqual(rows);
+      expect(await json(replay(full, "", surface))).toEqual({
+        ...manifest,
+        parts: manifest.parts.map((span, index) => ({ ...span, index })),
+      });
+      const panel = await (await get(surface)).json();
+      expect(panel).toMatchObject({ replays: [{ id: full }] });
+      expect(JSON.stringify(panel)).not.toContain("sightings");
+      expect(await json(replay(full, "&part=1&map=1", surface))).toEqual(
+        legacy,
+      );
+      expect(
+        await json(replay(full, "&part=1&map=1&tracks=1", surface)),
+      ).toEqual(extended);
+    }
+    const native = await signedIn({ id: userId }, { audience: "activity" });
+    await evictDurableObject(workshop());
+    expect(
+      await json(
+        replay(full, sightings, player, {
+          headers: { Authorization: native.authorization ?? "" },
+        }),
+      ),
+    ).toEqual(rows);
+    await film().delete(`${prefix}sightings.json`);
+    expect(await json(replay(full, sightings))).toEqual([]);
+    await movie(replay(full, "&part=1"), 1);
+  });
+
+  it("rejects duplicate, malformed and combined sightings selectors", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    await storeSightings(prefix, [[0, 7]]);
+    for (const query of [
+      "&sightings",
+      "&sightings=",
+      "&sightings=0",
+      "&sightings=01",
+      "&sightings=1.0",
+      "&sightings=true",
+      "&sightings=1%20",
+      "&sightings=1&sightings=1",
+      "&sightings=1&%73ightings=0",
+      "&sightings=1&part=0",
+      "&sightings=1&map=1",
+      "&sightings=1&tracks=1",
+      "&sightings=1&plays=1",
+      "&part=0&map=1&sightings=1",
+      "&part=0&map=1&tracks=1&sightings=1",
+      `&sightings=1&id=${full}`,
+      "&sightings=1&team=t&team=t",
+    ])
+      await missing(replay(full, query));
+    expect(await json(replay(full, sightings))).toEqual([[0, 7]]);
+  });
+
+  it("discards the whole optional file on malformed, extra, duplicate or unordered data", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    const key = `${prefix}sightings.json`;
+    for (const bad of [
+      "",
+      "{",
+      "null",
+      '{"sightings":[[0,7]]}',
+      "[0,7]",
+      "[[-1,7]]",
+      "[[0.5,7]]",
+      '[["0",7]]',
+      "[[0,null]]",
+      "[[0,true]]",
+      "[[0,-1]]",
+      "[[0,100]]",
+      "[[0,7.5]]",
+      '[[0,"7"]]',
+      "[[0,7],[1]]",
+      "[[0,7],[1,8,42]]",
+      '[[0,7],[1,8,"p"]]',
+      '[[0,7],{"millis":1,"jersey":8,"account":"p"}]',
+      "[[0,7],[0,7]]",
+      "[[0,7],[0,6]]",
+      "[[1,7],[0,8]]",
+    ]) {
+      await film().put(key, bad);
+      expect(await json(replay(full, sightings)), bad).toEqual([]);
+    }
+    await movie(replay(full, "&part=0"), 0);
+    expect(await json(replay(full, "&part=0&map=1"))).toEqual(ticks(20));
+  });
+
+  it("bounds the encoded file and the entry count independently", async () => {
+    const { replay } = await setup();
+    // Use distinct jerseys per part, including for the first excess row.
+    const parts = Array.from({ length: 64 }, (_, start) => ({
+      start,
+      seconds: 1,
+    }));
+    const { prefix } = await archive({ ...manifest, parts });
+    const rows = Array.from(
+      { length: 6144 },
+      (_, i): Sighting => [Math.floor(i / 96) * 1000, i % 96],
+    );
+    await storeSightings(prefix, rows);
+    expect(await json(replay(full, sightings))).toEqual(rows);
+    await storeSightings(prefix, [...rows, [63_000, 96]]);
+    expect(await json(replay(full, sightings))).toEqual([]);
+    const key = `${prefix}sightings.json`;
+    const padded = "[[0,7]]".padEnd(128 * 1024);
+    await film().put(key, padded);
+    expect(await json(replay(full, sightings))).toEqual([[0, 7]]);
+    await film().put(key, `${padded} `);
+    expect(await json(replay(full, sightings))).toEqual([]);
+  });
+
+  it("checks the game clock against mapped spans, excluding flat inserts and gaps", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive({
+      ...manifest,
+      parts: [
+        // 1500 ms is one microsecond early. 9000 ms is still mapped.
+        { start: 1.500001, seconds: 2.499999 },
+        { start: 4, seconds: 4, plain: true },
+        { start: 8, seconds: 1.000001 },
+        { start: 43.5, seconds: 0.5 },
+      ],
+    });
+    const rows: Sighting[] = [
+      [1501, 0],
+      [3999, 99],
+      [8000, 0],
+      [9000, 99],
+      [43_500, 0],
+      [43_999, 99],
+    ];
+    await storeSightings(prefix, rows);
+    expect(await json(replay(full, sightings))).toEqual(rows);
+    for (const ms of [1500, 4000, 7999, 9001, 43_499, 44_000, 3_600_000]) {
+      const mixed: Sighting[] = [...rows, [ms, 7]];
+      await storeSightings(
+        prefix,
+        mixed.sort(([a], [b]) => a - b),
+      );
+      expect(await json(replay(full, sightings)), String(ms)).toEqual([]);
+    }
+    await movie(replay(full, "&part=1"), 1);
+  });
+
+  it("requires the full Workshop grant even for a game-shaped query and a matching index", async () => {
+    await setup();
+    const { prefix } = await archive();
+    await storeSightings(prefix, [[1000, 9]]);
+    const loc: ReplayLocation = {
+      prefix,
+      seconds: manifest.seconds,
+      expected: { parts: manifest.parts.length, mapped: true },
+    };
+    const query = new URLSearchParams(`id=${full}${sightings}`);
+    const read = (grant: ReplayLocation) =>
+      replayResponse(film(), grant, query);
+    const granted = { ...loc, fullGame: true as const };
+    expect(await json(read(granted))).toEqual([[1000, 9]]);
+    await missing(read(loc));
+    await missing(read({ ...granted, window: { start: 0, end: 20 } }));
+    await missing(read({ ...granted, required: { start: 0, end: 2 } }));
+    const movement = (grant: ReplayLocation) =>
+      replayResponse(
+        film(),
+        grant,
+        new URLSearchParams(`id=${full}${motion()}`),
+      );
+    await missing(movement(loc));
+    await missing(movement({ ...granted, window: { start: 0, end: 20 } }));
+    await missing(movement({ ...granted, required: { start: 0, end: 2 } }));
+  });
+
+  it("withholds sightings for a saved master even with stale mapped metadata", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    await storeSightings(prefix, [[1000, 9]]);
+    await film().put(`${prefix}master.json`, JSON.stringify(manifest));
+    await db((sql) => {
+      sql.exec(
+        "UPDATE hone_jobs SET state='failed',active=0,coverage=?",
+        JSON.stringify({
+          complete: false,
+          replayOnly: true,
+          replay: { parts: manifest.parts.length, mapped: true, master: true },
+        }),
+      );
+    });
+    await movie(replay(full, "&part=0"), 0);
+    await missing(replay(full, sightings));
+    await missing(replay(full, motion()));
+  });
+});
+
+describe("Replay motion", () => {
+  const mark = (id: number, color = 14, previous = 0, next = 0): ReplaySpot => [
+    id,
+    1250,
+    960,
+    45,
+    110,
+    0,
+    0,
+    2,
+    color,
+    previous === 1 ? 1 : 0,
+    7,
+    -3,
+    previous,
+    next,
+    0,
+  ];
+  const frame = (...spots: ReplaySpot[]): ReplayTick => [0, 18, 56, 89, spots];
+  const put = (prefix: string, part: number, data: ReplayTick[]) =>
+    film().put(`${prefix}${part}.json`, JSON.stringify(data));
+
+  it("separates two colors of #0, withholding conflicting samples and coordinates outside the rounded corners", async () => {
+    const { replay, as } = await setup();
+    const { prefix } = await archive({
+      ...manifest,
+      parts: [{ start: 0, seconds: 1.2 }],
+    });
+    const redZero = mark(2, 4);
+    redZero[5] = -310;
+    redZero[6] = 123;
+    const corner = mark(11);
+    corner[5] = 950;
+    corner[6] = -370;
+    const uncalibrated = mark(12);
+    uncalibrated[5] = uncalibrated[6] = null;
+    const otherNumber = mark(13, 0);
+    otherNumber[14] = 8;
+    await put(prefix, 0, [
+      frame(mark(1), redZero),
+      frame(mark(3), mark(4, 4), mark(5)),
+      frame(mark(6, 0), mark(7), mark(8, 4)),
+      frame(mark(9, 0)),
+      frame(corner, otherNumber),
+      frame(uncalibrated),
+    ]);
+    as(member, alternate);
+    for (const surface of [player, rally]) {
+      expect(await json(replay(full, motion(), surface))).toEqual({
+        part: 0,
+        jersey: 0,
+        color: 14,
+        rows: [
+          [0, 1, 0, 0, 0, 0],
+          [800_000, 11, null, null, 0, 0],
+          [1_000_000, 12, null, null, 0, 0],
+        ],
+      });
+      expect(await json(replay(full, motion(0, 0, 4), surface))).toEqual({
+        part: 0,
+        jersey: 0,
+        color: 4,
+        rows: [
+          [0, 2, -310, 123, 0, 0],
+          [200_000, 4, 0, 0, 0, 0],
+        ],
+      });
+    }
+  });
+
+  it("uses the exposure clock and clears both links around weak and missed measurements", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive({
+      ...manifest,
+      parts: [{ start: 43.500001, seconds: 1.2 }],
+    });
+    const direct = mark(77, 14, 1, 1);
+    const weak = mark(77, 14, 1, 1);
+    weak[7] = 1;
+    const samples = [
+      frame(direct),
+      frame(direct),
+      frame(weak),
+      frame(mark(77, 14, 1, 2)),
+      frame(),
+      frame(mark(77, 14, 2, 1)),
+    ];
+    for (const [i, sample] of samples.entries())
+      sample[5] = 11_111 + i * 199_999;
+    await put(prefix, 0, samples);
+    expect(await json(replay(full, motion()))).toEqual({
+      part: 0,
+      jersey: 0,
+      color: 14,
+      rows: [
+        [43_511_112, 77, 0, 0, 0, 1],
+        [43_711_111, 77, 0, 0, 1, 0],
+        [44_111_109, 77, 0, 0, 0, 0],
+        [44_511_107, 77, 0, 0, 0, 0],
+      ],
+    });
+  });
+
+  it("keeps direct links at a shared boundary but breaks them across a one-microsecond gap", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive({
+      ...manifest,
+      parts: [
+        { start: 0, seconds: 0.2 },
+        { start: 0.2, seconds: 0.2 },
+        { start: 0.400001, seconds: 0.2 },
+      ],
+    });
+    for (const part of [0, 1, 2])
+      await put(prefix, part, [frame(mark(23, 14, 1, 1))]);
+    expect(await json(replay(full, motion()))).toEqual({
+      part: 0,
+      jersey: 0,
+      color: 14,
+      rows: [
+        [0, 23, 0, 0, 0, 1],
+        [200_000, 23, 0, 0, 1, 0],
+        [400_001, 23, 0, 0, 0, 0],
+      ],
+    });
+  });
+
+  it("cannot bridge a whole unmeasured part even when the surrounding detections are 200 ms apart", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive({
+      ...manifest,
+      parts: [
+        { start: 0, seconds: 0.2 },
+        { start: 0.2, seconds: 0.1 },
+        { start: 0.3, seconds: 0.2 },
+      ],
+    });
+    const edge = mark(23, 14, 1, 1);
+    await put(prefix, 0, [[0, 18, 56, 89, [edge], 150_000]]);
+    await put(prefix, 1, [[0, 18, 56, 0, null]]);
+    await put(prefix, 2, [[0, 18, 56, 89, [edge], 50_000]]);
+    expect(await json(replay(full, motion()))).toEqual({
+      part: 0,
+      jersey: 0,
+      color: 14,
+      rows: [
+        [150_000, 23, 0, 0, 0, 0],
+        [350_000, 23, 0, 0, 0, 0],
+      ],
+    });
+  });
+
+  it("counts plain parts, skips their stale maps and reads only the current side of a page boundary", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive({
+      ...manifest,
+      parts: Array.from({ length: 17 }, (_, i) => ({
+        start: i / 5,
+        seconds: 0.2,
+        ...((i === 1 || i === 14) && { plain: true as const }),
+      })),
+    });
+    const linked = [frame(mark(17, 14, 1, 1))];
+    for (const part of [0, 1, 15, 16]) await put(prefix, part, linked);
+    await film().delete(`${prefix}14.json`);
+    const first = {
+      part: 0,
+      jersey: 0,
+      color: 14,
+      rows: [
+        [0, 17, 0, 0, 0, 0],
+        [3_000_000, 17, 0, 0, 0, 1],
+      ],
+    };
+    const last = {
+      part: 16,
+      jersey: 0,
+      color: 14,
+      rows: [[3_200_000, 17, 0, 0, 1, 0]],
+    };
+    expect(await json(replay(full, motion()))).toEqual(first);
+    expect(await json(replay(full, motion(16)))).toEqual(last);
+    await missing(replay(full, motion(1)));
+    await missing(replay(full, motion(15)));
+    await missing(replay(full, motion(32)));
+    await film().delete(`${prefix}16.json`);
+    await missing(replay(full, motion(16)));
+    expect(await json(replay(full, motion()))).toEqual(first);
+    await put(prefix, 16, linked);
+    await film().put(`${prefix}15.json`, "not JSON");
+    await missing(replay(full, motion()));
+    expect(await json(replay(full, motion(16)))).toEqual(last);
+  });
+
+  it("rejects incomplete, duplicated, noncanonical and combined selectors without falling back to video", async () => {
+    const { replay } = await setup();
+    await archive();
+    const query = motion();
+    for (const key of ["motion", "part", "jersey", "color"]) {
+      const params = new URLSearchParams(query);
+      const value = params.get(key);
+      params.delete(key);
+      await missing(replay(full, `&${params}`));
+      await missing(replay(full, `${query}&${key}=${value}`));
+      params.set(key, "");
+      await missing(replay(full, `&${params}`));
+      params.set(key, `0${value}`);
+      await missing(replay(full, `&${params}`));
+    }
+    for (const bad of [
+      motion(0, -1),
+      motion(0, 1.5),
+      motion(0, 100),
+      motion(0, 0, 0),
+      motion(0, 0, 17),
+      query.replace("motion=1", "motion=0"),
+      query.replace("color=14", "color=14%20"),
+      ...[
+        "map=1",
+        "tracks=1",
+        "map=1&tracks=1",
+        "plays=1",
+        "highlights=1",
+        "sightings=1",
+        "%63olor=4",
+        `id=${full}`,
+        "team=t&team=t",
+      ].map((extra) => `${query}&${extra}`),
+    ])
+      await missing(replay(full, bad));
+    await movie(replay(full, "&part=0"), 0);
+  });
+
+  it("returns empty legacy data but refuses the whole page for a missing, oversized or invalid map", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    const query = motion(0, 99);
+    expect(await json(replay(full, query))).toEqual({
+      part: 0,
+      jersey: 99,
+      color: 14,
+      rows: [],
+    });
+    await storeTracks(prefix, 1, 0.5);
+    expect(await json(replay(full, query))).toEqual({
+      part: 0,
+      jersey: 99,
+      color: 14,
+      rows: [[43_710_000, 8, 86, 52, 0, 0]],
+    });
+    const path = `${prefix}0.json`;
+    const legacy = ticks(20);
+    for (const bad of [
+      JSON.stringify(legacy).padEnd(mapBytes + 1),
+      JSON.stringify(legacy.slice(1)),
+      JSON.stringify([frame(mark(1), mark(1)), ...legacy.slice(1)]),
+    ]) {
+      await film().put(path, bad);
+      await missing(replay(full, query));
+    }
+    await film().delete(path);
+    await missing(replay(full, query));
+  });
+
+  it("binds a dated scrimmage to its calibrated source, without needing a roster link", async () => {
+    const { replay, as } = await setup();
+    const report = scrimmageFixture(date);
+    const save = () =>
+      db((sql) => {
+        sql.exec(
+          "INSERT OR REPLACE INTO hone_scrimmages(team_id,local_date,report) VALUES ('t',?,?)",
+          date,
+          JSON.stringify(report),
+        );
+      });
+    await save();
+    const prefix = historyPrefix(guildId, "t", report);
+    const source = {
+      ...manifest,
+      seconds: report.endsAt - report.startsAt,
+      parts: [{ start: 7.125, seconds: 0.2 }],
+    };
+    await store(prefix, source);
+    await put(prefix, 0, [frame(mark(71))]);
+    as(member, alternate);
+    for (const surface of [player, rally])
+      expect(await json(replay(past, motion(), surface))).toEqual({
+        part: 0,
+        jersey: 0,
+        color: 14,
+        rows: [[7_125_000, 71, 0, 0, 0, 0]],
+      });
+    const key = `${prefix}index.json`;
+    await film().put(key, JSON.stringify({ ...source, lens: undefined }));
+    await missing(replay(past, motion()));
+    await film().put(key, JSON.stringify(source));
+    report.video.rink.start += 0.5;
+    await save();
+    await missing(replay(past, motion(), rally));
+  });
+
+  it("rechecks membership, staff access and the team grant after eviction", async () => {
+    const { replay, as } = await setup();
+    const { prefix } = await archive();
+    await storeTracks(prefix, 1, 0.5);
+    const query = motion(0, 99);
+    const result = {
+      part: 0,
+      jersey: 99,
+      color: 14,
+      rows: [[43_710_000, 8, 86, 52, 0, 0]],
+    };
+    as(member, alternate);
+    expect(await json(replay(full, query, rally))).toEqual(result);
+    as(member);
+    await missing(replay(full, query, rally));
+    expect(await json(replay(full, query))).toEqual(result);
+    as(other);
+    await missing(replay(full, query));
+    await missing(replay(full, `${query}&team=u`));
+    as(admin);
+    await missing(replay(full, query, rally));
+    as(member, alternate);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+    });
+    await evictDurableObject(workshop());
+    for (const surface of [player, rally])
+      await missing(replay(full, query, surface));
+  });
+});
+
 describe("Authenticated team replays", () => {
+  it("opts into track links only on a fresh full-game map request", async () => {
+    const { replay, as } = await setup();
+    const { prefix } = await archive();
+    const map = "&part=1&map=1";
+    const tracks = `${map}&tracks=1`;
+    expect(await json(replay(full, tracks))).toEqual(ticks(0.5));
+    const { extended, legacy } = await storeTracks(prefix, 1, 0.5);
+    as(member, alternate);
+    for (const surface of [player, rally]) {
+      expect(await json(replay(full, map, surface))).toEqual(legacy);
+      expect(await json(replay(full, tracks, surface))).toEqual(extended);
+      await movie(replay(full, "&part=1", surface), 1);
+    }
+    as(member);
+    await missing(replay(full, tracks, rally));
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    await evictDurableObject(workshop());
+    await missing(replay(full, tracks));
+  });
+
   it("withholds the camera map for a flat substitute even when a stale file exists", async () => {
     const { replay, as } = await setup();
     const source: ReplayManifest = {
@@ -227,6 +851,7 @@ describe("Authenticated team replays", () => {
       ticks(20),
     );
     await missing(replay(full, "&part=1&map=1", player));
+    await missing(replay(full, "&part=1&map=1&tracks=1", player));
   });
   it("lists and streams a gapped own game without reviewed clips or a paid analysis policy", async () => {
     const { get, replay, as } = await setup();
@@ -277,15 +902,18 @@ describe("Authenticated team replays", () => {
 
   it("requires a real session, the right team and fresh membership on every object", async () => {
     const { replay, as } = await setup();
-    await archive();
+    const { prefix } = await archive();
+    await storeSightings(prefix, [[0, 7]]);
     const demo = await signedIn({ id: REVIEW_USER }, { audience: "review" });
     for (const headers of [
       new Headers(),
       new Headers({ Cookie: demo.cookie }),
     ]) {
-      const response = await replay(full, "&part=0", player, { headers });
-      expect(response.status).toBe(401);
-      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      for (const query of ["&part=0", sightings]) {
+        const response = await replay(full, query, player, { headers });
+        expect(response.status).toBe(401);
+        expect(response.headers.get("Cache-Control")).toContain("no-store");
+      }
     }
     expect((await replay(full, "", player, { method: "POST" })).status).toBe(
       405,
@@ -294,22 +922,33 @@ describe("Authenticated team replays", () => {
     await missing(replay(full, "", rally));
     as(member, alternate);
     await movie(replay(full, "&part=1", rally), 1);
+    expect(await json(replay(full, sightings, rally))).toEqual([[0, 7]]);
     as(member);
     await missing(replay(full, "&part=1", rally));
+    await missing(replay(full, sightings, rally));
     await movie(replay(full, "&part=1"), 1);
+    expect(await json(replay(full, sightings))).toEqual([[0, 7]]);
     as(admin);
     await missing(replay(full, "&part=0", rally));
     await missing(replay(full, "&part=0"));
+    await missing(replay(full, sightings, rally));
+    await missing(replay(full, sightings));
     as(other);
     await missing(replay(full, "&part=1&map=1"));
     await missing(replay(full, "&team=u"));
+    await missing(replay(full, sightings));
+    await missing(replay(full, `${sightings}&team=u`));
     as();
     await missing(replay(full));
+    await missing(replay(full, sightings));
   });
 
   it("keeps a teammate’s private clip reference separate from the shared game replay", async () => {
     const { replay, as } = await setup();
-    await archive();
+    const { prefix } = await archive();
+    const { extended, legacy } = await storeTracks(prefix, 0, 20);
+    await storeSightings(prefix, [[7000, 7]]);
+    const tracks = "&part=0&map=1&tracks=1";
     const expires = Math.floor(Date.now() / 1000) + 1800;
     await db((sql) => {
       sql.exec("INSERT INTO people(id,name) VALUES ('q','Teammate')");
@@ -332,24 +971,40 @@ describe("Authenticated team replays", () => {
     await movie(replay(full, "&part=0"), 0);
     await missing(replay(clip, "&part=0"));
     await movie(replay(clip, "&part=0", rally), 0);
+    await missing(replay(clip, motion(0, 99), rally));
+    await missing(replay(clip, tracks));
+    expect(await json(replay(clip, tracks, rally))).toEqual(legacy);
+    expect(await json(replay(full, tracks, rally))).toEqual(extended);
+    await missing(replay(clip, sightings));
+    await missing(replay(clip, sightings, rally));
+    expect(await json(replay(full, sightings, rally))).toEqual([[7000, 7]]);
     await db((sql) => {
       sql.exec("UPDATE hone_numbers SET person_id='p' WHERE job=?", job);
     });
     await movie(replay(clip, "&part=0"), 0);
+    await missing(replay(clip, motion(0, 99)));
+    expect(await json(replay(clip, tracks))).toEqual(legacy);
+    await missing(replay(clip, sightings));
+    await missing(replay(clip, `${sightings}&fullGame=1&history=1`));
+    expect(await json(replay(full, sightings))).toEqual([[7000, 7]]);
     await db((sql) => {
       sql.exec("UPDATE hone_numbers SET disputed=1 WHERE job=?", job);
     });
     await missing(replay(clip));
     await missing(replay(clip, "&part=0&map=1", rally));
+    await missing(replay(clip, tracks, rally));
+    await missing(replay(clip, sightings));
     await movie(replay(full, "&part=0"), 0);
   });
 
   it("rechecks each grant and denies even a known part after a withdrawal or restart", async () => {
     const { get, replay, as } = await setup();
-    await archive();
+    const { prefix } = await archive();
+    await storeSightings(prefix, [[43_500, 0]]);
     as(member, alternate);
     for (const field of ["plus_granted", "plus_enabled", "enabled"]) {
       await movie(replay(full, "&part=1"), 1);
+      expect(await json(replay(full, sightings))).toEqual([[43_500, 0]]);
       await db((sql) => {
         sql.exec(`UPDATE team_hone SET ${field}=0 WHERE team_id='t'`);
       });
@@ -357,6 +1012,8 @@ describe("Authenticated team replays", () => {
       await missing(replay(full));
       await missing(replay(full, "&part=1", rally));
       await missing(replay(full, "&part=1&map=1"));
+      await missing(replay(full, sightings));
+      await missing(replay(full, sightings, rally));
       expect(await (await get(player)).json()).not.toHaveProperty("replays");
       await db((sql) => {
         sql.exec(`UPDATE team_hone SET ${field}=1 WHERE team_id='t'`);
@@ -366,11 +1023,13 @@ describe("Authenticated team replays", () => {
       sql.exec("INSERT INTO server_hone(id,enabled) VALUES (1,0)");
     });
     await missing(replay(full, "&part=0"));
+    await missing(replay(full, sightings));
   });
 
   it("withdraws a replay if the current fixture, publication or job state no longer matches", async () => {
     const { get, replay } = await setup();
-    await archive();
+    const { prefix } = await archive();
+    await storeSightings(prefix, [[0, 5]]);
     await movie(replay(full, "&part=0"), 0);
     for (const change of [
       "UPDATE games SET opponent='Green'",
@@ -383,12 +1042,14 @@ describe("Authenticated team replays", () => {
         sql.exec(change);
       });
       await missing(replay(full, "&part=0"));
+      await missing(replay(full, sightings));
     }
     await db((sql) => {
       sql.exec("UPDATE games SET kind='scrimmage'");
       sql.exec("UPDATE hone_jobs SET kind='scrimmage'");
     });
     await movie(replay(full, "&part=0"), 0);
+    expect(await json(replay(full, sightings))).toEqual([[0, 5]]);
     for (const state of [
       "active=0",
       "active=1,state='running'",
@@ -398,6 +1059,8 @@ describe("Authenticated team replays", () => {
         sql.exec(`UPDATE hone_jobs SET ${state}`);
       });
       await missing(replay(full, "&part=1&map=1"));
+      await missing(replay(full, sightings));
+      await missing(replay(full, motion()));
       expect(await (await get(player)).json()).not.toHaveProperty("replays");
     }
   });
@@ -434,6 +1097,8 @@ describe("Historical scrimmages", () => {
         seconds: s.endsAt - s.startsAt,
         parts: [{ start: i, seconds: 10 }],
       });
+      if (i < fixtures.length - 1)
+        await storeSightings(prefix, [[i * 1000, i]]);
     }
     as(member, alternate);
     for (const surface of [player, rally]) {
@@ -453,6 +1118,9 @@ describe("Historical scrimmages", () => {
           seconds: 430,
           parts: [{ index: 0, start: i, seconds: 10 }],
         });
+        expect(await json(replay(id, sightings, surface))).toEqual(
+          i < fixtures.length - 1 ? [[i * 1000, i]] : [],
+        );
       }
       await movie(replay(past, "&part=0", surface), 0);
     }
@@ -470,6 +1138,21 @@ describe("Historical scrimmages", () => {
     await missing(replay(past));
     await missing(replay(past, "&part=0", rally));
     await missing(replay(past, "&part=0&map=1"));
+    await missing(replay(past, sightings));
+    const next = historyPrefix(guildId, "t", replacement);
+    const updated = {
+      ...manifest,
+      seconds: replacement.endsAt - replacement.startsAt,
+    };
+    await store(next, updated);
+    expect(await json(replay(past, sightings))).toEqual([]);
+    await storeSightings(next, [[0, 99]]);
+    expect(await json(replay(past, sightings, rally))).toEqual([[0, 99]]);
+    await film().put(
+      `${next}index.json`,
+      JSON.stringify({ ...updated, lens: undefined }),
+    );
+    await missing(replay(past, sightings));
   });
   it("binds optional play annotations to the authorized historical recording and rejects invalid pointers", async () => {
     const { replay } = await setup();
@@ -483,6 +1166,10 @@ describe("Historical scrimmages", () => {
     });
     const prefix = historyPrefix(guildId, "t", s);
     await store(prefix, { ...manifest, seconds: s.endsAt - s.startsAt });
+    const { extended, legacy } = await storeTracks(prefix, 1, 0.5);
+    const tracks = () => replay(past, "&tracks=1&map=1&part=1");
+    expect(await json(tracks())).toEqual(extended);
+    expect(await json(replay(past, "&part=1&map=1"))).toEqual(legacy);
     const plays = () => replay(past, "&plays=1");
     await missing(plays());
     const play = {
@@ -508,7 +1195,12 @@ describe("Historical scrimmages", () => {
     };
     await film().put(`${prefix}plays.json`, JSON.stringify([play]));
     expect(await json(plays())).toEqual([play]);
+    await storeSightings(prefix, [[2000, 0]]);
+    expect(await json(replay(past, sightings))).toEqual([[2000, 0]]);
+    await missing(replay(past, "&plays=1&sightings=1"));
+    await missing(replay(past, "&sightings=1&plays=1"));
     await missing(replay(past, "&part=0&plays=1"));
+    await missing(replay(past, "&plays=1&tracks=1"));
     const close = {
       ...play.steps[0],
       framing: "net",
@@ -537,6 +1229,8 @@ describe("Historical scrimmages", () => {
       sql.exec("UPDATE team_hone SET plus_granted=0");
     });
     await missing(plays());
+    await missing(tracks());
+    await missing(replay(past, sightings));
   });
 });
 
@@ -558,7 +1252,7 @@ const scout: ReplayManifest = {
   ],
 };
 async function scoutArchive(level: "medium" | "deep") {
-  await archive(scout, level);
+  const { prefix } = await archive(scout, level);
   const expires = Math.floor(Date.now() / 1000) + 1800;
   await db((sql) => {
     for (const [id, start, side] of [
@@ -583,8 +1277,34 @@ async function scoutArchive(level: "medium" | "deep") {
         );
     }
   });
+  return prefix;
 }
 describe("Reviewed scouting windows", () => {
+  it.each(["medium", "deep"] as const)(
+    "keeps %s scouting inside its window and withholds tracks and sightings",
+    async (level) => {
+      const { replay, as } = await setup();
+      const prefix = await scoutArchive(level);
+      const { legacy } = await storeTracks(prefix, 2, 20);
+      // Even a sighting inside both currently authorized windows stays private.
+      await storeSightings(prefix, [[165_000, 7]]);
+      const tracks = "&part=2&map=1&tracks=1";
+      as(member, alternate);
+      expect(await json(replay(red, tracks))).toEqual(legacy);
+      expect(await json(replay(green, tracks, rally))).toEqual(legacy);
+      await missing(replay(green, tracks));
+      await missing(replay(full, tracks, rally));
+      await missing(replay(red, "&part=4&map=1&tracks=1", rally));
+      for (const surface of [player, rally]) {
+        await missing(replay(red, sightings, surface));
+        await missing(replay(green, sightings, surface));
+        await missing(replay(full, sightings, surface));
+        await missing(replay(red, motion(0, 99), surface));
+        await missing(replay(green, motion(0, 99), surface));
+        await missing(replay(full, motion(0, 99), surface));
+      }
+    },
+  );
   it("does not substitute another retained window when the selected footage is missing", async () => {
     const { replay, as } = await setup();
     await scoutArchive("medium");
@@ -685,6 +1405,7 @@ describe("Private archive validation", () => {
   it("binds the full R2 index count and lens availability to the published receipt before streaming", async () => {
     const { replay } = await setup();
     const { prefix } = await archive();
+    await storeSightings(prefix, [[0, 7]]);
     const panoOnly = { ...manifest, lens: undefined };
     for (const mismatch of [
       { parts: manifest.parts.slice(0, 1) },
@@ -698,6 +1419,7 @@ describe("Private archive validation", () => {
       await missing(replay(full));
       await missing(replay(full, "&part=0"));
       await missing(replay(full, "&part=0&map=1"));
+      await missing(replay(full, sightings));
     }
     await db((sql) => {
       sql.exec(
@@ -712,10 +1434,12 @@ describe("Private archive validation", () => {
     await movie(replay(full, "&part=0"), 0);
     expect(await json(replay(full))).not.toHaveProperty("lens");
     await missing(replay(full, "&part=0&map=1"));
+    await missing(replay(full, sightings));
     await film().put(`${prefix}index.json`, JSON.stringify(manifest));
     await missing(replay(full));
     await missing(replay(full, "&part=1"));
     await missing(replay(full, "&part=1&map=1"));
+    await missing(replay(full, sightings));
   });
   it("refuses ambiguous object pointers and bytes stored outside the current manifest", async () => {
     const { replay } = await setup();
@@ -737,6 +1461,15 @@ describe("Private archive validation", () => {
       "&map=1",
       "&part=0&map=0",
       "&part=0&map=1&map=1",
+      "&tracks=1",
+      "&part=0&tracks=1",
+      "&map=1&tracks=1",
+      "&part=0&map=1&tracks",
+      "&part=0&map=1&tracks=0",
+      "&part=0&map=1&tracks=01",
+      "&part=0&map=1&tracks=1&tracks=1",
+      "&part=0&map=1&tracks=1&%74racks=0",
+      "&part=0&map=1&tracks=1&id=game-other",
       "&plays=1",
     ]) {
       await missing(replay(full, query));
@@ -834,6 +1567,17 @@ describe("Private archive validation", () => {
       JSON.stringify(valid).padEnd(mapBytes + 1),
       JSON.stringify(valid.slice(1)),
       ...[
+        [1, 0, 9],
+        [0, 13, 9],
+        [0, 0, "9"],
+        [0, 0, 9, "name"],
+      ].map((tail) =>
+        JSON.stringify([
+          [0, 18, 56, 90, [[...marker, ...tail]]],
+          ...valid.slice(1),
+        ]),
+      ),
+      ...[
         [0, 18, 22, 90, null],
         [0, 18, 56, 101, null],
         [0, 18, 56, 90, [marker, marker]],
@@ -843,11 +1587,619 @@ describe("Private archive validation", () => {
     ]) {
       await film().put(`${prefix}1.json`, bad);
       await missing(map());
+      await missing(replay(full, "&part=1&map=1&tracks=1"));
     }
     await film().delete(`${prefix}1.json`);
     await missing(map());
     await movie(replay(full, "&part=1"), 1);
     await film().put(`${prefix}1.json`, JSON.stringify(valid));
     expect(await json(map())).toEqual(valid);
+  });
+});
+
+describe("Replay highlights", () => {
+  const query = "&highlights=1";
+  const save: ReplayHighlight = { kind: "save", before: 0, at: 1.25, after: 2 };
+  const pass: ReplayHighlight = {
+    kind: "pass",
+    before: 43.5,
+    at: 43.666667,
+    after: 43.999999,
+  };
+  const put = (prefix: string, rows: ReplayHighlight[] = [save]) =>
+    film().put(`${prefix}highlights.json`, JSON.stringify(rows));
+  const header = "X-Replay-Highlights";
+  async function checked(request: Promise<Response>, advertised = false) {
+    const reply = await request;
+    expect(reply.headers.get(header)).toBe(advertised ? "1" : null);
+    return reply;
+  }
+  const read = (request: Promise<Response>, advertised = false) =>
+    json(checked(request, advertised));
+  const denied = (request: Promise<Response>) => missing(checked(request));
+  const snapshot = () =>
+    Promise.all([
+      runInDurableObject(workshop(), (_, { storage: { sql } }) => ({
+        clips: sql.exec("SELECT * FROM hone_clips").toArray(),
+        reads: sql.exec("SELECT * FROM hone_reads").toArray(),
+        film: sql.exec("SELECT * FROM game_film").toArray(),
+        reports: sql.exec("SELECT * FROM hone_scrimmages").toArray(),
+      })),
+      film()
+        .list()
+        .then(({ objects }) => objects.map((o) => [o.key, o.version])),
+    ]);
+
+  it("serves measured puck paths only to current full Pano viewers and preserves the old highlight response", async () => {
+    const { replay, as } = await setup();
+    const { prefix } = await archive();
+    const paths = [
+      Array.from({ length: 7 }, (_, i) => [
+        i * 200000,
+        100 + i * 30,
+        780,
+        30 * i,
+        8,
+      ]),
+    ];
+    const key = `${prefix}puck.json`;
+    const include = `${query}&puck=1`;
+    await put(prefix);
+    await film().put(key, JSON.stringify(paths));
+    as(member, alternate);
+    const before = await snapshot();
+    for (const surface of [player, rally]) {
+      expect(
+        (await replay(full, "", surface)).headers.get("X-Replay-Puck"),
+      ).toBe("1");
+      expect(await read(replay(full, query, surface))).toEqual([save]);
+      expect(await read(replay(full, include, surface))).toEqual({
+        highlights: [save],
+        puckPaths: paths,
+      });
+      for (const extra of [
+        "&puck=1",
+        `${query}&puck=2`,
+        `${include}&puck=1`,
+        `${include}&part=0`,
+        `${include}&sightings=1`,
+        `${include}&map=1`,
+      ])
+        await denied(replay(full, extra, surface));
+      await denied(replay(clip, include, surface));
+    }
+    expect(await snapshot()).toEqual(before);
+    for (const bad of [
+      "[]",
+      "{",
+      JSON.stringify([[[0, 1, 1, 1, 1, "Red"]]]),
+      JSON.stringify(paths).padEnd(192 * 1024 + 1),
+    ]) {
+      await film().put(key, bad);
+      expect(await read(replay(full, include))).toEqual({
+        highlights: [save],
+        puckPaths: [],
+      });
+    }
+    await film().put(key, JSON.stringify(paths));
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+    });
+    await denied(replay(full, include));
+    await denied(replay(full, include, rally));
+  });
+
+  it("advertises only the full index and serves private plays without creating coaching evidence", async () => {
+    const { replay, as } = await setup();
+    const { prefix } = await archive();
+    await put(prefix, [save, pass]);
+    const before = await snapshot();
+    expect(before[0]).toMatchObject({ clips: [], reads: [], film: [] });
+    as(member, alternate);
+    for (const surface of [player, rally]) {
+      expect(await read(replay(full, "", surface), true)).toEqual({
+        ...manifest,
+        parts: manifest.parts.map((span, index) => ({ ...span, index })),
+      });
+      expect(await read(replay(full, query, surface))).toEqual([save, pass]);
+    }
+    await movie(checked(replay(full, "&part=1")), 1);
+    expect(await read(replay(full, "&part=1&map=1"))).toEqual(ticks(0.5));
+    expect(await read(replay(full, sightings))).toEqual([]);
+    await read(replay(full, motion()));
+    const native = await signedIn({ id: userId }, { audience: "activity" });
+    await evictDurableObject(workshop());
+    expect(
+      await read(
+        replay(full, query, player, {
+          headers: { Authorization: native.authorization ?? "" },
+        }),
+      ),
+    ).toEqual([save, pass]);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("supports flat full games, playoffs and scrimmages but never practice", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive({ ...manifest, lens: undefined });
+    await put(prefix);
+    for (const kind of ["game", "playoff", "scrimmage", "practice"]) {
+      await db((sql) => {
+        sql.exec("UPDATE games SET kind=?", kind);
+        sql.exec("UPDATE hone_jobs SET kind=?", kind);
+      });
+      if (kind === "practice") {
+        await denied(replay(full));
+        await denied(replay(full, query));
+      } else {
+        await read(replay(full), true);
+        expect(await read(replay(full, query))).toEqual([save]);
+        await denied(replay(full, `${query}&puck=1`));
+      }
+    }
+  });
+
+  it("binds historical highlights to the current recording without changing the report", async () => {
+    const { replay, as } = await setup();
+    const report = scrimmageFixture(date);
+    const publish = () =>
+      db((sql) => {
+        sql.exec(
+          "INSERT OR REPLACE INTO hone_scrimmages(team_id,local_date,report) VALUES ('t',?,?)",
+          date,
+          JSON.stringify(report),
+        );
+      });
+    await publish();
+    const prefix = historyPrefix(guildId, "t", report);
+    const source = { ...manifest, seconds: report.endsAt - report.startsAt };
+    await store(prefix, source);
+    await read(replay(past), true);
+    expect(await read(replay(past, query))).toEqual([]);
+    const puckPaths = [
+      Array.from({ length: 5 }, (_, i) => [
+        1000000 + i * 200000,
+        330 + i * 12,
+        750,
+        10 * i,
+        4,
+      ]),
+    ];
+    await film().put(`${prefix}puck.json`, JSON.stringify(puckPaths));
+    await put(prefix, [pass]);
+    await film().put(`${prefix}plays.json`, "[]");
+    const before = await snapshot();
+    as(member, alternate);
+    for (const surface of [player, rally]) {
+      await read(replay(past, "", surface), true);
+      expect(await read(replay(past, query, surface))).toEqual([pass]);
+      expect(await read(replay(past, `${query}&puck=1`, surface))).toEqual({
+        highlights: [pass],
+        puckPaths,
+      });
+      expect(await read(replay(past, "&plays=1", surface))).toEqual([]);
+      await denied(replay(past, `${query}&plays=1`, surface));
+    }
+    expect(await snapshot()).toEqual(before);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+    });
+    await denied(replay(past, query));
+    await denied(replay(past, query, rally));
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=1 WHERE team_id='t'");
+    });
+    report.video.rink.start += 0.5;
+    await publish();
+    await denied(replay(past, query));
+    await store(historyPrefix(guildId, "t", report), source);
+    expect(await read(replay(past, query, rally))).toEqual([]);
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_scrimmages");
+    });
+    await denied(replay(past, query, rally));
+  });
+
+  it("reads only the index until explicitly requested and checks the grant before opening R2", async () => {
+    await setup();
+    const { prefix } = await archive();
+    await put(prefix);
+    const bucket = film();
+    const get = vi.spyOn(bucket, "get");
+    const grant: ReplayLocation = {
+      prefix,
+      seconds: manifest.seconds,
+      fullGame: true,
+    };
+    const load = (location: ReplayLocation | undefined, selector = query) =>
+      replayResponse(
+        bucket,
+        location,
+        new URLSearchParams(`id=${full}${selector}`),
+      );
+    await read(load(grant, ""), true);
+    expect(get.mock.calls).toEqual([[`${prefix}index.json`]]);
+    get.mockClear();
+    const reply = load(grant);
+    expect((await reply).headers.get("Cache-Control")).toBe(
+      "private, no-store",
+    );
+    expect(await read(reply)).toEqual([save]);
+    expect(get.mock.calls).toEqual([
+      [`${prefix}index.json`],
+      [`${prefix}highlights.json`],
+    ]);
+    get.mockClear();
+    const span = { start: 0, end: 20 };
+    await denied(load(undefined));
+    await denied(load({ prefix, seconds: manifest.seconds }));
+    await denied(load({ ...grant, window: span }));
+    await denied(load({ ...grant, required: span }));
+    await denied(load({ ...grant, master: true }));
+    await denied(load({ ...grant, replayOnly: true }));
+    expect(get).not.toHaveBeenCalled();
+    await read(load({ ...grant, window: span }, ""));
+    await read(load({ ...grant, required: span }, ""));
+    expect(get.mock.calls).toEqual([
+      [`${prefix}index.json`],
+      [`${prefix}index.json`],
+    ]);
+  });
+
+  it("rejects ambiguous or combined selectors without falling back to an index or movie", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    await put(prefix);
+    for (const selector of [
+      "&highlights",
+      "&highlights=",
+      "&highlights=01",
+      "&highlights=0",
+      "&highlights=true",
+      "&highlights=1.0",
+      "&highlights=1%20",
+      `${query}${query}`,
+      `${query}&%68ighlights=0`,
+      `${query}&id=${full}`,
+      `${query}&team=t&team=t`,
+      `${query}&part=0`,
+      `${query}&map=1`,
+      `${query}&part=0&map=1&tracks=1`,
+      `${query}&tracks=1`,
+      `${query}&plays=1`,
+      `${query}${sightings}`,
+      `${motion()}${query}`,
+      `${query}&jersey=0`,
+      `${query}&color=14`,
+    ])
+      await denied(replay(full, selector));
+    expect(await read(replay(full, query))).toEqual([save]);
+  });
+
+  it("treats missing, oversized and malformed optional data as empty without leaking a partial list", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    const key = `${prefix}highlights.json`;
+    const load = () => read(replay(full, query));
+    await read(replay(full), true);
+    expect(await load()).toEqual([]);
+    expect(await film().head(key)).toBeNull();
+    const padded = JSON.stringify([save, pass]).padEnd(highlightBytes);
+    await film().put(key, padded);
+    expect(await load()).toEqual([save, pass]);
+    for (const invalid of [
+      "",
+      "{",
+      "null",
+      `${padded} `,
+      JSON.stringify({ highlights: [save] }),
+      JSON.stringify([save, { ...pass, id: clip }]),
+      JSON.stringify([save, { ...pass, number: 7 }]),
+      JSON.stringify([save, { ...pass, kind: "assist" }]),
+      JSON.stringify([save, { ...pass, before: 18 }]),
+      JSON.stringify([save, { ...pass, after: 44 }]),
+      JSON.stringify([save, { ...pass, at: 43.5555555 }]),
+      JSON.stringify([pass, save]),
+    ]) {
+      await film().put(key, invalid);
+      expect(await load()).toEqual([]);
+    }
+    await put(prefix);
+    expect(await load()).toEqual([save]);
+    await film().delete(key);
+    expect(await load()).toEqual([]);
+    await movie(checked(replay(full, "&part=0")), 0);
+  });
+
+  it("refuses an orphaned highlights file after the index expires or no longer matches the publication", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    await put(prefix);
+    const key = `${prefix}index.json`;
+    await read(replay(full), true);
+    await film().delete(key);
+    await denied(replay(full, query));
+    for (const invalid of [
+      "{",
+      JSON.stringify({ ...manifest, seconds: manifest.seconds - 1 }),
+      JSON.stringify({ ...manifest, parts: manifest.parts.slice(0, 1) }),
+      JSON.stringify({ ...manifest, lens: undefined }),
+    ]) {
+      await film().put(key, invalid);
+      await denied(replay(full, query));
+    }
+    await film().put(key, JSON.stringify(manifest));
+    expect(await read(replay(full, query))).toEqual([save]);
+    await db((sql) => {
+      sql.exec("UPDATE hone_jobs SET active=0");
+    });
+    await denied(replay(full, query));
+    expect(await film().head(`${prefix}highlights.json`)).not.toBeNull();
+  });
+
+  it("requires a fresh eligible session, team membership and grant on both surfaces", async () => {
+    const { replay, as } = await setup();
+    const { prefix } = await archive();
+    await put(prefix);
+    const demo = await signedIn({ id: REVIEW_USER }, { audience: "review" });
+    for (const headers of [
+      new Headers(),
+      new Headers({ Cookie: demo.cookie }),
+    ]) {
+      const reply = await checked(replay(full, query, player, { headers }));
+      expect(reply.status).toBe(401);
+      expect(reply.headers.get("Cache-Control")).toContain("no-store");
+    }
+    expect(
+      (await checked(replay(full, query, player, { method: "POST" }))).status,
+    ).toBe(405);
+    expect((await checked(replay(full, query, "/api/team/hone"))).status).toBe(
+      404,
+    );
+    as(member, alternate);
+    await read(replay(full, "", rally), true);
+    as(member);
+    await denied(replay(full, query, rally));
+    expect(await read(replay(full, query))).toEqual([save]);
+    as(admin);
+    await denied(replay(full, query, rally));
+    await denied(replay(full, query));
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=1 WHERE team_id='u'");
+    });
+    as(other);
+    await denied(replay(full, query));
+    await denied(replay(full, `${query}&team=u`));
+    as(member, alternate);
+    for (const field of ["plus_granted", "plus_enabled", "enabled"]) {
+      await read(replay(full), true);
+      await db((sql) => {
+        sql.exec(`UPDATE team_hone SET ${field}=0 WHERE team_id='t'`);
+      });
+      await evictDurableObject(workshop());
+      for (const surface of [player, rally])
+        await denied(replay(full, query, surface));
+      await db((sql) => {
+        sql.exec(`UPDATE team_hone SET ${field}=1 WHERE team_id='t'`);
+      });
+    }
+    await db((sql) => {
+      sql.exec("INSERT INTO server_hone(id,enabled) VALUES (1,0)");
+    });
+    await denied(replay(full, query));
+  });
+
+  it("withholds full-game highlights even from authorized own clip readers", async () => {
+    const { replay, as } = await setup();
+    const { prefix } = await archive();
+    await put(prefix);
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES (?,'p',7,0)",
+        job,
+      );
+      sql.exec(
+        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES (?,?,'sample','rink',0,12,7,91,?)",
+        clip,
+        job,
+        Math.floor(Date.now() / 1000) + 1800,
+      );
+      sql.exec(
+        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) VALUES (?,'home','touch',1,0.98,7,7)",
+        clip,
+      );
+    });
+    const before = await snapshot();
+    as(member, alternate);
+    for (const surface of [player, rally]) {
+      await read(replay(clip, "", surface));
+      await denied(replay(clip, query, surface));
+      await denied(replay(clip, `${query}&history=1&fullGame=1`, surface));
+      expect(await read(replay(full, query, surface))).toEqual([save]);
+    }
+    expect(await snapshot()).toEqual(before);
+    await db((sql) => {
+      sql.exec("UPDATE hone_clips SET expires=0");
+    });
+    await denied(replay(clip));
+    await denied(replay(clip, query));
+    expect(await read(replay(full, query))).toEqual([save]);
+  });
+
+  it.each(["medium", "deep"] as const)(
+    "never advertises or serves highlights for %s scout windows",
+    async (level) => {
+      const { replay, as } = await setup();
+      const prefix = await scoutArchive(level);
+      await put(prefix, [{ ...save, before: 164, at: 165, after: 166 }]);
+      as(member, alternate);
+      await read(replay(red));
+      await read(replay(green, "", rally));
+      for (const surface of [player, rally]) {
+        for (const id of [red, green, unreviewed, full])
+          await denied(replay(id, query, surface));
+      }
+    },
+  );
+
+  it.each(["failed", "uncertain"])(
+    "keeps %s mapped archives and raw masters playable without highlights",
+    async (state) => {
+      const { replay, as } = await setup();
+      const { prefix } = await archive();
+      await put(prefix);
+      await film().put(`${prefix}master.json`, JSON.stringify(manifest));
+      as(member, alternate);
+      await read(replay(full), true);
+      expect(await read(replay(full, query))).toEqual([save]);
+      for (const master of [undefined, true]) {
+        await db((sql) => {
+          sql.exec(
+            "UPDATE hone_jobs SET state=?,active=0,coverage=?",
+            state,
+            JSON.stringify({
+              complete: false,
+              replayOnly: true,
+              replay: { parts: manifest.parts.length, mapped: true, master },
+            }),
+          );
+        });
+        await evictDurableObject(workshop());
+        for (const surface of [player, rally]) {
+          await read(replay(full, "", surface));
+          await movie(checked(replay(full, "&part=0", surface)), 0);
+          await denied(replay(full, query, surface));
+        }
+      }
+    },
+  );
+
+  describe("validHighlights", () => {
+    const continuous: ReplayManifest = {
+      version: 1,
+      seconds: 600,
+      parts: Array.from({ length: 30 }, (_, i) => ({
+        start: i * 20,
+        seconds: 20,
+      })),
+    };
+
+    it("accepts every supported play, bounded by the reviewed count and the absolute cap", () => {
+      for (const kind of [
+        "pass",
+        "goal",
+        "save",
+        "shot",
+        "block",
+        "takeaway",
+        "deke",
+        "rush",
+        "contact",
+        "recovery",
+      ])
+        expect(validHighlights([{ ...save, kind }], manifest, 1), kind).toBe(
+          true,
+        );
+      expect(validHighlights([], manifest, 0)).toBe(true);
+      expect(validHighlights([save, pass], manifest, 2)).toBe(true);
+      for (const count of [-1, 0, 1, 2.5, 193, NaN, Infinity])
+        expect(validHighlights([save, pass], manifest, count)).toBe(false);
+      const rows = Array.from({ length: 193 }, (_, i) => ({
+        kind: "shot",
+        before: i * 3,
+        at: i * 3 + 1,
+        after: i * 3 + 2,
+      }));
+      expect(validHighlights(rows.slice(0, 192), continuous)).toBe(true);
+      expect(validHighlights(rows, continuous)).toBe(false);
+    });
+
+    it("requires just the play and three ordered, finite microsecond timestamps", () => {
+      for (const row of [
+        null,
+        [],
+        "goal",
+        {},
+        { ...save, kind: "Goal" },
+        { ...save, kind: "constructor" },
+        { ...save, kind: "__proto__" },
+        { ...save, kind: 0 },
+        { ...save, id: clip },
+        { ...save, team: "t" },
+        { ...save, number: 0 },
+        { ...save, side: "home" },
+        { ...save, before: -0.000001 },
+        { ...save, before: save.at },
+        { ...save, after: save.at },
+        { ...save, after: 0.5 },
+        { ...save, at: "1" },
+        { ...save, at: NaN },
+        { ...save, at: 1.0000001 },
+        { ...save, after: Infinity },
+        { ...pass, after: 44 },
+        { ...pass, before: 43.499999 },
+        { ...save, after: 43.6 },
+        { ...save, after: 600 },
+      ])
+        expect(validHighlights([row], manifest), JSON.stringify(row)).toBe(
+          false,
+        );
+      expect(validHighlights([pass, save], manifest)).toBe(false);
+      expect(validHighlights([save, save], manifest)).toBe(false);
+    });
+
+    it("requires continuous film between the three frames, including across adjacent parts", () => {
+      const row = { ...save, before: 19, at: 21, after: 22 };
+      expect(validHighlights([row], continuous)).toBe(true);
+      const gap = {
+        ...continuous,
+        parts: [
+          { start: 0, seconds: 20 },
+          { start: 20.000001, seconds: 20 },
+        ],
+      };
+      expect(validHighlights([row], gap)).toBe(false);
+      expect(validHighlights([{ ...row, at: 19.5 }], gap)).toBe(false);
+      expect(validHighlights([{ ...row, before: 20.000001 }], gap)).toBe(true);
+      expect(validHighlights([{ ...save, after: 20 }], gap)).toBe(false);
+      expect(validHighlights([{ ...save, after: 20 }], continuous)).toBe(true);
+    });
+
+    it("separates repeated plays by strictly more than two seconds even across another kind", () => {
+      const first = { ...save, at: 2.001, after: 2.25 };
+      const middle = { ...save, kind: "shot", at: 3, after: 4 };
+      const valid = (at: number) =>
+        validHighlights([first, middle, { ...save, at, after: 5 }], manifest);
+      expect(valid(4.001001)).toBe(true);
+      expect(valid(4.000999)).toBe(false);
+      expect(valid(4.001)).toBe(false);
+    });
+
+    it("keeps the two-second shot boundary exact through storage and retrieval", async () => {
+      const { replay } = await setup();
+      const { prefix } = await archive();
+      for (const [at, accepted] of [
+        [5.000002, false],
+        [5.000003, true],
+      ] as const) {
+        const shots: ReplayHighlight[] = [
+          { kind: "shot", before: 2, at: 3.000002, after: 4 },
+          { kind: "shot", before: 5, at, after: 6 },
+        ];
+        expect(validHighlights(shots, manifest, 2)).toBe(accepted);
+        await put(prefix, shots);
+        expect(await read(replay(full, query))).toEqual(accepted ? shots : []);
+      }
+    });
+
+    it("accepts exactly 60 seconds at a fractional start and rejects an extra microsecond", () => {
+      const valid = (after: number) =>
+        validHighlights(
+          [{ ...save, before: 4.001, at: 20, after }],
+          continuous,
+        );
+      expect(valid(64.001001)).toBe(false);
+      expect(valid(64.001)).toBe(true);
+    });
   });
 });

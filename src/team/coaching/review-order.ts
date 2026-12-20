@@ -5,6 +5,7 @@ import { BudgetError } from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { allowances, mediaPermission, type Runtime } from "./resources";
 import type { ScoutTeam } from "./scout";
+import { chartAssignments } from "./scrimmage-conflicts";
 import type {
   RunRequest,
   VideoCheck,
@@ -24,6 +25,28 @@ type Approval = {
   checked: string[];
   completed?: VideoCheck[];
 };
+
+// An approval covers the people behind the selected jerseys as they
+// stood at preview time. Keep account and report data inside this digest.
+function assignmentState(sql: SqlStorage, r: RunRequest) {
+  const { gameId, assignment } = r;
+  if (!gameId || !assignment.numbers.length) return;
+  const selected = JSON.stringify(assignment.numbers.map((n) => n.personId));
+  const players = sql
+    .exec(
+      `SELECT p.id,p.name,p.number,f.discord_id,report.report,
+       (SELECT max(id) FROM team_audit WHERE team_id=g.team_id AND after=g.id
+         AND subject='film-correction' AND person_id=p.id) AS correction
+     FROM games g JOIN people p ON p.id IN (SELECT value FROM json_each(?2))
+     LEFT JOIN profiles f ON f.person_id=p.id
+     LEFT JOIN game_film report ON report.person_id=p.id AND report.game_id=g.id
+     WHERE g.id=?1 ORDER BY p.id`,
+      gameId,
+      selected,
+    )
+    .toArray();
+  return [players, chartAssignments(sql, gameId)];
+}
 
 function check(request: RunRequest, q: BudgetQuote): VideoCheck {
   const {
@@ -121,7 +144,13 @@ export function reviewOrder(
   }
   const decisions = requests.map((r) => admit(sql, who, env, r, teams, false));
   const quotes = decisions.map((d) => d.quote);
-  const checked = decisions.map(({ game, quote }) => digest([game, quote]));
+  const checked = decisions.map(({ game, quote }, i) =>
+    digest([
+      game,
+      quote,
+      !quote.duplicate && assignmentState(sql, requests[i] as RunRequest),
+    ]),
+  );
   expectVideo(
     new Set(quotes.map((q) => q.fixtureId)).size === quotes.length,
     "Choose each game once.",

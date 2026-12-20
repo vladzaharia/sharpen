@@ -11,14 +11,23 @@ import {
   validReplayManifest,
   validReplayMap,
 } from "./replay-format";
+import { type ReplayHighlight, validHighlights } from "./replay-highlights";
+import { puckBytes, type ReplayPuckPath, validPuckPaths } from "./replay-puck";
+import {
+  appendSightings,
+  findSightings,
+  type Sighting,
+  sightingBytes,
+  validSightings,
+} from "./replay-sightings";
 import { archivePrefix } from "./replays";
 import type { ReviewedClip } from "./video-api";
-
 export type ReplayStored = { parts: number; mapped: boolean; master?: true };
 export type Transfer = ReplayStored & {
   version: string;
   next: number;
   bytes: number;
+  sightings?: Sighting[];
   published?: true;
 };
 export class DeliveryError extends Error {}
@@ -60,6 +69,12 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
   )
     return [];
   const keys = [prefix + (entry.master ? "master.json" : "index.json")];
+  if (!entry.master && prefix.startsWith("replays/"))
+    keys.push(`${prefix}highlights.json`);
+  // Cleanup can run after a failed publication, without a sidecar receipt.
+  // A retained raw master must never keep a discarded map's sightings.
+  if (entry.mapped && !entry.master && prefix.startsWith("replays/"))
+    keys.push(`${prefix}sightings.json`, `${prefix}puck.json`);
   for (let i = 0; i < entry.parts; i++) {
     keys.push(`${prefix + i}.mp4`);
     if (entry.mapped) keys.push(`${prefix + i}.json`);
@@ -214,6 +229,8 @@ export async function transferParts(
   transfer: Transfer,
   source?: number[],
   saved?: Transfer,
+  highlights?: ReplayHighlight[],
+  puckPaths?: ReplayPuckPath[],
 ): Promise<boolean> {
   const prefix = archivePrefix(
     job.guildId,
@@ -226,6 +243,8 @@ export async function transferParts(
     startTransfer(job, { replay: masterIndex(index), clips: [] }, saved);
   }
   if (transfer.published) return true;
+  const collect =
+    job.level === "own" && !transfer.master && transfer.mapped && !!index.lens;
   const stop = Math.min(
     transfer.parts,
     transfer.next + (saved?.published ? 12 : 4),
@@ -233,6 +252,7 @@ export async function transferParts(
   for (; transfer.next < stop; transfer.next++) {
     const part = transfer.next;
     const original = source?.[part] ?? part;
+    let sightings: Sighting[] | undefined;
     if (transfer.mapped && !index.parts[part]?.plain) {
       const name = `${part}.json`;
       const motion = await file(fetch, `${original}.json`, mapBytes);
@@ -247,6 +267,7 @@ export async function transferParts(
       );
       const span = index.parts[part];
       expectVideo(span && validReplayMap(data, span));
+      if (collect) sightings = findSightings(data, span);
       await delivery(() =>
         bucket.put(
           prefix + name,
@@ -255,18 +276,73 @@ export async function transferParts(
         ),
       );
     }
-    if (saved && part < saved.next) continue;
-    const name = `${part}.mp4`;
-    const movie = await file(fetch, `${original}.mp4`, movieBytes);
-    expectVideo(
-      (saved?.bytes ?? 0) + transfer.bytes + movie.bytes <= 4 * 1024 ** 3,
-    );
-    await delivery(() =>
-      bucket.put(prefix + name, movie.body, privateOptions("video/mp4")),
-    );
-    transfer.bytes += movie.bytes;
+    if (!saved || part >= saved.next) {
+      const name = `${part}.mp4`;
+      const movie = await file(fetch, `${original}.mp4`, movieBytes);
+      expectVideo(
+        (saved?.bytes ?? 0) + transfer.bytes + movie.bytes <= 4 * 1024 ** 3,
+      );
+      await delivery(() =>
+        bucket.put(prefix + name, movie.body, privateOptions("video/mp4")),
+      );
+      transfer.bytes += movie.bytes;
+    }
+    // Advance both the cursor and the bounded list only after the entire
+    // part succeeds, including when the master already owns its movie.
+    if (sightings?.length)
+      transfer.sightings = appendSightings(transfer.sightings ?? [], sightings);
   }
   if (transfer.next !== transfer.parts) return false;
+  if (
+    job.level === "own" &&
+    job.kind !== "practice" &&
+    !transfer.master &&
+    highlights?.length &&
+    validHighlights(highlights, index)
+  ) {
+    await delivery(() =>
+      bucket.put(
+        `${prefix}highlights.json`,
+        JSON.stringify(highlights),
+        privateOptions("application/json"),
+      ),
+    );
+  }
+  if (collect) {
+    // Independent of the two-reader event gate. This is a measured layer
+    // on the selected camera only, never a goal, a pass or puck ownership.
+    if (
+      job.kind !== "practice" &&
+      puckPaths?.length &&
+      validPuckPaths(puckPaths, index)
+    ) {
+      const paths = JSON.stringify(puckPaths);
+      if (paths.length <= puckBytes) {
+        await delivery(() =>
+          bucket.put(
+            `${prefix}puck.json`,
+            paths,
+            privateOptions("application/json"),
+          ),
+        );
+      }
+    }
+    const path = `${prefix}sightings.json`;
+    // Valid tuples contain only bounded integers, brackets and commas.
+    const items = transfer.sightings;
+    const json =
+      items?.length && validSightings(items, index)
+        ? JSON.stringify(items)
+        : undefined;
+    if (json && json.length <= sightingBytes) {
+      await delivery(() =>
+        bucket.put(path, json, privateOptions("application/json")),
+      );
+    } else {
+      // An eviction may have lost the acknowledgement of an earlier write.
+      await delivery(() => bucket.delete(path));
+    }
+  }
   await delivery(() =>
     bucket.put(
       prefix + (transfer.master ? "master.json" : "index.json"),
@@ -274,6 +350,7 @@ export async function transferParts(
       privateOptions("application/json"),
     ),
   );
+  delete transfer.sightings;
   transfer.published = true;
   return true;
 }

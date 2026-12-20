@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import tempfile
 from bisect import bisect_left, bisect_right
@@ -17,7 +16,7 @@ from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_bloc
 from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.signin import sign_in
 from reviewer.contract import Record, integer
-from vision.media import MAX_BYTES, MAX_PIXELS, Source, VisionError, probe
+from vision.media import MAX_BYTES, MAX_PIXELS, Source, VisionError, media_env, probe
 
 from .contract import JobError, require
 
@@ -85,7 +84,7 @@ def _local(args: list[str], timeout: int) -> bytes:
     try:
         return subprocess.run(
             args,
-            env={"PATH": os.environ.get("PATH", os.defpath)},
+            env=media_env(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -243,7 +242,13 @@ def _video(source: Source) -> _Video:
 
 
 def _encode_cut(
-    source: Source, pts: list[int], stop: int, pixels: int, available: int, *, edge: bool = False
+    source: Source,
+    pts: list[int],
+    stop: int,
+    pixels: int,
+    available: int,
+    *,
+    edge: bool = False,
 ) -> list[str]:
     # A short cut can fit even as lossless H.264. For long Pano cuts constrain
     # CRF by this block's byte budget, including a VBV burst and mux space.
@@ -401,7 +406,9 @@ def _edge_pixels(source: Source, offset: int, count: int) -> list[bytes]:
         ],
         60,
     )
-    hashes = [line.rsplit(b",", 1)[-1] for line in data.splitlines() if not line.startswith(b"#")]
+    hashes = [
+        line.rsplit(b",", 1)[-1] for line in data.splitlines() if not line.startswith(b"#")
+    ]
     require(len(hashes) == count, "incomplete")
     return hashes
 
@@ -564,7 +571,12 @@ def _download(
     token = job.get("livebarnToken")
     if not token:
         email, password = job.get("livebarnEmail"), job.get("livebarnPassword")
-        if not isinstance(email, str) or not isinstance(password, str) or not email or not password:
+        if (
+            not isinstance(email, str)
+            or not isinstance(password, str)
+            or not email
+            or not password
+        ):
             raise JobError("unauthorized")
         token = sign_in(email, password)
     require(isinstance(token, str) and token, "unauthorized")

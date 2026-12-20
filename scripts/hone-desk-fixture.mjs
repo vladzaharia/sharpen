@@ -82,6 +82,14 @@ function options(enabled, downloads) {
         endsAt: now - 86400 + 3600,
       },
       awayGame,
+      {
+        id: "paper-scrimmage",
+        opponent: "",
+        kind: "scrimmage",
+        startsAt: now - 259200,
+        endsAt: now - 259200 + 3600,
+        rink,
+      },
     ],
     jobs: [
       {

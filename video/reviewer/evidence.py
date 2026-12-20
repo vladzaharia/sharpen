@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 
-from .contract import PRESSURE, Record, ReviewError, Scope, integer
+from .contract import PRESSURE, SIDES, Record, ReviewError, Scope, integer, shirt_color
 from .control import Anchors, samples, skaters
-from .frames import Frame, numeric
+from .frames import Frame, eligible, numeric
 
 
 def repeated(times: set[float]) -> bool:
-    return len(times) >= 2 and round((max(times) - min(times)) * 1000) >= 400
+    return len(times) >= 2 and round((max(times) - min(times)) * 1_000_000) >= 400_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +21,51 @@ class Track:
     kit: set[float]
     number: int | None
     digits: set[float]
+    other: bool = False
+    sweater: int | None = None
+
+
+def paired(
+    scope: Scope,
+    actors: list[Track],
+    number: int,
+    goalie: bool,
+    sweater: int | None,
+    at: float | None = None,
+    cited: set[float] | None = None,
+) -> set[float]:
+    """A single possible wearer, with simultaneous local digit and kit readings."""
+    if not scope.assigned(number, goalie, sweater):
+        return set()
+    # A second track with no color proof still competes, even if it was
+    # occluded at the decision. Never combine fragments from different people.
+    wearers = [t for t in actors if t.number == number and not t.other]
+    if scope.session and any(t.sweater is None for t in wearers):
+        return set()
+    matches = [t for t in wearers if t.sweater == sweater]
+    if len(matches) != 1 or (at is not None and at not in matches[0].seen):
+        return set()
+    track = matches[0]
+    joint = track.digits & track.kit
+    if cited is not None:
+        joint &= cited
+    for rival in wearers:
+        if rival is track:
+            continue
+        # On overlapping views both prints must be distinct locally. Do
+        # not carry a number through a possible switch at the decision.
+        joint -= rival.seen - (rival.digits & rival.kit)
+        if at in rival.seen and at not in joint:
+            return set()
+    return joint
+
+
+def _measured(values: object, seen: set[float]) -> set[float]:
+    if not isinstance(values, list):
+        return set()
+    # Observation times have already passed the clip bounds check. In
+    # particular, bools must not alias real observations at 0 or 1.
+    return {t for t in values if type(t) in (int, float) and t in seen}
 
 
 def tracks(clip: Record, scope: Scope) -> list[Track]:
@@ -32,31 +77,61 @@ def tracks(clip: Record, scope: Scope) -> list[Track]:
         if not isinstance(row, dict):
             raise ReviewError("invalid_clip")
         observations = row.get("observations")
-        if not isinstance(observations, list):
-            continue
         seen = {
             point["at"]
-            for point in observations
+            for point in (observations if isinstance(observations, list) else [])
             if isinstance(point, dict) and numeric(point.get("at"), clip["start"], clip["end"])
         }
-        kit = row.get("sideEvidence", [])
-        digits = row.get("numberEvidence", [])
-        if not isinstance(kit, list) or not isinstance(digits, list):
-            continue
-        number = row.get("number")
-        result.append(
-            Track(
-                seen,
-                {t for t in kit if numeric(t, clip["start"], clip["end"]) and t in seen}
-                if row.get("side") == scope.side
-                else set(),
-                int(number)
-                if isinstance(number, str) and re.fullmatch("0|[1-9][0-9]?", number)
-                else None,
-                {t for t in digits if numeric(t, clip["start"], clip["end"]) and t in seen},
-            )
+        raw = row.get("number")
+        number = (
+            int(raw) if isinstance(raw, str) and re.fullmatch("0|[1-9][0-9]?", raw) else None
         )
+
+        digits = _measured(row.get("numberEvidence"), seen)
+        if scope.session:
+            color = row.get("sweater")
+            kit = _measured(row.get("sweaterEvidence"), seen) if shirt_color(color) else set()
+            confirmed = color if repeated(kit & digits) else None
+            result.append(Track(seen, kit, number, digits, sweater=confirmed))
+        else:
+            side = row.get("side")
+            kit = _measured(row.get("sideEvidence"), seen) if side in SIDES else set()
+            matches = side == scope.side
+            other = not matches and repeated(kit & digits)
+            result.append(Track(seen, kit if matches else set(), number, digits, other))
     return result
+
+
+def batch_scope(scope: Scope, clips: list[Record]) -> Scope:
+    """A proven duplicate in any offered view invalidates this assignment throughout.
+
+    An ambiguous glimpse still blocks its own view in paired(). It cannot
+    veto the recording unless both coexisting wearers have independent,
+    repeated kit and digit evidence. Different sides and colors stay distinct.
+    """
+    if scope.level != "own":
+        return scope
+    disputed = set(scope.disputed)
+    for clip in clips:
+        if not eligible(clip) or (scope.kind == "scrimmage" and clip["angle"] == "goalie"):
+            continue
+        proven = [
+            t
+            for t in tracks(clip, scope)
+            if t.number is not None
+            and not t.other
+            and repeated(t.kit & t.digits)
+            and (not scope.session or t.sweater is not None)
+        ]
+        for a, b in combinations(proven, 2):
+            if (
+                a.number is not None
+                and a.number == b.number
+                and a.sweater == b.sweater
+                and not a.seen.isdisjoint(b.seen)
+            ):
+                disputed.add((a.number, a.sweater))
+    return replace(scope, disputed=frozenset(disputed)) if disputed else scope
 
 
 def _citations(frames: list[Frame], a: Record, b: Record, field: str) -> set[float]:
@@ -88,17 +163,17 @@ def _identity(
         or min(a["numberConfidence"], b["numberConfidence"]) < 92
     ):
         return {}
-    refs = _citations(frames, a, b, "digits")
-    kit = _citations(frames, a, b, "kit")
+    if scope.session and (
+        not shirt_color(a.get("sweater"))
+        or not shirt_color(b.get("sweater"))
+        or a["sweater"] != b["sweater"]
+    ):
+        return {}
+    refs = _citations(frames, a, b, "digits") & _citations(frames, a, b, "kit")
+    sweater = a["sweater"] if scope.session else None
 
     def visible(n: int) -> set[float]:
-        matches = [track for track in actors if track.number == n]
-        if len(matches) != 1 or scope.numbers.get(n) is not goalie:
-            return set()
-        track = matches[0]
-        if at not in track.seen or (not scope.session and not repeated(track.kit & kit)):
-            return set()
-        return refs & track.digits
+        return paired(scope, actors, n, goalie, sweater, at, refs)
 
     identity: Record = {}
     number = a.get("number")
@@ -106,10 +181,14 @@ def _identity(
         integer(number, 99)
         and integer(b.get("number"), 99)
         and number == b["number"]
-        and repeated(visible(number))
+        and repeated(hits := visible(number))
     ):
         identity["number"] = number
+        if min(hits) >= 0:
+            identity["seenAt"] = [min(hits), max(hits)]
         identity["numberConfidence"] = min(a["numberConfidence"], b["numberConfidence"]) / 100
+        if scope.session:
+            identity["sweater"] = sweater
 
     if goalie:
         return identity
@@ -126,14 +205,14 @@ def _identity(
     # Every member must actually be seen together, twice.
     if (
         group == set(b["unit"])
-        and ("number" not in identity or identity["number"] in group)
+        and scope.permits_unit(identity.get("number"), group, sweater)
         and repeated(set.intersection(*(visible(n) for n in group)))
     ):
         identity["unit"] = sorted(group)
     return identity
 
 
-def _conflicts(a: Record, b: Record) -> bool:
+def _conflicts(a: Record, b: Record, session: bool) -> bool:
     # Each packet is one attempt, even if two metrics cite adjacent decisions.
     if a["side"] != b["side"]:
         return False
@@ -142,17 +221,30 @@ def _conflicts(a: Record, b: Record) -> bool:
         return True
     x, y = a.get("number"), b.get("number")
     identified = integer(x, 99) and integer(y, 99)
+    distinct = x != y or (
+        session
+        and shirt_color(a.get("sweater"))
+        and shirt_color(b.get("sweater"))
+        and a["sweater"] != b["sweater"]
+    )
     if metrics == {"onTime", "offside"}:
         both_yes = all(row["observed"] in ("yes", True) for row in (a, b))
-        return both_yes and not (identified and x != y)
+        return both_yes and not (identified and distinct)
     # Offering or receiving this pass and making it are different roles.
-    return "retrieval" in metrics and bool(metrics & {"support", "touch"}) and identified and x == y
+    return (
+        "retrieval" in metrics
+        and bool(metrics & {"support", "touch"})
+        and identified
+        and not distinct
+    )
 
 
-def _consistent(rows: dict[tuple[str, str], Record]) -> dict[tuple[str, str], Record]:
+def _consistent(
+    rows: dict[tuple[str, str], Record], session: bool
+) -> dict[tuple[str, str], Record]:
     blocked: set[tuple[str, str]] = set()
     for a, b in combinations(rows, 2):
-        if _conflicts(rows[a], rows[b]):
+        if _conflicts(rows[a], rows[b], session):
             blocked.update((a, b))
     return {key: row for key, row in rows.items() if key not in blocked}
 
@@ -189,7 +281,7 @@ def _index(
         if (side, metric) in result:
             return {}
         result[side, metric] = row
-    return _consistent(result)
+    return _consistent(result, scope.session)
 
 
 def consensus(
@@ -250,11 +342,13 @@ def consensus(
         agreed[side, metric] = read
     # Recheck after uncertain identities have been removed. Unverified digits
     # cannot distinguish two supporting skaters on an otherwise conflicting entry.
-    reads = _consistent(agreed)
+    reads = _consistent(agreed, scope.session)
     if not reads:
         return None
     result = {key: clip[key] for key in ("id", "start", "end", "angle", "at")}
-    result.update(score=min(first["relevance"], second["relevance"]), reads=list(reads.values()))
+    result.update(
+        score=min(first["relevance"], second["relevance"]), reads=list(reads.values())
+    )
     if "control" in first and "control" in second:
         anchors = Anchors()
         for key, read in reads.items():
@@ -262,18 +356,15 @@ def consensus(
                 continue
             kit = _citations(frames, left[key], right[key], "kit")
             digits = _citations(frames, left[key], right[key], "digits")
-            confirmed = skaters(read, scope)
-            for track in actors:
-                matches = track.kit & kit
-                if not scope.session:
-                    if not repeated(matches):
-                        continue
-                    anchors.kits.append(matches)
-                if track.number is not None and track.number in confirmed:
-                    refs = track.digits & digits
-                    anchors.players.append(
-                        (track.number, refs if scope.session else refs & matches)
-                    )
+            if not scope.session:
+                for track in actors:
+                    matches = track.kit & kit
+                    if repeated(matches):
+                        anchors.kits.append(matches)
+            for n, sweater in skaters(read, scope):
+                refs = paired(scope, actors, n, False, sweater, read["at"], digits & kit)
+                if repeated(refs):
+                    anchors.players.append(((n, sweater), refs))
         spans = samples(scope, clip, frames, anchors, first, second)
         if spans:
             result["samples"] = spans

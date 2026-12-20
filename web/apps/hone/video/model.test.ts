@@ -8,6 +8,7 @@ import {
   type Game,
   initial,
   kits,
+  type Player,
   prepare,
   type Source,
 } from "./model";
@@ -87,6 +88,32 @@ describe("Fixture identity", () => {
     ).toThrow(FilmError);
     expect(prepare(draft, { game }, roster, options, now).blocks).toBe(3);
   });
+  it("compares both teams’ colors without regard to order or case", () => {
+    const away = { primary: "#bb0000", secondary: "#0000aa" };
+    const home = { primary: "#0000AA", secondary: "#BB0000" };
+    const same = { ...draft, colors: { home, away } };
+    for (const target of [game, undefined])
+      expect(() => assignment(same, target, roster)).toThrow(/distinguishing/);
+    const saved = { home: away, away };
+    const start = initial({ game }, { ...options, colors: saved });
+    expect(start.colors).toEqual({
+      away,
+      home: { primary: "", secondary: "" },
+    });
+    const opponent = { ...home, secondary: "#ffffff" };
+    const confirmed = {
+      ...start,
+      kitsConfirmed: true,
+      colors: { home: opponent, away },
+    };
+    expect(assignment(confirmed, game, roster).colors).toEqual(
+      confirmed.colors,
+    );
+    for (const kind of ["practice", "scrimmage"] as const)
+      expect(assignment(same, { ...game, kind }, roster)).not.toHaveProperty(
+        "colors",
+      );
+  });
   it("keeps players optional and rejects stale, duplicated and unconfirmed links", () => {
     expect(assignment(draft, game, roster).numbers).toEqual([]);
     const linked = { ...draft, players: [player] };
@@ -107,23 +134,112 @@ describe("Fixture identity", () => {
       { personId: "one", number: 7, goalie: false },
     ]);
   });
-  it("strips uniforms for internal ice and keeps goalies out of scrimmages", () => {
+  it.each(["practice", "scrimmage"])(
+    "requires a confirmed sweater color for every %s link, including number zero",
+    (kind) => {
+      const session = { ...game, kind };
+      const confirmed = {
+        ...draft,
+        playersConfirmed: true,
+        players: [
+          { ...player, number: "0", color: 1 },
+          { ...player, personId: "two", color: 16 },
+        ],
+      };
+      expect(assignment(draft, session, roster)).toEqual({
+        expectedSide: "home",
+        numbers: [],
+      });
+      expect(
+        prepare(confirmed, { game: session }, roster, options, now).request
+          .assignment,
+      ).toEqual({
+        expectedSide: "home",
+        numbers: [
+          { personId: "one", number: 0, goalie: false, color: 1 },
+          { personId: "two", number: 7, goalie: false, color: 16 },
+        ],
+      });
+      expect(() =>
+        assignment({ ...confirmed, playersConfirmed: false }, session, roster),
+      ).toThrow(FilmError);
+      for (const color of [undefined, 0, -1, 1.5, 17, Number.NaN]) {
+        const players = [
+          { ...player, number: "0", color: 1 },
+          { ...player, personId: "two", color },
+        ];
+        expect(() =>
+          assignment({ ...confirmed, players }, session, roster),
+        ).toThrow(FilmError);
+      }
+    },
+  );
+  it.each(["practice", "scrimmage"])(
+    "allows a repeated %s number only for distinct players in different colors",
+    (kind) => {
+      const session = { ...game, kind };
+      for (const number of ["0", "7"]) {
+        const first = { ...player, number, color: 1 };
+        const second = {
+          ...player,
+          personId: "two",
+          number: `0${number}`,
+          color: 16,
+        };
+        const link = (other: Player) =>
+          assignment(
+            { ...draft, playersConfirmed: true, players: [first, other] },
+            session,
+            roster,
+          );
+        expect(link(second).numbers).toEqual([
+          { personId: "one", number: Number(number), goalie: false, color: 1 },
+          { personId: "two", number: Number(number), goalie: false, color: 16 },
+        ]);
+        expect(() => link({ ...second, color: 1 })).toThrow(FilmError);
+        expect(() => link({ ...second, color: undefined })).toThrow(FilmError);
+        expect(() => link({ ...second, personId: "one" })).toThrow(FilmError);
+      }
+    },
+  );
+  it("keeps goalies out of scrimmages", () => {
     const scrimmage = { ...game, kind: "scrimmage" };
     const goalie = {
       ...draft,
-      players: [{ ...player, role: "goalie" as const }],
+      players: [{ ...player, role: "goalie" as const, color: 14 }],
       playersConfirmed: true,
     };
-    expect(assignment(draft, scrimmage, roster)).toEqual({
-      expectedSide: "home",
-      numbers: [],
-    });
     expect(() => assignment(goalie, scrimmage, roster)).toThrow(FilmError);
     expect(
-      assignment(goalie, { ...game, kind: "practice" }, roster).numbers[0]
-        ?.goalie,
-    ).toBe(true);
+      assignment(goalie, { ...game, kind: "practice" }, roster).numbers,
+    ).toEqual([{ personId: "one", number: 7, goalie: true, color: 14 }]);
   });
+  it.each(["game", "playoff"])(
+    "rejects repeated numbers and individual sweater colors in a %s",
+    (kind) => {
+      const first = { ...player, number: "0" };
+      const second = { ...player, personId: "two", number: "00" };
+      const link = (players: Player[]) =>
+        assignment(
+          { ...draft, playersConfirmed: true, players },
+          { ...game, kind },
+          roster,
+        );
+      expect(link([first])).toEqual({
+        expectedSide: "away",
+        colors,
+        numbers: [{ personId: "one", number: 0, goalie: false }],
+      });
+      expect(() => link([first, second])).toThrow(FilmError);
+      expect(() => link([{ ...first, color: 1 }])).toThrow(FilmError);
+      expect(() =>
+        link([
+          { ...first, color: 1 },
+          { ...second, color: 16 },
+        ]),
+      ).toThrow(FilmError);
+    },
+  );
   it("uses exact schedule IDs and never sends player links while scouting", () => {
     const recent = {
       key: "fixture",

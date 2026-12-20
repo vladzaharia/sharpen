@@ -844,6 +844,19 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
     JSON.stringify(["local", team]),
     JSON.stringify(["name", "wolves"]),
   );
+  if (kind === "scrimmage")
+    sql.exec(
+      "UPDATE hone_jobs SET request=? WHERE id=?",
+      JSON.stringify({
+        assignment: {
+          numbers: [
+            { number: 1, color: 14, goalie: false },
+            { number: 2, color: 14, goalie: false },
+          ],
+        },
+      }),
+      filmJob,
+    );
   sql.exec(
     "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES(?1,'p0',1,0),(?1,'p1',2,0)",
     filmJob,
@@ -858,6 +871,12 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
     ('private-marker','home','support',1,0.9,1,5),
     ('private-marker','home','finish',0,0.9,2,5),
     ('private-marker','away','scout1',1,0.9,NULL,5)`);
+  if (kind === "scrimmage") {
+    sql.exec("UPDATE hone_numbers SET color=14 WHERE job=?", filmJob);
+    sql.exec(
+      "UPDATE hone_reads SET jersey=1400+jersey WHERE clip='private-marker'",
+    );
+  }
 }
 
 describe("Review and game prep", () => {

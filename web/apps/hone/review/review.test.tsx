@@ -149,6 +149,53 @@ const render = (extras: Partial<ReviewProps>) =>
   renderToStaticMarkup(<ReviewSurface {...props()} {...extras} />);
 
 describe("coaching review", () => {
+  it("keeps two #0 sweaters separate in the staff list and each authorized review", () => {
+    const d = data();
+    if (!d.evidence) throw Error();
+    const blue = { ...self, number: "17" };
+    const red = { ...other, number: "33" };
+    d.practice.self = blue;
+    d.practice.roster = [blue, red];
+    function session(color: number) {
+      const finding = sample("touch");
+      finding.games = finding.games.slice(0, 1).map((g) => ({
+        ...g,
+        session: "scrimmage",
+        print: { number: 0, color },
+        clips: [],
+      }));
+      return [finding];
+    }
+    d.evidence.personal = session(9);
+    d.evidence.players = [
+      { id: red.id, findings: session(4) },
+      { id: blue.id, findings: session(9) },
+    ];
+    const staff = {
+      data: d,
+      start: "players",
+      game: game.id,
+      staff: true,
+    } as const;
+    const list = render(staff);
+    expect(list.match(/aria-label="Jersey 0"/g)).toHaveLength(2);
+    const rows = list.split("</li>");
+    expect(rows[0]).toMatch(/Skater A.*Blue/);
+    expect(rows[1]).toMatch(/Skater B.*Red/);
+    expect(list).not.toMatch(/Jersey (17|33)/);
+    const theirs = render({ ...staff, player: red.id });
+    expect(theirs).toContain('aria-label="Jersey 0"');
+    expect(theirs).toContain("Red");
+    expect(theirs).not.toMatch(/Blue|Jersey 33|Skater A/);
+    const mine = render({ data: d, game: game.id, player: red.id });
+    expect(mine).toContain('aria-label="Jersey 0, you"');
+    expect(mine).toContain("Blue");
+    expect(mine).not.toMatch(/Red|Jersey 17|Skater B/);
+    expect(render({ ...staff, data: { ...d, plus: false } })).not.toMatch(
+      /Blue|Red|Jersey 0/,
+    );
+  });
+
   it("uses the reviewed denominator when clips expire and separates unclear plays", () => {
     const f = sample("onTime");
     expect(forGame([f], "second")[0]).toMatchObject({

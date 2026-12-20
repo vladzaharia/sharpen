@@ -12,11 +12,14 @@ from pathlib import Path
 
 import cv2 as cv
 
+from .closeups import layouts
 from .end_motion import EndScan
 from .index import collect, coverage
 from .jersey import palette
 from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
+from .motion_cue import movement
 from .selection import Pick, select
+from .sweater import Color
 from .tracking import Observer
 
 __all__ = ["VisionError", "process"]
@@ -40,7 +43,8 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
     stills = [s.pts for s in p.frames]
     if detail and detail.pts not in stills:
         stills = sorted([*stills, detail.pts])
-    render(src, folder, p.frames[0].pts, p.end_pts, stills)
+    cue = movement(p) if pick.route == "ranked" else None
+    enlarged = render(src, folder, p.frames[0].pts, p.end_pts, stills, layout=layouts(p))
     return {
         "id": key,
         "inputIndex": src.index,
@@ -58,6 +62,13 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
             for i, pts in enumerate(stills, 1)
         ],
         **({"detailAt": src.review_at(detail.pts)} if detail else {}),
+        **({"closeups": True} if enlarged else {}),
+        **({"motionCue": cue.hint()} if cue else {}),
+        **(
+            {"visualChecks": True}
+            if src.check_prints and (src.review_prints or src.replay_tracking)
+            else {}
+        ),
         "tracks": p.evidence(expected, skaters_only),
         "puckCandidates": [
             {
@@ -95,12 +106,12 @@ def _export(
         raise
 
 
-def _focus_numbers(links: object) -> set[str] | None:
+def _focus_numbers(links: object, session: bool = False) -> set[str] | None:
     if links is None:
         return None
     if not isinstance(links, list):
         raise VisionError("invalid_numbers")
-    seen: Counter[int] = Counter()
+    seen: Counter[str] = Counter()
     for link in links:
         if (
             not isinstance(link, dict)
@@ -108,14 +119,24 @@ def _focus_numbers(links: object) -> set[str] | None:
             or not 0 <= link["number"] <= 99
         ):
             raise VisionError("invalid_numbers")
-        seen[link["number"]] += 1
-    return {str(n) for n, count in seen.items() if count == 1}
+        key = str(link["number"])
+        if session:
+            color = link.get("color")
+            if type(color) is not int or not 0 < color < len(Color):
+                continue
+            key = f"{key}@{color}"
+        seen[key] += 1
+    return {n for n, count in seen.items() if count == 1}
 
 
 def _validate(
     inputs: list[Record], output_dir: str | os.PathLike[str], options: Record
 ) -> tuple[int, str, str | None]:
-    if not isinstance(inputs, list) or not inputs or not all(isinstance(i, dict) for i in inputs):
+    if (
+        not isinstance(inputs, list)
+        or not inputs
+        or not all(isinstance(i, dict) for i in inputs)
+    ):
         raise VisionError("invalid_input")
     if len(inputs) > MAX_INPUTS:
         raise VisionError("input_limit")
@@ -159,7 +180,9 @@ def _validate(
     return maximum, kind, expected
 
 
-def _abstentions(report: Record, clips: list[Record], limits: list[str], has_colors: bool) -> None:
+def _abstentions(
+    report: Record, clips: list[Record], limits: list[str], has_colors: bool
+) -> None:
     if len(report["intervals"]) > 1:
         limits.append("Recording gaps were excluded.")
     if not clips:
@@ -191,7 +214,9 @@ def process(
     inputs. providerStart is the first appended provider master, if any.
     observe(index, at, tracks, cut) receives every sampled rink frame before
     selection. Rows are [source-local id, x, y, w, h] on a 3840x1920 canvas.
-    A gap or scene cut breaks links. No observations are added to the report.
+    Private, scheduled own-game Pano rows can append [back, ahead, jersey,
+    quality, sweater]. The same-view hints can prioritize an inspection
+    or veto an unsafe join. Only independent readings can establish a wearer.
     On supported skater-only panoramas a second in-memory view of the ends
     can prioritize existing windows. It does not change the coverage clock.
     """
@@ -212,7 +237,9 @@ def process(
         "Officials and bench traffic can appear in tracks. Dark objects can resemble the puck.",
     ]
     try:
-        numbers = _focus_numbers(options.get("numbers"))
+        numbers = _focus_numbers(
+            options.get("numbers"), session=kind in ("scrimmage", "practice")
+        )
         colors = palette(options.get("jerseyColors"))
         if skaters_only or kind == "practice":
             expected, colors = None, None
@@ -223,11 +250,42 @@ def process(
             )
         panorama = options.get("panorama") is True
         sources = [
-            probe(i, raw, panorama=raw.get("panorama", panorama)) for i, raw in enumerate(inputs)
+            probe(i, raw, panorama=raw.get("panorama", panorama))
+            for i, raw in enumerate(inputs)
         ]
+        # An explicit empty roster is still authorized own-team footage.
+        # A missing or wholly invalid mapping cannot opt a source in.
+        unlinked = options.get("numbers") == [] and options.get("level") == "own"
+        inspect_prints = options.get("level") == "own" and (bool(numbers) or unlinked)
+        if options.get("level") == "own":
+            for source in sources:
+                source.check_prints = True
+        if kind in ("practice", "scrimmage") and inspect_prints:
+            for source in sources:
+                source.review_sweaters = True
         if "gameSeconds" in options:
             for source in sources:
                 source.restrict(inputs[source.index]["offset"], options["gameSeconds"])
+                # Deliberately require an explicit own-game grant here. An
+                # omitted level is enough for legacy review, never for shirts.
+                source.replay_tracking = (
+                    observe is not None
+                    and options.get("level") == "own"
+                    and options.get("kind") in ("game", "playoff", "scrimmage")
+                    and source.angle == "rink"
+                    and source.panorama is not None
+                )
+                # Individual review can examine the current image only. The
+                # review never accepts a carried label as a direct reading.
+                source.review_prints = bool(
+                    inspect_prints
+                    and source.angle == "rink"
+                    and source.panorama
+                    and (
+                        source.review_sweaters
+                        or (options.get("kind") in ("game", "playoff") and colors is not None)
+                    )
+                )
                 # This cue was tested on 30 Hz panoramas without goaltenders.
                 # Never use it on a flat, reduced, scouted or unscheduled feed.
                 if (
@@ -258,9 +316,17 @@ def process(
             provider_start=options.get("providerStart"),
         )
         clips = _export(
-            select(proposals, maximum, expected, numbers, review_limit=options.get("reviewClips")),
+            select(
+                proposals,
+                maximum,
+                expected,
+                numbers,
+                review_limit=options.get("reviewClips"),
+            ),
             Path(output_dir).absolute(),
-            expected,
+            # When checking personal links, retain repeated contrasting kit
+            # observations to distinguish an opponent reusing the same digits.
+            None if inspect_prints and colors is not None else expected,
             skaters_only,
         )
     except cv.error:
@@ -268,4 +334,19 @@ def process(
     except OSError:
         raise VisionError("media_io") from None
     _abstentions(report, clips, limits, colors is not None)
-    return {"coverage": report, "clips": clips, "limitations": list(dict.fromkeys(limits))}
+    planes = [s.index for s in sources if s.replay_tracking and s.measured_plane]
+    # Internal measurements only. Publication checks the chosen camera on
+    # every retained frame and strips ranking, inputs and native metadata.
+    motion = [
+        {"source": s.index, "points": [list(p) for p in run.points], "score": run.score}
+        for s in sources
+        if s.index in planes
+        for run in s.transits
+    ]
+    return {
+        "coverage": report,
+        "clips": clips,
+        "limitations": list(dict.fromkeys(limits)),
+        **({"icePlanes": planes} if planes else {}),
+        **({"transits": motion} if motion else {}),
+    }

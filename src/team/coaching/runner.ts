@@ -7,12 +7,16 @@ import { canonicalBlocks, type RecordingQuote } from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
 import {
   type Dispatch,
+  privateSession,
   type Reply,
   sources,
   type Ticket,
   type Update,
 } from "./jobs";
 import { cachedClipCount, type ReplayManifest } from "./replay-format";
+import { type ReplayHighlight, validHighlights } from "./replay-highlights";
+import { validColor } from "./replay-print";
+import type { ReplayPuckPath } from "./replay-puck";
 import {
   clearFilm,
   DeliveryError,
@@ -38,6 +42,8 @@ type Complete = Debits & {
   state: "complete";
   reviewed: number;
   clips: ReviewedClip[];
+  highlights?: ReplayHighlight[];
+  puckPaths?: ReplayPuckPath[];
   coverage: Coverage;
   cache: boolean;
   cachedClips?: number;
@@ -111,6 +117,7 @@ export function meter(
 // durable storage or an error report. No identity or source object key leaves.
 export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
   const { assignment, feeds, recording } = j.request;
+  const session = privateSession(j.kind);
   const {
     openaiMicros,
     anthropicMicros,
@@ -135,11 +142,14 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     startsAt: j.startsAt,
     endsAt: j.endsAt,
     expectedSide: assignment.expectedSide,
-    numbers: assignment.numbers.map(({ number, goalie }) => ({
-      number,
-      goalie,
-    })),
-    jerseyColors: assignment.colors,
+    numbers:
+      j.level === "own"
+        ? assignment.numbers.flatMap(({ number, goalie, color }) => {
+            if (!session) return [{ number, goalie }];
+            return validColor(color) ? [{ number, goalie, color }] : [];
+          })
+        : [],
+    ...(!session && { jerseyColors: assignment.colors }),
     feeds: upgrade
       ? []
       : feeds.map(({ angle, offset, seconds, panorama }) => ({
@@ -268,6 +278,10 @@ export class HoneRunner extends DurableObject<Env> {
               : ready(run.replay)
             : undefined;
       const keep = new Set(keysForReplay(prefix, kept));
+      if (reply.state !== "complete") {
+        keep.delete(`${prefix}highlights.json`);
+        keep.delete(`${prefix}puck.json`);
+      }
       // Index last, and retain the base movie only when Workshop has a receipt.
       for (const path of new Set([
         ...keysForReplay(prefix, run.master),
@@ -339,8 +353,20 @@ export class HoneRunner extends DurableObject<Env> {
         run.staged++;
         return this.next(run, 1);
       }
-      if (!(await this.call(run, { action: "check" })).allowed)
-        return this.finish(run, preflight(run, "disabled"));
+      const check = await this.call(run, { action: "check" });
+      if (!check.allowed) return this.finish(run, preflight(run, "disabled"));
+      // Staging can span multiple alarms. Keep only the exact sweater links
+      // authorized both at the initial claim and immediately before submission.
+      if (privateSession(job.kind)) {
+        const { assignment } = job.request;
+        assignment.numbers = assignment.numbers.filter(
+          ({ number, goalie, color }) =>
+            check.numbers?.some(
+              (n) =>
+                n.number === number && n.goalie === goalie && n.color === color,
+            ),
+        );
+      }
       const remaining = Math.floor(((run.deadline ?? 0) - Date.now()) / SECOND);
       if (remaining < 1) return this.finish(run, preflight(run, "timeout"));
       run.launched = true;
@@ -500,6 +526,12 @@ export class HoneRunner extends DurableObject<Env> {
           result.clips,
           result.reviewed,
           result.cache,
+          ...(result.highlights === undefined
+            ? []
+            : ["highlights", result.highlights]),
+          ...(result.puckPaths === undefined
+            ? []
+            : ["puckPaths", result.puckPaths]),
           ...(result.cachedClips === undefined ? [] : [result.cachedClips]),
         ]),
       ),
@@ -587,6 +619,18 @@ export class HoneRunner extends DurableObject<Env> {
           replay,
           keep.source,
           run.master,
+          job.level === "own" &&
+            job.kind !== "practice" &&
+            Number.isSafeInteger(result.reviewed) &&
+            result.reviewed > 0 &&
+            result.reviewed <= job.quote.clips &&
+            result.clips.length <= result.reviewed &&
+            usage.openaiMicros > 0 &&
+            usage.anthropicMicros > 0 &&
+            validHighlights(result.highlights, keep.replay, result.reviewed)
+            ? result.highlights
+            : undefined,
+          result.puckPaths,
         ))
       )
         return this.next(run, 1);

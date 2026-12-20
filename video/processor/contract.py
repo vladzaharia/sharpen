@@ -88,10 +88,14 @@ def validate(job: Record) -> Scope:
     numbers = job.get("numbers")
     require(
         isinstance(numbers, list)
-        and len(numbers) == len(scope.numbers) <= 50
+        and len(numbers) == len(scope.links) <= 50
         and (not numbers or scope.level == "own")
-        and all(set(link) == {"number", "goalie"} for link in numbers)
-        and (scope.kind != "scrimmage" or not any(scope.numbers.values())),
+        and all(
+            set(link) == {"number", "goalie"}
+            or (scope.session and set(link) == {"number", "goalie", "color"})
+            for link in numbers
+        )
+        and (scope.kind != "scrimmage" or not any(scope.links.values())),
         "invalid_numbers",
     )
     if scope.colors:
@@ -109,11 +113,15 @@ def validate(job: Record) -> Scope:
         require(
             isinstance(feed, dict)
             and set(feed) - {"panorama"} == {"offset", "angle", "seconds"}
-            and ("panorama" not in feed or (feed["angle"] == "rink" and feed["panorama"] is True))
+            and (
+                "panorama" not in feed or (feed["angle"] == "rink" and feed["panorama"] is True)
+            )
             and (
                 feed["angle"] == "rink"
                 or (
-                    feed["angle"] == "goalie" and scope.kind != "scrimmage" and scope.level == "own"
+                    feed["angle"] == "goalie"
+                    and scope.kind != "scrimmage"
+                    and scope.level == "own"
                 )
             )
             and numeric(feed["offset"], -1800, seconds)

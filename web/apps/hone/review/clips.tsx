@@ -31,6 +31,8 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
 import { SpeedButton, stopPlayback } from "../lesson";
+import { decoderOffset } from "../replay/clock";
+import { JerseyFrames, jerseyFrames } from "../replay/jersey-frames";
 import {
   count,
   observationTime,
@@ -56,22 +58,31 @@ class PlaybackError extends Error {
 }
 
 function Movie({
-  id,
+  item,
   label,
   last,
   clip,
   retry,
 }: {
-  id: string;
+  item: ClipMarker;
   label: string;
   last: boolean;
   clip: FetchClip;
   retry: () => void;
 }) {
+  const { id, sourceStart } = item;
   const media = useRef<HTMLVideoElement>(null);
   const [source, setSource] = useState<string | PlaybackError>();
   const [slow, speed] = useState(false);
-  const [ready, loaded] = useState(false);
+  const [duration, loaded] = useState(0);
+  const [pausedAt, paused] = useState<number>();
+  const ready = Number.isFinite(duration) && duration > 0;
+  const jersey =
+    ready &&
+    sourceStart !== undefined &&
+    jerseyFrames(item.print, [
+      { start: sourceStart, end: sourceStart + duration },
+    ]);
   const request = useEffectEvent(clip);
   useEffect(() => {
     const controller = new AbortController();
@@ -142,13 +153,39 @@ function Movie({
         controls
         preload="metadata"
         src={source}
-        onPlay={stopPlayback}
+        onPlay={() => {
+          paused(undefined);
+          stopPlayback();
+        }}
+        onSeeked={(event) => {
+          const video = event.currentTarget;
+          paused(
+            video.paused && sourceStart !== undefined
+              ? sourceStart + video.currentTime
+              : undefined,
+          );
+        }}
         onError={() => setSource(new PlaybackError("format"))}
-        onLoadedMetadata={() => loaded(true)}
+        onLoadedMetadata={(event) => loaded(event.currentTarget.duration)}
         onRateChange={(event) =>
           speed(event.currentTarget.playbackRate === 0.5)
         }
       />
+      {jersey && sourceStart !== undefined && (
+        <JerseyFrames
+          frames={jersey}
+          current={pausedAt}
+          freeze={(time) => {
+            const video = media.current;
+            if (!video) return;
+            video.pause();
+            video.currentTime = decoderOffset(
+              time - sourceStart,
+              video.duration,
+            );
+          }}
+        />
+      )}
       <div className="hr-playback">
         <Button
           variant="quiet"
@@ -220,7 +257,7 @@ function Player({
   const original = (
     <Movie
       key={`${item.id}-${attempt}`}
-      id={item.id}
+      item={item}
       label={label}
       last={last}
       clip={clip}
@@ -269,6 +306,7 @@ function Player({
             key: finding.key,
             decision: item.at,
             sequence: item.sequence,
+            print: item.print,
           }}
           fallback={original}
         />

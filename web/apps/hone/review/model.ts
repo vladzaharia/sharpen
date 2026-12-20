@@ -4,12 +4,18 @@ import {
   gameDates,
   goalieCounters,
 } from "../../../../src/team/coaching/reads";
+import {
+  shirtColors,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import type {
+  Finding,
   Matchup,
   Metric,
   ScoutProfile,
 } from "../../../../src/team/coaching/topics";
-import type { HoneData } from "../../../../src/team/coaching/view";
+import type { HoneData, Recap } from "../../../../src/team/coaching/view";
 
 export {
   benchReads,
@@ -24,6 +30,49 @@ export {
 type Dispute = { action: "dispute"; game: string; version: string };
 type PersonalGame = DateRow & { version: string };
 
+export type PlayerReplay = {
+  page: "scrimmages" | "replays";
+  game: string;
+  at: number;
+  detail?: string;
+  playerView: true;
+};
+
+// The game ID must still resolve in this viewer's private replay list.
+// A report never grants a movie or associates a sweater across dates.
+export function playerReplay(
+  data: HoneData,
+  staff: boolean,
+  game: string,
+  recap?: Recap,
+): PlayerReplay | undefined {
+  if (!data.hone || !data.plus) return;
+  const available = data.replays?.filter((r) => r.game === game);
+  if (available?.length === 1 && available[0])
+    return { page: "replays", game: available[0].id, at: 0, playerView: true };
+  if (
+    staff ||
+    !recap ||
+    recap.gameId !== game ||
+    !recap.personId ||
+    recap.personId !== data.practice.self?.id
+  )
+    return;
+  const session = data.scrimmages?.sessions.find(
+    (s) =>
+      scrimmageKey(s.date) === game &&
+      s.myNumber === recap.number &&
+      s.skaters.some((p) => p.number === s.myNumber),
+  );
+  if (session)
+    return {
+      page: "scrimmages",
+      game: session.date,
+      at: 0,
+      detail: String(session.myNumber),
+      playerView: true,
+    };
+}
 export type ReviewProps = {
   data: HoneData;
   staff: boolean;
@@ -33,6 +82,7 @@ export type ReviewProps = {
   example?: FilmExample;
   onBack: () => void;
   resume?: ReviewReturn;
+  openReplay?: (visit: PlayerReplay, from: ReviewReturn) => void;
   practice: (
     drill: number,
     detail: string | undefined,
@@ -73,6 +123,7 @@ export type ReviewReturn = {
 };
 
 export type Surface = Pick<ReviewProps, "data" | "staff"> & {
+  replay?: (visit: PlayerReplay) => void;
   practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
   select: (page: Page) => void;
@@ -150,6 +201,40 @@ export function person(data: HoneData, id: string): PracticePerson | undefined {
   if (player) return player;
   const review = data.reviews?.find((r) => r.personId === id);
   if (review?.name) return { id, name: review.name };
+}
+
+// Resolve only this person's dated assignments. Clip sightings can expire
+// independently and the same number can belong to either sweater.
+export function reviewJersey(
+  dates: DateRow[],
+  findings: Finding[],
+  reviews: Recap[],
+  roster?: string,
+) {
+  const games = findings.flatMap((f) => f.games);
+  let common: { number: string; color?: string } | undefined;
+  for (const { id } of dates) {
+    const rows = games.filter((g) => g.id === id);
+    const prints = rows.flatMap((g) => (g.print ? [g.print] : []));
+    const numbers = new Set(prints.map((p) => p.number));
+    for (const r of reviews) if (r.gameId === id) numbers.add(r.number);
+    const colors = new Set(
+      prints.flatMap((p) => (validColor(p.color) ? [p.color] : [])),
+    );
+    if (numbers.size > 1 || colors.size > 1) return;
+    const [n] = numbers;
+    const [code] = colors;
+    const number =
+      n != null ? String(n) : rows.some((g) => g.session) ? undefined : roster;
+    const color = code != null ? shirtColors[code] : undefined;
+    if (
+      !number ||
+      (common && (common.number !== number || common.color !== color))
+    )
+      return;
+    common = { number, color };
+  }
+  return common;
 }
 
 export function unitName(data: HoneData, ids: string[]) {

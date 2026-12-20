@@ -6,7 +6,7 @@ import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
 /** @typedef {import("../src/team/coaching/replay-format").ReplayIndex} ReplayIndex */
 /** @typedef {import("../src/team/coaching/replay-format").ReplayTick} ReplayTick */
 /** @typedef {import("./hone-browser-fixture.mjs").Hub} Hub */
-/** @typedef {{id:string, kind:"index"|"plays"|"movie"|"map"|"denied", part?:number}} ReplayRead */
+/** @typedef {{id:string, kind:"index"|"plays"|"movie"|"map"|"sightings"|"highlights"|"motion"|"denied", part?:number}} ReplayRead */
 
 export const gameId = "game-10000000-0000-4000-8000-000000000001";
 export const viewer = /** @type {const} */ ({
@@ -73,6 +73,16 @@ const ticks = Array.from({ length: partSeconds * 5 }, (_, i) => [
   100,
   [[7, 960, 980, 70, 140, null, null, 2, 0, 1, 0, 0]],
 ]);
+// Full recordings can carry a tentative number with reciprocal links.
+// Keep the original 12-field packet on every clip-scoped request.
+/** @type {ReplayTick[]} */
+const linked = ticks.map(([yaw, pitch, fov, score]) => [
+  yaw,
+  pitch,
+  fov,
+  score,
+  [[7, 960, 980, 70, 140, null, null, 2, 14, 1, 0, 0, 1, 1, 85]],
+]);
 const headers = {
   "Cache-Control": "private, no-store",
   "Cross-Origin-Resource-Policy": "same-origin",
@@ -107,7 +117,10 @@ export async function serveReplay(route, data, log) {
   const session = data.scrimmages?.sessions.find(
     (s) => `scrimmage-${s.date}` === id,
   );
-  const marker = data.evidence?.team
+  const marker = [
+    ...(data.evidence?.team ?? []),
+    ...(data.evidence?.personal ?? []),
+  ]
     .flatMap((f) => f.games.flatMap((game) => game.clips))
     .find((c) => c.id === id && c.replay);
   const game = data.replays?.find((g) => g.id === (marker?.reel ?? id));
@@ -121,9 +134,96 @@ export async function serveReplay(route, data, log) {
   const part = params.get("part");
   const keys = ["guild", "team", "id"];
   if (part !== null) keys.push("part");
-  if (params.has("map")) keys.push("map");
+  if (params.has("map")) {
+    assert.equal(params.get("tracks"), "1");
+    keys.push("map", "tracks");
+  }
   if (params.has("plays")) keys.push("plays");
+  if (params.has("sightings")) keys.push("sightings");
+  if (params.has("highlights")) keys.push("highlights");
+  if (params.has("puck")) {
+    assert.equal(params.get("highlights"), "1");
+    assert.equal(params.get("puck"), "1");
+    keys.push("puck");
+  }
+  if (params.has("motion")) keys.push("motion", "jersey", "color");
   assert.deepEqual([...params.keys()].sort(), keys.sort());
+  if (params.has("highlights")) {
+    assert.ok(
+      (id === gameId || session) && !part && params.get("highlights") === "1",
+    );
+    log.push({ id, kind: "highlights" });
+    const highlights = [
+      { kind: "pass", before: 12.2, at: 14, after: 15.4 },
+      { kind: "shot", before: 31.4, at: 32, after: 33 },
+      { kind: "contact", before: 115, at: 116, after: 117 },
+    ];
+    const puckPaths = [30_400_000, 34_200_000].map((at) =>
+      Array.from({ length: 8 }, (_, i) => [
+        at + 200000 * i,
+        1820 + 39 * i,
+        930 - 8 * i,
+        40 * i - 120,
+        50 - i,
+      ]),
+    );
+    return route.fulfill({
+      headers,
+      json: params.has("puck") ? { highlights, puckPaths } : highlights,
+    });
+  }
+  if (params.has("motion")) {
+    const page = Number(part),
+      jersey = Number(params.get("jersey")),
+      color = Number(params.get("color"));
+    assert.ok(
+      part !== null &&
+        page % 16 === 0 &&
+        page >= 0 &&
+        page * partSeconds < seconds &&
+        (id === gameId || session) &&
+        params.get("motion") === "1" &&
+        ((jersey === 85 && [14, 11].includes(color)) ||
+          (id === gameId && jersey === 19 && color === 9)),
+    );
+    log.push({ id, kind: "motion" });
+    const start = jersey === 19 ? 550 : color === 11 ? 150 : 0;
+    const length = jersey === 19 || color === 11 ? 50 : 150;
+    const rows =
+      page === 0
+        ? Array.from({ length }, (_, i) => [
+            (start + i) * 200000,
+            jersey === 19 ? 9 : 7,
+            Math.round(780 * Math.sin(i / 34)),
+            Math.round(220 * Math.cos(i / 17)),
+            i === 0 || i === 70 ? 0 : 1,
+            i === 69 || i === length - 1 ? 0 : 1,
+          ])
+        : [];
+    return route.fulfill({
+      headers,
+      json: { part: page, jersey, color, rows },
+    });
+  }
+  if (params.has("sightings")) {
+    assert.ok(
+      part === null &&
+        (id === gameId || session) &&
+        params.get("sightings") === "1",
+    );
+    log.push({ id, kind: "sightings" });
+    return route.fulfill({
+      headers,
+      json: [
+        [2100, 85, 14],
+        [12100, 85, 14],
+        [23100, 85, 14],
+        [33100, 85, 11],
+        [41100, 0],
+        ...(id === gameId ? [[114200, 19, 9]] : []),
+      ],
+    });
+  }
   if (params.has("plays")) {
     assert.ok(
       session &&
@@ -152,14 +252,59 @@ export async function serveReplay(route, data, log) {
       })),
     };
     log.push({ id, kind: "index" });
-    return route.fulfill({ headers, json: index });
+    return route.fulfill({
+      headers:
+        session || id === gameId
+          ? { ...headers, "X-Replay-Highlights": "1", "X-Replay-Puck": "1" }
+          : headers,
+      json: index,
+    });
   }
   assert.match(part, /^(0|[1-9]\d*)$/);
   assert.ok(Number(part) >= first && Number(part) < first + count);
   if (params.has("map")) {
     assert.equal(params.get("map"), "1");
     log.push({ id, kind: "map", part: Number(part) });
-    return route.fulfill({ headers, json: ticks });
+    if (id === gameId && part === "11")
+      return route.fulfill({
+        headers,
+        json: linked.map((t, i) => [
+          ...t.slice(0, 4),
+          [
+            [
+              9,
+              Math.round(960 + 1890 * Math.min(1, Math.max(0, (i - 21) / 19))),
+              1053,
+              70,
+              140,
+              Math.round(780 * Math.sin(i / 34)),
+              Math.round(220 * Math.cos(i / 17)),
+              2,
+              9,
+              Number(i > 0),
+              0,
+              0,
+              Number(i > 0),
+              Number(i < 49),
+              19,
+            ],
+          ],
+        ]),
+      });
+    return route.fulfill({
+      headers,
+      json:
+        session || id === gameId
+          ? part === "4" || part === "3"
+            ? linked.map((t) => {
+                const mark = [...(t[4]?.[0] ?? [])];
+                mark[8] = part === "4" ? 0 : 11;
+                mark[14] = part === "4" ? 0 : 85;
+                return [...t.slice(0, 4), [mark]];
+              })
+            : linked
+          : ticks,
+    });
   }
   log.push({ id, kind: "movie", part: Number(part) });
   const range = req.headers().range?.match(/^bytes=(\d+)-(\d*)$/);

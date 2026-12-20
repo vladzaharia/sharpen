@@ -6,8 +6,9 @@ import unittest
 from copy import deepcopy
 
 import test_reviewer
-from reviewer.contract import Record
 from test_reviewer import read, vote
+
+from reviewer.contract import Record
 
 
 def fixture(owner: unittest.TestCase) -> test_reviewer.ReviewerTests:
@@ -19,12 +20,25 @@ def fixture(owner: unittest.TestCase) -> test_reviewer.ReviewerTests:
     return video
 
 
+def session(video: test_reviewer.ReviewerTests, kind: str = "scrimmage") -> None:
+    links = [
+        {"number": 23, "goalie": False, "color": 1},
+        {"number": 14, "goalie": False, "color": 1},
+    ]
+    video.options.update(kind=kind, jerseyColors=None, numbers=links)
+    for track, link in zip(video.clip["tracks"], links, strict=True):
+        track.update(
+            side=None, sideEvidence=[], sweater=link["color"], sweaterEvidence=[-1, 0, 1]
+        )
+
+
 def calls(side: str = "home", jersey: int = 23, count: int = 3, **changes: object) -> Record:
     return {
         "state": [side] * count,
         "same": [False] + [True] * (count - 1),
         "carrier": [int(side in ("home", "away", "session"))] * count,
         "number": [jersey] * count,
+        **({"sweater": [0 if jersey == -1 else 1] * count} if side == "session" else {}),
         "visible": [[23, 14] for _ in range(count)],
         **changes,
     }
@@ -143,7 +157,9 @@ class ControlTests(unittest.TestCase):
         video.images(times)
         for track in video.clip["tracks"]:
             track.update(
-                sideEvidence=times, numberEvidence=times, observations=[{"at": t} for t in times]
+                sideEvidence=times,
+                numberEvidence=times,
+                observations=[{"at": t} for t in times],
             )
         data = vote(read(kit=[1, 2, 3, 4], digits=[1, 2, 3, 4]), control=calls(count=4))
         self.assertEqual(
@@ -152,18 +168,26 @@ class ControlTests(unittest.TestCase):
         )
 
     def test_sessions_have_only_verified_individual_control_on_the_internal_side(self) -> None:
-        for track in self.video.clip["tracks"]:
-            track.update(side=None, sideEvidence=[])
         for kind, phase in (("practice", "drill"), ("scrimmage", "live")):
-            self.video.options.update(expectedSide="away", kind=kind, jerseyColors=None)
-            actor = read(side="session", kit=[])
+            session(self.video, kind)
+            self.video.options["expectedSide"] = "away"
+            actor = read(side="session", sweater=1)
             a = vote(actor, phase=phase, control=calls("session"))
             self.assertEqual(
                 self.samples(a)[0],
-                {"start": -1, "end": 0, "control": "away", "visible": [23], "number": 23},
+                {
+                    "start": -1,
+                    "end": 0,
+                    "control": "away",
+                    "visible": [23],
+                    "number": 23,
+                    "sweater": 1,
+                },
             )
             for state in ("home", "away", "session", "loose", "contested", "unknown"):
-                self.assertFalse(self.samples(vote(actor, phase=phase, control=calls(state, -1))))
+                self.assertFalse(
+                    self.samples(vote(actor, phase=phase, control=calls(state, -1)))
+                )
             actor["numberConfidence"] = 91
             self.assertFalse(self.samples(a))
 

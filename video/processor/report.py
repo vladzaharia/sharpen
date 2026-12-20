@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from reviewer.contract import SIDES, Record, Scope, integer, topics
+from reviewer.contract import SIDES, Record, Scope, integer, shirt_color, topics
 from reviewer.control import MAX_SAMPLES, MAX_VISIBLE, NEUTRAL, interval, skaters
-from reviewer.evidence import repeated, tracks
+from reviewer.evidence import batch_scope, paired, repeated, tracks
 from reviewer.frames import numeric
 
 from .contract import NAME, JobError, require
@@ -80,8 +80,15 @@ def timed_evidence(clip: Record) -> bool:
         and all(p["at"] in times for p in clip.get("puckCandidates", []))
         and all(
             all(p["at"] in times for p in track.get("observations", []))
-            and all(t in times for t in track.get("sideEvidence", []))
-            and all(t in times for t in track.get("numberEvidence", []))
+            and all(
+                isinstance(values, list)
+                and all(numeric(t, times[0], times[-1]) and t in times for t in values)
+                for values in (
+                    track.get("sideEvidence", []),
+                    track.get("numberEvidence", []),
+                    track.get("sweaterEvidence", []),
+                )
+            )
             for track in clip.get("tracks", [])
         )
     )
@@ -120,23 +127,64 @@ def _read(row: Record, clip: Record, scope: Scope, registry: dict[str, Record]) 
             "invalid_result",
         )
         result["sequence"] = {"before": before, "after": after}
-    if scope.level == "own" and side == scope.side:
-        number = row.get("number")
+    number, unit = row.get("number"), row.get("unit")
+    sweater = row.get("sweater") if scope.session else None
+    if scope.session:
+        if number is None and unit is None:
+            require("sweater" not in row, "invalid_result")
+        else:
+            require(shirt_color(sweater), "invalid_result")
+            result["sweater"] = sweater
+    if "seenAt" in row:
+        require(number is not None, "invalid_result")
+    if number is not None or unit is not None:
+        require(
+            scope.level == "own"
+            and side == scope.side
+            and row["observed"] is not None
+            and row["confidence"] >= 0.8
+            and row["sideConfidence"] >= 0.9
+            and timed_evidence(clip),
+            "invalid_result",
+        )
+        actors = tracks(clip, scope)
+        goalie = registry[metric]["kind"] == "goalie"
         if number is not None:
             require(
                 integer(number, 99)
-                and number in scope.numbers
-                and numeric(row["numberConfidence"], 0, 1),
+                and numeric(row.get("numberConfidence"), 0.92, 1)
+                and repeated(paired(scope, actors, number, goalie, sweater, row["at"])),
                 "invalid_result",
             )
             result.update(number=number, numberConfidence=row["numberConfidence"])
-        unit = row.get("unit")
+            if "seenAt" in row:
+                seen = row["seenAt"]
+                require(
+                    isinstance(seen, list)
+                    and len(seen) == 2
+                    and all(
+                        numeric(t, clip["start"], clip["end"]) and t < clip["end"] for t in seen
+                    )
+                    and seen[0] < seen[1]
+                    and repeated(set(seen))
+                    and set(seen) <= {frame["at"] for frame in clip["frames"]}
+                    and set(seen) <= paired(scope, actors, number, goalie, sweater, row["at"]),
+                    "invalid_result",
+                )
+                result["seenAt"] = list(seen)
         if unit is not None:
             require(
-                isinstance(unit, list)
+                not goalie
+                and isinstance(unit, list)
                 and 2 <= len(unit) <= 5
-                and all(integer(n, 99) and scope.numbers.get(n) is False for n in unit)
-                and len(set(unit)) == len(unit),
+                and all(integer(n, 99) for n in unit)
+                and len(set(unit)) == len(unit)
+                and scope.permits_unit(number, set(unit), sweater)
+                and repeated(
+                    set.intersection(
+                        *(paired(scope, actors, n, False, sweater, row["at"]) for n in unit)
+                    )
+                ),
                 "invalid_result",
             )
             result["unit"] = unit
@@ -152,7 +200,7 @@ def _samples(
         return []
     reads = [r for r in clip["reads"] if registry[r["metric"]]["kind"] != "goalie"]
     require(clip["angle"] == "rink" and reads, "invalid_result")
-    known = {n for read in reads for n in skaters(read, scope)}
+    known = {jersey for read in reads for jersey in skaters(read, scope)}
     frames = {frame["at"] for frame in original["frames"]}
     actors = tracks(original, scope)
     kits = [a.kit for a in actors if repeated(a.kit)]
@@ -176,11 +224,14 @@ def _samples(
         )
         last = end
         pair = {start, end}
+        sweater = row.get("sweater") if scope.session else None
+        if scope.session:
+            require(shirt_color(sweater), "invalid_result")
         visible = row.get("visible", [])
         require(
             isinstance(visible, list)
             and len(visible) <= MAX_VISIBLE
-            and all(integer(n, 99) and n in known for n in visible)
+            and all(integer(n, 99) and (n, sweater) in known for n in visible)
             and len(set(visible)) == len(visible),
             "invalid_result",
         )
@@ -191,24 +242,19 @@ def _samples(
             require(
                 state == scope.side
                 and integer(number, 99)
-                and number in known
+                and (number, sweater) in known
                 and number in linked,
                 "invalid_result",
             )
             item["number"] = number
         if scope.session:
             require("number" in item and len(linked) == 1, "invalid_result")
+            item["sweater"] = sweater
         elif state in SIDES:
             require(any(pair <= kit for kit in kits), "invalid_result")
         for number in linked:
-            matches = [a for a in actors if a.number == number]
-            require(
-                len(matches) == 1
-                and repeated(matches[0].digits)
-                and pair <= matches[0].digits
-                and (scope.session or (repeated(matches[0].kit) and pair <= matches[0].kit)),
-                "invalid_result",
-            )
+            refs = paired(scope, actors, number, False, sweater)
+            require(repeated(refs) and pair <= refs, "invalid_result")
         if visible:
             item["visible"] = sorted(visible)
         result.append(item)
@@ -218,6 +264,7 @@ def _samples(
 def publish(
     result: Record, offered: list[Record], root: Path, out: Path, scope: Scope
 ) -> list[Record]:
+    scope = batch_scope(scope, offered)
     sources = {clip["id"]: clip for clip in offered}
     rows = result["clips"]
     require(
@@ -230,7 +277,9 @@ def publish(
     clips = []
     for row in rows:
         key = row["id"]
-        require(isinstance(key, str) and NAME.fullmatch(key) and key in sources, "invalid_result")
+        require(
+            isinstance(key, str) and NAME.fullmatch(key) and key in sources, "invalid_result"
+        )
         original = sources.pop(key)
         require(
             all(original[k] == row[k] for k in CLIP_FIELDS)

@@ -1,5 +1,10 @@
 import { localSeconds } from "../../../../packages/ui/src/date-values";
+import { jerseyColors } from "../../../../src/core/jerseys";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
+import {
+  printKey,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
 import type { ScoutGame } from "../../../../src/team/coaching/scout";
 import type { Angle, Side } from "../../../../src/team/coaching/topics";
 import type {
@@ -25,6 +30,7 @@ export const gameTitle = (game: Game) =>
 export type Player = {
   personId: string;
   number: string;
+  color?: number;
   role: "" | "skater" | "goalie";
 };
 export type Source = {
@@ -127,16 +133,17 @@ export function assignment(
   roster: PracticePerson[],
 ): Assignment {
   const skaters = game?.kind === "scrimmage";
-  const expectedSide = game && !internal(game) ? d.side : "home";
-  if (
-    !expectedSide ||
-    (game?.side && !internal(game) && game.side !== expectedSide)
-  )
+  const session = internal(game);
+  const expectedSide = game && !session ? d.side : "home";
+  if (!expectedSide || (game?.side && !session && game.side !== expectedSide))
     throw new FilmError("kit", "Confirm your team’s side for this game.");
   const numbers = game
     ? d.players.map((p) => {
+        if (session && !validColor(p.color))
+          throw new FilmError("player", "Choose a sweater color.");
         if (
           !d.playersConfirmed ||
+          (!session && p.color !== undefined) ||
           !roster.some((r) => r.id === p.personId) ||
           !/^\d{1,2}$/.test(p.number) ||
           !p.role ||
@@ -150,31 +157,31 @@ export function assignment(
           personId: p.personId,
           number: Number(p.number),
           goalie: p.role === "goalie",
+          ...(session && { color: p.color }),
         };
       })
     : [];
   if (
     numbers.length > 50 ||
-    new Set(numbers.map((p) => p.number)).size !== numbers.length ||
+    new Set(numbers.map((n) => printKey(n.number, n.color))).size !==
+      numbers.length ||
     new Set(numbers.map((p) => p.personId)).size !== numbers.length
   )
-    throw new FilmError("player", "Use each player and number once.");
-  if (internal(game)) return { expectedSide, numbers };
-  const { home, away } = d.colors;
-  if (
-    !d.kitsConfirmed ||
-    ![home.primary, home.secondary, away.primary, away.secondary].every(
-      (color) => /^#[\da-f]{6}$/i.test(color),
-    )
-  )
+    throw new FilmError(
+      "player",
+      session
+        ? "Use each number once per sweater color."
+        : "Use each player and number once.",
+    );
+  if (session) return { expectedSide, numbers };
+  const colors = jerseyColors(d.colors);
+  if (!d.kitsConfirmed || !colors)
     throw new FilmError(
       "kit",
       "Confirm both teams’ jersey colors for this game.",
     );
-  if (
-    home.primary.toLowerCase() === away.primary.toLowerCase() &&
-    home.secondary.toLowerCase() === away.secondary.toLowerCase()
-  )
+  const { home, away } = colors;
+  if (Object.values(home).sort().join() === Object.values(away).sort().join())
     throw new FilmError("kit", "Use a distinguishing color for each team.");
   return { expectedSide, colors: d.colors, numbers };
 }

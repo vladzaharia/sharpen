@@ -14,6 +14,7 @@ type Props = {
   scrimmage: boolean;
   initialGame?: string;
   number?: string;
+  playerView?: boolean;
   at: number;
   onBack: () => void;
   bookmark?: ReplayReturn;
@@ -25,6 +26,7 @@ export function Replays({
   staff,
   scrimmage,
   initialGame,
+  playerView,
   number,
   at,
   onBack,
@@ -41,6 +43,16 @@ export function Replays({
     : choice
       ? games.find((g) => g.id === choice)
       : games[0];
+  const reviews =
+    game && !staff
+      ? data.reviews?.filter(
+          (r) =>
+            r.gameId === game.game &&
+            !!r.personId &&
+            r.personId === data.practice.self?.id,
+        )
+      : undefined;
+  const recap = reviews?.length === 1 ? reviews[0] : undefined;
   const id = session ? scrimmageKey(session.date) : game?.id;
   const label = session
     ? `${dayLabel(session.startsAt)} · ${session.opponent}`
@@ -80,6 +92,8 @@ export function Replays({
           at={choice === initialGame ? at : 0}
           session={session}
           number={number}
+          recap={recap}
+          playerView={playerView && choice === initialGame}
           jumps={game ? moments(data, game, staff) : []}
           bookmark={bookmark?.game === choice ? bookmark : undefined}
           practice={(i, detail, position) =>

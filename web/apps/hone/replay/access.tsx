@@ -2,7 +2,17 @@ import { createContext, type ReactNode, useMemo } from "react";
 import { nativeClient } from "../../../../src/core/native-client";
 import { embedded, endpoint, request } from "../../../client";
 
-export type Asset = { part?: number; map?: 1; plays?: 1 };
+export type Asset = {
+  part?: number;
+  map?: 1;
+  plays?: 1;
+  sightings?: 1;
+  highlights?: 1;
+  puck?: 1;
+  motion?: 1;
+  jersey?: number;
+  color?: number;
+};
 export type ReadReplay = ((
   id: string,
   asset: Asset,
@@ -28,7 +38,12 @@ export function ReplayAccess({
       ? "/api/gameday/hone/replay"
       : "/api/player/hone/replay";
     const url = (id: string, asset: Asset) =>
-      endpoint(route, guild, { team, id, ...asset });
+      endpoint(route, guild, {
+        team,
+        id,
+        ...asset,
+        ...(asset.map && { tracks: 1 }),
+      });
     const read: ReadReplay = (id, asset, signal) =>
       request(url(id, asset), { signal }, guild);
     // Web browsers send the existing same-origin session on each range. In

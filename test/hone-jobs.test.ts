@@ -492,6 +492,7 @@ describe("Hone+ video admission", () => {
         { ...r.assignment, expectedSide: "away" as const },
         { ...r.assignment, colors: { ...colors, away: colors.home } },
         { ...r.assignment, numbers: [{ ...skater, personId: "u-a" }] },
+        { ...r.assignment, numbers: [{ ...skater, color: 1 }] },
         { ...r.assignment, numbers: [skater, { ...skater, number: 18 }] },
         { ...r.assignment, numbers: [skater, { ...skater, personId: "t-b" }] },
       ];
@@ -503,6 +504,38 @@ describe("Hone+ video admission", () => {
       expect(() => reserve(r, { ...captain, teamId: "u" })).toThrow(InputError);
       expect(budget().heldMicros).toBe(0);
       expect(jobs(sql, "t")).toEqual([]);
+    }));
+
+  it("rejects reversed opposing kits before a quote or hold, independent of saved club kits", () =>
+    run(({ sql, estimate, commit, budget }) => {
+      const { home } = colors;
+      const saved = { home, away: home };
+      sql.exec(
+        "UPDATE teams SET jerseys=? WHERE id='t'",
+        JSON.stringify({ jerseyColors: saved, loginJersey: "app" }),
+      );
+      expect(videoOptions(sql, captain, runtime).colors).toEqual(saved);
+      const away = {
+        primary: home.secondary.toUpperCase(),
+        secondary: home.primary,
+      };
+      for (const r of [own(), scout(), scout("deep")]) {
+        r.assignment.colors = { home, away };
+        expect(() => estimate(r)).toThrow(/distinguishing/);
+        expect(() => commit(r, rates.openaiMicros)).toThrow(/distinguishing/);
+        r.assignment.colors = { home, away: { ...away, secondary: "#ffffff" } };
+        expect(estimate(r).quote.duplicate).toBe(false);
+      }
+      expect(budget().heldMicros).toBe(0);
+      expect(jobs(sql, "t")).toEqual([]);
+      sql.exec("UPDATE games SET kind='practice',home=NULL WHERE id='game'");
+      const practice = own();
+      practice.assignment = {
+        expectedSide: "home",
+        numbers: [],
+        colors: saved,
+      };
+      expect(estimate(practice).quote.duplicate).toBe(false);
     }));
 
   it("accepts only completed uploads owned by the staff member, once, and counts every feed", () =>
@@ -878,6 +911,262 @@ describe("Scouting one fixture", () => {
 });
 
 describe("Team film lifecycle", () => {
+  it.each(["practice", "scrimmage"])(
+    "requires an explicit sweater color for each %s link before a hold",
+    (kind) =>
+      run(({ sql, estimate, commit, budget }) => {
+        sql.exec("UPDATE games SET kind=?, home=NULL WHERE id='game'", kind);
+        const r = own();
+        const player = { ...skater, color: 1 };
+        const second = { ...skater, number: 0, personId: "t-b", color: 16 };
+        const check = (numbers: RunRequest["assignment"]["numbers"]) => ({
+          ...r,
+          assignment: { expectedSide: "home" as const, numbers },
+        });
+        for (const color of [undefined, null, false, "9", 0, -1, 1.5, 17]) {
+          const bad = check([player, { ...second, color: color as number }]);
+          expect(() => estimate(bad)).toThrow(/color/i);
+          expect(() => commit(bad, rates.openaiMicros)).toThrow(/color/i);
+        }
+        expect(() =>
+          estimate(
+            check([
+              player,
+              { ...second, number: player.number, color: player.color },
+            ]),
+          ),
+        ).toThrow(InputError);
+        expect(
+          estimate(check([player, { ...second, number: player.number }])).quote
+            .duplicate,
+        ).toBe(false);
+        expect(budget().heldMicros).toBe(0);
+        expect(jobs(sql, "t")).toEqual([]);
+        expect(estimate(check([])).quote.duplicate).toBe(false);
+        for (let color = 1; color <= 16; color++)
+          expect(
+            estimate(check([player, { ...second, color }])).quote.duplicate,
+          ).toBe(false);
+      }),
+  );
+
+  it.each(["practice", "scrimmage"])(
+    "keeps two #0s separate through %s review, eviction, playback and dispute",
+    async (kind) => {
+      const r = own();
+      const pair = [
+        { ...skater, number: 0, color: 14 },
+        { ...skater, personId: "t-b", number: 0, color: 11 },
+      ];
+      r.assignment = { expectedSide: "home", numbers: pair };
+      await run(({ sql, reserve }) => {
+        sql.exec("UPDATE games SET kind=?,home=NULL WHERE id='game'", kind);
+        reserve(r);
+      });
+      await evictDurableObject(workshop());
+      await run(({ sql, begin, update }) => {
+        const job = begin(r.id);
+        expect(job.request.assignment.numbers).toEqual([
+          { number: 0, color: 11, goalie: false },
+          { number: 0, color: 14, goalie: false },
+        ]);
+        const done = complete(job.quote, 120);
+        const clip = (id: string, at: number, sweater?: number, number = 0) => {
+          const c = report(job.quote, at).clips[0];
+          if (!c?.reads[0]) throw Error("Missing clip");
+          return {
+            ...c,
+            id,
+            start: at - 0.25,
+            end: at + 1.25,
+            score: sweater === (kind === "practice" ? 14 : 11) ? 94 : 88,
+            reads: [
+              { ...c.reads[0], sweater, number, observed: sweater === 14 },
+            ],
+            samples: [
+              {
+                start: at,
+                end: at + (sweater === 14 ? 1 : 0.5),
+                control: "home" as const,
+                sweater,
+                number,
+                visible: [number],
+              },
+            ],
+          };
+        };
+        const unknown = clip("unknown", 120.5);
+        const anonymous = {
+          ...unknown,
+          score: 99,
+          reads: unknown.reads.map((r) => ({ ...r, number: null })),
+          samples: [],
+        };
+        done.result.clips = [
+          anonymous,
+          clip("blue", 120, 14),
+          clip("purple", 121.75, 11),
+          clip("missing", 160),
+          clip("other", 180, 8),
+          clip("encoded", 200, 11, 1400),
+        ];
+        done.result.reviewed = done.result.clips.length;
+        expect(update(r.id, done)).toMatchObject({ state: "complete" });
+        expect(
+          sql.exec("SELECT jersey FROM hone_reads ORDER BY at").toArray(),
+        ).toEqual([{ jersey: 1400 }, { jersey: 1100 }]);
+      });
+      await evictDurableObject(workshop());
+      await run(({ sql }) => {
+        const watch = (person: string) =>
+          evidence(sql, "t", now, person, false);
+        const blue = watch("t-a"),
+          purple = watch("t-b");
+        expect(blue.personal).toMatchObject([
+          { key: "touch", seen: 1, hits: 1 },
+        ]);
+        expect(purple.personal).toMatchObject([
+          { key: "touch", seen: 1, hits: 0 },
+        ]);
+        expect(blue.times?.[0]?.players).toMatchObject([
+          { id: "t-a", control: 1000 },
+        ]);
+        expect(purple.times?.[0]?.players).toMatchObject([
+          { id: "t-b", control: 500 },
+        ]);
+        const a = blue.personal[0]?.games[0]?.clips[0]?.id;
+        const b = purple.personal[0]?.games[0]?.clips[0]?.id;
+        if (!a || !b) throw Error("Missing private clips");
+        const location = (person: string, clipId: string) =>
+          clipLocation(sql, "t", now, person, false, undefined, clipId);
+        expect(location("t-a", a)).not.toBeNull();
+        expect(location("t-a", b)).toBeNull();
+        expect(location("t-b", a)).toBeNull();
+        expect(location("t-b", b)).not.toBeNull();
+        sql.exec("UPDATE hone_numbers SET disputed=1 WHERE color=14");
+        expect(location("t-a", a)).toBeNull();
+        expect(location("t-b", b)).not.toBeNull();
+        expect(watch("t-a").personal).toEqual([]);
+        expect(watch("t-b").personal).toEqual(purple.personal);
+      });
+    },
+  );
+
+  it("restores only surviving practice links by number and role across eviction", async () => {
+    const r = own();
+    const skaters = [
+      { ...skater, color: 1 },
+      { personId: "t-b", number: 0, goalie: true, color: 16 },
+    ];
+    r.assignment = { expectedSide: "home", numbers: skaters };
+    await run(({ sql, reserve }) => {
+      sql.exec("UPDATE games SET kind='practice',home=NULL WHERE id='game'");
+      const { dispatch } = reserve(r);
+      const stored = sql
+        .exec<{ request: string }>("SELECT request FROM hone_jobs")
+        .one().request;
+      expect(JSON.parse(stored).assignment).toStrictEqual({
+        expectedSide: "home",
+        numbers: [
+          { number: 17, goalie: false, color: 1 },
+          { number: 0, goalie: true, color: 16 },
+        ],
+      });
+      expect(JSON.stringify(dispatch)).not.toMatch(/personId|t-a|t-b/);
+    });
+    await evictDurableObject(workshop());
+    await run(({ sql, begin }) => {
+      const numbers = () => begin(r.id).request.assignment.numbers;
+      expect(numbers()).toStrictEqual([
+        { number: 0, goalie: true, color: 16 },
+        { number: 17, goalie: false, color: 1 },
+      ]);
+      sql.exec("UPDATE hone_numbers SET disputed=1 WHERE number=17");
+      expect(numbers()).toStrictEqual([{ number: 0, goalie: true, color: 16 }]);
+      sql.exec("UPDATE hone_numbers SET goalie=0 WHERE number=0");
+      expect(numbers()).toStrictEqual([]);
+    });
+  });
+
+  it("keeps legacy or ambiguous scrimmage assignments anonymous", () =>
+    run(({ sql, reserve, begin }) => {
+      sql.exec("UPDATE games SET kind='scrimmage',home=NULL WHERE id='game'");
+      const r = own();
+      r.assignment = {
+        expectedSide: "home",
+        numbers: [{ ...skater, color: 9 }],
+      };
+      reserve(r);
+      const link = { number: 17, goalie: false };
+      for (const stored of [
+        [],
+        [link],
+        [{ ...link, color: 0 }],
+        [{ ...link, color: "9" }],
+        [
+          { ...link, color: 9 },
+          { ...link, color: 9 },
+        ],
+      ]) {
+        sql.exec(
+          "UPDATE hone_jobs SET request=json_set(request,'$.assignment.numbers',json(?))",
+          JSON.stringify(stored),
+        );
+        expect(begin(r.id).request.assignment.numbers).toStrictEqual([]);
+      }
+    }));
+
+  it("withholds late number-only reads, units and control on a legacy practice receipt", () =>
+    run(({ sql, reserve, begin, update, view }) => {
+      sql.exec("UPDATE games SET kind='practice',home=NULL WHERE id='game'");
+      const r = own();
+      r.assignment = {
+        expectedSide: "home",
+        numbers: [
+          { ...skater, color: 9 },
+          { personId: "t-b", number: 0, goalie: false, color: 16 },
+        ],
+      };
+      const { quote } = reserve(r);
+      sql.exec(
+        "UPDATE hone_jobs SET request=json_set(request,'$.assignment.numbers',json_array())",
+      );
+      expect(begin(r.id).request.assignment.numbers).toStrictEqual([]);
+      const done = complete(quote, 120);
+      const clip = done.result.clips[0];
+      const read = clip?.reads[0];
+      if (!clip || !read) throw new Error("Missing practice read");
+      clip.samples = [
+        { start: 120, end: 121, control: "home", number: 17, visible: [17] },
+      ];
+      done.result.clips.push(
+        {
+          ...clip,
+          id: "unit",
+          reads: [{ ...read, metric: "support", number: null, unit: [17, 0] }],
+        },
+        {
+          ...clip,
+          id: "anonymous",
+          reads: [{ ...read, number: null }],
+        },
+      );
+      done.result.reviewed = 3;
+      for (let i = 0; i < 2; i++)
+        expect(update(r.id, done)).toEqual({
+          state: "complete",
+          discard: ["own", "unit"],
+        });
+      expect(sql.exec("SELECT jersey,unit FROM hone_reads").toArray()).toEqual([
+        { jersey: null, unit: null },
+      ]);
+      expect(
+        sql.exec("SELECT source,samples FROM hone_clips").toArray(),
+      ).toEqual([{ source: "anonymous", samples: null }]);
+      expect(view().personal).toEqual([]);
+      expect(view().times).toBeUndefined();
+    }));
+
   it("treats a regular goalie as a skater in a scrimmage and excludes goalie angles and reads", () =>
     run(({ sql, reserve, begin, update, view }) => {
       sql.exec(
@@ -890,14 +1179,17 @@ describe("Team film lifecycle", () => {
       );
       const r = {
         ...own(),
-        assignment: { expectedSide: "home" as const, numbers: [skater] },
+        assignment: {
+          expectedSide: "home" as const,
+          numbers: [{ ...skater, color: 14 }],
+        },
       };
       expect(() =>
         reserve({
           ...r,
           assignment: {
             ...r.assignment,
-            numbers: [{ ...skater, goalie: true }],
+            numbers: [{ ...skater, goalie: true, color: 14 }],
           },
         }),
       ).toThrow(InputError);
@@ -910,17 +1202,18 @@ describe("Team film lifecycle", () => {
       expect(job.kind).toBe("scrimmage");
       expect(job.request.assignment).toEqual({
         expectedSide: "home",
-        numbers: [{ number: 17, goalie: false }],
+        numbers: [{ number: 17, goalie: false, color: 14 }],
       });
       const done = complete(quote);
       const reads = done.result.clips[0]?.reads;
       if (!reads?.[0]) throw new Error("Missing skater read");
+      reads[0].sweater = 14;
       reads.push({ ...reads[0], metric: "goalieSet" });
       expect(update(r.id, done)).toEqual({ state: "complete" });
       expect(view().personal.map((f) => f.key)).toEqual(["touch"]);
       expect(
         sql.exec("SELECT metric,jersey FROM hone_reads").toArray(),
-      ).toEqual([{ metric: "touch", jersey: 17 }]);
+      ).toEqual([{ metric: "touch", jersey: 1417 }]);
     }));
 
   it("releases unstarted reservations on suspension or expiration", () =>
@@ -1134,6 +1427,69 @@ describe("Team film lifecycle", () => {
     });
   });
 
+  it.each(["reserved", "running"])(
+    "retires disputed assignments on a %s job before accepting a late result",
+    async (state) => {
+      const r = own();
+      r.assignment = {
+        expectedSide: "home",
+        numbers: [{ ...skater, color: 14 }],
+      };
+      const q = await run(({ sql, tx, reserve, begin }) => {
+        sql.exec("UPDATE games SET kind='scrimmage',home=NULL WHERE id='game'");
+        sql.exec(
+          "INSERT INTO game_film(game_id,person_id,report) VALUES ('game','t-a',?)",
+          JSON.stringify({
+            role: "skater",
+            number: 17,
+            url: "",
+            seconds: 20,
+            shifts: 1,
+            longest: 20,
+            goalsFor: 0,
+            goalsAgainst: 0,
+            partners: [],
+          }),
+        );
+        const { quote } = reserve(r);
+        if (state === "running") begin(r.id);
+        tx(() =>
+          challenge(sql, { ...captain, staff: false, personId: "t-a" }, "game"),
+        );
+        return quote;
+      });
+      await evictDurableObject(workshop());
+      await run(({ sql, begin, update, view }) => {
+        expect(
+          sql.exec("SELECT disputed FROM hone_numbers WHERE job=?", r.id).one()
+            .disputed,
+        ).toBe(1);
+        if (state === "reserved")
+          expect(begin(r.id).request.assignment.numbers).toEqual([]);
+        const done = complete(q, 120);
+        const clip = done.result.clips[0];
+        if (!clip?.reads[0]) throw Error("Missing observation");
+        clip.reads[0].sweater = 14;
+        clip.samples = [
+          {
+            start: 120,
+            end: 120.8,
+            number: 17,
+            sweater: 14,
+            control: "home",
+            visible: [17],
+          },
+        ];
+        expect(update(r.id, done)).toMatchObject({
+          state: "complete",
+          discard: ["own"],
+        });
+        expect(view().personal).toEqual([]);
+        expect(view().times ?? []).toEqual([]);
+        expect(sql.exec("SELECT * FROM hone_clips").toArray()).toEqual([]);
+      });
+    },
+  );
   it("removes a disputed attribution and withdraws its media without losing official results or allowing old receipts to restore it", () =>
     run(({ sql, tx, reserve, begin, update, view, budget }) => {
       const r = own();

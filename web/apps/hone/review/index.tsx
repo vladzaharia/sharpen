@@ -230,6 +230,16 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const surface: Surface = {
     data,
     staff,
+    replay: props.openReplay
+      ? (target) => {
+          stopPlayback();
+          props.openReplay?.(target, {
+            scope: reviewScope(props),
+            history: stack.current,
+            current: capture(),
+          });
+        }
+      : undefined,
     practice: (drill, detail) => {
       stopPlayback();
       practice(drill, detail, {

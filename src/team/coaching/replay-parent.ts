@@ -51,6 +51,11 @@ export const directReplay = `CASE WHEN json_valid(j.coverage) AND json_valid(j.r
     AND coalesce(json_type(j.quote,'$.upgrade'),'false')='false'
    ELSE 0 END`;
 
+// A coaching marker and a media request must agree on the recording clock.
+export const publishedReplay = (clock: "?2" | "?3") =>
+  `(j.ends_at <= ${clock} AND j.ends_at > j.starts_at
+   AND j.kind IN ('game','playoff','scrimmage') AND ${directReplay})`;
+
 type Job = {
   id: string;
   fixture: string;

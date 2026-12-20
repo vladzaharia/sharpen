@@ -13,8 +13,9 @@ from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
+
 from vision import VisionError, process
-from vision.media import Image, decode, probe, render
+from vision.media import Image, decode, media_env, probe, render
 
 COLORS = {
     "home": {"primary": "#b41414", "secondary": "#f0f0f0"},
@@ -42,7 +43,9 @@ def make_video(
     frames: Sequence[int] = range(32),
 ) -> None:
     data = b"".join(rink(0 if still else i, blue).tobytes() for i in frames)
-    timestamp = ["-vf", f"setpts='PTS+if(gte(N,16),{gap}/TB,0)'", "-fps_mode", "vfr"] if gap else []
+    timestamp = (
+        ["-vf", f"setpts='PTS+if(gte(N,16),{gap}/TB,0)'", "-fps_mode", "vfr"] if gap else []
+    )
     subprocess.run(
         [
             "ffmpeg",
@@ -80,6 +83,20 @@ def make_video(
         input=data,
         check=True,
     )
+
+
+class MediaEnvironmentTests(unittest.TestCase):
+    def test_media_processes_use_only_local_settings(self) -> None:
+        base = {"PATH": "/bin", "LC_ALL": "C"}
+        bit = "__CF_USER_TEXT_ENCODING"
+        with patch.dict(os.environ, {"PATH": "/bin", "EXAMPLE": "ignored", bit: "bad"}):
+            with patch("vision.media.sys.platform", "linux"):
+                self.assertEqual(media_env(), base)
+            with (
+                patch("vision.media.sys.platform", "darwin"),
+                patch("vision.media.os.getuid", return_value=501),
+            ):
+                self.assertEqual(media_env(), {**base, bit: "0x1F5:0x0:0x0"})
 
 
 class VisionTests(unittest.TestCase):
@@ -224,7 +241,9 @@ class VisionTests(unittest.TestCase):
             check=True,
         )
         result = process(
-            [self.source, {**self.source, "path": str(path), "offset": 34}], self.out, self.options
+            [self.source, {**self.source, "path": str(path), "offset": 34}],
+            self.out,
+            self.options,
         )
         self.assertEqual(len(result["clips"]), 1)
         self.assertEqual(result["coverage"]["seconds"], 3.2)
@@ -289,6 +308,24 @@ class VisionTests(unittest.TestCase):
         self.assertEqual(len(list(self.out.glob("frame-*.jpg"))), 3)
         self.assertGreaterEqual(len(source.keyframes), 3)
 
+    def test_opposing_kit_remains_negative_evidence_for_own_number_review(self) -> None:
+        result = process(
+            [self.source],
+            self.out,
+            {
+                **self.options,
+                "level": "own",
+                "expectedSide": "away",
+                "numbers": [{"number": 34, "goalie": False}],
+            },
+        )
+        track = result["clips"][0]["tracks"][0]
+        self.assertEqual(track["number"], "34")
+        self.assertEqual(track["side"], "home")
+        self.assertGreaterEqual(
+            len(set(track["sideEvidence"]) & set(track["numberEvidence"])), 2
+        )
+
     def test_side_conflict_and_skater_only_session(self) -> None:
         result = process([self.source], self.out, {**self.options, "expectedSide": "away"})
         self.assertIsNone(result["clips"][0]["tracks"][0]["side"])
@@ -331,7 +368,9 @@ class VisionTests(unittest.TestCase):
             self.assertTrue(clip["end"] <= 1.6 or clip["start"] >= 31.6)
 
     def test_scouting_uses_rink_view_only(self) -> None:
-        result = process([self.source, self.goalie], self.out, {**self.options, "level": "medium"})
+        result = process(
+            [self.source, self.goalie], self.out, {**self.options, "level": "medium"}
+        )
         self.assertEqual([c["angle"] for c in result["clips"]], ["rink"])
         self.assertEqual(result["coverage"]["sampledFrames"], 16)
 

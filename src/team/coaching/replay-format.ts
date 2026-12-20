@@ -1,7 +1,9 @@
+import { validColor } from "./replay-print";
+
 /** An archive carries only the source frame and its reframing data.
  * All times are seconds from the same fixture start, including gaps. */
 export type ReplayLens = [yaw: number, pitch: number, roll: number];
-export type ReplaySpot = [
+type LegacySpot = [
   local: number,
   x: number,
   y: number,
@@ -10,11 +12,17 @@ export type ReplaySpot = [
   rinkX: number | null,
   rinkY: number | null,
   quality: number,
+  // Legacy direction hint, or measured jersey colour (0 unknown) on 15-tuples.
   side: number,
   continues: number,
   vx: number,
   vy: number,
 ];
+// Links count measured samples on this camera, with zero at a track end.
+// A tentative jersey reading never identifies a person or links two tracks.
+export type ReplaySpot =
+  | LegacySpot
+  | [...LegacySpot, previous: number, next: number, jersey: number | null];
 export type ReplayTick = [
   yaw: number,
   pitch: number,
@@ -113,7 +121,7 @@ export function validReplayManifest(v: unknown): v is ReplayManifest {
 function spot(s: unknown): s is ReplaySpot {
   return (
     Array.isArray(s) &&
-    s.length === 12 &&
+    (s.length === 12 || s.length === 15) &&
     int(s[0], 0, 2147483647) &&
     inside(s[1], 0, 3840) &&
     inside(s[2], 0, 1920) &&
@@ -122,10 +130,18 @@ function spot(s: unknown): s is ReplaySpot {
     ((s[5] === null && s[6] === null) ||
       (inside(s[5], -1200, 1200) && inside(s[6], -600, 600))) &&
     int(s[7], 0, 2) &&
-    int(s[8], -1, 1) &&
+    (s.length === 12 ? int(s[8], -1, 1) : s[8] === 0 || validColor(s[8])) &&
     int(s[9], 0, 1) &&
     inside(s[10], -1000, 1000) &&
-    inside(s[11], -1000, 1000)
+    inside(s[11], -1000, 1000) &&
+    (s.length === 12 ||
+      (s[0] > 0 &&
+        s[3] > 0 &&
+        s[4] > 0 &&
+        int(s[12], 0, 12) &&
+        int(s[13], 0, 12) &&
+        s[9] === (s[12] === 1 ? 1 : 0) &&
+        (s[14] === null || int(s[14], 0, 99))))
   );
 }
 export function validReplayMap(
@@ -147,33 +163,76 @@ export function validReplayMap(
   const duration = Math.round(part.seconds * 1e6);
   let prior = -1;
   let observed = 0;
-  for (const t of value) {
+  const tracks = new Map<
+    number,
+    { sample: number; at: number; next: number }
+  >();
+  const legacy = new Set<number>();
+  let cut = -1;
+  for (const [sample, t] of value.entries()) {
     if (
       !Array.isArray(t) ||
       t.length !== (timed ? 6 : 5) ||
       !inside(t[0], -90, 90) ||
       !inside(t[1], -10, 75) ||
       !inside(t[2], 23, 94) ||
-      !inside(t[3], 0, 100) ||
-      (t[4] !== null &&
-        (!Array.isArray(t[4]) ||
-          t[4].length > 24 ||
-          !t[4].every(spot) ||
-          new Set(t[4].map((x) => x[0])).size !== t[4].length))
+      !inside(t[3], 0, 100)
     )
       return false;
-    if (!timed) continue;
-    const at = t[5];
-    if (
-      !int(
-        at,
-        prior + 1,
-        Math.min(duration - 1, prior < 0 ? 199_999 : prior + 300_000),
+    const spots = t[4];
+    const at = timed ? t[5] : sample * 200_000;
+    if (timed) {
+      // A continuous measured interval can straddle the movie split. The
+      // outgoing exposure precedes the split by at least one microsecond.
+      // The same clock applies after the route trims spots to 12 fields.
+      const edge = Array.isArray(spots) && spots.length ? 300_000 : 200_000;
+      if (
+        !int(at, prior + 1, duration - 1) ||
+        (prior < 0 ? at >= edge : at - prior > 300_000) ||
+        (sample === value.length - 1 && duration - at > edge) ||
+        (spots !== null && ++observed > count + 1)
       )
-    )
-      return false;
-    if (t[4] !== null && ++observed > count + 1) return false;
-    prior = at;
+        return false;
+      if (prior >= 0 && at - prior < 100_000) cut = sample;
+      prior = at;
+    }
+    if (spots === null) cut = sample;
+    else {
+      if (!Array.isArray(spots) || spots.length > 24) return false;
+      const ids = new Set<number>();
+      for (const s of spots) {
+        if (!spot(s) || ids.has(s[0])) return false;
+        ids.add(s[0]);
+        const before = tracks.get(s[0]);
+        if (s.length === 12) {
+          // A legacy contact consumes the local ID. It cannot count as a
+          // missed sample in a pending link, even across the file edge.
+          if (before?.next) return false;
+          legacy.add(s[0]);
+          continue;
+        }
+        // A link may reach into a neighboring part. Within this one both
+        // ends must agree, and only measured samples can bridge a gap.
+        if (before) {
+          if (
+            before.sample < cut ||
+            before.next !== s[12] ||
+            sample - before.sample !== s[12] ||
+            at - before.at > 2_600_000
+          )
+            return false;
+        } else if (s[12] && (s[12] <= sample || cut >= 0 || legacy.has(s[0]))) {
+          // First appearance can only refer to a sample before this map.
+          return false;
+        }
+        tracks.set(s[0], { sample, at, next: s[13] });
+      }
+    }
   }
-  return !timed || duration - prior <= 200_000;
+  // Likewise every unmatched return must reach beyond this map without
+  // crossing a known break. The next file can be authorized independently.
+  for (const { sample, next } of tracks.values()) {
+    if (next && (sample + next < value.length || sample < cut)) return false;
+  }
+  return true;
 }

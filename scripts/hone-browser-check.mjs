@@ -315,6 +315,20 @@ async function clips(t, traffic) {
   );
   await recent.click();
   const video = page.locator(".hone-root video");
+  const stamps = page.getByRole("group", { name: "Jersey frames" });
+  const secondView = button(stamps, "Show #19 at 0:37.4");
+  await secondView.click();
+  await stamps.locator('[aria-current="step"]').waitFor();
+  assert.equal(await secondView.getAttribute("aria-current"), "step");
+  assert.equal(
+    await video.evaluate(
+      (node) =>
+        node instanceof HTMLVideoElement &&
+        node.paused &&
+        Math.abs(node.currentTime - 2.4) < 0.001,
+    ),
+    true,
+  );
   const slow = button(page, "Half speed for clip · 1× to 0.5×");
   await slow.waitFor();
   assert.equal(await slow.textContent(), "1×");
@@ -342,6 +356,7 @@ async function clips(t, traffic) {
   await page
     .getByRole("button", { name: /^Half speed for clip/, disabled: false })
     .waitFor();
+  assert.equal(await stamps.count(), 0);
   assert.deepEqual(traffic.clips, ["first", "second"]);
   assert.ok(await button(page, "Next clip").isDisabled());
   await recent.click();
@@ -439,6 +454,50 @@ async function finalReview(t, traffic) {
     "Official stats",
   ]);
   await capture(t, "review");
+  await button(page, "Watch replay").click();
+  await heading(page, "Game replays");
+  await replayFrame(page, "blue");
+  assert.equal(
+    await button(page, "Player view").getAttribute("aria-pressed"),
+    "true",
+  );
+  const onIce = page.getByRole("region", { name: "Player view", exact: true });
+  await onIce.getByText("50 positions", { exact: true }).waitFor();
+  assert.equal(
+    await onIce
+      .getByRole("combobox", { name: "Number and color" })
+      .inputValue(),
+    "919",
+  );
+  const line = onIce.getByRole("radio", { name: "Skate line", exact: true });
+  await line.click();
+  await onIce
+    .locator(".rp-scale")
+    .getByRole("button", { name: /^Puck control(?: · |$)/ })
+    .click();
+  const clock = page.getByRole("slider", { name: "Game clock" });
+  assert.equal(await clock.inputValue(), "116.4");
+  await onIce.getByRole("button", { name: "Coaching", exact: true }).click();
+  await replayFrame(page, "green");
+  assert.equal(await clock.inputValue(), "117");
+  await button(page, "Catch in stride").click();
+  await heading(page, "Catch in stride");
+  await button(page, "Back").click();
+  await replayFrame(page, "green");
+  await line.waitFor();
+  assert.ok(await line.isChecked());
+  assert.equal(await clock.inputValue(), "117");
+  assert.equal(
+    await onIce
+      .getByRole("combobox", { name: "Number and color" })
+      .inputValue(),
+    "919",
+  );
+  await onIce.locator(".rp-sheet").scrollIntoViewIfNeeded();
+  await capture(t, "stride-control");
+  await button(page, "Back").click();
+  await heading(page, "My review");
+  assert.equal(traffic.writes.length, 0);
   await button(page, "Report a wrong jersey").click();
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
   assert.equal(traffic.writes.length, 0);
@@ -737,7 +796,7 @@ async function runChecks() {
       for (const staff of [false, true])
         await check(
           size,
-          { staff, tier: "plus" },
+          { staff, tier: "plus", jerseyFrames: true },
           async function replay(t, traffic, options) {
             await checkGameReplay(t, traffic, options, capture);
           },
@@ -746,7 +805,11 @@ async function runChecks() {
     }
     await check(
       size,
-      { tier: "plus", theme: size[0] === "tablet" ? "team" : "app" },
+      {
+        tier: "plus",
+        theme: size[0] === "tablet" ? "team" : "app",
+        jerseyFrames: true,
+      },
       player,
     );
     await check(
@@ -793,7 +856,12 @@ async function runChecks() {
   await check(sizes[0], { staff: true }, savedSession);
   await check(sizes[0], {}, checkSessions);
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
-  await check(sizes[0], { tier: "plus", scenario: "final" }, finalReview);
+  for (const size of sizes)
+    await check(
+      size,
+      { tier: "plus", scenario: "final", jerseyFrames: true },
+      finalReview,
+    );
   await check(sizes[0], {}, practice);
   await check(sizes[2], {}, practice);
   await checkAccess();

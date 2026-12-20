@@ -6,8 +6,18 @@ import {
   validReplayManifest,
   validReplayMap,
 } from "./team/coaching/replay-format";
+import {
+  highlightBytes,
+  validHighlights,
+} from "./team/coaching/replay-highlights";
+import { movement } from "./team/coaching/replay-motion";
 import { coversRequired } from "./team/coaching/replay-parent";
 import { validPlays } from "./team/coaching/replay-plays";
+import { puckBytes, validPuckPaths } from "./team/coaching/replay-puck";
+import {
+  sightingBytes,
+  validSightings,
+} from "./team/coaching/replay-sightings";
 import type { ReplayLocation } from "./team/coaching/replays";
 
 const privateHeaders = {
@@ -124,13 +134,63 @@ export async function replayResponse(
   const { prefix, seconds, window } = loc;
   const part = query.get("part");
   const map = query.get("map");
+  const tracks = query.get("tracks");
   const plays = query.get("plays");
+  const sightings = query.get("sightings");
+  const motion = query.get("motion"),
+    jersey = query.get("jersey"),
+    color = query.get("color");
+  const highlights = query.get("highlights");
+  const puck = query.get("puck");
+  // Only Workshop can grant a full replay. An own-game clip can resolve
+  // to the same archive without a window, but cannot request shirts.
+  const full =
+    (loc.history || (loc.fullGame && loc.expected?.mapped)) &&
+    !loc.master &&
+    !window &&
+    !loc.required;
   if (
-    ["id", "team", "part", "map", "plays"].some(
-      (k) => query.getAll(k).length > 1,
-    ) ||
+    [
+      "id",
+      "team",
+      "part",
+      "map",
+      "tracks",
+      "plays",
+      "sightings",
+      "motion",
+      "jersey",
+      "color",
+      "highlights",
+      "puck",
+    ].some((k) => query.getAll(k).length > 1) ||
+    (motion === null
+      ? jersey !== null || color !== null
+      : motion !== "1" ||
+        !full ||
+        part === null ||
+        map !== null ||
+        plays !== null ||
+        sightings !== null ||
+        highlights !== null ||
+        !/^(?:0|[1-9]\d?)$/.test(jersey ?? "") ||
+        !/^[1-9]\d?$/.test(color ?? "")) ||
+    (puck !== null && (puck !== "1" || highlights !== "1" || !full)) ||
+    (highlights !== null &&
+      (highlights !== "1" ||
+        (!loc.history && !loc.fullGame) ||
+        loc.master ||
+        loc.replayOnly ||
+        window ||
+        loc.required ||
+        part !== null ||
+        sightings !== null ||
+        plays !== null)) ||
     (map !== null && (map !== "1" || part === null)) ||
+    (tracks !== null && (tracks !== "1" || map !== "1")) ||
     (part !== null && !/^(?:0|[1-9]\d{0,3})$/.test(part)) ||
+    (sightings !== null &&
+      (sightings !== "1" || !full || part !== null || plays !== null)) ||
     (plays !== null && (plays !== "1" || !loc.history || part !== null))
   )
     return missing();
@@ -160,20 +220,79 @@ export async function replayResponse(
   };
   if (!index.parts.length || !coversRequired(index.parts, loc.required))
     return missing();
+  if (motion) {
+    const page = await movement(
+      index,
+      Number(part),
+      Number(jersey),
+      Number(color),
+      (p) => metadata(bucket, `${prefix}${p}.json`, mapBytes),
+    );
+    return page ? Response.json(page, { headers: privateHeaders }) : missing();
+  }
+  if (highlights) {
+    const items = await metadata(
+      bucket,
+      `${prefix}highlights.json`,
+      highlightBytes,
+    );
+    const markers = validHighlights(items, index) ? items : [];
+    if (!puck) return Response.json(markers, { headers: privateHeaders });
+    if (!index.lens) return missing();
+    const paths = await metadata(bucket, `${prefix}puck.json`, puckBytes);
+    return Response.json(
+      {
+        highlights: markers,
+        puckPaths: validPuckPaths(paths, index) ? paths : [],
+      },
+      { headers: privateHeaders },
+    );
+  }
+  if (sightings) {
+    if (!index.lens) return missing();
+    const list = await metadata(
+      bucket,
+      `${prefix}sightings.json`,
+      sightingBytes,
+    );
+    return Response.json(validSightings(list, manifest) ? list : [], {
+      headers: privateHeaders,
+    });
+  }
   if (plays) {
     const list = await metadata(bucket, `${prefix}plays.json`, manifestBytes);
     if (!validPlays(list, seconds)) return missing();
     return Response.json(list, { headers: privateHeaders });
   }
-  if (part === null) return Response.json(index, { headers: privateHeaders });
+  if (part === null)
+    return Response.json(index, {
+      headers: {
+        ...privateHeaders,
+        ...((loc.history || loc.fullGame) &&
+          !loc.master &&
+          !loc.replayOnly &&
+          !window &&
+          !loc.required && {
+            "X-Replay-Highlights": "1",
+            ...(full && index.lens && { "X-Replay-Puck": "1" }),
+          }),
+      },
+    });
   const selected = index.parts.find((p) => p.index === Number(part));
   if (!selected) return missing();
   if (map) {
     if (!index.lens || selected.plain) return missing();
     const ticks = await metadata(bucket, `${prefix}${part}.json`, mapBytes);
-    return validReplayMap(ticks, selected)
-      ? Response.json(ticks, { headers: privateHeaders })
-      : missing();
+    if (!validReplayMap(ticks, selected)) return missing();
+    if (!tracks || !full) {
+      // The parsed map belongs only to this response. Validate before trimming.
+      for (const tick of ticks)
+        for (const spot of tick[4] ?? []) {
+          if (spot.length === 15) spot[8] = 0;
+          spot.length = 12;
+        }
+    }
+    return Response.json(ticks, { headers: privateHeaders });
   }
   return (
     (await movieResponse(bucket, `${prefix}${part}.mp4`, range)) ?? missing()

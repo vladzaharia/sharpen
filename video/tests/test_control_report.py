@@ -6,11 +6,12 @@ import unittest
 from copy import deepcopy
 from unittest.mock import patch
 
-from processor.contract import JobError
-from processor.report import publish
-from reviewer.contract import Record, settings
-from test_control import calls, fixture
+from test_control import calls, fixture, session
 from test_reviewer import read, vote
+
+from processor.contract import JobError
+from processor.report import publish, timed_evidence
+from reviewer.contract import Record, settings
 
 
 class ControlReportTests(unittest.TestCase):
@@ -113,9 +114,9 @@ class ControlReportTests(unittest.TestCase):
         self.invalid(self.result)
 
     def test_practice_accepts_only_confirmed_personal_control(self) -> None:
-        self.video.options.update(kind="practice", jerseyColors=None)
+        session(self.video, "practice")
         self.video.answers(
-            vote(read(side="session", kit=[]), phase="drill", control=calls("session"))
+            vote(read(side="session", sweater=1), phase="drill", control=calls("session"))
         )
         result = self.video.run_review()
         self.assertEqual(self.publish(result), result["clips"][0])
@@ -128,6 +129,135 @@ class ControlReportTests(unittest.TestCase):
         sample.update(control="home")
         del sample["number"]
         self.invalid(result)
+
+    def test_private_reads_are_rechecked_without_samples_or_sequence(self) -> None:
+        session(self.video)
+        self.video.answers(vote(read(side="session", sweater=1)))
+        result = self.video.run_review()
+        row = result["clips"][0]["reads"][0]
+        self.assertEqual(row["unit"], [14, 23])
+        self.assertNotIn("sequence", row)
+        first, second = self.video.clip["tracks"]
+        change: Record
+        for change in (
+            {"number": 0},
+            {"numberConfidence": 0.91},
+            {"confidence": 0.79},
+            {"sideConfidence": 0.89},
+            {"at": 0.5},
+            {"observed": None},
+            {"metric": "goalieSet"},
+        ):
+            with self.subTest(change=change), patch.dict(row, change):
+                self.invalid(result)
+        for change in (
+            {"sweater": None},
+            {"sweater": 2},
+            {"sweaterEvidence": [1]},
+            {"sweaterEvidence": [-1, 0], "numberEvidence": [0, 1]},
+            {"observations": [{"at": -1}, {"at": 1}]},
+        ):
+            with self.subTest(change=change), patch.dict(first, change):
+                self.invalid(result)
+        with patch.dict(second, sweater=2):
+            self.invalid(result)
+        with (
+            patch.dict(first, sweaterEvidence=[-1, 0]),
+            patch.dict(second, sweaterEvidence=[0, 1]),
+        ):
+            self.invalid(result)
+        # Even corroborated digit/color pairs cannot authorize a mixed-color unit.
+        with (
+            patch.dict(second, sweater=2),
+            patch.dict(self.video.options["numbers"][1], color=2),
+        ):
+            self.invalid(result)
+        with patch.dict(row):
+            del row["number"], row["numberConfidence"]
+            self.invalid(result)
+        self.assertEqual(self.publish(result)["reads"], [row])
+
+    def test_two_identical_numbers_do_not_share_a_read_or_a_control_receipt(self) -> None:
+        session(self.video)
+        self.video.options["numbers"].append({"number": 23, "color": 9, "goalie": False})
+        white = self.video.clip["tracks"][0]
+        blue = dict(white, sweater=9)
+        self.video.clip["tracks"].append(blue)
+        for color in (1, 9):
+            self.video.answers(
+                vote(
+                    read(side="session", sweater=color, unit=[]),
+                    control=calls("session", sweater=[color] * 3),
+                )
+            )
+            result = self.video.run_review()
+            (clip,) = result["clips"]
+            (row,) = clip["reads"]
+            self.assertEqual((row["number"], row["sweater"]), (23, color))
+            self.assertEqual(
+                [(s["number"], s["sweater"], s["visible"]) for s in clip["samples"]],
+                [(23, color, [23]), (23, color, [23])],
+            )
+            wrong = 9 if color == 1 else 1
+            for obj in (row, clip["samples"][0]):
+                for invalid in (True, 0, None, 17, wrong, "9"):
+                    with patch.dict(obj, sweater=invalid):
+                        self.invalid(result)
+                with patch.dict(obj):
+                    del obj["sweater"]
+                    self.invalid(result)
+            self.assertEqual(self.publish(result), clip)
+            self.check.reset_mock()
+
+    def test_no_number_only_session_can_export_an_identity_or_control(self) -> None:
+        session(self.video)
+        self.video.answers(vote(read(side="session", sweater=1), control=calls("session")))
+        result = self.video.run_review()
+        del self.video.options["numbers"][0]["color"]
+        self.invalid(result)
+        del result["clips"][0]["samples"]
+        self.invalid(result)
+        anonymous = self.video.run_review()
+        self.assertEqual(self.publish(anonymous), anonymous["clips"][0])
+
+    def test_alternate_sweater_cannot_supply_missing_samples_on_an_accepted_read(self) -> None:
+        session(self.video)
+        self.video.answers(vote(read(side="session", sweater=1), control=calls("session")))
+        result = self.video.run_review()
+        first = self.video.clip["tracks"][0]
+        competitor = dict(first, sweater=2)
+        self.video.clip["tracks"].append(competitor)
+        for change in ({"sweater": 1}, {"sweater": None}, {"sweaterEvidence": [-1]}):
+            with self.subTest(change=change), patch.dict(competitor, change):
+                self.invalid(result)
+        with patch.dict(first, sweaterEvidence=[-1, 1]):
+            self.invalid(result)
+        expected = deepcopy(result["clips"][0])
+        result["clips"][0]["reads"][0].update(sweaterEvidence=[0], personId="private")
+        self.assertEqual(self.publish(result), expected)
+
+    def test_only_actual_frame_times_can_supply_session_kit_evidence(self) -> None:
+        session(self.video)
+        source = self.video.clip
+        self.assertTrue(timed_evidence(source))
+        for times in ([False, True], [0.1], [2], [-2], None, "1"):
+            source["tracks"][0]["sweaterEvidence"] = times
+            self.assertFalse(timed_evidence(source))
+
+    def test_competitive_skaters_and_goalies_need_joint_evidence_before_export(self) -> None:
+        first = self.video.clip["tracks"][0]
+        for goalie in (False, True):
+            self.video.options["numbers"][0]["goalie"] = goalie
+            self.video.clip["angle"] = "goalie" if goalie else "rink"
+            self.video.answers(vote(read("hold" if goalie else "touch", unit=[])))
+            result = self.video.run_review()
+            self.assertEqual(result["clips"][0]["reads"][0]["number"], 23)
+            with patch.dict(first, sideEvidence=[-1, 0], numberEvidence=[0, 1]):
+                self.invalid(result)
+            with patch.dict(first, side=None, sweater=1, sweaterEvidence=[-1, 0, 1]):
+                self.invalid(result)
+            self.video.options["numbers"][0]["goalie"] = not goalie
+            self.invalid(result)
 
     def test_scout_accepts_both_sides_and_no_identities(self) -> None:
         self.video.options.update(level="deep", numbers=[])

@@ -2,11 +2,15 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initBudget } from "./coaching/budget";
 import { initPractice } from "./coaching/practice";
-import { scrimmageEligible } from "./coaching/scrimmage-conflicts";
+import {
+  legacyScrimmageEligible,
+  scrimmageEligible,
+} from "./coaching/scrimmage-conflicts";
 import {
   initAnalysis,
   initReplayCleanup,
   initReviewedFrames,
+  initSweaterColors,
 } from "./coaching/storage";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
@@ -339,6 +343,20 @@ function backfillRulebooks(sql: SqlStorage) {
       at,
     );
 }
+
+const confirmedScrimmages = (
+  eligible: string,
+) => `CREATE VIEW IF NOT EXISTS confirmed_scrimmage_film AS
+        SELECT s.team_id,s.local_date,'scrimmage-'||s.local_date game_id,
+          l.person_id,l.number,r.value report,s.revision,
+          json_extract(s.report,'$.startsAt') starts_at,json_extract(s.report,'$.endsAt') ends_at
+        FROM hone_scrimmage_links l JOIN hone_scrimmages s USING(team_id,local_date)
+        JOIN team_hone h ON h.team_id=s.team_id
+        JOIN people p ON p.id=l.person_id AND p.merged_into IS NULL
+        JOIN json_each(s.report,'$.skaters') r ON json_extract(r.value,'$.number')=l.number
+        WHERE h.plus_granted=1 AND h.enabled=1 AND h.plus_enabled=1
+          AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
+          AND ${eligible}`;
 
 /**
  * Team migrations for players and links. They hold only tables no sharpening
@@ -1932,19 +1950,20 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         FOREIGN KEY(team_id,local_date) REFERENCES hone_scrimmages(team_id,local_date) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS scrimmage_link_person ON hone_scrimmage_links (person_id,team_id,local_date);
-      CREATE VIEW IF NOT EXISTS confirmed_scrimmage_film AS
-        SELECT s.team_id,s.local_date,'scrimmage-'||s.local_date game_id,
-          l.person_id,l.number,r.value report,s.revision,
-          json_extract(s.report,'$.startsAt') starts_at,json_extract(s.report,'$.endsAt') ends_at
-        FROM hone_scrimmage_links l JOIN hone_scrimmages s USING(team_id,local_date)
-        JOIN team_hone h ON h.team_id=s.team_id
-        JOIN people p ON p.id=l.person_id AND p.merged_into IS NULL
-        JOIN json_each(s.report,'$.skaters') r ON json_extract(r.value,'$.number')=l.number
-        WHERE h.plus_granted=1 AND h.enabled=1 AND h.plus_enabled=1
-          AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
-          AND ${scrimmageEligible}`);
+      `);
+      sql.exec(confirmedScrimmages(legacyScrimmageEligible));
     },
   },
   { name: "team-0058-replay-cleanup", run: initReplayCleanup },
   { name: "team-0059-reviewed-frames", run: initReviewedFrames },
+  {
+    name: "team-0060-sweater-colors",
+    run(sql) {
+      // Recreate the chart view around the table replacement. Existing
+      // servers must also recheck overlapping, color-specific assignments.
+      sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
+      initSweaterColors(sql);
+      sql.exec(confirmedScrimmages(scrimmageEligible));
+    },
+  },
 ];

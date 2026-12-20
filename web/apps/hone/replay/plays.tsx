@@ -1,83 +1,325 @@
 import { ArrowRight, ChevronLeft, Play } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   IconButton,
   ListRow,
+  Options,
   Panel,
   RowList,
   Segmented,
 } from "../../../../packages/ui/src";
+import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
+import { highlightNames } from "../../../../src/team/coaching/replay-highlights";
+import type { MotionPoint } from "../../../../src/team/coaching/replay-motion";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
+import { printLabel } from "../../../../src/team/coaching/replay-print";
 import { summaries, validSetup } from "../../../../src/training/summary";
-import type { events, Jump } from "./timeline";
+import { sameExposure, stamp } from "./clock";
+import {
+  atEvent,
+  duringShifts,
+  jumpId,
+  type Log,
+  shiftDetail,
+  within,
+} from "./game-log";
+import { visibleEntries } from "./route-data";
+import { canUseShifts } from "./scope";
+import type { events, Jump, Window } from "./timeline";
 import { replayClock } from "./timeline";
 
 export type Study = { play: ReplayPlay; step?: number };
 
+const filters = [
+  { id: "all", name: "All events", test: () => true },
+  { id: "coach", name: "Coaching", test: (j: Jump) => !!(j.play || j.moment) },
+  {
+    id: "mine",
+    name: "My plays",
+    test: (j: Jump) => j.moment?.scope === "You" || j.control === "player",
+  },
+  {
+    id: "goals",
+    name: "Goals",
+    test: (j: Jump) => !!j.goal || j.highlight?.kind === "goal",
+  },
+  { id: "moves", name: "Highlights", test: (j: Jump) => !!j.highlight },
+  { id: "puck", name: "Puck control", test: (j: Jump) => !!j.control },
+];
+const panes = [
+  { value: "all", label: "Timeline" },
+  { value: "shifts", label: "Shifts" },
+];
+
+// The queue behind a decision and the visible chapter list must agree, even
+// when the review window starts outside the shift or two kits reuse a number.
+export function reviewEvents(
+  log: Log,
+  filter: string,
+  scope?: Window,
+  observations?: MotionPoint[],
+  shirt?: number,
+) {
+  const feed = within(log, scope).filter(
+    (j) => !scope || j.shift === undefined,
+  );
+  if (filter === "ice" && canUseShifts(log, scope)) return duringShifts(log);
+  if (filter === "visible") {
+    if (!observations?.length || shirt === undefined) return [];
+    return visibleEntries(feed, observations, shirt, scope);
+  }
+  const test = filters.find((f) => f.id === filter)?.test;
+  return test && filter !== "all" ? feed.filter(test) : feed;
+}
+export function nextMoment(entries: Jump[], id: string) {
+  const at = entries.findIndex((j) => j.moment?.id === id);
+  return at < 0 ? undefined : entries.slice(at + 1).find((j) => j.moment);
+}
+
 export function Chapters({
   groups,
+  log,
+  scope,
+  filter: controlled,
+  onFilterChange,
   select,
   current,
+  observations,
+  shirt,
+  shift,
+  shiftNumber,
+  watchAll,
+  stopAfter,
+  choose,
+  watch,
 }: {
   groups: ReturnType<typeof events>;
+  log: Log;
+  scope?: Window;
+  filter?: string;
+  onFilterChange?: (filter: string) => void;
   select: (jump: Jump) => void;
   current?: number | string;
+  observations?: MotionPoint[];
+  shirt?: number;
+  shift?: number;
+  shiftNumber?: number;
+  watchAll?: () => void;
+  stopAfter?: () => void;
+  choose: (i: number | undefined) => void;
+  watch: () => void;
 }) {
-  const [tab, setTab] = useState<string>();
-  const active =
-    groups.find((row) => row.id === tab) ??
-    groups.find((row) =>
-      row.items.some((j) => (j.moment?.id ?? j.at) === current),
-    ) ??
-    groups[0];
-  if (!active) return null;
+  const [tab, setTab] = useState("all");
+  const [local, setLocal] = useState("all");
+  const filter = controlled ?? local;
+  function change(value: string) {
+    if (controlled === undefined) setLocal(value);
+    onFilterChange?.(value);
+  }
+  const estimates = groups.find((g) => g.id === "shifts")?.estimated;
+  const byShift = tab === "shifts" && !!log.shifts.length;
+  const onIce = canUseShifts(log, scope);
+  const during = onIce && filter === "ice";
+  const feed = useMemo(
+    () => within(log, scope).filter((j) => !scope || j.shift === undefined),
+    [log, scope],
+  );
+  const options = useMemo(() => {
+    const list = filters.filter((f) => f.id === "all" || feed.some(f.test));
+    if (onIce)
+      list.splice(1, 0, {
+        id: "ice",
+        name:
+          shiftNumber === undefined
+            ? "During shifts"
+            : `During shifts · #${shiftNumber}`,
+        test: () => true,
+      });
+    if (shirt !== undefined && observations?.length) {
+      list.splice(1, 0, {
+        id: "visible",
+        name: `In view · ${printLabel(shirt)}`,
+        test: () => true,
+      });
+    }
+    return list;
+  }, [feed, shirt, observations, onIce, shiftNumber]);
+  const filterNow = options.find((f) => f.id === filter) ?? filters[0];
+  const items = useMemo(() => {
+    if (byShift)
+      return log.shifts.map((j) => ({ ...j, detail: shiftDetail(log, j) }));
+    return reviewEvents(
+      log,
+      filterNow?.id ?? "all",
+      scope,
+      observations,
+      shirt,
+    );
+  }, [byShift, log, filterNow?.id, observations, shirt, scope]);
+  if (!log.entries.length) return null;
   return (
-    <section className="rp-stack">
-      {groups.length > 1 ? (
+    <section className="rp-log" aria-label="Game events">
+      {log.shifts.length ? (
         <Segmented
           label="Jump to"
           hideLabel
-          value={active.id}
-          onValueChange={setTab}
-          options={groups.map((row) => ({ value: row.id, label: row.name }))}
+          value={byShift ? "shifts" : "all"}
+          onValueChange={(next) => {
+            if (next === "shifts" && during) change("all");
+            setTab(next);
+          }}
+          options={panes}
         />
-      ) : (
-        <h2>{active.name}</h2>
+      ) : null}
+      {!byShift && (
+        <div className="rp-line rp-log-header">
+          {log.shifts.length ? (
+            <Options
+              aria-label="Time on ice"
+              empty="Full game"
+              value={shift === undefined ? "" : String(shift)}
+              options={log.shifts.map((j) => ({
+                id: String(j.shift),
+                name: j.name,
+              }))}
+              onChange={(e) => {
+                const value = e.currentTarget.value;
+                if (during) change("all");
+                choose(value === "" ? undefined : Number(value));
+              }}
+            />
+          ) : (
+            <h2>Timeline</h2>
+          )}
+          {options.length > 1 && (
+            <Options
+              aria-label="Show events"
+              value={filterNow?.id ?? "all"}
+              options={options}
+              onChange={(e) => change(e.currentTarget.value)}
+            />
+          )}
+        </div>
       )}
-      {!!active.estimated && (
+      {!!estimates && (byShift || !!scope || during) && (
         <span className="replay-meta">
-          {active.estimated === 1
+          {estimates === 1
             ? "1 estimated start or end"
-            : `${active.estimated} estimated starts or ends`}
+            : `${estimates} estimated starts or ends`}
         </span>
       )}
-      <RowList label={active.name} cells={{ last: true, badge: true }}>
-        {active.items.map((item) => (
-          <ListRow
-            key={
-              item.moment?.id ??
-              `${active.id}/${item.name}/${item.stamp ?? item.at}`
-            }
-            name={item.name}
-            meta={item.detail}
-            badge={
-              <span className="rp-time">
-                {replayClock(item.stamp ?? item.at)}
-              </span>
-            }
-            open={
-              <button
-                type="button"
-                aria-current={
-                  current === (item.moment?.id ?? item.at) ? "true" : undefined
-                }
-                onClick={() => select(item)}
-              />
-            }
-          />
-        ))}
-      </RowList>
+      {stopAfter && shift !== undefined && (
+        <div className="rp-line rp-log-header">
+          <strong role="status">
+            Shift {shift + 1} of {log.shifts.length}
+          </strong>
+          <Button onClick={stopAfter}>Stop after shift</Button>
+        </div>
+      )}
+      {byShift && watchAll && !stopAfter && (
+        <Button variant="primary" onClick={watchAll}>
+          <Play size={17} aria-hidden /> Play all shifts
+        </Button>
+      )}
+      {!byShift && scope && !stopAfter && (
+        <Button variant="primary" onClick={watch}>
+          <Play size={17} aria-hidden /> Watch shift ·{" "}
+          {replayClock(scope.start)}–{replayClock(scope.end)}
+        </Button>
+      )}
+      {items.length ? (
+        <RowList
+          label={byShift ? "Shifts" : "Game timeline"}
+          cells={{ last: true, badge: true }}
+        >
+          {items.map((item) => (
+            <ListRow
+              key={jumpId(item)}
+              name={item.name}
+              meta={item.detail}
+              badge={
+                <span className="rp-time">{replayClock(atEvent(item))}</span>
+              }
+              open={
+                <button
+                  type="button"
+                  aria-current={current === jumpId(item) ? "true" : undefined}
+                  onClick={() => {
+                    if (item.shift !== undefined) {
+                      setTab("all");
+                      change("all");
+                    }
+                    select(item);
+                  }}
+                />
+              }
+            />
+          ))}
+        </RowList>
+      ) : (
+        <p className="replay-meta">
+          {filterNow?.id === "visible"
+            ? "No events with this jersey in view."
+            : during
+              ? "No reviewed plays during these shifts."
+              : "No reviewed plays during this shift."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function Highlight({
+  item,
+  now,
+  back,
+  watch,
+  freeze,
+}: {
+  item: ReplayHighlight;
+  now?: number;
+  back: () => void;
+  watch: () => void;
+  freeze: (seconds: number) => void;
+}) {
+  const stops = [
+    ["Before", item.before],
+    ["Play", item.at],
+    ["After", item.after],
+  ] as const;
+  const digits = stops.every(([, t]) => Number.isInteger(t))
+    ? 0
+    : ([1, 2, 3].find(
+        (n) => new Set(stops.map(([, t]) => stamp(t, n))).size === 3,
+      ) ?? 3);
+  return (
+    <section className="rp-stack">
+      <header className="rp-line">
+        <IconButton label="Back to timeline" variant="quiet" onClick={back}>
+          <ChevronLeft size={21} aria-hidden />
+        </IconButton>
+        <h2>{highlightNames[item.kind]}</h2>
+      </header>
+      <Panel className="rp-study">
+        <Button variant="primary" onClick={watch}>
+          <Play size={17} aria-hidden />
+          Watch highlight
+        </Button>
+        <ol className="rp-steps" aria-label="Highlight frames">
+          {stops.map(([name, t]) => (
+            <li key={name}>
+              <Button
+                aria-pressed={now !== undefined && sameExposure(t, now)}
+                onClick={() => freeze(t)}
+              >
+                {name}
+                <span className="rp-time">{stamp(t, digits)}</span>
+              </Button>
+            </li>
+          ))}
+        </ol>
+      </Panel>
     </section>
   );
 }
@@ -90,7 +332,9 @@ function revealStep(row: HTMLLIElement) {
   const picture = layout?.querySelector(".rp-image");
   if (!layout || !picture || getComputedStyle(picture).position !== "sticky")
     return;
-  const edge = picture.getBoundingClientRect().bottom;
+  const edge = (
+    picture.querySelector(".rp-pin-control") ?? picture
+  ).getBoundingClientRect().bottom;
   const rows = Array.from(
     layout.querySelectorAll<HTMLElement>(
       ".rp-console > *, .rp-stack > header, .rp-study > p:first-child, .rp-study > button, .rp-steps > li",

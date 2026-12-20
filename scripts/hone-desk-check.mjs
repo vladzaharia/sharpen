@@ -198,6 +198,64 @@ async function upload(ctx, desk) {
 }
 
 /** @param {Context} ctx @param {Desk} desk */
+async function session(ctx, desk) {
+  const { page } = ctx;
+  const before = desk.previews.length;
+  await select(page, "Game", /^Scrimmage/);
+  await page.getByRole("switch", { name: "LiveBarn" }).check();
+  await page.getByLabel("Sheet", { exact: true }).fill("North");
+  await button(page, "Link player").click();
+  await select(page, "Player 1", person.name);
+  await page.getByRole("textbox", { name: "Number", exact: true }).fill("0");
+  const color = page.getByRole("combobox", { name: "Sweater color" });
+  assert.equal(await color.inputValue(), "");
+  const confirm = page.getByRole("checkbox", { name: /Confirm these skaters/ });
+  await confirm.check();
+  await button(page, "Check video").click();
+  await page.getByText("Required.", { exact: true }).waitFor();
+  assert.equal(desk.previews.length, before);
+  await color.selectOption("11");
+  assert.ok(!(await confirm.isChecked()));
+  await confirm.check();
+  await color.selectOption("14");
+  assert.ok(!(await confirm.isChecked()));
+  await confirm.check();
+  await button(page, "Link player").click();
+  await select(page, "Player 2", "Jo Park");
+  await page
+    .getByRole("textbox", { name: "Number", exact: true })
+    .nth(1)
+    .fill("0");
+  const second = color.nth(1);
+  assert.equal(await second.inputValue(), "");
+  await second.selectOption("14");
+  await confirm.check();
+  await button(page, "Check video").click();
+  await page
+    .getByText("Use each number once per sweater color.", { exact: true })
+    .waitFor();
+  assert.equal(desk.previews.length, before);
+  await second.selectOption("11");
+  assert.ok(!(await confirm.isChecked()));
+  await confirm.check();
+  await capture(ctx, "sweater");
+  await button(page, "Check video").click();
+  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  await dialog.waitFor();
+  const order = desk.previews[before]?.[0];
+  assert.ok(order);
+  assert.equal(order.gameId, "paper-scrimmage");
+  assert.equal(order.assignment.numbers[0]?.number, 0);
+  assert.equal(order.assignment.numbers[0]?.color, 14);
+  assert.equal(order.assignment.numbers[1]?.number, 0);
+  assert.equal(order.assignment.numbers[1]?.color, 11);
+  assert.equal(order.assignment.colors, undefined);
+  await button(dialog, "Cancel").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(desk.runs.length, 0);
+}
+
+/** @param {Context} ctx @param {Desk} desk */
 async function own(ctx, desk) {
   const { page } = ctx;
   const before = desk.previews.length;
@@ -392,6 +450,7 @@ export async function checkDesk(ctx) {
   try {
     await openDesk(ctx, desk);
     await upload(ctx, desk);
+    await session(ctx, desk);
     await own(ctx, desk);
     await scout(ctx, desk);
     await button(page.locator(".hone-video"), "Back").click();

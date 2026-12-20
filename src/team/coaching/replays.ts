@@ -3,7 +3,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { clipLocation, jobKey } from "./evidence";
 import { linkedFixture } from "./identity";
 import { contextSeconds, type ReplayListing } from "./replay-format";
-import { directReplay } from "./replay-parent";
+import { publishedReplay } from "./replay-parent";
 import { keyOf } from "./resources";
 import type { ScrimmageReport } from "./scrimmage-types";
 import type { CoachingActor } from "./view";
@@ -13,6 +13,8 @@ export type ReplayLocation = {
   prefix: string;
   seconds: number;
   history?: true;
+  fullGame?: true;
+  replayOnly?: true;
   expected?: { parts: number; mapped: boolean };
   master?: true;
   window?: { start: number; end: number };
@@ -56,9 +58,7 @@ export function historyPrefix(guild: string, team: string, s: ScrimmageReport) {
 const published = `j.team_id=?1 AND ( (j.state='complete' AND j.active=1) OR
     (j.level='own' AND j.state IN ('failed','uncertain') AND j.active=0
       AND CASE WHEN json_valid(j.coverage) THEN json_type(j.coverage,'$.replayOnly')='true' ELSE 0 END))
-    AND j.ends_at<=?2
- AND j.ends_at>j.starts_at AND j.kind IN ('game','playoff','scrimmage')
- AND ${directReplay} AND ${linkedFixture}`;
+ AND ${publishedReplay("?2")} AND ${linkedFixture}`;
 
 export function gameReplays(sql: Sql, a: CoachingActor): ReplayListing[] {
   if (!enabled(sql, a)) return [];
@@ -124,8 +124,9 @@ export function replayLocation(
       parts: number;
       mapped: number;
       master: number | null;
+      active: number;
     }>(
-      `SELECT j.level,j.ends_at-j.starts_at seconds,c.start,c.end,json_extract(j.coverage,'$.replay.parts') parts,json_extract(j.coverage,'$.replay.mapped') mapped,json_type(j.coverage,'$.replay.master')='true' master
+      `SELECT j.level,j.active,j.ends_at-j.starts_at seconds,c.start,c.end,json_extract(j.coverage,'$.replay.parts') parts,json_extract(j.coverage,'$.replay.mapped') mapped,json_type(j.coverage,'$.replay.master')='true' master
    FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id LEFT JOIN hone_clips c ON c.job=j.id AND c.id=?4 AND c.angle='rink' AND c.expires>?2
    WHERE ${published} AND j.id=?3`,
       teamId,
@@ -143,6 +144,8 @@ export function replayLocation(
       prefix,
       seconds: row.seconds,
       expected,
+      ...(full && { fullGame: true as const }),
+      ...(row.active !== 1 && { replayOnly: true as const }),
       ...(row.master === 1 && { master: true as const }),
     };
   if (

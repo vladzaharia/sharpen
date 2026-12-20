@@ -15,9 +15,12 @@ from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 
 from . import cache
+from .citations import annotate
 from .contract import REVIEW_FIELDS, VISION_FIELDS, JobError, require, validate
 from .director import Observation
 from .media import RecordingGate, Usage, acquire
+from .moments import replay_moments
+from .puck_paths import PuckPath, puck_paths
 from .replay_delivery import OwnArchive, cameras, deliver
 from .report import coverage, publish, timed_evidence, within
 
@@ -66,6 +69,11 @@ def _candidates(
                 observations.append((index, at, tracks, cut))
 
         proposal = vision.process(inputs, work, options, observe=observe)
+        if scope.level == "own" and scope.kind in ("game", "playoff", "scrimmage"):
+            planes = proposal.get("icePlanes")
+            if isinstance(planes, list):
+                archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
+                archive.transits = proposal.get("transits")
     else:
         proposal = vision.process(inputs, work, options)
     return coverage(proposal["coverage"], job), proposal["clips"]
@@ -93,7 +101,9 @@ def _run(
             clip["id"] not in seen
             and within(clip, report)
             and timed_evidence(clip)
-            and (clip["angle"] == "rink" or (scope.level == "own" and scope.kind != "scrimmage")),
+            and (
+                clip["angle"] == "rink" or (scope.level == "own" and scope.kind != "scrimmage")
+            ),
             "invalid_clip",
         )
         seen.add(clip["id"])
@@ -124,7 +134,16 @@ def _run(
     if archive.index:
         replay, sources = archive.index, archive.sources
     else:
-        replay, sources = deliver(inputs, job, clips, out / "replay", pano, observations)
+        replay, sources = deliver(
+            inputs, job, clips, out / "replay", pano, observations, archive.planes
+        )
+    moments: list[Record] = []
+    paths: list[PuckPath] = []
+    if replay is not None:
+        moments = replay_moments(result, offered, scope, replay, sources)
+        if archive.planes:
+            paths = puck_paths(archive.transits, replay, sources, archive.planes, observations)
+        annotate(clips, offered, scope, replay, sources, pano, out / "replay")
     shutil.rmtree(raw)
     pending = (
         cache.retained_candidates(candidates[limit:], clips, offered, replay, sources=sources)
@@ -138,6 +157,8 @@ def _run(
         "state": "complete",
         "coverage": report,
         "clips": clips,
+        **({"highlights": moments} if moments else {}),
+        **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
         "cache": cached > 0,
         **({"cachedClips": cached} if cached else {}),
