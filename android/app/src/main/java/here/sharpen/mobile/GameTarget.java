@@ -48,6 +48,20 @@ final class GameTarget {
         return plan == null ? null : team(plan, now, snapshot.at());
     }
 
+    private static String kit(Routes routes, Snapshot snapshot, Plan plan, GameDay.Task task) {
+        return calendar(routes) + "?guild=" + snapshot.guild()
+                + "&kit=" + (task == GameDay.Task.BAG ? "bag" : "rink") + "&trip=" + plan.id();
+    }
+
+    /** A widget is independent of the game selected for notifications. Recheck its own game. */
+    static Destination widgetRink(Routes routes, Snapshot snapshot, String key, long now) {
+        Plan plan = active(snapshot, key, now);
+        if (!routes.product.equals("stride") || !GameDay.eligible(plan, false, now)) return null;
+        GameDay day = GameDay.at(plan, now);
+        if (day == null || day.directions() || day.task(false) != GameDay.Task.RINK) return null;
+        return new Destination(kit(routes, snapshot, plan, GameDay.Task.RINK), "", plan.end());
+    }
+
     /** Notification intents carry only the scoped hash and task. Resolve fresh data after unlock. */
     static Destination trip(Routes routes, Snapshot snapshot, String following, String key, String task, long now) {
         if (snapshot.expires() <= now
@@ -69,8 +83,7 @@ final class GameTarget {
         } else if (current != null && current.name().equals(task)) {
             path = switch (current) {
                 case SKATES -> routes.root + "/sharpening?guild=" + snapshot.guild() + "&skates=log";
-                case BAG, RINK -> calendar(routes) + "?guild=" + snapshot.guild()
-                        + "&kit=" + (current == GameDay.Task.BAG ? "bag" : "rink") + "&trip=" + plan.id();
+                case BAG, RINK -> kit(routes, snapshot, plan, current);
                 default -> path;
             };
         }

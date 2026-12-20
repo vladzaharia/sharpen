@@ -9,18 +9,20 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.view.View;
+import android.util.SizeF;
 import android.widget.RemoteViews;
+import androidx.core.os.BundleCompat;
 import here.sharpen.mobile.DeviceMessage.Plan;
-import here.sharpen.mobile.DeviceMessage.Roll;
 import here.sharpen.mobile.PlanStore.Sample;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /** One widget may follow one team. A saved filter applies only to its original signed-in club. */
 public final class GameWidget extends AppWidgetProvider {
-    private static final long DIRECTIONS_WINDOW = 3 * 60 * DeviceMessage.MINUTE;
-
     private static ComponentName provider(Context context) {
         return new ComponentName(context, GameWidget.class);
     }
@@ -81,7 +83,7 @@ public final class GameWidget extends AppWidgetProvider {
 
     static long transition(Plan plan, long now, long checked) {
         if (plan == null || !plan.active(now)) return Long.MAX_VALUE;
-        long next = plan.end();
+        long next = now < plan.start() ? plan.start() : plan.end();
         if (plan.captain()) {
             TeamDay day = TeamDay.at(plan, now, checked);
             if (day != null) next = Math.min(next, day.until());
@@ -89,10 +91,10 @@ public final class GameWidget extends AppWidgetProvider {
             long cutoff = TeamDay.freshUntil(checked, now, plan.start());
             if (cutoff > 0) next = cutoff;
         } else if (BuildConfig.PRODUCT.equals("stride")) {
-            if (GameLabels.hasPack(plan) && plan.pack() > now) next = Math.min(next, plan.pack());
-            if (plan.leave() > now) next = Math.min(next, plan.leave());
-            long directions = plan.start() - DIRECTIONS_WINDOW;
-            if (directions > now) next = Math.min(next, directions);
+            long start = GameDay.opens(plan);
+            if (start > now) return Math.min(next, start);
+            GameDay day = GameDay.at(plan, now);
+            if (day != null) next = Math.min(next, day.target().time());
         }
         return next;
     }
@@ -115,11 +117,6 @@ public final class GameWidget extends AppWidgetProvider {
         } catch (IllegalStateException | SecurityException unavailable) {
             // A missing launcher must not block reminders or calendar updates.
         }
-    }
-
-    private static void text(RemoteViews widget, int id, String line) {
-        widget.setTextViewText(id, line);
-        widget.setViewVisibility(id, line.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     static RemoteViews view(Context context, int id, Sample sample, Bundle options) {
@@ -146,90 +143,35 @@ public final class GameWidget extends AppWidgetProvider {
     }
 
     private static RemoteViews render(Context context, int id, Sample sample, Bundle options, Plan plan, long now) {
-        int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
+        WidgetCard card = WidgetCard.at(context, plan, now, sample == null ? 0 : sample.snapshot().at());
         Routes routes = new Routes(BuildConfig.PRODUCT);
-        Intent open = plan != null && plan.captain() ? GameLookupActivity.team(context,
-                HockeyLink.hash(sample.snapshot().scope() + ":" + plan.id()))
+        String key = plan == null ? "" : HockeyLink.hash(sample.snapshot().scope() + ":" + plan.id());
+        Intent open = plan != null && plan.captain() ? GameLookupActivity.team(context, key)
                 : GameShortcuts.link(context, routes, plan == null ? "/" : plan.path());
-        RemoteViews widget = new RemoteViews(context.getPackageName(), R.layout.game_widget);
-        widget.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, id, open,
-                PendingIntent.FLAG_IMMUTABLE));
-        int available = Math.round(height / context.getResources().getConfiguration().fontScale);
-        String date = "", title = context.getString(R.string.open_app, context.getString(R.string.app_name));
-        String detail = "", extra = "";
         Intent action = null;
-        int label = R.string.directions;
-        if (plan != null) {
-            date = GameTime.when(plan, plan.start());
-            title = plan.title();
-            int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
-            boolean wide = width / context.getResources().getConfiguration().fontScale >= 300;
-            long checked = sample.snapshot().at();
-            if (plan.captain()) {
-                TeamDay day = TeamDay.at(plan, now, checked);
-                if (day != null) {
-                    TeamCard card = TeamCard.render(context, plan, day, checked, now);
-                    if (day.fresh() && available >= 78 && available < 102) {
-                        title = card.title();
-                        detail = card.asOf();
-                    } else {
-                        detail = card.title();
-                        if (wide && !card.detail().isEmpty()) detail += " · " + card.detail();
-                        extra = card.asOf();
-                    }
-                    label = card.action();
-                    action = open;
+        if (plan != null && card.action() != 0) {
+            if (plan.captain()) action = open;
+            else if (card.action() == R.string.rink_details) action = GameLookupActivity.widgetRink(context, key);
+            else if (card.action() == R.string.directions) action = GameLookupActivity.directions(context, key, plan);
+            else action = GameShortcuts.link(context, routes, plan.path() + "&tab=roll");
+        }
+        String title = plan == null ? context.getString(R.string.open_app, context.getString(R.string.app_name))
+                : plan.title();
+        WidgetBoard board = new WidgetBoard(context, plan, title, card,
+                PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE),
+                action == null ? null : PendingIntent.getActivity(context, id, action, PendingIntent.FLAG_IMMUTABLE));
+        if (Build.VERSION.SDK_INT >= 31) {
+            List<SizeF> sizes = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF.class);
+            if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
+                // Let the launcher switch between exact portrait, landscape and folded sizes.
+                Map<SizeF, RemoteViews> views = new LinkedHashMap<>();
+                for (SizeF size : sizes) {
+                    views.put(size, board.fit(Math.round(size.getWidth()), Math.round(size.getHeight())));
                 }
-            } else if (plan.roll() != null && TeamDay.freshUntil(checked, now, plan.start()) > 0) {
-                Roll roll = plan.roll();
-                String count = roll.active() ? context.getString(R.string.roll_arrivals, roll.arrived(), roll.expected())
-                        : roll.missing() > 0 ? context.getString(R.string.missing_replies, roll.missing())
-                        : context.getString(R.string.expected, roll.expected());
-                String updated = context.getString(R.string.updated_at, GameTime.timeline(plan, sample.snapshot().at()));
-                if (available >= 102) {
-                    String goalies = context.getResources().getQuantityString(R.plurals.roll_goalies,
-                            roll.goalies(), roll.goalies());
-                    detail = count + " · " + goalies;
-                    extra = updated;
-                    if (roll.active()) {
-                        label = R.string.roll_call;
-                        action = GameShortcuts.link(context, routes, plan.path() + "&tab=roll");
-                    }
-                } else if (available >= 78) {
-                    title = count;
-                    detail = updated;
-                }
-            } else if (routes.product.equals("stride")) {
-                if (plan.leave() > now) {
-                    detail = context.getString(R.string.game_leave, GameTime.timeline(plan, plan.leave()));
-                    if (wide && GameLabels.hasPack(plan) && plan.pack() > now) {
-                        detail = context.getString(R.string.game_pack, GameTime.timeline(plan, plan.pack())) + " · " + detail;
-                    }
-                } else detail = plan.place();
-                extra = GameLabels.jersey(context, plan.jersey());
-                if (!plan.duties().isEmpty()) {
-                    String duties = wide || extra.isEmpty() ? GameLabels.duties(context, plan.duties())
-                            : String.join(", ", plan.duties());
-                    extra += (extra.isEmpty() ? "" : " · ") + duties;
-                }
-                if (plan.start() - now <= DIRECTIONS_WINDOW) {
-                    String key = HockeyLink.hash(sample.snapshot().scope() + ":" + plan.id());
-                    action = GameLookupActivity.directions(context, key, plan);
-                }
+                return new RemoteViews(views);
             }
         }
-        text(widget, R.id.widget_date, date);
-        text(widget, R.id.widget_title, title);
-        text(widget, R.id.widget_detail, available >= 78 ? detail : "");
-        text(widget, R.id.widget_extra, available >= 102 ? extra : "");
-        if (action != null && available >= 150) {
-            text(widget, R.id.widget_action, context.getString(label));
-            widget.setOnClickPendingIntent(R.id.widget_action, PendingIntent.getActivity(context, id,
-                    action, PendingIntent.FLAG_IMMUTABLE));
-        } else {
-            text(widget, R.id.widget_action, "");
-            widget.setOnClickPendingIntent(R.id.widget_action, null);
-        }
-        return widget;
+        return board.fit(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150),
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110));
     }
 }
