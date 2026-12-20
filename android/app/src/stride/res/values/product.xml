@@ -5,4 +5,6 @@
     <string name="available_to_sub">Available to sub</string>
     <string name="sub_until">Until %1$s</string>
     <string name="at_the_rink">At the rink</string>
+    <color name="widget_face">@color/accent</color>
+    <color name="widget_button">#12333b</color>
 </resources>

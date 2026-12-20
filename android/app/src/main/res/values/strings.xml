@@ -130,6 +130,15 @@
     <string name="bench_sheet">Bench sheet</string>
     <string name="bench_unavailable">Can’t print this lineup</string>
     <string name="next_game">Next game</string>
+    <string name="widget_pack">Pack at</string>
+    <string name="widget_leave">Leave by</string>
+    <string name="widget_arrive">Arrive by</string>
+    <string name="widget_dressed">Dressed by</string>
+    <string name="widget_game">Puck drop</string>
+    <string name="widget_practice">Practice</string>
+    <string name="widget_end">Scheduled end</string>
+    <string name="widget_return">Head home</string>
+    <string name="widget_back">Home around</string>
     <string name="calendar">Calendar</string>
     <string name="choose_team">Choose team</string>
     <string name="all_teams">All teams</string>

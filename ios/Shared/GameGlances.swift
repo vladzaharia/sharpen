@@ -88,14 +88,7 @@ extension PhoneSchedule {
         }
         #if RALLY
             guard state.captain == true else { return state.destination }
-            let tab: String
-            switch shortcut {
-            case .roll: tab = "roll"
-            case .team: tab = "lineup"
-            case .wrap: tab = "after"
-            default: return state.destination
-            }
-            return state.game.appending(queryItems: [.init(name: "tab", value: tab)])
+            return state.teamDestination(for: shortcut)
         #else
             let product = Product.current
             if shortcut == .skates { return product.skateLog(guild: guild) }
@@ -106,6 +99,32 @@ extension PhoneSchedule {
             return product.publicURL(product.calendar).appending(queryItems: items)
         #endif
     }
+
+    #if STRIDE
+        enum WidgetRink {
+            case directions(PhonePlan)
+            case open(URL)
+        }
+
+        /// Only open Maps when the button still represents the current game
+        /// and stage. A rescheduled game may have a different next step.
+        func widgetRink(key: String, details: Bool, now: Int64, live: GameActivity.Trip? = nil) -> WidgetRink? {
+            guard now < expires,
+                let plan = HockeyGame.choices(self, now: now).first(where: { self.key($0.id) == key }),
+                let state = live == nil ? plan.activity(checked: at) : currentTrip(key: key, now: now, live: live)
+            else { return nil }
+            let game = GlanceGame(key: key, state: state, teamID: nil, team: nil)
+            switch (details, WidgetBoard(game, at: now.date).action) {
+            case (false, .directions):
+                return .directions(plan)
+            case (true, .rink):
+                guard let url = tripRoute(key: key, shortcut: .rink, now: now, live: live) else { return nil }
+                return .open(url)
+            default:
+                return .open(state.game)
+            }
+        }
+    #endif
 
     func glance(at now: Int64, followedKey: String? = nil) -> GlanceCard {
         var games = [GlanceGame]()
