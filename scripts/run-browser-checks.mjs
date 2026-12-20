@@ -39,6 +39,14 @@ const groups = {
     suites: ["gameday-browser-check", "hone-browser-check"],
     gameDayShard: "2/2",
   },
+  "players-1": {
+    suites: ["player-browser-check"],
+    playerShard: "1/2",
+  },
+  "players-2": {
+    suites: ["player-browser-check", "scan-browser-check"],
+    playerShard: "2/2",
+  },
   players: {
     suites: ["player-browser-check", "scan-browser-check"],
   },
@@ -76,7 +84,9 @@ if (list) {
     const env =
       suite === "gameday-browser-check" && plan.gameDayShard
         ? { ...process.env, GAMEDAY_SHARD: plan.gameDayShard }
-        : process.env;
+        : suite === "player-browser-check" && plan.playerShard
+          ? { ...process.env, PLAYER_SHARD: plan.playerShard }
+          : process.env;
     const script = fileURLToPath(new URL(`./${suite}.mjs`, import.meta.url));
     if (ci) console.log(`::group::${suite}`);
     const { status, error, signal } = spawnSync(process.execPath, [script], {
