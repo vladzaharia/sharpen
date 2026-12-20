@@ -1,6 +1,7 @@
 // Render from the same rink, skater counts and goalie variants as the lesson
 // in the apps. The native widgets read packaged images, never a remote URL.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -86,14 +87,13 @@ const catalog = drills.map(({ title, minutes, skill }, index) => {
 
 assert.equal(new Set(catalog.map((item) => item.title)).size, catalog.length);
 const manifest = join(destination, "catalog.json");
+// Compare the actual scene markup and packaged pixels together. Re-rendering
+// text in CI would depend on which fonts the runner happens to have.
+const fingerprint = createHash("sha256");
+const stamp = join(root, "assets/widget-drills.sha256");
 if (!check) await mkdir(destination, { recursive: true });
 for (const [id, scene] of images) {
   const file = join(destination, `${id}.webp`);
-  if (check) {
-    const { width, height, format } = await sharp(file).metadata();
-    assert(format === "webp" && width <= 660 && height <= 380, file);
-    continue;
-  }
   const markup = renderToStaticMarkup(
     createElement(Rink, { scene, time: 0, path: true }),
   );
@@ -101,6 +101,14 @@ for (const [id, scene] of images) {
     "<svg ",
     '<svg xmlns="http://www.w3.org/2000/svg" ',
   );
+  fingerprint.update(id).update(svg);
+  if (check) {
+    const bytes = await readFile(file);
+    const { width, height, format } = await sharp(bytes).metadata();
+    assert(format === "webp" && width <= 660 && height <= 380, file);
+    fingerprint.update(bytes);
+    continue;
+  }
   const render = new Resvg(svg, {
     font: { defaultFontFamily: "Arial" },
     background: "#101e26",
@@ -110,8 +118,18 @@ for (const [id, scene] of images) {
     .resize(660, 380, { fit: "inside" })
     .webp({ quality: 88, effort: 6 })
     .toFile(file);
+  fingerprint.update(await readFile(file));
 }
-if (!check) await writeFile(manifest, `${JSON.stringify(catalog, null, 2)}\n`);
+const signature = fingerprint.digest("hex");
+if (!check) {
+  await writeFile(manifest, `${JSON.stringify(catalog, null, 2)}\n`);
+  await writeFile(stamp, `${signature}\n`);
+}
+assert.equal(
+  (await readFile(stamp, "utf8")).trim(),
+  signature,
+  "Rink diagrams changed. Regenerate with node scripts/mobile/widget-drills.mjs",
+);
 assert.deepEqual(JSON.parse(await readFile(manifest, "utf8")), catalog);
 assert.deepEqual(
   (await readdir(destination)).sort(),
