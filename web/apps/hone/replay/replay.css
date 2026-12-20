@@ -58,6 +58,9 @@
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       row-gap: 0;
+      > h1 {
+        font-size: clamp(var(--text-xl), 14dvw, var(--text-display));
+      }
       .icon-button {
         grid-row: span 2;
       }
@@ -346,7 +349,7 @@
     min-inline-size: 0;
     padding-inline-start: var(--space-sm);
   }
-  @container replay (max-width: 21rem) {
+  @container replay (max-width: max(336px, 21rem)) {
     .rp-sightings > strong {
       display: flex;
       flex-wrap: wrap;
@@ -421,18 +424,21 @@
     margin-inline-start: auto;
   }
   .rp-toolset .ui-binary {
-    inline-size: min(100%, 9rem);
+    inline-size: min(100%, max(128px, 9rem));
     font-size: var(--text-sm);
   }
   .rp-toolset .rp-jersey {
-    inline-size: 7.25rem;
+    inline-size: max(100px, 7.25rem);
     max-inline-size: 100%;
   }
   .rp-toolset select {
     padding-inline-start: var(--space-sm);
   }
   .rp-toolset :where(label) > select {
-    inline-size: calc(var(--control-height) * 2 + var(--space-xs));
+    inline-size: min(
+      100%,
+      max(6rem, var(--control-height) * 2 + var(--space-xs))
+    );
   }
   .rp-toolset .button--quiet:not(.icon-button) {
     font-size: var(--text-sm);
@@ -442,12 +448,13 @@
   .rp-nudge {
     flex-wrap: wrap;
   }
-  @container replay-tools (max-width: 19rem) {
+  /* Small system text can shrink rem units while touch targets stay 48px. */
+  @container replay-tools (max-width: max(304px, 19rem)) {
     .rp-next-time {
       display: none;
     }
   }
-  @container console (min-width: 34rem) {
+  @container console (min-width: max(544px, 34rem)) {
     .rp-adjust:not([hidden]):has(.rp-toolset + .rp-toolset) {
       grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.13fr);
       gap: var(--space);
@@ -457,7 +464,7 @@
       padding-inline-start: var(--space);
     }
   }
-  @container console (max-width: 38rem) {
+  @container console (max-width: max(608px, 38rem)) {
     .rp-show-player {
       inline-size: var(--control-height);
       padding: 0;
@@ -469,7 +476,7 @@
       gap: 0;
     }
   }
-  @container console (max-width: 30rem) {
+  @container console (max-width: max(480px, 30rem)) {
     .rp-camera {
       grid-row: 2;
       grid-column: 1 / -1;
@@ -479,7 +486,9 @@
       display: none;
     }
   }
-  @container console (16.5rem <= width <= 30rem) {
+  @container console (min-width: max(264px, 16.5rem)) and (
+    max-width: max(480px, 30rem)
+  ) {
     .rp-toolbar:has(.rp-camera) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       row-gap: var(--space-xs);
@@ -509,7 +518,7 @@
       .rp-step > span {
         order: 1;
         text-align: center;
-        inline-size: 2.75rem;
+        inline-size: max(44px, 2rem);
       }
       .rp-zoom > span,
       .rp-step > span > span {
@@ -522,7 +531,7 @@
         grid-area: 3 / 1;
       }
       .rp-toolset > label > select {
-        inline-size: min(6rem, calc(100% - 3rem));
+        inline-size: min(max(84px, 6rem), calc(100% - 3rem));
         padding-inline-end: 1.75rem;
       }
       .rp-toolset + .rp-toolset {
@@ -532,18 +541,18 @@
       }
     }
   }
-  @container console (max-width: 19rem) {
+  @container console (max-width: max(304px, 19rem)) {
     .rp-nudge,
     .rp-toolset > .rp-step {
       gap: 0;
     }
     .rp-toolbar :is(.rp-extras, .rp-transport, .rp-nudge) .button {
-      inline-size: 2.75rem;
+      inline-size: 44px;
       min-inline-size: 0;
       padding: 0;
     }
   }
-  @container console (max-width: 16.49rem) {
+  @container console (width < 264px) {
     .rp-transport {
       grid-column: 1 / -1;
       justify-content: space-between;

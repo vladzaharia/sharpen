@@ -91,6 +91,96 @@ async function settings(page, open = true) {
   assert.equal(await panel.isVisible(), open);
 }
 
+/** @param {Page} page */
+async function checkPlaybackRow(page) {
+  const toolbar = page.getByRole("group", { name: "Playback", exact: true });
+  const compact = await toolbar.evaluate((root) => {
+    const boxes = [
+      ...root.querySelectorAll(
+        ".rp-transport button, .rp-camera .ui-choice, .rp-extras button",
+      ),
+    ]
+      .map((el) => el.getBoundingClientRect())
+      .filter((box) => box.width);
+    const first = boxes[0];
+    return (
+      first &&
+      root.scrollWidth <= root.clientWidth &&
+      boxes.every(
+        (box, i) =>
+          Math.abs(box.top + box.height / 2 - first.top - first.height / 2) <=
+            1 &&
+          box.width >= 44 &&
+          (i === 0 || boxes[i - 1].right <= box.left + 0.5),
+      )
+    );
+  });
+  assert.ok(compact, "One row of separate playback targets");
+}
+
+/** @param {Page} page */
+async function checkSystemText(page) {
+  const size = page.viewportSize();
+  assert.ok(size);
+  const previous = await page.evaluate(
+    () => document.documentElement.style.fontSize,
+  );
+  try {
+    for (const [width, font] of [
+      [320, 12],
+      [430, 12],
+      [390, 32],
+    ]) {
+      await page.evaluate((n) => {
+        document.documentElement.style.fontSize = `${n}px`;
+      }, font);
+      await page.setViewportSize({ ...size, width });
+      await checkPlaybackRow(page);
+      await settings(page);
+      if (font === 32) {
+        const speed = page.getByRole("combobox", { name: "Playback speed" });
+        await speed.selectOption("0.25");
+        assert.ok(
+          await speed.evaluate((el) => {
+            const css = getComputedStyle(el);
+            const context = document.createElement("canvas").getContext("2d");
+            if (!context) return false;
+            context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+            const padding =
+              Number.parseFloat(css.paddingLeft) +
+              Number.parseFloat(css.paddingRight);
+            return (
+              context.measureText("0.25×").width + padding <= el.clientWidth
+            );
+          }),
+          "Playback speed fits at twice the text size",
+        );
+        await speed.selectOption("1");
+      }
+      for (const group of [
+        ".rp-camera .ui-choice",
+        ".rp-zoom button",
+        ".rp-step button",
+      ]) {
+        const aligned = await page.locator(group).evaluateAll((nodes) => {
+          const boxes = nodes.map((el) => el.getBoundingClientRect());
+          return (
+            boxes.length >= 2 &&
+            boxes.every((box) => box.width >= 44 && box.top === boxes[0].top)
+          );
+        });
+        assert.ok(aligned, `Keep ${group} together at ${width}px`);
+      }
+      await settings(page, false);
+    }
+  } finally {
+    await page.evaluate((old) => {
+      document.documentElement.style.fontSize = old;
+    }, previous);
+    await page.setViewportSize(size);
+  }
+}
+
 /** @param {Harness} t @param {Traffic} traffic @param {string} action @param {string} id @param {number} at */
 async function openReplay({ page, errors }, traffic, action, id, at) {
   const start = traffic.replays.length;
@@ -102,19 +192,7 @@ async function openReplay({ page, errors }, traffic, action, id, at) {
   assert.deepEqual(errors, []);
   assert.equal(Number(await clock(page).inputValue()), at, action);
   await button(page, "Play").waitFor();
-  const toolbar = page.getByRole("group", { name: "Playback", exact: true });
-  const compact = await toolbar.evaluate((root) => {
-    /** @param {Element | null} node */
-    const center = (node) => {
-      if (!node) throw Error("Missing replay control");
-      const rect = node.getBoundingClientRect();
-      return rect.top + rect.height / 2;
-    };
-    const first = center(root.querySelector(".rp-transport"));
-    const last = center(root.querySelector(".rp-extras"));
-    return root.scrollWidth <= root.clientWidth && Math.abs(first - last) <= 1;
-  });
-  assert.ok(compact, "One row of playback controls");
+  await checkPlaybackRow(page);
   assert.equal(
     await page.getByRole("switch", { name: "Mark skaters" }).count(),
     0,
@@ -259,6 +337,7 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
       );
     }
     await capture();
+    if (t.size[0] === "phone") await checkSystemText(page);
     await settings(page);
     if (number)
       await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
