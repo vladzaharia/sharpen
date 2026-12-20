@@ -18,6 +18,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var document = 0
 
     func attach(to web: WKWebView, owner: AppController) {
+        WatchTraining.shared.activate()
         self.web = web
         self.owner = owner
         sheets.presenter = owner
@@ -101,8 +102,21 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         BackgroundPlans.cancel()
         HockeySearch.clear()
         GameGlances.clear()
+        WatchTraining.shared.clear()
         store.clear()
         PlanNotifications.clear()
+    }
+
+    // The event carries no workout data. A fresh main-frame bridge request
+    // must still present the active account, team and member.
+    func watchChanged(workout: Bool = false) {
+        guard let web, let url = web.url,
+            Self.accepts(mainFrame: true, scheme: url.scheme ?? "", host: url.host ?? "",
+                         port: url.port ?? 0, document: url, current: web.url)
+        else { return }
+        web.evaluateJavaScript(workout
+            ? "window.dispatchEvent(new Event('sharpenworkout'))"
+            : "window.dispatchEvent(new Event('sharpenwatchchange'))")
     }
 
     func changedDocument() { document += 1 }
@@ -187,6 +201,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
                 GameGlances.clear()
+                WatchTraining.shared.clear()
                 store.clear()
                 PlanNotifications.clear()
                 previous = nil
@@ -214,6 +229,15 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 GameGlances.clear()
                 throw DeviceFailure.stale
             }
+        case "training":
+            guard let payload = request.training else { throw DeviceFailure.failed }
+            if let title = payload.offer?.title {
+                _ = try await sheets.ask(title, ["Send to Apple Watch"])
+                guard self.generation == generation && self.document == document
+                    && self.store.card()?.schedule.scope == schedule.scope else { throw DeviceFailure.stale }
+            }
+            result.result = try WatchTraining.shared.sync(payload, schedule: schedule, now: now)
+            return result
         case "workout":
             guard let workout = request.workout, AppleWorkouts.available else { throw DeviceFailure.unsupported }
             try await workout.export(
@@ -482,6 +506,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         result.report(settings, for: request)
         result.following = GameGlances.current(schedule)
         result.features = ["calendar", "alerts", "save", "directions", "drive"]
+        if WatchTraining.shared.available { result.features?.append("training") }
         if AppleWorkouts.available { result.features?.append("workout") }
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if GameGlances.available {
