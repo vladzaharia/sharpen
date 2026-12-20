@@ -47,7 +47,11 @@ export function sessions(staff) {
     } = scrimmageFixture(date);
     return {
       ...session,
-      goals: goals.map((goal) => ({ ...goal, watchAt: 24 })),
+      goals: goals.map((goal) => ({
+        ...goal,
+        onIce: [0, 8, 25, 38, 89],
+        watchAt: 24,
+      })),
       skaters: skaters.map((skater) => ({ ...skater, url: "" })),
       ...(staff && { links: [] }),
     };

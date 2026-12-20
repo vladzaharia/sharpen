@@ -605,25 +605,33 @@ async function scrimmages(t, traffic, { staff }) {
     assert.equal(await date.inputValue(), "2025-01-12");
     const shifts = page.locator(".hsc-track").first();
     const scale = await shifts.boundingBox();
-    const goal = await page.locator(".hsc-goal-track").first().boundingBox();
-    assert.ok(scale && goal);
-    assert.ok(
-      Math.abs(scale.x - goal.x) < 1 && Math.abs(scale.width - goal.width) < 1,
-      `Mismatched shift and goal clocks: ${JSON.stringify({ scale, goal })}`,
-    );
+    assert.ok(scale);
     const second = await shifts.locator(".hsc-interval").nth(1).boundingBox();
-    const marker = await page
-      .locator(".hsc-goal-track > span")
-      .first()
-      .boundingBox();
-    assert.ok(second && marker);
+    assert.ok(second);
     assert.ok(Math.abs(second.x - scale.x - (210 / 430) * scale.width) < 1);
-    assert.ok(
-      Math.abs(marker.x + marker.width / 2 - goal.x - (30 / 430) * goal.width) <
-        1,
-    );
   } else {
     assert.equal(await scores.count(), 0);
+  }
+  const goals = page.getByRole("list", { name: "Goals" });
+  const row = goals.getByRole("listitem").first();
+  const [box, score, onIce, play] = await Promise.all([
+    row.boundingBox(),
+    row.locator(".hsc-event").boundingBox(),
+    row.getByText("On ice · #0, #8, #25, #38, #89").boundingBox(),
+    row.getByRole("button").boundingBox(),
+  ]);
+  assert.ok(box && score && onIce && play);
+  assert.ok(play.x + play.width >= box.x + box.width - 16);
+  assert.ok(
+    play.x >= Math.max(onIce.x + onIce.width, score.x + score.width) + 7,
+  );
+  assert.ok(Math.abs(play.y + play.height / 2 - box.y - box.height / 2) < 1);
+  assert.equal(await row.locator(".hsc-goal-track").count(), 0);
+  if (box.width >= 600) {
+    assert.ok(onIce.x > score.x + score.width);
+    assert.ok(Math.abs(onIce.y - score.y) < 4);
+  } else {
+    assert.ok(onIce.y >= score.y + score.height);
   }
   await privateScreen(page);
   assert.deepEqual(
