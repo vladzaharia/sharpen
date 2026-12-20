@@ -27,7 +27,6 @@ function render(filters: Partial<Filters>, plan = empty) {
       change={() => {}}
       favorites={[]}
       actions={{ plan, toggle: () => {}, open: () => {}, busy: false }}
-      shortcut={<button type="button">My plan</button>}
     />,
   );
 }

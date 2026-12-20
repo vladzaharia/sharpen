@@ -41,6 +41,11 @@ final class GameTime {
         return format(plan, millis, "EEE, MMM d · h:mm a z");
     }
 
+    static String widgetDate(Plan plan, boolean includeTime, boolean compact, boolean use24) {
+        String time = !includeTime ? " ·" : use24 ? " · H:mm" : " · h:mm a";
+        return format(plan, plan.start(), (compact ? "MMM d" : "EEE, MMM d") + time + " z");
+    }
+
     private static String format(Plan plan, long millis, String pattern) {
         return DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).withZone(plan.zone())
                 .format(Instant.ofEpochMilli(millis));

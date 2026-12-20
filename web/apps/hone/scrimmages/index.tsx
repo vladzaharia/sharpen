@@ -5,7 +5,9 @@ import {
   Empty,
   Field,
   IconButton,
+  ListRow,
   Options,
+  RowList,
 } from "../../../../packages/ui/src";
 import type {
   Scrimmage,
@@ -19,6 +21,7 @@ import {
   JerseyList,
   JerseySummary,
   type Selection,
+  SkaterHeading,
 } from "./jerseys";
 import { LinkJersey } from "./link";
 import styles from "./scrimmages.css?url";
@@ -36,6 +39,46 @@ type Props = {
 
 function jersey(session: Scrimmage, number: string) {
   return session.skaters.find((s) => String(s.number) === number);
+}
+
+const dateName = (session: Scrimmage) =>
+  `${dateLabel(session.date)}, ${session.date.slice(0, 4)}`;
+
+function Scores({
+  sessions,
+  current,
+  busy,
+  change,
+}: {
+  sessions: Scrimmage[];
+  current: Scrimmage;
+  busy: boolean;
+  change: (date: string) => void;
+}) {
+  if (sessions.length < 2) return null;
+  return (
+    <section className="hsc-stack hsc-dates">
+      <h2>Scores by date</h2>
+      <RowList label="Scores by date" cells={{ last: true }}>
+        {sessions.map((s) => (
+          <ListRow
+            key={s.date}
+            name={dateName(s)}
+            meta={`vs ${s.opponent}`}
+            menu={<strong>{scoring(s).score}</strong>}
+            open={
+              <button
+                type="button"
+                aria-current={s === current ? "date" : undefined}
+                disabled={busy}
+                onClick={() => change(s.date)}
+              />
+            }
+          />
+        ))}
+      </RowList>
+    </section>
+  );
 }
 
 export function Scrimmages(props: Props) {
@@ -89,6 +132,14 @@ function Workspace({
   }
 
   const session = sessions.find((s) => s.date === selected.date) ?? sessions[0];
+  const heading = (
+    <div className="hsc-heading">
+      <IconButton label="Back" variant="quiet" disabled={busy} onClick={onBack}>
+        <ChevronLeft size={22} aria-hidden />
+      </IconButton>
+      <h1>Scrimmages</h1>
+    </div>
+  );
   function content(session: Scrimmage) {
     const skaters = [...session.skaters].sort((a, b) => a.number - b.number);
     const skater =
@@ -96,6 +147,7 @@ function Workspace({
         ? jersey(session, selected.number)
         : undefined;
     const number = String(skater?.number ?? "");
+    const changeDate = (date: string) => select({ date, number });
     const playback = {
       busy,
       watch: (at: number, shift?: number) =>
@@ -113,87 +165,109 @@ function Workspace({
       : [];
     return (
       <>
-        <div className="hsc-pickers">
-          <Field label="Scrimmage date">
-            <Options
-              ref={datePicker}
-              disabled={busy}
-              options={sessions.map((s) => ({
-                id: s.date,
-                name: `${dateLabel(s.date)}, ${s.date.slice(0, 4)}`,
-              }))}
-              value={session.date}
-              onChange={(e) => select({ date: e.currentTarget.value, number })}
+        <header className="hsc-toolbar">
+          {heading}
+          <div className="hsc-pickers">
+            <Field label="Scrimmage date">
+              <Options
+                ref={datePicker}
+                disabled={busy}
+                options={sessions.map((s) => ({
+                  id: s.date,
+                  name: dateName(s),
+                }))}
+                value={session.date}
+                onChange={(e) => changeDate(e.currentTarget.value)}
+              />
+            </Field>
+            <Field label="Jersey">
+              <Options
+                ref={numberPicker}
+                disabled={busy || !skaters.length}
+                options={skaters.map((s) => ({
+                  id: String(s.number),
+                  name: `#${s.number}${session.myNumber === s.number ? " · you" : ""}`,
+                }))}
+                value={number}
+                empty="Team"
+                onChange={(e) =>
+                  select({ date: session.date, number: e.currentTarget.value })
+                }
+              />
+            </Field>
+          </div>
+        </header>
+        <div className="hsc-workspace">
+          <Scores
+            sessions={sessions}
+            current={session}
+            busy={busy}
+            change={changeDate}
+          />
+          <div className="hsc-report" data-jersey={skater ? number : undefined}>
+            <SessionSummary
+              session={session}
+              score={score}
+              target={goalHeading}
+              {...playback}
             />
-          </Field>
-          <Field label="Jersey">
-            <Options
-              ref={numberPicker}
-              disabled={busy || !skaters.length}
-              options={skaters.map((s) => ({
-                id: String(s.number),
-                name: `#${s.number}${session.myNumber === s.number ? " · you" : ""}`,
-              }))}
-              value={number}
-              empty="Team"
-              onChange={(e) =>
-                select({ date: session.date, number: e.currentTarget.value })
-              }
-            />
-          </Field>
-        </div>
-        <SessionSummary
-          session={session}
-          score={score}
-          target={goalHeading}
-          {...playback}
-        />
-        <div
-          className="hsc-columns"
-          key={JSON.stringify([session.date, number])}
-        >
-          <div className="hsc-column">
-            {skater ? (
-              <>
-                <JerseySummary skater={skater}>
-                  {staff && (
-                    <LinkJersey
-                      history={history}
-                      date={session.date}
-                      number={skater.number}
-                      write={write}
-                      busy={busy}
-                    />
-                  )}
-                </JerseySummary>
-                {matches.length > 1 && (
-                  <Disclosure summary="Compare dates">
+            <div
+              className="hsc-columns"
+              key={JSON.stringify([session.date, number])}
+            >
+              <div className="hsc-column">
+                {skater ? (
+                  <>
+                    <JerseySummary skater={skater}>
+                      {staff && (
+                        <LinkJersey
+                          history={history}
+                          date={session.date}
+                          number={skater.number}
+                          write={write}
+                          busy={busy}
+                        />
+                      )}
+                    </JerseySummary>
+                    {matches.length > 1 && (
+                      <Disclosure summary="Compare dates">
+                        <JerseyList
+                          rows={matches}
+                          current={{ session, skater }}
+                          choose={choose}
+                          busy={busy}
+                        />
+                      </Disclosure>
+                    )}
+                    <Shifts skater={skater} {...playback} />
+                  </>
+                ) : skaters.length ? (
+                  <section className="hsc-stack hsc-team">
+                    <SkaterHeading session={session} />
                     <JerseyList
-                      rows={matches}
-                      current={{ session, skater }}
+                      rows={skaters.map((skater) => ({ session, skater }))}
                       choose={choose}
                       busy={busy}
                     />
-                  </Disclosure>
+                  </section>
+                ) : (
+                  <Empty>No jersey reports.</Empty>
                 )}
-                <Shifts skater={skater} {...playback} />
-              </>
-            ) : skaters.length ? (
-              <section className="hsc-stack">
-                <h2>Skaters</h2>
-                <JerseyList
-                  rows={skaters.map((skater) => ({ session, skater }))}
-                  choose={choose}
-                  busy={busy}
+              </div>
+              <div className="hsc-column">
+                <Goals
+                  goals={goals}
+                  target={goalHeading}
+                  duration={
+                    !skater && skaters.length
+                      ? session.endsAt - session.startsAt
+                      : undefined
+                  }
+                  {...playback}
                 />
-              </section>
-            ) : (
-              <Empty>No jersey reports.</Empty>
-            )}
-          </div>
-          <div className="hsc-column">
-            <Goals goals={goals} target={goalHeading} {...playback} />
-            {skater && <JerseyDetails skater={skater} />}
+                {skater && <JerseyDetails skater={skater} />}
+              </div>
+            </div>
           </div>
         </div>
       </>
@@ -205,18 +279,14 @@ function Workspace({
       {styles && (
         <link rel="stylesheet" href={styles} precedence="hone-scrimmages" />
       )}
-      <header className="hsc-heading">
-        <IconButton
-          label="Back"
-          variant="quiet"
-          disabled={busy}
-          onClick={onBack}
-        >
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
-        <h1>Scrimmages</h1>
-      </header>
-      {session ? content(session) : <Empty>No scrimmages yet.</Empty>}
+      {session ? (
+        content(session)
+      ) : (
+        <>
+          {heading}
+          <Empty>No scrimmages yet.</Empty>
+        </>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, playerUrl, settle } from "./fixture.mjs";
+import { digest } from "../mobile-browser-fixture.mjs";
+import { guildId, mockPlayer, playerUrl, RULES, settle } from "./fixture.mjs";
+import { payload } from "./game.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
@@ -103,12 +105,101 @@ export default async function ({ browser, origin, output }) {
       await search.evaluate((el) => el === document.activeElement),
       true,
     );
-    // The navigation reaches it from Home.
+    // Direct URLs belong to Settings. Keep the primary bar useful on the
+    // lookup itself and restore focus when returning through browser history.
+    const nav = page.locator(".app-nav");
+    assert.equal(await nav.getByRole("link").count(), 5);
+    assert.equal(await nav.getByRole("link", { name: "Rulebook" }).count(), 0);
+    assert.equal(
+      await nav.locator('[aria-current="page"]').textContent(),
+      "Settings",
+    );
+    await page.getByRole("link", { name: "Back to Settings" }).waitFor();
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
-    await page.getByRole("link", { name: "Rulebook" }).click();
+    await nav.getByRole("link", { name: "Settings" }).click();
+    const settings = page
+      .getByRole("group", { name: "General" })
+      .getByRole("link", { name: "Rulebook" });
+    await settings.focus();
+    await settle(page);
+    await noOverflow(page, `rules in Settings ${width}`);
+    await page.screenshot({ path: `${output}/rules-settings-${width}.png` });
+    await settings.press("Enter");
     await page.waitForURL(/\/apps\/player\/rules/);
+    await page.locator(".player-rule").first().waitFor();
+    await page.goBack();
+    await settings.waitFor();
+    assert.ok(
+      await settings.evaluate((link) => link === document.activeElement),
+    );
+
+    // The return address stays in this visit, out of the shareable URL.
+    await page.route(`${origin}/api/player/games/g1*`, (route) =>
+      route.fulfill({
+        json: { ...payload("day", state.now), guildId, csrf: "csrf" },
+      }),
+    );
+    await page.goto(
+      `${playerUrl(origin, "/games/g1")}&origin=schedule&day=2026-12-12&teams=t1`,
+    );
+    const shortcut = page
+      .locator(".pgame")
+      .getByRole("link", { name: "Rulebook" });
+    await shortcut.focus();
+    await settle(page);
+    await noOverflow(page, `game shortcut ${width}`);
+    await page.screenshot({ path: `${output}/rules-game-${width}.png` });
+    await shortcut.press("Enter");
+    await page.locator(".player-rule").first().waitFor();
+    assert.equal(page.url(), playerUrl(origin, "/rules"));
+    assert.equal(
+      await nav.locator('[aria-current="page"]').textContent(),
+      "Calendar",
+    );
+    await page.getByRole("link", { name: "Back to Game details" }).click();
+    await shortcut.waitFor();
+    assert.ok(
+      await shortcut.evaluate((link) => link === document.activeElement),
+    );
+    const restored = new URL(page.url()).searchParams;
+    assert.equal(restored.get("day"), "2026-12-12");
+    assert.equal(restored.get("teams"), "t1");
+    assert.equal(restored.get("origin"), "schedule");
     await context.close();
   }
+
+  // An installed app's search link opens just the matching published entry.
+  const direct = await open(browser, origin, 390);
+  const rule = RULES[0];
+  const key = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
+  await direct.page.goto(`${playerUrl(origin, "/rules")}&rule=${key}`);
+  await direct.page.getByRole("button", { name: "All rules" }).waitFor();
+  assert.equal(
+    await direct.page.locator(".player-rule .rule-title").textContent(),
+    rule.title,
+  );
+  await direct.context.close();
+
+  const disabled = await open(browser, origin, 390, {
+    enabledModules: ["sharpening"],
+  });
+  const deniedReads = [];
+  disabled.page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/player/rules")
+      deniedReads.push(request.url());
+  });
+  await disabled.page.goto(playerUrl(origin, "/rules"));
+  await disabled.page.waitForURL(/\/apps\/player\/schedule/);
+  await disabled.page
+    .locator(".app-nav")
+    .getByRole("link", { name: "Calendar" })
+    .waitFor();
+  assert.equal(
+    await disabled.page.getByRole("link", { name: "Rulebook" }).count(),
+    0,
+  );
+  assert.deepEqual(deniedReads, []);
+  await disabled.context.close();
 
   // A failed read says so and retries.
   const failed = await open(browser, origin, 390, { rulesFail: true });

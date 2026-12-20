@@ -197,7 +197,6 @@ function Workspace({
   const plus = data.plus && data.hone;
   const screen = () => {
     if (
-      page === "onice" ||
       page === "goalies" ||
       page === "path" ||
       page === "findings" ||
@@ -227,6 +226,7 @@ function Workspace({
     }
     if (
       typeof page === "number" ||
+      page === "onice" ||
       page === "plan" ||
       page === "skate" ||
       page === "sessions" ||
@@ -239,6 +239,12 @@ function Workspace({
         <Practice
           start={page}
           detail={detail}
+          origin={shared.origin}
+          skills={stack.at(-1)?.filters?.skills}
+          explore={(skills, next, detail) => {
+            navigate({ filter: { skills } });
+            go(next, detail);
+          }}
           state={data.practice}
           staff={staff}
           send={send}
@@ -251,7 +257,11 @@ function Workspace({
         <Away
           data={data}
           receivedAt={query.dataUpdatedAt}
-          staff={staff}
+          resume={stack.at(-1)?.filters?.away}
+          ice={(id, away) => {
+            navigate({ filter: { away } });
+            go("path", id);
+          }}
           detail={detail}
           busy={busy}
           send={send}

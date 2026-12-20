@@ -17,8 +17,7 @@ import {
 import { plural } from "../../../team/format";
 import { ToggleGroup } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
-import { Drills, PracticeLinks } from "../onice";
-import { choices } from "../training-choice";
+import { type Selection, SkillLibrary } from "../practice/catalog";
 import type { Props } from "./types";
 
 type Go = Props["go"];
@@ -144,16 +143,42 @@ export function SkillDetail({
   );
 }
 
-export function Ice(props: Props) {
-  const selection = choices(props.data, props.staff);
+export function IceSkills({
+  filters,
+  change,
+  go,
+}: {
+  filters: Selection;
+  change: (next: Selection) => void;
+  go: (page: "goalies" | "path", detail: string) => void;
+}) {
   return (
-    <div className="hp-columns">
-      <div className="hp-stack">
-        <Drills {...props} selection={selection} includeLead />
-        <PracticeLinks {...props} selection={selection} />
-      </div>
-      <PathList goalie={false} go={props.go} />
-    </div>
+    <SkillLibrary
+      filters={filters}
+      change={change}
+      rows={skills.flatMap((skill) => {
+        const all = stages(skill);
+        const first = all[0];
+        const x = first && previewDrill(first.i, first);
+        return x
+          ? [
+              {
+                id: skill.id,
+                title: skill.title,
+                role: skill.goalie ? "goalie" : "skater",
+                choose: () => go("path", skill.id),
+                preview: <DrillPreview x={x} />,
+                meta: `${plural(all.length, "drill")} · ${x.skill}`,
+              },
+            ]
+          : [];
+      })}
+      actions={
+        <Button onClick={() => go("goalies", "practice")}>
+          Goalies <ArrowRight size={16} aria-hidden />
+        </Button>
+      }
+    />
   );
 }
 

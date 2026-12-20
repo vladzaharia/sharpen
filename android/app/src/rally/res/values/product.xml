@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">Rally</string>
     <color name="accent">#ff5064</color>
+    <color name="widget_face">#ff3b51</color>
+    <color name="widget_button">#351b20</color>
 </resources>

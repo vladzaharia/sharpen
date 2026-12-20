@@ -43,6 +43,7 @@ import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
+import { useRulebookBack } from "../rulebook-link";
 import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
@@ -175,6 +176,7 @@ function TeamView({ view }: { view: string }) {
     !list.isPaused;
   const today = list.error || waiting ? undefined : list.data;
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
+  const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
   const load = views[`./views/${view}.tsx`];
@@ -197,7 +199,7 @@ function TeamView({ view }: { view: string }) {
               to: "/apps/gameday",
               search: scopedSearch(search, guild, { team: team?.id }),
             }
-          : undefined
+          : rulesBack
       }
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}

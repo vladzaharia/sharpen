@@ -1,14 +1,8 @@
-import { ChevronDown } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { Button, ListRow, RowList, Toggle } from "../../../../packages/ui/src";
 import {
-  Button,
-  Empty,
-  ListRow,
-  RowList,
-  SearchField,
-  SelectField,
-  Toggle,
-} from "../../../../packages/ui/src";
+  compareTraining,
+  sortOptions as sorts,
+} from "../../../../src/training/platform";
 import {
   type Activity,
   appearsFor,
@@ -26,10 +20,10 @@ import {
   smallArea,
 } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
-import { plural } from "../../../team/format";
+
 import { DrillStats } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
-import styles from "./library.css?url";
+import { Catalog, Choice, LibraryStyles } from "./catalog";
 import type { Draft, DrillChoice, PlanActions } from "./session";
 
 const sizes = ["Any size", "Solo", "Pair", "Trio"] satisfies [
@@ -43,13 +37,7 @@ const spaces = [
   "Open lane",
   "Net or crease",
 ] as const;
-const sorts = [
-  "Best match",
-  "Shortest",
-  "Easiest",
-  "Most intense",
-  "A–Z",
-] as const;
+
 const fields = [
   ["category", "Category", categories],
   ["size", "Group", sizes],
@@ -94,18 +82,11 @@ const setups = drills.map((_, i) =>
 const titles = new Set(setups.flat().map((x) => x.title.toLowerCase()));
 
 function compare(a: Activity, b: Activity, sort?: string) {
-  switch (sort) {
-    case "Shortest":
-      return a.minutes - b.minutes;
-    case "Easiest":
-      return ratingFor(a).difficulty - ratingFor(b).difficulty;
-    case "Most intense":
-      return ratingFor(b).intensity - ratingFor(a).intensity;
-    case "A–Z":
-      return a.title.localeCompare(b.title, "en");
-    default:
-      return 0;
-  }
+  return compareTraining(
+    { title: a.title, minutes: a.minutes, rating: ratingFor(a) },
+    { title: b.title, minutes: b.minutes, rating: ratingFor(b) },
+    sort,
+  );
 }
 
 export function search(filters: Filters, plan: Draft, favorites: number[]) {
@@ -164,12 +145,6 @@ export function search(filters: Filters, plan: Draft, favorites: number[]) {
       searchRank(a.x, query) - searchRank(b.x, query) ||
       (basics ? byBasics(a.i, b.i) : 0),
   );
-}
-
-function LibraryStyles() {
-  return styles ? (
-    <link rel="stylesheet" href={styles} precedence="hone-library" />
-  ) : null;
 }
 
 export function Choices({
@@ -241,52 +216,30 @@ export function Library({
   change,
   actions,
   favorites,
-  shortcut,
 }: {
   filters: Filters;
   change: (next: Filters) => void;
   actions: PlanActions;
   favorites: number[];
-  shortcut: ReactNode;
 }) {
-  const id = useId();
   const patch = (update: Partial<Filters>) => change({ ...filters, ...update });
   const results = search(filters, actions.plan, favorites);
   const { query, category, expanded, collection } = filters;
   const narrow = fields.filter(
     ([key]) => filters[key] && filters[key] !== allDrills[key],
   ).length;
-  const field = (
-    key: (typeof fields)[number][0] | "sort",
-    label: string,
-    items: readonly [string, ...string[]],
-  ) => (
-    <SelectField
-      key={key}
-      label={label}
-      hideLabel={key === "sort"}
-      value={filters[key] ?? items[0]}
-      options={items.map((value) => ({ value, label: value }))}
-      onValueChange={(value) => patch({ [key]: value })}
-    />
-  );
-  const filtered =
-    query.trim() || narrow || collection !== allDrills.collection;
   return (
-    <div className="hp-catalog">
-      <LibraryStyles />
-      <search aria-label="Drill filters">
-        <SearchField
-          label="Search drills"
-          hideLabel
-          placeholder="Search"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={query}
-          onChange={(event) => patch({ query: event.currentTarget.value })}
-        />
-        {field("sort", "Sort by", sorts)}
+    <Catalog
+      item="drill"
+      total={results.length}
+      query={query}
+      setQuery={(query) => patch({ query })}
+      sort={filters.sort}
+      setSort={(sort) => patch({ sort })}
+      narrow={narrow + Number(collection !== allDrills.collection)}
+      expanded={expanded}
+      toggle={() => patch({ expanded: !expanded })}
+      quick={
         <div className="hp-quick">
           <Toggle
             pressed={category === "Basics"}
@@ -307,42 +260,30 @@ export function Library({
               {name}
             </Toggle>
           ))}
-          <Button
-            aria-expanded={expanded}
-            aria-controls={id}
-            onClick={() => patch({ expanded: !expanded })}
-          >
-            Filters{narrow > 0 && ` · ${narrow}`}
-            <ChevronDown size={16} aria-hidden />
-          </Button>
         </div>
-        <div className="hp-fields" id={id} hidden={!expanded}>
-          {fields.map(([key, label, items]) => field(key, label, items))}
-        </div>
-      </search>
-      <div className="hp-line">
-        <h2 aria-live="polite">{plural(results.length, "drill")}</h2>
-        {!!filtered && (
-          <Button
-            variant="quiet"
-            onClick={() => change({ ...allDrills, sort: filters.sort })}
-          >
-            Clear filters
-          </Button>
-        )}
-        {shortcut}
-      </div>
-      {results.length ? (
-        <Choices label={category} choices={results} actions={actions} />
-      ) : (
-        <Empty>
-          {collection === "Saved" && !favorites.length
-            ? "No saved drills."
-            : collection === "In plan" && !actions.plan.drills.length
-              ? "No drills in your plan."
-              : "No drills match."}
-        </Empty>
-      )}
-    </div>
+      }
+      filters={fields.map(([key, label, items]) => (
+        <Choice
+          key={key}
+          label={label}
+          options={items}
+          value={filters[key]}
+          set={(value) => patch({ [key]: value })}
+        />
+      ))}
+      clear={
+        !!(query.trim() || narrow || collection !== allDrills.collection) &&
+        (() => change({ ...allDrills, sort: filters.sort }))
+      }
+      empty={
+        collection === "Saved" && !favorites.length
+          ? "No saved drills."
+          : collection === "In plan" && !actions.plan.drills.length
+            ? "No drills in your plan."
+            : undefined
+      }
+    >
+      <Choices label={category} choices={results} actions={actions} />
+    </Catalog>
   );
 }

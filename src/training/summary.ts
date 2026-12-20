@@ -1,4 +1,5 @@
 import catalog from "./catalog.json" with { type: "json" };
+import type { Rank, Rating as TrainingRating } from "./platform.ts";
 import scores from "./ratings.json" with { type: "json" };
 
 // Saved plans use zero-based positions. Keep the catalog append-only.
@@ -114,8 +115,7 @@ export function validSetup(
   return drill.goalie === goalie;
 }
 
-type Rank = 1 | 2 | 3;
-export type Rating = { intensity: Rank; difficulty: Rank; basic: boolean };
+export type Rating = TrainingRating & { basic: boolean };
 const ratings: Record<
   string,
   { intensity: number; difficulty: number; basic: boolean }

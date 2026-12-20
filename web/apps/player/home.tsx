@@ -27,6 +27,7 @@ import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import { NoGames } from "./no-games";
 import {
   ClashLine,
+  currentOffer,
   GameClock,
   GameStatusBadge,
   GuestGame,
@@ -290,9 +291,12 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const { guild } = useWorkspace();
   const now = Math.floor(
     useSessionClock(
-      data.stream.flatMap((item) =>
-        item.kind === "ice" ? [item.session] : [],
-      ),
+      [
+        ...data.stream.flatMap((item) =>
+          item.kind === "ice" ? [item.session] : [],
+        ),
+        ...data.sharpening.map(({ expiresAt }) => ({ startsAt: expiresAt })),
+      ],
       data.timeZone,
       data.serverClock,
       30,
@@ -334,7 +338,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   );
   const urgent = acts.filter((item) => item.actBy !== null);
   const rest = acts.filter((item) => item.actBy === null);
-  const offers = data.sharpening;
+  const offers = data.sharpening.filter((offer) => currentOffer(offer, now));
   const last = hero?.stage === "final" ? null : data.lastGame;
   const coming = acts.length > 0 || offers.length > 0;
   const hasStream = coming || !!last;

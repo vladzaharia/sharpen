@@ -287,6 +287,24 @@ test("Play instructions fit each listing and use the controls in the installed a
   assert.throws(() => playNotes("Other"), /Unknown/);
 });
 
+test("widget instructions lead with the right task for each role", () => {
+  for (const app of ["Stride", "Rally"]) {
+    const flight = whatToTest(app, "1.0.0", "1006");
+    const play = playNotes(app);
+    for (const message of [flight, play, androidNotes("1006")]) {
+      assert.match(message.slice(0, 100), /Next game widget/);
+      assert.match(message, app === "Stride" ? /jersey/ : /arrivals/);
+    }
+    assert.match(flight, /small and medium/);
+    assert.match(flight, /widget size/);
+    assert.match(flight, app === "Stride" ? /Leave by/ : /filled marks/);
+    if (app === "Rally") {
+      assert.match(flight, /short to start/);
+      assert.match(flight, /larger text.*goalie status/);
+    }
+  }
+});
+
 test("both apps explain how to change the icon independently of the theme", () => {
   for (const app of ["Stride", "Rally"]) {
     const flight = whatToTest(app, "1.3.0", "1006");

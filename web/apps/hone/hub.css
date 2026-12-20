@@ -1,7 +1,7 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
   .hone-hub {
-    container: hone-hub / inline-size;
+    container: hone-hub hone-screen / inline-size;
     display: grid;
     grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
@@ -58,6 +58,16 @@
     color: var(--muted);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
+  }
+  .hone-score {
+    color: var(--ink);
+    font-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+  }
+  @container hone-screen (inline-size < 46rem) {
+    .hone-scrimmage-list > .list-row:nth-child(n + 3) {
+      display: none;
+    }
   }
   .hone-feature {
     display: grid;
@@ -188,6 +198,16 @@
   .gd-home:has(.hone-root),
   .hone-root {
     display: contents;
+  }
+  /* Rally and Stride share the same workspace. Keep the full width for film. */
+  .hone-root
+    > :is(
+      .hone-hub,
+      .hone-practice,
+      .hone-scrimmages,
+      .hone-review:not(:has(.hr-film))
+    ) {
+    --gutter: max(var(--pad), (100% - 70rem) / 2);
   }
   @container hone-hub (min-width: 46rem) {
     .hone-grid {

@@ -1970,6 +1970,14 @@ function DeclineButton({ offer }: { offer: SharpeningOffer }) {
   );
 }
 
+/** A cached player read can outlive the server's offer. */
+export function currentOffer(
+  offer: SharpeningOffer | null,
+  now: number,
+): offer is SharpeningOffer {
+  return !!offer && offer.expiresAt > now;
+}
+
 export function OfferRow({
   offer,
   now,

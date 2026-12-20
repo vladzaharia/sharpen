@@ -17,36 +17,17 @@
   .hone-away .list-row__last > .icon-button {
     inline-size: var(--control-height);
   }
-  .ha-minutes {
-    display: grid;
-    justify-items: center;
-    inline-size: 2.75rem;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: var(--leading-tight);
+  .ha-start > p {
+    flex: 1 0 100%;
   }
-  .ha-minutes strong {
+  .ha-start .button[aria-pressed="true"] {
+    background: var(--selected);
     color: var(--accent);
-    font-size: var(--text-xl);
   }
-  .ha-tabs,
-  .ha-search,
   .ha-finish {
-    min-inline-size: 0;
     display: grid;
     gap: var(--control-gap);
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ha-search {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-  .ha-search .hp-fields {
-    grid-column: 1 / -1;
-  }
-  .ha-search [aria-expanded="true"] svg {
-    transform: rotate(180deg);
-  }
-  .ha-finish {
+    min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr) var(--control-height);
   }
   .ha-resume {
@@ -73,43 +54,5 @@
     padding: 0;
     margin: 0;
     border: none;
-  }
-  @container practice (inline-size >= 35rem) {
-    .ha-tabs:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1fr) minmax(12rem, 34%);
-      gap: var(--space);
-    }
-  }
-  @container practice (inline-size < 27rem) {
-    .ha-search {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .ha-search > :first-child {
-      grid-column: 1 / -1;
-    }
-  }
-  @container practice (inline-size < 20rem) {
-    .ha-tabs .button,
-    .ha-search .button {
-      padding-inline: var(--space-xs);
-      font-size: var(--text-sm);
-    }
-  }
-  @container practice (inline-size < 14rem) {
-    .ha-tabs .segmented:has(> :nth-child(3)) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .ha-search > .button {
-      grid-column: 1 / -1;
-    }
-  }
-  @container list-rows (inline-size < 14rem) {
-    .ha-minutes {
-      display: flex;
-      gap: var(--space-xs);
-      inline-size: auto;
-      align-items: baseline;
-    }
   }
 }

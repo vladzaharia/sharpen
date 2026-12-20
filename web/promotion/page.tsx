@@ -37,10 +37,12 @@ import {
 } from "./links";
 import { messages, promotionTeam } from "./messages";
 import { type Phone, phoneScreens, steps } from "./steps";
+import { widgetExample, widgetGuide } from "./widgets";
 
 const materials = {
   guide: "Game-day guide",
   paired: "Playing and captaining",
+  widgets: "Next game widgets",
   steps: "Game-day steps",
   poster: "App poster",
   "game-day": "Game-day poster",
@@ -48,7 +50,10 @@ const materials = {
   square: "Square post",
   story: "Story",
   discord: "Discord posts",
-} satisfies Record<Artwork | "guide" | "paired" | "steps" | "discord", string>;
+} satisfies Record<
+  Artwork | "guide" | "paired" | "steps" | "widgets" | "discord",
+  string
+>;
 type Material = keyof typeof materials;
 const editions: Record<Edition, string> = {
   generic: "General guides",
@@ -276,12 +281,16 @@ function DiscordPosts({
   );
 }
 
-function PhoneSteps({
+type PhoneMaterial =
+  | { material: "steps"; app: Product }
+  | { material: "widgets"; app: "sharpen" };
+
+function PhoneHandout({
   app,
   phone,
   ...output
 }: Output & {
-  app: Product;
+  app: Selection;
   phone: Phone;
   layout: PrintLayout;
   edition: Edition;
@@ -298,11 +307,14 @@ function PhoneSteps({
         retry={() => void screens.refetch()}
       />
     );
+  const handout: PhoneMaterial =
+    app === "sharpen"
+      ? { app, material: "widgets" }
+      : { app, material: "steps" };
   return (
     <PrintAndShare
       {...output}
-      app={app}
-      material="steps"
+      {...handout}
       phone={phone}
       image={screens.data}
     />
@@ -330,12 +342,10 @@ function PrintAndShare({
         phone?: never;
         image?: never;
       }
-    | {
-        material: "steps";
-        app: Product;
+    | (PhoneMaterial & {
         phone: Phone;
         image: string | undefined;
-      }
+      })
   )) {
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -349,10 +359,12 @@ function PrintAndShare({
     if (material === "paired")
       return paired.data?.pairedGuide(team, links) ?? { svg: null, links: [] };
     if (material === "guide") return guide(team, links, edition);
-    if (material === "steps")
-      return image
-        ? steps(app, team, links, { phone, image })
-        : { svg: null, links: [] };
+    if (material === "steps" || material === "widgets") {
+      if (!image) return { svg: null, links: [] };
+      return material === "widgets"
+        ? widgetGuide(team, links, { phone, image })
+        : steps(app, team, links, { phone, image });
+    }
     const chosen = artworkLinks(app, links);
     return {
       svg: artwork(material, { app, team, links: chosen }),
@@ -375,6 +387,17 @@ function PrintAndShare({
   ]
     .filter(Boolean)
     .join(" · ");
+  const alt = [
+    `${title}.`,
+    material === "widgets" && widgetExample,
+    targets
+      .map((link) =>
+        link.channel ? `${link.label} · ${link.channel}` : link.label,
+      )
+      .join(", "),
+  ]
+    .filter(Boolean)
+    .join(" ");
   const download = async (format: "pdf" | "png") => {
     if (!svg) return;
     setBusy(true);
@@ -434,7 +457,7 @@ function PrintAndShare({
           width={phone || material === "paired" ? 1020 : undefined}
           height={phone || material === "paired" ? 1320 : undefined}
           src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
-          alt={`${title}. ${targets.map((l) => (l.channel ? `${l.label} · ${l.channel}` : l.label)).join(", ")}`}
+          alt={alt}
         />
       ) : (
         <div className="promotion-art promotion-steps-loading">
@@ -483,12 +506,13 @@ export default function Promotions() {
       }),
     refetchOnWindowFocus: "always",
   });
-  const handout = material === "guide" || material === "paired";
+  const phoneHandout = material === "steps" || material === "widgets";
+  const handout =
+    material === "guide" || material === "paired" || material === "widgets";
   const illustrated = !handout && material !== "discord";
   const byRole = material === "card" || material === "steps";
   const product = byRole ? audienceApp : illustrated ? app : "sharpen";
-  const onePhone =
-    material === "steps" || (illustrated && product === "sharpen");
+  const onePhone = phoneHandout || (illustrated && product === "sharpen");
   const singlePhone = device === "both" ? "iPhone" : device;
   const phone = onePhone ? singlePhone : device;
   const fallback =
@@ -507,7 +531,7 @@ export default function Promotions() {
     material,
     edition,
     market,
-    (market || material === "steps") && phone,
+    (market || phoneHandout) && phone,
   ]
     .filter(Boolean)
     .join("-")
@@ -556,7 +580,7 @@ export default function Promotions() {
               value={edition}
               onChange={setEdition}
             />
-            {(market || material === "steps") && (
+            {(market || phoneHandout) && (
               <div className="promotion-market">
                 {market && (
                   <Choice
@@ -621,10 +645,10 @@ export default function Promotions() {
           {() =>
             material === "discord" ? (
               <DiscordPosts {...output} choice={choice} onChange={setChoice} />
-            ) : material === "steps" ? (
-              <PhoneSteps
+            ) : phoneHandout ? (
+              <PhoneHandout
                 {...output}
-                app={audienceApp}
+                app={product}
                 edition={edition}
                 phone={singlePhone}
                 layout={paper}

@@ -22,14 +22,47 @@ struct TeamDay: Equatable, Sendable {
         }
     }
 
+    /// The widget can magnify the number without parsing a sentence or
+    /// reconstructing the decision about which observation is still valid.
+    enum Tally: Equatable, Sendable {
+        case replies(Int), expected(Int), arrivals(Int, of: Int), shortage(Int)
+
+        var value: Int {
+            switch self {
+            case .replies(let n), .expected(let n), .arrivals(let n, _), .shortage(let n): n
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .replies: "to reply"
+            case .expected: "expected"
+            case .arrivals(_, let expected): "of \(expected) here"
+            case .shortage: "short to start"
+            }
+        }
+
+        var headline: String { "\(value) \(label)" }
+    }
+
     let phase: Phase
     let from: Date
     let until: Date
     let headline: String
-    let detail: String
+    let tally: Tally?
+    let arrivalsWhenShort: Tally?
+    let note: String
+    let rollAlert: String?
     let schedule: String
     let stamp: String?
     let chip: String
+
+    // The Live Activity uses one line. The widget gives the count and
+    // the goalie status independent space on a narrow screen.
+    var detail: String {
+        if let arrivalsWhenShort { return "\(arrivalsWhenShort.headline) · \(note)" }
+        return note
+    }
 
     init?(_ state: GameActivity.Trip, at date: Date) {
         guard state.captain == true, state.teamTask != .complete, date < state.visibleUntil else { return nil }
@@ -43,6 +76,10 @@ struct TeamDay: Equatable, Sendable {
         let roll = date < state.countdown && fresh ? state.roll : state.currentRoll(at: date)
         var next = state.visibleUntil
         var observed = false
+        var count: Tally?
+        var supporting: Tally?
+        let rinkNotice = state.rinkChanged == true && !finished ? "Rink changed" : nil
+        var alert: String?
         var info = ""
         var compact: String?
         if finished {
@@ -65,20 +102,24 @@ struct TeamDay: Equatable, Sendable {
             next = min(next, state.start)
             if let roll {
                 observed = true
-                let arrivals = "\(roll.arrived) of \(roll.expected) here"
+                let arrivals = Tally.arrivals(roll.arrived, of: roll.expected)
                 let coverage = roll.coverage(practice: state.practice, atRink: true)
+                if !coverage.isEmpty && (roll.goalies == 0 || roll.goaliesHere == 0) { alert = coverage }
                 let scarce = !state.practice && (roll.short ?? 0) > 0
                 if scarce, date >= state.startWindow, let short = roll.short {
-                    headline = "\(short) short to start"
+                    let shortage = Tally.shortage(short)
+                    count = shortage
+                    headline = shortage.headline
                     if short < 100 { compact = "\(short) short" }
-                    info = "\(arrivals) · \(coverage)"
+                    supporting = arrivals
                 } else {
                     if scarce { next = min(next, state.startWindow) }
-                    headline = arrivals
-                    info = coverage
+                    count = arrivals
+                    headline = arrivals.headline
                 }
-                let count = "\(roll.arrived)/\(roll.expected)"
-                if compact == nil && count.count <= 6 { compact = count }
+                info = coverage
+                let ratio = "\(roll.arrived)/\(roll.expected)"
+                if compact == nil && ratio.count <= 6 { compact = ratio }
             } else {
                 headline = "Check arrivals"
             }
@@ -87,22 +128,24 @@ struct TeamDay: Equatable, Sendable {
             next = min(next, state.rollCall)
             if let roll {
                 observed = true
-                let expected = "\(roll.expected) expected"
-                let missing = "\(roll.missing) to reply"
+                let expected = Tally.expected(roll.expected)
+                let missing = Tally.replies(roll.missing)
                 if !state.practice && roll.goalies == 0 {
                     headline = "No goalie confirmed"
                     compact = "No goalie"
-                    info = roll.missing > 0 ? "\(expected) · \(missing)" : expected
+                    info = roll.missing > 0 ? "\(expected.headline) · \(missing.headline)" : expected.headline
                 } else {
                     let coverage = roll.missing == 0
                         ? roll.coverage(practice: state.practice, atRink: false)
                         : roll.goalies == 1 ? "1 goalie" : "\(roll.goalies) goalies"
-                    headline = roll.missing > 0 ? missing : expected
-                    if roll.missing > 0 && roll.missing < 100 { compact = missing }
+                    let highlight = roll.missing > 0 ? missing : expected
+                    count = highlight
+                    headline = highlight.headline
+                    if roll.missing > 0 && roll.missing < 100 { compact = missing.headline }
                     if state.practice && roll.goalies == 0 {
-                        info = roll.missing > 0 ? expected : ""
+                        info = roll.missing > 0 ? expected.headline : ""
                     } else {
-                        info = roll.missing > 0 ? "\(expected) · \(coverage)" : coverage
+                        info = roll.missing > 0 ? "\(expected.headline) · \(coverage)" : coverage
                     }
                 }
             } else {
@@ -110,9 +153,12 @@ struct TeamDay: Equatable, Sendable {
             }
         }
         // Every observed value expires on the phone, even if an update is missed.
+        tally = count
         until = observed ? min(next, state.checked.addingTimeInterval(300)) : next
         stamp = observed ? "As of \(state.time(state.checked))" : nil
-        detail = state.rinkChanged == true && !finished ? "Rink changed" : info
+        arrivalsWhenShort = rinkNotice == nil ? supporting : nil
+        note = rinkNotice ?? info
+        rollAlert = phase == .roll && observed ? rinkNotice ?? alert : nil
         chip = compact ?? phase.rawValue
     }
 }
@@ -129,6 +175,17 @@ extension GameActivity.Roll {
 }
 
 extension GameActivity.Trip {
+    func teamDestination(for shortcut: GameDay.Shortcut) -> URL {
+        let tab: String
+        switch shortcut {
+        case .roll: tab = "roll"
+        case .team: tab = "lineup"
+        case .wrap: tab = "after"
+        default: return destination
+        }
+        return game.appending(queryItems: [.init(name: "tab", value: tab)])
+    }
+
     var rollCall: Date { start.addingTimeInterval(-90 * 60) }
     var startWindow: Date { start.addingTimeInterval(-15 * 60) }
 

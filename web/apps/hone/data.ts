@@ -7,15 +7,10 @@ import { drillBookmark } from "./bookmark";
 import type { Filters } from "./learn/types";
 import type { FilmExample, PlayerReplay, ReviewReturn } from "./review/model";
 
-export type LearnPage =
-  | "onice"
-  | "goalies"
-  | "path"
-  | "findings"
-  | "coaching"
-  | "watch";
+export type LearnPage = "goalies" | "path" | "findings" | "coaching" | "watch";
 export type Screen =
   | LearnPage
+  | "onice"
   | "away"
   | "hub"
   | "prep"

@@ -50,28 +50,30 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await button("Back").click();
 
   if (tier === "plus") await button("OnIce").click();
-  await heading("Sessions", 2);
+  else await heading("Sessions", 2);
   const pick = paired ? "Give and go" : basics.title;
   await button(pick).click();
   await heading(pick);
   await button("Back").click();
-  await button("View all 22").click();
-  await heading("Practice sessions");
+  if (tier !== "plus") await button("View all 22").click();
+  await heading("OnIce Training");
+  await heading("22 sessions", 2);
   assert.equal(await rows("Sessions").count(), 22);
-  const show = page.getByRole("combobox", { name: "Show", exact: true });
+  const more = button("Filters");
+  if (await more.isVisible()) await more.click();
+  const show = page.getByRole("combobox", { name: "Group", exact: true });
   await show.click();
-  const { filter, title, group, drills, count } = staff ? goalie : basics;
-  const option = page.getByRole("option", { name: filter, exact: true });
-  await option.waitFor();
-  assert.deepEqual(await page.getByRole("option").allTextContents(), [
-    "All sessions",
+  const choices = page.getByRole("region", { name: "Group choices" });
+  await choices.getByRole("option", { name: "Trio" }).waitFor();
+  assert.deepEqual(await choices.getByRole("option").allTextContents(), [
+    "Any size",
     "Solo",
     "Pair",
     "Trio",
-    "Goalie",
-    "Basics",
   ]);
-  await option.click();
+  await choices.getByRole("option", { name: "Any size", exact: true }).click();
+  const { filter, title, group, drills, count } = staff ? goalie : basics;
+  await button(filter).click();
   await heading(`${count} sessions`, 2);
   assert.equal(await rows("Sessions").count(), count);
   await button(title).click();
@@ -97,10 +99,11 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     .click();
   await heading(title);
   await button("Back").click();
-  await heading("Practice sessions");
-  assert.equal(await show.textContent(), filter);
+  await heading("OnIce Training");
+  assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();
-  await heading("Sessions", 2);
+  if (tier === "plus") await button("OnIce").waitFor();
+  else await heading("Sessions", 2);
   assert.deepEqual(
     traffic.writes,
     [],

@@ -5,6 +5,7 @@ import {
 } from "@discordjs/builders";
 import { modalValue } from "../../discord-ui";
 import type { MessageRows } from "../../protocol";
+import { ratingText } from "../../training/platform";
 import { activity, groupLabel } from "../../training/practice";
 import { quickSessions } from "../../training/sessions";
 import { fitsSession } from "../../training/summary";
@@ -21,16 +22,18 @@ import type { IcePlan, IceSetup } from "./practice-api";
 const focus = ["All skills", "Basics", "Small area", "Small area basics"];
 
 export function sessionMenu(c: Training, current?: number): MessageRows {
-  const options = quickSessions.flatMap(({ title, setup, drills }, i) => {
-    if (i === current || !drills.length) return [];
-    return [
-      {
-        label: title,
-        value: String(i),
-        description: `${setup.minutes} min · ${groupLabel(setup.people, setup.goalie)}`,
-      },
-    ];
-  });
+  const options = quickSessions.flatMap(
+    ({ title, setup, drills, rating }, i) => {
+      if (i === current || !drills.length) return [];
+      return [
+        {
+          label: title,
+          value: String(i),
+          description: `${setup.minutes} min · ${groupLabel(setup.people, setup.goalie)} · ${ratingText(rating)}`,
+        },
+      ];
+    },
+  );
   const label = current === undefined ? "Practice sessions" : "Other sessions";
   return options.length ? [c.select("session", label, options)] : [];
 }
@@ -73,7 +76,12 @@ function preset(c: Training, action: string) {
     return planPage(c);
   }
   const lines = setupLines({ ...setup, drills, participants: [] });
-  lines.splice(1, 0, `Warm-up and resets · ${minutes - work} min`);
+  lines.splice(
+    1,
+    0,
+    ratingText(session.rating),
+    `Warm-up and resets · ${minutes - work} min`,
+  );
   if (action === "replace") {
     check(
       plan && c.arg === token("replace"),

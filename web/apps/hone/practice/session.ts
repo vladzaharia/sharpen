@@ -25,6 +25,7 @@ export type PracticeProps = {
   send: (change: PracticeChange) => Promise<boolean>;
   busy: boolean;
   start:
+    | "onice"
     | "skate"
     | "sessions"
     | "library"

@@ -1484,6 +1484,31 @@ try {
       path: `${output}/steps-players-${name}.png`,
       fullPage: true,
     });
+    await choose("Material", "Next game widgets");
+    const widgets = page.getByRole("img", {
+      name: /North Shore.*Next game widgets/,
+    });
+    await widgets.evaluate((image) => image.decode());
+    assert.match(await widgets.getAttribute("alt"), /iPhone.*Widget guide/);
+    assert.equal(
+      await page.getByRole("combobox", { name: "Audience" }).count(),
+      0,
+    );
+    await choose("Phone", "Android");
+    await choose("Links", "Available downloads");
+    await page.getByRole("table", { name: "Download availability" }).waitFor();
+    await widgets.evaluate((image) => image.decode());
+    assert.match(
+      await widgets.getAttribute("alt"),
+      /Android.*Stride · Google Play.*Rally · Google Play/,
+    );
+    await noOverflow("next game widgets");
+    await page.screenshot({
+      path: `${output}/widgets-${name}.png`,
+      fullPage: true,
+    });
+    await choose("Links", "General guides");
+    await choose("Phone", "iPhone");
     await choose("Material", "Playing and captaining");
     const paired = page.getByRole("img", {
       name: /North Shore.*Playing and captaining/,
@@ -1504,9 +1529,14 @@ try {
       fullPage: true,
     });
     await choose("Material", "Discord posts");
-    await choose("Audience", "Captains and alternates");
-    await choose("Post", "Check the roster in Rally");
     const post = page.getByLabel("Discord message");
+    await choose("Post", "Add the Stride widget");
+    assert.match(await post.inputValue(), /Leave by.*Dressed by/);
+    assert.doesNotMatch(await post.inputValue(), /Roll call/);
+    await choose("Audience", "Captains and alternates");
+    await choose("Post", "Add the Rally widget");
+    assert.match(await post.inputValue(), /As of.*Roll call/);
+    await choose("Post", "Check the roster in Rally");
     assert.match(await post.inputValue(), /Google Play/);
     await choose("Links", "KHL LTP internal test");
     const body = await post.inputValue();

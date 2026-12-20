@@ -916,11 +916,36 @@ async function assertReports(browser, origin, output) {
     0,
   );
   assert.equal(await page.locator(".pgame a").count(), 0);
+  assert.equal(await page.locator(".pgame-return").count(), 0);
   await page.screenshot({ path: `${output}/game-guest.png` });
   await context.close();
 }
 
+async function checkOfferExpiry(browser, origin) {
+  const { context, page, state } = await open(browser, origin, 390, "upcoming");
+  try {
+    await context.clock.install({ time: state.now * 1000 });
+    const game = payload("upcoming", state.now);
+    game.sharpening.expiresAt = state.now + 120;
+    await page.route(`${origin}/api/player/games/*`, (route) =>
+      route.fulfill({
+        json: { ...game, now: state.now, csrf: "csrf", guildId },
+      }),
+    );
+    await page.goto(url(origin));
+    const list = page.getByRole("list", { name: "Sharpening" });
+    await list.getByRole("button", { name: "Reserve" }).waitFor();
+    state.now += 121;
+    await context.clock.fastForward(121_000);
+    await list.waitFor({ state: "detached" });
+    assert.deepEqual(state.actions, []);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
+  await checkOfferExpiry(browser, origin);
   await assertRink(browser, origin, output);
   await assertReports(browser, origin, output);
   // A withdrawn goalie leaves the other published lines in place.

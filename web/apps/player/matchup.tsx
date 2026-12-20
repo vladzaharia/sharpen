@@ -40,10 +40,11 @@ function rinkOf(row: PlayerGameRow, room?: string | null) {
 export function useMatchup(
   row: PlayerGameRow,
   stage?: Hero["stage"],
-  tick = 30,
+  { tick = 30, expiresAt }: { tick?: number; expiresAt?: number } = {},
 ) {
+  const deadlines = expiresAt ? [row, { startsAt: expiresAt }] : [row];
   const now = Math.floor(
-    useSessionClock([row], row.timeZone, useContext(GameClock), tick),
+    useSessionClock(deadlines, row.timeZone, useContext(GameClock), tick),
   );
   const practice = row.kind === "practice";
   const game = {
@@ -83,7 +84,7 @@ export function Matchup({
   jersey?: string | null;
   showEnd?: boolean;
 }) {
-  const game = useMatchup(row, stage, stage === "day" ? 1 : 30);
+  const game = useMatchup(row, stage, { tick: stage === "day" ? 1 : 30 });
   const { state, now } = game;
   // Preserve the longer game-day countdown before the last three hours.
   const early =

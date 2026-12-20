@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="widget_ink">#101314</color>
     <color name="canvas">#101214</color>
     <color name="surface">#222629</color>
     <color name="snow">#f3f7f8</color>

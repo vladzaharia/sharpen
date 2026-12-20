@@ -1,6 +1,7 @@
 import { Lock, SlidersHorizontal, Users, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, IconButton, InFlight } from "../../ui";
+import { rulebookTarget } from "../rulebook-link";
 import { type DockKey, type DockLine, dockLine, type Sync } from "./dock-line";
 import { conflictLine } from "./review";
 
@@ -63,7 +64,7 @@ export function Dock({
       <div className="scan-footer">
         <div className="scan-primary">{actions}</div>
         {tools}
-        <IconButton label="Options" onClick={onOptions}>
+        <IconButton ref={rulebookTarget} label="Options" onClick={onOptions}>
           <SlidersHorizontal size={17} aria-hidden />
         </IconButton>
       </div>

@@ -16,14 +16,18 @@ import {
   destinations,
   type Link,
   type Product,
+  type Selection,
 } from "./links";
 import { installAdvice } from "./messages";
 
 export type Phone = Exclude<Device, "both">;
 
-// Each pair of phone sheets shows the same eight moments for its audience.
-// Load only the selected audience and phone, after the operator check.
+// Load only the selected handout and phone, after the operator check.
 const screens = {
+  sharpen: {
+    iPhone: () => import("./media/widgets-iphone.webp?inline"),
+    Android: () => import("./media/widgets-android.webp?inline"),
+  },
   player: {
     iPhone: () => import("./media/stride-iphone.webp?inline"),
     Android: () => import("./media/stride-android.webp?inline"),
@@ -34,7 +38,7 @@ const screens = {
   },
 };
 
-export async function phoneScreens(app: Product, phone: Phone) {
+export async function phoneScreens(app: Selection, phone: Phone) {
   return (await screens[app][phone]()).default;
 }
 

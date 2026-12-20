@@ -32,6 +32,7 @@ import { serverNowMs, useSessionClock } from "../../session-clock";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
+import { RulebookLink } from "../rulebook-link";
 import { rememberRun, runKey, storedRun } from "../run";
 import { focusSettingsSection, SettingsLayout } from "../settings-layout";
 import { meQuery, type PlayerMe, type Read } from "./api";
@@ -589,7 +590,7 @@ export function SettingsPage() {
   });
   return (
     <PlayerApp title="Settings" fullBleed customHeading>
-      <SettingsLayout>
+      <SettingsLayout tools={teamOn && <RulebookLink />}>
         {!teamOn ? (
           <AppPreferences app="player" />
         ) : me.isPending ? (

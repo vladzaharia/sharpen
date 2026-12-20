@@ -1,0 +1,215 @@
+import XCTest
+
+#if STRIDE
+    @testable import Stride
+#else
+    @testable import Rally
+#endif
+
+final class WidgetBoardTests: XCTestCase {
+    private let start = PhoneFixture.plan().start
+
+    #if STRIDE
+        func testClockGivesDeparturePriorityThenFollowsTheTrip() throws {
+            let schedule = PhoneFixture.schedule()
+            let card = schedule.glance(at: schedule.at)
+            let game = try XCTUnwrap(card.games.first)
+            let state = game.state
+            func board(_ minutes: Int64, locked: Bool = false) -> WidgetBoard {
+                WidgetBoard(locked ? game.lockScreen : game, at: (start + minutes * 60_000).date, accessory: locked)
+            }
+            XCTAssertEqual(board(-181).focus, .time(.init(target: .start, time: state.start)))
+            XCTAssertEqual(board(-181).caption, state.widgetDate(state.start))
+            XCTAssertEqual(board(-180).focus, .time(.init(target: .leave, time: try XCTUnwrap(state.leave))))
+            XCTAssertTrue(try XCTUnwrap(board(-180).caption).hasPrefix("Pack "))
+            XCTAssertEqual(board(-91, locked: true).focus, .time(.init(target: .pack, time: try XCTUnwrap(state.pack))))
+            XCTAssertEqual(board(-90).caption, "Pack now")
+            XCTAssertEqual(board(-90).detail, "Light jersey · 1 duty")
+            XCTAssertNil(board(-90, locked: true).detail)
+            XCTAssertEqual(board(-65).focus, .time(.init(target: .arrive, time: try XCTUnwrap(state.arrive))))
+            XCTAssertEqual(board(-35).focus, .time(.init(target: .dress, time: try XCTUnwrap(state.dress))))
+            XCTAssertEqual(board(-10).focus, .time(.init(target: .start, time: state.start)))
+            XCTAssertEqual(board(-10).caption, "Warm up")
+            XCTAssertEqual(board(0).focus, .time(.init(target: .end, time: state.end)))
+            XCTAssertNil(card.next(team: nil, at: state.end))
+            let transitions = card.timeline(team: nil, now: schedule.at.date)
+            for boundary in [state.countdown, state.pack, state.leave, state.arrive, state.dress, state.start, state.end] {
+                XCTAssertTrue(transitions.contains(try XCTUnwrap(boundary)))
+            }
+        }
+
+        func testRinkButtonRechecksTheGameAfterUnlockEvenWithoutFollowing() throws {
+            var schedule = PhoneFixture.schedule()
+            let plan = schedule.plans[0]
+            let key = schedule.key(plan.id)
+            let arrive = try XCTUnwrap(plan.arrive)
+            guard case .directions(let current) = schedule.widgetRink(key: key, details: false, now: arrive - 1)
+            else { return XCTFail("Directions disappeared before arrival") }
+            XCTAssertEqual(current.id, plan.id)
+            guard case .open(let url) = schedule.widgetRink(key: key, details: true, now: arrive)
+            else { return XCTFail("Missing rink sheet") }
+            XCTAssertEqual(url, schedule.tripRoute(key: key, shortcut: .rink, now: arrive))
+            XCTAssertEqual(url.path, Product.current.calendar)
+            guard case .open(let original) = schedule.widgetRink(key: key, details: false, now: arrive)
+            else { return XCTFail("Stale Directions should open the game") }
+            XCTAssertEqual(original, plan.destination)
+            var update = try XCTUnwrap(plan.activity(checked: schedule.at))
+            update.rinkChanged = true
+            guard case .open(let changed) = schedule.widgetRink(key: key, details: false, now: arrive - 1, live: update)
+            else { return XCTFail("Rink moved") }
+            XCTAssertEqual(changed, plan.destination)
+            XCTAssertNil(schedule.widgetRink(key: key, details: true, now: plan.end))
+            XCTAssertNil(schedule.widgetRink(key: "other", details: true, now: arrive))
+            schedule.plans[0].cancelled = true
+            XCTAssertNil(schedule.widgetRink(key: key, details: false, now: arrive - 1))
+        }
+
+        func testJerseyAndDutyStayOnTheHomeScreenAndKeepCustomNames() throws {
+            let schedule = PhoneFixture.schedule()
+            var game = try XCTUnwrap(schedule.glance(at: schedule.at).games.first)
+            let date = game.state.checked
+            XCTAssertEqual(WidgetBoard(game, at: date).kit?.jersey?.tone, .light)
+            game.jersey = " dARk "
+            game.duties = 2
+            let dark = WidgetBoard(game, at: date)
+            XCTAssertEqual(dark.kit?.jersey?.tone, .dark)
+            XCTAssertEqual(dark.detail, "Dark jersey · 2 duties")
+            XCTAssertNil(WidgetBoard(game, at: date, accessory: true).kit)
+            game.jersey = "Navy trim"
+            game.duties = 0
+            let custom = WidgetBoard(game, at: date)
+            XCTAssertEqual(custom.detail, "Navy trim")
+            XCTAssertNil(custom.kit?.jersey?.tone)
+            game.jersey = " "
+            XCTAssertNil(WidgetBoard(game, at: date).kit)
+            XCTAssertNil(WidgetBoard(game, at: date).detail)
+        }
+
+        func testOvernightDepartureUsesRinkDatesAndNoMadeUpDrive() throws {
+            var plan = PhoneFixture.plan()
+            // Friday 00:30 in Los Angeles. Pack and leave on Thursday.
+            let friday = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-08T08:30:00Z"))
+            plan.start = friday.milliseconds
+            plan.end = plan.start + 3_600_000
+            plan.pack = plan.start - 75 * 60_000
+            plan.leave = plan.start - 60 * 60_000
+            plan.arrive = plan.start - 30 * 60_000
+            plan.dress = plan.start - 10 * 60_000
+            let now = plan.start - 120 * 60_000
+            var schedule = PhoneFixture.schedule()
+            schedule.at = now
+            schedule.plans = [plan]
+            let game = try XCTUnwrap(schedule.glance(at: now).games.first)
+            XCTAssertNotEqual(game.state.widgetTime(try XCTUnwrap(game.state.leave), relativeTo: friday),
+                game.state.time(try XCTUnwrap(game.state.leave)))
+            let board = WidgetBoard(game, at: now.date)
+            XCTAssertTrue(board.schedule.contains(game.state.widgetDate(friday)))
+            guard case .time(let step) = board.focus else { return XCTFail("Missing departure") }
+            XCTAssertEqual(step.target, .leave)
+            XCTAssertTrue(game.state.widgetTarget(step, at: now.date).hasPrefix("Leave by · "))
+            XCTAssertEqual(game.state.widgetTarget(.init(target: .start, time: friday), at: now.date), "Puck drop")
+            schedule.plans[0].pack = nil
+            schedule.plans[0].leave = nil
+            schedule.plans[0].place = ""
+            let noDrive = try XCTUnwrap(schedule.glance(at: now).games.first)
+            let arrival = WidgetBoard(noDrive, at: now.date)
+            XCTAssertEqual(arrival.focus, .time(.init(target: .arrive, time: try XCTUnwrap(noDrive.state.arrive))))
+            XCTAssertNil(arrival.action)
+        }
+    #else
+        private func team(_ minutes: Int64, goalies: Int = 1, missing: Int = 3,
+            shortage: Int = 0, practice: Bool = false, task: TeamTask? = nil
+        ) throws -> GlanceGame {
+            var schedule = PhoneFixture.schedule()
+            schedule.at = start + minutes * 60_000
+            if practice { schedule.plans[0] = PhoneFixture.plan(kind: .practice) }
+            schedule.plans[0].captain = true
+            schedule.plans[0].teamTask = task
+            schedule.plans[0].roll = .init(
+                expected: 12, arrived: 4, goalies: goalies, missing: missing, active: minutes >= -180,
+                short: shortage, goaliesHere: 0)
+            return try XCTUnwrap(schedule.glance(at: schedule.at).games.first)
+        }
+
+        func testScoreFollowsRepliesAndActualArrivalsWithoutLeakingStaleData() throws {
+            for (minutes, expected, fallback) in [
+                (-400, TeamDay.Tally.replies(3), "Check replies"),
+                (-120, .replies(3), "Check replies"),
+                (-90, .arrivals(4, of: 12), "Check arrivals"),
+            ] {
+                let game = try team(Int64(minutes))
+                let read = game.state.checked
+                let board = WidgetBoard(game, at: read)
+                XCTAssertEqual(board.focus, .tally(expected))
+                XCTAssertEqual(board.stamp, "As of \(game.state.time(read))")
+                XCTAssertEqual(board.detail, minutes == -90 ? "Goalie unmarked" : "12 expected · 1 goalie")
+                XCTAssertEqual(board.action, minutes == -90 ? .roll : .team)
+                XCTAssertEqual(board.caption, minutes == -90 ? "Goalie unmarked" : nil)
+                let expired = WidgetBoard(game, at: read.addingTimeInterval(300))
+                XCTAssertNil(expired.stamp)
+                XCTAssertNil(expired.detail)
+                XCTAssertNil(expired.caption)
+                XCTAssertEqual(expired.focus, .task(fallback))
+                XCTAssertEqual(WidgetBoard(game, at: read.addingTimeInterval(-1)).focus, .task("Check replies"))
+            }
+        }
+
+        func testShortageKeepsTheUrgentRollCallDetailUntilTheCountExpires() throws {
+            for (goalies, warning) in [(0, "No goalie confirmed"), (1, "Goalie unmarked"), (2, "Goalies unmarked")] {
+                let game = try team(-12, goalies: goalies, shortage: 1)
+                let read = game.state.checked
+                let home = WidgetBoard(game, at: read)
+                XCTAssertEqual(home.focus, .tally(.shortage(1)))
+                XCTAssertEqual(home.arrivalsWhenShort, "4 of 12 here")
+                XCTAssertEqual(home.detail, warning)
+                XCTAssertEqual(TeamDay(game.state, at: read)?.detail, "4 of 12 here · \(warning)")
+                XCTAssertEqual(home.caption, warning)
+                XCTAssertEqual(home.action, .roll)
+                let lock = WidgetBoard(game.lockScreen, at: read, accessory: true)
+                XCTAssertEqual(lock.caption, warning)
+                let expired = WidgetBoard(game, at: read.addingTimeInterval(300))
+                XCTAssertEqual(expired.focus, .task("Check arrivals"))
+                XCTAssertNil(expired.caption)
+                XCTAssertNil(expired.arrivalsWhenShort)
+                XCTAssertNil(expired.detail)
+            }
+
+            var state = try team(-12, shortage: 1).state
+            state.roll?.goaliesHere = 1
+            XCTAssertNil(TeamDay(state, at: state.checked)?.rollAlert)
+            state.rinkChanged = true
+            state.roll?.goaliesHere = 0
+            XCTAssertEqual(TeamDay(state, at: state.checked)?.rollAlert, "Rink changed")
+            XCTAssertNil(TeamDay(state, at: state.checked)?.arrivalsWhenShort)
+        }
+
+        func testCompletedOrDistantGameDoesNotLeaveAnUnrelatedCounterOnTheLockScreen() throws {
+            let game = try team(-400)
+            let far = WidgetBoard(game.lockScreen, at: game.state.checked, accessory: true)
+            XCTAssertEqual(far.focus, .time(.init(target: .start, time: game.state.start)))
+            XCTAssertNil(far.stamp)
+            let done = try team(-12, task: .complete)
+            let board = WidgetBoard(done, at: done.state.checked)
+            XCTAssertNil(board.action)
+            XCTAssertNil(board.stamp)
+            XCTAssertEqual(board.focus, .time(.init(target: .start, time: done.state.start)))
+        }
+
+        func testUrgentDecisionsAndBenchTakePrecedence() throws {
+            func focus(_ game: GlanceGame) -> WidgetBoard.Focus {
+                WidgetBoard(game, at: game.state.checked).focus
+            }
+            XCTAssertEqual(try focus(team(-120, goalies: 0)), .task("No goalie confirmed"))
+            XCTAssertEqual(try focus(team(-120, goalies: 0, practice: true)), .tally(.replies(3)))
+            XCTAssertEqual(try focus(team(-120, missing: 0)), .tally(.expected(12)))
+            XCTAssertEqual(try focus(team(-16, shortage: 2)), .tally(.arrivals(4, of: 12)))
+            XCTAssertEqual(try focus(team(-15, shortage: 2)), .tally(.shortage(2)))
+            XCTAssertEqual(try focus(team(-15, shortage: 2, practice: true)), .tally(.arrivals(4, of: 12)))
+            XCTAssertEqual(try focus(team(-10, task: .bench)), .task("Roll call confirmed"))
+            XCTAssertEqual(try focus(team(0)), .task("Check team"))
+            let game = try team(-32)
+            let target = game.state.teamDestination(for: .roll)
+            XCTAssertEqual(target, game.state.game.appending(queryItems: [.init(name: "tab", value: "roll")]))
+        }
+    #endif
+}

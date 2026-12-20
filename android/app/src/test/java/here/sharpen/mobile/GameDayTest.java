@@ -126,6 +126,23 @@ public class GameDayTest {
         assertThrows(JSONException.class, () -> read(plan().put("headHome", "tomorrow")));
     }
 
+    @Test public void widgetRinkRechecksTheExactPlanWithoutFollowingAnAlert() throws Exception {
+        Snapshot current = snapshot(plan());
+        String rink = GameTarget.calendar(routes) + "?guild=42&kit=rink&trip=" + ID;
+        for (int minute : new int[]{-30, -10, 0, 74}) {
+            GameTarget.Destination target = GameTarget.widgetRink(routes, current, KEY, at(minute));
+            assertEquals(rink, target.path());
+            assertEquals("", target.place());
+            assertEquals(at(75), target.until());
+        }
+        assertNull(GameTarget.widgetRink(routes, current, KEY, at(-31)));
+        assertNull(GameTarget.widgetRink(routes, current, KEY, at(75)));
+        assertNull(GameTarget.widgetRink(routes, current, HockeyLink.hash("another:" + ID), at(-5)));
+        assertNull(GameTarget.widgetRink(rally, current, KEY, at(-5)));
+        assertNull(GameTarget.widgetRink(routes, snapshot(plan().put("cancelled", true)), KEY, at(-5)));
+        assertNull(GameTarget.widgetRink(routes, snapshot(plan().put("confirmed", false)), KEY, at(-5)));
+    }
+
     @Test public void lockScreenActionsRecheckTheAccountGameStageAndRevisedRink() throws Exception {
         Snapshot current = snapshot(plan());
         String calendar = GameTarget.calendar(routes) + "?guild=42&kit=";

@@ -8,7 +8,7 @@ import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { ControlWindow } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
-import { scoring } from "../scrimmages/footage";
+import { scoring } from "../scrimmages/score";
 import type { Moment } from "./moments";
 
 export { replayClock } from "./clock";

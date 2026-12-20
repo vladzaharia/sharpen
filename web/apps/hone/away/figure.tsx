@@ -1,7 +1,17 @@
 import { memo, type ReactNode } from "react";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { pose } from "./floor";
-import { add, diff, mix, type Point, rad, sides, unit } from "./rig";
+import {
+  add,
+  diff,
+  mix,
+  type Point,
+  rad,
+  shoe,
+  sides,
+  unit,
+  view,
+} from "./rig";
 
 const ink = "var(--ink)";
 const kit = "var(--accent)";
@@ -25,9 +35,9 @@ type Props = { id: ExerciseId; time: number; other?: boolean; label?: string };
 export const Figure = memo(function Figure({ id, time, other, label }: Props) {
   const p = pose(id, time);
   const { pelvis, spine, across, chest, height } = p;
-  const yaw =
-    (other ? (p.yaw > 45 ? (p.height < 190 ? 39 : 22) : 68) : p.yaw) * rad;
-  const pitch = p.pitch * rad;
+  const camera = view(p, other);
+  const yaw = camera.yaw * rad;
+  const pitch = camera.pitch * rad;
   const w = height * 1.62;
   const project = (v: Point): Projected => {
     const [x, y, z] = diff(v, p.center);
@@ -102,7 +112,7 @@ export const Figure = memo(function Figure({ id, time, other, label }: Props) {
     3,
   );
   for (const l of [p.left, p.right]) {
-    const { hip, knee, ankle, foot, shoulder, elbow, wrist } = l;
+    const { hip, knee, ankle, shoulder, elbow, wrist } = l;
     const near = project(shoulder)[2] > center[2];
     const order = near ? 4 : -5;
     const skin = tone(ink, near ? 86 : 59),
@@ -115,21 +125,9 @@ export const Figure = memo(function Figure({ id, time, other, label }: Props) {
     part(knee, mix(knee, ankle, 0.37), 5.9, 6.4, muscle, order);
     part(mix(knee, ankle, 0.37), ankle, 6.4, 3.6, muscle, order + 0.2);
     part(mix(knee, ankle, 0.72), ankle, 4.5, 4.3, tone(ink, 96), order + 1);
-    const tip = add(ankle, unit(foot), 15);
-    const down: Point =
-      Math.abs(foot[0]) === 1 ? [0, 0, 1] : [0, -foot[2], foot[1]];
-    const sole = unit(down);
-    const heel = add(add(ankle, unit(foot), -3), sole, 3);
-    const toe = add(tip, sole, 4);
+    const { heel, toe, soleBack, soleFront } = shoe(l);
     part(heel, toe, 5.3, 4.3, tone(ink, 45), order + 2);
-    part(
-      add(heel, sole, 3.3),
-      add(toe, sole, 2.5),
-      1.6,
-      1.6,
-      near ? kit : tone(ink, 54),
-      order + 5,
-    );
+    part(soleBack, soleFront, 1.6, 1.6, near ? kit : tone(ink, 54), order + 5);
     part(mix(shoulder, elbow, 0.32), elbow, 6.5, 4.8, skin, order);
     part(
       shoulder,
@@ -142,14 +140,16 @@ export const Figure = memo(function Figure({ id, time, other, label }: Props) {
     part(elbow, wrist, 5.2, 3.4, muscle, order + 1);
     part(
       wrist,
-      wrist[1] <= 6
-        ? add(wrist, p.spine, 6)
-        : add(wrist, unit(diff(wrist, elbow)), 5),
+      l.hand ??
+        (wrist[1] <= 6
+          ? add(wrist, p.spine, 6)
+          : add(wrist, unit(diff(wrist, elbow)), 5)),
       3.5,
       3.4,
       skin,
       order + 2,
     );
+    if (l.thumb && l.hand) part(l.hand, l.thumb, 1.9, 1.5, skin, order + 3);
   }
   for (const { a, b, size, kind } of p.equipment) {
     if (kind === "ball") {
@@ -182,7 +182,7 @@ export const Figure = memo(function Figure({ id, time, other, label }: Props) {
       aria-label={label}
     >
       <rect width={w} height={height} fill={fill} />
-      {p.pitch < 20 && (
+      {camera.pitch < 20 && (
         <path d={`M0 ${floor}h${w}`} stroke={line} strokeWidth={0.75} />
       )}
       {layers.sort((a, b) => a.depth - b.depth).map(({ node }) => node)}

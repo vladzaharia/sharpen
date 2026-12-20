@@ -1,182 +1,124 @@
-import { ChevronDown, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { Ellipsis, Trash2 } from "lucide-react";
+import { useState } from "react";
 import {
   Button,
   ConfirmDialog,
   Empty,
   IconButton,
   ListRow,
+  Menu,
+  MenuItem,
+  Metric,
   RowList,
-  SearchField,
-  SelectField,
-  Toggle,
 } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
-import { workouts } from "../../../../src/training/away/presets";
 import {
   equipmentLabel,
+  exerciseRating,
   routine,
   type StrengthState,
-  selectExercises,
-  type TrainingFilter,
-  trainingOptions,
   workload,
 } from "../../../../src/training/away/session";
+import type { AwaySkill } from "../../../../src/training/away/skills";
+import { skills } from "../../../../src/training/skills";
 import { plural, stamp } from "../../../team/format";
+import { TrainingList } from "../practice/catalog";
+import { PlannerStyles } from "../practice/planner";
 import { Figure } from "./figure";
 
 type Open = (key: string) => void;
-type Role = Exercise["role"];
+export type Reorder = (
+  move: "remove" | "earlier" | "later",
+  key: string,
+) => void;
 
 export function ExerciseList({
   moves,
   open,
+  edit,
+  busy,
 }: {
   moves: Exercise[];
   open: Open;
+  edit?: Reorder;
+  busy?: boolean;
 }) {
   return (
-    <RowList label="Exercises" cells={{ lead: true, last: true }}>
-      {moves.map((x) => (
-        <ListRow
-          key={x.id}
-          lead={<Figure id={x.id} time={50} />}
-          name={x.title}
-          meta={`${workload(x)} · ${equipmentLabel(x.equipment)}`}
-          open={<button type="button" onClick={() => open(x.id)} />}
-        />
-      ))}
-    </RowList>
-  );
-}
-
-export function Workouts({ role, open }: { role: Role; open: Open }) {
-  return (
-    <RowList label="Workouts" cells={{ lead: true, last: true }}>
-      {workouts
-        .filter((w) => w.role === role)
-        .map((w) => {
-          const plan = routine(w.id);
-          if (!plan) return null;
-          return (
-            <ListRow
-              key={w.id}
-              lead={
-                <span className="ha-minutes">
-                  <strong>{w.minutes}</strong> min
-                </span>
-              }
-              name={w.title}
-              meta={plan.requirements}
-              open={<button type="button" onClick={() => open(w.id)} />}
-            />
-          );
-        })}
-    </RowList>
-  );
-}
-
-export type Filters = Omit<TrainingFilter, "role" | "saved"> & {
-  saved?: boolean;
-  expanded?: boolean;
-};
-const fields = [
-  ["place", "Location", "Anywhere"],
-  ["equipment", "Equipment", "Any equipment"],
-  ["muscle", "Muscle", "All muscles"],
-  ["level", "Difficulty", "All levels"],
-] as const;
-
-export function Exercises({
-  role,
-  state,
-  filters: f,
-  change,
-  open,
-}: {
-  role: Role;
-  state: StrengthState;
-  filters: Filters;
-  change: (next: Filters) => void;
-  open: Open;
-}) {
-  const id = useId();
-  const options = trainingOptions(role);
-  const results = selectExercises({
-    ...f,
-    role,
-    saved: f.saved ? state.saved : undefined,
-  });
-  const count = fields.filter(([key]) => f[key]).length;
-  function update(next: Filters) {
-    change({ ...f, ...next });
-  }
-  return (
-    <div className="hp-stack">
-      <search className="ha-search" aria-label="Exercise filters">
-        <SearchField
-          label="Search exercises"
-          hideLabel
-          placeholder="Search"
-          autoCapitalize="none"
-          autoCorrect="off"
-          value={f.query ?? ""}
-          onChange={(e) => update({ query: e.currentTarget.value })}
-        />
-        <Toggle
-          pressed={!!f.saved}
-          onPressedChange={(saved) => update({ saved })}
-        >
-          Saved
-        </Toggle>
-        <Button
-          aria-controls={id}
-          aria-expanded={!!f.expanded}
-          onClick={() => update({ expanded: !f.expanded })}
-        >
-          Filters{count > 0 && ` · ${count}`}
-          <ChevronDown size={16} aria-hidden />
-        </Button>
-        <div id={id} hidden={!f.expanded} className="hp-fields">
-          {fields.map(([key, label, any]) => (
-            <SelectField
-              key={key}
+    <TrainingList
+      label="Exercises"
+      ordered
+      rows={moves.map((x, index) => {
+        const label = `Edit ${x.title}`;
+        return {
+          id: x.id,
+          title: x.title,
+          role: x.role,
+          preview: <Figure id={x.id} time={50} />,
+          meta: `${workload(x)} · ${equipmentLabel(x.equipment)}`,
+          rating: exerciseRating(x),
+          choose: () => open(x.id),
+          menu: edit && (
+            <Menu
               label={label}
-              value={f[key] || "all"}
-              options={[
-                { value: "all", label: any },
-                ...options[key].map((value) => ({
-                  value,
-                  label: equipmentLabel(value),
-                })),
-              ]}
-              onValueChange={(value) =>
-                update({ [key]: value === "all" ? undefined : value })
+              disabled={busy}
+              trigger={
+                <IconButton variant="quiet" label={label} disabled={busy}>
+                  <Ellipsis size={20} aria-hidden />
+                </IconButton>
               }
-            />
-          ))}
-        </div>
-      </search>
-      <div className="hp-line">
-        <h2 aria-live="polite">{plural(results.length, "exercise")}</h2>
-        {!!(count || f.query || f.saved) && (
-          <Button
-            variant="quiet"
-            onClick={() => change({ expanded: f.expanded })}
-          >
-            Clear filters
+            >
+              <MenuItem disabled={!index} onClick={() => edit("earlier", x.id)}>
+                Move up
+              </MenuItem>
+              <MenuItem
+                disabled={index === moves.length - 1}
+                onClick={() => edit("later", x.id)}
+              >
+                Move down
+              </MenuItem>
+              <MenuItem onClick={() => edit("remove", x.id)}>
+                Remove from plan
+              </MenuItem>
+            </Menu>
+          ),
+        };
+      })}
+    />
+  );
+}
+
+export function SkillDetail({
+  skill,
+  open,
+  ice,
+}: {
+  skill: AwaySkill;
+  open: Open;
+  ice: (id: string) => void;
+}) {
+  const first = skill.moves[0];
+  const workout = routine(skill.workout);
+  const related = skills.find((p) => p.id === skill.onIce);
+  return (
+    <div className="hp-columns">
+      <section className="hp-stack">
+        {first && <Figure id={first.id} time={50} />}
+        <p>{skill.cue}</p>
+        {workout && (
+          <Button variant="primary" onClick={() => open(workout.key)}>
+            {workout.title} · {workout.minutes} min
           </Button>
         )}
-      </div>
-      {results.length ? (
-        <ExerciseList moves={results} open={open} />
-      ) : (
-        <Empty>
-          {f.saved && !state.saved.length
-            ? "No saved exercises."
-            : "No exercises match."}
-        </Empty>
-      )}
+        {related && (
+          <Button onClick={() => ice(related.id)}>
+            OnIce · {related.title}
+          </Button>
+        )}
+      </section>
+      <section className="hp-stack">
+        <h2>{plural(skill.moves.length, "exercise")}</h2>
+        <ExerciseList moves={skill.moves} open={open} />
+      </section>
     </div>
   );
 }
@@ -202,17 +144,39 @@ export function Log({
         No workouts logged.
       </Empty>
     );
+  const entries = state.log.flatMap((item) => {
+    const plan = routine(item.key);
+    return plan ? [{ item, plan }] : [];
+  });
+  const exercises = entries.reduce((sum, x) => sum + x.plan.moves.length, 0);
+  const sets = entries.reduce((sum, x) => sum + x.plan.sets.length, 0);
   return (
-    <>
+    <div className="hp-stack hp-log">
+      <PlannerStyles />
+      <div className="hp-totals" aria-live="polite">
+        <Metric
+          label={entries.length === 1 ? "Workout" : "Workouts"}
+          value={entries.length}
+        />
+        <Metric
+          label={exercises === 1 ? "Exercise" : "Exercises"}
+          value={exercises}
+        />
+        <Metric label={sets === 1 ? "Set" : "Sets"} value={sets} />
+      </div>
       <RowList label="Workout log" cells={{ last: true }}>
-        {state.log.map((item) => {
-          const plan = routine(item.key);
-          if (!plan) return null;
+        {entries.map(({ item, plan }) => {
           return (
             <ListRow
               key={item.id}
               name={plan.title}
-              meta={`${stamp(item.at)} · ${plural(plan.sets.length, "set")}`}
+              meta={[
+                stamp(item.at),
+                plan.custom ? plan.moves[0]?.title : plan.position,
+                plural(plan.sets.length, "set"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               open={<button type="button" onClick={() => open(plan.key)} />}
               menu={
                 <IconButton
@@ -243,6 +207,6 @@ export function Log({
           </p>
         </ConfirmDialog>
       )}
-    </>
+    </div>
   );
 }

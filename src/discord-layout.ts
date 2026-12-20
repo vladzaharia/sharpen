@@ -238,7 +238,12 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "cant-do-it",
   ]),
   ...anyOf("answer_late", ["late"]),
-  ...anyOf("cancel", ["cancel", "cancel-confirm"]),
+  ...anyOf("cancel", [
+    "cancel",
+    "cancel-confirm",
+    "train-away-cancel",
+    "group-away-cancel",
+  ]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
   ...anyOf("pos_s", ["ranks-skater"]),
