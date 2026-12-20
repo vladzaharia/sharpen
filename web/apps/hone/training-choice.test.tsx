@@ -267,6 +267,7 @@ describe("Training home", () => {
     expect(choices(scrimmage, false).lead?.i).toBe(0);
     expect(choices(scrimmage, true).coach?.example?.subject).toEqual({
       kind: "team",
+      group: true,
     });
     const spare = { ...data, last: null, next: { ...data.next, role: null } };
     expect(choices(spare, false).coach).toBeUndefined();

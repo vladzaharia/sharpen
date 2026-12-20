@@ -72,6 +72,9 @@ describe("migrations", () => {
       // Undo dependent tables in child-first order before simulating a pre-profile server.
       sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
       for (const table of [
+        "hone_game_focus",
+        "hone_focus",
+        "hone_studies",
         "hone_scrimmage_links",
         "hone_scrimmages",
         "hone_skaters",

@@ -5,6 +5,8 @@ import {
   Empty,
   toast,
 } from "../../../../packages/ui/src";
+import type { Learning } from "../../../../src/team/coaching/learning-types";
+import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
@@ -34,7 +36,7 @@ import { TimedSkate } from "./skate";
 
 type Page =
   | TrainingPage
-  | { preset: number }
+  | { preset: number | "focus" }
   | "plan"
   | "shared"
   | "missing"
@@ -44,6 +46,7 @@ type Page =
 type View = { page: Page; top?: number; focus?: string };
 
 type Props = PracticeProps & {
+  learning?: Learning;
   detail?: string;
   origin?: Origin;
   goalie?: boolean;
@@ -72,6 +75,7 @@ function firstPage({ start, state, detail, skills }: Props): Page {
     };
   }
   if (start === "sessions" && detail !== undefined) {
+    if (detail.startsWith("f")) return { preset: "focus" };
     const preset = Number(detail);
     return String(preset) === detail && quickSessions[preset]
       ? { preset }
@@ -124,9 +128,21 @@ function Workspace(props: Props) {
   const root = useRef<HTMLDivElement>(null);
   const history = useRef<View[]>([]);
 
-  const [goalie, setGoalie] = useState(
-    props.skills?.role ? props.skills.role === "goalie" : !!props.goalie,
-  );
+  const session =
+    typeof page === "object" && "preset" in page
+      ? page.preset === "focus"
+        ? guidedSession(props.learning, props.detail)
+        : quickSessions[page.preset]
+      : undefined;
+  // A direct lesson opens before the tabs. Keep its resolved setup through
+  // completion, without changing the library when browsing from a tab.
+  const [goalie, setGoalie] = useState(() => {
+    if (props.skills?.role) return props.skills.role === "goalie";
+    if (typeof page === "string") return !!props.goalie;
+    if ("preset" in page) return session?.setup.goalie ?? !!props.goalie;
+    if ("i" in page) return page.x.selectedGoalie;
+    return page.goalie;
+  });
 
   const saved = draftOf(state.plan, staff, goalie);
   const current =
@@ -216,7 +232,6 @@ function Workspace(props: Props) {
   function screen() {
     if (typeof page !== "string") {
       if ("preset" in page) {
-        const session = quickSessions[page.preset];
         if (!session)
           return (
             <Empty action={<Button onClick={back}>Back</Button>}>

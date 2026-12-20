@@ -30,7 +30,13 @@ export type ScrimmageReport = {
 export type Scrimmage = Omit<ScrimmageReport, "video"> & {
   myNumber?: number;
   myColor?: number;
-  links?: { number: number; personId: string; withheld?: true }[];
+  links?: {
+    number: number;
+    personId: string;
+    withheld?: true;
+    // A staff-only choice for this recording, independent of the shift link.
+    sweater?: { colors: number[]; color?: number };
+  }[];
 };
 export type ScrimmageHistory = {
   sessions: Scrimmage[];
@@ -41,9 +47,15 @@ export type ScrimmageChange = {
   action: "scrimmage-link";
   version: string;
   number: number;
-  person: string | null;
-  dates: string[];
-};
+} & (
+  | {
+      person: string | null;
+      dates: string[];
+      sweater?: never;
+      confirmed?: never;
+    }
+  | { person: string; dates: [string]; sweater: number | null; confirmed: true }
+);
 export const scrimmageKey = (date: string) => `scrimmage-${date}`;
 
 export function skaterChoices(session: Scrimmage) {

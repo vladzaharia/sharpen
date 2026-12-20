@@ -1,7 +1,8 @@
-import { summaries, validSetup } from "../../training/summary";
+import { minimum, summaries, validSetup } from "../../training/summary";
 import {
   type EvidenceGame,
   type Finding,
+  isRisk,
   type Metric,
   type ScoutProfile,
   topics,
@@ -59,14 +60,91 @@ export function count(value: Pick<Finding, "hits" | "seen">) {
   return `${value.hits} of ${value.seen}`;
 }
 
-// Use team and opponent observations only. A captain's own coaching and the
-// players' private reports never supply a bench cue.
+function usable({ key, hits, seen }: Pick<Finding, "key" | "hits" | "seen">) {
+  return (
+    seen > 0 &&
+    hits >= 0 &&
+    hits <= seen &&
+    (hits > 0 || (!isRisk(key) && topics[key].kind !== "scout"))
+  );
+}
+
+// Recount only the dates that can inform a group decision. Keep the original
+// report intact for date-specific coaching, including sessions and expired film.
+function competitiveReads(findings: Finding[], kind: "own" | "scout") {
+  return findings.flatMap((f) => {
+    if (topics[f.key].kind !== kind) return [];
+    const games = f.games.filter(
+      (g) =>
+        !g.session &&
+        !g.print &&
+        !g.clips.some(
+          (c) =>
+            c.angle !== "rink" ||
+            c.print ||
+            c.control?.some((w) => w.control === "player"),
+        ),
+    );
+    let hits = 0,
+      seen = 0,
+      unclear = 0;
+    for (const g of games) {
+      hits += g.hits;
+      seen += g.seen;
+      unclear += g.unclear;
+    }
+    if (!usable({ key: f.key, hits, seen })) return [];
+    if (
+      games.length === f.games.length &&
+      hits === f.hits &&
+      seen === f.seen &&
+      unclear === f.unclear
+    )
+      return [f];
+    return [{ key: f.key, hits, seen, unclear, games }];
+  });
+}
+
+export function teamReads(findings: Finding[]): Finding[] {
+  return competitiveReads(findings, "own");
+}
+
+// The server can distinguish private observations before combining counts.
+// On older reports a date that also contains a personal read of the same
+// decision cannot be separated safely, even once all its clips have expired.
+export function groupFindings(
+  report?: NonNullable<HoneData["evidence"]> & { group?: Finding[] },
+) {
+  if (!report) return [];
+  if (report.group) return report.group;
+  const personal = [
+    ...report.personal,
+    ...report.players.flatMap((p) => p.findings),
+  ];
+  if (!personal.length) return report.team;
+  const dates = new Set<string>();
+  for (const f of personal)
+    for (const g of f.games) dates.add(`${f.key}:${g.id}`);
+  return teamReads(
+    report.team.map((f) => {
+      const games = f.games.filter((g) => !dates.has(`${f.key}:${g.id}`));
+      return games.length === f.games.length ? f : { ...f, games };
+    }),
+  );
+}
+
+export function scoutReads(findings: Finding[]) {
+  return competitiveReads(findings, "scout");
+}
+
+// Keep bench cues and shared film on the common, cross-camera projection.
+export function sharedCounters(scout?: ScoutProfile) {
+  return scout?.group ?? scout?.findings ?? [];
+}
+
 export function benchReads(team: Finding[], opponent?: ScoutProfile) {
-  const ours = team.filter((f) => topics[f.key].kind === "own" && f.seen > 0);
-  const theirs =
-    opponent?.findings.filter(
-      (f) => topics[f.key].kind === "scout" && f.hits > 0,
-    ) ?? [];
+  const ours = teamReads(team);
+  const theirs = scoutReads(sharedCounters(opponent));
   const result: {
     subject: { kind: "team" } | { kind: "scout"; id: string };
     finding: Finding;
@@ -89,33 +167,47 @@ export function roleOf(finding: Finding) {
   return topics[finding.key].kind === "goalie" ? "goalie" : "skater";
 }
 
+type Shift = Pick<HoneGame, "spot" | "kind" | "role">;
+
 // A published seat informs prep only. It never reclassifies a past shift.
-export function firstShift(
-  game: Pick<HoneGame, "spot" | "kind" | "role">,
-  personal: Finding[],
+function shiftRole(
+  { role, kind, spot }: Shift,
+  reads: Finding[],
   own: Recap[],
 ) {
-  const roles = new Set([...personal.map(roleOf), ...own.map((r) => r.role)]);
-  const role =
-    game.role === null ||
-    game.spot === "Spare" ||
-    game.spot === "Not placed" ||
-    game.spot === "Not playing"
-      ? undefined
-      : game.kind === "scrimmage"
-        ? "skater"
-        : (game.role ??
-          (game.spot
-            ? game.spot === "Goalie" || game.spot === "Backup goalie"
-              ? "goalie"
-              : "skater"
-            : roles.size === 1
-              ? [...roles][0]
-              : undefined));
+  if (
+    role === null ||
+    spot === "Spare" ||
+    spot === "Not placed" ||
+    spot === "Not playing"
+  )
+    return;
+  if (kind === "scrimmage") return "skater";
+  if (role !== undefined)
+    return role === "goalie" || role === "skater" ? role : undefined;
+  if (spot) {
+    if (spot === "Goalie" || spot === "Backup goalie") return "goalie";
+    if (
+      /^(?:Line|Pair|D pair) [1-9]\d*\b|^(?:Center|(?:Left|Right) (?:D|wing))$/.test(
+        spot,
+      )
+    )
+      return "skater";
+    return;
+  }
+  const roles = new Set([...reads.map(roleOf), ...own.map((r) => r.role)]);
+  if (roles.size === 1) return [...roles][0];
+}
+
+export function firstShift(game: Shift, personal: Finding[], own: Recap[]) {
+  const reads = personal.filter(
+    (f) => topics[f.key].kind !== "scout" && f.seen > 0,
+  );
+  const role = shiftRole(game, reads, own);
   return {
     role,
     goalie: role === "goalie",
-    focus: personal.find((f) => roleOf(f) === role),
+    focus: reads.find((f) => roleOf(f) === role && usable(f)),
     recap: own.find((r) => r.role === role),
   };
 }
@@ -132,8 +224,8 @@ export const goalieCounters: Partial<
   },
   scout2: {
     action:
-      "When the puck goes high, find a view through traffic and set to the shot.",
-    drill: 28,
+      "When the puck goes high, look around the screen and set square to the puck.",
+    drill: 48,
   },
   scout3: {
     action:
@@ -147,53 +239,102 @@ export const goalieCounters: Partial<
   },
 };
 
-// A wall outlet against two needs a third skater. The near-post
-// counter needs a goalie, a passer and a receiver. Use the same setup
-// for the bench, clip history and a player's practice link.
+// Use the smallest setup that teaches the read. Two outlet calls need
+// separate targets, and the post read needs both passer and receiver.
+// The loose-puck clearance has just one active skater.
 export function teachingSetup(key: Metric, goalieCounter = false) {
   const topic = topics[key];
-  const i = goalieCounter ? goalieCounters[key]?.drill : topic.drill;
-  if (i === undefined) return;
-  const drill = summaries[i];
-  if (!drill) return;
+  const i = goalieCounter ? goalieCounters[key]?.drill : topic?.drill;
+  if (i === undefined || !summaries[i]) return;
   const net = goalieCounter || topic.kind === "goalie";
-  const count =
+  const roles =
     key === "press2" || key === "support" || (goalieCounter && key === "scout3")
       ? 3
-      : Math.max(net ? 1 : 2, drill.min);
+      : net || key === "scout6"
+        ? 1
+        : 2;
+  const count = Math.max(roles, minimum(i));
   if (validSetup(i, count, net))
     return { i, count, net, detail: `${count}${net ? "g" : "s"}` };
+}
+
+/** Tie a small-group practice to the actual matchup and the current unit.
+ * Two reasons can point to the same drill. Keep one of each setup, in
+ * priority order. A proposed combination is never treated as the roster. */
+export function lineDrills(draft: NonNullable<HoneData["draft"]>) {
+  if (!Number.isSafeInteger(draft.evidenceVersion)) return [];
+  const keys: Metric[] = [];
+  if (draft.matchup)
+    keys.push(draft.matchup.pressure === "two" ? "press2" : "press1");
+  for (const unit of draft.units ?? []) keys.push(unit.key);
+  if (draft.alternative && draft.comparison?.review)
+    keys.push(draft.comparison.review.key);
+  if (draft.alternative)
+    for (const unit of draft.comparison?.related ?? []) keys.push(unit.key);
+  const offered = new Set<string>();
+  return keys.flatMap((key) => {
+    if (!["press1", "press2", "retrieval", "support", "finish"].includes(key))
+      return [];
+    const setup = teachingSetup(key);
+    if (!setup || setup.net || setup.count < 2) return [];
+    const id = `${setup.i}.${setup.detail}`;
+    const summary = summaries[setup.i];
+    if (!summary || offered.has(id)) return [];
+    offered.add(id);
+    return [{ ...setup, key, title: summary.title, cue: topics[key].action }];
+  });
 }
 
 /** Every route to the upcoming game uses the same announced position.
  * A scrimmage never uses the player's regular position in net. */
 export function briefing(
-  data: Pick<HoneData, "next" | "reviews" | "evidence">,
+  data: Pick<HoneData, "next" | "reviews" | "evidence"> &
+    Partial<Pick<HoneData, "practice" | "hone" | "plus">>,
   staff: boolean,
 ) {
-  const { next, evidence, reviews } = data;
-  if (!next) return;
-  const self = firstShift(next, evidence?.personal ?? [], reviews ?? []);
+  const { next, evidence, reviews, practice } = data;
+  if (!next || data.hone === false || data.plus === false) return;
+  const own = practice
+    ? reviews?.filter((r) => r.personId === practice.self?.id)
+    : reviews;
+  const self = staff
+    ? undefined
+    : firstShift(next, evidence?.personal ?? [], own ?? []);
   const eligible = next.kind === "game" || next.kind === "playoff";
-  const scout = eligible
-    ? evidence?.scouts.find((s) => s.id === next.opponent)
-    : undefined;
-  const counter = scout?.findings.find(
-    (f) => staff || !self.goalie || goalieCounters[f.key],
-  );
-  const team = evidence?.team[0];
-  // The player's first shift on the card follows the same order as game prep.
-  // An individual report takes priority over general opponent tendencies.
-  let focus = self.focus;
-  if (staff) focus = counter ?? team;
-  else if (self.role && !focus && !self.recap)
-    focus = self.role === "skater" ? (team ?? counter) : counter;
-  const cue = focus
-    ? ((!staff && self.goalie
-        ? goalieCounters[focus.key]?.action
-        : undefined) ?? topics[focus.key].action)
-    : !staff
-      ? self.recap?.plan.before
+  const scout =
+    eligible && next.opponent && (staff || self?.role)
+      ? evidence?.scouts.find((s) => s.id === next.opponent)
       : undefined;
-  return { cue, counter, focus, role: staff ? undefined : self.role };
+  const against = scoutReads(sharedCounters(scout)).filter(
+    (f) => !self?.goalie || goalieCounters[f.key],
+  );
+  const counter = against[0];
+  const team =
+    staff || self?.role === "skater" ? teamReads(groupFindings(evidence)) : [];
+  // A member's own decision or recap takes priority over a group cue.
+  const focus = staff
+    ? (counter ?? team[0])
+    : (self?.focus ?? (self?.recap ? undefined : (team[0] ?? counter)));
+  const source: "personal" | "team" | "scout" | undefined = !focus
+    ? undefined
+    : focus === self?.focus
+      ? "personal"
+      : focus === counter
+        ? "scout"
+        : "team";
+  const cue = focus
+    ? self?.goalie && source === "scout"
+      ? goalieCounters[focus.key]?.action
+      : topics[focus.key].action
+    : self?.recap?.plan.before;
+  return {
+    cue,
+    counter,
+    focus,
+    role: self?.role,
+    source,
+    team,
+    against,
+    recap: self?.recap,
+  };
 }

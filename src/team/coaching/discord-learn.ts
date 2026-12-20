@@ -5,11 +5,13 @@ import type { MessageRows } from "../../protocol";
 import { exercise } from "../../training/away/session";
 import { previewDrill } from "../../training/practice";
 import { relatedSkill, skills, stages } from "../../training/skills";
-import { draftReasons, draftSummary } from "../smartmatch/reasons";
-import { button, check, keyOf, row, type Training } from "./discord-controls";
+import { check, keyOf, row, type Training } from "./discord-controls";
+import { focusButton, recordingFocus } from "./discord-focus";
 import { drillLinks, observation } from "./discord-game";
 import { drillOption, lesson } from "./discord-library";
+import { lineup } from "./discord-lineup";
 import { sessionMenu } from "./discord-plan";
+import { topicLesson } from "./lessons";
 import {
   clipSources,
   lessons,
@@ -17,7 +19,7 @@ import {
   recordingDates,
   sample,
 } from "./practice-reads";
-import { count, sampleLabel } from "./reads";
+import { comparisonGames, count, sampleLabel } from "./reads";
 import { topics } from "./topics";
 
 function skillMenu(c: Training, goalie: boolean) {
@@ -91,6 +93,35 @@ function path(c: Training, drill: boolean) {
   );
 }
 
+type Profile = ReturnType<typeof profiles>[number];
+
+function reportMenu(
+  c: Training,
+  all: Profile[],
+  prefix: string,
+  target?: Profile,
+) {
+  const rows: MessageRows = [];
+  for (let i = 0; i < all.length; i += 25) {
+    const part = all.slice(i, i + 25);
+    rows.push(
+      c.select(
+        "coach-person",
+        all.length <= 25
+          ? "Choose a report"
+          : `Reports ${i + 1} to ${i + part.length}`,
+        part.map((p) => ({
+          label: p.label,
+          value: keyOf(p.subject),
+          default: p === target,
+        })),
+        prefix + i,
+      ),
+    );
+  }
+  return rows;
+}
+
 // Choices are short references to a live, role-filtered report. A changed
 // roster or revoked attribution must not move a stale selection to someone else.
 function reports(c: Training, action: string) {
@@ -101,15 +132,25 @@ function reports(c: Training, action: string) {
   const [source, game] = group.split(".");
   const all = profiles(c.data, c.staff, goalie);
   const selected = action === "coach-person" ? c.value : source;
+  // Staff can explicitly open a player's report. Never use the first
+  // person on the roster as the fallback when the group has no evidence.
+  if (action === "coach-person") check(selected, "Review unavailable.");
   const target = selected
     ? all.find((p) => keyOf(p.subject) === selected)
-    : all[0];
+    : all.find((p) => p.subject.kind !== "player");
   if (!target) {
     check(!selected, "Review unavailable.");
     return c.page(
       goalie ? "Goalie coaching" : "Coaching",
-      [goalie ? "No goalie footage reviewed" : "No observations yet"],
       [
+        all.length
+          ? "No team observations yet"
+          : goalie
+            ? "No goalie footage reviewed"
+            : "No observations yet",
+      ],
+      [
+        ...reportMenu(c, all, prefix),
         row(
           goalie ? c.button("goalies", "Goalies") : c.button("skills", "OnIce"),
           c.home,
@@ -143,11 +184,22 @@ function reports(c: Training, action: string) {
     const { f, setup } = primary;
     const path = relatedSkill(setup.i, setup.net);
     const topic = topics[f.key];
+    const decision = topicLesson(f.key);
+    const context = comparisonGames(f).find((g) => g.seen)?.session;
+    const card = c.data.learning?.cards.find(
+      (o) =>
+        o.source === target.subject.kind &&
+        o.key === f.key &&
+        o.samples.some((s) =>
+          date ? s.game === date.id : s.session === context,
+        ),
+    );
     lines.push(
       observation(f),
       date ? "" : sampleLabel(f),
-      topic.observed,
-      topic.action,
+      `**Counted** ${topic.observed}`,
+      decision?.cue ?? topic.action,
+      decision?.check ?? "",
     );
     if (picks.length > 1)
       rows.push(
@@ -164,7 +216,13 @@ function reports(c: Training, action: string) {
         ),
       );
     rows.push(...drillLinks(c, [setup]));
-    if (path) rows.push(row(c.button("skill", path.title, path.id)));
+    if (path || card)
+      rows.push(
+        row(
+          ...(path ? [c.button("skill", path.title, path.id)] : []),
+          ...(card ? [recordingFocus(c, card, date?.id)] : []),
+        ),
+      );
   } else if (recap) {
     lines.push(
       date
@@ -174,7 +232,17 @@ function reports(c: Training, action: string) {
       recap.plan.during,
       recap.plan.measure,
     );
-    rows.push(...drillLinks(c, [], recap.drill));
+    const card =
+      target.subject.kind === "personal" &&
+      c.data.learning?.cards.find(
+        (o) => o.source === "report" && o.samples[0]?.game === recap.gameId,
+      );
+    if (card) {
+      rows.push(
+        ...drillLinks(c, [card.lesson.ice]),
+        row(focusButton(c, card.id)),
+      );
+    } else rows.push(...drillLinks(c, [], recap.drill));
   } else lines.push("No clear observations");
   for (let i = 0; i < dates.length; i += 24) {
     const part = dates.slice(i, i + 24);
@@ -196,24 +264,7 @@ function reports(c: Training, action: string) {
       ),
     );
   }
-  if (all.length > 1)
-    for (let i = 0; i < all.length; i += 25) {
-      const part = all.slice(i, i + 25);
-      rows.push(
-        c.select(
-          "coach-person",
-          all.length <= 25
-            ? "Choose a report"
-            : `Reports ${i + 1} to ${i + part.length}`,
-          part.map((p) => ({
-            label: p.label,
-            value: keyOf(p.subject),
-            default: p === target,
-          })),
-          prefix + i,
-        ),
-      );
-    }
+  if (all.length > 1) rows.push(...reportMenu(c, all, prefix, target));
   rows.push(
     row(
       ...(clipSources(c.data, c.staff).length
@@ -224,24 +275,6 @@ function reports(c: Training, action: string) {
     ),
   );
   return c.page(goalie ? "Goalie coaching" : "Coaching", lines, rows);
-}
-
-function lineup(c: Training) {
-  const { draft, next, hone } = c.data;
-  check(c.staff && hone && draft && next, "Lineup unavailable.");
-  return c.page(
-    "Why these lines",
-    [
-      `${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
-      draftSummary(draft),
-      ...draftReasons(draft).map(
-        ({ title, facts }) => `**${title}** · ${facts.slice(0, 2).join(" · ")}`,
-      ),
-      ...draft.highlights.slice(0, 2).map(escapeMarkdown),
-      ...draft.tradeoffs.slice(0, 2).map(escapeMarkdown),
-    ],
-    [row(button(`tm:game:${next.id}:manage`, "Manage game"), c.home)],
-  );
 }
 
 export function learnAction(c: Training, action: string) {

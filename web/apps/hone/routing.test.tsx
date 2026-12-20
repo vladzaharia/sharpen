@@ -143,6 +143,31 @@ describe("Hone navigation", () => {
     expect(honeHistory(previous, 7).at(-1)).toEqual({ page: 7 });
   });
 
+  it("keeps a coaching recording through practice and forgets it when another topic is selected", () => {
+    const entry = honeEntry({
+      section: "focus",
+      game: "earlier",
+      detail: "card",
+    });
+    expect(entry).toEqual({ page: "focus", detail: "card", game: "earlier" });
+    for (const detail of ["recap", "team"])
+      expect(
+        honeEntry({ section: "focus", detail, game: "old-game" }),
+      ).toStrictEqual({ page: "focus", detail });
+    const visit = honeHistory([entry], { page: 2, detail: "2s" });
+    const back = honeHistory(visit, "back");
+    expect(back).toStrictEqual([entry]);
+    const pick = honeHistory(back, {
+      choose: "another",
+      recording: "day-three",
+    });
+    expect(pick.at(-1)?.game).toBe("day-three");
+    expect(honeHistory(pick, { choose: "team" })[0]).toStrictEqual({
+      page: "focus",
+      detail: "team",
+    });
+  });
+
   it("keeps the deep link on return from a drill and discards its filters at the hub", () => {
     const review = honeEntry({
       section: "players",

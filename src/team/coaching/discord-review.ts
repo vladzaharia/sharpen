@@ -7,11 +7,13 @@ import { filmClock, filmFacts } from "../film-facts";
 import type { Film } from "../film-types";
 import { resultLineOf } from "../result";
 import { check, keyOf, row, type Training } from "./discord-controls";
+import { gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import {
   comparisonGames,
   forGame,
   gameDates,
+  groupFindings,
   sampleLabel,
   teachingSetup,
 } from "./reads";
@@ -86,13 +88,23 @@ function recapLines(review: Recap, facts: string[]) {
 }
 
 function review(c: Training, action: string) {
-  const { evidence } = c.data;
-  check(c.data.plus && evidence, "Review unavailable.");
-  const source = c.staff ? evidence.team : evidence.personal;
+  const { evidence, last, learning } = c.data;
+  check(c.data.hone && c.data.plus && evidence, "Review unavailable.");
+  const source = c.staff ? groupFindings(evidence) : evidence.personal;
   const recaps = c.staff
     ? []
     : (c.data.reviews?.filter((r) => r.personId === c.actor.personId) ?? []);
-  const dates = gameDates(source, recaps);
+  // Keep dated team replay access even if all the decisions were personal.
+  const dates = gameDates(c.staff ? evidence.team : source, recaps);
+  // A player may have chosen a team decision privately. The comparison
+  // belongs to that fixture, without creating an individual observation.
+  const latest = !c.staff && learning?.personal?.latest;
+  if (latest && !dates.some((d) => d.id === latest.game))
+    dates.push({ id: latest.game, title: latest.title, at: latest.startsAt });
+  if (last && learning?.recap && !dates.some((d) => d.id === last.id)) {
+    dates.push({ id: last.id, title: last.title, at: last.startsAt });
+  }
+  dates.sort((a, b) => b.at - a.at);
   const title = c.staff ? "Team review" : "My review";
   const [selected, version] = c.arg.split(".");
   const key = action === "review" ? (c.value ?? selected) : selected;
@@ -133,7 +145,8 @@ function review(c: Training, action: string) {
     );
   }
 
-  const lines = [label];
+  const saved = gameCues(c, date.id);
+  const lines = [label, ...saved.lines];
   if (
     c.sql
       .exec(
@@ -175,11 +188,18 @@ function review(c: Training, action: string) {
         (player.control ? ` · ${sampleTime(player.control)} on puck` : ""),
     );
   const focus =
-    action === "finding" ? scoped.find((f) => f.key === c.value) : scoped[0];
+    action === "finding"
+      ? scoped.find((f) => f.key === c.value)
+      : (scoped.find((f) => f.key === saved.preferred) ?? scoped[0]);
   if (action === "finding") check(focus, "Finding unavailable.");
   if (focus) {
     const t = topics[focus.key];
-    lines.push(observation(focus), t.observed, t.action, t.more ?? "");
+    lines.push(
+      observation(focus),
+      t.observed,
+      saved.shown.has(t.action) ? "" : t.action,
+      t.more ?? "",
+    );
     const overall = source.find((f) => f.key === focus.key);
     if (
       overall &&
@@ -190,7 +210,8 @@ function review(c: Training, action: string) {
         `Across ${sampleLabel(overall)} · ${overall.hits} of ${overall.seen}`,
       );
   }
-  if (!recap && !focus) lines.push("No clear observations");
+  if (!recap && !focus && !saved.lines.length)
+    lines.push("No clear observations");
   const rows: MessageRows = [];
   const from = Math.floor(index / 25) * 25;
   if (dates.length > 1)
@@ -220,9 +241,16 @@ function review(c: Training, action: string) {
         game,
       ),
     );
+  const practice = reviewPractice(c, date.id, focus?.key);
+  if (practice) saved.buttons.unshift(practice.button);
   rows.push(
-    ...drillLinks(c, focus ? [teachingSetup(focus.key)] : [], recap?.drill),
+    ...drillLinks(
+      c,
+      [practice?.setup ?? (focus && teachingSetup(focus.key)), ...saved.setups],
+      recap?.drill === practice?.setup.i ? undefined : recap?.drill,
+    ),
   );
+  if (saved.buttons.length) rows.push(row(...saved.buttons));
   const nav = [];
   const previous = dates[from - 25],
     next = dates[from + 25];

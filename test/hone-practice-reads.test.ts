@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  decisionExample,
   exampleFor,
   lessons,
   profileKey,
@@ -205,6 +206,58 @@ describe("coaching from reviewed opportunities", () => {
       recap: { role: "skater" },
     });
   });
+  it("offers only competitive group choices while keeping session evidence in the right profile", () => {
+    const d = data();
+    if (!d.evidence) throw Error("Missing evidence");
+    const practice = read("touch");
+    practice.games = [row("session", 600, "practice")];
+    d.evidence.team.unshift(practice, read("ownClear", 0));
+    d.evidence.personal.unshift(practice);
+    d.evidence.players[0]?.findings.unshift(practice);
+    for (const staff of [false, true]) {
+      const list = profiles(d, staff);
+      const team = list.find((p) => p.subject.kind === "team");
+      const personal = list.find(
+        (p) => profileKey(p) === (staff ? "player-one" : "personal"),
+      );
+      if (!team || !personal) throw Error("Missing profiles");
+      expect(team.findings.map((f) => f.key)).toEqual(["press2"]);
+      expect(sample(team).dates.map((g) => g.id)).toEqual(["league"]);
+      expect(sample(personal, "session").findings.map((f) => f.key)).toEqual([
+        "touch",
+      ]);
+    }
+  });
+
+  it("requires a real risk and preserves successful technique examples in the same context", () => {
+    for (const key of ["offside", "ownClear", "touch", "hold"] as const) {
+      const f = read(key);
+      const g = f.games[1];
+      if (!g) throw Error("Missing game");
+      const risk = key === "offside" || key === "ownClear";
+      if (risk) g.clips.reverse();
+      expect(decisionExample(f)?.clip.matched).toBe(risk);
+      g.clips = g.clips.filter((clip) => clip.matched !== risk);
+      if (risk) {
+        expect(exampleFor(f)).toBeUndefined();
+        expect(decisionExample(f, "league")).toBeUndefined();
+      } else {
+        expect(exampleFor(f)).toEqual({ game: "league", watch: "league0" });
+      }
+      expect(decisionExample(f, "friendly")?.row.id).toBe("friendly");
+      expect(decisionExample(f, "removed")).toBeUndefined();
+    }
+    expect(exampleFor(read("offside", 0))).toBeUndefined();
+    expect(exampleFor(read("touch", 4))).toEqual({
+      game: "league",
+      watch: "league0",
+    });
+    expect(exampleFor(read("scout3"))).toEqual({
+      game: "league",
+      watch: "league0",
+    });
+  });
+
   it("teaches errors and successful reads in the right direction without counting a missing clip as a miss", () => {
     for (const key of ["offside", "ownClear"] as const) {
       expect(exampleFor(read(key))).toEqual({

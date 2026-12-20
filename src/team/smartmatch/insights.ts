@@ -1,6 +1,8 @@
 import { POSITION_GROUP_NAMES, SKATERS } from "../../copy";
 import { goaliesIn, seated } from "../availability";
-import { matchupAdvisory } from "../coaching/signals";
+import { type Evidence, evidence } from "../coaching/evidence";
+import { matchupAdvisory, type PressureExample } from "../coaching/signals";
+import { digest } from "../coaching/study-library";
 import { onIce, slotTitle } from "../lineup-slots";
 import { teamPlayerKinds } from "../positions";
 import { isPositionsNote, REBUILD_FAILED, readRoster } from "../roster";
@@ -14,8 +16,10 @@ import {
   validShape,
 } from "./ranking";
 import type { DraftLine } from "./reasons";
+import { reviewLinks } from "./review-links";
 import type { Contribution } from "./sources";
 import { levelsFor, modelVersion, pairsFor } from "./store";
+import { reviewUnits, type UnitReview } from "./unit-review";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -28,7 +32,14 @@ export type DraftInsights = {
   open: number;
   /** Older cached reads contain only the summary copy. */
   lines?: DraftLine[];
-  comparison?: { gains: string[]; costs: string[]; caution?: string };
+  units?: UnitReview[];
+  comparison?: {
+    gains: string[];
+    costs: string[];
+    caution?: string;
+    review?: UnitReview;
+    related?: UnitReview[];
+  };
   highlights: string[];
   tradeoffs: string[];
   matchup: {
@@ -37,6 +48,8 @@ export type DraftInsights = {
     attempts: number;
     reviewedOnly?: true;
     unclear?: number;
+    matched?: number;
+    examples?: PressureExample[];
   } | null;
   alternative: { from: string; to: string } | null;
 };
@@ -62,7 +75,12 @@ const differences: Record<Contribution, [string, string]> = {
   matchup: ["Better support against pressure", "Less support against pressure"],
 };
 
-function describe(change: Comparison, slots: Seat[]) {
+function describe(
+  change: Comparison,
+  slots: Seat[],
+  review?: UnitReview,
+  related?: UnitReview[],
+) {
   const { before, after, from, to } = change;
   // A trade can improve one factor but cost more elsewhere. This is a
   // comparison, never a recommendation to override an existing draft.
@@ -83,7 +101,13 @@ function describe(change: Comparison, slots: Seat[]) {
       ? "Removing one game changes the comparison"
       : undefined;
   return {
-    comparison: { gains, costs, caution },
+    comparison: {
+      gains,
+      costs,
+      caution,
+      ...(review && { review }),
+      ...(related?.length && { related }),
+    },
     // Older clients still show the comparison as a single list.
     tradeoffs: [title, ...gains, ...costs, ...(caution ? [caution] : [])],
   };
@@ -96,6 +120,7 @@ export function draftInsights(
   teamId: string,
   gameId: string,
   now = Math.floor(Date.now() / 1000),
+  report?: Evidence,
 ): DraftInsights | null {
   const { options, honePlusEnabled } = lineupSettings(sql, teamId);
   if (!options.lineupEnabled || options.method !== "smartmatch") return null;
@@ -142,19 +167,49 @@ export function draftInsights(
     "smartmatch",
   );
   const { historicalPairs, projection } = history;
-  const comparison = compareDraft(
+  const input = projection ?? {
+    gameId,
+    positional: options.matchPositions,
+    availability: [],
+    production: [],
+    signals: null,
+  };
+  const levels = levelsFor(sql, teamId, ids);
+  const prior = historicalPairs ?? {};
+  const { current, alternative: standard } = compareDraft(
     slots,
-    projection ?? {
-      gameId,
-      positional: options.matchPositions,
-      availability: [],
-      production: [],
-      signals: null,
-    },
-    levelsFor(sql, teamId, ids),
-    historicalPairs ?? {},
+    input,
+    levels,
+    prior,
   );
-  const { current, alternative } = comparison;
+  let visible = report;
+  const unitLink = reviewLinks(
+    () => (visible ??= evidence(sql, teamId, now, undefined, true)),
+  );
+  // The shadow search may break a tie between legal, stable exchanges.
+  // Neither these decisions nor the viewer’s focus enter generation.
+  const observations = honePlusEnabled
+    ? reviewUnits(
+        sql,
+        teamId,
+        gameId,
+        now,
+        slots,
+        input,
+        levels,
+        prior,
+        standard,
+      )
+    : undefined;
+  const tested = observations?.alternative;
+  const selected =
+    tested && (!standard || tested.change.gain >= standard.gain)
+      ? tested
+      : undefined;
+  const alternative = selected?.change ?? standard;
+  const suggested = selected && unitLink(selected.review);
+  const related = (selected?.related ?? observations?.standard)?.map(unitLink);
+  const together = observations?.current.map(unitLink);
   const units = current.flatMap((c) => c.units);
   const highlights: string[] = [];
   const skaters = units.reduce((n, u) => n + u.size, 0);
@@ -192,27 +247,54 @@ export function draftInsights(
     );
   }
   const signals = projection?.signals;
-  const matchup =
-    signals?.pressure && current.some((c) => c.trace.matchup !== undefined)
-      ? {
-          pressure: signals.pressure,
-          games: signals.games,
-          attempts: signals.attempts,
-        }
-      : honePlusEnabled && !disabled.includes("matchup")
-        ? matchupAdvisory(sql, teamId, gameId)
-        : null;
+  let matchup: DraftInsights["matchup"] = null;
+  if (signals?.pressure && current.some((c) => c.trace.matchup !== undefined)) {
+    matchup = {
+      pressure: signals.pressure,
+      games: signals.games,
+      attempts: signals.attempts,
+    };
+  } else if (honePlusEnabled && !disabled.includes("matchup")) {
+    matchup = matchupAdvisory(sql, teamId, gameId, now, visible);
+  }
+  const lines = draftLines(slots, current, history);
+  const version = modelVersion(sql, teamId, gameId);
+  const connected = lines.flatMap((line) => line.connected ?? []);
+  // The roster version covers seat changes. Bind a manual exchange to
+  // its exact evidence too, including retracted links and corrected reads.
+  const evidenceVersion =
+    together?.length ||
+    suggested ||
+    related?.length ||
+    connected.length ||
+    matchup?.examples?.length
+      ? -1 -
+        Number.parseInt(
+          digest([
+            version,
+            together,
+            suggested,
+            connected,
+            matchup,
+            ...(related?.length ? [related] : []),
+          ]).slice(0, 12),
+          16,
+        )
+      : version;
   const goalies = slots.filter((s) => s.position === "G" && s.personId).length;
   return {
     revision: roster.revision,
-    evidenceVersion: modelVersion(sql, teamId, gameId),
+    evidenceVersion,
     skaters,
     goalies,
     locked: slots.filter((s) => s.locked).length,
     open: slots.length - ids.length,
     highlights,
-    lines: draftLines(slots, current, history),
-    ...(alternative ? describe(alternative, slots) : { tradeoffs: [] }),
+    lines,
+    ...(together?.length ? { units: together } : {}),
+    ...(alternative
+      ? describe(alternative, slots, suggested, related)
+      : { tradeoffs: [] }),
     matchup,
     alternative: alternative
       ? { from: alternative.from, to: alternative.to }

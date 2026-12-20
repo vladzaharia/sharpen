@@ -1,7 +1,7 @@
 import { peakRating } from "./platform";
 import { catalogEntry, ratingFor, smallArea, variantId } from "./summary";
 
-function session(
+export function session(
   title: string,
   people: number,
   drills: number[],

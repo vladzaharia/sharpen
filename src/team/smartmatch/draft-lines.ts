@@ -1,6 +1,7 @@
 import { slotLine, slotTitle } from "../lineup-slots";
 import type { RosterSlot } from "../roster";
 import type { DraftHistory } from "./build";
+import type { ReplayExample } from "./film";
 import type { Ranking } from "./ranking";
 import { pairKey } from "./rating";
 import type { DraftLine } from "./reasons";
@@ -19,12 +20,36 @@ function sharedIce(ids: string[], history: DraftHistory, role: "F" | "D") {
   );
 }
 
+type Lines = DraftHistory & {
+  replayExamples?: ReadonlyMap<string, ReplayExample>;
+  chartExamples?: ReadonlyMap<string, ReplayExample>;
+};
+function sightings(places: RosterSlot[], examples: Lines["replayExamples"]) {
+  if (!examples?.size) return;
+  let best: DraftLine["connected"];
+  for (const [i, a] of places.entries()) {
+    if (!a.personId) continue;
+    for (const b of places.slice(i + 1)) {
+      if (!b.personId) continue;
+      const row = examples.get(pairKey("F", a.personId, b.personId));
+      if (
+        row &&
+        (!best ||
+          row.days > best.days ||
+          (row.days === best.days && row.seconds > best.seconds))
+      )
+        best = { slots: [a.slot, b.slot], ...row };
+    }
+  }
+  return best;
+}
+
 /** Match by actual group and number, never by index. An empty line still
  * has vacancies and locks but no scored facts. */
 export function draftLines(
   slots: RosterSlot[],
   current: Ranking["current"],
-  history: DraftHistory,
+  history: Lines,
 ): DraftLine[] {
   const disabled = history.projection?.disabled ?? [];
   const units = current.flatMap((choice) => choice.units);
@@ -59,7 +84,12 @@ export function draftLines(
     )
       line.rotation = [unit.starts, unit.ends];
     if (!disabled.includes("chemistry")) {
-      if (sharedIce(ids, history, group === "D" ? "D" : "F"))
+      const pair =
+        !disabled.includes("video") &&
+        (sightings(places, history.replayExamples) ??
+          sightings(places, history.chartExamples));
+      if (pair) line.connected = pair;
+      else if (sharedIce(ids, history, group === "D" ? "D" : "F"))
         line.sharedIce = true;
       else if (unit.shared > 0) line.familiar = true;
     }

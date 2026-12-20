@@ -1,9 +1,70 @@
 import { counted } from "../../copy";
-import { isSkaterSlot, slotKind, slotTitle } from "../lineup-slots";
+import { filmClock } from "../film-facts";
+import { isSkaterSlot, onIce, slotKind, slotTitle } from "../lineup-slots";
 import type { DraftInsights } from "./insights";
 
-/** A representative slot labels the group, never a player. Only the editor
- * resolves names from its own, revision-matched roster. */
+/** Send only display labels already visible to the viewing captain. The
+ * ranking result itself contains neither names nor person IDs. */
+export type DraftRoster = {
+  team: string;
+  game: string;
+  revision: number;
+  version: number;
+  labels: [slot: string, name: string][];
+};
+
+export function draftLabels(
+  slots: readonly { slot: string; personId?: string | null }[],
+  people: readonly { id: string; name: string; number?: string | null }[],
+): DraftRoster["labels"] {
+  const available = new Map(people.map((p) => [p.id, p]));
+  const labels: DraftRoster["labels"] = [];
+  for (const { slot, personId } of slots) {
+    if (!onIce(slot) || !personId) continue;
+    const person = available.get(personId);
+    if (!person?.name) continue;
+    const { id, name, number } = person;
+    const namesakes = people.filter((p) => p.name === name && p.id !== id);
+    if (
+      namesakes.length &&
+      (!number || namesakes.some((p) => p.number === number))
+    )
+      continue;
+    labels.push([slot, namesakes.length ? `#${number} ${name}` : name]);
+  }
+  return labels;
+}
+
+export function hubNames(
+  draft: DraftInsights,
+  team?: string,
+  next?: string,
+  roster?: DraftRoster,
+) {
+  if (
+    !team ||
+    !next ||
+    !roster ||
+    roster.team !== team ||
+    roster.game !== next ||
+    roster.revision !== draft.revision ||
+    roster.version !== draft.evidenceVersion
+  )
+    return;
+  return new Map(roster.labels);
+}
+
+type Names = ReadonlyMap<string, string>;
+
+// Only a complete set of roster matches can describe who took part.
+export function groupLabel(slots: string[], names?: Names) {
+  const players = slots.map((s) => names?.get(s));
+  return players.every(Boolean)
+    ? players.join(", ")
+    : counted(slots.length, "skater");
+}
+
+/** A representative slot labels the group, never a player. */
 export type DraftLine = {
   slot: string;
   filled: number;
@@ -13,6 +74,13 @@ export type DraftLine = {
   rotation?: [start: number, finish: number];
   familiar?: true;
   sharedIce?: true;
+  connected?: {
+    slots: [string, string];
+    days: number;
+    seconds: number;
+    source: string;
+    at: number;
+  };
   scoring?: number;
   mixed?: true;
   outlet?: true;
@@ -56,7 +124,11 @@ function factsFor(line: DraftLine) {
     const [start, finish] = line.rotation;
     facts.push(`${start} to start · ${finish} to finish`);
   }
-  if (line.sharedIce)
+  if (line.connected)
+    facts.push(
+      `Two skaters in view together for ${filmClock(line.connected.seconds)} across ${counted(line.connected.days, "date")}`,
+    );
+  else if (line.sharedIce)
     facts.push("Two teammates shared ice in multiple sessions");
   else if (line.familiar) facts.push("Teammates previously assigned together");
   if (line.outlet) facts.push("Video shows puck recovery and support");

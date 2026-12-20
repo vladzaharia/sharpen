@@ -32,7 +32,7 @@
     flex: none;
     color: var(--hone-accent);
   }
-  .hone-footer-report + .hone-footer-replay {
+  .hone-footer > a + a {
     border-block-start: 1px solid var(--line);
   }
   :where(.hone-footer-replay) .hone-footer-context {
@@ -167,5 +167,47 @@
   }
   .hone-draft-exchange {
     font-size: var(--text-sm);
+  }
+  .hone-draft-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .hone-draft-units {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-draft-units li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+  }
+  .hone-draft-units h4 {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-strong);
+  }
+  .hone-draft-units li + li {
+    margin-block-start: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+  }
+  .hone-draft-units li > p {
+    color: var(--accent);
+    font-weight: var(--label-weight);
+    font-size: var(--text-md);
+  }
+  .hone-draft-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+  .hone-draft-examples > .button {
+    flex: 1 1 auto;
   }
 }

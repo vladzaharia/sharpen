@@ -1,16 +1,21 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { clipLocation, evidence } from "../src/team/coaching/evidence";
 import {
   linked,
   opponentKey,
   resolvedOpponent,
 } from "../src/team/coaching/identity";
+import { coachingAccess } from "../src/team/coaching/service";
 import {
   matchupAdvisory,
   matchupSignals,
   signalRevision,
 } from "../src/team/coaching/signals";
+import { gamedayGame } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
+import { SMARTMATCH_GENERATOR } from "../src/team/smartmatch/engine";
+import { modelVersion } from "../src/team/smartmatch/store";
 import { workshop } from "./helpers";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
@@ -45,6 +50,7 @@ const neutral = {
 };
 const note = {
   pressure: "two",
+  matched: 12,
   attempts: 12,
   games: 3,
   unclear: 0,
@@ -295,6 +301,66 @@ describe("Hone+ fixture identity", () => {
 });
 
 describe("Hone+ reviewed exits", () => {
+  it.each(["one", "two"] as const)(
+    "counts the %s-checker exits independently of the exit result",
+    (pressure) =>
+      run((sql) => {
+        const ranking = () => modelVersion(sql, "t", "next", "ranking");
+        const baseline = ranking();
+        series(sql, pressure === "two" ? "2221" : "1112");
+        expect(advisory(sql)).toEqual({ ...note, pressure, matched: 9 });
+        const partial = revision(sql);
+        sql.exec(
+          "UPDATE hone_reads SET observed=0 WHERE metric IN ('press1','press2')",
+        );
+        expect(advisory(sql)).toEqual({ ...note, pressure, matched: 9 });
+        expect(revision(sql)).toBe(partial);
+        sql.exec(
+          "UPDATE hone_reads SET metric=? WHERE metric IN ('press1','press2')",
+          pressure === "two" ? "press2" : "press1",
+        );
+        expect(advisory(sql)).toEqual({ ...note, pressure });
+        expect(revision(sql)).not.toBe(partial);
+        expect(ranking()).toBe(baseline);
+        expect(weights(sql)).toEqual(neutral);
+      }),
+  );
+  it("keeps contrary, unclear and repeated observations out of the winning count", () =>
+    run((sql) => {
+      for (const day of [1, 2, 3]) {
+        film(sql, day, "22221", "medium");
+        film(sql, day, "12221", "deep", 0.25);
+      }
+      // One conflict per game leaves only 9 of 15 under two, below the adverse floor.
+      expect(advisory(sql)).toBeNull();
+      sql.exec(
+        "UPDATE hone_reads SET metric='press2' WHERE clip IN ('deepg1-0','deepg2-0')",
+      );
+      expect(advisory(sql)).toEqual({
+        ...note,
+        attempts: 14,
+        matched: 11,
+        unclear: 1,
+      });
+      sql.exec("UPDATE hone_reads SET observed=NULL WHERE clip='deepg3-0'");
+      expect(advisory(sql)).toEqual({
+        ...note,
+        attempts: 14,
+        matched: 11,
+        unclear: 1,
+      });
+    }));
+  it("separates decisions exactly two seconds apart on the processor clock", () =>
+    run((sql) => {
+      for (const day of [1, 2, 3]) {
+        film(sql, day, "222", "medium", 1.2);
+        film(sql, day, "1", "deep", 3.2);
+      }
+      // 8.2 - 6.2 rounds just below two seconds in binary.
+      expect(advisory(sql)).toEqual({ ...note, matched: 9 });
+      sql.exec("UPDATE hone_reads SET at=8.199999 WHERE clip='deepg1-0'");
+      expect(advisory(sql)).toBeNull();
+    }));
   it("uses classified positive and negative outcomes as reviewed attempts without inferring season ability", () =>
     run((sql) => {
       series(sql);
@@ -380,6 +446,312 @@ describe("Hone+ reviewed exits", () => {
     }));
 });
 
+const now = start - 300;
+const preview = (sql: SqlStorage, at = now) =>
+  matchupAdvisory(sql, "t", "next", at);
+const watch = (sql: SqlStorage) => preview(sql)?.examples?.map((e) => e.watch);
+function teamExits(sql: SqlStorage, exits = "2221") {
+  series(sql, exits);
+  sql.exec("UPDATE hone_reads SET jersey=NULL");
+}
+function scoutMarkers(sql: SqlStorage, side = "away", offset = 0) {
+  sql.exec(
+    `INSERT INTO hone_reads(clip,side,metric,observed,confidence,at)
+    SELECT clip,?,'scout4',1,0.98,at+? FROM hone_reads WHERE metric='press2' AND clip LIKE 'medium%'`,
+    side,
+    offset,
+  );
+}
+
+describe("Staff pressure examples", () => {
+  it("links two different games and one contrasting exit with no personal fields", () =>
+    run((sql) => {
+      teamExits(sql);
+      expect(advisory(sql)).toEqual({ ...note, matched: 9 });
+      const advice = preview(sql);
+      const current = evidence(sql, "t", now, undefined, true);
+      expect(matchupAdvisory(sql, "t", "next", now, current)).toEqual(advice);
+      expect(signalRevision(sql, "t", "next", now, current)).toBe(
+        signalRevision(sql, "t", "next", now),
+      );
+      expect(advice).toEqual({
+        ...note,
+        matched: 9,
+        examples: [
+          {
+            kind: "clip",
+            subject: "team",
+            key: "press2",
+            pressure: "two",
+            game: "g1",
+            watch: "g1-0",
+            startsAt: start - 86400,
+            at: 5,
+          },
+          {
+            kind: "clip",
+            subject: "team",
+            key: "press2",
+            pressure: "two",
+            game: "g10",
+            watch: "g10-0",
+            startsAt: start - 10 * 86400,
+            at: 5,
+          },
+          {
+            kind: "clip",
+            subject: "team",
+            key: "press1",
+            pressure: "one",
+            game: "g1",
+            watch: "g1-3",
+            startsAt: start - 86400,
+            at: 35,
+          },
+        ],
+      });
+      for (const clip of advice?.examples ?? [])
+        expect(
+          clipLocation(sql, "t", now, undefined, true, nameKey, clip.watch)
+            ?.job,
+        ).toBe(clip.game);
+      sql.exec("UPDATE hone_clips SET score=100 WHERE id='g1-1'");
+      expect(watch(sql)).toEqual(["g1-1", "g10-0", "g1-3"]);
+      sql.exec(
+        "UPDATE hone_reads SET metric=CASE metric WHEN 'press2' THEN 'press1' ELSE 'press2' END WHERE metric IN ('press1','press2')",
+      );
+      expect(preview(sql)?.examples?.map((e) => e.pressure)).toEqual([
+        "one",
+        "one",
+        "two",
+      ]);
+    }));
+
+  it("expires examples at the boundary without aging the counts or the automatic draft key", () =>
+    run((sql) => {
+      teamExits(sql);
+      const ranking = modelVersion(sql, "t", "next", "ranking");
+      sql.exec("UPDATE hone_clips SET expires=? WHERE id='g1-0'", now);
+      const before = signalRevision(sql, "t", "next", now - 1);
+      expect(signalRevision(sql, "t", "next", now - 2)).toBe(before);
+      expect(preview(sql, now - 1)?.examples?.[0]?.watch).toBe("g1-0");
+      expect(watch(sql)).toEqual(["g1-1", "g10-0", "g1-3"]);
+      expect(signalRevision(sql, "t", "next", now)).not.toBe(before);
+      expect(
+        clipLocation(sql, "t", now, undefined, true, nameKey, "g1-0"),
+      ).toBeNull();
+      sql.exec("UPDATE hone_clips SET expires=? WHERE job<>'g1'", now);
+      expect(watch(sql)).toEqual(["g1-1", "g1-2", "g1-3"]);
+      sql.exec("UPDATE hone_clips SET expires=?", now);
+      expect(preview(sql)).toEqual({ ...note, matched: 9 });
+      expect(modelVersion(sql, "t", "next", "ranking")).toBe(ranking);
+      expect(weights(sql)).toEqual(neutral);
+    }));
+
+  it("does not turn private, nearby or disputed decisions into team film", () =>
+    run((sql) => {
+      series(sql);
+      expect(preview(sql)).toEqual(note);
+      sql.exec("UPDATE hone_reads SET jersey=NULL WHERE metric='press2'");
+      expect(preview(sql)).toEqual(note);
+      sql.exec("UPDATE hone_reads SET jersey=NULL WHERE clip='g1-0'");
+      expect(watch(sql)).toEqual(["g1-0"]);
+      sql.exec("UPDATE hone_clips SET start=6 WHERE id='g1-1'");
+      sql.exec(
+        "UPDATE hone_reads SET at=7 WHERE clip='g1-1' AND metric='touch'",
+      );
+      expect(preview(sql)).toEqual(note);
+      sql.exec(
+        "UPDATE hone_numbers SET disputed=1 WHERE job='g1' AND number=2",
+      );
+      expect(preview(sql)).toEqual(note);
+      sql.exec(
+        "UPDATE hone_reads SET unit='[1,2]' WHERE clip='g1-0' AND metric='press2'",
+      );
+      expect(preview(sql)).toBeNull();
+    }));
+
+  it("omits group-only dates missing from the team film destination", () =>
+    run((sql) => {
+      for (let day = 1; day <= 11; day++) film(sql, day, "222");
+      sql.exec("UPDATE hone_reads SET jersey=NULL WHERE clip LIKE 'g11-%'");
+      const report = evidence(sql, "t", now, undefined, true);
+      expect(report.group?.find((f) => f.key === "press2")?.games[0]?.id).toBe(
+        "g11",
+      );
+      expect(
+        report.team.find((f) => f.key === "press2")?.games.map((g) => g.id),
+      ).not.toContain("g11");
+      expect(preview(sql)).toEqual({
+        ...note,
+        attempts: 33,
+        matched: 33,
+        games: 11,
+      });
+      sql.exec("UPDATE hone_jobs SET active=0 WHERE id='g1'");
+      expect(watch(sql)).toEqual(["g11-0", "g11-1"]);
+    }));
+
+  it("binds the published decision time even when the counts and job revision stay fixed", () =>
+    run((sql) => {
+      teamExits(sql);
+      const before = signalRevision(sql, "t", "next", now);
+      const automatic = modelVersion(sql, "t", "next", "ranking");
+      sql.exec(
+        "UPDATE hone_reads SET at=5.125 WHERE clip='g1-0' AND metric='press2'",
+      );
+      expect(preview(sql)?.examples?.[0]).toMatchObject({
+        at: 5.125,
+        watch: "g1-0",
+      });
+      expect(signalRevision(sql, "t", "next", now)).not.toBe(before);
+      expect(modelVersion(sql, "t", "next", "ranking")).toBe(automatic);
+      for (const at of [0, NaN, Infinity, now - 91 * 86400])
+        expect(preview(sql, at)).toEqual({ ...note, matched: 9 });
+    }));
+
+  it("requires the opponent's own published scouting marker and uses the current fixture alias", () =>
+    run((sql) => {
+      for (const day of [1, 2, 3]) {
+        film(sql, day, "2222", "medium");
+        film(sql, day, "2222", "deep", 0.4);
+      }
+      expect(preview(sql)).toEqual(note);
+      expect(
+        clipLocation(sql, "t", now, undefined, true, nameKey, "mediumg1-0"),
+      ).toBeNull();
+      scoutMarkers(sql, "home");
+      expect(preview(sql)).toEqual(note);
+      scoutMarkers(sql, "away", 1);
+      expect(preview(sql)).toEqual(note);
+      sql.exec("UPDATE hone_reads SET at=at-1 WHERE side='away'");
+      const examples = preview(sql)?.examples;
+      expect(examples?.map((e) => e.watch)).toEqual([
+        "mediumg1-0",
+        "mediumg2-0",
+      ]);
+      expect(examples?.[0]).toEqual({
+        kind: "clip",
+        subject: "scout",
+        opponent: nameKey,
+        key: "scout4",
+        pressure: "two",
+        game: "deepg1",
+        watch: "mediumg1-0",
+        startsAt: start - 86400,
+        at: 5,
+      });
+      expect(
+        clipLocation(sql, "t", now, undefined, true, nameKey, "mediumg1-0")
+          ?.job,
+      ).toBe("mediumg1");
+      expect(
+        clipLocation(sql, "t", now, undefined, false, undefined, "mediumg1-0"),
+      ).toBeNull();
+      sql.exec("UPDATE hone_jobs SET active=0 WHERE level='deep'");
+      expect(preview(sql)?.examples?.[0]?.game).toBe("mediumg1");
+      sql.exec("UPDATE hone_reads SET observed=NULL WHERE side='away'");
+      expect(preview(sql)).toEqual(note);
+    }));
+
+  it("mixes eligible team and scouting film without treating a lone contrary clip as support", () =>
+    run((sql) => {
+      film(sql, 1, "2221");
+      film(sql, 2, "2221", "medium");
+      film(sql, 3, "2221", "deep");
+      sql.exec("UPDATE hone_reads SET jersey=NULL");
+      scoutMarkers(sql);
+      expect(watch(sql)).toEqual(["g1-0", "mediumg2-0", "g1-3"]);
+      sql.exec("UPDATE hone_clips SET expires=? WHERE id<>'g1-3'", now);
+      const row = preview(sql);
+      expect(row).toMatchObject({ ...note, matched: 9 });
+      expect(row?.examples?.map((e) => [e.watch, e.pressure])).toEqual([
+        ["g1-3", "one"],
+      ]);
+    }));
+
+  it("cannot illustrate a disagreement with the surviving angle or an expired contrary read", () =>
+    run((sql) => {
+      for (const day of [1, 2, 3]) {
+        film(sql, day, "22222", "medium");
+        film(sql, day, "12222", "deep", 0.5);
+      }
+      scoutMarkers(sql);
+      sql.exec("UPDATE hone_clips SET expires=? WHERE job LIKE 'deep%'", now);
+      expect(watch(sql)).toEqual(["mediumg1-1", "mediumg2-1"]);
+      expect(preview(sql)).toMatchObject({ ...note, unclear: 3 });
+      sql.exec("UPDATE hone_clips SET expires=? WHERE id NOT LIKE '%-0'", now);
+      expect(preview(sql)).toEqual({ ...note, unclear: 3 });
+    }));
+
+  it("keeps the role, team grant and corrections on the existing read and playback paths", () =>
+    run((sql) => {
+      teamExits(sql);
+      const staffRead = (role: "captain" | "alternate" | "player" | null) => {
+        const team = coachingAccess(
+          sql,
+          { access: { manager: true }, actorId: "staff", rank: () => role },
+          "gameday",
+          "t",
+          true,
+        );
+        return matchupAdvisory(sql, team, "next", now);
+      };
+      for (const role of ["captain", "alternate"] as const)
+        expect(staffRead(role)?.examples?.[0]?.watch).toBe("g1-0");
+      expect(() => staffRead("player")).toThrow("Team unavailable");
+      expect(() => staffRead(null)).toThrow("Team unavailable");
+      expect(matchupAdvisory(sql, "u", "next", now)).toBeNull();
+      expect(
+        clipLocation(sql, "u", now, undefined, true, nameKey, "g1-0"),
+      ).toBeNull();
+      sql.exec("UPDATE games SET opponent='Other' WHERE id='g1'");
+      expect(staffRead("captain")).toBeNull();
+      expect(
+        clipLocation(sql, "t", now, undefined, true, nameKey, "g1-0"),
+      ).toBeNull();
+      sql.exec("UPDATE games SET opponent='Wolves' WHERE id='g1'");
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+      expect(preview(sql)).toBeNull();
+      expect(evidence(sql, "t", now, undefined, true).team).toEqual([]);
+      expect(
+        clipLocation(sql, "t", now, undefined, true, nameKey, "g1-0"),
+      ).toBeNull();
+    }));
+
+  it("binds the real staff draft to examples and drops them on a manager-only read", () =>
+    run((sql) => {
+      teamExits(sql);
+      sql.exec(
+        "UPDATE rosters SET generator=?,state='draft',published_slots=NULL WHERE game_id='next'",
+        SMARTMATCH_GENERATOR,
+      );
+      const snapshot = (role: "captain" | "alternate" | "player" | null) =>
+        gamedayGame(
+          sql,
+          { discordId: "staff", manager: true, rank: () => role },
+          "next",
+          null,
+          "America/Los_Angeles",
+          now,
+        );
+      const draft = (role: "captain" | "alternate") => {
+        const data = snapshot(role);
+        return data && "draftInsights" in data ? data.draftInsights : null;
+      };
+      const before = draft("captain");
+      expect(before?.matchup).toEqual(preview(sql));
+      expect(draft("alternate")?.matchup).toEqual(before?.matchup);
+      for (const role of ["player", null] as const)
+        expect(snapshot(role)).not.toHaveProperty("draftInsights");
+      sql.exec("UPDATE hone_clips SET expires=? WHERE id='g1-0'", now);
+      const after = draft("captain");
+      expect(after?.matchup?.examples?.[0]?.watch).toBe("g1-1");
+      expect(after?.evidenceVersion).not.toBe(before?.evidenceVersion);
+      expect(after?.revision).toBe(before?.revision);
+    }));
+});
+
 // Synthetic census rows exercise the future gate independently of the clip
 // reviewer. The production writer never claims a census or emits these events.
 function census(
@@ -442,6 +814,22 @@ function census(
 }
 
 describe("Hone+ measured opportunity gate", () => {
+  it("keeps both an approved census and its ranking key unchanged by advisory corrections", () =>
+    run((sql) => {
+      census(sql);
+      const measured = weights(sql);
+      const automatic = modelVersion(sql, "t", "next", "ranking");
+      const staff = modelVersion(sql, "t", "next");
+      expect(measured.pressure).toBe("two");
+      sql.exec(
+        "UPDATE hone_reads SET metric='press2' WHERE metric='press1' AND clip LIKE '%-3'",
+      );
+      expect(advisory(sql)).toEqual({ ...note, pressure: "one", matched: 9 });
+      expect(modelVersion(sql, "t", "next")).not.toBe(staff);
+      expect(modelVersion(sql, "t", "next", "ranking")).toBe(automatic);
+      expect(weights(sql)).toEqual(measured);
+    }));
+
   it("separates selected clips from a comparable five-on-five census and confirmed skater roles", () =>
     run((sql) => {
       const report = census(sql);
