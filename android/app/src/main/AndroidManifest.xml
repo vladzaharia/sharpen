@@ -33,6 +33,18 @@
                 <data android:mimeType="vnd.android.cursor.item/event" />
             </intent-filter>
         </activity>
+        <service android:name=".HockeyTile$NextGame" android:exported="true" android:icon="@drawable/app_mark"
+            android:label="@string/next_game" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service android:name=".HockeyTile$Training" android:exported="true" android:icon="@drawable/tile_training"
+            android:label="@string/widget_training" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <service android:name=".PlanRefreshService"
             android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".GameWidget" android:exported="false" android:label="@string/next_game">

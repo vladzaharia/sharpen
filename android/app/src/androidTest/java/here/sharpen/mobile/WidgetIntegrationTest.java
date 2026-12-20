@@ -8,6 +8,7 @@ import static org.junit.Assume.assumeTrue;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
@@ -244,6 +245,43 @@ public class WidgetIntegrationTest {
             if (!stride) checkNarrowRow(widget(PLAN, WidgetKind.TEAM, before, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
                     context.getString(R.string.widget_end));
         });
+    }
+
+    @Test public void quickSettingsKeepOnlyTheActionUntilThePhoneIsUnlocked() throws Exception {
+        var services = context.getPackageManager().queryIntentServices(
+                new Intent("android.service.quicksettings.action.QS_TILE").setPackage(context.getPackageName()), 0);
+        Set<String> labels = new HashSet<>();
+        for (var item : services) {
+            var service = item.serviceInfo;
+            assertEquals("android.permission.BIND_QUICK_SETTINGS_TILE", service.permission);
+            labels.add(service.loadLabel(context.getPackageManager()).toString());
+        }
+        assertTrue(labels.contains("Next game"));
+        assertTrue(labels.contains("Training"));
+        assertEquals(!stride, labels.contains("Roll call"));
+        assertEquals(stride, labels.contains("At the rink"));
+
+        Intent tap = GameLookupActivity.control(context, WidgetKind.TRAINING);
+        assertEquals(GameLookupActivity.class.getName(), tap.getComponent().getClassName());
+        assertNull(tap.getExtras());
+        assertEquals("hockey:widgetTraining", tap.getDataString());
+        String key = tap.getData().getSchemeSpecificPart();
+        Sample full = sample(practice(true));
+        Sample basic = sample(practice(false));
+        assertTrue(HockeyTile.destination(key, full.snapshot(), NOW).path().contains("section=away&detail=active"));
+        assertTrue(HockeyTile.destination(key, basic.snapshot(), NOW).path().endsWith("section=plan"));
+        assertNull(HockeyTile.destination(key, full.snapshot(), full.snapshot().expires()));
+        assertNull(HockeyTile.destination(null, full.snapshot(), NOW));
+        assertNull(HockeyTile.destination("other", full.snapshot(), NOW));
+
+        JSONObject plan = game("1", 12);
+        if (!stride) plan.put("captain", true).put("roll", new JSONObject().put("expected", 12)
+                .put("arrived", 4).put("goalies", 1).put("missing", 0).put("active", true));
+        Sample fresh = sample(data().put("plans", new JSONArray().put(plan)));
+        assertEquals(plan.getString("path"), HockeyTile.destination(WidgetKind.NEXT.action, fresh.snapshot(), NOW).path());
+        var roll = HockeyTile.destination(WidgetKind.TEAM.action, fresh.snapshot(), NOW);
+        if (stride) assertNull(roll);
+        else assertTrue(roll.path().endsWith("&tab=roll"));
     }
 
     @Test public void oneCellKeepsBothWordsOfTheJerseyOrTheFullRollCount() throws Exception {
