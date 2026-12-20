@@ -18,6 +18,8 @@ type Sql = SqlStorage;
  * Every other one needs a handler: `onGameMerged(name, handler, { tables: [...] })` in the module that owns it.
  */
 const NOT_MOVED: Record<string, string> = {
+  hone_game_focus:
+    "a captain chose the cue for one exact fixture and opponent. Cascade the absorbed game’s choice and preserve the survivor’s own selection",
   game_changes:
     "deleted with the absorbed game by `merge` itself: the league row's change history ends with it",
 };

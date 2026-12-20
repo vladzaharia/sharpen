@@ -28,6 +28,7 @@ import {
   honeView,
   opponentFor,
 } from "../src/team/coaching/view";
+import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
 import { modelVersion } from "../src/team/smartmatch/store";
@@ -791,6 +792,44 @@ describe("Game cues", () => {
       expect(data.learning?.cards.some((c) => c.key === "scout3")).toBe(false);
     }
   });
+
+  it.each([false, true])(
+    "retires a merged game’s cue without replacing the survivor’s choice (survivor chosen %s)",
+    async (keep) => {
+      await db((sql) => {
+        schedule(sql);
+        review(sql, "first", 3, [["press2", false]]);
+      });
+      const view = await read(captain);
+      const choice = await write(captain, pick(view, card(view, "team")));
+      expect(choice.learning?.team).toBeDefined();
+      await db((sql, storage) =>
+        storage.transactionSync(() => {
+          schedule(sql, "duplicate", 2);
+          const from = keep ? "duplicate" : "next";
+          const to = keep ? "next" : "duplicate";
+          if (keep)
+            sql.exec(
+              "INSERT INTO hone_game_focus(team_id,game_id,revision,selection,at) VALUES('t','duplicate',2,NULL,?)",
+              now,
+            );
+          runGameMerged(sql, from, to, now);
+          sql.exec("DELETE FROM games WHERE id=?", from);
+          expect(
+            sql.exec("SELECT game_id,revision FROM hone_game_focus").toArray(),
+          ).toEqual(keep ? [{ game_id: "next", revision: 1 }] : []);
+        }),
+      );
+      const after = await read(captain);
+      expect(after.learning?.team).toEqual(
+        keep ? choice.learning?.team : undefined,
+      );
+      if (!keep)
+        await expect(write(captain, pick(choice, null))).rejects.toThrow(
+          /changed/,
+        );
+    },
+  );
 
   it("binds even a team cue to the scheduled opponent and clock without relying on a change to the card list", async () => {
     await db((sql) => {
