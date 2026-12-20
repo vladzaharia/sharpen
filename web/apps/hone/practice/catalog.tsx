@@ -76,7 +76,11 @@ export function TrainingHeader({
         </div>
         <Button
           className="hp-open-plan"
-          aria-label={plan}
+          aria-label={
+            count
+              ? `${plan} · ${plural(count, ice ? "drill" : "exercise")}`
+              : plan
+          }
           onClick={viewPlan}
           disabled={busy}
         >
