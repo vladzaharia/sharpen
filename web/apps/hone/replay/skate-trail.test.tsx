@@ -63,11 +63,16 @@ function decoder(src = "blob:replay") {
   }) as HTMLVideoElement;
 }
 
-function start(skateLine?: boolean, first = tick(0), own = false) {
+function start(
+  skateLine?: boolean,
+  first = tick(0),
+  own = false,
+  reduced = true,
+) {
   draw.mockClear();
   vi.stubGlobal("window", {
     devicePixelRatio: 1,
-    matchMedia: () => ({ matches: true }),
+    matchMedia: () => ({ matches: reduced }),
   });
   vi.stubGlobal("getComputedStyle", () => ({
     color: "#12e8ca",
@@ -160,6 +165,204 @@ function skater(
 describe("following a sweater beyond one local track", () => {
   afterEach(() => vi.unstubAllGlobals());
   const pose = () => draw.mock.calls.at(-1)?.[0]?.pose;
+  const preview =
+    (ticks: ReplayTick[]) => (selected: ReplayTick, horizon: number) => {
+      const index = ticks.indexOf(selected);
+      return ticks
+        .slice(index, index + Math.ceil(horizon * 5))
+        .map((tick) => ({ tick, us: times.get(tick[4] ?? []) ?? -1 }));
+    };
+
+  it.each(["direct", "fresh"] as const)(
+    "moves only the lens before a %s return of #0",
+    (kind) => {
+      const direct = kind === "direct";
+      const rows = [
+        skater(0, 7, 14, 0),
+        skater(1, 7, 14, 0, 1, direct ? 4 : 0),
+        skater(2, 6, 11, 0),
+        skater(3, 19, 14, 0),
+        skater(4, 19, 14, 0),
+        skater(5, direct ? 7 : 19, 14, 0, direct ? 4 : 1),
+        skater(6, direct ? 7 : 19, 14, 0),
+      ];
+      if (direct) for (const i of [3, 4]) rows[i] = skater(i, 6, 11, 0);
+      const { surface, video, reset, settings, ctx } = start(
+        true,
+        rows[0],
+        true,
+        false,
+      );
+      const look = preview(rows);
+      Object.assign(video, { paused: false });
+      let yaw = pose()[0];
+      const initial = yaw;
+      for (let i = 1; i <= 30; i++) {
+        const t = i / 30;
+        const tick = rows[Math.floor(i / 6)];
+        if (!tick) throw Error("Missing sample");
+        reset();
+        surface.frame(video, t, tick, false, false, undefined, look);
+        const angle = pose()[0];
+        expect(angle).toBeGreaterThanOrEqual(yaw - 0.0001);
+        expect(angle - yaw).toBeLessThan(1);
+        if (t >= 0.4 && t < 1) {
+          expect(ctx.ellipse).toHaveBeenCalledTimes(1);
+          expect(ctx.keyline).not.toHaveBeenCalled();
+          expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+        }
+        if (i === 28) expect(angle - initial).toBeGreaterThan(3);
+        yaw = angle;
+      }
+      // Reacquisition has a separate clip ellipse around its new trail.
+      expect(ctx.ellipse).toHaveBeenCalledTimes(direct ? 2 : 3);
+      expect(settings.onJerseyPick).toHaveBeenCalledTimes(direct ? 1 : 2);
+      expect(settings.onJerseyPick).toHaveBeenLastCalledWith(
+        1400,
+        direct ? 7 : 19,
+      );
+      expect(ctx.keyline).toHaveBeenCalledTimes(direct ? 0 : 4);
+      surface.dispose();
+    },
+  );
+
+  it.each([
+    "wrong color",
+    "wrong number",
+    "early",
+    "no link",
+    "ambiguous",
+    "skipped",
+    "reduced motion",
+    "paused",
+  ] as const)("refuses a camera bridge on %s", (kind) => {
+    const direct = ["wrong color", "wrong number", "early", "no link"].includes(
+      kind,
+    );
+    const rows = [
+      skater(0, 7, 14, 85, 1, direct ? 4 : 0),
+      skater(1, 6, 11),
+      skater(2, 19),
+      skater(3, 19),
+      skater(4, 19),
+    ];
+    if (direct) {
+      rows[2] = kind === "early" ? skater(2, 7) : skater(2, 6, 11);
+      rows[3] = skater(3, 6, 11);
+      rows[4] = skater(
+        4,
+        7,
+        kind === "wrong color" ? 11 : 14,
+        kind === "wrong number" ? 35 : 85,
+        kind === "no link" ? 1 : 4,
+      );
+    }
+    if (kind === "ambiguous") {
+      const rival = skater(3, 20)[4]?.[0];
+      if (rival) rows[3]?.[4]?.push(rival);
+    }
+    const { surface, video, settings } = start(
+      true,
+      rows[0],
+      true,
+      kind === "reduced motion",
+    );
+    const before = pose();
+    Object.assign(video, { paused: kind === "paused" });
+    const tick = rows[1];
+    if (!tick) throw Error("Missing reading");
+    surface.frame(
+      video,
+      0.2,
+      tick,
+      false,
+      false,
+      kind === "skipped" ? [skater(1, 8, 11)] : undefined,
+      preview(rows),
+    );
+    expect(pose()).toEqual(before);
+    expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+    surface.dispose();
+  });
+
+  it("sweeps to a return outside the frame when the next map arrived late", () => {
+    const rows = Array.from({ length: 51 }, (_, i) => {
+      const row =
+        i === 0
+          ? skater(i, 7, 14, 85, 1, 0)
+          : i < 29
+            ? skater(i, 9, 11)
+            : skater(i, 10);
+      const s = row[4]?.[0];
+      if (s) s[1] = i < 29 ? 1920 : 3000;
+      return row;
+    });
+    const { surface, video, settings } = start(true, rows[0], true, false);
+    Object.assign(video, { paused: false });
+    let last = pose();
+    for (let n = 1; n <= 300; n++) {
+      const t = n / 30,
+        tick = rows[Math.floor(n / 6)];
+      if (!tick) throw Error("Missing sample");
+      surface.frame(video, t, tick, false, false, undefined, () => []);
+      const now = pose();
+      for (const j of [0, 1, 2])
+        expect(Math.abs(now[j] - last[j])).toBeLessThan(1.6);
+      if (t < 6.2) expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+      last = now;
+    }
+    expect(last[0]).toBeGreaterThan(45);
+    expect(last[2]).toBeLessThan(35);
+    expect(settings.onJerseyPick).toHaveBeenCalledTimes(2);
+    surface.dispose();
+  });
+
+  it("opens to the play during a long search and eases into the confirmed player", () => {
+    const rows = Array.from({ length: 61 }, (_, i) =>
+      i === 0
+        ? skater(i, 7, 14, 85, 1, 0)
+        : i < 39
+          ? skater(i, 9, 11)
+          : skater(i, 10),
+    );
+    for (const [i, row] of rows.entries()) {
+      const s = row[4]?.[0];
+      if (s) s[1] = i === 0 ? 1920 : i < 39 ? 900 : 2200;
+    }
+    const { surface, video, settings, ctx, reset } = start(
+      true,
+      rows[0],
+      true,
+      false,
+    );
+    const look = preview(rows);
+    Object.assign(video, { paused: false });
+    let last = pose();
+    for (let n = 1; n <= 330; n++) {
+      const t = n / 30;
+      const tick = rows[Math.floor(n / 6)];
+      if (!tick) throw Error("Missing reading");
+      reset();
+      surface.frame(video, t, tick, false, false, undefined, look);
+      const current = pose();
+      for (const j of [0, 1, 2])
+        expect(Math.abs(current[j] - last[j])).toBeLessThan(1.1);
+      if (t <= 2.6) expect(current[2]).toBe(32);
+      if (t === 5) expect(current[2]).toBeGreaterThan(48);
+      if (t < 8.2) {
+        expect(ctx.keyline).not.toHaveBeenCalled();
+        expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+      }
+      last = current;
+    }
+    expect(last[2]).toBeLessThan(33);
+    expect(settings.onJerseyPick?.mock.calls).toEqual([
+      [1485, 7],
+      [1485, 10],
+    ]);
+    expect(settings.onFollowChange.mock.calls).toEqual([[true]]);
+    surface.dispose();
+  });
   it("holds the close camera across an unlinked restart and draws only the new line after the same print is confirmed", () => {
     const { surface, ctx, video, settings, reset } = start(
       true,

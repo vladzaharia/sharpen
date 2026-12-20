@@ -1191,6 +1191,111 @@ describe("mapped replay boundaries", () => {
   });
 });
 
+describe("camera preview", () => {
+  const skating = (part: number, at: number, id = 3): ReplayTick => [
+    part,
+    10,
+    56,
+    85,
+    [[id, 1200 + at, 642, 55, 170, null, null, 2, 0, 1, 10, 0]],
+  ];
+  it.each([
+    "joined",
+    "filtered",
+    "missing microsecond",
+    "overlap",
+    "new track",
+    "cut",
+    "flat",
+  ] as const)(
+    "only uses an authorized continuous lens and respects the cue (%s)",
+    async (kind) => {
+      const next = {
+        index: kind === "filtered" ? 6 : 5,
+        start:
+          12.25 +
+          (kind === "missing microsecond"
+            ? 1e-6
+            : kind === "overlap"
+              ? -1e-6
+              : 0),
+        seconds: 2,
+        plain: kind === "flat" || undefined,
+      };
+      const { deck, video, frame, calls } = setup(
+        async (part, map) =>
+          map
+            ? Response.json(
+                Array.from({ length: 10 }, (_, i) =>
+                  skating(
+                    kind === "cut" && part === 5 ? 50 : part,
+                    i,
+                    kind === "new track" ? part : 3,
+                  ),
+                ),
+              )
+            : response(part, false),
+        { ...index, parts: [{ index: 4, start: 10.25, seconds: 2 }, next] },
+      );
+      deck.cue(10.25, 12.65);
+      deck.play();
+      await flush();
+      const a = video(0);
+      a.metadata();
+      a.present(1.91);
+      const row = frame.mock.lastCall?.[2];
+      if (!row) throw Error("No displayed sample");
+      const before = calls();
+      expect(deck.preview(row, 5).map((s) => s.us)).toEqual(
+        kind === "joined" ? [12_050_000, 12_250_000, 12_450_000] : [12_050_000],
+      );
+      expect(deck.preview(row, 0.2).map((s) => s.us)).toEqual([12_050_000]);
+      expect(deck.preview(structuredClone(row), 2)).toEqual([]);
+      expect(calls()).toEqual(before);
+      expect(frame).toHaveBeenCalledTimes(1);
+      deck.dispose();
+      expect(deck.preview(row, 5)).toEqual([]);
+    },
+  );
+  it("honors irregular sample clocks, blank rows, pending authorization and a fresh seek", async () => {
+    const pendingMap = pending<Response>();
+    const rows = Array.from({ length: 10 }, (_, i): ReplayTick => {
+      const tick = skating(4, i);
+      tick[5] = i * 200000 + 12345;
+      if (i === 3) tick[4] = null;
+      return tick;
+    });
+    const { deck, video, frame, calls } = setup(async (part, map) =>
+      !map
+        ? response(part, false)
+        : part === 4
+          ? Response.json(rows)
+          : pendingMap.promise,
+    );
+    deck.play();
+    await flush();
+    const a = video(0);
+    a.metadata();
+    a.present(0.131);
+    const first = frame.mock.lastCall?.[2];
+    if (!first) throw Error("Missing first reading");
+    expect(deck.preview(first, 5).map((s) => s.us)).toEqual([
+      10_262_345, 10_462_345, 10_662_345, 10_862_345,
+    ]);
+    a.present(1.96);
+    const last = frame.mock.lastCall?.[2];
+    if (!last) throw Error("Missing last reading");
+    expect(deck.preview(last, 5).map((s) => s.us)).toEqual([12_062_345]);
+    expect(calls()).toHaveLength(4);
+    deck.seek(101);
+    expect(deck.preview(last, 5)).toEqual([]);
+    pendingMap.resolve(Response.json(rows));
+    await flush();
+    expect(deck.preview(last, 5)).toEqual([]);
+    deck.dispose();
+  });
+});
+
 describe("skipped replay samples", () => {
   function tracked(part: number): ReplayTick[] {
     return Array.from({ length: 10 }, (_, i) => [

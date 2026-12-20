@@ -4,12 +4,15 @@ import {
   samePrint,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
-import { type Camera, camera, type Lens, type Point } from "./lens";
+import { glide } from "./camera-motion";
+import type { CameraSample } from "./deck";
+import { type Camera, camera, type Lens, type Point, type Pose } from "./lens";
 
 const center: Point = [0.5, 0.5];
 const maxSeconds = 8;
 const sampleSeconds = 1 / 5;
 export const maxObservationSeconds = 0.3;
+export const maxLinkSeconds = 2.6;
 
 // A selection can cross between independently validated parts. A blank,
 // legacy-only or ambiguous sample cannot bridge an absence.
@@ -232,7 +235,7 @@ export function continueSkater(
     // Each file can validate only its own half of a declared absence.
     // Count each measured interval once, including the return itself.
     const missedSeconds = (track.missedSeconds ?? 0) + elapsed;
-    if (missedSeconds > 2.6 + 1e-9) return null;
+    if (missedSeconds > maxLinkSeconds + 1e-9) return null;
     const steps = (track.missed ?? 0) + 1;
     if (!spot) {
       return steps < previous[13]
@@ -269,7 +272,7 @@ export function continueSkater(
   return next;
 }
 
-export type Follow = Track & { view: Camera; since: number };
+export type Follow = Track & { view: Camera; since: number; velocity?: Pose };
 
 // Pano is a 2:1 texture centered inside the 16:9 player. Offsets are CSS
 // pixels from the middle of that texture, never from the enclosing page.
@@ -382,7 +385,7 @@ export function panoTargets(
   return targets.sort((a, b) => a.x - b.x || a.y - b.y);
 }
 
-function framed(view: Camera | null, spot: ReplaySpot): view is Camera {
+export function framed(view: Camera | null, spot: ReplaySpot): view is Camera {
   if (!view) return false;
   const [, x, y, , h] = spot;
   const inside = (row: number) =>
@@ -391,7 +394,7 @@ function framed(view: Camera | null, spot: ReplaySpot): view is Camera {
   return !!inside(y) && (spot.length === 12 || !!inside(y - h));
 }
 
-function aim(view: Camera, spot: ReplaySpot) {
+export function aim(view: Camera, spot: ReplaySpot) {
   const [, x, y, , h] = spot;
   // After a declared gap the measurement may be behind the old view.
   // The source axis can still see the entire recording.
@@ -416,6 +419,49 @@ function aim(view: Camera, spot: ReplaySpot) {
   }
 }
 
+// The pan follows its target by about two response times (0.3 s). Aim
+// ahead by that much during a rush. Taper the influence of each new
+// reading and let a growing box open the shot before it reaches the glass.
+// Only uninterrupted links for the selected skater may steer the camera.
+function lead(
+  view: Camera,
+  track: Track,
+  target: Pose,
+  seconds: number,
+  samples: CameraSample[],
+): Pose {
+  const [yaw, pitch] = target;
+  let field = target[2],
+    weight = 0.4,
+    dx = 0,
+    dy = 0;
+  let current = track;
+  for (let i = 1; i < samples.length; i++) {
+    const before = samples[i - 1],
+      after = samples[i];
+    if (current.spot[13] !== 1 || !before?.tick[4] || !after?.tick[4]) break;
+    const next = continueSkater(
+      current,
+      before.tick[4],
+      after.tick[4],
+      view,
+      720,
+      (after.us - before.us) / 1e6,
+    );
+    if (!next || next.hidden) break;
+    const destination = aim(view, next.spot);
+    if (!destination) break;
+    const dt = after.us / 1e6 - seconds;
+    const w = Math.max(0, 1 - Math.abs(dt - 0.3) / 0.4);
+    dx += (destination.pose[0] - yaw) * w;
+    dy += (destination.pose[1] - pitch) * w;
+    weight += w;
+    field = Math.max(field, destination.pose[2] - 8 * dt);
+    current = next;
+  }
+  return [yaw + dx / weight, pitch + dy / weight, field];
+}
+
 // Move just the lens toward the middle of the measured box. A paused
 // selection can reframe the existing texture without an animation loop.
 export function followCamera(
@@ -424,6 +470,8 @@ export function followCamera(
   since: number,
   seconds: number,
   elapsed?: number,
+  velocity?: Pose,
+  samples?: CameraSample[],
 ): Follow | undefined {
   const { spot } = track;
   if (
@@ -435,42 +483,43 @@ export function followCamera(
     (spot.length === 12 && seconds - since >= maxSeconds)
   )
     return;
-  if (track.hidden) return { ...track, view, since };
+  if (track.hidden) return { ...track, view, since, velocity: undefined };
   const target = aim(view, spot);
   if (!target) return;
   if (elapsed === undefined) return { ...track, view: target, since };
   const [a, b, c] = view.pose;
-  const pan = target.pose[0] - a;
-  const tilt = target.pose[1] - b;
-  const zoom = target.pose[2] - c;
-  const duration = Math.max(
-    Math.abs(pan) / 48,
-    Math.abs(tilt) / 24,
-    Math.abs(zoom) / 36,
-  );
-  const step = Math.min(
-    1 - Math.exp(-elapsed * 6),
-    duration ? elapsed / duration : 1,
-  );
-  const at = (t: number) =>
-    camera(view.lens, [a + t * pan, b + t * tilt, c + t * zoom]);
-  const next = at(step);
-  if (framed(next, spot)) return { ...track, view: next, since };
+  const [yaw, pitch, field] =
+    samples && spot.length === 15
+      ? lead(view, track, target.pose, seconds, samples)
+      : target.pose;
+  // Box height changes with a stride or a partial occlusion. Let framing
+  // respond to that much more slowly than to movement across the ice.
+  const panLimit = Math.min(48, 0.45 * c + 0.8 * Math.abs(yaw - a));
+  const [x, dx] = glide(a, yaw, velocity?.[0], elapsed, 0.15, panLimit);
+  const [y, dy] = glide(b, pitch, velocity?.[1], elapsed, 0.18, 24);
+  const [z, dz] = glide(c, field, velocity?.[2], elapsed, 0.4, 16);
+  const next = camera(view.lens, [x, y, z]);
+  if (framed(next, spot))
+    return { ...track, view: next, since, velocity: [dx, dy, dz] };
   if (spot.length === 12) return;
   // Cut directly to a returning measurement outside the held crop.
   // In continuous motion, pan only as far as needed to retain the mark.
   let corrected = target;
   if (spot[12] === 1) {
-    let low = step,
+    let low = 0,
       high = 1;
     for (let i = 0; i < 6; i++) {
       const t = (low + high) / 2;
-      const candidate = at(t);
+      const candidate = camera(view.lens, [
+        x + t * (yaw - x),
+        y + t * (pitch - y),
+        z + t * (field - z),
+      ]);
       if (framed(candidate, spot)) {
         high = t;
         corrected = candidate;
       } else low = t;
     }
   }
-  return { ...track, view: corrected, since };
+  return { ...track, view: corrected, since, velocity: undefined };
 }

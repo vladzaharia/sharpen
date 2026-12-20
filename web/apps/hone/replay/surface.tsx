@@ -21,9 +21,14 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
-import { type PlayCamera, playCamera } from "./action-camera";
+import { type PlayCamera, type PlayCrop, playCamera } from "./action-camera";
 import { sameExposure } from "./clock";
-import { beforeSample, observationUs, progressiveSource } from "./deck";
+import {
+  beforeSample,
+  observationUs,
+  type Preview,
+  progressiveSource,
+} from "./deck";
 import {
   aboveSkates,
   continueSkater,
@@ -38,6 +43,7 @@ import {
   type Track,
   targetSize,
 } from "./follow";
+import { gapCamera } from "./gap-camera";
 import { lookForJersey, type Selection } from "./jersey-search";
 import {
   advanceCamera,
@@ -72,6 +78,7 @@ export type ReplaySurfaceHandle = {
     plain?: boolean,
     join?: boolean,
     skipped?: ReplayTick[],
+    preview?: Preview,
   ): void;
   clear(join?: boolean): void;
   zoom(direction: 1 | -1): void;
@@ -413,8 +420,9 @@ type Frame = {
   tick: ReplayTick | null;
   plain: boolean;
   auto?: ReturnType<typeof advanceCamera>;
-  priorPlay?: PlayCamera;
+  priorPlay?: PlayCrop;
   play?: PlayCamera;
+  preview?: Preview;
 };
 
 function available(
@@ -464,7 +472,16 @@ export function mountSurface(
   const ctx = layer.getContext("2d");
   if (!ctx) return;
   let settings: Settings = {};
-  let gpu: ReturnType<typeof videoMesh> | undefined;
+  // Compile the projection while the movie loads. Waiting for the first
+  // playing picture can consume several frames on a cold GPU.
+  const prepareMesh = () => {
+    try {
+      return videoMesh(base);
+    } catch {
+      return null;
+    }
+  };
+  let gpu = prepareMesh();
   let backing: HTMLCanvasElement | undefined;
   let current: Frame | undefined;
   let requestedPuck: number | undefined;
@@ -472,6 +489,7 @@ export function mountSurface(
   let view: Camera | null = null;
   let manual: Pose | undefined;
   let following: Selection | undefined;
+  let pendingCrop: PlayCrop | undefined;
   // A late chapter can carry one pending selection, never a video, decoded
   // picture or unvalidated overlay. A cancellation invalidates it immediately.
   let pending:
@@ -551,6 +569,16 @@ export function mountSurface(
     present?.();
   };
   const clear = (join = false) => {
+    const crop = join && current?.tick?.[4]?.length && current.play;
+    pendingCrop = crop
+      ? {
+          u: crop.u,
+          v: crop.v,
+          zoom: crop.zoom,
+          velocity: crop.velocity,
+          seconds: crop.seconds,
+        }
+      : undefined;
     const keep =
       join && current?.tick?.[4] && following?.spot.length === 15
         ? { track: following, seconds: current.seconds, spots: current.tick[4] }
@@ -620,6 +648,8 @@ export function mountSurface(
           seconds,
           dot ? { x: dot[1], y: dot[2] } : undefined,
           current.priorPlay,
+          current.preview,
+          puckPaths,
         );
         view = current.play.view;
       }
@@ -736,7 +766,6 @@ export function mountSurface(
     if (!available(current, settings.lens)) return clear();
     try {
       try {
-        if (gpu === undefined) gpu = videoMesh(base);
         if (gpu && !gpu.upload(video)) {
           gpu.dispose();
           gpu = null;
@@ -767,6 +796,7 @@ export function mountSurface(
     plain = false,
     join = false,
     skipped?: ReplayTick[],
+    preview?: Preview,
   ) => {
     cancelPresented?.();
     if (plain && manual) {
@@ -881,6 +911,8 @@ export function mountSurface(
       }
       if (active) {
         const track = active.search ? null : next(active, active.view);
+        const moving =
+          preview && tick && !reduced?.matches && (!video.paused || join);
         // The measurement chain already passed. Limit the camera motion
         // for a late picture independently of the observation clock.
         const nextFollow =
@@ -891,14 +923,34 @@ export function mountSurface(
                 active.since,
                 seconds,
                 Math.min(displayStep, maxObservationSeconds),
+                active.velocity,
+                moving && !track.hidden && !skipped?.length
+                  ? preview(tick, 1)
+                  : undefined,
               )
             : undefined;
         const spots = tick?.[4];
         const measured = spots && observationUs(spots);
+        const guide = (next: Selection) =>
+          moving &&
+          typeof measured === "number" &&
+          start !== undefined &&
+          elapsed > 0 &&
+          (next.hidden || active.hidden || active.approaching)
+            ? gapCamera(
+                active,
+                next,
+                start,
+                seconds,
+                tick,
+                preview,
+                !!skipped?.length,
+              )
+            : next;
         const selection = trace(nextFollow, spots, seconds, trail);
         if (selection) {
           selection.pinned = active.pinned;
-          follow(selection, !!held);
+          follow(guide(selection), !!held);
         } else if (
           settings.onJerseyPick &&
           settings.overlay &&
@@ -917,12 +969,8 @@ export function mountSurface(
           !skipped?.some((row) => !row[4]) &&
           replayFrameAllowed(video, seconds, settings.lens, tick)
         ) {
-          const result = lookForJersey(
-            active,
-            spots,
-            measured,
-            seconds,
-            !!skipped?.length,
+          const result = guide(
+            lookForJersey(active, spots, measured, seconds, !!skipped?.length),
           );
           if (!result.search) resumed = result;
           follow(result, !!held || !!resumed);
@@ -953,7 +1001,12 @@ export function mountSurface(
         previous && sameExposure(previous.seconds, seconds)
           ? previous.puckFocus
           : requestedPuck,
-      priorPlay: cut ? undefined : previous?.play,
+      priorPlay: cut
+        ? undefined
+        : join
+          ? (current?.play ?? pendingCrop)
+          : previous?.play,
+      preview,
       auto: tick
         ? advanceCamera(
             tick,
@@ -964,6 +1017,7 @@ export function mountSurface(
       source: video.currentSrc,
       local: video.currentTime,
     };
+    pendingCrop = undefined;
     requestedPuck = undefined;
     upload();
     // A deferred handoff is visible only after both layers drew successfully.
@@ -982,7 +1036,7 @@ export function mountSurface(
     recover();
   };
   const restored = () => {
-    gpu = undefined;
+    gpu = prepareMesh();
     if (backing) backing.width = 0;
     backing = undefined;
     ctx.clearRect(0, 0, layer.width, layer.height);
@@ -1189,10 +1243,14 @@ export function mountSurface(
             : next.puckFocus;
       }
       const pathsChanged = next.puckPaths !== settings.puckPaths;
+      if (pathsChanged || next.pano !== settings.pano) pendingCrop = undefined;
       if (current && pathsChanged) {
-        // New path data can widen a paused shot. Forget that crop on withdrawal too.
+        // Late puck data must still pass the edge check on this picture,
+        // but should not reset an in-flight move. Recompose paused shots
+        // immediately and discard the old crop on withdrawal.
+        current.priorPlay =
+          next.puckPaths && !current.video.paused ? current.play : undefined;
         current.play = undefined;
-        current.priorPlay = undefined;
       }
       const lineChanged =
         puckChanged ||

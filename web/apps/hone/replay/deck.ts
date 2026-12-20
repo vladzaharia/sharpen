@@ -33,7 +33,7 @@ export type DeckOptions = {
     /** Intervening observations only. A single null-spots tick stops follow. */
     skipped?: ReplayTick[],
   ) => void;
-  /** Always erase pixels. A pending join can retain tentative follow state only. */
+  /** Always erase pixels. A pending join can retain tentative camera state only. */
   clear: (join?: boolean) => void;
   state: (state: DeckState) => void;
   /** Only when forward playback reaches the end of this exact cue. */
@@ -48,6 +48,7 @@ type Slot = {
   probe?: number;
   blob?: string;
   ticks?: ReplayTick[];
+  samples?: CameraSample[];
   sampleIndex?: Map<ReplaySpot[], number>;
   previous?: number | { tail: ReplayTick[]; toEdgeUs: number };
   offset: number;
@@ -63,7 +64,17 @@ type Slot = {
   cancel?: () => void;
 };
 
+// Camera composition only. Markers and tracking must still be driven by the
+// exact exposure and skipped observations handed to frame().
+export type CameraSample = { tick: ReplayTick; us: number };
+export type Preview = (tick: ReplayTick, horizon: number) => CameraSample[];
+
 const endOf = (part: ReplayPart) => part.start + part.seconds;
+const contiguous = (part: ReplayPart, next: ReplayPart) =>
+  !part.plain &&
+  !next.plain &&
+  next.index === part.index + 1 &&
+  Math.abs(next.start - endOf(part)) <= 2 * Number.EPSILON * next.start;
 // Bound only idle decoder probes. A pending fetch or seek is not a failed frame.
 const maxPictureProbes = 90;
 
@@ -568,15 +579,16 @@ export class Deck {
       const ticks: unknown = JSON.parse(await map.text());
       if (!validReplayMap(ticks, part)) throw new Error("Invalid replay map");
       slot.ticks = ticks;
+      slot.samples = ticks.map((tick, i) => ({
+        tick,
+        us: Math.round(part.start * 1e6) + (tick[5] ?? i * 200_000),
+      }));
       if (ticks.some((t) => t[4]?.some((s) => s.length === 15))) {
         slot.sampleIndex = new Map();
-        for (const [i, tick] of ticks.entries()) {
+        for (const [i, { tick, us }] of slot.samples.entries()) {
           if (!tick[4]) continue;
           slot.sampleIndex.set(tick[4], i);
-          observations.set(
-            tick[4],
-            Math.round(part.start * 1e6) + (tick[5] ?? i * 200_000),
-          );
+          observations.set(tick[4], us);
         }
       }
     }
@@ -696,12 +708,70 @@ export class Deck {
     if (
       upcoming &&
       head &&
-      upcoming.part.index === part.index + 1 &&
-      upcoming.part.start + (head[5] ?? 0) / 1e6 < this.end &&
-      Math.abs(upcoming.part.start - endOf(part)) <= 1e-6
+      contiguous(part, upcoming.part) &&
+      upcoming.part.start + (head[5] ?? 0) / 1e6 < this.end
     )
       return { end: part.seconds, tick: head };
   }
+
+  // Consult only maps already authorized for this cue. Match the decoded
+  // exposure by reference, since the seek clock may be a little ahead.
+  readonly preview: Preview = (tick, horizon) => {
+    const slot = this.current;
+    const spots = tick[4];
+    if (
+      this.disposed ||
+      !spots?.length ||
+      !slot?.samples ||
+      !slot.ticks ||
+      !(horizon > 0 && Number.isFinite(horizon)) ||
+      !slot.ready ||
+      slot.video.seeking ||
+      slot.video.error ||
+      slot.controller.signal.aborted
+    )
+      return [];
+    const first =
+      slot.sampleIndex?.get(spots) ??
+      slot.ticks.findIndex((row) => row[4] === spots);
+    const start = slot.samples[first];
+    if (!start) return [];
+    const end = Math.min(
+      Math.round(this.end * 1e6),
+      start.us + Math.round(horizon * 1e6),
+    );
+    if (start.us >= end) return [];
+    const samples = [start];
+    let last = start.us;
+    const append = (rows: CameraSample[], from: number) => {
+      for (let i = from; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || row.us >= end) return false;
+        const dt = row.us - last;
+        if (dt < 100_000 || dt > 300_000) return false;
+        samples.push(row);
+        last = row.us;
+        if (!row.tick[4]?.length) return false;
+      }
+      return true;
+    };
+    if (
+      append(slot.samples, first + 1) &&
+      this.next?.samples &&
+      this.next.handoff !== "interrupted" &&
+      !this.next.video.error &&
+      !this.next.controller.signal.aborted
+    ) {
+      const edge = this.adjacent(slot);
+      if (
+        edge &&
+        !edge.tick[5] &&
+        seamPose(slot.ticks, Math.round(edge.end * 1e6), edge)
+      )
+        append(this.next.samples, 0);
+    }
+    return samples;
+  };
 
   private advance(slot: Slot) {
     const next = this.successor(slot);
@@ -731,10 +801,7 @@ export class Deck {
       this.next?.handoff !== "interrupted" &&
       !slot.video.seeking &&
       !this.next?.video.seeking &&
-      !next.plain &&
-      next.index === slot.part.index + 1 &&
-      Math.abs(next.start - endOf(slot.part)) <=
-        2 * Number.EPSILON * next.start;
+      contiguous(slot.part, next);
     this.move(next, next.start, leading, join);
   }
 
