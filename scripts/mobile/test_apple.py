@@ -8,7 +8,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from apple import verify_health, verify_watch, verify_widget, xcode
+from apple import verify_health, verify_plans, verify_watch, verify_widget, xcode
 
 
 @patch.dict("os.environ", clear=True)
@@ -81,6 +81,30 @@ class WorkoutAccess(unittest.TestCase):
             with self.subTest(bundle=bundle, info=info, entitlements=entitlements):
                 with self.assertRaises(SystemExit):
                     verify_health(bundle, info, entitlements)
+
+
+class PlanAccess(unittest.TestCase):
+    def test_calendar_for_both_and_personal_trip_permissions_for_stride(self):
+        calendar = {"NSCalendarsFullAccessUsageDescription": "Sync events"}
+        trip = {
+            "NSLocationWhenInUseUsageDescription": "Estimate drive",
+            "NSAlarmKitUsageDescription": "Set alarm",
+            "NSRemindersFullAccessUsageDescription": "Keep duties",
+        }
+        stride, rally = "here.sharpen.stride", "here.sharpen.rally"
+        verify_plans(stride, {**calendar, **trip})
+        verify_plans(rally, calendar)
+        for bundle in (stride, rally):
+            with self.assertRaisesRegex(SystemExit, "calendar"):
+                verify_plans(bundle, {})
+        for key in trip:
+            with self.subTest(key=key):
+                incomplete = {**calendar, **trip}
+                del incomplete[key]
+                with self.assertRaisesRegex(SystemExit, key):
+                    verify_plans(stride, incomplete)
+                with self.assertRaisesRegex(SystemExit, key):
+                    verify_plans(rally, {**calendar, key: trip[key]})
 
 
 class WatchArchive(unittest.TestCase):

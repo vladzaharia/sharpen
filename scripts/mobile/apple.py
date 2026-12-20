@@ -119,6 +119,19 @@ def verify_health(bundle, info, entitlements):
         )
 
 
+def verify_plans(bundle, info):
+    require(info.get("NSCalendarsFullAccessUsageDescription"), "Missing hockey calendar access")
+    for key in (
+        "NSLocationWhenInUseUsageDescription",
+        "NSAlarmKitUsageDescription",
+        "NSRemindersFullAccessUsageDescription",
+    ):
+        if bundle == "here.sharpen.stride":
+            require(info.get(key), f"Missing Stride permission description for {key}")
+        else:
+            require(key not in info, f"Unexpected Rally permission description for {key}")
+
+
 def verify_watch(directory, bundle, info, team=None, read_entitlements=None):
     watches = list((directory / "Watch").glob("*.app"))
     if bundle != "here.sharpen.stride":
@@ -169,6 +182,7 @@ def verify(app, directory, version, code, team):
         "Unexpected signing team",
     )
     verify_health(bundle, info, entitlements)
+    verify_plans(bundle, info)
     verify_widget(directory, bundle, team, info, entitlements, signed_entitlements)
     verify_watch(directory, bundle, info, team, signed_entitlements)
     host = info["Sharpen"]["host"]
@@ -304,6 +318,7 @@ def distribute(app, version, code, output, mode):
                 binary.write_bytes(ipa.read(f"Payload/{app}.app/{info['CFBundleExecutable']}"))
                 entitlements = signed_entitlements(binary)
                 verify_health(bundle, info, entitlements)
+                verify_plans(bundle, info)
                 require(
                     entitlements.get("aps-environment") == "production",
                     "Missing production Live Activity entitlement",

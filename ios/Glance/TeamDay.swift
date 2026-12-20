@@ -54,6 +54,7 @@ struct TeamDay: Equatable, Sendable {
     let note: String
     let rollAlert: String?
     let schedule: String
+    let dressedBy: String?
     let stamp: String?
     let counts: GameActivity.Roll?
     let chip: String
@@ -72,6 +73,9 @@ struct TeamDay: Equatable, Sendable {
         let finished = date >= state.end || state.final == true
         let startLabel = state.practice ? "Practice" : date >= state.start ? "Game" : "Puck drop"
         schedule = playing ? "Scheduled end \(state.time(state.end))" : "\(startLabel) \(state.time(state.start))"
+        dressedBy = state.dress.flatMap {
+            !finished && !playing && $0 < state.start ? state.widgetTime($0, relativeTo: state.start) : nil
+        }
         let fresh = state.checked <= date && date < state.checked.addingTimeInterval(300)
         // The next-game widget can show fresh replies before the opt-in window.
         let roll = date < state.countdown && fresh ? state.roll : state.currentRoll(at: date)

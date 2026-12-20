@@ -24,14 +24,14 @@ struct HockeyShortcuts: AppShortcutsProvider {
             shortTitle: "Open calendar",
             systemImageName: "calendar"
         )
-        AppShortcut(
-            intent: GameDeparture(),
-            phrases: [
-                "When do I leave for my \(.applicationName) game", "Get my departure time in \(.applicationName)",
-            ],
-            shortTitle: "Departure time", systemImageName: "car"
-        )
         #if STRIDE
+            AppShortcut(
+                intent: GameDeparture(),
+                phrases: [
+                    "When do I leave for my \(.applicationName) game", "Get my departure time in \(.applicationName)",
+                ],
+                shortTitle: "Departure time", systemImageName: "car"
+            )
             AppShortcut(
                 intent: GameJersey(), phrases: ["Which jersey do I wear in \(.applicationName)"],
                 shortTitle: "Jersey", systemImageName: "tshirt"

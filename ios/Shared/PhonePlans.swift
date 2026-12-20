@@ -17,8 +17,8 @@ struct DeviceRequest: Decodable {
     var signedOut: Bool?
     var revoked: Bool?
     var ranges: [ConflictWindow]?
-    var time: Int64?
     #if STRIDE
+        var time: Int64?
         var workout: HealthWorkout?
         var training: TrainingRequest?
     #endif
@@ -49,7 +49,9 @@ struct DeviceRequest: Decodable {
                 throw DeviceFailure.failed
             }
         #else
-            if request.action == "training" || request.action == "workout" { throw DeviceFailure.unsupported }
+            if ["training", "workout", "drive", "wake"].contains(request.action) {
+                throw DeviceFailure.unsupported
+            }
         #endif
         if let icon = request.icon {
             guard request.action == "icon", icon.isToken(max: 32) else { throw DeviceFailure.failed }
@@ -77,11 +79,11 @@ struct DeviceReply: Encodable {
     var search: Bool?
     var busy: [String]?
     var following: String?
-    var alarms: [WakeTime]?
-    var driveMinutes: Int?
-    var estimatedAt: Int64?
     var features: [String]?
     #if STRIDE
+        var alarms: [WakeTime]?
+        var driveMinutes: Int?
+        var estimatedAt: Int64?
         var result: TrainingResult?
     #endif
 
@@ -190,12 +192,15 @@ struct PhonePlan: Codable, Sendable {
     var team: String?
     var teamId: String?
     var opponent: String?
-    var leave: Int64?
-    var arrive: Int64?
+    // Rally decodes only the team deadline, even from older offline schedules.
+    #if STRIDE
+        var leave: Int64?
+        var arrive: Int64?
+        var headHome: Int64?
+        var back: Int64?
+        var pack: Int64?
+    #endif
     var dress: Int64?
-    var headHome: Int64?
-    var back: Int64?
-    var pack: Int64?
     var jersey: String?
     var spot: String?
     var room: String?
@@ -230,6 +235,12 @@ struct PhonePlan: Codable, Sendable {
     }
 
     func validate(from: Int64, to: Int64) throws {
+        #if STRIDE
+            let deadlines = [leave, arrive, dress, pack, headHome, back]
+            if let leave, leave >= start { throw DeviceFailure.failed }
+        #else
+            let deadlines = [dress]
+        #endif
         guard id.isToken(), !title.isEmpty, title.isPlainText(300), place.isPlainText(500), destination != nil,
             zone.utf8.count <= 100, TimeZone(identifier: zone) != nil,
             start >= from - 86_400_000, end <= to + 3 * 86_400_000,
@@ -237,10 +248,10 @@ struct PhonePlan: Codable, Sendable {
             [team, opponent, jersey, spot, room].compactMap({ $0 }).allSatisfy({ $0.isPlainText(300) }),
             (duties ?? []).count <= 32, duties?.allSatisfy({ $0.isPlainText(180) }) != false,
             (bench ?? []).count <= 100, bench?.allSatisfy({ $0.isPlainText(500) }) != false,
-            [leave, arrive, dress, pack, headHome, back].compactMap({ $0 }).allSatisfy({
+            deadlines.compactMap({ $0 }).allSatisfy({
                 (start - 2 * 86_400_000...end + 2 * 86_400_000).contains($0)
             }),
-            leave.map({ $0 < start }) ?? true, reply?.opaqueID != false, teamId?.opaqueID != false
+            reply?.opaqueID != false, teamId?.opaqueID != false
         else { throw DeviceFailure.failed }
         if let dutyIds {
             guard dutyIds.count == (duties?.count ?? 0), Set(dutyIds).count == dutyIds.count,

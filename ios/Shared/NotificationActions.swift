@@ -5,7 +5,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        #if RALLY
+            if PlanNotifications.personal(notification.request.identifier) { return [] }
+        #endif
+        return [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(
@@ -117,25 +120,27 @@ struct NotificationAction: Sendable {
         {
             return
         }
-        if action == PlanNotice.done || action == PlanNotice.snooze {
-            guard let scope = store.activeScope else { return }
-            var settings = store.settings(scope: scope)
-            guard settings.alerts, let duty, duty == target.route.duty, target.now < target.route.start else {
+        #if STRIDE
+            if action == PlanNotice.done || action == PlanNotice.snooze {
+                guard let scope = store.activeScope else { return }
+                var settings = store.settings(scope: scope)
+                guard settings.alerts, let duty, duty == target.route.duty, target.now < target.route.start else {
+                    return
+                }
+                let snooze = action == PlanNotice.snooze ? target.now + 600_000 : nil
+                let choice = PhoneSettings.Duty(fingerprint: duty, snooze: snooze)
+                settings.duties[key] = choice
+                do {
+                    try store.save(settings, scope: scope)
+                } catch { return }
+                let notice = PlanNotice.packing(key: key, time: snooze, duty: duty)
+                let center = UNUserNotificationCenter.current()
+                center.removePendingNotificationRequests(withIdentifiers: [notice.id])
+                center.removeDeliveredNotifications(withIdentifiers: [notice.id])
+                if let snooze, snooze < target.route.start { try? await center.add(notice.request) }
                 return
             }
-            let snooze = action == PlanNotice.snooze ? target.now + 600_000 : nil
-            let choice = PhoneSettings.Duty(fingerprint: duty, snooze: snooze)
-            settings.duties[key] = choice
-            do {
-                try store.save(settings, scope: scope)
-            } catch { return }
-            let notice = PlanNotice.packing(key: key, time: snooze, duty: duty)
-            let center = UNUserNotificationCenter.current()
-            center.removePendingNotificationRequests(withIdentifiers: [notice.id])
-            center.removeDeliveredNotifications(withIdentifiers: [notice.id])
-            if let snooze, snooze < target.route.start { try? await center.add(notice.request) }
-            return
-        }
+        #endif
         // An expired card must never route Maps to a stale address.
         if let url = target.route.destination(for: self, now: target.now) { SceneDelegate.open(url) }
     }
@@ -144,6 +149,9 @@ struct NotificationAction: Sendable {
 extension NotificationAction {
     init?(_ response: UNNotificationResponse) {
         let request = response.notification.request
+        #if RALLY
+            guard !PlanNotifications.personal(request.identifier) else { return nil }
+        #endif
         guard request.identifier.hasPrefix(PlanNotice.prefix) || request.identifier.hasPrefix("wake."),
             let key = request.content.userInfo["plan"] as? String, key.opaqueID
         else { return nil }

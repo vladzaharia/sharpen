@@ -48,8 +48,8 @@ final class SearchShortcutTests: XCTestCase {
         schedule.plans[0].confirmed = true
         schedule.plans[0].cancelled = true
         XCTAssertTrue(HockeyGame.choices(schedule, now: schedule.at).isEmpty)
-        XCTAssertEqual(GameDeparture.authenticationPolicy, .requiresAuthentication)
         #if STRIDE
+            XCTAssertEqual(GameDeparture.authenticationPolicy, .requiresAuthentication)
             XCTAssertEqual(GameJersey.authenticationPolicy, .requiresAuthentication)
             XCTAssertEqual(PackBag.authenticationPolicy, .requiresAuthentication)
             XCTAssertEqual(AtRink.authenticationPolicy, .requiresAuthentication)

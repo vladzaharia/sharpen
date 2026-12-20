@@ -25,6 +25,7 @@ extension PhonePlan {
             state.back = back?.date
         #else
             state.captain = captain
+            if captain == true { state.dress = dress?.date }
             state.teamTask = teamTask
             state.hasLineup = bench?.isEmpty == false && published != nil
             if let roll {

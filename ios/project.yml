@@ -21,7 +21,6 @@ targetTemplates:
     sources:
       - path: Shared
         excludes:
-          - Info.plist
           - HealthWorkout.swift
           - WatchTraining.swift
       - path: ${target_name}/Assets.xcassets
@@ -33,10 +32,46 @@ targetTemplates:
     configFiles:
       Debug: ${target_name}/Product.xcconfig
       Release: ${target_name}/Product.xcconfig
+    info:
+      path: ${target_name}/Info.plist
+      properties:
+        CFBundleDisplayName: $(PRODUCT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        SharpenGlanceGroup: $(AppIdentifierPrefix)$(SHARPEN_PARENT_ID).glance
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).plans
+          - $(PRODUCT_BUNDLE_IDENTIFIER).game
+        UILaunchScreen:
+          UIColorName: Ink
+          UIImageName: Mark
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        WKAppBoundDomains: [$(PRODUCT_HOST), $(AUTH_HOST), $(LAUNCHER_HOST)]
+        Sharpen:
+          host: $(PRODUCT_HOST)
+          root: $(PRODUCT_ROOT)
+          auth: $(AUTH_HOST)
+          support: $(SUPPORT_EMAIL)
+          launcher: $(LAUNCHER_HOST)
+          calendar: $(CALENDAR_PATH)
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_FILE: Shared/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: ${target_name}/AssociatedDomains.entitlements
         SHARPEN_PARENT_ID: $(PRODUCT_BUNDLE_IDENTIFIER)
@@ -127,11 +162,19 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.stride
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSHealthUpdateUsageDescription: Save the hockey and strength workouts you choose to Apple Health.
+    info:
+      properties:
+        NSCalendarsFullAccessUsageDescription: Keep hockey plans up to date on your chosen calendar and check for conflicts on this device.
+        NSAlarmKitUsageDescription: Set a wake-up alarm for the early ice times you choose.
+        NSRemindersFullAccessUsageDescription: Keep your assigned hockey duties up to date in a separate Reminders list.
+        NSLocationWhenInUseUsageDescription: Estimate the drive from here to the rink you choose with Apple Maps.
+        NSHealthUpdateUsageDescription: Save the hockey and strength workouts you choose to Apple Health.
   Rally:
     templates: [Product]
     templateAttributes: { product: RALLY }
+    info:
+      properties:
+        NSCalendarsFullAccessUsageDescription: Keep team events up to date on your chosen calendar.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.rally

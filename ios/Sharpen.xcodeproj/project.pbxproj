@@ -1528,9 +1528,8 @@
 				CODE_SIGN_ENTITLEMENTS = Stride/AssociatedDomains.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Shared/Info.plist;
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Save the hockey and strength workouts you choose to Apple Health.";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Stride/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1570,9 +1569,8 @@
 				CODE_SIGN_ENTITLEMENTS = Stride/AssociatedDomains.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Shared/Info.plist;
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Save the hockey and strength workouts you choose to Apple Health.";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Stride/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1613,7 +1611,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Shared/Info.plist;
+				INFOPLIST_FILE = Rally/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1688,7 +1686,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Shared/Info.plist;
+				INFOPLIST_FILE = Rally/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

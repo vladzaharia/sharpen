@@ -13,7 +13,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         private weak var printout: BenchPreview?
     #endif
     private var queue: Task<Void, Never>?
-    private var estimator: DriveEstimator?
+    #if STRIDE
+        private var estimator: DriveEstimator?
+    #endif
     private var generation = 0
     private var document = 0
 
@@ -97,8 +99,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if !signedOut, let current, let affected, current != affected { return }
         generation += 1
         dismiss()
-        RinkSelections.shared.clear()
-        #if RALLY
+        #if STRIDE
+            RinkSelections.shared.clear()
+        #else
             printout?.refresh(nil)
         #endif
         BackgroundPlans.cancel()
@@ -129,13 +132,17 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func dismiss() {
         changedDocument()
-        estimator?.cancel()
+        #if STRIDE
+            estimator?.cancel()
+        #endif
         sheets.cancel()
     }
 
-    func stopDrive() {
-        if estimator != nil { dismiss() }
-    }
+    #if STRIDE
+        func stopDrive() {
+            if estimator != nil { dismiss() }
+        }
+    #endif
 
     // A delivered packing action writes the same local preferences as a refresh.
     // Serialize it with the page and reject it if the session changed while waiting.
@@ -203,11 +210,11 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if request.action == "sync", let incoming = request.snapshot {
             if let prior = store.activeScope, prior != incoming.scope {
                 store.disconnect(scope: prior, revoked: false, signedOut: false)
-                RinkSelections.shared.clear()
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
                 GameGlances.clear()
                 #if STRIDE
+                    RinkSelections.shared.clear()
                     WatchTraining.shared.clear()
                 #endif
                 store.clear()
@@ -215,9 +222,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 previous = nil
             }
             try store.save(incoming, at: deviceTime)
-            if previous == nil { RinkSelections.shared.clear() }
-            RinkSelections.shared.reconcile(incoming, now: incoming.at)
-            #if RALLY
+            #if STRIDE
+                if previous == nil { RinkSelections.shared.clear() }
+                RinkSelections.shared.reconcile(incoming, now: incoming.at)
+            #else
                 printout?.refresh(incoming)
             #endif
             schedule = incoming
@@ -264,21 +272,23 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "save":
             try await sheets.saveOnce(schedule.plan(request.plan))
             return result
-        case "drive":
-            let estimator = DriveEstimator()
-            self.estimator = estimator
-            defer { self.estimator = nil }
-            let plan = try schedule.plan(request.plan)
-            let estimate = try await estimator.estimate(plan, sheets: sheets)
-            guard generation == self.generation, store.card()?.schedule.scope == schedule.scope else {
-                throw DeviceFailure.stale
-            }
-            if let rink = estimator.approvedRink {
-                RinkSelections.shared.remember(rink, for: plan, scope: schedule.scope)
-            }
-            result.driveMinutes = estimate.minutes
-            result.estimatedAt = estimate.checked
-            return result
+        #if STRIDE
+            case "drive":
+                let estimator = DriveEstimator()
+                self.estimator = estimator
+                defer { self.estimator = nil }
+                let plan = try schedule.plan(request.plan)
+                let estimate = try await estimator.estimate(plan, sheets: sheets)
+                guard generation == self.generation, store.card()?.schedule.scope == schedule.scope else {
+                    throw DeviceFailure.stale
+                }
+                if let rink = estimator.approvedRink {
+                    RinkSelections.shared.remember(rink, for: plan, scope: schedule.scope)
+                }
+                result.driveMinutes = estimate.minutes
+                result.estimatedAt = estimate.checked
+                return result
+        #endif
         case "directions":
             let plan = try schedule.plan(request.plan)
             guard await RinkSelections.shared.open(plan, scope: schedule.scope) else {
@@ -457,11 +467,11 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         #endif
         if settings.alerts {
             if await PlanNotifications.allowed() {
-                let existing = await HockeyCalendar.shared.existingDepartures(
-                    schedule, excluding: departures, now: now)
-                guard self.generation == generation else { throw DeviceFailure.stale }
-                departures.formUnion(existing)
                 #if STRIDE
+                    let existing = await HockeyCalendar.shared.existingDepartures(
+                        schedule, excluding: departures, now: now)
+                    guard self.generation == generation else { throw DeviceFailure.stale }
+                    departures.formUnion(existing)
                     schedule.migrateChecks(from: previous?.schedule, settings: &settings)
                     let dutyIDs = Set(
                         schedule.plans.filter { $0.canOpen && $0.duties?.isEmpty == false }
@@ -515,8 +525,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         var result = reply
         result.report(settings, for: request)
         result.following = GameGlances.current(schedule)
-        result.features = ["calendar", "alerts", "save", "directions", "drive"]
+        result.features = ["calendar", "alerts", "save", "directions"]
         #if STRIDE
+            result.features?.append("drive")
             if WatchTraining.shared.available { result.features?.append("training") }
             if AppleWorkouts.available { result.features?.append("workout") }
         #endif

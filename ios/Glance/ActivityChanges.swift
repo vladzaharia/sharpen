@@ -47,7 +47,12 @@ extension GameActivity {
         trip.hasSkates = original.hasSkates
         trip.captain = original.captain
         trip.final = change.final
+        let puckShift = start.timeIntervalSince(original.start)
+        let dress =
+            change.dressMinutes.map { start.addingTimeInterval(-TimeInterval($0) * 60) }
+            ?? original.dress?.addingTimeInterval(puckShift)
         if original.captain == true {
+            trip.dress = dress
             trip.teamTask = change.teamTask
             trip.hasLineup = change.hasLineup
             if !change.final, checked < start, change.teamTask == nil {
@@ -62,10 +67,6 @@ extension GameActivity {
             trip.rinkChanged = true
             return trip
         }
-        let puckShift = start.timeIntervalSince(original.start)
-        let dress =
-            change.dressMinutes.map { start.addingTimeInterval(-TimeInterval($0) * 60) }
-            ?? original.dress?.addingTimeInterval(puckShift)
         let prepShift = (dress ?? start).timeIntervalSince(original.dress ?? original.start)
         let returnShift = end.timeIntervalSince(original.end)
         trip.pack = original.pack?.addingTimeInterval(prepShift)
