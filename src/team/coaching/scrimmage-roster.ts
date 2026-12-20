@@ -31,7 +31,7 @@ export function rosterSuggestion(sql: Sql, team: string, person: string) {
 // connected their account yet. Never give a new occupant of an old number the
 // previous player's shifts. Count *all* current teammates before resolving
 // accounts, including unlinked players and equivalent prints like 0 and 00.
-const roster = `CREATE VIEW hone_roster_numbers AS
+const roster = `CREATE VIEW IF NOT EXISTS hone_roster_numbers AS
   SELECT l.team_id,CAST(r.roster_number AS INTEGER) number,
     json_array(r.provider,r.league_ref,r.season_ref,r.league_team_ref,r.player_ref) slot,
     pl.person_id
@@ -43,7 +43,7 @@ const roster = `CREATE VIEW hone_roster_numbers AS
   WHERE l.conflict IS NULL AND l.confirmed_at=(
     SELECT max(confirmed_at) FROM available_league_links WHERE team_id=l.team_id AND conflict IS NULL
   ) AND (r.roster_number GLOB '[0-9]' OR r.roster_number GLOB '[0-9][0-9]');
-  CREATE VIEW hone_team_jerseys AS
+  CREATE VIEW IF NOT EXISTS hone_team_jerseys AS
   SELECT team_id,number,slot,CASE WHEN choices=1 THEN person_id END person_id
     FROM (
       SELECT *,count(*) OVER(PARTITION BY team_id,person_id) choices,
@@ -74,7 +74,7 @@ function capture(existing: boolean) {
 // The snapshot contains no account ids. The current, unambiguous team link
 // and an active account must still agree at every read. Manual assignments
 // take precedence even when attendance or a disputed job withholds them.
-const resolved = `CREATE VIEW scrimmage_assignments AS
+const resolved = `CREATE VIEW IF NOT EXISTS scrimmage_assignments AS
   SELECT team_id,local_date,number,person_id,0 automatic,0 hidden FROM hone_scrimmage_links
   UNION ALL
   SELECT s.team_id,s.local_date,s.number,j.person_id,1,s.hidden
@@ -106,47 +106,54 @@ function missingFrom(report: string) {
 }
 
 export function initScrimmageRoster(sql: Sql) {
+  // Replaying migrations may rebuild views and triggers. An existing snapshot
+  // can be empty after an unlink, and must never be reseeded from a later team.
+  const existing = sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_scrimmage_roster'",
+    )
+    .toArray().length;
   sql.exec(`${roster}
-    CREATE TABLE hone_scrimmage_roster (
+    CREATE TABLE IF NOT EXISTS hone_scrimmage_roster (
       team_id TEXT NOT NULL,local_date TEXT NOT NULL,number INTEGER NOT NULL,
       slot TEXT NOT NULL CHECK(json_valid(slot)),
       hidden INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY(team_id,local_date,number),
       FOREIGN KEY(team_id,local_date) REFERENCES hone_scrimmages(team_id,local_date) ON DELETE CASCADE
     );
-    ${capture(true)}
+    ${existing ? "" : capture(true)}
     ${resolved}
-    CREATE TRIGGER hone_chart_roster AFTER INSERT ON hone_scrimmages BEGIN
+    CREATE TRIGGER IF NOT EXISTS hone_chart_roster AFTER INSERT ON hone_scrimmages BEGIN
       ${capture(false)}
     END;
-    CREATE TRIGGER hone_chart_recording AFTER UPDATE OF team_id,local_date,report ON hone_scrimmages
+    CREATE TRIGGER IF NOT EXISTS hone_chart_recording AFTER UPDATE OF team_id,local_date,report ON hone_scrimmages
       WHEN ${recordingChanged} BEGIN
         DELETE FROM hone_scrimmage_roster WHERE team_id=OLD.team_id AND local_date=OLD.local_date;
       END;
-    CREATE TRIGGER hone_chart_removed AFTER UPDATE OF report ON hone_scrimmages
+    CREATE TRIGGER IF NOT EXISTS hone_chart_removed AFTER UPDATE OF report ON hone_scrimmages
       WHEN (OLD.report->'$.skaters') IS NOT (NEW.report->'$.skaters') BEGIN
         DELETE FROM hone_scrimmage_links WHERE team_id=OLD.team_id AND local_date=OLD.local_date
           AND ${missingFrom("NEW.report")};
         DELETE FROM hone_scrimmage_roster WHERE team_id=OLD.team_id AND local_date=OLD.local_date
           AND ${missingFrom("NEW.report")};
       END;
-    CREATE TRIGGER hone_chart_manual AFTER INSERT ON hone_scrimmage_links BEGIN
+    CREATE TRIGGER IF NOT EXISTS hone_chart_manual AFTER INSERT ON hone_scrimmage_links BEGIN
       DELETE FROM hone_scrimmage_roster WHERE team_id=NEW.team_id AND local_date=NEW.local_date
         AND (number=NEW.number OR slot IN (
           SELECT slot FROM hone_roster_numbers WHERE team_id=NEW.team_id AND person_id=NEW.person_id
         ));
     END;
-    CREATE TRIGGER hone_chart_unlink AFTER DELETE ON player_league_links BEGIN
+    CREATE TRIGGER IF NOT EXISTS hone_chart_unlink AFTER DELETE ON player_league_links BEGIN
       ${oldPlayer}
     END;
-    CREATE TRIGGER hone_chart_account_removed AFTER DELETE ON profiles BEGIN
+    CREATE TRIGGER IF NOT EXISTS hone_chart_account_removed AFTER DELETE ON profiles BEGIN
       ${oldProfile}
     END;
-    CREATE TRIGGER hone_chart_account_changed AFTER UPDATE OF person_id,discord_id ON profiles
+    CREATE TRIGGER IF NOT EXISTS hone_chart_account_changed AFTER UPDATE OF person_id,discord_id ON profiles
       WHEN OLD.person_id IS NOT NEW.person_id OR OLD.discord_id IS NOT NEW.discord_id BEGIN
       ${oldProfile}
     END;
-    CREATE TRIGGER hone_chart_relink AFTER UPDATE OF person_id,provider,league_ref,player_ref ON player_league_links
+    CREATE TRIGGER IF NOT EXISTS hone_chart_relink AFTER UPDATE OF person_id,provider,league_ref,player_ref ON player_league_links
       WHEN OLD.person_id IS NOT NEW.person_id OR OLD.provider IS NOT NEW.provider
         OR OLD.league_ref IS NOT NEW.league_ref OR OLD.player_ref IS NOT NEW.player_ref BEGIN
       ${oldPlayer}

@@ -324,6 +324,32 @@ describe("Dated evidence and current eligibility", () => {
     expect(await film()).toEqual([]);
   });
 
+  it("never rebuilds old chart assignments from today's roster when migration records are lost", async () => {
+    const later = "2030-01-20";
+    await add();
+    expect(session(await read()).myNumber).toBe(0);
+    await db((sql) => {
+      sql.exec(`DELETE FROM player_league_links WHERE person_id='t-a';
+        UPDATE league_roster SET removed_at=10 WHERE player_ref='ref-t-a';
+        UPDATE league_roster SET roster_number='0' WHERE player_ref='ref-t-b';
+        DROP TABLE _migrations`);
+    });
+    await evictDurableObject(workshop());
+    await unassigned(player);
+    await unassigned(teammate);
+    await db((sql) => {
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM _migrations WHERE name='team-0062-scrimmage-roster'",
+          )
+          .toArray(),
+      ).toHaveLength(1);
+      archive(sql, later);
+    });
+    expect(session(await read(teammate), later).myNumber).toBe(0);
+  });
+
   it("does not turn partner, goal or camera data into a missing skater's report", async () => {
     await db((sql) => {
       const chart = scrimmageFixture(date);
