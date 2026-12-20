@@ -1,5 +1,7 @@
 // @ts-check
+
 import assert from "node:assert/strict";
+import { visitHone } from "./hone-menu.mjs";
 import { frame as replayFrame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 
@@ -37,7 +39,7 @@ export function checkPlan(capture) {
       await button(`Edit ${title}`).click();
       await page.getByRole("menuitem", { name: action, exact: true }).click();
     };
-    await button("TrainAway").click();
+    await visitHone(page, "TrainAway Training");
     await button("First strides").click();
     await button("Edit plan").click();
     await heading("My plan");
@@ -188,7 +190,7 @@ export function checkCoaching(capture) {
     const { button, heading, back, select } = controls(t);
     const home = staff ? "Team coaching" : "My coaching";
     const id = staff ? "rally" : "stride";
-    await button("Findings").click();
+    await visitHone(page, "Findings");
     await heading("Findings");
     const audience = select(staff ? "Team or player" : "Review");
     await audience.waitFor();
@@ -222,7 +224,7 @@ export function checkCoaching(capture) {
     assert.deepEqual(traffic.clips, ["second"]);
     await back("Findings");
     await back(home);
-    await button("Coaching").click();
+    await visitHone(page, "Coaching");
     await heading("What to practice");
     await capture(t, `${id}-coaching`);
     await button("Open drill").click();
@@ -233,8 +235,8 @@ export function checkCoaching(capture) {
     );
     await back("What to practice");
     await back(home);
-    await button("Video").click();
-    await heading("Game video");
+    await button("Reviewed clips").click();
+    await heading("Reviewed clips");
     assert.equal(await button("Manage film").count(), staff ? 1 : 0);
     if (!staff) {
       assert.match(
@@ -243,7 +245,7 @@ export function checkCoaching(capture) {
       );
       await button("My review").click();
       await heading("My review");
-      await back("Game video");
+      await back("Reviewed clips");
       await select("View").selectOption("team");
       assert.equal(await button("My review").count(), 0);
       await button("Team findings").waitFor();
@@ -264,7 +266,7 @@ export function checkCoaching(capture) {
     assert.ok(drill);
     await related.press("Enter");
     await heading(drill);
-    await back("Game video");
+    await back("Reviewed clips");
     assert.equal(
       await related.evaluate((e) => e === document.activeElement),
       true,
@@ -292,15 +294,15 @@ export function checkCoaching(capture) {
         "A standalone clip never needs an archive",
       );
     }
-    await back("Game video");
+    await back("Reviewed clips");
     const before = traffic.replays.length;
     await page.getByRole("button", { name: /^Watch replay ·/ }).click();
     await replayFrame(page, "blue");
     assert.equal(traffic.replays[before]?.id, gameId);
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
-    await back("Game video");
+    await back("Reviewed clips");
     await back(home);
-    await button("OnIce").click();
+    await visitHone(page, "OnIce Training");
     await heading("OnIce Training");
     await capture(t, `${id}-ice`);
     await button("Skills").click();
@@ -313,7 +315,7 @@ export function checkCoaching(capture) {
     await button("Entering the zone").waitFor();
     await back(home);
     if (!staff) {
-      await button("Coaching").click();
+      await visitHone(page, "Coaching");
       await heading("What to practice");
       await button("Watch clip").click();
       await page
@@ -338,8 +340,11 @@ export function checkNet(capture) {
     const { page } = t;
     const { button, heading, select, back } = controls(t);
     const id = staff ? "rally" : "stride";
-    await button("Goalies").click();
-    await heading("Goaltending");
+    await visitHone(page, "Hone+ for Goalies");
+    await heading("Goalie training");
+    await heading("9 sessions");
+    await button("Goalie review").click();
+    await heading("Goalie review");
     await heading("In net");
     const markers = page.locator(".hl-reading .ui-progress-label");
     assert.deepEqual(await markers.allTextContents(), [
@@ -368,41 +373,42 @@ export function checkNet(capture) {
     await landscape(t, "Read");
     await back("What to practice");
     assert.equal(await select("Focus").inputValue(), "reset");
-    await back("Goaltending");
-    await button("Practice").click();
+    await back("Goalie review");
+    await back("Goalie training");
     await button("Crease basics").waitFor();
-    assert.equal(await page.getByText(/No shots$/).count(), 3);
     await capture(t, `${id}-crease`);
-    await button("Trio").click();
-    assert.equal(
-      await page
-        .getByRole("list", { name: "Goalie sessions" })
-        .getByRole("button")
-        .count(),
-      3,
-    );
-    await button("Goalie drills").click();
-    await heading("OnIce Training");
+    await filters(t);
+    await select("Group").click();
+    await page.getByRole("option", { name: "Trio", exact: true }).click();
+    await heading("3 sessions");
+    await button("Drills").click();
+    await heading("18 drills");
     await button("Cover a slow feed").click();
     await heading("Cover a slow feed");
     await page.getByText(/full goalie gear · Slow feeds/).waitFor();
-    await back("OnIce Training");
-    await back("Goaltending");
-    assert.equal(await button("Trio").getAttribute("aria-pressed"), "true");
+    await back("Goalie training");
+    await button("Skills").click();
+    await heading("30 skills");
+    await button("Post play").click();
+    await heading("Post play");
+    await back("Goalie training");
+    await heading("30 skills");
+    await button("Log").click();
+    await button("Sessions").click();
     await button("TrainAway").click();
-    await heading("TrainAway Training");
+    await heading("Goalie TrainAway");
     await heading("14 workouts");
-    await filters(t);
-    assert.equal(await button("Goalie").getAttribute("aria-pressed"), "true");
-    await back("Goaltending");
+    await back("Goalie training");
     await back(staff ? "Team coaching" : "My coaching");
-    await button("OnIce").click();
+    await visitHone(page, "OnIce Training");
     await heading("OnIce Training");
     await button("Skills").click();
-    await button("Goalies").click();
-    await heading("In the crease");
-    await button("Findings").click();
-    await heading("In net");
+    await heading("40 skills");
+    assert.equal(await button("Post play").count(), 0);
+    assert.equal(await button("Goalie").count(), 0);
+    await button("Drills").click();
+    await heading("36 drills");
+    assert.equal(await button("Cover a slow feed").count(), 0);
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(traffic.clips, []);
     assert.deepEqual(t.errors, []);
@@ -428,22 +434,9 @@ export function checkAway(capture) {
         ),
       );
       await capture(t, `${name}-large-home`);
-      const wraps = await page
-        .locator(".hone-destinations button")
-        .evaluateAll((items) =>
-          items
-            .filter((item) => {
-              const text = item.lastChild;
-              if (!text) return true;
-              const range = document.createRange();
-              range.selectNodeContents(text);
-              return range.getClientRects().length !== 1;
-            })
-            .map((b) => b.textContent),
-        );
-      assert.deepEqual(wraps, []);
+      assert.equal(await page.locator(".hone-destinations").count(), 0);
     }
-    await button("TrainAway").click();
+    await visitHone(page, "TrainAway Training");
     await heading(workouts);
     await page.getByRole("list", { name: "Workouts" }).waitFor();
     assert.equal(
@@ -482,14 +475,13 @@ export function checkAway(capture) {
     await heading("72 exercises");
     await capture(t, `${name}-exercises`);
     await filters(t);
-    await button("Goalie").click();
-    await heading("36 exercises");
+    assert.equal(await button("Goalie").count(), 0);
     const gear = select("Equipment");
     await gear.click();
     await page
       .getByRole("option", { name: "No equipment", exact: true })
       .click();
-    await heading("18 exercises");
+    await heading("36 exercises");
     await page
       .getByRole("searchbox", { name: "Search exercises" })
       .fill("bird");
@@ -527,7 +519,9 @@ export function checkAway(capture) {
     await button("Clear filters").click();
     await button("Saved").click();
     await heading("1 exercise");
-    await button("Skater").click();
+    await page
+      .getByRole("searchbox", { name: "Search exercises" })
+      .fill("squat");
     await heading("0 exercises");
     await button("Clear filters").click();
     await button("Bodyweight squat").click();
@@ -541,6 +535,8 @@ export function checkAway(capture) {
     await button("Resume Bodyweight squat").click();
     await page.getByText("Rest complete", { exact: true }).waitFor();
     await page.reload();
+    await heading(workouts);
+    await visitHone(page, "Overview");
     await heading(home);
     assert.ok(
       await button("Resume workout").evaluate((button) => {

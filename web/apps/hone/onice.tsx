@@ -7,6 +7,7 @@ import {
   goaliePace,
   goalieSessionPace,
   summaries,
+  validSetup,
 } from "../../../src/training/summary";
 import { plural } from "../../team/format";
 import { when } from "./data";
@@ -89,6 +90,11 @@ export function Drills({
   includeLead,
 }: Props & { selection: Selection; includeLead?: boolean }) {
   const state = data.practice;
+  const goalie =
+    state.plan?.goalie ?? selection.lead?.x.selectedGoalie ?? false;
+  const total = summaries.filter((_, i) =>
+    [1, 2, 3].some((people) => validSetup(i, people, goalie)),
+  ).length;
   const picks =
     includeLead && selection.lead
       ? [selection.lead, ...selection.more]
@@ -97,9 +103,15 @@ export function Drills({
     <section className="hone-stack">
       <div className="hone-heading">
         <h2>Drills</h2>
-        <Button onClick={() => go("basics")}>Basics</Button>
-        <Shortcut go={() => go("library")}>
-          View all {summaries.length}
+        <Button
+          onClick={() => (goalie ? go("goalies", "basics") : go("basics"))}
+        >
+          Basics
+        </Button>
+        <Shortcut
+          go={() => (goalie ? go("goalies", "library") : go("library"))}
+        >
+          View all {total}
         </Shortcut>
       </div>
       {picks.length > 0 && (

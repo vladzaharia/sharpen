@@ -1,4 +1,5 @@
 import { Play } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button, Meter, Toggle } from "../../../../packages/ui/src";
 import {
   compareTraining,
@@ -18,7 +19,6 @@ import {
   fitsTime,
   fitsTraining,
   lengths,
-  PositionFilter,
   type RatedRow,
   RatingFilters,
   type Selection,
@@ -37,7 +37,11 @@ export function SessionLibrary({
   filters: f,
   change,
   choose,
+  goalie: onlyGoalies = false,
+  actions,
 }: {
+  goalie?: boolean;
+  actions?: ReactNode;
   filters: SessionFilters;
   change: (value: SessionFilters) => void;
   choose: (index: number) => void;
@@ -45,6 +49,7 @@ export function SessionLibrary({
   const patch = (next: SessionFilters) => change({ ...f, ...next });
   const matches = quickSessions
     .flatMap<RatedRow>(({ title, setup, drills, rating }, i) => {
+      if (onlyGoalies && !setup.goalie) return [];
       const { people, goalie, minutes, basics } = setup;
       if ((f.basics && !basics) || (f.group && f.group !== groups[people]))
         return [];
@@ -100,8 +105,8 @@ export function SessionLibrary({
       setQuery={(query) => patch({ query })}
       sort={f.sort}
       setSort={(sort) => patch({ sort })}
-      quick={<PositionFilter role={f.role} set={(role) => patch({ role })} />}
-      narrow={count + Number(!!f.role)}
+      actions={actions}
+      narrow={count}
       expanded={f.expanded}
       toggle={() => patch({ expanded: !f.expanded })}
       filters={
@@ -124,11 +129,11 @@ export function SessionLibrary({
         </>
       }
       clear={
-        !!(f.query || f.role || count) &&
+        !!(f.query || count) &&
         (() => change({ expanded: f.expanded, sort: f.sort }))
       }
     >
-      <TrainingList rows={matches} label="Sessions" />
+      <TrainingList rows={matches} label="Sessions" singleRole={onlyGoalies} />
     </Catalog>
   );
 }

@@ -7,59 +7,18 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import { exercise } from "../../../../src/training/away/session";
-import { previewDrill } from "../../../../src/training/practice";
-import { quickSessions } from "../../../../src/training/sessions";
+import { peakRating } from "../../../../src/training/platform";
+import { previewDrill, ratingFor } from "../../../../src/training/practice";
+
 import { type Skill, skills, stages } from "../../../../src/training/skills";
-import {
-  goaliePace,
-  goalieSessionPace,
-} from "../../../../src/training/summary";
+import { goaliePace } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
-import { ToggleGroup } from "../lesson";
+
 import { DrillPreview } from "../lesson/preview";
 import { type Selection, SkillLibrary } from "../practice/catalog";
 import type { Props } from "./types";
 
 type Go = Props["go"];
-function PathList({ goalie, go }: { goalie: boolean; go: Go }) {
-  return (
-    <section className="hp-stack hp-sessions">
-      <div className="hp-line">
-        <h2>Skills</h2>
-        {!goalie && (
-          <Button variant="quiet" onClick={() => go("goalies", "practice")}>
-            Goalies
-            <ArrowRight size={16} aria-hidden />
-          </Button>
-        )}
-      </div>
-      <RowList
-        label="Skills"
-        cells={{ lead: true, last: true }}
-        className="hone-picks"
-      >
-        {skills
-          .filter((p) => p.goalie === goalie)
-          .map((p) => {
-            const all = stages(p);
-            const first = all[0];
-            const x = first && previewDrill(first.i, first);
-            if (!x) return null;
-            return (
-              <ListRow
-                key={p.id}
-                name={p.title}
-                lead={<DrillPreview x={x} />}
-                meta={`${plural(all.length, "drill")} · ${x.skill}`}
-                open={<button type="button" onClick={() => go("path", p.id)} />}
-              />
-            );
-          })}
-      </RowList>
-    </section>
-  );
-}
-
 export function SkillLinks({
   skill,
   go,
@@ -144,22 +103,26 @@ export function SkillDetail({
 }
 
 export function IceSkills({
+  goalie,
   filters,
   change,
   go,
 }: {
+  goalie: boolean;
   filters: Selection;
   change: (next: Selection) => void;
-  go: (page: "goalies" | "path", detail: string) => void;
+  go: (page: "path", detail: string) => void;
 }) {
   return (
     <SkillLibrary
+      singleRole
       filters={filters}
       change={change}
       rows={skills.flatMap((skill) => {
         const all = stages(skill);
-        const first = all[0];
-        const x = first && previewDrill(first.i, first);
+        if (skill.goalie !== goalie) return [];
+        const drills = all.flatMap((step) => previewDrill(step.i, step) ?? []);
+        const x = drills[0];
         return x
           ? [
               {
@@ -167,70 +130,18 @@ export function IceSkills({
                 title: skill.title,
                 role: skill.goalie ? "goalie" : "skater",
                 choose: () => go("path", skill.id),
+                rating: peakRating(drills.map((d) => ratingFor(d))),
+                minutes: drills.reduce((t, d) => t + d.minutes, 0),
+                terms: [
+                  skill.cue,
+                  ...drills.flatMap((d) => [d.title, d.skill, d.gear]),
+                ],
                 preview: <DrillPreview x={x} />,
                 meta: `${plural(all.length, "drill")} · ${x.skill}`,
               },
             ]
           : [];
       })}
-      actions={
-        <Button onClick={() => go("goalies", "practice")}>
-          Goalies <ArrowRight size={16} aria-hidden />
-        </Button>
-      }
     />
-  );
-}
-
-export function GoaliePractice({ go, filters, change, data }: Props) {
-  const size = filters.group ?? 1;
-  const sessions = quickSessions.flatMap((session, i) =>
-    session.setup.goalie && session.setup.people === size
-      ? [{ session, i }]
-      : [],
-  );
-  return (
-    <div className="hp-columns">
-      <section className="hp-stack hp-sessions">
-        <h2>In the crease</h2>
-        <ToggleGroup
-          label="People on the ice"
-          labels={["Solo", "Pair", "Trio"]}
-          active={size - 1}
-          set={(i) => change({ ...filters, group: i + 1 })}
-        />
-        <RowList label="Goalie sessions" cells={{ last: true }}>
-          {sessions.map(({ session: s, i }) => (
-            <ListRow
-              key={i}
-              name={s.title}
-              meta={[
-                `${s.setup.minutes} min`,
-                plural(s.drills.length, "drill"),
-                goalieSessionPace(s.drills),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              open={
-                <button
-                  type="button"
-                  onClick={() => go("sessions", String(i))}
-                />
-              }
-            />
-          ))}
-        </RowList>
-        <div className="hp-actions">
-          <Button onClick={() => go("library", "goalie")}>Goalie drills</Button>
-          {data.plus && data.hone && (
-            <Button onClick={() => go("away", "goalie")}>
-              TrainAway
-              <ArrowRight size={16} aria-hidden />
-            </Button>
-          )}
-        </div>
-      </section>
-      <PathList goalie go={go} />
-    </div>
   );
 }

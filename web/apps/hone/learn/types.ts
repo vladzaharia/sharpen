@@ -7,8 +7,6 @@ export type Filters = {
   subject?: string;
   game?: string;
   topic?: string;
-  group?: number;
-  practice?: boolean;
   skills?: Selection;
   away?: AwayReturn;
 };

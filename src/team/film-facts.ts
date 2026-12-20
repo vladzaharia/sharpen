@@ -1,4 +1,5 @@
 import type { Film, Review } from "./film-types";
+import { viewerFirst } from "./viewer-first.ts";
 
 /** Film imports contain whole seconds. Only the per-shift mean needs rounding. */
 export function filmClock(seconds: number) {
@@ -21,7 +22,7 @@ function chart(review: Film) {
     return review.url;
 }
 
-export function filmFacts(review: Film) {
+export function filmFacts(review: Film, myNumber?: number) {
   const zones: { label: string; percent: number }[] = [];
   const overlaps: { number: number; time: string; percent: number }[] = [];
   const ice = filmClock(review.seconds);
@@ -63,7 +64,7 @@ export function filmFacts(review: Film) {
   return {
     ice,
     zones,
-    overlaps,
+    overlaps: viewerFirst(overlaps, (o) => o.number === myNumber),
     source: chart(review),
     average:
       review.shifts > 1 ? filmClock(review.seconds / review.shifts) : undefined,

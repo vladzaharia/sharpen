@@ -1,18 +1,10 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  ArrowUpRight,
-  ChartNoAxesColumn,
-  ChevronRight,
-  ClipboardList,
-  Dumbbell,
-  Film,
-  Route,
-  Shield,
-} from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../src/copy";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
+import { clipSources } from "../../../src/team/coaching/practice-reads";
 import { count, gameDates } from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
 import { draftSummary } from "../../../src/team/smartmatch/reasons";
@@ -43,28 +35,6 @@ export type HomeProps = {
   origin?: Origin;
 };
 type Selected = HomeProps & { selection: ReturnType<typeof choices> };
-const tools = [
-  ["findings", "Findings", ChartNoAxesColumn],
-  ["coaching", "Coaching", ClipboardList],
-  ["watch", "Video", Film],
-  ["onice", "OnIce", Route],
-  ["away", "TrainAway", Dumbbell],
-  ["goalies", "Goalies", Shield],
-] as const;
-
-function Destinations({ go }: HomeProps) {
-  return (
-    <nav aria-label="Coaching and training" className="hone-destinations">
-      {tools.map(([page, name, Icon]) => (
-        <Button key={page} variant="quiet" onClick={() => go(page)}>
-          <Icon size={22} aria-hidden />
-          {name}
-        </Button>
-      ))}
-    </nav>
-  );
-}
-
 function GameFocus({ selection, go, staff, data, examples }: Selected) {
   const { coach, lead, paired } = selection;
   if (!coach || !lead || !paired) return null;
@@ -214,7 +184,9 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
     (selection.coach?.page === "prep" || data.next.spot || staff);
   const personal =
     recent && (staff || !(shown === "review" && data.last?.id === recent.id));
-  if (!staff && !prep && !personal && !data.replays?.length) return null;
+  const reviewed = clipSources(data, staff).length > 0;
+  if (!staff && !prep && !personal && !reviewed && !data.replays?.length)
+    return null;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -249,6 +221,12 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
                 onClick={() => (staff ? go("team") : go("review", recent.id))}
               />
             }
+          />
+        )}
+        {reviewed && (
+          <ListRow
+            name="Reviewed clips"
+            open={<button type="button" onClick={() => go("watch")} />}
           />
         )}
         {data.replays?.[0] && (
@@ -488,9 +466,7 @@ export function Hub(props: HomeProps) {
           </Button>
         )}
       </header>
-      {plus ? (
-        <Destinations {...props} />
-      ) : (
+      {!plus && (
         <div className="hone-feature-actions">
           <Button onClick={() => go("onice")}>OnIce</Button>
           <Button onClick={() => go("goalies")}>Goalies</Button>

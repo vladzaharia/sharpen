@@ -46,12 +46,12 @@ type View = { page: Page; top?: number; focus?: string };
 type Props = PracticeProps & {
   detail?: string;
   origin?: Origin;
+  goalie?: boolean;
+  goalieReview?: () => void;
+  offIce?: () => void;
+
   skills?: Selection;
-  explore?: (
-    filters: Selection,
-    page: "goalies" | "path",
-    detail: string,
-  ) => void;
+  explore?: (filters: Selection, page: "path", detail: string) => void;
 };
 
 function firstPage({ start, state, detail, skills }: Props): Page {
@@ -96,6 +96,7 @@ export function Practice(props: Props) {
         props.staff,
         props.state.self?.id,
         props.start,
+        props.goalie,
         props.detail,
       ])}
       {...props}
@@ -112,11 +113,7 @@ function Workspace(props: Props) {
   }));
   const { page } = view;
   const [filters, changeFilters] = useState(() =>
-    props.start === "basics"
-      ? { ...allDrills, category: "Basics" }
-      : props.start === "library" && props.detail === "goalie"
-        ? { ...allDrills, role: "With a goalie", expanded: true }
-        : allDrills,
+    props.start === "basics" ? { ...allDrills, category: "Basics" } : allDrills,
   );
   const [filter, filterSessions] = useState<SessionFilters>({});
   const [skills, filterSkills] = useState<Selection>(props.skills ?? {});
@@ -127,7 +124,11 @@ function Workspace(props: Props) {
   const root = useRef<HTMLDivElement>(null);
   const history = useRef<View[]>([]);
 
-  const saved = draftOf(state.plan, staff);
+  const [goalie, setGoalie] = useState(
+    props.skills?.role ? props.skills.role === "goalie" : !!props.goalie,
+  );
+
+  const saved = draftOf(state.plan, staff, goalie);
   const current =
     draft &&
     samePlan(draft.base, saved) &&
@@ -145,6 +146,12 @@ function Workspace(props: Props) {
 
   function go(next: Page, replace = false) {
     if (next === page) return;
+    if (next === "library" && page === "plan" && plan.setup.goalie !== goalie) {
+      setGoalie(plan.setup.goalie);
+      changeFilters(allDrills);
+      filterSkills({});
+      filterSessions({});
+    }
     stopPlayback();
     const stack = history.current;
     const prior = stack.findIndex((entry) => entry.page === next);
@@ -271,6 +278,7 @@ function Workspace(props: Props) {
         ) : (
           <TrainingHeader
             surface="onice"
+            title={goalie ? "Goalie training" : undefined}
             tab={page}
             back={back}
             busy={busy}
@@ -282,13 +290,38 @@ function Workspace(props: Props) {
         )}
         {page === "skills" && (
           <IceSkills
+            goalie={goalie}
             filters={skills}
             change={filterSkills}
-            go={(next, detail) => props.explore?.(skills, next, detail)}
+            go={(next, detail) =>
+              props.explore?.(
+                { ...skills, role: goalie ? "goalie" : "skater" },
+                next,
+                detail,
+              )
+            }
           />
         )}
         {page === "sessions" && (
           <SessionLibrary
+            goalie={goalie}
+            actions={
+              goalie &&
+              (props.goalieReview || props.offIce) && (
+                <div className="hp-actions">
+                  {props.goalieReview && (
+                    <Button disabled={busy} onClick={props.goalieReview}>
+                      Goalie review
+                    </Button>
+                  )}
+                  {props.offIce && (
+                    <Button disabled={busy} onClick={props.offIce}>
+                      TrainAway
+                    </Button>
+                  )}
+                </div>
+              )
+            }
             filters={filter}
             change={filterSessions}
             choose={(preset) => go({ preset })}
@@ -296,6 +329,7 @@ function Workspace(props: Props) {
         )}
         {page === "library" && (
           <Library
+            goalie={goalie}
             filters={filters}
             change={changeFilters}
             actions={actions}
