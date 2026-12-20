@@ -12,14 +12,15 @@ import {
   VIVID,
 } from "./graphics";
 import { artworkLinks, type Channels, type Link, type Product } from "./links";
-import { installAdvice } from "./messages";
+import { installAdvice, promotionTeam } from "./messages";
 import type { Phone } from "./steps";
 
 export const widgetExample =
   "Stride shows when to leave, arrive and get dressed. Rally shows one reply missing, four arrivals and one short to start.";
 
-const setup = {
+const widgetSetup = {
   iPhone: {
+    label: "iPhone preview",
     section: "apple-widget",
     lines: [
       "Tap Edit → Add Widget. Find Stride or Rally.",
@@ -27,6 +28,7 @@ const setup = {
     ],
   },
   Android: {
+    label: "Android",
     section: "android-widget",
     lines: [
       "Tap Widgets. Find Stride or Rally.",
@@ -34,6 +36,15 @@ const setup = {
     ],
   },
 };
+
+export const widgetEdition = (phone: Phone) => widgetSetup[phone].label;
+
+function widgetUrl(phone: Phone) {
+  return publicUrl(
+    `/docs/start/shortcuts#${widgetSetup[phone].section}`,
+    CANONICAL_ORIGIN,
+  );
+}
 
 // Both columns share one setup guide. Print it once when neither app
 // has a download. A missing store link must never point at the other app.
@@ -43,10 +54,7 @@ function widgetLinks(channels: Channels, phone: Phone): Link[] {
     throw new Error("Choose one phone for the guide.");
   const guide = {
     label: "Widget guide",
-    url: publicUrl(
-      `/docs/start/shortcuts#${setup[phone].section}`,
-      CANONICAL_ORIGIN,
-    ),
+    url: widgetUrl(phone),
   };
   if (chosen.every((link) => !link.platform)) return [guide];
   return chosen.map((link) =>
@@ -58,6 +66,29 @@ function widgetLinks(channels: Channels, phone: Phone): Link[] {
           channel: guide.label,
         },
   );
+}
+
+// The film stays shareable after a store release. The caption carries the
+// current downloads and lets someone watching on a phone open the QR target.
+export function widgetCaption(team: string, channels: Channels, phone: Phone) {
+  const downloads = widgetLinks(channels, phone).filter(
+    (link) => link.platform,
+  );
+  return [
+    [promotionTeam(team), "Next game widgets", widgetEdition(phone)]
+      .filter(Boolean)
+      .join(" · "),
+    "Stride shows when to leave, arrive and get dressed. Tap Rink details to check your room.",
+    "Captains and alternates can add Rally too. Check goalie coverage, then tap Roll call to mark who’s here.",
+    `Add the widgets\n${widgetUrl(phone)}`,
+    installAdvice(
+      downloads.map((link) => link.channel ?? ""),
+      true,
+    ),
+    ...downloads.map((link) => `${link.label} · ${link.channel}\n${link.url}`),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 function heading(app: Product, x: number) {
@@ -102,7 +133,7 @@ export function widgetGuide(
   const add = [
     advice,
     "Hold an empty spot on the Home Screen.",
-    ...setup[phone].lines,
+    ...widgetSetup[phone].lines,
   ].filter(Boolean);
   const svg = sheet(
     `${title} · ${phone}`,
@@ -111,7 +142,7 @@ export function widgetGuide(
     "#fff",
     `<g transform="translate(38 36) scale(3.2)">${mark("sharpen", false)}</g>
     ${text(title, 105, 80, 53, 525, "start", true)}
-    ${text(phone === "iPhone" ? "iPhone preview" : phone, 979, team ? 41 : 73, 24, 319, "end", true)}
+    ${text(widgetEdition(phone), 979, team ? 41 : 73, 24, 319, "end", true)}
     ${club(team, 979, 83, 20, 334)}
     <rect x="30" y="115" width="960" height="72" fill="${VIVID.ink}"/>
     ${heading("player", 30)}

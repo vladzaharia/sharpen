@@ -1507,8 +1507,78 @@ try {
       path: `${output}/widgets-${name}.png`,
       fullPage: true,
     });
+    await choose("Material", "Widget video");
+    const film = page.locator(".promotion-video");
+    const caption = page.getByLabel("Social caption");
+    const checkFilm = async (phone, section) => {
+      await film.waitFor();
+      await page.waitForFunction(() =>
+        document.querySelector(".promotion-video")?.src.startsWith("blob:"),
+      );
+      assert.equal(await film.getAttribute("autoplay"), null);
+      const label = phone === "iPhone" ? "iPhone preview" : "Android";
+      assert.equal(
+        await film.getAttribute("aria-label"),
+        `Next game widgets · ${label}`,
+      );
+      const text = await caption.inputValue();
+      assert.ok(text.includes(`North Shore · Next game widgets · ${label}`));
+      assert.ok(text.includes(`#${section}-widget`));
+      await noOverflow("widget video");
+      if (name === "desktop") {
+        if (
+          await film.evaluate((video) =>
+            video.canPlayType('video/mp4; codecs="avc1.640028"'),
+          )
+        ) {
+          await page.waitForFunction(
+            () => document.querySelector(".promotion-video")?.readyState >= 1,
+          );
+          const timing = await film.evaluate((video) => {
+            video.currentTime = 9;
+            return [video.duration, video.currentTime, video.paused];
+          });
+          assert.deepEqual(timing, [18, 9, true]);
+          await page.waitForFunction(
+            () => !document.querySelector(".promotion-video")?.seeking,
+          );
+          assert.equal(await film.evaluate((video) => video.currentTime), 9);
+        }
+        const [file] = await Promise.all([
+          page.waitForEvent("download"),
+          button("Download MP4").click(),
+        ]);
+        assert.equal(await file.failure(), null);
+        assert.equal(
+          file.suggestedFilename(),
+          `Sharpen-widgets-${label.replace(" ", "-")}.mp4`,
+        );
+        const path = new URL(
+          `../web/promotion/media/widget-video-${phone.toLowerCase()}.mp4`,
+          import.meta.url,
+        );
+        assert.ok(
+          (await fs.readFile(await file.path())).equals(
+            await fs.readFile(path),
+          ),
+        );
+        await file.delete();
+      }
+      return text;
+    };
+    const android = await checkFilm("Android", "android");
+    assert.match(android, /Stride · Google Play/);
+    assert.doesNotMatch(android, /TestFlight|iPhone/);
+    await button("Copy caption").click();
+    assert.equal(await page.evaluate(() => window.savedPost), android);
     await choose("Links", "General guides");
     await choose("Phone", "iPhone");
+    const iphone = await checkFilm("iPhone", "apple");
+    assert.doesNotMatch(iphone, /TestFlight|Android|Google Play/);
+    await page.screenshot({
+      path: `${output}/widget-video-${name}.png`,
+      fullPage: true,
+    });
     await choose("Material", "Playing and captaining");
     const paired = page.getByRole("img", {
       name: /North Shore.*Playing and captaining/,
