@@ -66,7 +66,9 @@ export function checkPlan(capture) {
     const confirm = page.getByRole("dialog", { name: "Replace your plan?" });
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await back(home);
-    await button("My plan · 4 exercises").click();
+    const plan = button("My plan · 4 exercises");
+    assert.equal((await plan.textContent())?.trim(), "My plan 4");
+    await plan.click();
     await button("Wall sit").waitFor();
     await button("Start workout").click();
     await heading("My workout");

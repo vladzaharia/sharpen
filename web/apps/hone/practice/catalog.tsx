@@ -85,7 +85,7 @@ export function TrainingHeader({
           disabled={busy}
         >
           <ClipboardList size={18} aria-hidden />
-          <span>{plan}</span>
+          <span>{plan}</span>{" "}
           {count > 0 && <span className="hp-plan-count">{count}</span>}
         </Button>
       </Heading>
