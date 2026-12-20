@@ -291,7 +291,7 @@ export function lesson(
         : canAdd
           ? c.button("add", "Add to plan", arg, 1)
           : c.button("adjust", "Adjust plan"),
-      c.button("single", "Log drill", arg),
+      ...(!c.staff ? [c.button("single", "Log drill", arg)] : []),
     ),
     plan?.drills.length ? row(back, c.plan) : row(back),
     lessonLinks(c, i, x),

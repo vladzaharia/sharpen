@@ -555,6 +555,17 @@ describe("Practice sessions in Discord", () => {
     );
     const mine = await click(teamPage.id("Training"), captain);
     const group = await click(mine.id("Group ice"), alternate);
+    expect(mine.has("TrainAway")).toBe(true);
+    expect(mine.has("Training log")).toBe(true);
+    expect(group.has("TrainAway")).toBe(false);
+    expect(group.has("Training log")).toBe(false);
+    const skills = await click(group.id("Goalies"), alternate);
+    expect(skills.has("TrainAway")).toBe(false);
+    const skill = await choose(skills, "Choose a skill", alternate);
+    expect(skill.has("TrainAway")).toBe(false);
+    const drill = await choose(skill, "Practice a drill", captain);
+    expect(drill.has("Log drill")).toBe(false);
+    expect(drill.has("Save")).toBe(true);
     const detail = await choose(group, menu, captain, "11");
     const url = detail.url("Open in app");
     expect(internalPath(url)).toBe("/apps/gameday/team/hone");
@@ -573,6 +584,13 @@ describe("Practice sessions in Discord", () => {
     expect((await state(peer, true)).plan).toBeNull();
     const groupPlan = await click(use, alternate);
     expect(groupPlan.text).toContain("Group plan");
+    expect(groupPlan.has("Log session")).toBe(false);
+    expect(groupPlan.has("Training log")).toBe(false);
+    let step = await click(groupPlan.id("Start session"), captain);
+    for (let n = 1; n < (quickSessions[11]?.drills.length ?? 0); n++)
+      step = await click(step.id("Next drill"), captain);
+    expect(step.has("Complete session")).toBe(false);
+    expect(step.has("Group plan")).toBe(true);
     expect((await state(me, true)).plan?.drills).toEqual(
       quickSessions[11]?.drills,
     );
@@ -591,6 +609,32 @@ describe("Practice sessions in Discord", () => {
     expect((await choose(group, menu, alternate, "0")).text).toContain(
       "Training unavailable",
     );
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("returns old group workout buttons to personal training without changing either role", async () => {
+    await seed();
+    await db(film);
+    for (const action of [
+      "log",
+      "single:0.8.1s",
+      "finish:0",
+      "complete:0.8.1s",
+      "away:skater",
+      "away-show:squat",
+      "away-start:0.squat",
+      "away-log",
+    ]) {
+      const stale = await click(`${staff}-${action}`, captain);
+      expect(stale.id("Training")).toBe(personal);
+      expect(stale.id("Group ice")).toBe(staff);
+      expect(stale.has("Start workout")).toBe(false);
+    }
+    for (const scope of [false, true]) {
+      const projection = await state(captain, scope);
+      expect(projection.revision).toBe(0);
+      expect(projection.log).toEqual([]);
+      expect(projection.strength).toBeUndefined();
+    }
     expect(outbound).not.toHaveBeenCalled();
   });
   it("refuses empty, malformed and deleted selections without falling back to the first session", async () => {

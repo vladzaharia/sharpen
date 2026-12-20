@@ -388,11 +388,18 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
     for (const plan of plans.splice(PLAN_LIMIT)) missing.add(plan.kind);
   // Calendar filters do not hide a workout. Access still requires the
   // current app's team list and the same guild-specific team key.
-  const training = data.training?.filter(
-    (row) =>
-      data.teams.some((team) => team.id === row.id) &&
-      row.teamId === deviceKey(guild, row.id),
-  );
+  const training = data.training
+    ?.filter(
+      (row) =>
+        data.teams.some((team) => team.id === row.id) &&
+        row.teamId === deviceKey(guild, row.id),
+    )
+    .map((row) => {
+      // A cached Rally agenda from an older server can still contain a workout.
+      if (data.app !== "gameday" || !row.away) return row;
+      const { away: _, ...team } = row;
+      return team;
+    });
   return {
     guild,
     scope,

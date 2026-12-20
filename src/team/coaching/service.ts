@@ -8,7 +8,13 @@ import { lineupSettings } from "../smartmatch/method";
 import { premiumFactor } from "./factors";
 import { linkedFixture } from "./identity";
 import { applyFocus } from "./learning";
-import { applyPractice } from "./practice";
+import {
+  applyPractice,
+  checkPracticeScope,
+  prepareRallyRemoval,
+  rallyHistory,
+} from "./practice";
+import type { PracticeChange } from "./practice-api";
 import { chooseFactors, preferences } from "./preferences";
 import { supersedeScrimmageLinks } from "./scrimmage-conflicts";
 import { disputeScrimmage, linkScrimmage } from "./scrimmages";
@@ -100,17 +106,17 @@ export function challenge(sql: Sql, a: CoachingActor, game: unknown) {
 // restart. Keep only a digest with the mutation, never a second private log.
 function receipt(
   actor: CoachingActor,
-  body: Record<string, unknown>,
+  change: PracticeChange | undefined,
   id: string,
+  revision: unknown,
 ) {
-  const change = body.change as
-    | { op?: unknown; result?: { id?: unknown } }
-    | undefined;
-  if (body.action !== "practice" || change?.op !== "watch") return true;
-  if (change.result?.id !== id)
+  if (change?.op !== "watch" && change?.op !== "forget-rally") return true;
+  if (change.op === "watch" && change.result?.id !== id)
     throw new InputError("Open this watch workout again.");
   const payload = JSON.stringify(
-    [actor.personId, change.result],
+    change.op === "watch"
+      ? [actor.personId, change.result]
+      : [actor.personId, revision, change],
     (_key, item: unknown) => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return item;
       const record = item as Record<string, unknown>;
@@ -133,6 +139,14 @@ export function coachingPanel(
   if (body) {
     const id = body.requestId;
     if (!isMutationId(id)) throw new InputError("Refresh and try again.");
+    const change =
+      body.action === "practice"
+        ? checkPracticeScope(a.staff, body.change)
+        : undefined;
+    const remove =
+      change?.op === "forget-rally"
+        ? prepareRallyRemoval(sql, a, body.revision, change)
+        : undefined;
     const key = JSON.stringify([
       "hone",
       a.teamId,
@@ -141,7 +155,7 @@ export function coachingPanel(
       a.staff,
       id,
     ]);
-    const expected = receipt(a, body, id);
+    const expected = receipt(a, change, id, body.revision);
     runMutation(
       storage,
       "gameday_ops",
@@ -165,6 +179,8 @@ export function coachingPanel(
           applyFocus(sql, a, honeView(sql, a), body);
         } else if (body.action === "study-colors") {
           updateKits(sql, a, body);
+        } else if (remove) {
+          remove();
         } else if (body.action === "practice") {
           const priorities = honeView(sql, a).practice.priorities;
           applyPractice(sql, { ...a, priorities }, body.revision, body.change);
@@ -181,10 +197,20 @@ export function coachingPanel(
       },
       (saved) => {
         if (saved !== expected)
-          throw new InputError("This workout already has a different result.");
+          throw new InputError(
+            remove
+              ? "Your training log changed. Open it again."
+              : "This workout already has a different result.",
+          );
       },
     );
   }
   // Never replay another device's cached grant, roster or clip list.
-  return a.admin ? settings(sql, a.teamId) : honeView(sql, a);
+  if (a.admin) return settings(sql, a.teamId);
+  const data = honeView(sql, a);
+  // Attach history only to the signed-in Stride response, after calculating
+  // coaching feedback from current sessions.
+  const history = rallyHistory(sql, a);
+  if (history) data.practice.rallyHistory = history;
+  return data;
 }

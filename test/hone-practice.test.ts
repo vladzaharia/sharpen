@@ -4,7 +4,12 @@ import { deviceKey } from "../src/mobile/model";
 import { deviceTraining } from "../src/mobile/training";
 import { playerTeams } from "../src/player/games";
 import { changeBlock } from "../src/team/blocks";
-import { applyPractice, practiceState } from "../src/team/coaching/practice";
+import {
+  applyPractice,
+  practiceState,
+  prepareRallyRemoval,
+  rallyHistory,
+} from "../src/team/coaching/practice";
 import type { PracticeActor } from "../src/team/coaching/practice-api";
 import { gameWho } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -74,6 +79,65 @@ function run(check: (sql: SqlStorage, storage: DurableObjectStorage) => void) {
   });
 }
 describe("Training in the Workshop", () => {
+  it("requires a linked, current captain or alternate in the same team for private history", () =>
+    run((sql, storage) => {
+      const actor = { ...user("a"), guildId, admin: false, review: false };
+      const keep = {
+        id: "keep",
+        at: actor.now,
+        drills: [28],
+        people: 1,
+        goalie: true,
+        minutes: 6,
+      };
+      const log = [keep, { ...keep, id: "one", at: actor.now - 60 }];
+      const change = {
+        op: "forget-rally",
+        kind: "ice",
+        revision: 1,
+        id: "one",
+      } as const;
+      grant(sql, "a", "captain");
+      grant(sql, "b", "alternate");
+      sql.exec("INSERT INTO team_hone(team_id,enabled) VALUES('t',1),('u',1)");
+      sql.exec(
+        "INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES('t','a',1,1,?)",
+        JSON.stringify({ favorites: [], plan: null, log }),
+      );
+      expect(rallyHistory(sql, actor)).toEqual({ revision: 1, ice: log });
+      for (const override of [
+        { staff: true },
+        { admin: true },
+        { readOnly: true },
+        { review: true },
+        { personId: undefined },
+        { personId: "t-b" },
+        { userId: "b" },
+        { ...user("b") },
+        { teamId: "u" },
+      ]) {
+        const other = { ...actor, ...override };
+        expect(rallyHistory(sql, other)).toBeUndefined();
+        expect(() => prepareRallyRemoval(sql, other, 0, change)()).toThrow();
+      }
+      sql.exec(
+        "INSERT INTO members(id,name,left_at) VALUES('a','Former player',1)",
+      );
+      expect(rallyHistory(sql, actor)).toBeUndefined();
+      expect(() => prepareRallyRemoval(sql, actor, 0, change)()).toThrow();
+      sql.exec("UPDATE members SET left_at=NULL WHERE id='a'");
+      sql.exec("UPDATE profiles SET person_id='u-a' WHERE discord_id='a'");
+      expect(rallyHistory(sql, actor)).toBeUndefined();
+      expect(() => prepareRallyRemoval(sql, actor, 0, change)()).toThrow();
+      expect(
+        sql.exec("SELECT revision FROM hone_practice").one().revision,
+      ).toBe(1);
+      sql.exec("UPDATE profiles SET person_id='t-a' WHERE discord_id='a'");
+      storage.transactionSync(prepareRallyRemoval(sql, actor, 0, change));
+      expect(rallyHistory(sql, actor)).toEqual({ revision: 2, ice: [keep] });
+      expect(sql.exec("SELECT staff FROM hone_practice").one().staff).toBe(1);
+    }));
+
   it("prioritizes workouts, ice plans and saved drills across teams before limiting widget choices", () =>
     run((sql) => {
       const actor = user("a");

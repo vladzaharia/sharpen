@@ -64,8 +64,8 @@ function hub(c: Training, picker: MessageRows) {
     row(
       c.button("skills", "OnIce"),
       c.button("goalies", "Goalies"),
-      ...(plus
-        ? [c.button("away", "TrainAway", trainingPosition(c.data, c.staff))]
+      ...(plus && !c.staff
+        ? [c.button("away", "TrainAway", trainingPosition(c.data, false))]
         : []),
     ),
     ...(plus
@@ -78,7 +78,7 @@ function hub(c: Training, picker: MessageRows) {
             ...(clipSources(c.data, c.staff).length
               ? [c.open("Reviewed clips", "watch")]
               : []),
-            ...(practice.strength?.active
+            ...(!c.staff && practice.strength?.active
               ? [c.button("away-resume", "Resume workout")]
               : []),
           ),
@@ -91,7 +91,7 @@ function hub(c: Training, picker: MessageRows) {
     ),
     row(
       c.button("shared", "Shared plans"),
-      c.button("log", "Training log"),
+      ...(!c.staff ? [c.button("log", "Training log")] : []),
       ...(plus && c.data.scrimmages?.sessions.length
         ? [c.button("scrimmages", "Scrimmages")]
         : []),
@@ -168,6 +168,25 @@ export function training(
     if (!c.practice.self)
       return privateReply("Training unavailable", [myGamesRow()]);
     const action = target.action?.slice(6) ?? "";
+    // Older private group messages can still have personal workout buttons.
+    // Never replay the action against the player's separate plan.
+    if (
+      staff &&
+      (action === "away" ||
+        action.startsWith("away-") ||
+        [
+          "log",
+          "entry",
+          "forget",
+          "forgot",
+          "single",
+          "finish",
+          "complete",
+        ].includes(action))
+    )
+      return privateReply("Personal training", [
+        row(trainingButton(teamId), c.home),
+      ]);
     check(
       (i.type === 5) ===
         [
