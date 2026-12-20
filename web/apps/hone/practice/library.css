@@ -140,10 +140,12 @@
       padding-inline: var(--space-sm);
     }
   }
-  @container practice (inline-size < 21rem) {
+  @container practice (12rem <= inline-size < 21rem) {
     .hp-open-plan > span:first-of-type {
       display: none;
     }
+  }
+  @container practice (inline-size < 21rem) {
     .hp-catalog .hp-filter-button svg {
       display: none;
     }
@@ -161,6 +163,11 @@
     }
     .hp-catalog .hp-line > :last-child:not(h2, .button) {
       inline-size: 100%;
+    }
+  }
+  @container practice (inline-size < 12rem) {
+    .hp-heading .hp-open-plan {
+      flex: 1 0 100%;
     }
   }
   @container practice (inline-size >= 51rem) {
