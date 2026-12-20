@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Avatar, Button, Failure } from "../../ui";
@@ -10,7 +10,13 @@ import { Claims, PlayerTeams } from "./claims";
 import { RegisterDialog } from "./register";
 import { PlayerLoading, playerSearch, profileTeams } from "./shared";
 
-export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
+export function NoGames({
+  teams,
+  children,
+}: {
+  teams: PlayerHome["teams"];
+  children?: ReactNode;
+}) {
   const { guild } = useWorkspace();
   const [registering, setRegistering] = useState(false);
   const {
@@ -61,6 +67,7 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
           {calendarFirst ? "Open my profile" : "View calendar"}
         </Link>
       </div>
+      {children}
       <PlayerTeams teams={listed} person={me} />
       {me?.personId && !rostered ? <Claims person={me} /> : null}
       {registering && me ? (

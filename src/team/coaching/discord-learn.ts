@@ -6,11 +6,16 @@ import { exercise } from "../../training/away/session";
 import { previewDrill } from "../../training/practice";
 import { relatedSkill, skills, stages } from "../../training/skills";
 import { check, keyOf, row, type Training } from "./discord-controls";
-import { focusButton, recordingFocus } from "./discord-focus";
+import {
+  focusButton,
+  recordingFocus,
+  scrimmageCoaching,
+} from "./discord-focus";
 import { drillLinks, observation } from "./discord-game";
 import { drillOption, lesson } from "./discord-library";
 import { lineup } from "./discord-lineup";
 import { sessionMenu } from "./discord-plan";
+import { scrimmageAction } from "./discord-scrimmages";
 import { topicLesson } from "./lessons";
 import {
   clipSources,
@@ -140,18 +145,27 @@ function reports(c: Training, action: string) {
     : all.find((p) => p.subject.kind !== "player");
   if (!target) {
     check(!selected, "Review unavailable.");
+    const reports =
+      !goalie && action === "coaching" && !c.arg && !c.value
+        ? c.data.scrimmages?.sessions.length
+        : undefined;
+    if (reports && (!c.staff || !all.length))
+      return scrimmageCoaching(c) ?? scrimmageAction(c, "scrimmages");
     return c.page(
       goalie ? "Goalie coaching" : "Coaching",
       [
-        all.length
-          ? "No team observations yet"
-          : goalie
-            ? "No goalie footage reviewed"
-            : "No observations yet",
+        reports
+          ? counted(reports, "scrimmage")
+          : all.length
+            ? "No team observations yet"
+            : goalie
+              ? "No goalie footage reviewed"
+              : "No observations yet",
       ],
       [
         ...reportMenu(c, all, prefix),
         row(
+          ...(reports ? [c.button("scrimmages", "Scrimmages")] : []),
           goalie ? c.button("goalies", "Goalies") : c.button("skills", "OnIce"),
           c.home,
         ),
@@ -255,7 +269,7 @@ function reports(c: Training, action: string) {
         [
           { label: "All dates", value: "all", default: !date },
           ...part.map((d) => ({
-            label: `${when(d.at)} · ${d.title}`,
+            label: `${d.title} · ${when(d.at)}`,
             value: keyOf(d.id),
             default: d.id === date?.id,
           })),

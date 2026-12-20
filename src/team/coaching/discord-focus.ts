@@ -20,6 +20,8 @@ import type {
 import { sessionCode } from "./lesson-links";
 import { lessonSession, lessonWorkout } from "./lesson-session";
 import { count } from "./reads";
+import { scrimmageResources } from "./scrimmage-resources";
+import { scrimmageKey } from "./scrimmage-types";
 import { teaching, topics } from "./topics";
 import type { HoneGame } from "./view";
 
@@ -57,7 +59,7 @@ function times(s: LearningSample) {
         ? [
             j.kind === "clip" && j.matched !== undefined
               ? `${teaching(j.key, j.matched)} ${filmClock(j.at)}`
-              : filmClock(j.at),
+              : filmClock(j.kind === "replay" ? Math.floor(j.at + 1e-7) : j.at),
           ]
         : [],
     )
@@ -359,13 +361,43 @@ export function reviewPractice(
     };
 }
 
+// Reports are newest first. Preserve the guide's order within each date and
+// apply the archive's clock and setup checks to the picker as well as its lead.
+export function focusOptions(c: Training) {
+  const { scrimmages, learning } = c.data;
+  const cards = learning?.cards ?? [];
+  const dates = new Map<Opportunity, string>();
+  if (c.staff || !scrimmages || !learning) return { cards, dates };
+  const reports = new Set<string>();
+  for (const session of scrimmages.sessions) {
+    reports.add(scrimmageKey(session.date));
+    for (const { card } of scrimmageResources(session, learning))
+      dates.set(card, session.date);
+  }
+  return {
+    cards: cards.filter((card) => {
+      const jump = card.samples[0]?.jump;
+      return (
+        jump?.kind !== "replay" || !reports.has(jump.id) || dates.has(card)
+      );
+    }),
+    dates,
+    latest: dates.keys().next().value,
+  };
+}
+
+export function scrimmageCoaching(c: Training) {
+  const options = focusOptions(c);
+  if (options.latest) return panel(c, options.latest.id, "coaching", options);
+}
+
 function panel(
   c: Training,
   id?: string,
-  mode?: "game" | "recap" | LearningSample,
+  mode?: "game" | "recap" | "coaching" | LearningSample,
+  { cards, dates } = focusOptions(c),
 ) {
   const { next, last, learning: guide } = c.data;
-  const cards = guide?.cards ?? [];
   const recap =
     mode === "recap" || (!id && !cards.length) ? guide?.recap : undefined;
   const current = c.staff ? guide?.team : guide?.personal;
@@ -390,12 +422,21 @@ function panel(
       : undefined;
   const applicable = !c.staff || canShareFocus(next, card);
   const game =
-    recap || sample
-      ? last
-      : applicable || next?.kind === "practice"
-        ? next
-        : null;
-  const title = recap ? "Game recap" : team ? "Game focus" : name(c);
+    mode === "coaching"
+      ? null
+      : recap || sample
+        ? last
+        : applicable || next?.kind === "practice"
+          ? next
+          : null;
+  const title =
+    mode === "coaching"
+      ? "Coaching"
+      : recap
+        ? "Game recap"
+        : team
+          ? "Game focus"
+          : name(c);
   const lines: string[] = [];
   const rows = choices(c, cards, recap ? undefined : card, sample);
   if (game && !sample) lines.push(when(game));
@@ -449,7 +490,9 @@ function panel(
   if (!c.staff && guide?.team && (!team || recap))
     nav.push(gameButton(c, guide.team));
   if (!recap && guide?.recap) nav.push(recapButton(c));
-  if (next && !recap)
+  const date = dates.get(card);
+  if (date) nav.push(c.button("scrim-date", "Scrimmages", date));
+  else if (next && !recap)
     nav.push(c.button("prep", c.staff ? "Bench cues" : "Game prep"));
   rows.push(row(...nav, c.home));
   if (game && (!sample || sample.game === game.id))

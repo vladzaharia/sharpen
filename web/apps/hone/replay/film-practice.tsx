@@ -8,12 +8,16 @@ import {
 } from "../../../../src/team/coaching/lessons";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
-import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
+import {
+  highlightId,
+  type ReplayHighlight,
+} from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import type { Film } from "../../../../src/team/film-types";
 import { previewDrill } from "../../../../src/training/practice";
 import { validSetup } from "../../../../src/training/summary";
+import type { ReplayReturn } from "../data";
 
 export type ReplayLessons = {
   role: Opportunity["role"];
@@ -68,6 +72,7 @@ function matches(c: Opportunity, target: Target, index?: number) {
     return (
       c.source === "highlight" &&
       c.kind === target.kind &&
+      jump.highlight === target.kind &&
       jump.play === undefined &&
       jump.at === target.at
     );
@@ -82,6 +87,51 @@ function matches(c: Opportunity, target: Target, index?: number) {
     c.title === target.title &&
     c.lesson.cue === target.cue &&
     c.lesson.check === target.rep
+  );
+}
+
+// A lesson may have been corrected between opening the report and fetching
+// its recording. The same clock (or chapter ordinal) alone cannot identify it.
+export function currentStudy(
+  position: ReplayReturn | undefined,
+  lessons: ReplayLessons | undefined,
+  plays: ReplayPlay[] | undefined,
+  highlights: ReplayHighlight[] | undefined,
+) {
+  if (!position?.study) return true;
+  const cards = lessons?.cards.filter((c) => c.id === position.study);
+  const card = cards?.length === 1 ? cards[0] : undefined;
+  const jump = card?.samples[0]?.jump;
+  if (!card || jump?.kind !== "replay") return false;
+  // Once a player navigates within the reel the initial lesson can still
+  // select their perspective. Don't pin a new moment to the original clock.
+  if (
+    position.paused &&
+    (position.playIndex !== jump.play ||
+      (jump.highlight &&
+        position.read !== highlightId({ kind: jump.highlight, at: jump.at })))
+  )
+    return true;
+  const i = position.playIndex;
+  if (i !== undefined) {
+    const play = plays?.[i];
+    return (
+      !!play &&
+      matches(card, play, i) &&
+      position.start === play.start &&
+      (position.paused ||
+        position.step === Math.floor(play.steps.length / 2)) &&
+      (position.step === undefined ||
+        position.at === play.steps[position.step]?.seconds) &&
+      card.lesson.ice.i === play.drill &&
+      card.lesson.ice.count === play.count
+    );
+  }
+  return !!highlights?.some(
+    (h) =>
+      highlightId(h) === position.read &&
+      (position.paused || position.at === h.at) &&
+      matches(card, h),
   );
 }
 

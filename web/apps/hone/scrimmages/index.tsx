@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
+  Button,
   Empty,
   Field,
   IconButton,
@@ -8,13 +9,23 @@ import {
   Options,
   RowList,
 } from "../../../../packages/ui/src";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
 import type {
   Scrimmage,
   ScrimmageChange,
   ScrimmageHistory,
 } from "../../../../src/team/coaching/scrimmage-types";
-import { skaterChoices } from "../../../../src/team/coaching/scrimmage-types";
+import {
+  scrimmageKey,
+  skaterChoices,
+} from "../../../../src/team/coaching/scrimmage-types";
 import { dateLabel } from "../../../team/format";
+import { type Origin, useOrigin } from "../return";
+import { JerseyDispute } from "../review/jersey-dispute";
+import type { PersonalGame, ReviewProps } from "../review/model";
 import { Goals, SessionSummary, Shifts, scoring } from "./footage";
 import {
   JerseyDetails,
@@ -25,16 +36,23 @@ import {
   SkaterHeading,
 } from "./jerseys";
 import { LinkJersey } from "./link";
+import { ReviewMatch } from "./match";
+import { type ResourceProps, Resources } from "./resources";
 import styles from "./scrimmages.css?url";
 
-type Props = {
+type Props = Pick<ResourceProps, "guide" | "resource"> & {
+  openResource: NonNullable<ResourceProps["openResource"]>;
+  initialFollow?: boolean;
+  versions?: Record<string, string>;
+  dispute?: ReviewProps["dispute"];
   history: ScrimmageHistory;
+  guild?: string;
+  origin?: Origin;
   initialDate?: string;
   initialNumber?: string;
   staff: boolean;
   busy: boolean;
   write: (body: ScrimmageChange) => Promise<boolean>;
-  replay: (date: string, at: number, number?: number, shift?: number) => void;
   onBack: () => void;
 };
 
@@ -89,6 +107,7 @@ export function Scrimmages(props: Props) {
         props.staff,
         props.initialDate,
         props.initialNumber,
+        props.initialFollow,
       ])}
       {...props}
     />
@@ -97,15 +116,23 @@ export function Scrimmages(props: Props) {
 
 function Workspace({
   history,
+  guild,
+  origin,
+  guide,
+  resource,
+  openResource,
   staff,
   busy,
   write,
-  replay,
+  initialFollow,
+  versions,
+  dispute,
   initialDate,
   initialNumber,
   onBack,
 }: Props) {
   const { sessions } = history;
+  const [pending, ask] = useState<PersonalGame>();
   const [selected, select] = useState(() => {
     const session = initialDate
       ? sessions.find((s) => s.date === initialDate)
@@ -113,26 +140,33 @@ function Workspace({
         ? sessions.find((s) => jersey(s, initialNumber))
         : sessions[0];
     return {
-      date: session?.date,
-      number: session ? (initialNumber ?? String(session.myNumber ?? "")) : "",
+      date: initialDate ?? session?.date ?? sessions[0]?.date,
+      number: initialNumber ?? "",
+      followMine:
+        initialFollow ??
+        (initialNumber === undefined ||
+          (session?.myNumber !== undefined &&
+            String(session.myNumber) === initialNumber)),
+      resource,
     };
   });
-  const root = useRef<HTMLDivElement>(null);
+  const root = useOrigin(origin);
   const goalHeading = useRef<HTMLHeadingElement>(null);
   const datePicker = useRef<HTMLSelectElement>(null);
   const numberPicker = useRef<HTMLSelectElement>(null);
-  useLayoutEffect(() => {
-    root.current?.closest(".app-page")?.scrollTo(0, 0);
-    root.current?.focus({ preventScroll: true });
-  }, []);
   function choose({ session, skater }: Selection) {
     const picker = selected.date === session.date ? numberPicker : datePicker;
-    select({ date: session.date, number: String(skater.number) });
+    select({
+      date: session.date,
+      number: String(skater.number),
+      followMine: session.myNumber === skater.number,
+      resource: selected.date === session.date ? selected.resource : undefined,
+    });
     root.current?.closest(".app-page")?.scrollTo(0, 0);
     picker.current?.focus({ preventScroll: true });
   }
 
-  const session = sessions.find((s) => s.date === selected.date) ?? sessions[0];
+  const session = sessions.find((s) => s.date === selected.date);
   const heading = (
     <div className="hsc-heading">
       <IconButton label="Back" variant="quiet" disabled={busy} onClick={onBack}>
@@ -145,27 +179,76 @@ function Workspace({
     const skaters = skaterChoices(session);
     const skater =
       session.date === selected.date
-        ? jersey(session, selected.number)
+        ? jersey(
+            session,
+            selected.followMine
+              ? String(session.myNumber ?? "")
+              : selected.number,
+          )
         : undefined;
     const number = String(skater?.number ?? "");
-    const changeDate = (date: string) => select({ date, number });
+    const mine = skater !== undefined && session.myNumber === skater.number;
+    const id = scrimmageKey(session.date);
+    const version = versions?.[id];
+    const review =
+      mine && !staff && version && dispute
+        ? {
+            id,
+            version,
+            at: session.startsAt,
+            title: printLabel(printKey(skater.number, session.myColor)),
+          }
+        : undefined;
+    const changeDate = (date: string) =>
+      select({
+        date,
+        number,
+        followMine: selected.followMine,
+        resource: date === selected.date ? selected.resource : undefined,
+      });
     const playback = {
       busy,
       watch: (at: number, shift?: number) =>
-        shift === undefined
-          ? replay(session.date, at, skater?.number)
-          : replay(session.date, at, skater?.number, shift),
+        openResource(
+          {
+            game: session.date,
+            detail: number,
+            resource: selected.resource,
+            followMine: selected.followMine,
+          },
+          {
+            page: "scrimmages",
+            game: session.date,
+            detail: number,
+            at,
+            ...(skater && { playerView: true }),
+            ...(shift !== undefined && {
+              bookmark: { game: session.date, at, shift },
+            }),
+          },
+        ),
     };
     const { score, goals } = scoring(session);
     // A matching number on another date can belong to a different skater.
     const matches = skater
       ? sessions.flatMap((s) => {
-          const found = jersey(s, number);
+          const found = jersey(s, mine ? String(s.myNumber ?? "") : number);
           return found ? [{ session: s, skater: found }] : [];
         })
       : [];
     return (
       <>
+        {pending && dispute && (
+          <JerseyDispute
+            pending={pending}
+            current={review}
+            onClose={() => ask(undefined)}
+            send={dispute}
+            onSuccess={() =>
+              numberPicker.current?.focus({ preventScroll: true })
+            }
+          />
+        )}
         <header className="hsc-toolbar">
           {heading}
           <div className="hsc-pickers">
@@ -192,7 +275,13 @@ function Workspace({
                 value={number}
                 empty="Team"
                 onChange={(e) =>
-                  select({ date: session.date, number: e.currentTarget.value })
+                  select({
+                    ...selected,
+                    number: e.currentTarget.value,
+                    followMine:
+                      session.myNumber !== undefined &&
+                      String(session.myNumber) === e.currentTarget.value,
+                  })
                 }
               />
             </Field>
@@ -206,11 +295,69 @@ function Workspace({
             change={changeDate}
           />
           <div className="hsc-report" data-jersey={skater ? number : undefined}>
+            {!staff && history.reviewRoster && guild && (
+              <ReviewMatch guild={guild} />
+            )}
             <SessionSummary
               session={session}
               score={score}
               target={goalHeading}
               {...playback}
+            />
+            {skater && (
+              <div
+                className="hsc-columns hsc-personal"
+                key={JSON.stringify(["estimates", session.date, number])}
+              >
+                <JerseySummary
+                  skater={skater}
+                  color={mine ? session.myColor : undefined}
+                  compare={
+                    matches.length > 1 && (
+                      <JerseyList
+                        rows={matches}
+                        personal={mine}
+                        current={{ session, skater }}
+                        choose={choose}
+                        busy={busy}
+                      />
+                    )
+                  }
+                >
+                  {staff && (
+                    <LinkJersey
+                      history={history}
+                      date={session.date}
+                      number={skater.number}
+                      write={write}
+                      busy={busy}
+                    />
+                  )}
+                  {review && (
+                    <Button
+                      variant="quiet"
+                      disabled={busy}
+                      onClick={() => ask(review)}
+                    >
+                      Report a wrong jersey
+                    </Button>
+                  )}
+                </JerseySummary>
+                <Shifts skater={skater} {...playback} />
+              </div>
+            )}
+            <Resources
+              key={session.date}
+              staff={staff}
+              session={session}
+              number={number}
+              busy={busy}
+              guide={guide}
+              resource={selected.resource}
+              onChoose={(id) => select({ ...selected, resource: id })}
+              openResource={(from, to) =>
+                openResource({ ...from, followMine: selected.followMine }, to)
+              }
             />
             <div
               className="hsc-columns"
@@ -219,31 +366,8 @@ function Workspace({
               <div className="hsc-column">
                 {skater ? (
                   <>
-                    <JerseySummary
-                      skater={skater}
-                      compare={
-                        matches.length > 1 && (
-                          <JerseyList
-                            rows={matches}
-                            current={{ session, skater }}
-                            choose={choose}
-                            busy={busy}
-                          />
-                        )
-                      }
-                    >
-                      {staff && (
-                        <LinkJersey
-                          history={history}
-                          date={session.date}
-                          number={skater.number}
-                          write={write}
-                          busy={busy}
-                        />
-                      )}
-                    </JerseySummary>
-                    <Shifts skater={skater} {...playback} />
                     <JerseyZones skater={skater} />
+                    <JerseyDetails session={session} skater={skater} />
                   </>
                 ) : skaters.length ? (
                   <section className="hsc-stack hsc-team">
@@ -269,7 +393,6 @@ function Workspace({
                   }
                   {...playback}
                 />
-                {skater && <JerseyDetails session={session} skater={skater} />}
               </div>
             </div>
           </div>
@@ -288,7 +411,30 @@ function Workspace({
       ) : (
         <>
           {heading}
-          <Empty>No scrimmages yet.</Empty>
+          <Empty>
+            {sessions.length ? "Scrimmage unavailable." : "No scrimmages yet."}
+          </Empty>
+          {sessions.length > 0 && (
+            <Field label="Scrimmage date">
+              <Options
+                empty="Choose a scrimmage"
+                value=""
+                disabled={busy}
+                options={sessions.map((s) => ({
+                  id: s.date,
+                  name: dateName(s),
+                }))}
+                onChange={(e) =>
+                  select({
+                    date: e.currentTarget.value,
+                    number: "",
+                    followMine: true,
+                    resource: undefined,
+                  })
+                }
+              />
+            </Field>
+          )}
         </>
       )}
     </div>

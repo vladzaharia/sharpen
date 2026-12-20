@@ -23,7 +23,16 @@ export function learningVisit(source: LearningJump, study?: string): Visit {
       game,
       at,
       ...(start !== undefined && playIndex !== undefined
-        ? { bookmark: { game, at, start, playIndex, step } }
+        ? {
+            bookmark: {
+              game,
+              at,
+              start,
+              playIndex,
+              step,
+              ...(study && { study }),
+            },
+          }
         : source.highlight
           ? {
               bookmark: {

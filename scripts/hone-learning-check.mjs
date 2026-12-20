@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { url } from "./gameday-harness.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
-import { frame } from "./hone-replay-check.mjs";
-import { dates, gameId } from "./hone-replay-fixture.mjs";
+import { visitHone } from "./hone-menu.mjs";
+import { checkAutoplay, frame } from "./hone-replay-check.mjs";
+import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -39,10 +40,102 @@ export function checkTeaching(capture) {
       assert.ok(toolsBox.y > reviewBox.y && reviewBox.y > datesBox.y);
     }
     await capture(t, staff ? "rally-teaching" : "stride-teaching");
+    await page
+      .getByRole("button", {
+        name: staff ? "Scrimmages" : `View all ${dates.length}`,
+        exact: true,
+      })
+      .click();
+    const resources = page.getByRole("region", { name: "Team film" });
+    const picker = resources.getByRole("combobox", { name: "Team example" });
+    const date = page.getByRole("combobox", { name: "Scrimmage date" });
+    const jersey = page.getByRole("combobox", { name: "Jersey" });
+    const back = page.getByRole("button", { name: "Back", exact: true });
+    await resources.waitFor();
+    assert.equal(await picker.textContent(), "Lesson 1 of 2");
+    await resources
+      .getByText("Full replay · 1 teaching play · 3 highlights")
+      .waitFor();
+    await picker.click();
+    await page.getByRole("option", { name: `0:34 · ${outlet.title}` }).click();
+    await resources.getByRole("heading", { name: outlet.title }).waitFor();
+    await resources.getByRole("button", { name: "Previous example" }).click();
+    await resources.getByRole("heading", { name: "Completed pass" }).waitFor();
+    assert.equal(
+      (await resources.getByText("During your shift 1").count()) > 0,
+      !staff,
+    );
+    if (!staff) {
+      assert.equal(await jersey.inputValue(), "0");
+      await page.getByText("#0 · Light blue", { exact: true }).waitFor();
+      await page.getByText("Compare dates", { exact: true }).click();
+      const list = page.getByRole("list", { name: "My scrimmages by date" });
+      await list.waitFor();
+      assert.equal(await list.getByRole("listitem").count(), 3);
+      await list.getByRole("button", { name: /#8/ }).click();
+      assert.equal(await date.inputValue(), dates[2]);
+      assert.equal(await jersey.inputValue(), "8");
+    }
+    await date.selectOption(dates[1] ?? "");
+    assert.equal(await jersey.inputValue(), "");
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Report a wrong jersey", exact: true })
+        .count(),
+      0,
+    );
+    await resources.waitFor({ state: "detached" });
+    await date.selectOption(dates[0] ?? "");
+    if (!staff) assert.equal(await jersey.inputValue(), "0");
+    await jersey.selectOption("0");
+    await resources.getByRole("button", { name: "Next example" }).click();
+    await resources.getByText(outlet.cue).waitFor();
+    const selected = "Lesson 2 of 2";
+    assert.equal(await picker.textContent(), selected);
+    await capture(t, staff ? "rally-resources" : "stride-resources");
+    const onice = resources.getByRole("button", { name: "OnIce · Low outlet" });
+    await onice.click();
+    await page
+      .getByRole("heading", { name: "Low outlet", exact: true })
+      .waitFor();
+    await back.click();
+    assert.equal(await picker.textContent(), selected);
+    assert.equal(await jersey.inputValue(), "0");
+    assert.ok(await onice.evaluate((e) => e === document.activeElement));
+    const away = resources.getByRole("button", { name: /^TrainAway ·/ });
+    if (staff) assert.equal(await away.count(), 0);
+    else {
+      const name = (await away.getAttribute("aria-label"))?.split(" · ")[1];
+      assert.ok(name);
+      await away.click();
+      await page.getByRole("heading", { name, exact: true }).waitFor();
+      await back.click();
+      assert.equal(await picker.textContent(), selected);
+    }
+    await resources.getByRole("button", { name: "Practice from film" }).click();
+    await page
+      .getByRole("heading", { name: outlet.title, exact: true })
+      .waitFor();
+    await back.click();
+    assert.deepEqual(
+      traffic.replays,
+      [],
+      "Training never loads the film itself",
+    );
+    await resources.getByRole("button", { name: "Watch 0:34" }).click();
+    await checkAutoplay(page, outlet.start);
+    await page
+      .getByRole("heading", { name: outlet.title, exact: true })
+      .waitFor();
+    await back.click();
+    assert.equal(await picker.textContent(), selected);
+    assert.equal(await jersey.inputValue(), "0");
+    await back.click();
     await page.getByRole("button", { name: "Watch play", exact: true }).click();
+    await checkAutoplay(page, 10.2);
     await frame(page, "blue");
     const clock = page.getByRole("slider", { name: "Game clock" });
-    assert.equal(await clock.inputValue(), "14");
+    assert.equal(await clock.inputValue(), "10.2");
     await page
       .getByRole("button", { name: "Practice from film", exact: true })
       .click();
@@ -64,6 +157,47 @@ export function checkTeaching(capture) {
         traffic.replays.every((x) => x.id === `scrimmage-${dates[0]}`),
     );
     assert.deepEqual(traffic.writes, []);
+    if (!staff) {
+      for (const screen of ["Findings", "Coaching"]) {
+        await visitHone(page, screen);
+        await page
+          .getByRole("heading", { name: "Team film", exact: true })
+          .waitFor();
+        await page.getByText("During your shift 1").waitFor();
+        assert.doesNotMatch(
+          (await page.locator(".hone-root").textContent()) ?? "",
+          /No observations|No clear observations/,
+        );
+        await capture(t, `stride-archive-${screen.toLowerCase()}`);
+      }
+      await visitHone(page, "Overview");
+      await page.getByText("10:21 on ice", { exact: true }).waitFor();
+      const mine = page.getByRole("list", {
+        name: "My scrimmages",
+        exact: true,
+      });
+      assert.equal(await mine.getByRole("listitem").count(), 3);
+      assert.match((await mine.textContent()) ?? "", /#8 · Light blue/);
+      await mine.getByRole("button", { name: /Jan 12/ }).click();
+      const report = page.getByRole("button", {
+        name: "Report a wrong jersey",
+      });
+      await report.click();
+      const confirm = page.getByRole("dialog", { name: "Wrong jersey?" });
+      await confirm.getByText(/#0 · Light blue/).waitFor();
+      await confirm.getByRole("button", { name: "Cancel" }).click();
+      assert.deepEqual(traffic.writes, []);
+      await report.click();
+      await confirm.getByRole("button", { name: "Hide observations" }).click();
+      await report.waitFor({ state: "detached" });
+      assert.equal(await jersey.inputValue(), "");
+      assert.deepEqual(
+        traffic.writes.map((w) => w.action === "dispute" && w.game),
+        [`scrimmage-${dates[0]}`],
+      );
+      await date.selectOption(dates[2] ?? "");
+      assert.equal(await jersey.inputValue(), "8");
+    }
     assert.deepEqual(t.errors, []);
   };
 }
@@ -167,10 +301,11 @@ export function checkLearning(capture) {
     }
     await screen.getByRole("button", { name: /^Watch 0:14/ }).click();
     await heading("Game replays");
+    await checkAutoplay(page, 10.2);
     await frame(page, "blue");
     assert.equal(
       await page.getByRole("slider", { name: "Game clock" }).inputValue(),
-      "14",
+      "10.2",
     );
     assert.ok(
       traffic.replays.length && traffic.replays.every((r) => r.id === gameId),

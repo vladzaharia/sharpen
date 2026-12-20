@@ -118,6 +118,8 @@ function Workspace({
     resume,
     playerView,
     bookmark,
+    resource,
+    followMine,
   } = stack.at(-1) ?? {};
   const pane = useRef<HTMLDivElement>(null);
   const [origins, remember] = useState<Origin[]>([]);
@@ -162,12 +164,7 @@ function Workspace({
   const surface = page === "scrimmages" && at !== undefined ? "replays" : page;
   useLayoutEffect(() => {
     // Practice and Review restore their own scroll positions.
-    if (
-      surface === "focus" ||
-      surface === "video" ||
-      surface === "scrimmages" ||
-      surface === "replays"
-    )
+    if (surface === "focus" || surface === "video" || surface === "replays")
       pane.current?.closest(".app-page")?.scrollTo(0, 0);
   }, [surface]);
   if (query.error)
@@ -359,18 +356,17 @@ function Workspace({
       return (
         <Scrimmages
           history={data.scrimmages}
-          replay={(game, at, number, shift) =>
-            navigate({
-              page: "scrimmages",
-              game,
-              at,
-              detail: String(number ?? ""),
-              ...(number !== undefined && { playerView: true }),
-              ...(shift !== undefined && {
-                bookmark: { game, at, shift },
-              }),
-            })
-          }
+          guild={data.guildId}
+          origin={origins[stack.length]}
+          initialFollow={followMine}
+          versions={data.reviewVersions}
+          dispute={write}
+          guide={data.learning}
+          resource={resource}
+          openResource={(fromScrimmage, destination) => {
+            leave();
+            navigate({ fromScrimmage, destination });
+          }}
           staff={staff}
           busy={busy}
           write={write}

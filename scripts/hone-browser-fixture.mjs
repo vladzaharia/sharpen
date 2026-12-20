@@ -9,6 +9,7 @@ import { game, people, slots } from "./gameday-fixture.mjs";
 import { filmPractice, focusChange } from "./hone-learning-fixture.mjs";
 import {
   gameId,
+  outlet,
   scoutClip,
   serveReplay,
   sessions,
@@ -27,7 +28,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -284,6 +285,26 @@ function save(data, body, staff) {
     return;
   }
   if (body.action === "dispute") {
+    const session = data.scrimmages?.sessions.find(
+      (s) => body.game === `scrimmage-${s.date}`,
+    );
+    if (session) {
+      assert.ok(
+        !staff &&
+          data.plus &&
+          data.reviewVersions &&
+          session.myNumber !== undefined,
+      );
+      assert.equal(body.version, data.reviewVersions[body.game]);
+      delete data.reviewVersions[body.game];
+      delete session.myNumber;
+      delete session.myColor;
+      data.reviews = data.reviews?.filter((r) => r.gameId !== body.game);
+      for (const card of data.learning?.cards ?? [])
+        for (const sample of card.samples)
+          if (sample.game === body.game) delete sample.shift;
+      return;
+    }
     assert.ok(!staff && data.plus && data.evidence && data.last);
     assert.equal(body.game, data.last.id);
     assert.equal(body.version, data.reviewVersions?.[body.game]);
@@ -466,6 +487,7 @@ export async function mockHone(
     delete data.evidence;
     data.scrimmages = {
       sessions: sessions(staff),
+      ...(!staff && !learning && { reviewRoster: true }),
       ...(staff && {
         version: "a".repeat(24),
         roster: [{ id: "skater", name: "Test skater", number: "0" }],
@@ -485,7 +507,43 @@ export async function mockHone(
   if (learning && archive) {
     const s = data.scrimmages?.sessions[0];
     assert.ok(s);
-    if (!staff) s.myNumber = 0;
+    s.study = { plays: 1, highlights: 3 };
+    if (!staff) {
+      // The roster number differs, one class is missing and another used a spare jersey.
+      const earlier = data.scrimmages?.sessions[2];
+      const first = data.scrimmages?.sessions[5];
+      assert.ok(earlier && first);
+      data.evidence = {
+        personal: [],
+        team: [],
+        players: [],
+        scouts: [],
+        matchups: [],
+      };
+      for (const session of [s, earlier, first]) {
+        const number = session === earlier ? 8 : 0;
+        const row = session.skaters.find((p) => p.number === number);
+        assert.ok(row && data.reviewVersions && data.reviews);
+        session.myNumber = number;
+        session.myColor = 14;
+        const gameId = `scrimmage-${session.date}`;
+        data.reviewVersions[gameId] = (
+          session === s ? "a" : session === earlier ? "b" : "c"
+        ).repeat(24);
+        const plan = filmPlan([row]);
+        data.reviews.push({
+          ...row,
+          personId: self.id,
+          name: self.name,
+          gameId,
+          title: "Scrimmage",
+          startsAt: session.startsAt,
+          official: null,
+          plan,
+          drill: filmDrill(plan),
+        });
+      }
+    }
     const source = `scrimmage-${s.date}`;
     data.learning = {
       version: "b".repeat(24),
@@ -511,6 +569,40 @@ export async function mockHone(
               startsAt: s.startsAt,
               ...(!staff && { shift: 1 }),
               jump: { kind: "replay", id: source, at: 14, highlight: "pass" },
+            },
+          ],
+        },
+        {
+          id: "d".repeat(16),
+          source: "play",
+          title: outlet.title,
+          role: "skater",
+          lesson: {
+            cue: outlet.cue,
+            check: outlet.rep,
+            ice: {
+              i: outlet.drill,
+              count: outlet.count,
+              net: false,
+              detail: "3s",
+            },
+            away: 4,
+            awayFocus: "Hold your hips level.",
+          },
+          samples: [
+            {
+              game: source,
+              title: "Scrimmage",
+              session: "scrimmage",
+              startsAt: s.startsAt,
+              jump: {
+                kind: "replay",
+                id: source,
+                at: 34,
+                start: outlet.start,
+                play: 0,
+                step: 1,
+              },
             },
           ],
         },
@@ -619,7 +711,24 @@ export async function mockHone(
     await mockPlayer(page, origin, {
       scenario,
       homeTeams: [team],
-      meFields: { teams: [team], gameDay: false },
+      meFields: {
+        teams: [team],
+        gameDay: false,
+        ...(data.scrimmages?.reviewRoster && {
+          leagueSuggestions: [
+            {
+              target: "p:l:123456",
+              name: "Alex Test",
+              numeral: "8",
+              teamName: team.name,
+              league: "Test League",
+              logo: null,
+              claimed: false,
+              contested: false,
+            },
+          ],
+        }),
+      },
     });
   // Other API paths fall back to the app harness, which also mocks unknown calls.
   await page.route("**/*", async (route) => {

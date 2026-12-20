@@ -46,6 +46,20 @@ describe("Reviewed jersey frames", () => {
       print: { number: 0, color: 9, points, seenAt },
     };
     const mine = { moment: marker };
+    const mapped = { number: 0, color: 9 };
+    // The recording's own chart can locate this player even with no
+    // individually reviewed play. Selecting another skater must not.
+    expect(personalJersey([], catalog, 0, mapped)).toBe(900);
+    expect(personalJersey([], catalog, undefined, mapped)).toBeUndefined();
+    expect(personalJersey([], catalog, 96, mapped)).toBeUndefined();
+    expect(personalJersey([], catalog, 0, { number: 0 })).toBeUndefined();
+    expect(
+      personalJersey([], catalog, 0, { number: 0, color: 0 }),
+    ).toBeUndefined();
+    expect(personalJersey([], new Map([[900, []]]), 0, mapped)).toBeUndefined();
+    expect(
+      personalJersey([mine], catalog, 0, { number: 0, color: 11 }),
+    ).toBeUndefined();
     expect(personalJersey([mine], catalog, 0)).toBe(900);
     expect(personalJersey([mine, mine], catalog)).toBe(900);
     expect(personalJersey([mine], catalog, 96)).toBeUndefined();

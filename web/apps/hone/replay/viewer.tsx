@@ -5,7 +5,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Failure, InFlight } from "../../../../packages/ui/src";
+import { Empty, Failure, InFlight } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
   type ReplayHighlight,
@@ -23,7 +23,7 @@ import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Film } from "../../../../src/team/film-types";
 import type { ReplayReturn } from "../data";
 import { ReadContext } from "./access";
-import type { ReplayLessons } from "./film-practice";
+import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
 import styles from "./replay.css?url";
@@ -169,6 +169,13 @@ export function Viewer(props: ViewProps) {
         <div className="replay-pending">
           <InFlight>Loading replay</InFlight>
         </div>
+      ) : !currentStudy(
+          props.bookmark,
+          props.lessons,
+          examples?.id === id ? examples.plays : undefined,
+          highlights?.id === id ? highlights.items : undefined,
+        ) ? (
+        <Empty>Example unavailable.</Empty>
       ) : (
         <Player
           key={id}

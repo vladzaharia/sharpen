@@ -10,6 +10,27 @@ import type {
 import { scrimmageFixture } from "../../../../test/scrimmage-fixture";
 import { Scrimmages } from "./index";
 
+vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+});
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useSearch: () => ({ game: "stale", player: "another", team: "other" }),
+  Link: ({
+    to,
+    search,
+    children,
+  }: {
+    to: string;
+    search: object;
+    children: string;
+  }) => (
+    <a href={to} data-context={Object.keys(search).join(",")}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock("./scrimmages.css?url", () => ({ default: "/scrimmages.css" }));
 vi.mock("./link.css?url", () => ({ default: "/link.css" }));
 vi.mock("../../../../packages/ui/src", async (original) => {
@@ -75,7 +96,12 @@ function fixture(): ScrimmageHistory {
   };
 }
 
-function render(props: Partial<ComponentProps<typeof Scrimmages>> = {}) {
+function render({
+  replay,
+  ...props
+}: Partial<ComponentProps<typeof Scrimmages>> & {
+  replay?: (date: string, at: number, number?: number, shift?: number) => void;
+} = {}) {
   vi.mocked(Button).mockClear();
   return renderToStaticMarkup(
     <Scrimmages
@@ -84,7 +110,21 @@ function render(props: Partial<ComponentProps<typeof Scrimmages>> = {}) {
       busy={false}
       staff={false}
       write={vi.fn()}
-      replay={vi.fn()}
+      openResource={(from, to) => {
+        const { game, detail, at, bookmark } = to;
+        expect([to.page, game, detail]).toEqual([
+          "scrimmages",
+          from.game,
+          from.detail,
+        ]);
+        if (!game || at === undefined) throw Error("No replay");
+        const jersey = detail ? Number(detail) : undefined;
+        expect(!!to.playerView).toBe(jersey !== undefined);
+        if (bookmark) {
+          expect(bookmark).toMatchObject({ game, at });
+          replay?.(game, at, jersey, bookmark.shift);
+        } else replay?.(game, at, jersey);
+      }}
       {...props}
     />,
   );
@@ -101,6 +141,18 @@ function watch(label: string) {
 }
 
 describe("Scrimmage reports", () => {
+  it("opens the viewer's existing profile match without carrying film or team selections", () => {
+    const history = { ...fixture(), reviewRoster: true as const };
+    const html = render({ history, guild: "server" });
+    expect(html).toContain(
+      'href="/apps/player/profile" data-context="guild">Review my roster match',
+    );
+    expect(render({ history, guild: "server", staff: true })).not.toContain(
+      "Review my roster match",
+    );
+    expect(render({ guild: "server" })).not.toContain("Review my roster match");
+  });
+
   it("opens the newest Sunday in Pacific time with one replay and one jump per goal", () => {
     const replay = vi.fn();
     const html = render({ replay }).replaceAll("\u00a0", " ");
@@ -205,6 +257,45 @@ describe("Scrimmage reports", () => {
     ]);
   });
 
+  it("compares only the viewer's confirmed dates across number changes and returns from a shift in place", () => {
+    const latest = { ...session("2030-01-20"), myNumber: 7, myColor: 14 };
+    const previous = { ...session("2030-01-06"), myNumber: 0, myColor: 14 };
+    const history = { sessions: [latest, session("2030-01-13"), previous] };
+    const openResource = vi.fn();
+    const html = render({ history, openResource, resource: "clip-1" });
+    expect(html).toContain("My scrimmages by date");
+    expect(html).toContain("#7 · Light blue");
+    const compare = html.split('aria-label="My scrimmages by date"')[1];
+    expect(compare).toContain("2030 · #0");
+    expect(compare).not.toContain("Jan 13");
+    watch("Watch shift 1");
+    expect(openResource).toHaveBeenCalledWith(
+      { game: latest.date, detail: "7", resource: "clip-1", followMine: true },
+      {
+        page: "scrimmages",
+        game: latest.date,
+        detail: "7",
+        at: 0,
+        playerView: true,
+        bookmark: { game: latest.date, at: 0, shift: 0 },
+      },
+    );
+    const removed = render({
+      history,
+      initialFollow: true,
+      initialDate: "2030-01-13",
+      initialNumber: "7",
+    });
+    expect(removed).not.toContain("Video estimates");
+    const changed = render({
+      history,
+      initialFollow: true,
+      initialDate: previous.date,
+      initialNumber: "7",
+    });
+    expect(changed).toContain("#0 · Light blue");
+  });
+
   it("moves only the viewer's dated jersey ahead of all other choices and on-ice numbers", () => {
     const sessionA = session("2030-01-06");
     const sessionB = session("2030-01-05");
@@ -242,18 +333,17 @@ describe("Scrimmage reports", () => {
       "Video estimates",
     );
     watch("Watch replay");
-    expect(
-      render({
-        history,
-        replay,
-        initialDate: "2029-01-01",
-        initialNumber: "0",
-      }),
-    ).not.toContain("Video estimates");
-    watch("Watch replay");
+    const stale = render({
+      history,
+      replay,
+      initialDate: "2029-01-01",
+      initialNumber: "0",
+    });
+    expect(stale).toContain("Scrimmage unavailable.");
+    expect(stale).toContain("Choose a scrimmage");
+    expect(stale).not.toMatch(/Video estimates|Watch replay/);
     expect(replay.mock.calls).toEqual([
       [s.date, 0, 0],
-      [s.date, 0, undefined],
       [s.date, 0, undefined],
     ]);
   });

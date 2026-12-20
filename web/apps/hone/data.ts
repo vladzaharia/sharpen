@@ -38,6 +38,7 @@ export type Screen =
 export type ReplayReturn = {
   game: string;
   at: number;
+  paused?: true;
   start?: number;
   playIndex?: number;
   shift?: number;
@@ -63,6 +64,14 @@ export type Visit = {
   filters?: Filters;
   bookmark?: ReplayReturn;
   playerView?: boolean;
+  resource?: string;
+  followMine?: boolean;
+};
+export type ScrimmageReturn = {
+  game: string;
+  detail: string;
+  resource?: string;
+  followMine?: boolean;
 };
 
 export function honeEntry(
@@ -135,12 +144,23 @@ export function honeHistory(
     | Screen
     | "back"
     | Visit
+    | { fromScrimmage: ScrimmageReturn; destination: Visit }
     | { page: number | "focus"; detail?: string; fromReview: ReviewReturn }
     | (PlayerReplay & { fromReview: ReviewReturn })
     | { page: number | "focus"; detail: string; fromReplay: ReplayReturn }
     | { filter: Filters }
     | { choose: string; recording?: string },
 ): Visit[] {
+  if (typeof next === "object" && "fromScrimmage" in next) {
+    const current = stack.at(-1);
+    if (current?.page !== "scrimmages" || current.at !== undefined)
+      return stack;
+    return [
+      ...stack.slice(0, -1),
+      { ...current, ...next.fromScrimmage },
+      next.destination,
+    ];
+  }
   if (typeof next === "object" && "choose" in next) {
     const last = stack.at(-1);
     if (last?.page !== "focus") return stack;

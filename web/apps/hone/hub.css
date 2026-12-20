@@ -35,6 +35,18 @@
     gap: var(--space);
     align-items: start;
   }
+  .hone-ice-time {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .hone-ice-time strong {
+    color: var(--hone-accent);
+    font-size: var(--text-md);
+  }
   .hone-hub:focus {
     outline: none;
   }

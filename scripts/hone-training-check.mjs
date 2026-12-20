@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { visitHone } from "./hone-menu.mjs";
-import { frame as replayFrame } from "./hone-replay-check.mjs";
+import { checkAutoplay, frame as replayFrame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -279,6 +279,7 @@ export function checkCoaching(capture) {
       .click();
     if (staff) {
       const slider = page.getByRole("slider", { name: "Game clock" });
+      await checkAutoplay(page, 33);
       await replayFrame(page, "blue");
       assert.equal(await slider.inputValue(), "33");
       assert.equal(await slider.getAttribute("max"), "41");

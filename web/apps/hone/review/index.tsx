@@ -1,17 +1,11 @@
 import { ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  ConfirmDialog,
-  Empty,
-  IconButton,
-  toast,
-} from "../../../../packages/ui/src";
-import { dayLabel } from "../../../team/format";
+import { Empty, IconButton } from "../../../../packages/ui/src";
 import { stopPlayback } from "../lesson";
 import { Film } from "./findings";
+import { JerseyDispute } from "./jersey-dispute";
 import { Match, Matchups } from "./matchups";
 import {
-  disputeRequest,
   type Page,
   personalGame,
   type ReviewProps,
@@ -133,16 +127,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     () => resume?.current ?? { page: first(props), top: 0 },
   );
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
-  const [saving, save] = useState(false);
-  const locked = useRef(false);
   const { page } = view;
-  // A film row can refer to an earlier game than the one selected in My review.
-  const request =
-    pending &&
-    disputeRequest(
-      pending,
-      personalGame(data, page.name === "review" ? page.game : pending.id),
-    );
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -202,29 +187,11 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     const target = personalGame(data, game);
     if (!target) return;
     return () => {
-      if (locked.current) return;
+      if (pending) return;
       stopPlayback();
       root.current?.querySelector("video")?.pause();
       ask(target);
     };
-  }
-
-  async function confirm() {
-    if (!request || staff || locked.current) return;
-    locked.current = true;
-    save(true);
-    try {
-      if (await dispute(request)) {
-        ask(undefined);
-        if (page.name === "film") back();
-        toast("Jersey reported.");
-      }
-    } catch {
-      toast("Couldn’t report this jersey.", "error");
-    } finally {
-      locked.current = false;
-      save(false);
-    }
   }
 
   const surface: Surface = {
@@ -277,28 +244,22 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         <Empty>Review unavailable</Empty>
       )}
       {pending && (
-        <ConfirmDialog
-          title="Wrong jersey?"
-          tone="danger"
-          confirm="Hide observations"
-          onConfirm={confirm}
-          busy={saving}
-          disabled={!request}
-          error={
-            !request && !saving
-              ? new Error("Review changed. Open it again.")
-              : null
+        <JerseyDispute
+          pending={pending}
+          current={
+            staff || !allowed
+              ? undefined
+              : personalGame(
+                  data,
+                  page.name === "review" ? page.game : pending.id,
+                )
           }
+          send={dispute}
           onClose={() => ask(undefined)}
-        >
-          <p>
-            {dayLabel(pending.at)} · {pending.title}
-          </p>
-          <p>
-            This removes your film observations and coaching for this game.
-            Official stats stay unchanged.
-          </p>
-        </ConfirmDialog>
+          onSuccess={() => {
+            if (page.name === "film") back();
+          }}
+        />
       )}
     </div>
   );

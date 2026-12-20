@@ -1,4 +1,4 @@
-import { counted } from "../../copy";
+import { counted, REVIEW_ROSTER_MATCH } from "../../copy";
 import { isReviewGuild } from "../../core/review-scope";
 import { escapeMarkdown } from "../../discord-layout";
 import { privateReply } from "../../discord-ui";
@@ -18,11 +18,11 @@ import {
   Training,
   trainingButton,
 } from "./discord-controls";
-import { focusAction, focusButton } from "./discord-focus";
+import { focusAction, focusButton, focusOptions } from "./discord-focus";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
-import { reviewAction } from "./discord-review";
+import { reviewAction, reviewButton } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
 import { suggestedMoment } from "./focus-cues";
 import { clipSources, trainingPosition } from "./practice-reads";
@@ -38,7 +38,16 @@ function hub(c: Training, picker: MessageRows) {
     );
   if (c.staff && draft) lines.push(draftSummary(draft));
   const plan = practice.plan;
-  const example = !c.actor.review && suggestedMoment(c.data, c.staff);
+  const { cards, dates, latest } = focusOptions(c);
+  const showFocus =
+    c.data.hone &&
+    !c.actor.review &&
+    (c.staff || cards.length || c.data.learning?.recap);
+  const suggested = !c.actor.review && suggestedMoment(c.data, c.staff);
+  const example =
+    suggested && (dates.has(suggested) || !cards.includes(suggested))
+      ? latest
+      : suggested;
   if (example) {
     const sample = example.samples[0];
     const when = sample ? `<t:${sample.startsAt}:d>` : "";
@@ -71,7 +80,7 @@ function hub(c: Training, picker: MessageRows) {
     ...(plus
       ? [
           row(
-            ...(c.data.hone && !c.actor.review
+            ...(showFocus
               ? [focusButton(c, example ? example.id : undefined)]
               : []),
             c.button("coaching", "Coaching"),
@@ -92,6 +101,9 @@ function hub(c: Training, picker: MessageRows) {
     row(
       c.button("shared", "Shared plans"),
       c.button("log", "Training log"),
+      ...(plus && !c.staff && c.data.scrimmages?.reviewRoster
+        ? [button("tm:me:-:link", REVIEW_ROSTER_MATCH)]
+        : []),
       ...(plus && c.data.scrimmages?.sessions.length
         ? [c.button("scrimmages", "Scrimmages")]
         : []),
@@ -100,8 +112,8 @@ function hub(c: Training, picker: MessageRows) {
   const game = [];
   if (next)
     game.push(c.button("prep", c.staff && plus ? "Bench cues" : "Game prep"));
-  if (plus)
-    game.push(c.button("review", c.staff ? "Team review" : "My review"));
+  const review = reviewButton(c);
+  if (review) game.push(review);
   if (c.staff && plus) game.push(c.button("scout", "Scouting"));
   if (plus && c.data.replays?.length)
     game.push(c.open("Game replays", "replays"));
