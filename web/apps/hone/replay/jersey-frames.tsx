@@ -43,6 +43,33 @@ export function jerseyFrames(
   };
 }
 
+// A jersey number alone is never a map selection. Use a private, positioned
+// citation on this very replay, and abstain if any personal readings disagree.
+export function personalJersey(
+  jumps: { moment?: Window & { scope: string; print?: ClipMarker["print"] } }[],
+  catalog: ReadonlyMap<number, number[]>,
+  hint?: number,
+) {
+  let candidate: number | undefined;
+  let number = hint;
+  let color: number | undefined;
+  for (const { moment } of jumps) {
+    if (moment?.scope !== "You" || !moment.print) continue;
+    const p = moment.print;
+    if (number !== undefined && number !== p.number) return;
+    number = p.number;
+    if (p.color === undefined) continue;
+    const key = printKey(number, p.color);
+    if (!validColor(p.color) || (color !== undefined && color !== p.color))
+      return;
+    color = p.color;
+    if (jerseyFrames(p, [moment])?.points) candidate = key;
+  }
+  return candidate !== undefined && catalog.get(candidate)?.length
+    ? candidate
+    : undefined;
+}
+
 export function JerseyFrames({
   frames,
   current,

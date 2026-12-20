@@ -163,7 +163,9 @@ function setup(
   const last = () => state.mock.lastCall?.[0];
   const error = vi.fn();
   const clear = vi.fn();
+  const completed = vi.fn<(start: number, end: number) => void>();
   const deck = new Deck({
+    completed,
     index: source,
     load,
     movieUrl,
@@ -180,6 +182,7 @@ function setup(
   }
   return {
     deck,
+    completed,
     frame,
     error,
     clear,
@@ -197,6 +200,63 @@ function setup(
 }
 
 describe("private replay deck", () => {
+  it("advances a series only at a natural cue end, cancelling the old decoder", async () => {
+    const { deck, video, last, completed, calls } = setup();
+    completed.mockImplementationOnce(() => {
+      deck.cue(101, 102);
+      deck.play();
+    });
+    deck.cue(10.5, 11);
+    await flush();
+    const a = video(0);
+    a.metadata();
+    a.present();
+    deck.play();
+    a.present(0.75);
+    await flush();
+    expect(completed.mock.calls).toEqual([[10.5, 11]]);
+    expect(calls().map(([i]) => i)).toEqual([4, 4, 17, 17]);
+    a.end();
+    expect(last()).toMatchObject({ playing: true, seconds: 101 });
+    const b = video(1);
+    b.metadata();
+    b.present();
+    b.present(1);
+    expect(completed.mock.calls).toEqual([
+      [10.5, 11],
+      [101, 102],
+    ]);
+    expect(last()).toMatchObject({ playing: false, ended: true });
+    deck.dispose();
+  });
+
+  it.each(["seek", "pause", "failure", "missing part", "dispose"] as const)(
+    "does not advance a series on %s",
+    async (event) => {
+      const { deck, video, completed } = setup();
+      deck.cue(10.5, event === "missing part" ? 15 : 11);
+      await flush();
+      const a = video(0);
+      a.metadata();
+      a.present();
+      deck.play();
+      if (event === "seek") deck.seek(11);
+      if (event === "pause") deck.pause();
+      if (event === "failure")
+        Object.assign(a, { error: new Error("decoder") });
+      if (event === "dispose") deck.dispose();
+      a.end();
+      if (event === "missing part") {
+        await flush();
+        const b = video(1);
+        b.metadata();
+        b.present();
+        b.end();
+      }
+      expect(completed).not.toHaveBeenCalled();
+      deck.dispose();
+    },
+  );
   it("releases a cue without seeking or gaining footage outside the filtered index", async () => {
     const { deck, video, calls, last, frame } = setup();
     deck.cue(12.5, 12.9);

@@ -5,6 +5,7 @@
   .rp-layout,
   .rp-stage,
   .rp-stack,
+  .rp-log,
   .panel.rp-study,
   .rp-console {
     display: grid;
@@ -35,6 +36,9 @@
     align-items: center;
     min-inline-size: 0;
     gap: var(--control-gap);
+  }
+  .rp-pin-control .icon-button {
+    flex-shrink: 0;
   }
   .replay-header > .icon-button,
   .rp-stack header > .icon-button {
@@ -70,11 +74,21 @@
   }
   .rp-pin-control {
     position: absolute;
-    inset-block-start: var(--space-sm);
-    inset-inline-start: var(--space-sm);
+    inset-block-start: 100%;
+    inset-inline: 0;
     z-index: 1;
-    background: var(--ground);
-    border-radius: var(--radius-control);
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    background: var(--surface);
+    border-block-end: 1px solid var(--line);
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--text-sm);
+  }
+  .rp-pin-control strong {
+    margin-inline-start: auto;
+    text-align: end;
+    line-height: 1.1;
   }
   .rp-follow {
     position: absolute;
@@ -123,6 +137,7 @@
     gap: var(--space-xs);
     container: console / inline-size;
   }
+  .rp-inline-advice,
   .rp-stops,
   .rp-stops > fieldset,
   .rp-question {
@@ -301,6 +316,200 @@
   .rp-rate select {
     font-weight: var(--weight-strong);
   }
+  .rp-event-marks,
+  .rp-possession {
+    position: absolute;
+    inset-inline: 8px;
+    pointer-events: none;
+    inset-block-end: calc(50% + 0.52rem);
+    block-size: 0.45rem;
+  }
+  .rp-event-marks i {
+    position: absolute;
+    inline-size: 3px;
+    block-size: 100%;
+    background: var(--muted);
+    border-radius: 2px;
+  }
+  .rp-event-marks [data-kind="highlight"],
+  .rp-event-marks [data-kind="goal"] {
+    inline-size: 0.44rem;
+    border-radius: 50%;
+    background: var(--accent);
+    transform: translateX(-50%);
+  }
+  .rp-event-marks [data-kind="goal"] {
+    border-radius: 1px;
+    transform: translateX(-50%) rotate(45deg);
+  }
+  .rp-event-marks [data-kind="shift"] {
+    background: currentColor;
+  }
+  .rp-possession {
+    inset-block-end: auto;
+    inset-block-start: calc(50% + 0.93rem);
+    block-size: 3px;
+  }
+  .rp-possession i {
+    position: absolute;
+    min-inline-size: 2px;
+    height: 100%;
+    background: var(--muted);
+  }
+  .rp-possession [data-state="ours"],
+  .rp-possession [data-state="player"] {
+    background: var(--accent);
+  }
+  .rp-possession [data-state="player"] {
+    height: 5px;
+  }
+  .rp-map-tools,
+  .rp-live-control {
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    margin-block-start: var(--space-xs);
+    padding-block-start: var(--space-sm);
+  }
+  .rp-live-control,
+  .rp-scale {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .rp-live-control strong {
+    color: var(--ink);
+  }
+  .rp-overview {
+    container: ice-view / inline-size;
+    gap: var(--space);
+  }
+  .rp-report {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .rp-report .game-figures {
+    padding-block: var(--space-xs);
+  }
+  .rp-map,
+  .rp-diagram {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .rp-matches {
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  .rp-matches > button {
+    flex: 1 1 auto;
+  }
+  .rp-map .rp-line,
+  .rp-log-header,
+  .rp-scale {
+    justify-content: space-between;
+  }
+  .rp-scale {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .rp-scale span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .rp-scale span i {
+    display: flex;
+    gap: 2px;
+  }
+  .rp-scale b {
+    inline-size: 0.53rem;
+    block-size: 0.53rem;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .rp-held,
+  .rp-coach {
+    inline-size: 0.67rem;
+    block-size: 0.67rem;
+    display: block;
+    background: var(--ink);
+  }
+  .rp-held {
+    border-radius: 50%;
+  }
+  .rp-coach {
+    transform: rotate(45deg);
+  }
+  .rp-map select,
+  .rp-log-header select {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    inline-size: auto;
+  }
+  .rp-log-header select:first-child:not(:only-child) {
+    flex: 1 1 9rem;
+  }
+  .rp-sheet {
+    padding: 0;
+    border: 0;
+    inline-size: 100%;
+    display: block;
+    color: var(--hone-accent, var(--accent));
+    background: none;
+    cursor: pointer;
+    border-radius: 14% / 33%;
+  }
+  .rp-sheet svg {
+    inline-size: 100%;
+    height: auto;
+    display: block;
+  }
+  .rp-zones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .rp-zones .button {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-xs);
+    gap: 0;
+    font-size: var(--text-sm);
+    min-height: var(--control-height);
+    height: auto;
+    white-space: normal;
+  }
+  .rp-zones .button strong {
+    font-size: var(--text-lg);
+  }
+  .rp-zones .button:not(:disabled) strong {
+    color: var(--accent);
+  }
+  .rp-step-ice {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    text-align: center;
+  }
+  .rp-step-ice span {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  @container ice-view (max-width: 20rem) {
+    .rp-log-header:has(select + select) select {
+      flex: 1 1 100%;
+    }
+    .rp-map .rp-line:has(select) select {
+      flex-grow: 1;
+    }
+  }
+  @container ice-view (min-width: 33rem) {
+    .rp-diagram {
+      width: min(100%, 32rem);
+      justify-self: center;
+    }
+  }
   .rp-camera {
     border-top: 1px solid var(--line);
     margin-block-start: var(--space-xs);
@@ -332,6 +541,12 @@
   .rp-camera [aria-pressed="true"] {
     color: var(--accent);
     font-weight: var(--weight-strong);
+  }
+  .rp-log .rp-time {
+    display: inline-block;
+    text-align: end;
+    min-inline-size: 5ch;
+    white-space: nowrap;
   }
   .rp-stack > h2 {
     display: flex;
@@ -501,6 +716,16 @@
       flex: 1 0 55%;
     }
   }
+  .rp-inline-advice {
+    border-top: 1px solid var(--line);
+    padding: var(--space-sm) var(--space-xs) var(--space-xs);
+    gap: var(--space-sm);
+  }
+  @container replay (max-width: 54.99rem) {
+    .rp-image {
+      --rp-stacked: 1;
+    }
+  }
   @media (orientation: portrait) and (min-height: 38rem) {
     @container replay (max-width: 54.99rem) {
       .rp-split:not(:has(.rp-wide)) {
@@ -517,8 +742,11 @@
         position: sticky;
         inset-block-start: 0;
         z-index: 2;
-        overflow: clip;
         border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+      }
+      .rp-split:not(:has(.rp-wide)) .rp-image > .hone-replay-surface {
+        overflow: clip;
+        border-radius: inherit;
       }
       .rp-split:not(:has(.rp-wide)) .rp-sightings {
         margin-block-start: var(--space-sm);
@@ -539,7 +767,11 @@
           .rp-stack > header,
           .rp-study > p
         ) {
-        scroll-margin-block-start: calc(56.25cqi + var(--space-sm));
+        scroll-margin-block-start: calc(
+          56.25cqi +
+          var(--control-height) +
+          var(--space)
+        );
       }
     }
   }

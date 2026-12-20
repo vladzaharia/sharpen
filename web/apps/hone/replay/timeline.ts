@@ -3,8 +3,10 @@ import {
   replayPartLimit,
   validReplayManifest,
 } from "../../../../src/team/coaching/replay-format";
+import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
+import type { ControlWindow } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
 import { scoring } from "../scrimmages/footage";
 import type { Moment } from "./moments";
@@ -16,7 +18,15 @@ export type Jump = {
   name: string;
   detail?: string;
   play?: ReplayPlay;
+  eventId?: string;
+  seekAt?: number;
   moment?: Moment;
+  highlight?: ReplayHighlight;
+  control?: ControlWindow["control"];
+  shirt?: number;
+  goal?: true;
+  forTeam?: boolean;
+  shift?: number;
   end?: number;
 };
 export type Window = { start: number; end: number };
@@ -50,7 +60,10 @@ export function ranges(index: ReplayIndex, window?: Window) {
   const list: Window[] = [];
   for (const p of index.parts) {
     const start = Math.max(window?.start ?? 0, p.start);
-    const end = Math.min(window?.end ?? index.seconds, p.start + p.seconds);
+    const end = Math.min(
+      window?.end ?? index.seconds,
+      (Math.round(p.start * 1e6) + Math.round(p.seconds * 1e6)) / 1e6,
+    );
     if (end <= start) continue;
     const last = list.at(-1);
     if (last && Math.round(start * 1e6) <= Math.round(last.end * 1e6))
@@ -92,9 +105,11 @@ export function events(
     groups.push({
       id: "plays",
       name: "Plays",
-      items: plays.map((play) => ({
+      items: plays.map((play, i) => ({
+        eventId: `play-${i}`,
         name: play.title,
         at: play.start,
+        stamp: play.steps[Math.floor(play.steps.length / 2)]?.seconds,
         end: play.end,
         detail: play.focus,
         play,
@@ -108,10 +123,23 @@ export function events(
       groups.push({
         id: "goals",
         name: "Goals",
-        items: goals.map((g) => ({
+        items: goals.map((g, i) => ({
+          eventId: `score-${i}`,
           at: g.watchAt ?? g.at,
           stamp: g.at,
-          name: `${g.title} · ${g.detail}`,
+          name: `Goal ${g.detail.toLowerCase()} · ${g.title}`,
+          goal: true,
+          forTeam: g.forTeam,
+          ...((g.onIce?.length || g.unmatched) && {
+            detail:
+              "On ice · " +
+              [
+                g.onIce?.map((n) => `#${n}`).join(", "),
+                g.unmatched && `${g.unmatched} unidentified`,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+          }),
         })),
       });
     const skater = session.skaters.find((s) => String(s.number) === number);
@@ -124,6 +152,8 @@ export function events(
           const duration = skater.shiftSeconds[i];
           return {
             at,
+            shift: i,
+            end: duration === undefined ? undefined : at + duration,
             name: `Shift ${i + 1} · #${skater.number}`,
             detail: duration === undefined ? "" : `${filmClock(duration)} long`,
           };

@@ -9,7 +9,7 @@ import type {
   JerseyPoints,
 } from "../../../../src/team/coaching/topics";
 import { decoderOffset, sameExposure } from "./clock";
-import { JerseyFrames, jerseyFrames } from "./jersey-frames";
+import { JerseyFrames, jerseyFrames, personalJersey } from "./jersey-frames";
 import { type Camera, camera, focusCamera, videoMesh } from "./lens";
 import { moments } from "./moments";
 import { mountSurface, pausedMarks, type ReplayFocus } from "./surface";
@@ -33,6 +33,48 @@ const points: JerseyPoints = [
 ];
 
 describe("Reviewed jersey frames", () => {
+  it("preselects only one available, positioned personal jersey on this replay", () => {
+    const catalog = new Map([
+      [900, [35.2]],
+      [400, [35.2]],
+      [996, [9]],
+    ]);
+    const marker = {
+      scope: "You",
+      start: 30,
+      end: 38,
+      print: { number: 0, color: 9, points, seenAt },
+    };
+    const mine = { moment: marker };
+    expect(personalJersey([mine], catalog, 0)).toBe(900);
+    expect(personalJersey([mine, mine], catalog)).toBe(900);
+    expect(personalJersey([mine], catalog, 96)).toBeUndefined();
+    expect(personalJersey([mine], new Map())).toBeUndefined();
+    expect(personalJersey([], catalog, 96)).toBeUndefined();
+    for (const moment of [
+      { ...marker, scope: "Team" },
+      { ...marker, end: 35.6 },
+      { ...marker, print: { ...marker.print, color: undefined } },
+      { ...marker, print: { ...marker.print, points: undefined } },
+      { ...marker, print: { ...marker.print, number: 100 } },
+    ])
+      expect(personalJersey([{ moment }], catalog)).toBeUndefined();
+    for (const print of [
+      { ...marker.print, color: 4 },
+      { ...marker.print, number: 96 },
+      { ...marker.print, color: 4, points: undefined },
+    ]) {
+      const rival = { moment: { ...marker, print } };
+      expect(personalJersey([rival, mine], catalog)).toBeUndefined();
+      expect(personalJersey([mine, rival], catalog)).toBeUndefined();
+      expect(
+        personalJersey(
+          [mine, { moment: { ...rival.moment, scope: "Team" } }],
+          catalog,
+        ),
+      ).toBe(900);
+    }
+  });
   it("keeps reused numbers distinct across kits and makes no color claim when omitted", () => {
     expect(jerseyFrames(blue, spans)).toEqual({
       label: "#0 · Blue",

@@ -98,6 +98,7 @@ function Workspace({
     detail,
     example,
     resume,
+    playerView,
     bookmark,
   } = stack.at(-1) ?? {};
   const pane = useRef<HTMLDivElement>(null);
@@ -269,6 +270,7 @@ function Workspace({
           initialGame={game}
           at={at ?? 0}
           number={detail}
+          playerView={playerView}
           onBack={back}
           bookmark={bookmark}
           practice={(page, detail, fromReplay) =>
@@ -281,12 +283,16 @@ function Workspace({
       return (
         <Scrimmages
           history={data.scrimmages}
-          replay={(game, at, number) =>
+          replay={(game, at, number, shift) =>
             navigate({
               page: "scrimmages",
               game,
               at,
               detail: String(number ?? ""),
+              ...(number !== undefined && { playerView: true }),
+              ...(shift !== undefined && {
+                bookmark: { game, at, shift },
+              }),
             })
           }
           staff={staff}
@@ -326,6 +332,9 @@ function Workspace({
           clip={clip}
           onBack={back}
           resume={resume}
+          openReplay={(target, fromReview) =>
+            navigate({ ...target, fromReview })
+          }
           practice={(page, detail, fromReview) =>
             navigate({ page, detail, fromReview })
           }

@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Crosshair,
   FastForward,
+  Map as MapIcon,
   Maximize,
   Minimize,
   Pause,
@@ -31,14 +32,43 @@ import {
   Switch,
 } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
+import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
+import {
+  printColor,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
+import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
-import { sameExposure } from "./clock";
+import { sameExposure, stamp } from "./clock";
 import { Deck, type DeckState } from "./deck";
-import { JerseyFrames, jerseyFrames } from "./jersey-frames";
-import { Decision } from "./moments";
-import { Breakdown, Chapters, type Study } from "./plays";
+import {
+  activeControl,
+  atEvent,
+  controlLabels,
+  gameLog,
+  jumpId,
+  type Log,
+  shiftSeries,
+  shiftSpans,
+  shiftWindow,
+} from "./game-log";
+import { IceMap } from "./ice-map";
+import { JerseyFrames, jerseyFrames, personalJersey } from "./jersey-frames";
+import { Advice, Decision } from "./moments";
+import { Overview } from "./overview";
+import {
+  Breakdown,
+  Chapters,
+  Highlight,
+  nextMoment,
+  reviewEvents,
+  type Study,
+} from "./plays";
+import { closestSample } from "./route-data";
+import { useMotion } from "./route-load";
+import { canUseShifts, mapReview, pathsInView } from "./scope";
 import { jerseyOptions, Sightings, useSightings } from "./sightings";
 import { ReviewStops, reviewStops } from "./stops";
 import {
@@ -60,6 +90,8 @@ type Props = ViewProps & {
   load: ReadReplay;
   index: ReplayIndex;
   plays: ReplayPlay[];
+  highlights?: ReplayHighlight[];
+  puckPaths?: ReplayPuckPath[];
   unavailable: () => void;
 };
 const views = [
@@ -88,7 +120,9 @@ function Timeline({
   now,
   seek,
   sightings,
+  log,
 }: {
+  log: Log;
   list: Window[];
   sightings?: number[];
   now: number;
@@ -99,6 +133,13 @@ function Timeline({
   const lo = list[0]?.start ?? 0;
   const hi = list.at(-1)?.end ?? lo;
   const value = Math.max(lo, Math.min(hi, draft ?? now));
+  const dots = useMemo(
+    () =>
+      log.entries.filter(
+        (e) => atEvent(e) >= lo && atEvent(e) < hi && !e.control,
+      ),
+    [log, lo, hi],
+  );
   const percent = (n: number) => `${(100 * (n - lo)) / (hi - lo)}%`;
   return (
     <div className="rp-clock">
@@ -127,6 +168,45 @@ function Timeline({
             </span>
           ))}
         </div>
+        {dots.length > 0 && (
+          <div className="rp-event-marks" aria-hidden>
+            {dots.map((e) => (
+              <i
+                key={jumpId(e)}
+                data-kind={
+                  e.goal || e.highlight?.kind === "goal"
+                    ? "goal"
+                    : e.shift !== undefined
+                      ? "shift"
+                      : e.highlight
+                        ? "highlight"
+                        : "cue"
+                }
+                style={{ left: percent(atEvent(e)) }}
+              />
+            ))}
+          </div>
+        )}
+        {!!log.controls.length && (
+          <div className="rp-possession" aria-hidden>
+            {log.controls.map(
+              (w) =>
+                w.start < hi &&
+                w.end > lo && (
+                  <i
+                    key={w.start}
+                    data-state={w.control}
+                    style={{
+                      left: percent(Math.max(w.start, lo)),
+                      width: percent(
+                        lo + Math.min(hi, w.end) - Math.max(lo, w.start),
+                      ),
+                    }}
+                  />
+                ),
+            )}
+          </div>
+        )}
         {sightings && (
           <div className="rp-dots" aria-hidden>
             {sightings.map((t) => (
@@ -187,7 +267,11 @@ export function Player({
   review,
   session,
   number,
+  playerView,
+  recap,
   plays,
+  highlights,
+  puckPaths,
   jumps,
   practice,
   unavailable,
@@ -197,9 +281,29 @@ export function Player({
   const box = useRef<HTMLElement>(null);
   const picture = useRef<HTMLDivElement>(null);
   const playControl = useRef<HTMLButtonElement>(null);
+  const detailPanel = useRef<HTMLDivElement>(null);
+  const returnTarget = useRef<HTMLElement | null>(null);
   const [floating, float] = useState(false);
+  const [stacked, stack] = useState(false);
   const [view, angle] = useState("auto");
-  const [overlay, track] = useState(false);
+  const startMap = !!(
+    (bookmark?.chart === undefined ? playerView : bookmark.chart) &&
+    !clip &&
+    index.lens &&
+    (session || id.startsWith("game-"))
+  );
+  const [overlay, track] = useState(
+    startMap && (bookmark?.chart?.marks ?? true),
+  );
+  const [puck, showPuck] = useState(false);
+  const [line, trail] = useState(startMap && !!bookmark?.chart?.trail);
+  const [mode, setMode] = useState<string>(bookmark?.chart?.mode ?? "heat");
+  const [map, showMap] = useState(startMap);
+  const [eventFilter, setEventFilter] = useState(
+    bookmark?.eventFilter ?? "all",
+  );
+  const [selection, showShirt] = useState<number | null>();
+  const mapSeek = useRef<number | undefined>(undefined);
   const [jerseys, setJerseys] = useState<JerseyList>();
   const [manual, aim] = useState(false);
   const [following, follow] = useState(false);
@@ -208,7 +312,11 @@ export function Player({
   const [extended, context] = useState(false);
   const [inspection, inspect] = useState<{ id: string; time: number }>();
   const [study, open] = useState<Study | undefined>(() => {
-    const play = plays.find((p) => p.start === bookmark?.start);
+    const play =
+      bookmark?.playIndex !== undefined
+        ? plays[bookmark.playIndex]
+        : plays.find((p) => p.start === bookmark?.start);
+    if (play?.start !== bookmark?.start) return;
     if (!play) return;
     const i = bookmark?.step;
     return {
@@ -230,9 +338,13 @@ export function Player({
   );
   const pos = list.findIndex((j) => j.moment?.id === active);
   const moment = list[pos]?.moment;
-  const next = pos >= 0 ? list[pos + 1] : undefined;
   const [current, mark] = useState<number | string | undefined>(
-    bookmark?.read ?? bookmark?.start ?? (at > 0 ? at : undefined),
+    bookmark?.read ??
+      (bookmark?.playIndex !== undefined
+        ? `play-${bookmark.playIndex}`
+        : bookmark?.shift !== undefined
+          ? `shift-${bookmark.shift}`
+          : undefined),
   );
   const [state, update] = useState<DeckState>({
     seconds: at,
@@ -242,7 +354,91 @@ export function Player({
   });
   const step =
     study?.step !== undefined ? study.play.steps[study.step] : undefined;
-  const range = study?.play ?? moment ?? (extended ? undefined : clip);
+  const groups = useMemo(
+    () => events(session, number, plays, list),
+    [session, number, plays, list],
+  );
+  const windows = useMemo(() => ranges(index), [index]);
+  const log = useMemo(
+    () => gameLog(groups, windows, highlights),
+    [groups, windows, highlights],
+  );
+  const [piece, showPiece] = useState<ReplayHighlight>();
+  const highlight =
+    piece &&
+    highlights?.find(
+      (h) =>
+        h.kind === piece.kind &&
+        h.at === piece.at &&
+        h.before === piece.before &&
+        h.after === piece.after,
+    );
+  const contextWindow = useMemo(() => {
+    if (!highlight) return;
+    const w = windows.find(
+      (w) => w.start <= highlight.before && highlight.after < w.end,
+    );
+    if (w)
+      return {
+        start: Math.max(w.start, highlight.before - 2),
+        end: Math.min(w.end, highlight.after + 2),
+      };
+  }, [windows, highlight]);
+  const [shift, showShift] = useState<number | undefined>(() => {
+    const i = bookmark?.shift;
+    if (i !== undefined && shiftWindow(log.shifts[i], index.seconds)) return i;
+  });
+  const scope = useMemo(
+    () =>
+      shiftWindow(
+        shift === undefined ? undefined : log.shifts[shift],
+        index.seconds,
+      ),
+    [shift, log, index],
+  );
+  const studying = !!(study || moment || highlight);
+  const sequenceKey = useMemo(() => {
+    const spans = shiftSeries(log.shifts, windows);
+    return spans && JSON.stringify([number, spans]);
+  }, [log, windows, number]);
+  const [queue, setQueue] = useState<string>();
+  const running =
+    !!queue && queue === sequenceKey && !studying && shift !== undefined;
+  const completed = useEffectEvent((start: number, end: number) => {
+    if (
+      !running ||
+      document.hidden ||
+      shift === undefined ||
+      scope?.start !== start ||
+      scope.end !== end ||
+      shift + 1 >= log.shifts.length
+    ) {
+      setQueue(undefined);
+      return;
+    }
+    chooseShift(shift + 1, true);
+  });
+  useLayoutEffect(() => {
+    if (studying) {
+      const first =
+        detailPanel.current?.querySelector<HTMLElement>("header button");
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    } else if (returnTarget.current) {
+      const original = returnTarget.current;
+      returnTarget.current = null;
+      if (original.isConnected && original.getClientRects().length) {
+        original.focus({ preventScroll: true });
+        original.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
+    }
+  }, [studying]);
+  const range =
+    study?.play ??
+    moment ??
+    contextWindow ??
+    scope ??
+    (extended ? undefined : clip);
   const [resume] = useState(() =>
     bookmark && range ? { start: range.start, end: range.end } : undefined,
   );
@@ -292,29 +488,155 @@ export function Player({
   const own = !clip && (id.startsWith("game-") || !!session);
   const paused = !fixed && !state.loading && !state.playing && !state.ended;
   const readings = own && overlay && paused ? jerseys : undefined;
-  const catalog = useSightings(
-    own && overlay && !!index.lens && !range,
+  const { catalog, loading: loadingJerseys } = useSightings(
+    own && (overlay || map) && !!index.lens,
     id,
     load,
     index,
     unavailable,
   );
+  const skater = session?.skaters.find((s) => String(s.number) === number);
+  const report = own ? (skater ?? recap) : undefined;
+  const grounded = useMemo(
+    () => personalJersey(list, catalog, report?.number),
+    [list, catalog, report?.number],
+  );
+  // A return from practice restores only an available choice. Initial
+  // resolution must never seek, interrupt playback or override a manual pick.
+  const suggested = useMemo(() => {
+    const saved = bookmark?.chart?.selection;
+    if (saved !== undefined)
+      return saved !== null &&
+        validColor(printColor(saved)) &&
+        catalog.has(saved)
+        ? saved
+        : undefined;
+    return playerView ? grounded : undefined;
+  }, [bookmark?.chart?.selection, catalog, playerView, grounded]);
+  const shirt = selection === undefined ? suggested : (selection ?? undefined);
   const [picked, choose] = useState<{ number: number; local: number }>();
   const pickJersey = useCallback(
     (number: number | undefined, local: number) => {
       choose(number === undefined ? undefined : { number, local });
+      mapSeek.current = undefined;
+      showShirt(
+        number !== undefined && validColor(printColor(number)) ? number : null,
+      );
     },
     [],
   );
-  const times = picked && catalog.get(picked.number);
+  const showPlayer = own && !!index.lens && map;
+  const observations = useMotion(
+    id,
+    load,
+    index,
+    showPlayer ? shirt : undefined,
+    unavailable,
+  );
+  const next = useMemo(
+    () =>
+      moment
+        ? nextMoment(
+            reviewEvents(
+              log,
+              eventFilter,
+              scope,
+              showPlayer ? observations : undefined,
+              showPlayer ? shirt : undefined,
+            ),
+            moment.id,
+          )
+        : undefined,
+    [moment, log, eventFilter, scope, showPlayer, observations, shirt],
+  );
+  const during = eventFilter === "ice" && canUseShifts(log, scope, studying);
+  const inView =
+    eventFilter === "visible" &&
+    !studying &&
+    showPlayer &&
+    shirt !== undefined &&
+    !!observations?.length;
+  const paths = useMemo(
+    () =>
+      own && index.lens
+        ? pathsInView(
+            puckPaths,
+            range,
+            during ? log.shifts : undefined,
+            inView ? observations : undefined,
+          )
+        : undefined,
+    [
+      own,
+      index.lens,
+      puckPaths,
+      range,
+      log.shifts,
+      during,
+      inView,
+      observations,
+    ],
+  );
+  const puckWindows = useMemo(
+    () => (during ? shiftSpans(log.shifts) : spans),
+    [during, log.shifts, spans],
+  );
+  const showTrail =
+    puck &&
+    puckWindows.some((w) => state.seconds >= w.start && state.seconds < w.end);
+  const pathTimes = useMemo(
+    () => paths?.flatMap((path) => (path[0] ? [path[0][0] / 1e6] : [])),
+    [paths],
+  );
+  const nextPath =
+    pathTimes?.find((t) => t > state.seconds + 0.000001) ?? pathTimes?.[0];
+  const puckFocus =
+    typeof current === "string" && current.startsWith("puck-")
+      ? Number(current.slice(5)) / 1e6
+      : undefined;
+  const { points, log: mapLog } = useMemo(
+    () =>
+      showPlayer && shirt !== undefined
+        ? mapReview(log, observations, shirt, during, inView, scope)
+        : { points: observations, log },
+    [showPlayer, shirt, log, observations, during, inView, scope],
+  );
+  const clockLog = inView ? mapLog : log;
+  const selected = picked?.number ?? (map && overlay ? shirt : undefined);
+  const allTimes = selected !== undefined ? catalog.get(selected) : undefined;
+  const times = useMemo(
+    () => allTimes?.filter((t) => first <= t && t < last),
+    [allTimes, first, last],
+  );
+  const control = activeControl(clockLog.controls, state.seconds);
   const target = useRef<
-    { number: number; at: number; deck: Deck; priorLocal?: number } | undefined
+    | {
+        number: number;
+        at: number;
+        deck: Deck;
+        priorLocal?: number;
+        fromMap?: boolean;
+      }
+    | undefined
   >(undefined);
-  const skater = session?.skaters.find((s) => String(s.number) === number);
   const choices = useMemo(
     () =>
-      paused ? jerseyOptions(readings, catalog, state.seconds, skater) : [],
-    [paused, readings, catalog, state.seconds, skater],
+      paused
+        ? jerseyOptions(
+            readings,
+            range
+              ? new Map(
+                  Array.from(catalog, ([key, times]) => [
+                    key,
+                    times.filter((t) => t >= first && t < last),
+                  ]),
+                )
+              : catalog,
+            state.seconds,
+            skater,
+          )
+        : [],
+    [paused, readings, range, catalog, first, last, state.seconds, skater],
   );
   // A sighting is only a seek destination. Wait for a freshly authorized
   // paused picture, then require the same selection checks as a direct tap.
@@ -323,7 +645,7 @@ export function Player({
     if (!jump) return;
     if (
       !overlay ||
-      range ||
+      (range && !(first <= jump.at && jump.at < last)) ||
       state.playing ||
       jump.deck !== deck.current ||
       Math.abs(state.seconds - jump.at) > 0.001
@@ -334,7 +656,12 @@ export function Player({
     if (state.loading) return;
     if (readings) {
       target.current = undefined;
-      image.current?.selectJersey(readings, jump.number, jump.priorLocal);
+      image.current?.selectJersey(
+        readings,
+        jump.number,
+        jump.priorLocal,
+        !jump.fromMap,
+      );
     } else {
       // Configuration after a seek can produce the paused list in a
       // second layout pass. Never retry the jump on a later picture.
@@ -343,11 +670,34 @@ export function Player({
       });
       return () => cancelAnimationFrame(clear);
     }
-  }, [overlay, range, readings, state.loading, state.playing, state.seconds]);
+  }, [
+    overlay,
+    range,
+    first,
+    last,
+    readings,
+    state.loading,
+    state.playing,
+    state.seconds,
+  ]);
+  // A map selection may need a new page of time-coded locations. Only
+  // the initiating selection may move the clock when the response lands.
+  const land = useEffectEvent((key: number) => {
+    if (!points || key !== shirt) return;
+    const sample = closestSample(points, state.seconds, first, last);
+    if (sample) findJersey(key, sample[0] / 1e6, sample[1]);
+  });
+  useLayoutEffect(() => {
+    const key = mapSeek.current;
+    if (key === undefined || key !== shirt || !points) return;
+    mapSeek.current = undefined;
+    land(key);
+  }, [points, shirt]);
   const failed = useEffectEvent(unavailable);
   useLayoutEffect(() => {
     const d = new Deck({
       index,
+      completed: (start, end) => completed(start, end),
       movieUrl: (part) => load.movieUrl?.(id, part),
       load: (part, map, signal) =>
         load(id, { part, ...(map && { map: 1 as const }) }, signal),
@@ -378,6 +728,7 @@ export function Player({
     document.addEventListener("visibilitychange", suspend);
     return () => {
       document.removeEventListener("visibilitychange", suspend);
+      mapSeek.current = undefined;
       target.current = undefined;
       d.dispose();
       deck.current = null;
@@ -422,9 +773,11 @@ export function Player({
     if (!pic || !button) return;
     const measure = () => {
       const control = button.getBoundingClientRect();
+      const style = getComputedStyle(pic);
+      stack(!wide && style.getPropertyValue("--rp-stacked").trim() === "1");
       float(
         !wide &&
-          getComputedStyle(pic).position === "sticky" &&
+          style.position === "sticky" &&
           control.top + control.height / 2 < pic.getBoundingClientRect().bottom,
       );
     };
@@ -463,10 +816,20 @@ export function Player({
     if (study?.step !== undefined) open({ play: study.play });
   }
   function go(t: number, pause = false) {
+    mark(undefined);
+    mapSeek.current = undefined;
     target.current = undefined;
     unfreeze();
     if (pause) deck.current?.pause();
     deck.current?.seek(seekable(spans, t, t < state.seconds));
+  }
+  function findPuck(t: number) {
+    if (!pathTimes?.includes(t)) return;
+    showPuck(true);
+    image.current?.reset();
+    go(t, true);
+    mark(`puck-${Math.round(t * 1e6)}`);
+    showScreen();
   }
   function showScreen() {
     const target = box.current;
@@ -475,35 +838,135 @@ export function Player({
       target.scrollIntoView({ block: "nearest" });
     else picture.current?.scrollIntoView({ block: "nearest" });
   }
-  function findJersey(n: number, t: number) {
+  function chooseMapJersey(key: number) {
+    if (!validColor(printColor(key)) || key === shirt) return;
+    deck.current?.pause();
+    target.current = undefined;
+    image.current?.reset();
     inspect(undefined);
+    choose(undefined);
+    mark(undefined);
+    showShirt(key);
+    mapSeek.current = key;
+  }
+  function findJersey(n: number, t: number, local?: number) {
     const d = deck.current;
-    if (!d || !catalog.get(n)?.includes(t)) return;
-    const priorLocal = picked?.number === n ? picked.local : undefined;
-    if (priorLocal === undefined) choose(undefined);
+    const fromMap = local !== undefined;
+    if (!d || t < first || t >= last) return;
+    if (fromMap) {
+      if (n !== shirt || !showPlayer) return;
+      const sample = points && closestSample(points, t, first, last);
+      if (!sample || sample[0] !== Math.round(t * 1e6) || sample[1] !== local)
+        return;
+    } else if (!catalog.get(n)?.includes(t)) return;
+    inspect(undefined);
+    mapSeek.current = undefined;
+    showShirt(validColor(printColor(n)) ? n : null);
+    const priorLocal =
+      local ?? (picked?.number === n ? picked.local : undefined);
+    if (
+      picked?.number !== n ||
+      (local !== undefined && picked?.local !== local)
+    )
+      choose(undefined);
     mark(undefined);
     d.pause();
     image.current?.reset();
-    target.current = { number: n, at: t, deck: d, priorLocal };
+    target.current = undefined;
+    if (
+      overlay &&
+      paused &&
+      readings &&
+      state.seconds === t &&
+      image.current?.selectJersey(readings, n, priorLocal, !fromMap)
+    )
+      return;
+    if (overlay)
+      target.current = { number: n, at: t, deck: d, priorLocal, fromMap };
     d.seek(t);
+    if (!fromMap) showScreen();
+  }
+  function findPosition(t: number) {
+    const sample = points && closestSample(points, t, first, last);
+    if (shirt !== undefined && sample && sample[0] === Math.round(t * 1e6)) {
+      findJersey(shirt, t, sample[1]);
+    }
+  }
+  function chooseShift(i: number | undefined, sequence = false) {
+    mapSeek.current = undefined;
+    const item = i === undefined ? undefined : log.shifts[i];
+    const w = shiftWindow(item, index.seconds);
+    inspect(undefined);
+    target.current = undefined;
+    image.current?.reset();
+    setQueue(w && sequence ? sequenceKey : undefined);
+    showShift(w ? i : undefined);
+    mark(item ? jumpId(item) : undefined);
+    const d = deck.current;
+    if (w) {
+      d?.cue(w.start, w.end);
+      if (sequence) d?.play();
+    } else {
+      d?.pause();
+      d?.releaseCue();
+      d?.seek(seekable(windows, item?.at ?? state.seconds));
+    }
     showScreen();
   }
-  function pick(jump: Jump) {
+  function pick(jump: Jump, atMarker = false) {
+    mapSeek.current = undefined;
+    if (jump.shift !== undefined) return chooseShift(jump.shift);
+    setQueue(undefined);
+    if (!studying && (jump.play || jump.moment || jump.highlight)) {
+      const el = document.activeElement;
+      returnTarget.current =
+        el instanceof HTMLElement && el.closest(".rp-overview") ? el : null;
+    }
     inspect(undefined);
     target.current = undefined;
     const p = jump.play;
     select(jump.moment?.id);
-    if (jump.moment) {
+    showPiece(jump.highlight);
+    if (jump.highlight) {
+      const h = jump.highlight;
+      const w = windows.find((w) => w.start <= h.before && h.after < w.end);
       open(undefined);
-      deck.current?.cue(jump.moment.start, jump.moment.end);
+      if (w)
+        deck.current?.cue(
+          Math.max(w.start, h.before - 2),
+          Math.min(w.end, h.after + 2),
+          h.at,
+        );
+    } else if (jump.moment) {
+      open(undefined);
+      // A map pin denotes the decision at this exact location. Ordinary
+      // chapter links start with the approach so the full play is visible.
+      deck.current?.cue(
+        jump.moment.start,
+        jump.moment.end,
+        atMarker || jump.seekAt !== undefined
+          ? jump.moment.decision
+          : undefined,
+      );
     } else if (p) {
       open({ play: p });
-      deck.current?.cue(p.start, p.end);
+      deck.current?.cue(p.start, p.end, jump.seekAt);
     } else {
-      deck.current?.pause();
-      go(jump.at);
+      open(undefined);
+      if (studying) {
+        const d = deck.current;
+        if (scope) d?.cue(scope.start, scope.end, jump.at);
+        else {
+          d?.pause();
+          d?.releaseCue();
+          d?.seek(seekable(windows, jump.at));
+        }
+      } else {
+        deck.current?.pause();
+        go(jump.seekAt ?? jump.at);
+      }
     }
-    mark(jump.moment?.id ?? jump.at);
+    mark(jumpId(jump));
     image.current?.reset();
     showScreen();
   }
@@ -524,12 +987,18 @@ export function Player({
     const d = deck.current;
     open(undefined);
     d?.pause();
-    d?.releaseCue();
-    d?.seek(seekable(ranges(index), state.seconds));
+    showPiece(undefined);
+    if (scope) d?.cue(scope.start, scope.end, state.seconds);
+    else {
+      d?.releaseCue();
+      d?.seek(seekable(windows, state.seconds));
+    }
   }
   function toggle() {
+    mapSeek.current = undefined;
     if (state.playing) deck.current?.pause();
     else {
+      mark(undefined);
       unfreeze();
       deck.current?.play();
     }
@@ -550,22 +1019,40 @@ export function Player({
     ? (i: number, detail: string) =>
         practice(i, detail, {
           at: step?.seconds ?? state.seconds,
-          ...(study && { start: study.play.start, step: study.step }),
+          ...(eventFilter !== "all" && { eventFilter }),
+          ...(shift !== undefined && { shift }),
+          ...(own &&
+            index.lens && {
+              chart: showPlayer
+                ? {
+                    mode: mode === "line" ? "line" : "heat",
+                    selection:
+                      selection === undefined
+                        ? bookmark?.chart?.selection
+                        : selection,
+                    marks: overlay,
+                    trail: line,
+                  }
+                : null,
+            }),
+          ...(study && {
+            start: study.play.start,
+            playIndex: plays.indexOf(study.play),
+            step: study.step,
+          }),
           ...(moment && { read: moment.id }),
         })
     : undefined;
   function watch() {
+    mapSeek.current = undefined;
+    mark(undefined);
     unfreeze();
     showScreen();
     image.current?.reset();
     deck.current?.cue(first, last);
     deck.current?.play();
   }
-  const groups = useMemo(
-    () => events(session, number, plays, list),
-    [session, number, plays, list],
-  );
-  const side = !!(groups.length || study);
+  const side = !!(log.entries.length || study || showPlayer || report);
   const lens = index.lens;
   const backFrame = (
     <IconButton
@@ -607,6 +1094,9 @@ export function Player({
               lens={lens}
               pano={fixed || view === "pano"}
               overlay={overlay}
+              skateLine={line && overlay}
+              puckPaths={showTrail ? paths : undefined}
+              puckFocus={puck ? puckFocus : undefined}
               onManualChange={aim}
               onFollowChange={follow}
               onViewChange={paused ? angle : undefined}
@@ -626,9 +1116,10 @@ export function Player({
                 </Button>
               </div>
             )}
-            {floating && !state.loading && (
+            {floating && (
               <div className="rp-pin-control">
                 <IconButton
+                  disabled={state.loading}
                   label={
                     state.playing
                       ? "Pause video"
@@ -644,6 +1135,18 @@ export function Player({
                     <Play size={18} aria-hidden />
                   )}
                 </IconButton>
+                <span>{replayClock(state.seconds)}</span>
+                {running && shift !== undefined && !control && (
+                  <strong>Shift {shift + 1}</strong>
+                )}
+                {!!log.controls.length && (
+                  <strong>
+                    <span className="sr-only">Puck control </span>
+                    {!state.loading && control
+                      ? controlLabels[control.control]
+                      : "Unobserved"}
+                  </strong>
+                )}
               </div>
             )}
             {state.loading && (
@@ -656,6 +1159,7 @@ export function Player({
             <div className="rp-locate">
               <Timeline
                 list={spans}
+                log={clockLog}
                 now={state.seconds}
                 seek={go}
                 sightings={times}
@@ -746,6 +1250,11 @@ export function Player({
                 )}
               </IconButton>
             </div>
+            {stacked && moment && (
+              <div className="rp-inline-advice">
+                <Advice moment={moment} practice={drill} />
+              </div>
+            )}
             {lens && (
               <div className="rp-line rp-camera">
                 <Segmented
@@ -794,6 +1303,8 @@ export function Player({
                     onCheckedChange={(enabled) => {
                       target.current = undefined;
                       choose(undefined);
+                      mapSeek.current = undefined;
+                      if (!enabled) trail(false);
                       track(enabled);
                     }}
                   />
@@ -821,14 +1332,63 @@ export function Player({
                 </div>
               </div>
             )}
+            {own && lens && !wide && (
+              <div className="rp-line rp-map-tools">
+                <Button
+                  aria-pressed={map}
+                  variant={map ? "primary" : "secondary"}
+                  onClick={() => {
+                    mapSeek.current = undefined;
+                    showMap(!map);
+                    if (!map) {
+                      track(true);
+                      deck.current?.pause();
+                    }
+                  }}
+                >
+                  <MapIcon size={17} aria-hidden /> Player view
+                </Button>
+                <Switch
+                  label="Trail on video"
+                  checked={line && overlay}
+                  disabled={fixed}
+                  onCheckedChange={(on) => {
+                    trail(on);
+                    if (on) track(true);
+                  }}
+                />
+              </div>
+            )}
+            {!wide && nextPath !== undefined && (
+              <div className="rp-line rp-map-tools">
+                <Button variant="secondary" onClick={() => findPuck(nextPath)}>
+                  Next path · {stamp(nextPath, 1)}
+                </Button>
+                <Switch
+                  label="Puck trail"
+                  checked={puck}
+                  onCheckedChange={showPuck}
+                />
+              </div>
+            )}
+            {!!log.controls.length && (
+              <div className="rp-line rp-live-control">
+                <span>Puck control</span>
+                <strong>
+                  {!state.loading && control
+                    ? controlLabels[control.control]
+                    : "Unobserved"}
+                </strong>
+              </div>
+            )}
           </div>
         </section>
-        {picked !== undefined && times?.length ? (
+        {selected !== undefined && times?.length ? (
           <Sightings
-            number={picked.number}
+            number={selected}
             times={times}
             now={state.seconds}
-            jump={(t) => findJersey(picked.number, t)}
+            jump={(t) => findJersey(selected, t)}
           />
         ) : null}
         {clip && (
@@ -844,26 +1404,96 @@ export function Player({
           </p>
         )}
       </section>
-      {study ? (
-        <Breakdown
-          study={study}
-          onStep={onStep}
-          back={back}
-          practice={drill}
-          run={watch}
-        />
-      ) : moment ? (
-        <Decision
-          moment={moment}
-          back={back}
-          watch={watch}
-          freeze={stops ? undefined : () => freeze(moment.decision)}
-          practice={drill}
-          next={next ? () => pick(next) : undefined}
-        />
-      ) : (
-        <Chapters groups={groups} select={pick} current={current} />
-      )}
+      {side ? (
+        <div className="rp-stack rp-overview">
+          {report && !studying && (
+            <Overview
+              report={report}
+              grounded={grounded}
+              comparing={showPlayer ? (shirt ?? picked?.number) : undefined}
+              scope={scope}
+              shift={shift}
+              goals={session?.goals}
+            />
+          )}
+
+          {studying && (
+            <div className="rp-detail" ref={detailPanel}>
+              {study ? (
+                <Breakdown
+                  study={study}
+                  onStep={onStep}
+                  back={back}
+                  practice={drill}
+                  run={watch}
+                />
+              ) : moment ? (
+                <Decision
+                  moment={moment}
+                  inlineAdvice={stacked}
+                  back={back}
+                  watch={watch}
+                  freeze={stops ? undefined : () => freeze(moment.decision)}
+                  practice={drill}
+                  next={next ? () => pick(next) : undefined}
+                />
+              ) : highlight ? (
+                <Highlight
+                  item={highlight}
+                  back={back}
+                  now={
+                    paused || (!state.playing && !state.loading && !state.ended)
+                      ? state.seconds
+                      : undefined
+                  }
+                  freeze={freeze}
+                  watch={watch}
+                />
+              ) : null}
+            </div>
+          )}
+          {showPlayer && (
+            <IceMap
+              seconds={index.seconds}
+              points={points}
+              scope={range}
+              log={mapLog}
+              paths={paths}
+              showPuck={showTrail && !state.loading && !state.ended}
+              findPuck={findPuck}
+              shirt={shirt}
+              hint={skater?.number ?? recap?.number}
+              choose={chooseMapJersey}
+              catalog={catalog}
+              loading={loadingJerseys}
+              mode={mode}
+              setMode={setMode}
+              now={state.seconds}
+              seek={findPosition}
+              pick={(jump) => pick(jump, true)}
+            />
+          )}
+          <div hidden={studying}>
+            <Chapters
+              groups={groups}
+              log={log}
+              scope={scope}
+              filter={eventFilter}
+              onFilterChange={setEventFilter}
+              select={pick}
+              current={current}
+              observations={showPlayer ? observations : undefined}
+              shirt={showPlayer ? shirt : undefined}
+              shift={shift}
+              shiftNumber={skater?.number}
+              watchAll={sequenceKey ? () => chooseShift(0, true) : undefined}
+              stopAfter={running ? () => setQueue(undefined) : undefined}
+              choose={chooseShift}
+              watch={watch}
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

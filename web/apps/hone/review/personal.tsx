@@ -41,6 +41,7 @@ import {
   gameDates,
   observationTime,
   person,
+  playerReplay,
   resolve,
   reviewJersey,
   roleOf,
@@ -487,6 +488,7 @@ export function PlayerReview({
       </Empty>
     );
   const review = reviews.find((r) => r.gameId === date.id);
+  const destination = playerReplay(data, staff, date.id, review);
   const facts = review && filmFacts(review);
   const recent = date.id === last?.id ? last : null;
   const jersey = reviewJersey([date], all, reviews, self?.number);
@@ -531,6 +533,11 @@ export function PlayerReview({
         </div>
       )}
       <div className="hr-stack">
+        {surface.replay && destination && (
+          <Button onClick={() => surface.replay?.(destination)}>
+            Watch replay
+          </Button>
+        )}
         <Coaching
           surface={surface}
           subject={subject}

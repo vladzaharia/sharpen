@@ -5,7 +5,7 @@ import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
 import { drillBookmark } from "./bookmark";
 import type { Filters } from "./learn/types";
-import type { FilmExample, ReviewReturn } from "./review/model";
+import type { FilmExample, PlayerReplay, ReviewReturn } from "./review/model";
 
 export type LearnPage =
   | "onice"
@@ -42,6 +42,15 @@ export type ReplayReturn = {
   game: string;
   at: number;
   start?: number;
+  playIndex?: number;
+  shift?: number;
+  eventFilter?: string;
+  chart?: {
+    mode: "heat" | "line";
+    selection?: number | null;
+    marks: boolean;
+    trail: boolean;
+  } | null;
   step?: number;
   read?: string;
 };
@@ -55,6 +64,7 @@ export type Visit = {
   resume?: ReviewReturn;
   filters?: Filters;
   bookmark?: ReplayReturn;
+  playerView?: boolean;
 };
 
 export function honeEntry(
@@ -119,6 +129,7 @@ export function honeHistory(
     | "back"
     | Visit
     | { page: number; detail?: string; fromReview: ReviewReturn }
+    | (PlayerReplay & { fromReview: ReviewReturn })
     | { page: number; detail: string; fromReplay: ReplayReturn }
     | { filter: Filters },
 ): Visit[] {
@@ -140,10 +151,10 @@ export function honeHistory(
     ];
   }
   if (typeof next === "object" && "fromReview" in next) {
-    const { fromReview, ...drill } = next;
+    const { fromReview, ...target } = next;
     const visit = stack.at(-1);
-    if (!visit) return [drill];
-    return [...stack.slice(0, -1), { ...visit, resume: fromReview }, drill];
+    if (!visit) return [target];
+    return [...stack.slice(0, -1), { ...visit, resume: fromReview }, target];
   }
   if (typeof next === "object" && "at" in next && next.page === "scrimmages") {
     const { game, detail } = next;

@@ -30,7 +30,7 @@ type Props = {
   staff: boolean;
   busy: boolean;
   write: (body: ScrimmageChange) => Promise<boolean>;
-  replay: (date: string, at: number, number?: number) => void;
+  replay: (date: string, at: number, number?: number, shift?: number) => void;
   onBack: () => void;
 };
 
@@ -98,7 +98,10 @@ function Workspace({
     const number = String(skater?.number ?? "");
     const playback = {
       busy,
-      watch: (at: number) => replay(session.date, at, skater?.number),
+      watch: (at: number, shift?: number) =>
+        shift === undefined
+          ? replay(session.date, at, skater?.number)
+          : replay(session.date, at, skater?.number, shift),
     };
     const { score, goals } = scoring(session);
     // A matching number on another date can belong to a different skater.

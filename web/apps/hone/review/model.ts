@@ -8,6 +8,7 @@ import {
   shirtColors,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import type {
   Finding,
   Matchup,
@@ -29,6 +30,49 @@ export {
 type Dispute = { action: "dispute"; game: string; version: string };
 type PersonalGame = DateRow & { version: string };
 
+export type PlayerReplay = {
+  page: "scrimmages" | "replays";
+  game: string;
+  at: number;
+  detail?: string;
+  playerView: true;
+};
+
+// The game ID must still resolve in this viewer's private replay list.
+// A report never grants a movie or associates a sweater across dates.
+export function playerReplay(
+  data: HoneData,
+  staff: boolean,
+  game: string,
+  recap?: Recap,
+): PlayerReplay | undefined {
+  if (!data.hone || !data.plus) return;
+  const available = data.replays?.filter((r) => r.game === game);
+  if (available?.length === 1 && available[0])
+    return { page: "replays", game: available[0].id, at: 0, playerView: true };
+  if (
+    staff ||
+    !recap ||
+    recap.gameId !== game ||
+    !recap.personId ||
+    recap.personId !== data.practice.self?.id
+  )
+    return;
+  const session = data.scrimmages?.sessions.find(
+    (s) =>
+      scrimmageKey(s.date) === game &&
+      s.myNumber === recap.number &&
+      s.skaters.some((p) => p.number === s.myNumber),
+  );
+  if (session)
+    return {
+      page: "scrimmages",
+      game: session.date,
+      at: 0,
+      detail: String(session.myNumber),
+      playerView: true,
+    };
+}
 export type ReviewProps = {
   data: HoneData;
   staff: boolean;
@@ -38,6 +82,7 @@ export type ReviewProps = {
   example?: FilmExample;
   onBack: () => void;
   resume?: ReviewReturn;
+  openReplay?: (visit: PlayerReplay, from: ReviewReturn) => void;
   practice: (
     drill: number,
     detail: string | undefined,
@@ -78,6 +123,7 @@ export type ReviewReturn = {
 };
 
 export type Surface = Pick<ReviewProps, "data" | "staff"> & {
+  replay?: (visit: PlayerReplay) => void;
   practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
   select: (page: Page) => void;

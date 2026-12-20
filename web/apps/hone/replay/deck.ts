@@ -36,6 +36,8 @@ export type DeckOptions = {
   /** Always erase pixels. A pending join can retain tentative follow state only. */
   clear: (join?: boolean) => void;
   state: (state: DeckState) => void;
+  /** Only when forward playback reaches the end of this exact cue. */
+  completed?: (start: number, end: number) => void;
   error: (reason: "unavailable" | "revoked" | "blocked") => void;
 };
 
@@ -655,7 +657,16 @@ export class Deck {
 
   private advance(slot: Slot) {
     const next = this.successor(slot);
-    if (!next) return this.finish(Math.min(this.end, endOf(slot.part)));
+    if (!next) {
+      if (slot.video.error) return this.fail(slot.video.error);
+      const end = Math.min(this.end, endOf(slot.part));
+      const finished = this.playing && end === this.end;
+      const start = this.start;
+      this.finish(end);
+      if (finished && this.ended && !this.disposed)
+        this.options.completed?.(start, end);
+      return;
+    }
     // A media error can be set before its queued event reaches the deck.
     const error = slot.video.error ?? this.next?.video.error;
     if (error) return this.fail(error);

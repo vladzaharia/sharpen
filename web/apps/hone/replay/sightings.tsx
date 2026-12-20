@@ -79,7 +79,10 @@ export function useSightings(
     void request();
     return () => controller.abort();
   }, [enabled, id, load, index, list]);
-  return enabled ? (list ?? none) : none;
+  return {
+    catalog: enabled ? (list ?? none) : none,
+    loading: enabled && !list,
+  };
 }
 
 type Choice = { id: string; name: string; number: number; at?: number };

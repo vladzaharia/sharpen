@@ -162,11 +162,13 @@ function fixture(team, staff, jerseyFrames = false) {
               score: 93,
               reel: gameId,
               at: 117,
+              control: [{ start: 116.4, end: 117.2, control: "player" }],
               replay: { start: 113, end: 121 },
               sourceStart: 113,
               sequence: { before: 114, after: 120 },
               print: {
                 number: 19,
+                color: 9,
                 seenAt: [114.2, 118],
                 points: [
                   [960, 960],
@@ -203,7 +205,13 @@ function fixture(team, staff, jerseyFrames = false) {
               id: `team-${i}`,
               reel: gameId,
               replay: { start: c.at - 4, end: c.at + 4 },
-              ...(i === 0 && { sequence: { before: 34, after: 40 } }),
+              ...(i === 0 && {
+                sequence: { before: 34, after: 40 },
+                control: [
+                  { start: 34, end: 34.8, control: "theirs" },
+                  { start: 36, end: 37.2, control: "ours" },
+                ],
+              }),
             })),
           },
           earlier,
