@@ -146,7 +146,9 @@ final class WidgetLayout {
         }
         boolean jersey = feed.kind() == WidgetKind.TEAM && feed.game() != null
                 && !feed.game().captain() && !figure.label().isEmpty();
-        if (tiny && jersey) figure = new Figure(figure.label(), figure.value(), "");
+        if (jersey && (tiny || available < 60)) {
+            figure = new Figure(figure.label(), figure.value(), "", tiny ? 0 : figure.sweater(), 0, 0);
+        }
         int shape;
         if (tiny) shape = training ? R.drawable.widget_lime_score_full : R.drawable.widget_score_full;
         else if (!wide) shape = training ? R.drawable.widget_lime_score_top : R.drawable.widget_score_top;
