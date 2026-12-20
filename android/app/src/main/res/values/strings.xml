@@ -132,6 +132,8 @@
     <string name="next_game">Next game</string>
     <string name="widget_schedule">Schedule</string>
     <string name="widget_training">Training</string>
+    <string name="widget_hone" translatable="false">Hone</string>
+    <string name="widget_hone_plus" translatable="false">Hone+</string>
     <string name="widget_mode">Choose training</string>
     <string name="widget_auto">Next up</string>
     <string name="widget_ice_plan">Ice plan</string>

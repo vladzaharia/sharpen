@@ -158,6 +158,8 @@ public class WidgetIntegrationTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             View plan = show(training(PLAN, full));
             assertEquals("17 min", text(plan, R.id.widget_number));
+            assertTrue(all(plan).contains("Hone+"));
+            assertNotNull(((TextView) plan.findViewById(R.id.widget_name)).getCompoundDrawablesRelative()[2]);
             assertEquals("1 goalie + 1 skater", text(plan, R.id.widget_focus));
             assertEquals("Slow feeds", text(plan, R.id.widget_subline));
             assertEquals("Cover a slow feed", text(plan, R.id.widget_text));
@@ -184,6 +186,8 @@ public class WidgetIntegrationTest {
             training(WORKOUT, standard).reapply(context, workout);
             assertEquals("OnIce", text(workout, R.id.widget_number));
             assertFalse(all(workout).contains("My private workout"));
+            assertFalse(all(workout).contains("Hone"));
+            assertNull(((TextView) workout.findViewById(R.id.widget_name)).getCompoundDrawablesRelative()[2]);
             assertFalse(all(workout).contains("TrainAway"));
             assertFalse(all(workout).contains("Resume"));
             for (Sample blocked : new Sample[]{changed, removed, expired, null}) {
@@ -212,6 +216,34 @@ public class WidgetIntegrationTest {
                 .put("start", NOW + offset * DeviceMessage.MINUTE).put("end", NOW + (offset + 75) * DeviceMessage.MINUTE)
                 .put("zone", "America/Los_Angeles").put("path", routes.root + (stride ? "/games/" : "/") + id + "?guild=42&team=blue")
                 .put("confirmed", true).put("include", true).put("cancelled", false);
+    }
+
+    private void checkNarrowRow(RemoteViews views, String title) {
+        View card = show(views);
+        float density = context.getResources().getDisplayMetrics().density;
+        card.measure(View.MeasureSpec.makeMeasureSpec(Math.round(175 * density), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(Math.round(190 * density), View.MeasureSpec.EXACTLY));
+        card.layout(0, 0, card.getMeasuredWidth(), card.getMeasuredHeight());
+        TextView label = card.findViewById(R.id.widget_text);
+        assertEquals(title, label.getText().toString());
+        assertEquals(0, label.getLayout().getEllipsisCount(0));
+        assertTrue(label.getParent() instanceof View);
+        assertTrue(((View) label.getParent()).getContentDescription().toString().contains(title));
+    }
+
+    @Test public void narrowRowsKeepEquipmentAndScheduledEndReadable() throws Exception {
+        configure(DRILL, TrainingMode.FAVORITE);
+        Sample selected = sample(practice(false));
+        JSONObject first = game("1", 120).put("captain", true)
+                .put("roll", new JSONObject().put("expected", 12).put("arrived", 0).put("goalies", 0)
+                        .put("goaliesHere", 0).put("missing", 1).put("active", false));
+        Sample before = stride ? null : sample(data().put("plans", new JSONArray().put(first)));
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            checkNarrowRow(widget(DRILL, WidgetKind.TRAINING, selected, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
+                    "1 empty net, 4 pucks");
+            if (!stride) checkNarrowRow(widget(PLAN, WidgetKind.TEAM, before, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
+                    context.getString(R.string.widget_end));
+        });
     }
 
     @Test public void scheduleAndRoleSpecificDetailsSurviveResizeAndDropStaleCounts() throws Exception {

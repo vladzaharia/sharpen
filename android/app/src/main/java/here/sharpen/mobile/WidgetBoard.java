@@ -61,10 +61,14 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
     // Widths here are in sp. Prefer a shorter whole fact over a clipped time or a partial count.
     static float fitted(String value, int size, float space, boolean bold) {
         if (value.isEmpty()) return size;
+        return Math.min(size, (space - 2) * 100 / measured(value, 100, bold));
+    }
+
+    static float measured(String value, float size, boolean bold) {
         Paint paint = new Paint();
         paint.setTypeface(Typeface.create("sans-serif-condensed", bold ? Typeface.BOLD : Typeface.NORMAL));
-        paint.setTextSize(100);
-        return Math.min(size, (space - 2) * 100 / paint.measureText(value));
+        paint.setTextSize(size);
+        return paint.measureText(value);
     }
 
     RemoteViews fit(int width, int height) {
@@ -170,8 +174,15 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
         String detail = height >= required ? detail(multi, body, room - (jersey == 0 ? 0 : 20)) : "";
         views.setInt(R.id.widget_detail, "setMaxLines", multi ? 2 : 1);
         views.setTextViewCompoundDrawablesRelative(R.id.widget_detail, jersey, 0, 0, 0);
-        text(views, R.id.widget_detail, detail,
-                multi ? body : Math.max(10, fitted(detail, body, room, true)));
+        // At large font scales a shortage and a goalie alert can each occupy a
+        // full line. Size both against the actual column, preserving both facts.
+        float detailSize = body;
+        if (!multi || plan != null && plan.roll() != null) {
+            for (String line : detail.split("\n")) {
+                detailSize = Math.min(detailSize, fitted(line, body, room, true));
+            }
+        }
+        text(views, R.id.widget_detail, detail, Math.max(Math.min(10, 12 / scale), detailSize));
         text(views, R.id.widget_checked, stamp ? card.hint() : "", fitted(card.hint(), spacious ? 16 : 13, room, false));
         views.setViewVisibility(R.id.widget_space, wide && button && !spacious ? View.VISIBLE : View.GONE);
         text(views, R.id.widget_action, button ? context.getString(card.action()) : "", spacious ? 17 : 15);

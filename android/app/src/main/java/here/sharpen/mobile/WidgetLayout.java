@@ -79,6 +79,10 @@ final class WidgetLayout {
             root.addView(R.id.widget_header, lead(page, header, controls || count > 0, count, diagram));
             String description = spoken(page.figure().label(), page.figure().value(), page.figure().note(),
                     page.summary().title(), page.summary().focus(), page.summary().detail(), page.summary().extra());
+            if (training && feed.training() != null && !feed.training().tier().equals("training")) {
+                description = spoken(context.getString(feed.training().plus()
+                        ? R.string.widget_hone_plus : R.string.widget_hone), description);
+            }
             root.setContentDescription(example ? R.id.widget_collection : R.id.widget_header, description);
             if (!example) root.setOnClickPendingIntent(R.id.widget_header, page.primary().tap());
         }
@@ -125,11 +129,20 @@ final class WidgetLayout {
                 figure = new Figure("", WidgetSurface.suffix(figure.progress(),
                         here.substring(String.valueOf(figure.progress()).length())), figure.note());
             } else if (figure.sweater() != 0 || training && figure.total() == 0) {
-                if (training && !figure.note().isEmpty()) summary = new Summary(summary.title(),
-                        summary.focus().isEmpty() ? figure.note() : figure.note() + " · " + summary.focus(),
-                        summary.detail(), summary.extra());
+                if (training && !figure.note().isEmpty()) {
+                    String group = summary.focus().isEmpty() ? figure.note() : figure.note() + " · " + summary.focus();
+                    if (!summary.focus().isEmpty() && fitted(group, 14, (width - 24) / scale, true) < 10) {
+                        group = summary.focus();
+                    }
+                    summary = new Summary(summary.title(), group, summary.detail(), summary.extra());
+                }
                 figure = new Figure(figure.label(), figure.value(), "", figure.sweater(), 0, 0);
             }
+        }
+        // On the smallest face use the available height for the complete dose.
+        // The full summary and its observation time remain available to TalkBack.
+        if (tiny && training && figure.total() > 0) {
+            figure = new Figure(figure.label(), figure.value(), "", 0, figure.progress(), figure.total());
         }
         if (tiny && figure.sweater() != 0) figure = new Figure(figure.label(), figure.value(), "");
         int shape;
@@ -154,6 +167,12 @@ final class WidgetLayout {
         text(panel, R.id.widget_label, figure.label(), fitted(figure.label(), label,
                 (space - (badge == 0 ? 0 : 20)) / scale, true));
         CharSequence value = figure.value();
+        if (training && figure.total() > 0 && value.toString().matches("[1-9][0-9]{0,3} .{1,11}")) {
+            // Keep the qualifier in the same TextView as its number.
+            int split = value.toString().indexOf(' ');
+            value = WidgetSurface.suffix(Integer.parseInt(value.toString().substring(0, split)),
+                    value.toString().substring(split));
+        }
         boolean wrapped = value.toString().contains("\n");
         boolean paragraph = figure.label().isEmpty() && value instanceof String && value.toString().contains(" ");
         if (paragraph && !wrapped) {
@@ -198,13 +217,23 @@ final class WidgetLayout {
         int font = !wide && height < 175 ? 14 : room > 218 && height >= 145 ? 24 : room > 192 ? 19 : room > 135 ? 16 : 14;
         String title = summary.title();
         float nameRoom = (space - 23) / scale;
+        if (training && feed.training() != null) {
+            var team = feed.training();
+            int mark = team.plus() ? R.drawable.widget_hone_plus
+                    : team.tier().equals("hone") ? R.drawable.widget_hone : 0;
+            float markSpace = (team.plus() ? 31 : 21) / scale;
+            if (mark != 0 && height >= 86 && fitted(title, font, nameRoom - markSpace, true) >= 11) {
+                nameRoom -= markSpace;
+            } else mark = 0;
+            panel.setTextViewCompoundDrawablesRelative(R.id.widget_name, R.drawable.widget_mark, 0, mark, 0);
+        }
         if (!training && feed.game() != null && !feed.game().team().isEmpty()
                 && fitted(title, font, nameRoom, true) < font - 2) title = feed.game().team();
         text(panel, R.id.widget_name, title, Math.max(10, fitted(title, font, nameRoom, true)));
         boolean focus = height >= (wide ? 46 : 109);
         int emphasis = feed.kind() == WidgetKind.SCHEDULE && wide ? 26 : font + 1;
         text(panel, R.id.widget_focus, focus ? summary.focus() : "",
-                Math.max(8, fitted(summary.focus(), emphasis, room, true)));
+                Math.max(Math.min(8, 12 / scale), fitted(summary.focus(), emphasis, room, true)));
         panel.setTextColor(R.id.widget_focus, accent);
         boolean detail = height >= (wide ? 78 : 146);
         String subline = fitDate(summary.detail(), room);
@@ -257,14 +286,25 @@ final class WidgetLayout {
         int max = Math.min(height >= 56 ? 21 : width >= 320 ? 18 : 15, (int) (20 / scale));
         if (training && space < 174) max = Math.min(max, 12);
         float share = (space - 16) / 2;
-        text(item, R.id.widget_key, row.key(), fitted(row.key(), max, share, true));
-        item.setTextColor(R.id.widget_key, accent);
+        // Account for both wrap-content labels and their margins in widget_row.
+        // Keep the actual equipment, drill or deadline readable on narrow launchers.
+        float keySize = fitted(row.key(), max, share, true);
+        float valueSize = fitted(row.value(), max, share, true);
+        float keyWidth = row.key().isEmpty() ? 0 : WidgetBoard.measured(row.key(), keySize, true) + 9;
+        float valueWidth = row.value().isEmpty() ? 0 : WidgetBoard.measured(row.value(), valueSize, true) + 7;
         boolean duration = training && !row.value().isEmpty();
         int textSize = duration && space < 202 ? Math.min(max, 13) : max;
-        boolean hideValue = duration && fitted(row.title(), textSize, space - 64, false) < 11;
-        text(item, R.id.widget_metric, hideValue ? "" : row.value(), fitted(row.value(), max, share, true));
-        item.setTextViewText(R.id.widget_text, row.title());
-        item.setTextViewTextSize(R.id.widget_text, android.util.TypedValue.COMPLEX_UNIT_SP, textSize);
+        float remaining = space - keyWidth - valueWidth;
+        boolean tight = fitted(row.title(), textSize, remaining, false) < 11;
+        boolean hideValue = tight && duration;
+        boolean hideKey = tight && training && row.key().equals(context.getString(R.string.widget_equipment));
+        if (hideValue) remaining += valueWidth;
+        if (hideKey) remaining += keyWidth;
+        text(item, R.id.widget_key, hideKey ? "" : row.key(), keySize);
+        item.setTextColor(R.id.widget_key, accent);
+        text(item, R.id.widget_metric, hideValue ? "" : row.value(), valueSize);
+        float minimum = Math.min(11, 14 / scale);
+        text(item, R.id.widget_text, row.title(), Math.max(minimum, fitted(row.title(), textSize, remaining, false)));
         item.setContentDescription(R.id.widget_row, spoken(row.key(), row.title(), row.value()));
         if (!example && row.tap() != null) item.setOnClickPendingIntent(R.id.widget_row, row.tap());
         return item;
