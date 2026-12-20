@@ -1,4 +1,4 @@
-import type { Movement } from "./away/workout";
+import type { LoadUnit, Movement } from "./away/workout";
 import type { Point } from "./motion";
 
 /** Only these cues go to the wrist. Keep the recipe for the private log on iPhone. */
@@ -21,6 +21,7 @@ export type WatchCard = {
   cue: string;
   steps: string[];
   map?: RinkMap;
+  eachSide?: boolean;
 };
 export type Interval = {
   card: number;
@@ -41,6 +42,7 @@ export type WatchOffer = {
   cards: WatchCard[];
   intervals: Interval[];
   recipe: WatchRecipe;
+  unit?: LoadUnit;
 };
 export type TrainingRequest = {
   member: string;

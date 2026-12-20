@@ -25,7 +25,7 @@ private func timeText(_ seconds: Int) -> String {
     String(format: "%d:%02d", seconds / 60, seconds % 60)
 }
 
-private struct PrimaryAction: View {
+struct PrimaryAction: View {
     var label: String
     var perform: () -> Void
     var body: some View {
@@ -63,6 +63,7 @@ struct TrainingScreen: View {
             .padding(.horizontal, 7)
         }
         .id(page)
+        .onChange(of: coach.state.plan?.id) { _, _ in preview = 0 }
         .confirmationDialog("End session?", isPresented: $confirm) {
             if let done = coach.state.run?.done, done > 0 {
                 Button("Log completed") { coach.change { try $0.finish($1) } }
@@ -97,10 +98,15 @@ struct TrainingScreen: View {
         let card = plan.cards[index]
         let hockey = plan.kind == .hockey
         let seconds = plan.intervals.reduce(0) { $0 + $1.seconds }
+        let sharedSetup = hockey && plan.cards.allSatisfy { $0.setup == card.setup }
         Text(plan.title).font(.headline)
         if hockey {
             Text("\(plan.cards.count) \(plan.cards.count == 1 ? "drill" : "drills") · \(seconds / 60) min")
                 .font(.subheadline.bold()).foregroundStyle(Color.team)
+            if let first = plan.cards.first {
+                Text(sharedSetup ? first.setup : "First · \(first.setup)")
+                    .font(.footnote.weight(.semibold))
+            }
         } else {
             Text("\(plan.intervals.count) \(plan.intervals.count == 1 ? "set" : "sets")")
                 .font(.subheadline.bold()).foregroundStyle(Color.team)
@@ -122,16 +128,19 @@ struct TrainingScreen: View {
                 .buttonStyle(.plain)
                 .padding(.vertical, 5)
                 .accessibilityAddTraits(n == index ? .isSelected : [])
-                if index == n { overview(card, intervals: plan.intervals.filter { $0.card == n }) }
+                if index == n {
+                    overview(card, intervals: plan.intervals.filter { $0.card == n },
+                             showSetup: !hockey || (n > 0 && !sharedSetup))
+                }
             }
         } else {
-            overview(card, intervals: plan.intervals)
+            overview(card, intervals: plan.intervals, showSetup: !hockey)
         }
         alerts
     }
 
-    @ViewBuilder private func overview(_ card: WatchOffer.Card, intervals: [WatchOffer.Interval]) -> some View {
-        Text(card.setup).font(.footnote.weight(.semibold)).foregroundStyle(Color.team)
+    @ViewBuilder private func overview(_ card: WatchOffer.Card, intervals: [WatchOffer.Interval], showSetup: Bool) -> some View {
+        if showSetup { Text(card.setup).font(.footnote.weight(.semibold)).foregroundStyle(Color.team) }
         if let map = card.map {
             DrillCues(map: map, setup: card.setup)
         } else {
@@ -155,8 +164,12 @@ struct TrainingScreen: View {
             } else {
                 Text(run.card.title).font(.system(.subheadline, weight: .bold))
             }
-            Text(hockey ? run.card.setup : target)
-                .font(.caption.weight(.medium)).foregroundStyle(Color.team)
+            if !resting, run.paused == nil, let set = run.set {
+                SetTarget(run: run, set: set, coach: coach)
+            } else {
+                Text(hockey ? run.card.setup : target)
+                    .font(.caption.weight(.medium)).foregroundStyle(Color.team)
+            }
         }
         TimelineView(.periodic(from: .now, by: 1)) { context in
             HStack(alignment: .firstTextBaseline) {

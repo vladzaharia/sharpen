@@ -10,6 +10,9 @@ struct WristRun: Codable, Equatable, Sendable {
     var paused: Int?
     var pauses: [[Int]] = []
     var rest = 0
+    var edits: [[Int]]?
+
+    var set: WristSet? { plan.sets?[done] }
 
     init(_ plan: WristPlan, at time: Int) {
         self.plan = plan
@@ -102,13 +105,20 @@ struct WristSession: Codable, Sendable {
         try run?.togglePause(now)
     }
 
-    mutating func advance(_ now: Int) throws {
+    mutating func advance(_ now: Int, actual: (value: Int, grams: Int)? = nil) throws {
         guard var current = run, current.paused == nil, now >= current.since, now < current.plan.expires
         else { throw TrainingProblem.invalid }
+        if let actual {
+            guard current.rest == 0, let set = current.set, set.accepts(actual.value, actual.grams)
+            else { throw TrainingProblem.invalid }
+            if actual.value != set.value || actual.grams != set.grams {
+                current.edits = (current.edits ?? []) + [[current.done, actual.value, actual.grams]]
+            }
+        }
         if current.rest > 0 {
             current.rest = 0
         } else if current.last {
-            try finish(now, includeCurrent: true)
+            try record(current, completed: current.done + 1, now: now)
             return
         } else {
             current.rest = current.interval.rest
@@ -118,13 +128,17 @@ struct WristSession: Codable, Sendable {
         run = current
     }
 
-    mutating func finish(_ now: Int, includeCurrent: Bool = false) throws {
-        guard let current = run, current.work(now) > 0, canStart else { throw TrainingProblem.invalid }
+    mutating func finish(_ now: Int) throws {
+        guard let current = run else { throw TrainingProblem.invalid }
+        try record(current, completed: current.done, now: now)
+    }
+
+    private mutating func record(_ current: WristRun, completed: Int, now: Int) throws {
+        guard current.work(now) > 0, canStart else { throw TrainingProblem.invalid }
         // A paused finish ends at the pause instead of counting idle time.
-        let completed = current.done + (includeCurrent && current.rest == 0 ? 1 : 0)
         let receipt = WristReceipt(
             id: current.plan.id, started: current.started, at: current.paused ?? now,
-            pauses: current.pauses, done: completed)
+            pauses: current.pauses, done: completed, edits: current.edits)
         guard receipt.matches(current.plan, now: now) else { throw TrainingProblem.invalid }
         pending.append(receipt)
         close(current.plan)

@@ -41,6 +41,7 @@ struct WatchOffer: Codable, Equatable, Sendable {
         var cue: String
         var steps: [String]
         var map: Map?
+        var eachSide: Bool?
 
         var valid: Bool {
             title.trainingText(96) && setup.trainingText(128) && cue.trainingText(280)
@@ -60,6 +61,7 @@ struct WatchOffer: Codable, Equatable, Sendable {
     var cards: [Card]
     var intervals: [Interval]
     var recipe: TrainingRecipe
+    var unit: WristSet.Unit?
 
     func validate() throws {
         guard title.trainingText(96), (1...25).contains(cards.count), cards.allSatisfy(\.valid),
@@ -72,7 +74,7 @@ struct WatchOffer: Codable, Equatable, Sendable {
         else { throw TrainingProblem.invalid }
         switch recipe.kind {
         case .hockey:
-            guard recipe.lines == nil, recipe.name == nil, recipe.saved == nil, recipe.goalie != nil, let drills = recipe.drills, let counts = recipe.counts,
+            guard unit == nil, recipe.lines == nil, recipe.name == nil, recipe.saved == nil, recipe.goalie != nil, let drills = recipe.drills, let counts = recipe.counts,
                 drills.count == cards.count, counts.count == cards.count,
                 drills.allSatisfy({ (0...999).contains($0) }), counts.allSatisfy({ (1...3).contains($0) }),
                 intervals.map(\.card) == Array(cards.indices),
@@ -128,6 +130,31 @@ struct TrainingRecipe: Codable, Equatable, Sendable {
     var saved: String?
 }
 
+/// The order is the actual lifting order. A superset alternates cards, so
+/// the ordinal on each exercise is distinct from the position in the workout.
+struct WristSet: Codable, Equatable, Sendable {
+    enum Unit: String, Codable {
+        case kg, lb
+        var scale: Double { self == .kg ? 1000 : 453.59237 }
+    }
+    let ordinal: Int
+    let value: Int
+    let grams: Int
+    let unit: Unit
+    let timed: Bool
+
+    var weight: Double { (Double(grams) * 100 / unit.scale).rounded() / 100 }
+
+    func load(_ displayed: Double) -> Int {
+        // Editing reps alone must preserve every gram across unit conversions.
+        displayed == weight ? grams : Int(min(1_000_000, max(0, (displayed * unit.scale).rounded())))
+    }
+
+    func accepts(_ repsOrSeconds: Int, _ load: Int) -> Bool {
+        (1...(timed ? 3600 : 999)).contains(repsOrSeconds) && (0...1_000_000).contains(load)
+    }
+}
+
 struct WristPlan: Codable, Equatable, Sendable {
     let id: String
     let issued: Int
@@ -136,6 +163,7 @@ struct WristPlan: Codable, Equatable, Sendable {
     let kind: TrainingRecipe.Kind
     let cards: [WatchOffer.Card]
     let intervals: [WatchOffer.Interval]
+    let sets: [WristSet]?
 
     init(_ offer: WatchOffer, now: Int, expires: Int, id: String = UUID().uuidString.lowercased()) throws {
         try offer.validate()
@@ -147,9 +175,27 @@ struct WristPlan: Codable, Equatable, Sendable {
         kind = offer.recipe.kind
         cards = offer.cards
         intervals = offer.intervals
+        if let unit = offer.unit, let lines = offer.recipe.lines {
+            var counts = Array(repeating: 0, count: lines.count)
+            sets = try offer.intervals.map { item in
+                let n = counts[item.card]
+                counts[item.card] += 1
+                let set = lines[item.card].sets[n]
+                let target = WristSet(ordinal: n, value: set.value, grams: set.grams ?? 0,
+                                      unit: unit, timed: item.seconds > 0)
+                guard target.accepts(target.value, target.grams),
+                      !target.timed || item.seconds == target.value * (offer.cards[item.card].eachSide == true ? 2 : 1)
+                else { throw TrainingProblem.invalid }
+                return target
+            }
+        } else {
+            sets = nil
+        }
+        guard try JSONEncoder().encode(self).count < 56_000 else { throw TrainingProblem.invalid }
     }
     var playable: Bool {
         UUID(uuidString: id) != nil && !intervals.isEmpty && intervals.count <= 144
+            && (sets == nil || sets?.count == intervals.count)
             && cards.allSatisfy(\.valid) && intervals.allSatisfy { cards.indices.contains($0.card) }
     }
 }
@@ -161,12 +207,22 @@ struct WristReceipt: Codable, Sendable, Equatable {
     var at: Int
     var pauses: [[Int]]
     var done: Int
+    // Only changed intervals travel back. A compact triple keeps eight
+    // offline finishes within one WatchConnectivity application context.
+    var edits: [[Int]]?
 
     func matches(_ plan: WristPlan, now: Int) -> Bool {
         guard id == plan.id, (1...plan.intervals.count).contains(done),
             started >= plan.issued - 300, started < plan.expires, at <= plan.expires,
             at > started, at <= now + 300, at >= now - 3 * 86400, pauses.count <= 200
         else { return false }
+        var last = -1
+        for row in edits ?? [] {
+            guard plan.kind == .strength, let sets = plan.sets, row.count == 3,
+                  row[0] > last, row[0] < done, sets.indices.contains(row[0]),
+                  sets[row[0]].accepts(row[1], row[2]) else { return false }
+            last = row[0]
+        }
         var cursor = started
         var work = at - started
         for pair in pauses {

@@ -83,6 +83,7 @@ describe("Apple Watch training handoff", () => {
       if (!sheet) throw Error(w.id);
       const offer = strengthOffer(sheet, "kg", w.title);
       expect(offer.recipe).toMatchObject({ name: w.title });
+      expect(offer.unit).toBe("kg");
       expect(offer.intervals.length).toBe(
         sheet.lines.reduce((n, l) => n + l.sets.length, 0),
       );
@@ -125,6 +126,7 @@ describe("Apple Watch training handoff", () => {
       ],
     };
     const offer = strengthOffer({ ...sheet, id: "saved-1" }, "lb");
+    expect(offer.unit).toBe("lb");
     expect(offer.recipe).toMatchObject({ saved: "saved-1" });
     expect(offer.intervals.map((s) => [s.card, s.seconds, s.rest])).toEqual([
       [0, 0, 0],

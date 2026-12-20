@@ -45,6 +45,7 @@
 		2667EBD3A395818FBABA0E29 /* LimeSteel.icon in Resources */ = {isa = PBXBuildFile; fileRef = 2E6C8692079AFC3F01E7B807 /* LimeSteel.icon */; };
 		26A236A88E0F68586607BDB8 /* HealthWorkoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9ED5924A90F102A51CD5A5E /* HealthWorkoutTests.swift */; };
 		28A0AB72A3F8CEEAC9BBEDC5 /* NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41017A6C556A6A414E592421 /* NavigationTests.swift */; };
+		29B9D6DF6DBFE3B1549971D5 /* LogSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21DE68D4CAFC49A4780A817 /* LogSet.swift */; };
 		2B8E98BCE9EB79725D6F65CF /* TeamCarbon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8F4007A99928104A96222BC9 /* TeamCarbon.icon */; };
 		2BC4478C25303B54750FD652 /* DutyReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E8DDE9388676FAE6DA076AB /* DutyReminders.swift */; };
 		2C34DB7ADFC34A77339F11CA /* Cup.icon in Resources */ = {isa = PBXBuildFile; fileRef = CD881C0BA319E5A853C9A859 /* Cup.icon */; };
@@ -182,6 +183,7 @@
 		AF7F78D79FDF8E4F10EB5248 /* AppController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332556C9639A741BBF57E6D6 /* AppController.swift */; };
 		B068624AC77DBFC684B71647 /* AdaptiveEdges.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAEDD013EDDB7359556CFA73 /* AdaptiveEdges.swift */; };
 		B09A1E3D5AD24A5E9F0A6BFB /* Cover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D56257C7CA6C75E7DE822ECE /* Cover.swift */; };
+		B0DC9B205EE7C53FABC015F2 /* LogSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21DE68D4CAFC49A4780A817 /* LogSet.swift */; };
 		B147722494C0B7C53CC34C28 /* SimulatorPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87144A7D707647828A5DF751 /* SimulatorPreview.swift */; };
 		B1E6BF70D55CD862EEB746CB /* DarkBlue.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8196D36049DB1932961FF527 /* DarkBlue.icon */; };
 		B1F35C76AA16EA9C887AE9AC /* HockeyCalendarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF5890F002931981C80D2A9D /* HockeyCalendarTests.swift */; };
@@ -524,6 +526,7 @@
 		DE11F0A2A864EAA0632652FC /* BenchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchSheet.swift; sourceTree = "<group>"; };
 		DF5890F002931981C80D2A9D /* HockeyCalendarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HockeyCalendarTests.swift; sourceTree = "<group>"; };
 		E1154B8EF5CA61D3252A650C /* DutyReminderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DutyReminderTests.swift; sourceTree = "<group>"; };
+		E21DE68D4CAFC49A4780A817 /* LogSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogSet.swift; sourceTree = "<group>"; };
 		E2562EC42CCE17B97034390F /* DarkGreen.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = DarkGreen.icon; sourceTree = "<group>"; };
 		E29E9ED658FE8852B833164C /* LightGreen.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = LightGreen.icon; sourceTree = "<group>"; };
 		E4BFD8C9090DC3B9C4D18179 /* PlanRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRefreshTests.swift; sourceTree = "<group>"; };
@@ -718,6 +721,7 @@
 				93AE32F54C6B9089DF326049 /* Coach.swift */,
 				594B12BF185406A132559853 /* DrillCues.swift */,
 				FB12992CF9917FE62D54C287 /* DrillMap.swift */,
+				E21DE68D4CAFC49A4780A817 /* LogSet.swift */,
 				26026086EA8F7F52C5DE26D1 /* TrainingApp.swift */,
 			);
 			path = Watch;
@@ -1208,6 +1212,7 @@
 				5E307730CA7BB186B17CAF63 /* Coach.swift in Sources */,
 				30AC76283C215E4E5F56B112 /* DrillCues.swift in Sources */,
 				8C9B687944AB53F29DD82E2B /* DrillMap.swift in Sources */,
+				29B9D6DF6DBFE3B1549971D5 /* LogSet.swift in Sources */,
 				CA57C22ABD3D50F61B151060 /* RinkPlacement.swift in Sources */,
 				A7D3715DD259339152E6DB98 /* TrainingApp.swift in Sources */,
 				A8B0B2D58417D243E81BDF5D /* TrainingPlan.swift in Sources */,
@@ -1246,6 +1251,7 @@
 				5B3B46AD467C21CAABD8E10F /* Coach.swift in Sources */,
 				C4C1CBADF2EF824F8DDC6810 /* DrillCues.swift in Sources */,
 				52408A869BD46F7F19275D7F /* DrillMap.swift in Sources */,
+				B0DC9B205EE7C53FABC015F2 /* LogSet.swift in Sources */,
 				845594656E744E717D4EDE39 /* RinkPlacement.swift in Sources */,
 				7BD84833853C6D1787AC3EB5 /* TrainingApp.swift in Sources */,
 				9A7754EB6B8DA57FC74A8983 /* TrainingPlan.swift in Sources */,

@@ -131,6 +131,7 @@ export function strengthOffer(
         .filter(Boolean)
         .join(" · "),
       cue: x.target,
+      eachSide: measure(x).sides || undefined,
       steps: [
         x.setup,
         ...x.steps,
@@ -174,6 +175,7 @@ export function strengthOffer(
       title ?? ((cards.length === 1 ? cards[0]?.title : "") || "TrainAway"),
     cards,
     intervals,
+    unit,
     recipe: { kind: "strength", lines, name: title, saved: sheet.id },
   };
 }

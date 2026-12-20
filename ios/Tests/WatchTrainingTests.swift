@@ -31,8 +31,8 @@ final class WatchTrainingTests: XCTestCase {
             ]))
     }
 
-    private func handoff(_ selected: WatchOffer) throws -> (PhoneTraining, WristSession) {
-        var phone = PhoneTraining(scope: PhoneFixture.scope)
+    private func handoff(_ selected: WatchOffer) throws -> (WatchInbox, WristSession) {
+        var phone = WatchInbox(scope: PhoneFixture.scope)
         _ = try phone.reconcile(.init(member: member, plus: true, offer: selected), now: time, expires: time + 3600)
         var watch = WristSession()
         watch.apply(phone.delivery, now: time)
@@ -119,6 +119,82 @@ final class WatchTrainingTests: XCTestCase {
         XCTAssertNil(restored.run)
     }
 
+    private func changing(_ report: WristReport, edits: [[Int]]) -> WristReport {
+        var pending = report.pending
+        pending[0].edits = edits
+        return WristReport(epoch: report.epoch, pending: pending, revision: report.revision, retained: report.retained)
+    }
+
+    func testActualSetsKeepOrderAndLoadAcrossAnOfflineSuperset() throws {
+        var chosen = strength()
+        chosen.unit = .lb
+        chosen.cards.append(.init(title: "Side hold", setup: "Mat", cue: "Stack hips",
+                                  steps: ["Lift"], eachSide: true))
+        chosen.intervals[0].rest = 0
+        chosen.intervals.insert(.init(card: 1, target: "20 sec each side", seconds: 40, rest: 10), at: 1)
+        chosen.recipe.lines?[0].pair = true
+        chosen.recipe.lines?[0].sets[0].grams = 10_000
+        chosen.recipe.lines?[0].sets[1].kind = "Drop"
+        chosen.recipe.lines?.append(.init(id: "side", sets: [.init(value: 20)], rest: 10))
+        var (phone, watch) = try handoff(chosen)
+        let first = try XCTUnwrap(watch.run?.set)
+        XCTAssertEqual(first.weight, 22.05, accuracy: 0.001)
+        XCTAssertEqual(first.load(first.weight), 10_000)
+        XCTAssertEqual(first.load(15), 6804)
+        XCTAssertThrowsError(try watch.advance(time + 10, actual: (0, 5000)))
+        XCTAssertThrowsError(try watch.advance(time + 10, actual: (1000, 0)))
+        XCTAssertThrowsError(try watch.advance(time + 10, actual: (6, 1_000_001)))
+        try watch.advance(time + 10, actual: (6, first.load(first.weight)))
+        XCTAssertTrue(try XCTUnwrap(watch.run?.set).timed)
+        try watch.advance(time + 41, actual: (15, 0))
+        XCTAssertThrowsError(try watch.advance(time + 43, actual: (1, 0)))
+        try watch.advance(time + 51)
+        watch = try JSONDecoder().decode(WristSession.self, from: JSONEncoder().encode(watch))
+        try watch.advance(time + 62, actual: (4, first.load(15)))
+        XCTAssertFalse(phone.receive(changing(watch.report, edits: [[0, 1, 0], [0, 2, 0]]), now: time + 82))
+        XCTAssertFalse(phone.receive(changing(watch.report, edits: [[3, 2, 0]]), now: time + 82))
+        XCTAssertFalse(phone.receive(changing(watch.report, edits: [[0, 2, -1]]), now: time + 82))
+        XCTAssertTrue(phone.receive(watch.report, now: time + 82))
+        XCTAssertFalse(phone.receive(watch.report, now: time + 84))
+        let result = try phone.reconcile(.init(member: member, plus: true), now: time + 85, expires: time + 500)
+        XCTAssertEqual(result?.done, 3)
+        let lines = try XCTUnwrap(result?.recipe.lines)
+        XCTAssertEqual(lines[0].sets, [.init(value: 6, grams: 10_000), .init(value: 4, grams: 6804, kind: "Drop")])
+        XCTAssertEqual(lines[1].sets, [.init(value: 15)])
+        XCTAssertEqual(chosen.recipe.lines?[0].sets[0].value, 8)
+    }
+
+    func testRecordedEditsCannotExtendAnEarlyFinishOrChangeADrill() throws {
+        var chosen = strength()
+        chosen.unit = .kg
+        var (phone, watch) = try handoff(chosen)
+        try watch.advance(time + 8, actual: (7, 12_500))
+        try watch.finish(time + 9)
+        XCTAssertFalse(phone.receive(changing(watch.report, edits: [[1, 10, 0]]), now: time + 10))
+        XCTAssertTrue(phone.receive(watch.report, now: time + 12))
+        let finished = try XCTUnwrap(phone.entries.first?.result)
+        XCTAssertEqual(finished.done, 1)
+        XCTAssertEqual(finished.recipe.lines?.first?.sets.first, .init(value: 7, grams: 12_500))
+        var (rink, goalie) = try handoff(offer(true))
+        XCTAssertThrowsError(try goalie.advance(time + 5, actual: (2, 5)))
+        try goalie.advance(time + 30)
+        try goalie.finish(time + 35)
+        XCTAssertFalse(rink.receive(changing(goalie.report, edits: [[0, 8, 0]]), now: time + 40))
+        XCTAssertTrue(rink.receive(goalie.report, now: time + 40))
+    }
+
+    func testLargestOfflineBatchFitsOneReport() throws {
+        let pauses = (0..<200).map { [time + $0 * 3, time + $0 * 3 + 1] }
+        let edits = (0..<144).map { [$0, 3600, 1_000_000] }
+        let pending = (0..<8).map { _ in
+            WristReceipt(id: UUID().uuidString, started: time, at: time + 1000,
+                         pauses: pauses, done: 144, edits: edits)
+        }
+        let report = WristReport(epoch: UUID().uuidString, pending: pending, revision: 77,
+                                 retained: [UUID().uuidString, UUID().uuidString])
+        XCTAssertLessThan(try JSONEncoder().encode(report).count, 65_000)
+    }
+
     func testWatchFinishIsDurableUntilOriginAcknowledgesAndNotReplayed() throws {
         var (phone, watch) = try handoff(strength())
         try watch.advance(time + 20)
@@ -136,7 +212,7 @@ final class WatchTrainingTests: XCTestCase {
         let result = try XCTUnwrap(try phone.reconcile(read, now: time + 110, expires: time + 3600))
         XCTAssertEqual(result.done, 2)
         XCTAssertEqual(result.recipe, strength().recipe)
-        var restored = try JSONDecoder().decode(PhoneTraining.self, from: JSONEncoder().encode(phone))
+        var restored = try JSONDecoder().decode(WatchInbox.self, from: JSONEncoder().encode(phone))
         XCTAssertEqual(try restored.reconcile(read, now: time + 115, expires: time + 3600), result)
         let ack = TrainingRequest(member: member, plus: true, acknowledge: result.id)
         XCTAssertNil(try restored.reconcile(ack, now: time + 120, expires: time + 3600))
@@ -185,7 +261,7 @@ final class WatchTrainingTests: XCTestCase {
         try watch.advance(time + 40)
         try watch.advance(time + 100)
         XCTAssertEqual(watch.pending.count, 1)
-        let logout = PhoneTraining(scope: "")
+        let logout = WatchInbox(scope: "")
         watch.apply(logout.delivery, now: time + 105)
         XCTAssertTrue(watch.pending.isEmpty)
         XCTAssertNil(watch.plan)
@@ -196,13 +272,13 @@ final class WatchTrainingTests: XCTestCase {
         let stale = phone.delivery
         let plan = try XCTUnwrap(watch.run?.plan)
         XCTAssertFalse(WristReceipt(id: plan.id, started: time, at: time + 1, pauses: [], done: 3).matches(plan, now: time + 2))
-        XCTAssertFalse(WristReceipt(id: plan.id, started: time, at: time + 1, pauses: [[time, time+1]], done: 1).matches(plan, now: time + 2))
+        XCTAssertFalse(WristReceipt(id: plan.id, started: time, at: time + 1, pauses: [[time, time + 1]], done: 1).matches(plan, now: time + 2))
         watch.expire(time + 3600)
         XCTAssertNil(watch.run)
         watch.apply(stale, now: time + 3601)
         XCTAssertThrowsError(try watch.start(time + 3601))
         XCTAssertTrue(watch.pending.isEmpty)
-        XCTAssertTrue(phone.receive(watch.report, now: time+3601))
+        XCTAssertTrue(phone.receive(watch.report, now: time + 3601))
         XCTAssertTrue(phone.entries.isEmpty)
     }
 }

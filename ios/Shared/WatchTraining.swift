@@ -26,8 +26,8 @@ struct TrainingResult: Codable, Sendable, Equatable {
 }
 
 /// The grant is private to this account, team, participant and surface.
-/// A returning watch knows only the opaque offer ID and completed interval count.
-struct PhoneTraining: Codable, Sendable {
+/// A finish supplies timing, completed intervals and any adjustments to the targets.
+struct WatchInbox: Codable, Sendable {
     struct Entry: Codable, Sendable {
         var member: String
         var plan: WristPlan
@@ -80,8 +80,19 @@ struct PhoneTraining: Codable, Sendable {
             guard let index = entries.firstIndex(where: { $0.plan.id == receipt.id }),
                 entries[index].result == nil, receipt.matches(entries[index].plan, now: now)
             else { continue }
+            let plan = entries[index].plan
+            var recipe = entries[index].recipe
+            if let edits = receipt.edits, let sets = plan.sets, var lines = recipe.lines {
+                for edit in edits {
+                    let card = plan.intervals[edit[0]].card
+                    let n = sets[edit[0]].ordinal
+                    lines[card].sets[n].value = edit[1]
+                    lines[card].sets[n].grams = edit[2] > 0 ? edit[2] : nil
+                }
+                recipe.lines = lines
+            }
             entries[index].result = TrainingResult(
-                id: receipt.id, recipe: entries[index].recipe, started: receipt.started, at: receipt.at,
+                id: receipt.id, recipe: recipe, started: receipt.started, at: receipt.at,
                 pauses: receipt.pauses, done: receipt.done)
             changed = true
         }
@@ -119,13 +130,13 @@ final class WatchTraining: NSObject, WCSessionDelegate {
 
     func clear() {
         // Persist a tombstone when the watch is unreachable during sign-out.
-        let reset = PhoneTraining(scope: "")
+        let reset = WatchInbox(scope: "")
         file.clear()
         try? file.save(reset)
         try? publish(reset)
     }
 
-    private func publish(_ state: PhoneTraining) throws {
+    private func publish(_ state: WatchInbox) throws {
         guard let session, available else { return }
         if let sent = session.applicationContext["training"] as? Data,
             let prior = try? JSONDecoder().decode(WristDelivery.self, from: sent),
@@ -135,8 +146,8 @@ final class WatchTraining: NSObject, WCSessionDelegate {
 
     func sync(_ request: TrainingRequest, schedule: PhoneSchedule, now: Int64) throws -> TrainingResult? {
         guard available else { throw DeviceFailure.unavailable }
-        var state = file.load(PhoneTraining.self) ?? PhoneTraining(scope: schedule.scope)
-        if state.scope != schedule.scope { state = PhoneTraining(scope: schedule.scope) }
+        var state = file.load(WatchInbox.self) ?? WatchInbox(scope: schedule.scope)
+        if state.scope != schedule.scope { state = WatchInbox(scope: schedule.scope) }
         let revision = state.revision
         let received = collect(&state, now: Int(now / 1000))
         let result = try state.reconcile(request, now: Int(now / 1000), expires: Int(schedule.expires / 1000))
@@ -147,7 +158,7 @@ final class WatchTraining: NSObject, WCSessionDelegate {
         return result
     }
 
-    private func collect(_ state: inout PhoneTraining, now: Int) -> Bool {
+    private func collect(_ state: inout WatchInbox, now: Int) -> Bool {
         guard let data = session?.receivedApplicationContext["training"] as? Data, data.count < 65_000,
             let report = try? JSONDecoder().decode(WristReport.self, from: data)
         else { return false }
@@ -156,7 +167,7 @@ final class WatchTraining: NSObject, WCSessionDelegate {
 
     private func connected() {
         guard available else { return }
-        guard var state = file.load(PhoneTraining.self) else { return }
+        guard var state = file.load(WatchInbox.self) else { return }
         if state.scope.isEmpty { try? publish(state); return }
         guard let current = PhoneStore.current.activeScope else { return }
         if state.scope != current { clear(); return }
