@@ -1,11 +1,69 @@
-"""Verify release isolation using local property lists only."""
+"""Verify release isolation with local property lists and simulated Xcode output."""
 
+import io
 import plistlib
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
-from apple import verify_widget
+from apple import verify_widget, xcode
+
+
+@patch.dict("os.environ", clear=True)
+class SigningWarnings(unittest.TestCase):
+    def test_fixed_reasons_stop_before_error_output_or_retry(self):
+        for stdout, stderr, status, expected in (
+            ("HTTP status: 401", "", 0, "HTTP 401"),
+            ("", "http 403", 1, "HTTP 403"),
+            ("", "HTTP status code: 401", 1, "HTTP 401"),
+            ("HTTP status:", "401", 1, "HTTP 401"),
+            ("HTTP/1.1 401 Unauthorized", "HTTP/2 403", 1, "HTTP 401, HTTP 403"),
+            ("", "Revoke a certificate?", 0, "revocation warning"),
+            ("", "Certificate revoked", 1, "revocation warning"),
+            (
+                "Revoking a certificate",
+                "HTTP 403: HTTP 403",
+                1,
+                "HTTP 403, revocation warning",
+            ),
+        ):
+            with self.subTest(expected=expected), patch("apple.subprocess.run") as run:
+                run.return_value.returncode = status
+                run.return_value.stdout = f"error: private detail {stdout}"
+                run.return_value.stderr = stderr
+                output = io.StringIO()
+                with (
+                    redirect_stdout(output),
+                    redirect_stderr(output),
+                    self.assertRaises(SystemExit) as stopped,
+                ):
+                    xcode(["archive"], [])
+                self.assertEqual(
+                    stopped.exception.code,
+                    f"Signing authorization needs attention ({expected}). "
+                    "Stopped without changing credentials.",
+                )
+                self.assertEqual(output.getvalue(), "")
+                run.assert_called_once()
+
+    @patch("apple.subprocess.run")
+    def test_clean_build(self, run):
+        run.return_value.returncode = 0
+        run.return_value.stdout = "HTTP 200, build 401, HTTP 4030"
+        run.return_value.stderr = ""
+        xcode(["archive"], [])
+        run.assert_called_once()
+
+    @patch("apple.subprocess.run")
+    def test_unrelated_failure_still_stops(self, run):
+        run.return_value.returncode = 1
+        run.return_value.stdout = "Build failed"
+        run.return_value.stderr = ""
+        with self.assertRaisesRegex(SystemExit, "Xcode signing or distribution failed"):
+            xcode(["archive"], [])
+        run.assert_called_once()
 
 
 class WidgetArchive(unittest.TestCase):

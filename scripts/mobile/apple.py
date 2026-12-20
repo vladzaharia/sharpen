@@ -33,14 +33,19 @@ def xcode(args, credentials):
         capture_output=True,
         text=True,
     )
-    log = result.stdout + result.stderr
+    log = f"{result.stdout}\n{result.stderr}"
+    # Report only fixed categories, even when Xcode exits successfully.
+    reasons = []
+    for code in ("401", "403"):
+        pattern = rf"\bHTTP(?:/\d+(?:\.\d+)?)?(?: status(?: code)?)?[\s:]+{code}\b"
+        if re.search(pattern, log, re.IGNORECASE):
+            reasons.append(f"HTTP {code}")
+    if re.search(r"\brevok(?:e|ed|ing)\b", log, re.IGNORECASE):
+        reasons.append("revocation warning")
     require(
-        not re.search(
-            r"\bHTTP(?: status)?[ :]+(401|403)\b|\brevok(e|ed|ing)\b",
-            log,
-            re.IGNORECASE,
-        ),
-        "Signing authorization needs attention. Stopped without changing credentials.",
+        not reasons,
+        f"Signing authorization needs attention ({', '.join(reasons)}). "
+        "Stopped without changing credentials.",
     )
     if result.returncode:
         for line in log.splitlines():
