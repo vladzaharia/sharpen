@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { workouts } from "../../../src/training/away/presets";
 import { defaultSheet } from "../../../src/training/away/session";
+import { awaySkills } from "../../../src/training/away/skills";
 import type { Workout } from "../../../src/training/away/workout";
 import { drills } from "../../../src/training/drills";
 import { activity, practiceGroupLabel } from "../../../src/training/practice";
@@ -93,6 +94,19 @@ describe("Apple Watch training handoff", () => {
       expect(json).not.toMatch(
         /"(note|url|roster|participants|clip|source|order|idKey)":/,
       );
+    }
+  });
+  it("takes each off-ice skill cue into the matching exercise in its suggested workout", () => {
+    for (const skill of awaySkills) {
+      const sheet = defaultSheet(skill.workout);
+      if (!sheet) throw Error(skill.id);
+      const offer = strengthOffer(sheet, "kg", sheet.name, skill);
+      expect(offer.title).toBe(sheet.name);
+      const teaching = offer.cards.filter((c) => c.steps.includes(skill.cue));
+      expect(teaching.length).toBeGreaterThan(0);
+      expect(
+        teaching.every((c) => skill.moves.some((m) => m.title === c.title)),
+      ).toBe(true);
     }
   });
   it("alternates supersets, strips private text and leaves the source sheet intact", () => {

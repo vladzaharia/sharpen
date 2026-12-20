@@ -1102,6 +1102,27 @@ async function checkWatch(staff) {
       ),
     );
     await visitHone(page, "TrainAway Training");
+    await button(page, "Skills").click();
+    await button(page, "Tracking").click();
+    await send.click();
+    await page.waitForFunction(() =>
+      Reflect.get(window, "phoneCalls").some(
+        (/** @type {{training?:{offer?:{title?:string}}}} */ c) =>
+          c.training?.offer?.title === "Steady eyes",
+      ),
+    );
+    const linkedSheet = (await requests()).find(
+      (/** @type {{training:{offer?:{title?:string}}}} */ c) =>
+        c.training.offer?.title === "Steady eyes",
+    ).training.offer;
+    assert.equal(linkedSheet.recipe.kind, "strength");
+    assert.ok(
+      linkedSheet.cards.some((/** @type {{steps:string[]}} */ card) =>
+        card.steps.some((text) => text.startsWith("Keep your eyes level")),
+      ),
+    );
+    await button(page, "Back").click();
+    await button(page, "Workouts").click();
     await button(page, "Build workout").click();
     await send.waitFor();
     await send.scrollIntoViewIfNeeded();
@@ -1115,8 +1136,11 @@ async function checkWatch(staff) {
     await send.click();
     await page.waitForFunction(() =>
       Reflect.get(window, "phoneCalls").some(
-        (/** @type {{training?:{offer?:{recipe:{kind:string}}}}} */ c) =>
-          c.training?.offer?.recipe.kind === "strength",
+        (
+          /** @type {{training?:{offer?:{title:string,recipe:{kind:string}}}}} */ c,
+        ) =>
+          c.training?.offer?.recipe.kind === "strength" &&
+          c.training.offer.title !== "Steady eyes",
       ),
     );
     await context.clock.fastForward("01:00");

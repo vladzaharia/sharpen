@@ -28,11 +28,9 @@ import {
 import { prescribe, type Workout } from "../../../../src/training/away/workout";
 import { plural } from "../../../team/format";
 import { TrainingStats } from "../lesson";
-import { ToWatch } from "../watch";
-import { strengthOffer } from "../watch-plan";
 import { Demo } from "./demo";
 import { ProgressHistory } from "./history";
-import { ExerciseList } from "./library";
+import { ExerciseList, WorkoutWatch } from "./library";
 
 type Actions = {
   busy: boolean;
@@ -128,17 +126,7 @@ export function Preview({
     ask(false);
     open("plan");
   }
-  const transfer = !active && (
-    <ToWatch
-      create={() =>
-        strengthOffer(
-          prescribe(plan.title, plan.moves),
-          state.unit ?? "kg",
-          plan.title,
-        )
-      }
-    />
-  );
+  const transfer = <WorkoutWatch workout={plan} state={state} />;
   const begin = (
     <>
       <p className="hp-meta">{safety}</p>

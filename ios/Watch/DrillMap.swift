@@ -84,11 +84,13 @@ struct DrillMap: View {
                 shape.addLines(jersey.map { CGPoint(x: center.x + $0.0 * 0.91, y: center.y + $0.1 * 0.91) })
                 shape.closeSubpath()
                 let lead = route.role == .lead || route.role == .goalie
-                let color = lead ? Color.team : (route.role == .opponent ? red : ink)
+                let opponent = route.role == .opponent
+                let color = lead ? Color.team : (opponent ? Color.white : ink)
+                let outline = opponent ? red : (lead ? ink : Color.white)
                 context.fill(shape, with: .color(color))
-                context.stroke(shape, with: .color(lead ? ink : .white), lineWidth: 1)
+                context.stroke(shape, with: .color(outline), lineWidth: opponent ? 1.6 : 1)
                 context.draw(Text(route.label).font(.system(size: route.label.count > 2 ? 7 : 9, weight: .black, design: .rounded))
-                    .foregroundStyle(lead ? Color.black : Color.white), at: CGPoint(x: center.x, y: center.y+1))
+                    .foregroundStyle(lead || opponent ? Color.black : Color.white), at: CGPoint(x: center.x, y: center.y+1))
             }
 
             for p in positions.cones {

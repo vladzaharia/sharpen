@@ -120,6 +120,7 @@ export function strengthOffer(
   sheet: Workout & { id?: string },
   unit: LoadUnit,
   title?: string,
+  skill?: { title: string; cue: string },
 ): WatchOffer {
   const copy = repeatSheet(sheet);
   const cards = copy.lines.map((line) => {
@@ -130,7 +131,12 @@ export function strengthOffer(
         .filter(Boolean)
         .join(" · "),
       cue: x.target,
-      steps: [x.setup, ...x.steps, x.fix],
+      steps: [
+        x.setup,
+        ...x.steps,
+        ...(x.focus === skill?.title ? [skill.cue] : []),
+        x.fix,
+      ],
     };
   });
   const lines = copy.lines.map(({ id, sets, rest, pair }) => ({
