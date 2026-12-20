@@ -4,12 +4,17 @@ import {
   gameDates,
   goalieCounters,
 } from "../../../../src/team/coaching/reads";
+import {
+  shirtColors,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
 import type {
+  Finding,
   Matchup,
   Metric,
   ScoutProfile,
 } from "../../../../src/team/coaching/topics";
-import type { HoneData } from "../../../../src/team/coaching/view";
+import type { HoneData, Recap } from "../../../../src/team/coaching/view";
 
 export {
   benchReads,
@@ -150,6 +155,40 @@ export function person(data: HoneData, id: string): PracticePerson | undefined {
   if (player) return player;
   const review = data.reviews?.find((r) => r.personId === id);
   if (review?.name) return { id, name: review.name };
+}
+
+// Resolve only this person's dated assignments. Clip sightings can expire
+// independently and the same number can belong to either sweater.
+export function reviewJersey(
+  dates: DateRow[],
+  findings: Finding[],
+  reviews: Recap[],
+  roster?: string,
+) {
+  const games = findings.flatMap((f) => f.games);
+  let common: { number: string; color?: string } | undefined;
+  for (const { id } of dates) {
+    const rows = games.filter((g) => g.id === id);
+    const prints = rows.flatMap((g) => (g.print ? [g.print] : []));
+    const numbers = new Set(prints.map((p) => p.number));
+    for (const r of reviews) if (r.gameId === id) numbers.add(r.number);
+    const colors = new Set(
+      prints.flatMap((p) => (validColor(p.color) ? [p.color] : [])),
+    );
+    if (numbers.size > 1 || colors.size > 1) return;
+    const [n] = numbers;
+    const [code] = colors;
+    const number =
+      n != null ? String(n) : rows.some((g) => g.session) ? undefined : roster;
+    const color = code != null ? shirtColors[code] : undefined;
+    if (
+      !number ||
+      (common && (common.number !== number || common.color !== color))
+    )
+      return;
+    common = { number, color };
+  }
+  return common;
 }
 
 export function unitName(data: HoneData, ids: string[]) {

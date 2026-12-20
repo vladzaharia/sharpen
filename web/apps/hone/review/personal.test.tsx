@@ -9,7 +9,7 @@ import {
 import type { Recap } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import type { Surface } from "./model";
-import { PlayerReview, Preparation } from "./personal";
+import { PlayerReview, Players, Preparation } from "./personal";
 
 const self = { id: "one", name: "Kim", number: "19" };
 const recent: EvidenceGame = {
@@ -99,6 +99,86 @@ function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
 }
 
 describe("personal coaching", () => {
+  it("shows only the selected game's jersey and omits a changing jersey from all games", () => {
+    const games: EvidenceGame[] = [
+      { ...recent, session: "practice", print: { number: 0, color: 9 } },
+      { ...older, session: "scrimmage", print: { number: 7, color: 14 } },
+    ];
+    const props = surface();
+    props.staff = true;
+    props.data.reviews = [];
+    props.data.evidence?.players.push({
+      id: self.id,
+      findings: [{ ...entry, games }],
+    });
+    const all = renderToStaticMarkup(<Players surface={props} />);
+    expect(all).toContain("2 games");
+    expect(all).not.toMatch(/Jersey \d|Blue|Light blue/);
+    const current = renderToStaticMarkup(
+      <PlayerReview surface={props} player={self.id} />,
+    );
+    expect(current).toContain("Jersey 0");
+    expect(current).toContain("Blue");
+    expect(current).not.toMatch(/Light blue|Jersey 19/);
+    for (const html of [
+      renderToStaticMarkup(<Players surface={props} game={older.id} />),
+      renderToStaticMarkup(
+        <PlayerReview surface={props} player={self.id} game={older.id} />,
+      ),
+    ]) {
+      expect(html).toContain("Jersey 7");
+      expect(html).toContain("Light blue");
+      expect(html).not.toMatch(/Jersey 0|Jersey 19|Blue|Watch /);
+    }
+  });
+
+  it("keeps the imported jersey when it agrees and withholds conflicting game assignments", () => {
+    const reading = (number: number, color: number): Finding => ({
+      ...entry,
+      games: [{ ...recent, print: { number, color } }],
+    });
+    const props = surface([reading(12, 9)]);
+    const header = () =>
+      renderToStaticMarkup(<PlayerReview surface={props} />).split(
+        "</header>",
+      )[0];
+    expect(header()).toContain("Jersey 12");
+    expect(header()).toContain("Blue");
+    const staff = { ...props, staff: true };
+    expect(renderToStaticMarkup(<Players surface={staff} />)).toContain(
+      "Jersey 12",
+    );
+    props.data.evidence?.personal.push(reading(12, 4));
+    expect(header()).not.toMatch(/Jersey \d|Blue|Red/);
+    props.data.evidence?.personal.splice(0, 2, reading(0, 9));
+    expect(header()).not.toMatch(/Jersey \d|Blue/);
+  });
+
+  it("does not substitute the roster or a clip for a missing session print", () => {
+    const props = surface([
+      {
+        ...entry,
+        games: [
+          {
+            ...recent,
+            session: "practice",
+            clips: recent.clips.map((c) => ({
+              ...c,
+              print: { number: 0, color: 4 },
+            })),
+          },
+          older,
+        ],
+      },
+    ]);
+    props.data.reviews = [];
+    const html = renderToStaticMarkup(<PlayerReview surface={props} />);
+    expect(html).not.toMatch(/Jersey \d|Red/);
+    expect(
+      renderToStaticMarkup(<PlayerReview surface={props} game={older.id} />),
+    ).toContain("Jersey 19");
+  });
+
   it("groups the selected game's estimates and official line before the coaching actions", () => {
     const props = surface();
     const review = props.data.reviews?.[0];

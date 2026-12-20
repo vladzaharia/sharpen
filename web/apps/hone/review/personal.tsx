@@ -42,6 +42,7 @@ import {
   observationTime,
   person,
   resolve,
+  reviewJersey,
   roleOf,
   type Subject,
   type Surface,
@@ -420,7 +421,8 @@ export function Players({
       );
       const latest = dates[0];
       if (!info || !latest) return [];
-      return [{ ...info, latest, games: dates.length }];
+      const jersey = reviewJersey(dates, findings, reviews, info.number);
+      return [{ id, name: info.name, jersey, latest, games: dates.length }];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   if (!list.length) return <Empty>No player reviews yet.</Empty>;
@@ -429,9 +431,18 @@ export function Players({
       {list.map((p) => (
         <ListRow
           key={p.id}
-          lead={<JerseyDisc number={p.number} size={40} />}
+          lead={<JerseyDisc number={p.jersey?.number} size={40} />}
           name={p.name}
-          meta={`${plural(p.games, "game")} · ${dayLabel(p.latest.at)}`}
+          meta={
+            <>
+              {p.jersey && (
+                <span className="sr-only">#{p.jersey.number} · </span>
+              )}
+              {[p.jersey?.color, plural(p.games, "game"), dayLabel(p.latest.at)]
+                .filter(Boolean)
+                .join(" · ")}
+            </>
+          }
           open={
             <button
               type="button"
@@ -478,6 +489,7 @@ export function PlayerReview({
   const review = reviews.find((r) => r.gameId === date.id);
   const facts = review && filmFacts(review);
   const recent = date.id === last?.id ? last : null;
+  const jersey = reviewJersey([date], all, reviews, self?.number);
   const findings = forGame(all, date.id);
   const confirmed = review?.role ?? (findings[0] && roleOf(findings[0]));
   const role =
@@ -499,10 +511,10 @@ export function PlayerReview({
       <PersonalStyles />
       <header className="hr-grid hr-bio">
         <Identity
-          number={review?.number ?? self?.number}
+          number={jersey?.number}
           name={review?.name ?? self?.name ?? "My review"}
           self={!staff}
-          detail={role}
+          detail={[jersey?.color, role].filter(Boolean).join(" · ")}
         />
         <GamePicker
           games={dates}

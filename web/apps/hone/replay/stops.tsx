@@ -1,6 +1,7 @@
 import { Button } from "../../../../packages/ui/src";
 import type { ClipMarker, Metric } from "../../../../src/team/coaching/topics";
-import { replayClock, type Window } from "./timeline";
+import { sameExposure, stamp } from "./clock";
+import type { Window } from "./timeline";
 
 // Ask for a visible comparison. These are prompts for the viewer, not
 // claims that a particular pass, shot, turnover or whistle occurred.
@@ -158,6 +159,7 @@ export const questions: Record<Metric, readonly [string, string, string]> = {
 };
 
 export type ReviewFrame = {
+  print?: ClipMarker["print"];
   key: Metric;
   decision: number;
   sequence?: ClipMarker["sequence"];
@@ -190,13 +192,6 @@ export function reviewStops(
 }
 
 const labels = ["Before", "Decision", "After"] as const;
-function stamp(t: number, digits: number) {
-  const ms = Math.floor(t * 1000 + 1e-5) % 1000;
-  return (
-    replayClock(t) +
-    (digits ? `.${String(ms).padStart(3, "0").slice(0, digits)}` : "")
-  );
-}
 
 export function ReviewStops({
   stops,
@@ -214,7 +209,7 @@ export function ReviewStops({
         (d) => new Set(times.map((t) => stamp(t, d))).size === 3,
       ) ?? 3);
   const selected = times.findIndex(
-    (t) => current !== undefined && Math.abs(current - t) < 1e-6,
+    (t) => current !== undefined && sameExposure(current, t),
   );
   const cue = selected < 0 ? 1 : selected;
   return (

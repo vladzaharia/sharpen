@@ -14,6 +14,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -33,11 +34,18 @@ import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
+import { sameExposure } from "./clock";
 import { Deck, type DeckState } from "./deck";
+import { JerseyFrames, jerseyFrames } from "./jersey-frames";
 import { Decision } from "./moments";
 import { Breakdown, Chapters, type Study } from "./plays";
+import { jerseyOptions, Sightings, useSightings } from "./sightings";
 import { ReviewStops, reviewStops } from "./stops";
-import { ReplaySurface, type ReplaySurfaceHandle } from "./surface";
+import {
+  type JerseyList,
+  ReplaySurface,
+  type ReplaySurfaceHandle,
+} from "./surface";
 import {
   events,
   type Jump,
@@ -79,8 +87,10 @@ function Timeline({
   list,
   now,
   seek,
+  sightings,
 }: {
   list: Window[];
+  sightings?: number[];
   now: number;
   seek: (t: number) => void;
 }) {
@@ -117,6 +127,13 @@ function Timeline({
             </span>
           ))}
         </div>
+        {sightings && (
+          <div className="rp-dots" aria-hidden>
+            {sightings.map((t) => (
+              <i key={t} style={{ left: percent(t) }} />
+            ))}
+          </div>
+        )}
         <input
           aria-label="Game clock"
           aria-valuetext={replayClock(value)}
@@ -183,11 +200,13 @@ export function Player({
   const [floating, float] = useState(false);
   const [view, angle] = useState("auto");
   const [overlay, track] = useState(false);
+  const [jerseys, setJerseys] = useState<JerseyList>();
   const [manual, aim] = useState(false);
   const [following, follow] = useState(false);
   const [wide, expand] = useState(false);
   const [rate, speed] = useState("1");
   const [extended, context] = useState(false);
+  const [inspection, inspect] = useState<{ id: string; time: number }>();
   const [study, open] = useState<Study | undefined>(() => {
     const play = plays.find((p) => p.start === bookmark?.start);
     if (!play) return;
@@ -231,6 +250,37 @@ export function Player({
   const citation =
     moment ?? (clip && review ? { ...clip, ...review } : undefined);
   const stops = reviewStops(citation, spans);
+  const witnessId = moment?.id ?? id;
+  const jersey =
+    citation?.print && jerseyFrames(citation.print, ranges(index, citation));
+  const witness = useMemo(() => {
+    if (
+      !inspection ||
+      inspection.id !== witnessId ||
+      !jersey?.points ||
+      state.loading ||
+      state.playing ||
+      state.ended ||
+      !sameExposure(inspection.time, state.seconds)
+    )
+      return;
+    const point = jersey.points[jersey.times.indexOf(inspection.time)];
+    if (point)
+      return {
+        framing: "jersey" as const,
+        seconds: inspection.time,
+        marks: [{ x: point[0], y: point[1] }],
+      };
+  }, [
+    inspection,
+    witnessId,
+    jersey?.points,
+    jersey?.times,
+    state.loading,
+    state.playing,
+    state.ended,
+    state.seconds,
+  ]);
   const first = spans[0]?.start ?? 0;
   const last = spans.at(-1)?.end ?? first;
   const flat = useMemo(() => {
@@ -239,6 +289,61 @@ export function Player({
       plain.some((p) => p.start <= t && t < p.start + p.seconds);
   }, [index]);
   const fixed = flat(state.seconds);
+  const own = !clip && (id.startsWith("game-") || !!session);
+  const paused = !fixed && !state.loading && !state.playing && !state.ended;
+  const readings = own && overlay && paused ? jerseys : undefined;
+  const catalog = useSightings(
+    own && overlay && !!index.lens && !range,
+    id,
+    load,
+    index,
+    unavailable,
+  );
+  const [picked, choose] = useState<{ number: number; local: number }>();
+  const pickJersey = useCallback(
+    (number: number | undefined, local: number) => {
+      choose(number === undefined ? undefined : { number, local });
+    },
+    [],
+  );
+  const times = picked && catalog.get(picked.number);
+  const target = useRef<
+    { number: number; at: number; deck: Deck; priorLocal?: number } | undefined
+  >(undefined);
+  const skater = session?.skaters.find((s) => String(s.number) === number);
+  const choices = useMemo(
+    () =>
+      paused ? jerseyOptions(readings, catalog, state.seconds, skater) : [],
+    [paused, readings, catalog, state.seconds, skater],
+  );
+  // A sighting is only a seek destination. Wait for a freshly authorized
+  // paused picture, then require the same selection checks as a direct tap.
+  useLayoutEffect(() => {
+    const jump = target.current;
+    if (!jump) return;
+    if (
+      !overlay ||
+      range ||
+      state.playing ||
+      jump.deck !== deck.current ||
+      Math.abs(state.seconds - jump.at) > 0.001
+    ) {
+      target.current = undefined;
+      return;
+    }
+    if (state.loading) return;
+    if (readings) {
+      target.current = undefined;
+      image.current?.selectJersey(readings, jump.number, jump.priorLocal);
+    } else {
+      // Configuration after a seek can produce the paused list in a
+      // second layout pass. Never retry the jump on a later picture.
+      const clear = requestAnimationFrame(() => {
+        if (target.current === jump) target.current = undefined;
+      });
+      return () => cancelAnimationFrame(clear);
+    }
+  }, [overlay, range, readings, state.loading, state.playing, state.seconds]);
   const failed = useEffectEvent(unavailable);
   useLayoutEffect(() => {
     const d = new Deck({
@@ -246,9 +351,9 @@ export function Player({
       movieUrl: (part) => load.movieUrl?.(id, part),
       load: (part, map, signal) =>
         load(id, { part, ...(map && { map: 1 as const }) }, signal),
-      frame: (video, t, tick) =>
-        image.current?.frame(video, t, tick, !tick && flat(t)),
-      clear: () => image.current?.clear(),
+      frame: (video, t, tick, join, skipped) =>
+        image.current?.frame(video, t, tick, !tick && flat(t), join, skipped),
+      clear: (join) => image.current?.clear(join),
       state: (next) =>
         update((previous) =>
           previous.seconds === next.seconds &&
@@ -263,6 +368,7 @@ export function Player({
       },
     });
     deck.current = d;
+    choose(undefined);
     if (clip) d.cue(clip.start, clip.end);
     else if (resume) d.cue(resume.start, resume.end, at);
     else d.seek(seekable(ranges(index), at));
@@ -272,6 +378,7 @@ export function Player({
     document.addEventListener("visibilitychange", suspend);
     return () => {
       document.removeEventListener("visibilitychange", suspend);
+      target.current = undefined;
       d.dispose();
       deck.current = null;
     };
@@ -352,9 +459,11 @@ export function Player({
     else expand(true);
   }
   function unfreeze() {
+    inspect(undefined);
     if (study?.step !== undefined) open({ play: study.play });
   }
   function go(t: number, pause = false) {
+    target.current = undefined;
     unfreeze();
     if (pause) deck.current?.pause();
     deck.current?.seek(seekable(spans, t, t < state.seconds));
@@ -366,7 +475,22 @@ export function Player({
       target.scrollIntoView({ block: "nearest" });
     else picture.current?.scrollIntoView({ block: "nearest" });
   }
+  function findJersey(n: number, t: number) {
+    inspect(undefined);
+    const d = deck.current;
+    if (!d || !catalog.get(n)?.includes(t)) return;
+    const priorLocal = picked?.number === n ? picked.local : undefined;
+    if (priorLocal === undefined) choose(undefined);
+    mark(undefined);
+    d.pause();
+    image.current?.reset();
+    target.current = { number: n, at: t, deck: d, priorLocal };
+    d.seek(t);
+    showScreen();
+  }
   function pick(jump: Jump) {
+    inspect(undefined);
+    target.current = undefined;
     const p = jump.play;
     select(jump.moment?.id);
     if (jump.moment) {
@@ -395,6 +519,7 @@ export function Player({
     showScreen();
   }
   function back() {
+    inspect(undefined);
     select(undefined);
     const d = deck.current;
     open(undefined);
@@ -410,6 +535,7 @@ export function Player({
     }
   }
   function swap() {
+    inspect(undefined);
     const d = deck.current;
     if (!d || !clip) return;
     if (extended) d.cue(clip.start, clip.end);
@@ -483,12 +609,10 @@ export function Player({
               overlay={overlay}
               onManualChange={aim}
               onFollowChange={follow}
-              onViewChange={
-                fixed || state.loading || state.playing || state.ended
-                  ? undefined
-                  : angle
-              }
-              focus={step}
+              onViewChange={paused ? angle : undefined}
+              onJerseys={own ? setJerseys : undefined}
+              onJerseyPick={own ? pickJersey : undefined}
+              focus={step ?? witness}
             />
             {following && view === "auto" && (
               <div className="rp-follow">
@@ -529,7 +653,29 @@ export function Player({
             )}
           </div>
           <div className="rp-console">
-            <Timeline list={spans} now={state.seconds} seek={go} />
+            <div className="rp-locate">
+              <Timeline
+                list={spans}
+                now={state.seconds}
+                seek={go}
+                sightings={times}
+              />
+              {jersey && (
+                <JerseyFrames
+                  frames={jersey}
+                  current={
+                    state.playing || state.loading || state.ended
+                      ? undefined
+                      : state.seconds
+                  }
+                  freeze={(time) => {
+                    freeze(time);
+                    inspect({ id: witnessId, time });
+                    image.current?.reset();
+                  }}
+                />
+              )}
+            </div>
             {stops && (
               <ReviewStops
                 stops={stops}
@@ -640,16 +786,51 @@ export function Player({
                   </IconButton>
                   {nextFrame}
                 </div>
-                <Switch
-                  label="Mark skaters"
-                  disabled={fixed}
-                  checked={!fixed && overlay}
-                  onCheckedChange={track}
-                />
+                <div className="rp-line rp-tracking">
+                  <Switch
+                    label="Mark skaters"
+                    disabled={fixed}
+                    checked={!fixed && overlay}
+                    onCheckedChange={(enabled) => {
+                      target.current = undefined;
+                      choose(undefined);
+                      track(enabled);
+                    }}
+                  />
+                  {own && overlay && (
+                    <Options
+                      key={readings?.revision}
+                      className="rp-jersey"
+                      aria-label="Follow a jersey"
+                      title="Estimated jersey numbers and colors"
+                      empty="Follow #"
+                      value=""
+                      disabled={!choices.length}
+                      options={choices}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        const choice = choices.find((c) => c.id === value);
+                        if (!choice) return;
+                        if (choice.at !== undefined)
+                          findJersey(choice.number, choice.at);
+                        else if (readings)
+                          image.current?.selectJersey(readings, choice.number);
+                      }}
+                    />
+                  )}
+                </div>
               </div>
             )}
           </div>
         </section>
+        {picked !== undefined && times?.length ? (
+          <Sightings
+            number={picked.number}
+            times={times}
+            now={state.seconds}
+            jump={(t) => findJersey(picked.number, t)}
+          />
+        ) : null}
         {clip && (
           <Button onClick={swap}>
             {extended ? "Back to clip" : "Watch in context"}

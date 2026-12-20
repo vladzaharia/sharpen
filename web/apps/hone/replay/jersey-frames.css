@@ -1,0 +1,31 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .rp-print {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    grid-column: 1 / -1;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .rp-print > span {
+    flex: 1 1 5rem;
+    font-weight: var(--weight-strong);
+  }
+  .rp-print > .button {
+    flex: 1 1 4.75rem;
+    padding-inline: var(--space-xs);
+    font-size: inherit;
+    min-inline-size: var(--control-height);
+    white-space: normal;
+  }
+  .hr-movie .rp-print {
+    margin-block-start: var(--space-sm);
+  }
+}

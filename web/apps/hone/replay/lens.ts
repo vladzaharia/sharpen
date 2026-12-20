@@ -331,21 +331,23 @@ export function onPano({ x, y }: Mark) {
   return x >= 0 && x < 3840 && y >= 0 && y < 1920;
 }
 
-// Keep the original shot when it fits, except for authored goal-post pairs.
+// Keep the original shot when it fits, except for a goal mouth or jersey inspection.
 // Widen any new view until every mark has room. A step wider than the safe
 // perspective uses the full source for that paused frame.
 export function focusCamera(
   view: Camera,
   marks: readonly Mark[],
   net = false,
+  jersey = false,
 ): Camera | null {
   const points = marks.filter(onPano);
   const close = net && points.length === 2;
+  const inspect = jersey && points.length === 1;
   const contains = (candidate: Camera) =>
     points.every(({ x, y }) =>
       candidate.project(x, y)?.every((n) => n >= 0.075 && n <= 0.925),
     );
-  if (!close && contains(view)) return view;
+  if (!close && !inspect && contains(view)) return view;
   const [right, down, forward] = axes(...view.lens);
   let left = Infinity,
     top = Infinity,
@@ -365,7 +367,7 @@ export function focusCamera(
   }
   // The marks anchor the top corners. Centre the opening below the bar,
   // leaving room to see the incoming skaters and the ice in front.
-  const initial = close ? 23 : Math.min(46, view.pose[2]);
+  const initial = close ? 23 : inspect ? 26 : Math.min(46, view.pose[2]);
   const below = close ? Math.min(2, (end - left) / 2) : 0;
   for (let fov = initial; ; fov = Math.min(94, fov + 4)) {
     const candidate = camera(view.lens, [

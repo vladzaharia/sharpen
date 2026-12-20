@@ -276,6 +276,20 @@ async function clips(t, traffic) {
   );
   await recent.click();
   const video = page.locator(".hone-root video");
+  const stamps = page.getByRole("group", { name: "Jersey frames" });
+  const secondView = button(stamps, "Show #19 at 0:37.4");
+  await secondView.click();
+  await stamps.locator('[aria-current="step"]').waitFor();
+  assert.equal(await secondView.getAttribute("aria-current"), "step");
+  assert.equal(
+    await video.evaluate(
+      (node) =>
+        node instanceof HTMLVideoElement &&
+        node.paused &&
+        Math.abs(node.currentTime - 2.4) < 0.001,
+    ),
+    true,
+  );
   const slow = button(page, "Half speed for clip · 1× to 0.5×");
   await slow.waitFor();
   assert.equal(await slow.textContent(), "1×");
@@ -303,6 +317,7 @@ async function clips(t, traffic) {
   await page
     .getByRole("button", { name: /^Half speed for clip/, disabled: false })
     .waitFor();
+  assert.equal(await stamps.count(), 0);
   assert.deepEqual(traffic.clips, ["first", "second"]);
   assert.ok(await button(page, "Next clip").isDisabled());
   await recent.click();
@@ -606,7 +621,7 @@ async function runChecks() {
       for (const staff of [false, true])
         await check(
           size,
-          { staff, tier: "plus" },
+          { staff, tier: "plus", jerseyFrames: true },
           async function replay(t, traffic, options) {
             await checkGameReplay(t, traffic, options, capture);
           },
@@ -615,7 +630,11 @@ async function runChecks() {
     }
     await check(
       size,
-      { tier: "plus", theme: size[0] === "tablet" ? "team" : "app" },
+      {
+        tier: "plus",
+        theme: size[0] === "tablet" ? "team" : "app",
+        jerseyFrames: true,
+      },
       player,
     );
     await check(

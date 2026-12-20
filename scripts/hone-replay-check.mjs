@@ -112,7 +112,7 @@ async function controls(page, traffic) {
   assert.ok(await button(page, "Zoom in").isDisabled());
   await frame(page, "red");
   const marks = page.getByRole("switch", { name: "Mark skaters" });
-  const skater = button(page, "Follow skater 1 of 1 in Auto");
+  const skater = button(page, "Follow #85 · Light blue 1 of 1 in Auto");
   assert.equal(await skater.count(), 0);
   await marks.check();
   await skater.click();
@@ -125,7 +125,17 @@ async function controls(page, traffic) {
   assert.equal(await clock(page).inputValue(), "0");
   await frame(page, "green");
   await button(page, "Stop following").click();
+  // #85 is outside the opening blue crop. Reframe the same paused
+  // picture via the number list without another media fetch.
+  const picker = page.getByRole("combobox", { name: "Follow a jersey" });
+  await picker.selectOption({ label: "#85 · Light blue" });
+  await frame(page, "green");
+  await page
+    .getByRole("region", { name: "Sightings of #85 · Light blue" })
+    .waitFor();
+  await button(page, "Stop following").click();
   await marks.uncheck();
+  await picker.waitFor({ state: "hidden" });
   await radio(page, "Pano").click();
   await radio(page, "Auto").click();
   assert.ok(await radio(page, "Auto").isChecked());
@@ -134,11 +144,40 @@ async function controls(page, traffic) {
   await button(page, "Reset camera").click();
   assert.equal(await clock(page).inputValue(), "0");
   assert.equal(
-    traffic.replays.length,
-    before,
+    traffic.replays.slice(before).filter((r) => r.kind !== "sightings").length,
+    0,
     "Reframing must reuse the decoded video",
   );
 
+  assert.equal(
+    traffic.replays.slice(before).filter((r) => r.kind === "sightings").length,
+    1,
+  );
+  await marks.check();
+  await picker.selectOption({ label: "#85 · Purple · 0:33" });
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "33.1");
+  await page
+    .getByRole("region", { name: "Sightings of #85 · Purple" })
+    .waitFor();
+  await button(page, "Stop following").click();
+  await picker.selectOption({ label: "#0 · Color unclear · 0:41" });
+  await button(page, "Stop following").waitFor();
+  await frame(page, "green");
+  assert.equal(await clock(page).inputValue(), "41.1");
+  await button(page, "Stop following").click();
+  await picker.selectOption({ label: "#85 · Light blue · 0:02" });
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "2.1");
+  await button(page, "Next sighting").click();
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "12.1");
+  await frame(page, "green");
+  await button(page, "Previous sighting").click();
+  await button(page, "Stop following").waitFor();
+  assert.equal(await clock(page).inputValue(), "2.1");
+  await marks.uncheck();
+  await picker.waitFor({ state: "hidden" });
   await clock(page).fill("76");
   await frame(page, "green");
   assert.equal(Number(await clock(page).inputValue()), 76);
@@ -305,6 +344,8 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
       exact: true,
     })
     .waitFor();
+  const jersey = page.getByRole("group", { name: "Jersey frames" });
+  assert.equal(await jersey.count(), 0);
   await capture?.(t, staff ? "rally-frames" : "stride-frames");
   await button(page, "Low outlet").click();
   await page
@@ -324,6 +365,24 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(page, "All moments").click();
   assert.equal(await clock(page).getAttribute("max"), "3600");
   assert.equal(await clock(page).inputValue(), "92");
+  if (!staff) {
+    await button(page, "Wall receptions").click();
+    await frame(page, "blue");
+    // The default director is opposite each print. Require the decoded
+    // shirt view at both timestamps, then the director at the decision.
+    await button(jersey, "Show #19 at 1:54.2").click();
+    await frame(page, "green");
+    assert.equal(await clock(page).inputValue(), "114.2");
+    await button(jersey, "Show #19 at 1:58.0").click();
+    await frame(page, "blue");
+    assert.equal(await clock(page).inputValue(), "118");
+    await capture?.(t, "stride-print");
+    await freeze(page, "Decision 1:57", 117, "green");
+    await button(page, "All moments").click();
+    assert.equal(await jersey.count(), 0);
+  } else {
+    assert.equal(await button(page, "Wall receptions").count(), 0);
+  }
   await button(t.page, "Back").click();
   await button(t.page, "Game replays").waitFor();
   if (staff)

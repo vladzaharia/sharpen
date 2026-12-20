@@ -9,10 +9,7 @@ import { filmClock } from "../../../../src/team/film-facts";
 import { scoring } from "../scrimmages/footage";
 import type { Moment } from "./moments";
 
-// Timestamps always name the visible second. Duration estimates may round.
-export function replayClock(seconds: number) {
-  return filmClock(Math.floor(seconds + 1e-7));
-}
+export { replayClock } from "./clock";
 export type Jump = {
   at: number;
   stamp?: number;
@@ -56,7 +53,8 @@ export function ranges(index: ReplayIndex, window?: Window) {
     const end = Math.min(window?.end ?? index.seconds, p.start + p.seconds);
     if (end <= start) continue;
     const last = list.at(-1);
-    if (last && start <= last.end + 1e-6) last.end = end;
+    if (last && Math.round(start * 1e6) <= Math.round(last.end * 1e6))
+      last.end = end;
     else list.push({ start, end });
   }
   return list;

@@ -26,7 +26,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, goalie?:boolean, scenario?: "day" | "final"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -51,7 +51,7 @@ export const teamKits = {
 };
 
 /** @param {{id:string,name:string,hone:Scenario["tier"]}} team @param {boolean} staff */
-function fixture(team, staff) {
+function fixture(team, staff, jerseyFrames = false) {
   const plus = team.hone === "plus";
   /** @param {typeof upcoming & {myLine?:import("../src/team/stats").GameLine}} row */
   const match = (row) => ({
@@ -119,7 +119,65 @@ function fixture(team, staff) {
   };
   const stats = { hits: 3, seen: 5, unclear: 1, games: [recent, earlier] };
   /** @type {import("../src/team/coaching/topics").Finding[]} */
-  const personal = [{ ...stats, key: "onTime" }];
+  const personal = [
+    {
+      ...stats,
+      key: "onTime",
+      games: [
+        {
+          ...recent,
+          print: { number: 19 },
+          clips: recent.clips.map((c, i) =>
+            i
+              ? c
+              : {
+                  ...c,
+                  sourceStart: 35,
+                  print: { number: 19, seenAt: [36, 37.4] },
+                },
+          ),
+        },
+        earlier,
+      ],
+    },
+  ];
+  if (!staff && jerseyFrames)
+    personal.push({
+      key: "touch",
+      hits: 1,
+      seen: 1,
+      unclear: 0,
+      games: [
+        {
+          ...recent,
+          hits: 1,
+          seen: 1,
+          unclear: 0,
+          print: { number: 19 },
+          clips: [
+            {
+              id: "personal-wall",
+              angle: "rink",
+              matched: true,
+              score: 93,
+              reel: gameId,
+              at: 117,
+              replay: { start: 113, end: 121 },
+              sourceStart: 113,
+              sequence: { before: 114, after: 120 },
+              print: {
+                number: 19,
+                seenAt: [114.2, 118],
+                points: [
+                  [960, 960],
+                  [2850, 960],
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
   /** @type {import("../src/team/coaching/topics").Finding} */
   const scout = {
     key: "scout4",
@@ -285,7 +343,15 @@ function save(data, body, staff) {
 export async function mockHone(
   t,
   origin,
-  { staff = false, tier, archive, goalie, theme = "app", scenario = "day" },
+  {
+    staff = false,
+    tier,
+    archive,
+    goalie,
+    jerseyFrames,
+    theme = "app",
+    scenario = "day",
+  },
 ) {
   const { page, context, server } = t;
   const team = {
@@ -296,7 +362,7 @@ export async function mockHone(
     ...(theme.startsWith("team-") && { jerseyColors: teamKits }),
     hone: tier,
   };
-  const data = fixture(team, staff);
+  const data = fixture(team, staff, jerseyFrames);
   if (staff && data.plus && !archive) {
     data.draft = {
       revision: 3,

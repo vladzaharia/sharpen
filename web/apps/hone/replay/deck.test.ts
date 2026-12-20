@@ -3,11 +3,14 @@ import {
   mapBytes,
   movieBytes,
   type ReplayIndex,
+  type ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
 import {
+  beforeSample,
   Deck,
   type DeckOptions,
   type DeckState,
+  observationUs,
   progressiveSource,
 } from "./deck";
 
@@ -239,7 +242,12 @@ describe("private replay deck", () => {
     b.present();
     a.present(2 - Number.EPSILON);
     expect(last()?.seconds).toBe(12.25);
-    expect(frame).toHaveBeenLastCalledWith(b, 12.25, [5, 0, 50, 80, null]);
+    expect(frame).toHaveBeenLastCalledWith(
+      b,
+      12.25,
+      [5, 0, 50, 80, null],
+      true,
+    );
     deck.dispose();
   });
 
@@ -334,7 +342,12 @@ describe("private replay deck", () => {
     const stale = a.draw;
     a.end();
     expect(a.src).toBe("");
-    expect(frame).toHaveBeenLastCalledWith(b, 12.25, [5, 0, 50, 80, null]);
+    expect(frame).toHaveBeenLastCalledWith(
+      b,
+      12.25,
+      [5, 0, 50, 80, null],
+      true,
+    );
     expect(clear).not.toHaveBeenCalled();
     expect(b.playbackRate).toBe(2);
     expect(b.play).toHaveBeenCalledOnce();
@@ -741,6 +754,800 @@ function movie(part: number, app = "player") {
   return url;
 }
 
+describe("mapped replay boundaries", () => {
+  async function atBoundary(...args: Parameters<typeof setup>) {
+    const test = setup(...args);
+    test.deck.play();
+    await flush();
+    const a = test.video(0),
+      b = test.video(1);
+    a.metadata();
+    a.present(1.967);
+    test.clear.mockClear();
+    return { ...test, a, b };
+  }
+
+  it("joins only the first drawn picture of each successive movie", async () => {
+    const spot = [3, 1200, 642, 55, 170, null, null, 2, 0, 1, 10, 0];
+    const { deck, a, b, video, frame, clear, last } = await atBoundary(
+      async (part, map) =>
+        map
+          ? Response.json(Array(10).fill([part, 10, 56, 85, [spot]]))
+          : response(part, false),
+      {
+        ...index,
+        parts: [4, 5, 6].map((i) => ({
+          index: i,
+          start: 10.25 + (i - 4) * 2,
+          seconds: 2,
+        })),
+      },
+    );
+    b.metadata();
+    b.present();
+    const stale = a.draw;
+    a.end();
+    expect(clear).not.toHaveBeenCalled();
+    expect(frame).toHaveBeenLastCalledWith(
+      b,
+      12.25,
+      [5, 10, 56, 85, [spot]],
+      true,
+    );
+    stale?.(2);
+    deck.redraw();
+    b.present(1.967);
+    await flush();
+    const c = video(2);
+    b.present(2);
+    expect(clear).toHaveBeenCalledExactlyOnceWith(true);
+    expect(last()).toMatchObject({ loading: true, seconds: 14.25 });
+    deck.redraw();
+    expect(frame).toHaveBeenLastCalledWith(b, 14.217, [5, 10, 56, 85, [spot]]);
+    c.metadata();
+    c.present(0.033);
+    c.present(0.066);
+    expect(
+      frame.mock.calls.filter((call) => call[3]).map((call) => call[1]),
+    ).toEqual([12.25, 14.283]);
+    deck.dispose();
+  });
+
+  it("clears lost primed pixels and waits for the actual successor picture", async () => {
+    const { deck, a, b, frame, clear, paint, last } = await atBoundary();
+    b.metadata();
+    b.present();
+    b.readyState = 1;
+    a.end();
+    deck.redraw();
+    expect(clear).toHaveBeenCalledExactlyOnceWith(true);
+    expect(last()?.loading).toBe(true);
+    expect(frame).toHaveBeenCalledOnce();
+    b.readyState = 4;
+    b.event("loadeddata");
+    paint();
+    paint();
+    expect(frame).toHaveBeenCalledOnce();
+    paint();
+    expect(frame).toHaveBeenLastCalledWith(
+      b,
+      12.25,
+      [5, 0, 50, 80, null],
+      true,
+    );
+    deck.dispose();
+  });
+
+  it.each(["ready", "loading"])(
+    "crosses fractional boundaries using only animation frames (%s)",
+    async (state) => {
+      const { deck, video, paint, frame, clear } = setup(undefined, {
+        ...index,
+        parts: [
+          { index: 4, start: 10.3, seconds: 1.99 },
+          { index: 5, start: 12.29, seconds: 2 },
+        ],
+      });
+      deck.play();
+      const a = video(0);
+      Object.defineProperty(a, "requestVideoFrameCallback", {
+        value: undefined,
+      });
+      await flush();
+      a.metadata();
+      a.currentTime = 1.967;
+      paint();
+      paint();
+      const b = video(1);
+      Object.defineProperty(b, "requestVideoFrameCallback", {
+        value: undefined,
+      });
+      await flush();
+      if (state === "ready") {
+        b.metadata();
+        paint();
+      }
+      clear.mockClear();
+      a.currentTime = 1.99;
+      paint();
+      if (state === "loading") {
+        expect(clear).toHaveBeenCalledExactlyOnceWith(true);
+        expect(frame).toHaveBeenCalledOnce();
+        b.metadata();
+        paint();
+      } else expect(clear).not.toHaveBeenCalled();
+      expect(frame).toHaveBeenLastCalledWith(
+        b,
+        12.29,
+        [5, 0, 50, 80, null],
+        true,
+      );
+      paint();
+      expect(frame).toHaveBeenLastCalledWith(b, 12.29, [5, 0, 50, 80, null]);
+      deck.dispose();
+    },
+  );
+
+  it.each(["allowed", "denied", "corrupt", "error", "disposed"])(
+    "clears immediately while a native movie waits for its map (%s)",
+    async (result) => {
+      const pendingMap = pending<Response>();
+      const { deck, a, b, clear, frame, error, paint } = await atBoundary(
+        async (i) => (i === 5 ? pendingMap.promise : response(i, true)),
+        index,
+        movie,
+      );
+      b.metadata();
+      a.end();
+      expect(clear).toHaveBeenCalledExactlyOnceWith(true);
+      deck.redraw();
+      paint();
+      expect(frame).toHaveBeenCalledOnce();
+      if (result === "error") b.event("error");
+      if (result === "disposed") deck.dispose();
+      pendingMap.resolve(
+        result === "denied"
+          ? new Response(null, { status: 403 })
+          : result === "corrupt"
+            ? Response.json([])
+            : response(5, true),
+      );
+      await flush();
+      paint();
+      paint();
+      if (result === "allowed") {
+        expect(frame).toHaveBeenLastCalledWith(
+          b,
+          12.25,
+          [5, 0, 50, 80, null],
+          true,
+        );
+        expect(error).not.toHaveBeenCalled();
+      } else {
+        expect(clear.mock.calls).toEqual([[true], []]);
+        expect(frame).toHaveBeenCalledOnce();
+        expect(b.src).toBe("");
+        if (result === "disposed") expect(error).not.toHaveBeenCalled();
+        else
+          expect(error).toHaveBeenCalledExactlyOnceWith(
+            result === "denied" ? "revoked" : "unavailable",
+          );
+      }
+      deck.dispose();
+    },
+  );
+
+  it.each(["seek", "cue", "pause", "blocked", "stall", "seeking"])(
+    "cancels a pending join even when the same decoder resumes at the same time (%s)",
+    async (action) => {
+      const { deck, a, b, clear, frame } = await atBoundary();
+      if (action === "blocked")
+        b.play.mockRejectedValueOnce(
+          new DOMException("Blocked", "NotAllowedError"),
+        );
+      a.end();
+      expect(clear).toHaveBeenCalledExactlyOnceWith(true);
+      if (action === "seek") deck.seek(12.25);
+      if (action === "cue") deck.cue(12.25, 13);
+      if (action === "pause") deck.pause();
+      if (action === "stall") b.event("stalled");
+      if (action === "seeking") b.event("seeking");
+      await flush();
+      expect(clear.mock.calls).toEqual([[true], []]);
+      deck.play();
+      b.metadata();
+      b.present();
+      expect(frame).toHaveBeenLastCalledWith(b, 12.25, [5, 0, 50, 80, null]);
+      deck.dispose();
+    },
+  );
+
+  it("never joins on a seek into the primed successor or a same-time rebuild", async () => {
+    const { deck, b, frame } = await atBoundary();
+    b.metadata();
+    b.present();
+    deck.seek(12.25);
+    deck.seek(12.25);
+    expect(frame).toHaveBeenCalledTimes(3);
+    expect(frame.mock.calls.every((call) => call.length === 3)).toBe(true);
+    deck.dispose();
+  });
+
+  it("clears a tentative join when seeking past the waiting decoder into a ready one", async () => {
+    const { deck, a, b, video, frame, clear } = await atBoundary();
+    a.end();
+    await flush();
+    const c = video(2);
+    c.metadata();
+    c.present();
+    const late = b.draw;
+    deck.seek(101);
+    late?.(0);
+    expect(clear.mock.calls).toEqual([[true], []]);
+    expect(frame).toHaveBeenCalledTimes(2);
+    expect(frame).toHaveBeenLastCalledWith(c, 101, [17, 0, 50, 80, null]);
+    deck.dispose();
+  });
+
+  it("drops a denied movie opened at the boundary after widening a cue", async () => {
+    const waiting = pending<Response>();
+    const { deck, video, videos, clear, frame, live, error } = setup(
+      async (i, map) => (i === 5 && !map ? waiting.promise : response(i, map)),
+    );
+    deck.cue(10.25, 12.25);
+    deck.play();
+    await flush();
+    const a = video(0);
+    a.metadata();
+    a.present(1.967);
+    deck.releaseCue();
+    expect(videos).toHaveLength(1);
+    clear.mockClear();
+    a.end();
+    expect(clear).toHaveBeenCalledExactlyOnceWith(true);
+    expect(video(1).src).toBe("");
+    waiting.resolve(new Response(null, { status: 410 }));
+    await flush();
+    deck.redraw();
+    expect(error).toHaveBeenCalledExactlyOnceWith("revoked");
+    expect(clear.mock.calls).toEqual([[true], []]);
+    expect(frame).toHaveBeenCalledOnce();
+    expect(live.size).toBe(0);
+  });
+
+  it.each(["outgoing", "incoming"])(
+    "drops a stalled %s movie from the handoff",
+    async (which) => {
+      const { deck, a, b, frame, clear } = await atBoundary();
+      (which === "outgoing" ? a : b).event("stalled");
+      a.end();
+      expect(clear).toHaveBeenCalledExactlyOnceWith();
+      b.metadata();
+      b.present();
+      expect(frame).toHaveBeenLastCalledWith(b, 12.25, [5, 0, 50, 80, null]);
+      deck.dispose();
+    },
+  );
+
+  it.each(["before", "after"])(
+    "rejects a decoder failure %s promotion even when its error event is still queued",
+    async (when) => {
+      const { deck, a, b, frame, clear, error } = await atBoundary();
+      b.metadata();
+      if (when === "before") b.present();
+      else a.end();
+      Object.assign(b, { error: new Error("decode") });
+      if (when === "before") a.end();
+      else b.present();
+      b.event("error");
+      expect(frame).toHaveBeenCalledOnce();
+      expect(clear.mock.lastCall).toEqual([]);
+      expect(error).toHaveBeenCalledExactlyOnceWith("unavailable");
+      deck.dispose();
+    },
+  );
+
+  it.each([
+    "gap",
+    "overlap",
+    "filtered",
+    "flat first",
+    "flat next",
+    "no frame",
+  ])("refuses a discontinuity even while playing (%s)", async (kind) => {
+    const { deck, video, clear, frame } = setup(undefined, {
+      ...index,
+      parts: [
+        {
+          index: 4,
+          start: 10.25,
+          seconds: 2,
+          plain: kind === "flat first" || undefined,
+        },
+        {
+          index: kind === "filtered" ? 6 : 5,
+          start:
+            12.25 + (kind === "gap" ? 1e-6 : kind === "overlap" ? -1e-6 : 0),
+          seconds: 2,
+          plain: kind === "flat next" || undefined,
+        },
+      ],
+    });
+    deck.play();
+    await flush();
+    const a = video(0),
+      b = video(1);
+    a.metadata();
+    if (kind !== "no frame") a.present(1.967);
+    clear.mockClear();
+    a.end();
+    expect(clear).toHaveBeenCalledExactlyOnceWith();
+    b.metadata();
+    b.present();
+    expect(frame.mock.lastCall?.[0]).toBe(b);
+    expect(frame.mock.lastCall).toHaveLength(3);
+    deck.dispose();
+  });
+});
+
+describe("skipped replay samples", () => {
+  function tracked(part: number): ReplayTick[] {
+    return Array.from({ length: 10 }, (_, i) => [
+      part,
+      i,
+      50,
+      80,
+      [
+        [
+          7,
+          960 + i,
+          720,
+          45,
+          120,
+          null,
+          null,
+          2,
+          0,
+          1,
+          0,
+          0,
+          1,
+          1,
+          i === 2 ? 0 : null,
+        ],
+      ],
+    ]);
+  }
+
+  const mapped = (ticks = tracked) =>
+    setup(async (i, map) =>
+      map ? Response.json(ticks(i)) : response(i, false),
+    );
+
+  const timed = (part: number) =>
+    tracked(part).map((t, i) => {
+      t[5] = 100_000 + 200_000 * i;
+      return t;
+    });
+
+  const measuredAt = (tick?: ReplayTick | null) =>
+    tick?.[4] && observationUs(tick[4]);
+
+  function endpoint(row: ReplayTick | undefined, edge: "start" | "end") {
+    const spot = row?.[4]?.[0];
+    if (spot?.length !== 15) throw new Error("Expected a tracked mark");
+    if (edge === "start") spot[9] = spot[12] = 0;
+    else spot[13] = 0;
+  }
+
+  it.each([
+    [1, 299_999, true],
+    [2, 299_999, false],
+    [300_000, 0, true],
+    [99_999, 1, true],
+    [99_998, 1, false],
+    [99_999, 0, false],
+  ] as const)(
+    "checks the measured split (%i µs before and %i µs after) even when the next callback is late",
+    async (tail, head, allowed) => {
+      const { deck, video, frame, error } = mapped((part) => {
+        const rows = tracked(part);
+        return rows.filter((row, i) => {
+          row[5] =
+            part === 4
+              ? 2_000_000 - tail - (rows.length - 1 - i) * 200_000
+              : head + i * 200_000;
+          return row[5] >= 0 && row[5] < 2_000_000;
+        });
+      });
+      try {
+        deck.play();
+        await flush();
+        const a = video(0),
+          b = video(1);
+        a.metadata();
+        a.present(2 - tail / 1e6);
+        a.end();
+        b.metadata();
+        b.present(0);
+        const first = frame.mock.lastCall;
+        if (!first) throw new Error("Missing split picture");
+        expect(beforeSample(first[0], first[2])).toBe(allowed && head > 0);
+        if (head > 0) {
+          expect(first[2]?.[4]).toBeNull();
+          b.present(head / 1e6 + 1 / 30);
+        }
+        expect(error).not.toHaveBeenCalled();
+        // An unauthorized leading picture already cleared the selection.
+        // With no leading picture, the first measurement must carry a stop.
+        expect(frame.mock.lastCall?.[4]?.map((t) => t[4])).toEqual(
+          !allowed && !head ? [null] : undefined,
+        );
+      } finally {
+        deck.dispose();
+      }
+    },
+  );
+
+  it.each(["primed", "delayed"])(
+    "keeps the outgoing samples until the first measured picture of a timed part (%s)",
+    async (mode) => {
+      const { deck, video, frame } = mapped(timed);
+      const prefix: boolean[] = [];
+      frame.mockImplementation((v, _, tick) => {
+        prefix.push(beforeSample(v, tick));
+      });
+      deck.play();
+      await flush();
+      const a = video(0),
+        b = video(1);
+      a.metadata();
+      a.present(1.75);
+      if (mode === "primed") {
+        b.metadata();
+        b.present(0);
+      }
+      a.end();
+      if (mode === "delayed") {
+        b.metadata();
+        b.present(0);
+      }
+      b.present(0.05);
+      for (const call of frame.mock.calls.slice(1)) {
+        expect(call[2]?.[4]).toBeNull();
+        expect(call[4]).toBeUndefined();
+      }
+      b.present(0.1);
+      expect(prefix).toEqual([false, true, true, false]);
+      expect(frame.mock.lastCall?.[4]).toEqual([timed(4)[9]]);
+      expect(measuredAt(frame.mock.calls[0]?.[2])).toBe(11_950_000);
+      expect(measuredAt(frame.mock.lastCall?.[4]?.[0])).toBe(12_150_000);
+      b.present(0.12);
+      expect(frame.mock.lastCall?.[4]).toBeUndefined();
+      expect(measuredAt(frame.mock.lastCall?.[2])).toBe(12_350_000);
+      expect(frame.mock.calls.filter((c) => c[3])).toHaveLength(1);
+      deck.dispose();
+    },
+  );
+
+  it.each([
+    "pause",
+    "seek",
+    "stalled",
+    "seeking",
+    "dispose",
+    "null",
+    "long gap",
+    "cue end",
+  ])("cancels a leading camera picture on %s", async (reason) => {
+    const { deck, video, frame } = mapped((part) => {
+      const rows = timed(part);
+      const first = rows[0];
+      if (part === 5 && first && reason === "null") {
+        first[4] = null;
+        endpoint(rows[1], "start");
+      }
+      if (part === 4 && reason === "long gap")
+        for (const [i, row] of rows.entries()) row[5] = 200_000 * i;
+      if (part === 5 && first && reason === "long gap") first[5] = 100_001;
+      return rows;
+    });
+    if (reason === "cue end") deck.cue(10.25, 12.35);
+    deck.play();
+    await flush();
+    const a = video(0),
+      b = video(1);
+    a.metadata();
+    a.present(1.75);
+    b.metadata();
+    b.present(0);
+    a.end();
+    const first = frame.mock.lastCall;
+    if (!first) throw new Error("Expected leading picture");
+    expect(first[2]?.[4]).toBeNull();
+    expect(beforeSample(first[0], first[2])).toBe(
+      reason !== "null" && reason !== "long gap" && reason !== "cue end",
+    );
+    if (reason === "dispose") deck.dispose();
+    else if (reason === "pause") {
+      deck.pause();
+      deck.play();
+    } else if (reason === "seek") deck.seek(12.25);
+    else if (reason === "stalled" || reason === "seeking") b.event(reason);
+    expect(beforeSample(first[0], first[2])).toBe(false);
+    if (reason !== "dispose") {
+      b.present(0.1);
+      b.present(0.3);
+      expect(frame.mock.lastCall?.[4]).toBeUndefined();
+    }
+    deck.dispose();
+  });
+
+  it("sends just the skipped observations once and never draws intermediate pictures", async () => {
+    const { deck, video, frame } = mapped();
+    deck.play();
+    await flush();
+    const a = video(0);
+    a.metadata();
+    for (const at of [0, 0.15, 0.81, 0.88, 1.22, 1.4]) a.present(at);
+    const ticks = tracked(4);
+    expect(frame.mock.calls.map((call) => call.length)).toEqual([
+      3, 3, 5, 3, 5, 3,
+    ]);
+    expect(frame.mock.calls[2]?.slice(3)).toEqual([
+      undefined,
+      ticks.slice(1, 4),
+    ]);
+    expect(frame.mock.calls[4]?.slice(3)).toEqual([
+      undefined,
+      ticks.slice(5, 6),
+    ]);
+    deck.dispose();
+  });
+
+  it.each(["pause", "stalled", "seeking"])(
+    "keeps a skipped #0 color conflict on the same decoder after %s",
+    async (interruption) => {
+      const rows = tracked(4);
+      for (const [i, row] of rows.entries()) {
+        const mark = row[4]?.[0];
+        if (mark?.length !== 15) throw new Error("Expected a tracked mark");
+        mark[14] = 0;
+        mark[8] = i === 2 ? 14 : 4;
+      }
+      const { deck, video, frame } = mapped(() => rows);
+      deck.play();
+      await flush();
+      const a = video(0);
+      a.metadata();
+      a.present(0.366667);
+      if (interruption === "pause") {
+        deck.pause();
+        deck.play();
+      } else a.event(interruption);
+      a.present(0.6);
+      expect(frame.mock.lastCall?.slice(2)).toEqual([
+        rows[3],
+        undefined,
+        [rows[2]],
+      ]);
+      a.present(0.65);
+      expect(frame.mock.lastCall).toHaveLength(3);
+      deck.dispose();
+    },
+  );
+
+  it("uses the exposure and original timed map entries, even on a fractional seek", async () => {
+    const stamps = [
+      20_000, 210_000, 320_000, 540_000, 801_000, 988_000, 1_220_000, 1_440_000,
+      1_600_000, 1_840_000,
+    ];
+    const { deck, video, frame } = mapped((part) =>
+      tracked(part).map((t, i) => {
+        t[5] = stamps[i];
+        return t;
+      }),
+    );
+    deck.seek(10.4605);
+    deck.play();
+    await flush();
+    const a = video(0);
+    a.metadata();
+    a.present(0.209999);
+    expect(frame.mock.lastCall?.[2]?.[4]?.[0]?.[1]).toBe(960);
+    a.present(0.32);
+    const skipped = frame.mock.lastCall?.[4];
+    expect(skipped?.map((t) => t[5])).toEqual([210_000]);
+    deck.redraw();
+    expect(frame.mock.lastCall).toHaveLength(3);
+    deck.seek(10.46);
+    a.present(0.21);
+    expect(frame.mock.lastCall).toHaveLength(3);
+    expect(frame.mock.lastCall?.[2]).toBe(skipped?.[0]);
+    deck.dispose();
+  });
+
+  it("reports the actual other marks during an absence on the animation fallback", async () => {
+    const ticks = tracked(4);
+    endpoint(ticks[1], "start");
+    endpoint(ticks[2], "end");
+    for (const [i, t] of ticks.entries()) {
+      const s = t[4]?.[0];
+      if (s?.length !== 15) throw new Error("Expected a tracked mark");
+      if (i === 0) s[13] = 3;
+      if (i === 1 || i === 2) s[0] = 9;
+      if (i === 3) {
+        s[9] = 0;
+        s[12] = 3;
+      }
+    }
+    const { deck, video, frame, paint } = mapped(() => ticks);
+    deck.play();
+    const a = video(0);
+    Object.defineProperty(a, "requestVideoFrameCallback", { value: undefined });
+    await flush();
+    a.metadata();
+    paint();
+    paint();
+    a.currentTime = 0.6;
+    paint();
+    expect(frame.mock.lastCall?.slice(2)).toEqual([
+      ticks[3],
+      undefined,
+      ticks.slice(1, 3),
+    ]);
+    a.event("stalled");
+    a.currentTime = 1.2;
+    paint();
+    expect(frame.mock.lastCall?.[4]).toEqual(ticks.slice(4, 6));
+    deck.dispose();
+  });
+
+  it.each(["primed", "delayed"])(
+    "combines both sides of a joined split in order (%s)",
+    async (mode) => {
+      const { deck, video, clear, frame } = mapped();
+      deck.play();
+      await flush();
+      const a = video(0),
+        b = video(1);
+      a.metadata();
+      a.present(1.45);
+      if (mode === "primed") {
+        b.metadata();
+        b.present(0.2);
+      }
+      clear.mockClear();
+      a.present(2);
+      if (mode === "delayed") {
+        expect(clear).toHaveBeenCalledExactlyOnceWith(true);
+        b.metadata();
+        b.present(0.2);
+      }
+      expect(frame).toHaveBeenCalledTimes(2);
+      expect(frame.mock.lastCall?.slice(2)).toEqual([
+        tracked(5)[1],
+        true,
+        [...tracked(4).slice(8), tracked(5)[0]],
+      ]);
+      b.present(0.65);
+      expect(frame.mock.lastCall?.slice(3)).toEqual([
+        undefined,
+        [tracked(5)[2]],
+      ]);
+      deck.dispose();
+    },
+  );
+
+  it.each([
+    "four",
+    "reverse",
+    "blank",
+    "mixed",
+    "empty",
+    "long join",
+    "clock gap",
+  ])("distinguishes measured arrays from a stop (%s)", async (mode) => {
+    const { deck, video, frame } = mapped((part) =>
+      tracked(part).map((t, i) => {
+        if (mode === "clock gap" && part === 5) t[5] = 110_000 + i * 200_000;
+        if (mode === "blank" || mode === "mixed" || mode === "empty") {
+          if (i === 1) endpoint(t, "end");
+          if (i === 3) endpoint(t, "start");
+          if (i === 2)
+            t[4] =
+              mode === "blank"
+                ? null
+                : mode === "empty"
+                  ? []
+                  : [[3, 950, 740, 60, 150, null, null, 2, 0, 1, 0, 0]];
+          if (i > 2 && t[4]?.[0]) t[4][0][0] = 8;
+        }
+        return t;
+      }),
+    );
+    deck.play();
+    await flush();
+    const a = video(0);
+    a.metadata();
+    if (mode === "long join" || mode === "clock gap") {
+      a.present(mode === "long join" ? 1.25 : 1.95);
+      a.end();
+      video(1).metadata();
+      video(1).present(0.32);
+      expect(frame.mock.lastCall?.[3]).toBe(true);
+    } else {
+      a.present(mode === "reverse" ? 0.85 : 0.25);
+      a.present(mode === "four" ? 1.25 : 0.65);
+    }
+    expect(frame.mock.lastCall?.[4]?.map((t) => t[4])).toEqual([
+      mode === "empty" ? [] : null,
+    ]);
+    deck.dispose();
+  });
+
+  it("clears the selection when a seek reuses an already presented exposure", async () => {
+    const { deck, video, frame, clear } = mapped();
+    deck.play();
+    await flush();
+    const a = video(0);
+    a.metadata();
+    a.present(0);
+    clear.mockClear();
+    deck.seek(10.25);
+    expect(clear).toHaveBeenCalledExactlyOnceWith();
+    expect(frame.mock.lastCall).toEqual([a, 10.25, tracked(4)[0]]);
+    deck.dispose();
+  });
+
+  it("drops sample history on a seek in place, a cancelled handoff and a permission gap", async () => {
+    const { deck, video, frame } = mapped();
+    deck.play();
+    await flush();
+    const a = video(0),
+      b = video(1);
+    a.metadata();
+    a.present(0);
+    deck.seek(11.6);
+    a.present(1.35);
+    a.end();
+    deck.seek(12.25);
+    b.metadata();
+    b.present(0.4);
+    await flush();
+    b.end();
+    const c = video(2);
+    c.metadata();
+    c.present(0.4);
+    expect(frame.mock.calls.map((call) => call.length)).toEqual([3, 3, 3, 3]);
+    deck.dispose();
+  });
+
+  it("retains legacy and sparse map arity even over large jumps", async () => {
+    const { deck, video, frame } = mapped((part) =>
+      tracked(part).map((t) => {
+        t[4] =
+          part === 4 ? [[7, 990, 700, 40, 115, null, null, 2, 0, 1, 0, 0]] : [];
+        return t;
+      }),
+    );
+    deck.play();
+    await flush();
+    const a = video(0),
+      b = video(1);
+    a.metadata();
+    a.present(0);
+    a.present(1);
+    a.end();
+    b.metadata();
+    b.present(0.8);
+    b.present(1.8);
+    expect(frame.mock.calls.map((call) => call.length)).toEqual([3, 3, 4, 3]);
+    expect(frame.mock.calls[2]?.[3]).toBe(true);
+    deck.dispose();
+  });
+});
+
 describe("cookie-authenticated range playback", () => {
   it("authenticates the exact decoder and both URLs only for its lifetime", async () => {
     const { deck, video, frame } = setup(undefined, index, movie);
@@ -856,7 +1663,12 @@ describe("cookie-authenticated range playback", () => {
     a.end();
     expect(a.src).toBe("");
     expect(load.mock.calls[0]?.[2].aborted).toBe(true);
-    expect(frame).toHaveBeenLastCalledWith(b, 12.25, [5, 0, 50, 80, null]);
+    expect(frame).toHaveBeenLastCalledWith(
+      b,
+      12.25,
+      [5, 0, 50, 80, null],
+      true,
+    );
     await flush();
     const c = video(2);
     expect(c.src).toBe(movie(17, "gameday").href);

@@ -51,7 +51,7 @@ export function moments(
         roleOf(f) === "skater" &&
         f.games.some((g) => g.id === game.game && g.seen > 0),
     );
-  function add(findings: Finding[], scope: string) {
+  function add(findings: Finding[], scope: string, personal = false) {
     for (const f of findings) {
       for (const g of f.games) {
         if (g.id !== game.game || !g.seen) continue;
@@ -72,6 +72,7 @@ export function moments(
             end,
             scope,
             decision: c.at,
+            ...(personal && c.print && { print: c.print }),
             ...(c.sequence && { sequence: c.sequence }),
             matched: c.matched,
             goalie,
@@ -91,7 +92,7 @@ export function moments(
       }
     }
   }
-  add(report.personal, "You");
+  add(report.personal, "You", !staff);
   for (const matchup of report.matchups)
     add(matchup.findings, `Against ${matchup.name}`);
   add(report.team, "Team");

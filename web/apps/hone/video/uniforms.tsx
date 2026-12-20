@@ -3,10 +3,12 @@ import {
   Checkbox,
   Field,
   InputGroup,
+  Options,
   Segmented,
   SelectField,
 } from "../../../../packages/ui/src";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
+import { shirtColors } from "../../../../src/team/coaching/replay-print";
 import type { Side } from "../../../../src/team/coaching/topics";
 import type { JerseyColors } from "../../../../src/team/coaching/video-api";
 import {
@@ -17,6 +19,10 @@ import {
   kits,
   type Player,
 } from "./model";
+
+const sweaters = shirtColors
+  .map((name, id) => ({ id: String(id), name }))
+  .slice(1);
 
 function Color({
   label,
@@ -160,6 +166,7 @@ export function PlayerLinks({
 }) {
   if (!roster.length) return null;
   const skaters = game.kind === "scrimmage";
+  const session = internal(game);
   const set = (players: Player[]) => edit({ players, playersConfirmed: false });
   const selected = d.players.map((p) => p.personId);
   return (
@@ -193,7 +200,12 @@ export function PlayerLinks({
             ),
           );
         return (
-          <div className="hv-stack hv-entry" key={p.personId}>
+          <div
+            className={
+              skaters ? "hv-stack hv-entry hv-skaters" : "hv-stack hv-entry"
+            }
+            key={p.personId}
+          >
             <div className="hv-player">
               <SelectField
                 label={`Player ${i + 1}`}
@@ -210,6 +222,7 @@ export function PlayerLinks({
                   )?.number;
                   update({
                     personId,
+                    color: undefined,
                     number:
                       number && /^\d{1,2}$/.test(number)
                         ? String(Number(number))
@@ -229,6 +242,21 @@ export function PlayerLinks({
                   onChange={(e) => update({ number: e.currentTarget.value })}
                 />
               </Field>
+              {session && (
+                <Field label="Sweater color" className="hv-sweater">
+                  <Options
+                    required
+                    empty="Choose color"
+                    options={sweaters}
+                    value={p.color ?? ""}
+                    onChange={(e) =>
+                      update({
+                        color: Number(e.currentTarget.value) || undefined,
+                      })
+                    }
+                  />
+                </Field>
+              )}
             </div>
             <div className="hv-line">
               {!skaters && (
@@ -248,6 +276,7 @@ export function PlayerLinks({
               )}
               <Button
                 variant="quiet"
+                aria-label={`Remove player ${i + 1}`}
                 onClick={() => set(d.players.filter((player) => player !== p))}
               >
                 Remove
@@ -260,8 +289,10 @@ export function PlayerLinks({
         <Checkbox
           label={
             skaters
-              ? "Confirm these skaters and numbers"
-              : "Confirm these players, numbers and roles"
+              ? "Confirm these skaters, numbers and colors"
+              : session
+                ? "Confirm these players, numbers, colors and roles"
+                : "Confirm these players, numbers and roles"
           }
           checked={d.playersConfirmed}
           required
