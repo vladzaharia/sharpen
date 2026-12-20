@@ -28,7 +28,7 @@ extension Product {
             parts.fragment == nil, validScope(parts.queryItems ?? [])
         else { return false }
         let path = parts.percentEncodedPath
-        if path == "/" || path.isEmpty || path == root { return true }
+        if path == "/" || path.isEmpty || path == root || path == training { return true }
         #if STRIDE
             if path == "/profile" || path == root + "/profile" {
                 return !(parts.queryItems ?? []).contains { $0.name == "id" }

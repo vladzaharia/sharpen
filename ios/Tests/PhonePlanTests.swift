@@ -25,10 +25,10 @@ enum PhoneFixture {
         #endif
     }
 
-    static func plan(path: String = path, kind: PlanKind = .game) -> PhonePlan {
+    static func plan(path: String = path, kind: PlanKind = .game, id: String = game) -> PhonePlan {
         let start = now + 8 * 3_600_000
         return PhonePlan(
-            id: game, kind: kind, title: "Owls at Bears", place: "West rink", start: start,
+            id: id, kind: kind, title: "Owls at Bears", place: "West rink", start: start,
             end: start + 3_600_000, zone: "America/Los_Angeles", path: path, confirmed: true,
             include: true, cancelled: false, leave: start - 65 * 60_000,
             arrive: start - 35 * 60_000, dress: start - 10 * 60_000, pack: start - 90 * 60_000,

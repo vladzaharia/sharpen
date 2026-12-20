@@ -58,6 +58,7 @@ export type Plan = {
   include: boolean;
   team?: string;
   teamId?: string;
+  opponent?: string;
   /** Rally only. This member is a Captain or Alternate for this game’s team. */
   captain?: boolean;
   teamTask?: TeamTask;

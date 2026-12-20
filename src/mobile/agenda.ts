@@ -284,6 +284,11 @@ function games(
         kind: game.kind === "practice" ? "practice" : "game",
         title: shortText(matchupName(teamName, game)),
         team: shortText(teamName),
+        ...(upcoming &&
+          game.kind !== "practice" &&
+          game.opponent.trim() && {
+            opponent: shortText(game.opponent, 64),
+          }),
         place: shortText(row.rink, 500),
         start: startsAt * 1000,
         end: endsAt * 1000,

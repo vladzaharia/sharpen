@@ -1,7 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-private enum BoardStyle {
+enum BoardStyle {
+    static let lime = Color(red: 201 / 255, green: 250 / 255, blue: 61 / 255)
     static let ink = Color(red: 16 / 255, green: 19 / 255, blue: 20 / 255)
     #if STRIDE
         static let accent = Color(red: 20 / 255, green: 214 / 255, blue: 1)
@@ -22,10 +23,11 @@ private enum BoardStyle {
 /// them together on a tinted or clear Home Screen.
 struct BoardBackground: View {
     let wide: Bool
+    var accent: Color = BoardStyle.accent
 
     var body: some View {
         BoardStyle.ink.overlay {
-            Panel(wide: wide).fill(BoardStyle.accent)
+            Panel(wide: wide).fill(accent).flipsForRightToLeftLayoutDirection(wide)
         }
     }
 
@@ -220,7 +222,7 @@ struct GameBoardView: View {
 }
 
 /// Light and dark are assignments. A custom jersey has no inferred color.
-private struct Sweater: View {
+struct Sweater: View {
     let tone: HockeyJersey.Tone
 
     var body: some View {
@@ -245,7 +247,7 @@ private struct Sweater: View {
     }
 }
 
-private struct BoardFocus: View {
+struct BoardFocus: View {
     let board: WidgetBoard
     let state: GameActivity.Trip
     let date: Date
@@ -289,14 +291,19 @@ private struct BoardFocus: View {
 
 /// Keep the clock in the game's time zone and the reader's 12/24-hour
 /// format. Only the day period gets smaller, wherever the locale places it.
-private struct ScoreTime: View {
+struct ScoreTime: View {
     let state: GameActivity.Trip
     let time: Date
     let size: CGFloat
 
     var body: some View {
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: state.timeZone)
-        var value = time.formatted(style.attributed)
+        var value: AttributedString
+        if #available(iOS 18.0, *) {
+            value = time.formatted(style.attributedStyle)
+        } else {
+            value = time.formatted(style.attributed)
+        }
         for (field, range) in value.runs[\.dateField] where field == .amPM {
             value[range].font = .system(size: size * 0.40, weight: .heavy).width(.compressed)
         }
@@ -307,7 +314,7 @@ private struct ScoreTime: View {
     }
 }
 
-private struct Arrivals: View {
+struct Arrivals: View {
     let here: Int
     let total: Int
 
@@ -356,7 +363,11 @@ struct GameAccessory: View {
                 }
             case .tally(let tally):
                 if inline {
-                    Text(tally.headline)
+                    // A one-line count cannot reliably include an observation time.
+                    switch tally {
+                    case .replies, .expected: Text("Check replies")
+                    case .arrivals, .shortage: Text("Check arrivals")
+                    }
                 } else {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
