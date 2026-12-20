@@ -134,13 +134,7 @@ struct GameBoardView: View {
                 if let kit = board.kit {
                     kitView(kit, summary: detail)
                 } else {
-                    if case .tally(.shortage) = board.focus, height >= 158 {
-                        Text(detail.replacingOccurrences(of: " · ", with: "\n"))
-                            .font(.footnote.bold())
-                            .lineLimit(2)
-                    } else {
-                        Text(detail).font(.footnote.bold())
-                    }
+                    Text(detail).font(.footnote.bold())
                 }
             }
             if let stamp = board.stamp {
@@ -262,12 +256,13 @@ private struct BoardFocus: View {
                 }
             }.accessibilityElement(children: .combine)
         case .tally(let tally):
+            let subline = wide ? board.arrivalsWhenShort : board.caption
             VStack(spacing: 0) {
                 Text(verbatim: String(tally.value))
                     .font(.system(size: wide ? 72 : 49, weight: .black).width(.condensed))
                 Text(tally.label).font(wide ? .headline.bold() : .subheadline.bold())
-                if !wide, let alert = board.caption {
-                    Text(alert).font(.caption.bold())
+                if let subline {
+                    Text(subline).font(wide ? .subheadline.bold() : .caption.bold())
                 } else if case .arrivals(let here, let total) = tally, total > 0 {
                     Arrivals(here: here, total: total)
                         .frame(height: wide ? 7 : 5).padding(.top, wide ? 7 : 4)
@@ -275,8 +270,7 @@ private struct BoardFocus: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                wide ? tally.headline : [tally.headline, board.caption].compactMap { $0 }.joined(separator: ". "))
+            .accessibilityLabel([tally.headline, subline].compactMap { $0 }.joined(separator: ". "))
         case .task(let task):
             Text(task)
                 .font(.system(size: wide ? 28 : 23, weight: .heavy).width(.condensed))

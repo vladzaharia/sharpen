@@ -25,6 +25,7 @@ struct WidgetBoard: Equatable, Sendable {
     let focus: Focus
     let kit: Kit?
     let caption: String?
+    let arrivalsWhenShort: String?
     let schedule: String
     let detail: String?
     let stamp: String?
@@ -40,20 +41,15 @@ struct WidgetBoard: Equatable, Sendable {
         kit = accessory || state.captain == true || state.isLegacyRoll ? nil : Kit(game)
         if (!accessory || near), let team = TeamDay(state, at: date) {
             focus = team.tally.map(Focus.tally) ?? .task(team.headline)
-            if case .arrivals = team.tally, let roll = state.roll,
-                (state.rinkChanged == true || roll.goalies == 0 || roll.goaliesHere == 0),
-                !team.detail.isEmpty
-            {
-                caption = team.detail
-            } else {
-                caption = nil
-            }
+            caption = team.rollAlert
+            arrivalsWhenShort = team.arrivalsWhenShort?.headline
             schedule = playing ? team.schedule : when
-            detail = team.detail.isEmpty ? nil : team.detail
+            detail = team.note.isEmpty ? nil : team.note
             stamp = team.stamp
             action = team.phase.shortcut
             return
         }
+        arrivalsWhenShort = nil
         if state.isLegacyRoll, let roll = state.currentRoll(at: date) {
             focus = .tally(.arrivals(roll.arrived, of: roll.expected))
             caption = nil

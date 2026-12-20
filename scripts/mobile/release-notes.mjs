@@ -56,7 +56,9 @@ Send TestFlight feedback with the step, widget size, device, iOS version, expect
 
 Try the new Next game widget
 
-Open your team’s game. Add Rally’s small and medium widgets to your Home Screen. Compare missing replies and goalie coverage with Team. Within 90 minutes of puck drop, compare the filled marks on the medium widget with recorded arrivals. Over 20 expected players? Check the share of the bar that’s full. Tap Roll call on the medium widget. Leave attendance unchanged.
+Open your team’s game. Add Rally’s small and medium widgets to your Home Screen. Compare missing replies and goalie coverage with Team. Within 90 minutes of puck drop, compare the filled marks on the medium widget with recorded arrivals. Over 20 expected players? Check the share of the bar that’s full. Tap Roll call on the medium widget.
+
+If “short to start” appears in the last 15 minutes, compare the shortage with Roll call. With larger text, check that you can still read the full goalie status on the medium widget. Leave attendance unchanged.
 
 Check the “As of” time. After five minutes without an update, look for Check replies or Check arrivals instead of an old count. Open Rally to refresh.
 
