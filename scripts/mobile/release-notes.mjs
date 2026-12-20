@@ -9,25 +9,28 @@ const tests = {
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "Resize the Next game widget. Sample game should disappear. Check arrivals in Roll call. Try Schedule and Training.\nTry Follow team, Wrap-up and Unpin. Check for duplicates in Settings → Calendar sync.",
+    play: "Resize the Next game widget. Sample game should disappear. Check arrivals in Roll call. Try Schedule and Practice.\nTry Follow team, Wrap-up and Unpin. Check for duplicates in Settings → Calendar sync.\nRun a practice. Switch roles, end it and check your plan is unchanged.",
   },
 };
 
 const picker = `Find Next game in the widget gallery. Swipe between sizes. Does the preview say Sample game, even if you’re signed in? The sample should disappear when you add the widget.`;
 
 function training(app) {
-  const check =
-    app === "Stride"
-      ? "Check your number on the rink in an OnIce drill."
-      : "Check the shot pace in a goalie skill.";
-  return `Training
+  if (app === "Rally")
+    return `Run a team practice
 
-If available, try Send to Apple Watch. ${check} Start, pause and finish on the watch. Open Hone+ on iPhone and check the log for one entry.
+In OnIce practice, pick a session for two skaters. Tap Run practice, try Switch roles, then Next drill. End practice. Check that your group plan stayed the same. Try a goalie session and check the shot pace.
 
-In TrainAway, build a workout. On the watch, tap the set target and change the reps. Finish and compare with the log.`;
+For your own training, open Stride. If you previously logged sessions in Rally, check Saved in Rally in the corresponding Stride log.`;
+  return `Train with Apple Watch
+
+If offered, tap Send to Apple Watch. Check your number on the rink in an OnIce drill. Start, pause and finish on the watch. Open the same team on iPhone and check the log for one entry.
+
+In TrainAway, send a workout. Change a set’s reps on the watch. Finish and compare with the log. If you used Rally for training, look for Saved in Rally in your log.`;
 }
 
 function sizes(app) {
+  const widget = app === "Stride" ? "Training" : "Practice";
   const role =
     app === "Stride"
       ? "Add My kit. Check the jersey and duties against the game. Open your packing list or rink details."
@@ -40,13 +43,17 @@ function sizes(app) {
 
 • Add a large Schedule. Tap two different games and check the team and date each time. If you have an iPad, try the biggest sizes offered.
 • ${role}
-• Add Training. Hold it and choose Edit Widget. Pick a team and an ice plan or favorite drill. Compare the setup with the app. If a workout is available, check your next set. Opening it should never mark a set done.
-• After a timed session, try Save to Apple Health if offered. Cancel before saving. Check that your session stays in the app.
+• Add ${widget}. Hold it and choose Edit Widget. Pick a team and an ice plan or favorite drill. Compare the setup with the app.${
+    app === "Stride"
+      ? ` If a workout is available, check your next set. Opening it should never mark a set done.
+• After a timed session, try Save to Apple Health if offered. Cancel before saving. Check that your session stays in the app.`
+      : " Open the plan and check the first drill and number of skaters."
+  }
 
 On the Lock Screen
 
 • Try the circle, line and rectangle where available. ${lock}
-• On iOS 18 or later, add Training as a bottom control. Tap it, unlock and check where you land. Check that team names, kit and training details stay private.`;
+• On iOS 18 or later, add ${widget} as a bottom control. Tap it and unlock. Check that team names, ${app === "Stride" ? "kit and training" : "players and practice"} details stay private.`;
 }
 
 const appearance = `Colors and app icon
@@ -131,7 +138,7 @@ Send TestFlight feedback with the step, widget size, device, iOS or iPadOS versi
 export function playNotes(app) {
   return `${checks(app).play}
 
-Try Quick Settings, Lock Screen widgets and Save to Health Connect if offered.
+Try Quick Settings${app === "Stride" ? ", Lock Screen widgets and Save to Health Connect if offered." : " and Lock Screen widgets."}
 Settings → Theme. Try Team light with a Team dark icon. Try Enamel, Clean or Cut Steel.
 
 Try Discord, email, Apple or Google. Report Android version. Leave out names and codes.`;
@@ -151,7 +158,7 @@ Add Next game to your Home screen. The sample should disappear. Open a game in t
 
 In Settings, open Phone features. Pick a widget and tap Add widget. You can also use the Home screen picker.
 
-• In either app, open Schedule and tap a date. On Training, choose your team, then Next up, Ice plan or Favorite drill. Try a second copy with another choice.
+• Open Schedule and tap a date. Add Training in Stride or Practice in Rally. Choose a team and try Next up, Ice plan or Favorite drill.
 • In Stride, use My kit to check your jersey and duties, then open the bag list or rink details.
 • In Rally, compare Roll call with recorded arrivals and goalie coverage. Check the “As of” time before acting.
 
@@ -159,11 +166,13 @@ In Settings, open Phone features. Pick a widget and tap Add widget. You can also
 
 If your device offers Lock Screen widgets, add the Lock Screen option under Stride or Rally. Choose a view, then a team. Tap Show widget. Check the times in Next game or the time beside the Roll call count. Team names, rink, jersey and workout details should stay private.
 
-Swipe down twice and edit Quick Settings. Add Next game or Training in either app. In Rally, try Roll call. Tap a tile while your phone is locked. Check that you have to unlock before you can see the details.
+Swipe down twice and edit Quick Settings. Add Next game in either app. Try Training in Stride or Practice and Roll call in Rally. Tap a tile while your phone is locked. Check that you have to unlock before you can see the details.
 
-## Timed sessions
+## Personal training and team practice
 
-Open a completed session in Training. If you see Save to Health Connect, review the workout and cancel. The session should stay in Training. Only confirm a save if you want it in Health Connect.
+In Rally, open OnIce practice and tap Run practice. Switch roles, advance a drill and end practice. Your team plan stays in place. Personal sessions belong in Stride. Look for any older entries under Saved in Rally in the matching Stride log.
+
+In Stride, open a completed session in Training. If you see Save to Health Connect, review the workout and cancel. The session should stay in Training. Only confirm a save if you want it in Health Connect.
 
 ## Colors and app icon
 

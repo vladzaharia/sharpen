@@ -30,10 +30,12 @@ type HistoryProps = { editor: Editor; open: OpenDrill; viewPlan: () => void };
 
 function Entry({
   session,
+  archive,
   open,
   editor,
 }: {
   session: PracticeLog;
+  archive?: number;
   open: OpenDrill;
   editor: Editor;
 }) {
@@ -72,7 +74,9 @@ function Entry({
         <>
           <SessionDrills session={session} open={open} />
           <div className="hp-actions">
-            <SaveWorkout kind="hockey" entry={session} />
+            {archive === undefined && (
+              <SaveWorkout kind="hockey" entry={session} />
+            )}
             <Button
               variant="quiet"
               disabled={editor.busy}
@@ -92,7 +96,11 @@ function Entry({
           onClose={() => ask(false)}
           onConfirm={() => {
             ask(false);
-            void editor.send({ op: "forget", id });
+            void editor.send(
+              archive === undefined
+                ? { op: "forget", id }
+                : { op: "forget-rally", kind: "ice", revision: archive, id },
+            );
           }}
         >
           <p>
@@ -105,14 +113,41 @@ function Entry({
 }
 
 export function Log({ editor, open, viewPlan }: HistoryProps) {
-  const { log } = editor.state;
-  const [filter, select] = useState(0);
-  if (!log.length)
+  const { log, rallyHistory } = editor.state;
+  if (editor.staff) return null;
+  if (!log.length && !rallyHistory?.ice?.length)
     return (
       <Empty action={<Button onClick={viewPlan}>View plan</Button>}>
         No sessions logged.
       </Empty>
     );
+  return (
+    <div className="hp-stack hp-log">
+      <PlannerStyles />
+      {!!log.length && <Sessions editor={editor} open={open} />}
+      {!!rallyHistory?.ice?.length && (
+        <>
+          <h2>Saved in Rally</h2>
+          <div className="hp-history">
+            {rallyHistory.ice.map((session) => (
+              <Entry
+                key={session.id}
+                session={session}
+                archive={rallyHistory.revision}
+                editor={editor}
+                open={open}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Sessions({ editor, open }: Pick<HistoryProps, "editor" | "open">) {
+  const { log } = editor.state;
+  const [filter, select] = useState(0);
   const groups = new Set(log.flatMap((s) => s.counts ?? [s.people]));
   const active = groups.size > 1 && groups.has(filter) ? filter : 0;
   const entries = active
@@ -126,8 +161,7 @@ export function Log({ editor, open, viewPlan }: HistoryProps) {
   );
   const count = entries.reduce((sum, s) => sum + s.drills.length, 0);
   return (
-    <div className="hp-stack hp-log">
-      <PlannerStyles />
+    <>
       {groups.size > 1 && (
         <Segmented label="Group size" hideLabel fill>
           {["All", "Solo", "Pair", "Trio"].map(
@@ -162,7 +196,7 @@ export function Log({ editor, open, viewPlan }: HistoryProps) {
           />
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -235,7 +269,8 @@ export function Shared({
                   })
                 }
               >
-                <Play size={16} aria-hidden /> Start session
+                <Play size={16} aria-hidden />{" "}
+                {editor.staff ? "Run practice" : "Start session"}
               </Button>
               <Button
                 disabled={busy}

@@ -164,26 +164,28 @@ export function SkillDetail({
 
 type Logged = StrengthState["log"][number];
 export function Log({
-  state,
+  log,
+  archived,
   busy,
   forget,
   open,
   browse,
 }: {
-  state: StrengthState;
+  log: Logged[];
+  archived?: boolean;
   busy: boolean;
   forget: (id: string) => Promise<boolean>;
   open: Open;
-  browse: () => void;
+  browse?: () => void;
 }) {
   const [target, ask] = useState<Logged>();
-  if (!state.log.length)
+  if (!log.length && browse)
     return (
       <Empty action={<Button onClick={browse}>Choose a workout</Button>}>
         No workouts logged.
       </Empty>
     );
-  const entries = state.log.flatMap((item) => {
+  const entries = log.flatMap((item) => {
     const sheet = loggedSheet(item);
     return sheet ? [{ item, sheet }] : [];
   });
@@ -192,18 +194,25 @@ export function Log({
   return (
     <div className="hp-stack hp-log">
       <PlannerStyles />
-      <div className="hp-totals" aria-live="polite">
-        <Metric
-          label={entries.length === 1 ? "Workout" : "Workouts"}
-          value={entries.length}
-        />
-        <Metric
-          label={exercises === 1 ? "Exercise" : "Exercises"}
-          value={exercises}
-        />
-        <Metric label={sets === 1 ? "Set" : "Sets"} value={sets} />
-      </div>
-      <RowList label="Workout log" cells={{ last: true }}>
+      {archived ? (
+        <h2>Saved in Rally</h2>
+      ) : (
+        <div className="hp-totals" aria-live="polite">
+          <Metric
+            label={entries.length === 1 ? "Workout" : "Workouts"}
+            value={entries.length}
+          />
+          <Metric
+            label={exercises === 1 ? "Exercise" : "Exercises"}
+            value={exercises}
+          />
+          <Metric label={sets === 1 ? "Set" : "Sets"} value={sets} />
+        </div>
+      )}
+      <RowList
+        label={archived ? "Saved in Rally" : "Workout log"}
+        cells={{ last: true }}
+      >
         {entries.map(({ item, sheet }) => {
           const duration = elapsedSeconds(item, item.at);
           return (
@@ -220,7 +229,12 @@ export function Log({
                 .filter(Boolean)
                 .join(" · ")}
               open={
-                <button type="button" onClick={() => open(`log-${item.id}`)} />
+                <button
+                  type="button"
+                  onClick={() =>
+                    open(`${archived ? "rally" : "log"}-${item.id}`)
+                  }
+                />
               }
               menu={
                 <IconButton

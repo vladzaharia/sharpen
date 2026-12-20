@@ -24,6 +24,7 @@ const training = [
   ["away", TRAINING_TITLES.away, Dumbbell],
   ["goalies", "Hone+ for Goalies", Shield],
 ] as const;
+const practice = [["onice", "OnIce practice", Route], training[2]] as const;
 const title = honeTitle("plus");
 
 export function HoneMenu({
@@ -51,7 +52,10 @@ export function HoneMenu({
   const search = useSearch({ strict: false });
   // Choosing the same destination again should leave a nested drill or report.
   const visit = useLocation({ select: (l) => l.state.__TSR_key });
-  const list = (items: typeof overview | typeof training, heading?: string) => (
+  const list = (
+    items: typeof overview | typeof training | typeof practice,
+    heading?: string,
+  ) => (
     <ul aria-label={heading}>
       {items.map(([page, label, Icon]) => {
         const props = {
@@ -119,9 +123,9 @@ export function HoneMenu({
         >
           {list(overview)}
           <p className="nav-heading" aria-hidden>
-            Training
+            {staff ? "Practice" : "Training"}
           </p>
-          {list(training, "Training")}
+          {staff ? list(practice, "Practice") : list(training, "Training")}
         </nav>
       </HeaderMenuPanel>
     </>

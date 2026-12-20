@@ -170,7 +170,7 @@ export function GameHeader({
                     aria-current={current === view ? "page" : undefined}
                   >
                     {view === "hone" ? (
-                      <HoneNav tier={team.hone} />
+                      <HoneNav tier={team.hone} staff />
                     ) : (
                       <>
                         <Icon aria-hidden />

@@ -23,6 +23,7 @@ import {
 import { ApiError, get, workspaceKey } from "../../client";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
+  availableInApp,
   clearDevice,
   type Feature,
   installed,
@@ -160,6 +161,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
   }, [client, queryKey, enabled]);
   const request = useCallback(
     async (action: Feature, options: Options): Promise<Reply> => {
+      if (!availableInApp(app, action))
+        return { ok: false, error: "unsupported" };
       if (!native || !snapshot || denied)
         return { ok: false, error: "unavailable" };
       const result = await send({ action, scope, ...options });
@@ -194,7 +197,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       }
       return result;
     },
-    [scope, native, snapshot, denied],
+    [app, scope, native, snapshot, denied],
   );
 
   const save = (value: Preferences) => {
@@ -206,7 +209,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     setSettings(value);
     return true;
   };
-  const supports = (feature: Feature) => !!status?.features?.includes(feature);
+  const supports = (feature: Feature) =>
+    availableInApp(app, feature) && !!status?.features?.includes(feature);
   const phone = {
     native,
     settings,

@@ -123,6 +123,7 @@ export function ProgressHistory({
 
 export function LoggedWorkout({
   state,
+  archived,
   item,
   sheet,
   busy,
@@ -130,14 +131,13 @@ export function LoggedWorkout({
   back,
   send,
   editRoutine,
-}: Tools & { item: WorkoutLog; sheet: Workout }) {
+}: Tools & { item: WorkoutLog; sheet: Workout; archived?: boolean }) {
   const duration = elapsedSeconds(item, item.at);
   const unit = state.unit ?? item.unit ?? "kg";
   const totals = workoutTotals(sheet);
-  const records = milestones(
-    item,
-    state.log.slice(state.log.indexOf(item) + 1),
-  );
+  const records = archived
+    ? []
+    : milestones(item, state.log.slice(state.log.indexOf(item) + 1));
   return (
     <>
       <Heading title={sheet.name} busy={busy} back={back} />
@@ -169,25 +169,33 @@ export function LoggedWorkout({
             ) : null}
           </div>
           {sheet.note && <p>{sheet.note}</p>}
-          <div className="hp-actions">
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  state.active ||
-                  (await send({ op: "workout", move: "repeat", id: item.id }))
-                )
-                  open("active");
-              }}
-            >
-              {state.active ? "Resume workout" : "Repeat workout"}
-            </Button>
-            <Button disabled={busy} onClick={() => editRoutine(sheet)}>
-              Save as routine
-            </Button>
-          </div>
-          <SaveWorkout kind="strength" entry={item} />
+          {!archived && (
+            <>
+              <div className="hp-actions">
+                <Button
+                  variant="primary"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      state.active ||
+                      (await send({
+                        op: "workout",
+                        move: "repeat",
+                        id: item.id,
+                      }))
+                    )
+                      open("active");
+                  }}
+                >
+                  {state.active ? "Resume workout" : "Repeat workout"}
+                </Button>
+                <Button disabled={busy} onClick={() => editRoutine(sheet)}>
+                  Save as routine
+                </Button>
+              </div>
+              <SaveWorkout kind="strength" entry={item} />
+            </>
+          )}
           {records.length > 0 && (
             <>
               <h2>Personal bests</h2>

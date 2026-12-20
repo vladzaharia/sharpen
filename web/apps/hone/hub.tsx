@@ -47,7 +47,8 @@ function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
     !suggested &&
     study.id === data.learning?.team?.id &&
     (staff || study.id !== data.learning?.personal?.id);
-  const progress = !suggested && !shared && data.learning?.personal?.practice;
+  const progress =
+    !staff && !suggested && !shared && data.learning?.personal?.practice;
   const reading = study?.samples[0];
   const moment = reading?.jump;
   const prep = coach.page === "prep";
@@ -513,7 +514,8 @@ function Practice({
   withPlan,
   shortcuts,
 }: HomeProps & { withPlan: boolean; shortcuts?: boolean }) {
-  const { plan, shared, log, strength } = data.practice;
+  const { plan, shared, log } = data.practice;
+  const strength = staff ? undefined : data.practice.strength;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -538,19 +540,26 @@ function Practice({
             open={<button type="button" onClick={() => go("shared")} />}
           />
         )}
-        {shortcuts && (
+        {(shortcuts || staff) && (
           <ListRow
             name="OnIce sessions"
             meta={plural(quickSessions.length, "session")}
             open={<button type="button" onClick={() => go("sessions")} />}
           />
         )}
-        <ListRow
-          name="Training log"
-          meta={log[0] && `${when(log[0].at)} · ${log[0].minutes} min`}
-          open={<button type="button" onClick={() => go("log")} />}
-        />
-        {shortcuts && (
+        {staff ? (
+          <ListRow
+            name="Drills"
+            open={<button type="button" onClick={() => go("library")} />}
+          />
+        ) : (
+          <ListRow
+            name="Training log"
+            meta={log[0] && `${when(log[0].at)} · ${log[0].minutes} min`}
+            open={<button type="button" onClick={() => go("log")} />}
+          />
+        )}
+        {shortcuts && !staff && (
           <ListRow
             name="TrainAway workouts"
             meta={plural(workouts.length, "workout")}
@@ -594,9 +603,17 @@ export function Hub(props: HomeProps) {
   return (
     <div ref={root} className="app-content hone-hub" tabIndex={-1}>
       <header className="hone-heading">
-        <h1>{plus ? (staff ? "Team coaching" : "My coaching") : "Training"}</h1>
+        <h1>
+          {plus
+            ? staff
+              ? "Team coaching"
+              : "My coaching"
+            : staff
+              ? "Team practice"
+              : "Training"}
+        </h1>
         {picker}
-        {plus && data.practice.strength?.active && (
+        {plus && !staff && data.practice.strength?.active && (
           <Button variant="primary" onClick={() => go("away", "active")}>
             Resume workout
           </Button>

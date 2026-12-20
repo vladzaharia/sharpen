@@ -241,7 +241,7 @@ export function Detail({
               }
             >
               <Play size={18} aria-hidden />
-              Start drill
+              {editor.staff ? "Time drill" : "Start drill"}
             </Button>
             <Button
               className="hp-add"

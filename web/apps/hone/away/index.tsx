@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty } from "../../../../packages/ui/src";
+import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import type { Exercise } from "../../../../src/training/away/catalog";
 import {
   defaultRequest,
@@ -33,7 +34,6 @@ import { LoggedWorkout } from "./history";
 import { Log, SkillDetail } from "./library";
 import logStyles from "./log.css?url";
 import { Generator, QuickActions, RoutineDetail, Routines } from "./routines";
-import type { Submit } from "./tools";
 import { Preview, Save } from "./training";
 
 type Tab = Exclude<TrainingPage, "log">;
@@ -48,7 +48,7 @@ type Props = {
   receivedAt: number;
   busy: boolean;
   detail?: string;
-  send: Submit;
+  send: (change: PracticeChange) => Promise<boolean>;
   onBack: () => void;
   resume?: AwayReturn;
   ice: (skill: string, resume: AwayReturn) => void;
@@ -87,6 +87,7 @@ export function TrainAway({
   resume,
 }: Props) {
   const state: StrengthState = data.practice.strength ?? { saved: [], log: [] };
+  const archive = data.practice.rallyHistory;
   const next = currentSet(state);
   const active = state.active;
   const [draft, editSheet] = useState<RoutineDraft>();
@@ -193,11 +194,20 @@ export function TrainAway({
       key?.startsWith("routine-") &&
       state.routines?.find((r) => r.id === key.slice(8));
     if (saved) return <RoutineDetail {...tools} item={saved} />;
-    const item =
-      key?.startsWith("log-") && state.log.find((l) => l.id === key.slice(4));
+    const archived = key?.startsWith("rally-") ? key.slice(6) : undefined;
+    const item = archived
+      ? archive?.away?.find((l) => l.id === archived)
+      : key?.startsWith("log-") && state.log.find((l) => l.id === key.slice(4));
     const logged = item && loggedSheet(item);
     if (item && logged)
-      return <LoggedWorkout {...tools} item={item} sheet={logged} />;
+      return (
+        <LoggedWorkout
+          {...tools}
+          archived={!!archived}
+          item={item}
+          sheet={logged}
+        />
+      );
     if (skill)
       return (
         <>
@@ -330,13 +340,33 @@ export function TrainAway({
             }
           />
         ) : (
-          <Log
-            state={state}
-            busy={busy}
-            forget={(id) => change("forget", id)}
-            open={open}
-            browse={() => browse("sessions")}
-          />
+          <>
+            {(!!state.log.length || !archive?.away?.length) && (
+              <Log
+                log={state.log}
+                busy={busy}
+                forget={(id) => change("forget", id)}
+                open={open}
+                browse={() => browse("sessions")}
+              />
+            )}
+            {!!archive?.away?.length && (
+              <Log
+                archived
+                log={archive.away}
+                busy={busy}
+                open={open}
+                forget={(id) =>
+                  send({
+                    op: "forget-rally",
+                    kind: "away",
+                    revision: archive.revision,
+                    id,
+                  })
+                }
+              />
+            )}
+          </>
         )}
       </>
     );

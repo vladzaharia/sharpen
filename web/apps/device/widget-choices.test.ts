@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Feature, widgetChoices } from "./bridge";
+import { availableInApp, type Feature, widgetChoices } from "./bridge";
 
 describe("Home Screen widget requests", () => {
   const supports =
@@ -21,6 +21,12 @@ describe("Home Screen widget requests", () => {
     const shared = ["widget", "widgetSchedule", "widgetTraining"];
     for (const app of ["player", "gameday"] as const) {
       const choices = widgetChoices(app, () => true);
+      expect(choices.find((c) => c.value === "widgetTraining")?.label).toBe(
+        app === "player" ? "Training" : "Practice",
+      );
+      for (const action of ["training", "workout"] as const)
+        expect(availableInApp(app, action)).toBe(app === "player");
+      expect(availableInApp(app, "widgetTraining")).toBe(true);
       expect(choices.map(({ value }) => value)).toEqual([
         ...shared,
         app === "player" ? "widgetKit" : "widgetRoll",

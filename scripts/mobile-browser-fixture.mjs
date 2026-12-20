@@ -159,7 +159,7 @@ export async function accountControls(page, shot) {
     const choices = [
       ["Next game", "widget"],
       ["Schedule", "widgetSchedule"],
-      ["Training", "widgetTraining"],
+      [player ? "Training" : "Practice", "widgetTraining"],
       player ? ["My kit", "widgetKit"] : ["Roll call", "widgetRoll"],
     ];
     await widgetPicker.waitFor();
@@ -175,7 +175,7 @@ export async function accountControls(page, shot) {
       await page.getByRole("option", { name: choice, exact: true }).click();
       assert.equal((await widgetCalls()).length, before.length + i);
       const size = page.viewportSize();
-      if (choice === "Training" && size.width >= 1100) {
+      if (action === "widgetTraining" && size.width >= 1100) {
         try {
           await page.setViewportSize({ width: 390, height: 844 });
           await shot("widget-training");
