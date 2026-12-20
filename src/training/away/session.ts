@@ -15,12 +15,26 @@ import {
   exercises,
 } from "./catalog.ts";
 import { workouts } from "./presets.ts";
+import {
+  type ActiveWorkout,
+  byId,
+  type LoadUnit,
+  limits,
+  movementFor,
+  nextSet,
+  prescribe,
+  type SavedWorkout,
+  type Workout,
+  type WorkoutLog,
+} from "./workout.ts";
 
 export type StrengthState = {
   saved: ExerciseId[];
   plan?: ExerciseId[];
-  active?: { key: string; done: number; at: number; rest?: number };
-  log: { id: string; key: string; at: number }[];
+  active?: ActiveWorkout;
+  log: WorkoutLog[];
+  routines?: SavedWorkout[];
+  unit?: LoadUnit;
 };
 export type StrengthChange = {
   op: "strength";
@@ -43,12 +57,11 @@ export type StrengthChange = {
 export const safety =
   "Warm up first. Clear a non-slip space. Start light, keep breathing and rest longer if needed. Stop for pain.";
 
-const byId = new Map<string, Exercise>(exercises.map((x) => [x.id, x]));
 export function exercise(key: string) {
   return byId.get(key);
 }
 
-export const planLimit = 12;
+export const planLimit = limits.exercises;
 
 // An active workout or log entry must keep its original order when the
 // plan changes. Use the append-only index so the snapshot fits Discord IDs.
@@ -117,13 +130,56 @@ export function routine(key: string) {
   };
 }
 
+export function defaultSheet(key: string) {
+  const plan = routine(key);
+  return plan && prescribe(plan.title, plan.moves);
+}
+export function loggedSheet(item: WorkoutLog) {
+  return item.sheet ?? defaultSheet(item.key);
+}
+/** Existing clients only sent a count and the latest check-in. Rebuild the
+ * prescribed order for those sessions without inventing a start time. */
+export function activeSheet(current: ActiveWorkout) {
+  if (current.sheet) return current.sheet;
+  const sheet = defaultSheet(current.key);
+  sheet?.lines
+    .flatMap((l) => l.sets)
+    .slice(0, current.done)
+    .forEach((s, i) => {
+      s.order = i + 1;
+    });
+  return sheet;
+}
+export function sheetKey(sheet: Workout) {
+  return planKey(sheet.lines.map((line) => line.id)) ?? "empty";
+}
 export function currentSet(state?: StrengthState) {
   const current = state?.active;
   if (!current) return;
-  const plan = routine(current.key);
-  const set = plan?.sets[current.done];
-  if (!set || !plan) return;
-  return { ...set, plan, current, last: current.done + 1 === plan.sets.length };
+  const sheet = activeSheet(current);
+  if (!sheet) return;
+  const step = nextSet(sheet);
+  if (!step) return;
+  const { line, index, n, set } = step;
+  const original = routine(current.key) ?? routine(sheetKey(sheet));
+  if (!original) return;
+  const moves = sheet.lines.map((l) => movementFor(l.id));
+  const plan = {
+    ...original,
+    title: sheet.name,
+    moves,
+    sets: sheet.lines.flatMap((l) => l.sets),
+  };
+  return {
+    x: movementFor(line.id),
+    line,
+    index,
+    n,
+    set,
+    plan,
+    current,
+    last: current.done + 1 === plan.sets.length,
+  };
 }
 
 export type Routine = NonNullable<ReturnType<typeof routine>>;

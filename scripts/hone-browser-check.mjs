@@ -29,6 +29,7 @@ import {
   checkDraft,
   checkNet,
   checkPlan,
+  checkWorkout,
 } from "./hone-training-check.mjs";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { playerUrl, zone } from "./player-checks/fixture.mjs";
@@ -862,6 +863,8 @@ async function runChecks() {
     }
   }
   await checkTrainingFromHome();
+  await check(sizes[0], { tier: "plus" }, checkWorkout(capture));
+  await check(sizes[2], { tier: "plus", staff: true }, checkWorkout(capture));
   await check(sizes[0], { tier: "plus" }, checkPlan(capture));
   await check(sizes[2], { staff: true, tier: "plus" }, checkPlan(capture));
   await check(sizes[0], { staff: true }, savedSession);

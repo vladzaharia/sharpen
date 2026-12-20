@@ -74,13 +74,13 @@ export function checkPlan(capture) {
     await button("Wall sit").waitFor();
     await button("Start workout").click();
     await heading("My workout");
-    await button("Complete set").click();
-    await button("Undo set").waitFor();
+    await button("Complete set 1 · Standing calf raise").click();
+    await button("Undo set 1 · Standing calf raise").waitFor();
     await capture(t, "away-custom");
-    await button("End workout").click();
+    await button("Discard").click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "End workout" })
+      .getByRole("button", { name: "Discard workout" })
       .click();
     await heading(home);
     await button("Set for the shot").click();
@@ -93,10 +93,10 @@ export function checkPlan(capture) {
       traffic.writes.map(
         (w) =>
           w.action === "practice" &&
-          w.change.op === "strength" &&
+          (w.change.op === "strength" || w.change.op === "workout") &&
           w.change.move,
       ),
-      ["copy", "earlier", "remove", "add", "start", "set", "stop", "copy"],
+      ["copy", "earlier", "remove", "add", "start", "check", "stop", "copy"],
     );
     assert.deepEqual(t.errors, []);
   };
@@ -526,9 +526,9 @@ export function checkAway(capture) {
     await button("Clear filters").click();
     await button("Bodyweight squat").click();
     await button("Start exercise").click();
-    await heading("Set 1 of 2");
-    await button("Complete set").click();
-    await heading("Set 2 of 2");
+    await button("Complete set 1 · Bodyweight squat").waitFor();
+    await button("Complete set 1 · Bodyweight squat").click();
+    await button("Undo set 1 · Bodyweight squat").waitFor();
     await capture(t, `${name}-workout`);
     await back("Bodyweight squat");
     await t.context.clock.fastForward("02:00");
@@ -545,11 +545,13 @@ export function checkAway(capture) {
       }),
     );
     await button("Resume workout").click();
-    await heading("Set 2 of 2");
-    await button("Undo set").click();
-    await heading("Set 1 of 2");
-    await button("Complete set").click();
-    await heading("Set 2 of 2");
+    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await button("Undo set 1 · Bodyweight squat").click();
+    await button("Complete set 1 · Bodyweight squat").waitFor();
+    await button("Complete set 1 · Bodyweight squat").click();
+    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await button("Complete set 2 · Bodyweight squat").click();
+    await button("Undo set 2 · Bodyweight squat").waitFor();
     await button("Finish workout").click();
     await heading(workouts);
     await button("Remove Bodyweight squat from log").click();
@@ -577,21 +579,147 @@ export function checkAway(capture) {
     await button("First strides").click();
     await heading("First strides");
     await button("Start workout").click();
-    await button("End workout").click();
+    await button("Discard").click();
     await page
-      .getByRole("dialog", { name: "End without logging?" })
-      .getByRole("button", { name: "End workout" })
+      .getByRole("dialog", { name: "Discard workout?" })
+      .getByRole("button", { name: "Discard workout" })
       .click();
     await heading(workouts);
     assert.deepEqual(
       traffic.writes.map(
         (w) =>
           w.action === "practice" &&
-          w.change.op === "strength" &&
+          (w.change.op === "strength" || w.change.op === "workout") &&
           w.change.move,
       ),
-      ["save", "start", "set", "undo", "set", "set", "forget", "start", "stop"],
+      [
+        "save",
+        "start",
+        "check",
+        "uncheck",
+        "check",
+        "check",
+        "finish",
+        "forget",
+        "start",
+        "stop",
+      ],
     );
+    assert.deepEqual(t.errors, []);
+  };
+}
+
+/** @param {Shot} capture */
+export function checkWorkout(capture) {
+  /** @param {Harness} t @param {Traffic} traffic */
+  return async function workoutLog(t, traffic) {
+    const { page } = t;
+    const { button, heading, select, back } = controls(t);
+    await visitHone(page, "TrainAway Training");
+    await button("Start empty").click();
+    await button("Add exercise").click();
+    const picker = page.getByRole("dialog", {
+      name: "Add exercise",
+      exact: true,
+    });
+    await picker.getByRole("searchbox").fill("Bodyweight squat");
+    await picker
+      .getByRole("button", { name: "Bodyweight squat", exact: true })
+      .click();
+    const field = (/** @type {string} */ name) =>
+      page.getByRole("textbox", { name, exact: true });
+    const row = "Set 1 · Bodyweight squat · ";
+    await field(`${row}kg`).fill("14.5");
+    await field(`${row}reps`).fill("9");
+    await button("Complete set 1 · Bodyweight squat").click();
+    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await button("+15s").click();
+    await button("Skip rest").click();
+    await button("Pause").click();
+    await button("Resume").waitFor();
+    assert.equal(
+      await button("Complete set 2 · Bodyweight squat").isDisabled(),
+      true,
+    );
+    await page.reload();
+    await button("Resume workout").click();
+    await button("Resume").click();
+    await button("Pause").waitFor();
+    assert.equal(await field(`${row}kg`).inputValue(), "14.5");
+    assert.equal(await field(`${row}reps`).inputValue(), "9");
+    await button("Add set").click();
+    await button("Complete set 3 · Bodyweight squat").waitFor();
+    await button("Options · Bodyweight squat").click();
+    await page
+      .getByRole("menuitem", { name: "Rest, notes and supersets" })
+      .click();
+    await field("Exercise note").fill("Feet planted");
+    await field("Rest (seconds)").fill("20");
+    await button("Save").click();
+    await button("Rest 20s").waitFor();
+    await capture(t, "workout-edited");
+    await button("Finish workout").click();
+    await page
+      .getByRole("dialog", { name: "Finish early?" })
+      .getByRole("button", { name: "Finish workout" })
+      .click();
+    await page
+      .getByRole("list", { name: "Workout log" })
+      .getByRole("button", { name: "My workout", exact: true })
+      .click();
+    await heading("Exercises");
+    assert.equal(
+      await page
+        .getByRole("list", { name: "Exercise details" })
+        .getByRole("listitem")
+        .count(),
+      1,
+    );
+    await page.getByText(/14.5 kg × 9 reps · Feet planted/).waitFor();
+    await button("Repeat workout").click();
+    await button("Complete set 1 · Bodyweight squat").waitFor();
+    assert.equal(await field(`${row}kg`).inputValue(), "14.5");
+    assert.equal(await field(`${row}reps`).inputValue(), "9");
+    assert.equal(await button("Complete set 2 · Bodyweight squat").count(), 0);
+    await button("Discard").click();
+    await button("Discard workout").click();
+    await button("Build workout").click();
+    await select("Position").click();
+    await page.getByRole("option", { name: "Goalie", exact: true }).click();
+    await button("Another workout").click();
+    const list = page.getByRole("list", { name: "Exercise details" });
+    const original = await list.textContent();
+    await list.getByRole("button").first().click();
+    await back("Build workout");
+    assert.equal(await list.textContent(), original);
+    await capture(t, "workout-on-demand");
+    await button("Customize").click();
+    await field("Routine name").fill("Goalie warm-up");
+    await button("Save routine").click();
+    await button("Goalie warm-up").click();
+    await button("Start workout").click();
+    await heading("Goalie warm-up");
+    await button("Pause").waitFor();
+    assert.equal((await page.locator(".ha-lift").count()) > 0, true);
+    const moves = traffic.writes.map((w) =>
+      w.action === "practice" && "move" in w.change ? w.change.move : null,
+    );
+    assert.deepEqual(moves, [
+      "empty",
+      "insert",
+      "check",
+      "extend-rest",
+      "skip-rest",
+      "pause",
+      "resume",
+      "add-set",
+      "configure",
+      "finish",
+      "repeat",
+      "stop",
+      "save-routine",
+      "use-routine",
+    ]);
     assert.deepEqual(t.errors, []);
   };
 }

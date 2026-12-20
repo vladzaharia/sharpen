@@ -294,6 +294,7 @@ function save(data, body, staff) {
   assert.equal(body.revision, practice.revision);
   const change = body.change;
   switch (change.op) {
+    case "workout":
     case "strength":
       assert.ok(data.plus && data.hone);
       practice.strength = recordStrength(practice.strength, change, now);

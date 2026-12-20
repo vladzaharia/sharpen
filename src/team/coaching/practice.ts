@@ -469,6 +469,7 @@ export function applyPractice(
   check(input && typeof input === "object");
   const change = input as PracticeChange;
   switch (change.op) {
+    case "workout":
     case "strength":
       check(
         lineupSettings(sql, a.teamId).honePlusEnabled,

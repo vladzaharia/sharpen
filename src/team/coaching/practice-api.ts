@@ -2,6 +2,7 @@ import type {
   StrengthChange,
   StrengthState,
 } from "../../training/away/session";
+import type { WorkoutChange } from "../../training/away/workout";
 import type { RankRoles } from "../ranks";
 
 /** Drill keys index the stable catalog. Never use an index as a player-facing number. */
@@ -45,6 +46,7 @@ export type PracticeState = {
 };
 export type PracticeChange =
   | StrengthChange
+  | WorkoutChange
   | { op: "favorite"; drill: number; save: boolean }
   | {
       op: "build";

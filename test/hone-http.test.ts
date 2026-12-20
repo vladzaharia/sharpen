@@ -145,6 +145,76 @@ describe("Coaching on the authenticated team routes", () => {
     });
   });
 
+  it("saves only the viewer’s checked sets after retries and a restart, and rechecks the grant", async () => {
+    const { call } = await setup();
+    const write = (
+      revision: number,
+      move: string,
+      opts: Record<string, unknown> = {},
+    ) => ({
+      requestId: crypto.randomUUID(),
+      action: "practice",
+      revision,
+      change: { op: "workout", move, ...opts },
+    });
+    const begin = write(0, "empty");
+    expect((await call(player, begin)).status).toBe(400);
+    await enable();
+    expect((await call(player, begin)).status).toBe(200);
+    const exercise = "squat",
+      key = "p-00";
+    expect(
+      (await call(player, write(1, "insert", { key: "empty", exercise })))
+        .status,
+    ).toBe(200);
+    const check = write(2, "check", {
+      key,
+      exercise,
+      set: 0,
+      dose: { value: 9, grams: 7500, order: 11 },
+    });
+    const twice = await Promise.all([call(player, check), call(player, check)]);
+    for (const r of twice)
+      expect(await r.json()).toMatchObject({
+        practice: { revision: 3, strength: { active: { key, done: 1 } } },
+      });
+    await evictDurableObject(workshop());
+    expect((await call(player, write(2, "pause", { key }))).status).toBe(400);
+    const save = write(3, "finish", {
+      key,
+      edits: [{ exercise, set: 0, dose: { value: 10, grams: 7500 } }],
+    });
+    const actual = {
+      practice: {
+        revision: 4,
+        strength: {
+          log: [
+            {
+              key,
+              sheet: {
+                lines: [
+                  {
+                    id: exercise,
+                    sets: [{ value: 10, grams: 7500, order: 1 }],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+    expect(await (await call(player, save)).json()).toMatchObject(actual);
+    await evictDurableObject(workshop());
+    expect(await (await call(player, save)).json()).toMatchObject(actual);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'");
+    });
+    expect(await (await call(player)).json()).not.toHaveProperty(
+      "practice.strength",
+    );
+    expect((await call(player, write(4, "empty"))).status).toBe(400);
+  });
   it("can start on the phone, check in on Discord and finish privately on the phone", async () => {
     const { call } = await setup();
     await enable();
