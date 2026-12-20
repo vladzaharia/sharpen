@@ -1,5 +1,6 @@
 import { isMutationId, runMutation } from "../../core/ledger";
 import { InputError } from "../../errors";
+import { sha256Hex } from "../../sha256";
 import { coachingSeat } from "../gameday";
 import type { Who } from "../games";
 import { refreshHone } from "../hone";
@@ -95,6 +96,34 @@ export function challenge(sql: Sql, a: CoachingActor, game: unknown) {
   refreshHone(sql, a.now, a.teamId);
 }
 
+// Swift may encode the same receipt's keys in a different order after a
+// restart. Keep only a digest with the mutation, never a second private log.
+function receipt(
+  actor: CoachingActor,
+  body: Record<string, unknown>,
+  id: string,
+) {
+  const change = body.change as
+    | { op?: unknown; result?: { id?: unknown } }
+    | undefined;
+  if (body.action !== "practice" || change?.op !== "watch") return true;
+  if (change.result?.id !== id)
+    throw new InputError("Open this watch workout again.");
+  const payload = JSON.stringify(
+    [actor.personId, change.result],
+    (_key, item: unknown) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+      const record = item as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.keys(record)
+          .sort()
+          .map((k) => [k, record[k]]),
+      );
+    },
+  );
+  return sha256Hex(new TextEncoder().encode(payload));
+}
+
 export function coachingPanel(
   storage: DurableObjectStorage,
   a: CoachingActor,
@@ -112,39 +141,49 @@ export function coachingPanel(
       a.staff,
       id,
     ]);
-    runMutation(storage, "gameday_ops", key, () => {
-      if (a.admin) {
-        if (body.action !== "preferences")
-          throw new InputError("Choose SmartMatch inputs.");
-        chooseFactors(
-          sql,
-          a.teamId,
-          a.userId,
-          a.now,
-          body.revision,
-          body.disabled,
-        );
-        refreshHone(sql, a.now, a.teamId);
-      } else if (body.action === "scrimmage-link") {
-        linkScrimmage(sql, a, body);
-      } else if (body.action === "focus") {
-        applyFocus(sql, a, honeView(sql, a), body);
-      } else if (body.action === "study-colors") {
-        updateKits(sql, a, body);
-      } else if (body.action === "practice") {
-        const priorities = honeView(sql, a).practice.priorities;
-        applyPractice(sql, { ...a, priorities }, body.revision, body.change);
-      } else if (!a.staff && body.action === "dispute") {
-        if (
-          typeof body.game !== "string" ||
-          typeof body.version !== "string" ||
-          body.version !== honeView(sql, a).reviewVersions?.[body.game]
-        )
-          throw new InputError("Review changed. Open it again.");
-        challenge(sql, a, body.game);
-      } else throw new InputError("Choose an action.");
-      return true;
-    });
+    const expected = receipt(a, body, id);
+    runMutation(
+      storage,
+      "gameday_ops",
+      key,
+      () => {
+        if (a.admin) {
+          if (body.action !== "preferences")
+            throw new InputError("Choose SmartMatch inputs.");
+          chooseFactors(
+            sql,
+            a.teamId,
+            a.userId,
+            a.now,
+            body.revision,
+            body.disabled,
+          );
+          refreshHone(sql, a.now, a.teamId);
+        } else if (body.action === "scrimmage-link") {
+          linkScrimmage(sql, a, body);
+        } else if (body.action === "focus") {
+          applyFocus(sql, a, honeView(sql, a), body);
+        } else if (body.action === "study-colors") {
+          updateKits(sql, a, body);
+        } else if (body.action === "practice") {
+          const priorities = honeView(sql, a).practice.priorities;
+          applyPractice(sql, { ...a, priorities }, body.revision, body.change);
+        } else if (!a.staff && body.action === "dispute") {
+          if (
+            typeof body.game !== "string" ||
+            typeof body.version !== "string" ||
+            body.version !== honeView(sql, a).reviewVersions?.[body.game]
+          )
+            throw new InputError("Review changed. Open it again.");
+          challenge(sql, a, body.game);
+        } else throw new InputError("Choose an action.");
+        return expected;
+      },
+      (saved) => {
+        if (saved !== expected)
+          throw new InputError("This workout already has a different result.");
+      },
+    );
   }
   // Never replay another device's cached grant, roster or clip list.
   return a.admin ? settings(sql, a.teamId) : honeView(sql, a);

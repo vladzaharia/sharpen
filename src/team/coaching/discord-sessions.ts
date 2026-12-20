@@ -2,8 +2,14 @@ import { counted } from "../../copy";
 import { clock, dayLabel } from "../../core/game-clock";
 import { escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
-import { activity, groupLabel, turnList } from "../../training/practice";
+import {
+  activity,
+  groupLabel,
+  practiceGroupLabel,
+  turnList,
+} from "../../training/practice";
 import { goalieSessionPace, validSetup } from "../../training/summary";
+import { elapsedSeconds } from "../../training/timing";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import {
   groups,
@@ -22,17 +28,29 @@ export function label(p: PracticePerson) {
   const name = p.name.trim() || "Player";
   return p.number ? `${name} · #${p.number}` : name;
 }
+function sessionTime(plan: IcePlan | PracticeLog) {
+  const elapsed = "started" in plan ? elapsedSeconds(plan, plan.at) : undefined;
+  return elapsed === undefined
+    ? `${plan.minutes} min`
+    : `${Math.floor(elapsed / 60)} min ${elapsed % 60}s`;
+}
+function stage(plan: IcePlan | PracticeLog, index: number) {
+  return {
+    people: ("counts" in plan && plan.counts?.[index]) || plan.people,
+    goalie: plan.goalie,
+  };
+}
 export function setupLines(plan: IcePlan | PracticeLog) {
   const names = "participants" in plan ? plan.participants : [];
   return [
-    `${plan.minutes} min · ${groupLabel(plan.people, plan.goalie)}`,
+    `${sessionTime(plan)} · ${practiceGroupLabel(plan)}`,
     ...(plan.goalie ? [goalieSessionPace(plan.drills) ?? ""] : []),
     ...names.map(
       (p, i) =>
         `${plan.goalie && i === 0 ? "Goalie" : "Skater"} · ${escapeMarkdown(label(p))}`,
     ),
     ...plan.drills.map((id, index) => {
-      const x = activity(id, plan.people, plan.goalie);
+      const x = activity(id, stage(plan, index).people, plan.goalie);
       return `${index + 1}. ${x.title} · ${x.minutes} min`;
     }),
   ];
@@ -75,7 +93,7 @@ function share(c: Training, confirm: boolean) {
 function sessionLabel(item: PracticeLog | SharedSkate) {
   return "owner" in item
     ? item.owner.trim() || "Teammate"
-    : groupLabel(item.people, item.goalie);
+    : practiceGroupLabel(item);
 }
 
 function history(c: Training, shared: boolean, requested: number) {
@@ -96,7 +114,7 @@ function history(c: Training, shared: boolean, requested: number) {
         "Choose a session",
         items.map((item) => ({
           label: sessionLabel(item),
-          description: `${dayLabel(item.at)} ${clock(item.at)} · ${item.minutes} min · ${counted(item.drills.length, "drill")}`,
+          description: `${dayLabel(item.at)} ${clock(item.at)} · ${sessionTime(item)} · ${counted(item.drills.length, "drill")}`,
           value: keyOf(item.id),
         })),
       ),
@@ -116,7 +134,7 @@ function history(c: Training, shared: boolean, requested: number) {
     items.length
       ? items.map(
           (item) =>
-            `<t:${item.at}:f> · ${escapeMarkdown(sessionLabel(item))} · ${item.minutes} min · ${counted(item.drills.length, "drill")}`,
+            `<t:${item.at}:f> · ${escapeMarkdown(sessionLabel(item))} · ${sessionTime(item)} · ${counted(item.drills.length, "drill")}`,
         )
       : [shared ? "No shared plans" : "No sessions logged"],
     rows,
@@ -179,7 +197,7 @@ function entry(c: Training, action: string) {
       c.select(
         "drill",
         "Choose a drill",
-        item.drills.map((i) => plannedOption(i, item)),
+        item.drills.map((i, index) => plannedOption(i, stage(item, index))),
       ),
     );
     rows.push(

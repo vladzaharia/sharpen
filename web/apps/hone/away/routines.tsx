@@ -43,6 +43,8 @@ import { plural } from "../../../team/format";
 import { TrainingStats } from "../lesson";
 import { Choice } from "../practice/catalog";
 import { Heading } from "../practice/drill";
+import { ToWatch } from "../watch";
+import { strengthOffer } from "../watch-plan";
 import { Figure } from "./figure";
 import type { Tools } from "./tools";
 
@@ -103,7 +105,7 @@ export function Routines({
             <ListRow
               key={r.id}
               name={r.name}
-              meta={summary(r)}
+              meta={totals(r).join(" · ")}
               open={
                 <button type="button" onClick={() => open(`routine-${r.id}`)} />
               }
@@ -148,12 +150,23 @@ export function Routines({
   );
 }
 
-function summary(sheet: Workout) {
+function totals(sheet: Workout) {
   return [
     `~${plannedMinutes(sheet)} min`,
     plural(sheet.lines.length, "exercise"),
     plural(setCount(sheet), "set"),
-  ].join(" · ");
+  ];
+}
+function WorkoutSummary({ sheet }: { sheet: Workout }) {
+  const [duration, exercises, sets] = totals(sheet);
+  return (
+    <h2 className="ha-summary">
+      <span>{duration}</span>
+      <span>
+        {exercises} · {sets}
+      </span>
+    </h2>
+  );
 }
 export function SheetList({
   sheet,
@@ -207,7 +220,7 @@ export function RoutineDetail(props: Tools & { item: SavedWorkout }) {
       <Heading title={item.name} busy={busy} back={back} />
       <div className="hp-columns">
         <section className="hp-stack">
-          <h2>{summary(item)}</h2>
+          <WorkoutSummary sheet={item} />
           <TrainingStats
             detail
             rating={peakRating(
@@ -233,6 +246,9 @@ export function RoutineDetail(props: Tools & { item: SavedWorkout }) {
           >
             {state.active ? "Resume workout" : "Start workout"}
           </Button>
+          {!state.active && (
+            <ToWatch create={() => strengthOffer(item, state.unit ?? "kg")} />
+          )}
           <Button disabled={busy} onClick={() => editRoutine(item, item.id)}>
             Edit routine
           </Button>
@@ -333,7 +349,7 @@ export function Generator({
         </section>
         {sheet && moves ? (
           <section className="hp-stack">
-            <h2>{summary(sheet)}</h2>
+            <WorkoutSummary sheet={sheet} />
             <TrainingStats
               rating={peakRating(moves.map(exerciseRating))}
               detail
@@ -355,6 +371,13 @@ export function Generator({
               <Button disabled={busy} onClick={() => editRoutine(sheet)}>
                 Customize
               </Button>
+              {!state.active && (
+                <ToWatch
+                  create={() =>
+                    strengthOffer(sheet, state.unit ?? "kg", sheet.name)
+                  }
+                />
+              )}
             </div>
             <p className="hp-meta">{safety}</p>
             <SheetList sheet={sheet} unit={state.unit ?? "kg"} open={open} />

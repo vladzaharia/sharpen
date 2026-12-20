@@ -3,6 +3,7 @@ import type {
   StrengthState,
 } from "../../training/away/session";
 import type { WorkoutChange } from "../../training/away/workout";
+import type { WatchChange } from "../../training/watch";
 import type { RankRoles } from "../ranks";
 
 /** Drill keys index the stable catalog. Never use an index as a player-facing number. */
@@ -27,6 +28,8 @@ export type SharedSkate = IcePlan & {
 };
 export type PracticeLog = {
   started?: number;
+  pauses?: [number, number][];
+  counts?: number[];
   id: string;
   at: number;
   drills: number[];
@@ -48,6 +51,7 @@ export type PracticeState = {
 export type PracticeChange =
   | StrengthChange
   | WorkoutChange
+  | WatchChange
   | { op: "favorite"; drill: number; save: boolean }
   | {
       op: "build";

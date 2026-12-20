@@ -115,15 +115,23 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
   const sequence = useRef(0);
   useEffect(() => {
     if (!native || !snapshot || query.isError || query.isPaused) return;
-    const request = ++sequence.current;
-    void send({ action: "sync", snapshot }).then((result) => {
-      if (sequence.current !== request) return;
-      setStatus(result);
-      // A protected calendar event can block a single edit. The phone may
-      // still have accepted this exact snapshot for alerts and other actions.
-      setSync({ snapshot, accepted: result.ok || result.accepted === true });
-    });
+    // The watch can finish pairing or installing after the first snapshot.
+    // A native event carries no data. Ask the same bridge for current features.
+    function syncDevice() {
+      if (!snapshot) return;
+      const request = ++sequence.current;
+      void send({ action: "sync", snapshot }).then((result) => {
+        if (sequence.current !== request) return;
+        setStatus(result);
+        // A protected calendar event can block a single edit. The phone may
+        // still have accepted this exact snapshot for alerts and other actions.
+        setSync({ snapshot, accepted: result.ok || result.accepted === true });
+      });
+    }
+    syncDevice();
+    window.addEventListener("sharpenwatchchange", syncDevice);
     return () => {
+      window.removeEventListener("sharpenwatchchange", syncDevice);
       sequence.current++;
     };
   }, [native, snapshot, query.isError, query.isPaused]);

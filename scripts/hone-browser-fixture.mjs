@@ -297,6 +297,31 @@ function save(data, body, staff) {
   assert.equal(body.revision, practice.revision);
   const change = body.change;
   switch (change.op) {
+    case "watch": {
+      const result = change.result;
+      assert.equal(body.requestId, result.id);
+      const recipe = result.recipe;
+      assert.ok(recipe.kind === "hockey");
+      const drills = recipe.drills.slice(0, result.done);
+      practice.log = [
+        {
+          id: result.id,
+          at: result.at,
+          started: result.started,
+          pauses: result.pauses,
+          drills,
+          people: recipe.counts[0] ?? 1,
+          counts: recipe.counts.slice(0, result.done),
+          goalie: recipe.goalie,
+          minutes: drills.reduce(
+            (n, i) => n + (catalog[i]?.summary.minutes ?? 0),
+            0,
+          ),
+        },
+        ...practice.log,
+      ];
+      break;
+    }
     case "workout":
     case "strength":
       assert.ok(data.plus && data.hone);
