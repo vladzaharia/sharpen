@@ -25,6 +25,7 @@ import {
 } from "../src/team/coaching/view";
 import { playerFilm } from "../src/team/film";
 import { teamModule } from "../src/team/module";
+import { claimPlayer } from "../src/team/players";
 import { guildId, workshop } from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
@@ -561,6 +562,51 @@ describe("Corrections to automatic matches", () => {
     await unassigned(player, earliest);
     expect(session(await read(), "2029-12-02").myNumber).toBe(0);
   });
+
+  it.each([true, false])(
+    "uses an existing class roster after a real player claim only on confirmation (team role %s)",
+    async (holdsRole) => {
+      await db((sql) => {
+        sql.exec(`DELETE FROM player_league_links WHERE person_id='t-a';
+          UPDATE people SET name='Alex Example' WHERE id='t-a';
+          INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at)
+          VALUES('t','role-t','test',0);
+          INSERT INTO league_players(provider,league_ref,player_ref,name,seen_at)
+          VALUES('p','l','ref-t-a','Alex Example',1);
+          INSERT INTO link_suggestions(kind,subject_id,target_ref,confidence,evidence,source,created_at)
+          VALUES('player-league','t-a','p:l:ref-t-a',0.85,'{}','system',1)`);
+        archive(sql);
+        study(sql);
+      });
+      expect((await read()).scrimmages?.reviewRoster).toBe(true);
+      await unassigned();
+      expect(
+        await db((sql, storage) =>
+          storage.transactionSync(() =>
+            claimPlayer(
+              sql,
+              player.personId,
+              "p:l:ref-t-a",
+              { id: player.userId, roles: holdsRole ? ["role-t"] : [] },
+              now,
+            ),
+          ),
+        ),
+      ).toBe(holdsRole ? "linked" : "claimed");
+      await evictDurableObject(workshop());
+      const me = await read();
+      expect(me.scrimmages?.reviewRoster).toBeUndefined();
+      if (!holdsRole) return await unassigned();
+      expect(session(me).myNumber).toBe(0);
+      expect(me.reviews).toMatchObject([
+        { gameId: game, number: 0, role: "skater" },
+      ]);
+      expect(me.reviewVersions?.[game]).toBeTruthy();
+      expect(session(await read(captain)).links).toMatchObject([
+        { number: 0, personId: player.personId, automatic: true },
+      ]);
+    },
+  );
 
   it("offers the existing league claim only to the unlinked player on that team", async () => {
     await add();

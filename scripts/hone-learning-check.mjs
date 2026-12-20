@@ -217,7 +217,7 @@ export function checkLearning(capture) {
     const name = staff ? "outlet" : "entry";
     const screen = page.locator(".hone-film-focus");
     const entry = staff
-      ? button(focus)
+      ? button("Choose game focus")
       : page.locator(".hone-read").filter({ hasText: focus });
     await entry.waitFor();
     await capture(t, `${name}-hub`);
