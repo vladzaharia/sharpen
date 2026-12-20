@@ -26,10 +26,10 @@ export type Movement = {
 };
 export type Workout = { name: string; lines: Movement[]; note?: string };
 export type SavedWorkout = Workout & { id: string; at: number };
-export type Measured = {
-  started?: number;
-  pauses?: [number, number][];
-};
+
+import type { Measured } from "../timing.ts";
+
+export { elapsedSeconds } from "../timing.ts";
 export type ActiveWorkout = Measured & {
   key: string;
   done: number;
@@ -199,15 +199,7 @@ export function nextSet(sheet: Workout) {
     if (partner) index++;
   }
 }
-export function elapsedSeconds(time: Measured, end: number) {
-  if (time.started === undefined) return;
-  return Math.max(
-    0,
-    end -
-      time.started -
-      (time.pauses ?? []).reduce((t, [a, b]) => t + b - a, 0),
-  );
-}
+
 export function secondsLeft(active: ActiveWorkout, now: number) {
   return Math.max(0, (active.rest ?? 0) + active.at - (active.paused ?? now));
 }

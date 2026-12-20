@@ -31,8 +31,17 @@ import {
   checkPlan,
   checkWorkout,
 } from "./hone-training-check.mjs";
-import { userAgent } from "./mobile-browser-fixture.mjs";
-import { playerUrl, zone } from "./player-checks/fixture.mjs";
+import {
+  installPhone,
+  phoneAgenda,
+  userAgent,
+} from "./mobile-browser-fixture.mjs";
+import {
+  guildId,
+  PINNED_NOW,
+  playerUrl,
+  zone,
+} from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -218,6 +227,17 @@ async function practice(t, traffic) {
   await heading(page, "Carry over the blue line");
   await button(page, "Pair").click();
   await heading(page, "Staggered entry");
+  const sweaters = page.locator(".hone-rink [data-jersey] text");
+  assert.deepEqual((await sweaters.allTextContents()).sort(), ["19", "B"]);
+  await page
+    .locator(".hone-rink")
+    .getByText("Blue line", { exact: true })
+    .waitFor();
+  assert.match(
+    (await page.locator('.hone-cue p[aria-hidden="false"]').textContent()) ??
+      "",
+    /^#19 starts wide with B /,
+  );
   const start = button(page, "Start drill");
   const [play, add] = await Promise.all([
     start.boundingBox(),
@@ -257,7 +277,18 @@ async function practice(t, traffic) {
   assert.equal(change.setup.people, 2);
   assert.deepEqual(change.drills, [0]);
   await button(page, "Start drill").click();
+  const focus = page.locator('.hone-rink [data-jersey="focus"] text');
+  assert.equal(await focus.textContent(), "19");
+  await button(page, "Switch roles").click();
+  assert.equal(await focus.textContent(), "A");
+  assert.equal(
+    await page
+      .locator('.hone-rink [data-jersey="teammate"] text')
+      .textContent(),
+    "19",
+  );
   await button(page, "Start timer").click();
+  await t.context.clock.fastForward("01:00");
   await button(page, "Pause timer").click();
   await button(page, "Complete drill").click();
   await heading(page, "OnIce Training");
@@ -265,7 +296,13 @@ async function practice(t, traffic) {
   await button(page, "Staggered entry").waitFor();
   const completion = traffic.writes[2];
   assert.ok(completion?.action === "practice");
-  assert.deepEqual(completion.change, {
+  assert.ok(
+    completion.change.op === "complete" &&
+      completion.change.elapsed &&
+      completion.change.elapsed >= 60,
+  );
+  const { elapsed, ...details } = completion.change;
+  assert.deepEqual(details, {
     op: "complete",
     drills: [0],
     people: 2,
@@ -795,7 +832,130 @@ async function checkTrainingFromHome() {
   }
 }
 
+/** @param {"iOS"|"Android"} platform @param {boolean} staff */
+async function checkHealth(platform, staff) {
+  const product = staff ? "Rally" : "Stride";
+  const t = await open(["phone", 390, 844], undefined, {
+    hasTouch: true,
+    timezoneId: zone,
+    userAgent: userAgent(product, platform),
+  });
+  const { page, context } = t;
+  const destination = platform === "iOS" ? "Apple Health" : "Health Connect";
+  const workouts = () =>
+    page.evaluate(() =>
+      Reflect.get(window, "phoneCalls").filter(
+        (/** @type {{action:string}} */ call) => call.action === "workout",
+      ),
+    );
+  const save = button(page, `Save to ${destination}`);
+  try {
+    const traffic = await mockHone(t, origin, { tier: "plus", staff });
+    const agenda = phoneAgenda(
+      staff ? "gameday" : "player",
+      guildId,
+      PINNED_NOW,
+      t.server.teams,
+      [],
+    );
+    await installPhone(page, origin, platform, agenda);
+    await page.goto(staff ? url() : playerUrl(origin));
+    await visitHone(page, "OnIce Training");
+    await button(page, "Drills").click();
+    await page.getByLabel("Search drills").fill("Staggered entry");
+    await button(page, "Staggered entry").click();
+    await button(page, "Start drill").click();
+    await button(page, "Start timer").waitFor();
+    await context.clock.fastForward("03:00");
+    await button(page, "Complete drill").click();
+    await page.locator(".hp-history summary").first().click();
+    await save.waitFor();
+    await capture(t, `health-${platform}-ice`);
+    const writes = traffic.writes.length;
+    assert.deepEqual(await workouts(), []);
+    await page.evaluate(() => Reflect.set(window, "deniedFeature", "workout"));
+    await save.click();
+    await page
+      .getByText(`Allow workout access in ${destination}.`, { exact: true })
+      .waitFor();
+    await page.evaluate(() => Reflect.deleteProperty(window, "deniedFeature"));
+    await save.click();
+    await page.getByText(`Saved to ${destination}`, { exact: true }).waitFor();
+    assert.equal(traffic.writes.length, writes);
+    const [denied, retry] = await workouts();
+    assert.deepEqual(denied.workout, retry.workout);
+    assert.deepEqual(Object.keys(denied).sort(), [
+      "action",
+      "id",
+      "scope",
+      "v",
+      "workout",
+    ]);
+    assert.equal(denied.scope, agenda.scope);
+    const session = denied.workout;
+    assert.equal(session.kind, "hockey");
+    assert.equal(session.id, "12345678-9999-4444-bbbb-000000000000");
+    assert.ok(session.end - session.start >= 180000);
+    assert.deepEqual(session.pauses, []);
+    await visitHone(page, "TrainAway Training");
+    await button(page, "Start empty").click();
+    await button(page, "Add exercise").click();
+    const picker = page.getByRole("dialog", {
+      name: "Add exercise",
+      exact: true,
+    });
+    await picker.getByRole("searchbox").fill("Bodyweight squat");
+    await picker
+      .getByRole("button", { name: "Bodyweight squat", exact: true })
+      .click();
+    await button(page, "Complete set 1 · Bodyweight squat").click();
+    await context.clock.fastForward("02:00");
+    await button(page, "Pause").click();
+    await button(page, "Resume").waitFor();
+    await context.clock.fastForward("00:45");
+    await button(page, "Resume").click();
+    await button(page, "Pause").waitFor();
+    await context.clock.fastForward("01:25");
+    await button(page, "Finish workout").click();
+    await page
+      .getByRole("dialog", { name: "Finish early?" })
+      .getByRole("button", { name: "Finish workout" })
+      .click();
+    await page
+      .getByRole("list", { name: "Workout log" })
+      .getByRole("button", { name: "My workout", exact: true })
+      .click();
+    await save.waitFor();
+    await capture(t, `health-${platform}-away`);
+    const finished = traffic.writes.length;
+    await save.click();
+    await page.getByText(`Saved to ${destination}`, { exact: true }).waitFor();
+    const all = await workouts();
+    assert.equal(all.length, 3);
+    const { workout } = all[2];
+    assert.equal(workout.kind, "strength");
+    assert.notEqual(workout.id, session.id);
+    assert.deepEqual(Object.keys(workout).sort(), [
+      "end",
+      "id",
+      "kind",
+      "pauses",
+      "start",
+    ]);
+    assert.equal(workout.pauses.length, 1);
+    const [[from, to]] = workout.pauses;
+    assert.ok(from > workout.start && to - from >= 45000 && to < workout.end);
+    assert.equal(traffic.writes.length, finished);
+    assert.deepEqual(t.errors, []);
+    console.log("Hone", product, destination, "workouts ok");
+  } finally {
+    await context.close();
+  }
+}
+
 async function runChecks() {
+  await checkHealth("iOS", false);
+  await checkHealth("Android", true);
   const replayOnly = process.argv.includes("--replay");
   assert.ok(
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),

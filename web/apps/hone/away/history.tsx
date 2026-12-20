@@ -21,6 +21,7 @@ import {
   workoutTotals,
 } from "../../../../src/training/away/workout";
 import { stamp } from "../../../team/format";
+import { SaveWorkout } from "../health";
 import { Choice } from "../practice/catalog";
 import { Heading } from "../practice/drill";
 import { PlannerStyles } from "../practice/planner";
@@ -186,6 +187,7 @@ export function LoggedWorkout({
               Save as routine
             </Button>
           </div>
+          <SaveWorkout kind="strength" entry={item} />
           {records.length > 0 && (
             <>
               <h2>Personal bests</h2>

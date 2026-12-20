@@ -98,6 +98,40 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("anchors on-ice duration at completion, without inventing timing for older clients", async () => {
+    const { call } = await setup();
+    await enable();
+    const finish = (revision: number, elapsed?: number) => ({
+      action: "practice",
+      requestId: crypto.randomUUID(),
+      revision,
+      change: {
+        op: "complete",
+        people: 2,
+        goalie: false,
+        drills: [0],
+        elapsed,
+        started: 11,
+        pauses: [[30, 60]],
+      },
+    });
+    for (const bad of [-1, 0, 5.5, 86401])
+      expect((await call(player, finish(0, bad))).status).toBe(400);
+    const measured = finish(0, 375);
+    expect((await call(player, measured)).status).toBe(200);
+    expect((await call(player, measured)).status).toBe(200);
+    expect((await call(player, finish(1))).status).toBe(200);
+    await evictDurableObject(workshop());
+    const { practice } = await (await call(player)).json<{
+      practice: { log: { id: string; started?: number; at: number }[] };
+    }>();
+    expect(practice.log).toHaveLength(2);
+    const [legacy, entry] = practice.log;
+    expect(legacy).not.toHaveProperty("started");
+    if (!entry) throw new Error("Missing log");
+    expect(entry.started).toBe(entry.at - 375);
+    expect(entry).not.toHaveProperty("pauses");
+  });
   it("keeps a private workout in order across app and Discord edits, restarts and concurrent saves", async () => {
     const { call } = await setup();
     await enable();

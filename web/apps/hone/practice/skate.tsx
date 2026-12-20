@@ -3,8 +3,10 @@ import { useRef, useState } from "react";
 import { Button, Empty, Modal, Panel } from "../../../../packages/ui/src";
 import { type Activity, activity } from "../../../../src/training/practice";
 import { validSetup } from "../../../../src/training/summary";
+import { maxWorkoutSeconds } from "../../../../src/training/timing";
 import { plural } from "../../../team/format";
 import { Lesson, stopPlayback } from "../lesson";
+import { DrillJerseys } from "../lesson/jersey";
 import { DrillPreview } from "../lesson/preview";
 import { Countdown } from "./countdown";
 import { DrillStyles, Heading, Setup, Steps } from "./drill";
@@ -12,24 +14,21 @@ import { type Editor, roles, type Skate } from "./session";
 
 function Turns({
   x,
-  skate,
+  lineup,
+  rotate,
   editor,
 }: {
   x: Activity;
-  skate: Skate;
+  lineup: ReturnType<typeof roles>;
+  rotate: () => void;
   editor: Editor;
 }) {
-  const [offset, rotate] = useState(0);
-  const lineup = roles(x, skate.participants, editor.state.roster, offset);
   return (
     <section className="hp-turns">
       <div className="hp-line">
         <h2>Roles</h2>
         {lineup.rotate && (
-          <Button
-            disabled={editor.busy}
-            onClick={() => rotate((value) => value + 1)}
-          >
+          <Button disabled={editor.busy} onClick={rotate}>
             Switch roles
             <RotateCcw size={16} aria-hidden />
           </Button>
@@ -68,7 +67,11 @@ export function TimedSkate({
   back: () => void;
   logged: () => void;
 }) {
+  // Measure the skate from the explicit Start action. A drill’s countdown
+  // can be repeated, paused or skipped independently of the session.
+  const [started] = useState(() => Date.now());
   const [step, setStep] = useState(0);
+  const [offset, rotate] = useState(0);
   const [ending, ask] = useState(false);
   const { send, busy, state } = editor;
   const { drills, people, goalie, shareId } = skate;
@@ -87,12 +90,31 @@ export function TimedSkate({
     );
   }
   const x = activity(i, people, goalie);
+  // Starting a drill without a plan puts the viewer in the lead role.
+  // Resolve that slot before rotation, just like a named participant.
+  const slots = [...skate.participants];
+  if (!slots.some(Boolean) && state.self) {
+    const lead = goalie && x.pair.show.focus !== "G" && people > 1 ? 1 : 0;
+    slots[lead] = state.self.id;
+  }
+  const lineup = roles(x, slots, state.roster, offset);
+  const assigned: Record<string, string | undefined> = {};
+  const numberAt = (index: number) =>
+    state.self && slots[index] === state.self.id
+      ? state.self.number
+      : state.roster.find((p) => p.id === slots[index])?.number;
+  if (lineup.goalie) assigned.G = numberAt(lineup.goalie.index);
+  for (const { letter, name } of lineup.turns)
+    if (letter) assigned[letter] = numberAt(name.index);
+  const custom = slots.some(Boolean) && !x.parallel;
   const next = drills[step + 1];
   async function log(count: number) {
+    const elapsed = Math.floor((Date.now() - started) / 1000);
     stopPlayback();
     if (
       await send({
         op: "complete",
+        ...(elapsed > 0 && elapsed <= maxWorkoutSeconds ? { elapsed } : {}),
         drills: drills.slice(0, count),
         people,
         goalie,
@@ -106,6 +128,7 @@ export function TimedSkate({
     else {
       top.current?.closest(".app-page")?.scrollTo(0, 0);
       top.current?.focus({ preventScroll: true });
+      rotate(0);
       setStep(step + 1);
     }
   }
@@ -120,40 +143,49 @@ export function TimedSkate({
           ask(true);
         }}
       />
-      <div className="hp-drill-grid hp-skate" key={step}>
-        <div className="hp-stack">
-          <Panel className="hp-clock">
-            <Countdown
-              label={`Drill ${step + 1} of ${drills.length} · ${x.players}`}
-              total={x.minutes * 60}
-              paused={ending || busy}
-            >
-              <DrillPreview x={x} className="hp-route" />
-            </Countdown>
-            <p className="hp-reminder">{x.fix}</p>
-            {(people > 1 || goalie) && (
-              <Turns x={x} skate={skate} editor={editor} />
-            )}
-            <Button disabled={busy} onClick={complete}>
-              <Check size={18} aria-hidden />
-              Complete drill
-            </Button>
-            {next !== undefined && validSetup(next, people, goalie) && (
-              <p className="hp-meta">
-                Next · {activity(next, people, goalie).title}
-              </p>
-            )}
-          </Panel>
-          <Setup i={i} x={x} timed />
+      <DrillJerseys.Provider
+        value={custom ? { assigned } : { self: state.self?.number }}
+      >
+        <div className="hp-drill-grid hp-skate" key={step}>
+          <div className="hp-stack">
+            <Panel className="hp-clock">
+              <Countdown
+                label={`Drill ${step + 1} of ${drills.length} · ${x.players}`}
+                total={x.minutes * 60}
+                paused={ending || busy}
+              >
+                <DrillPreview x={x} className="hp-route" />
+              </Countdown>
+              <p className="hp-reminder">{x.fix}</p>
+              {(people > 1 || goalie) && (
+                <Turns
+                  x={x}
+                  lineup={lineup}
+                  rotate={() => rotate((n) => n + 1)}
+                  editor={editor}
+                />
+              )}
+              <Button disabled={busy} onClick={complete}>
+                <Check size={18} aria-hidden />
+                Complete drill
+              </Button>
+              {next !== undefined && validSetup(next, people, goalie) && (
+                <p className="hp-meta">
+                  Next · {activity(next, people, goalie).title}
+                </p>
+              )}
+            </Panel>
+            <Setup i={i} x={x} timed />
+          </div>
+          <div className="hp-stack">
+            <Panel className="hp-teaching">
+              <h2 className="sr-only">Demonstration</h2>
+              <Lesson pair={x.pair} />
+            </Panel>
+            <Steps x={x} />
+          </div>
         </div>
-        <div className="hp-stack">
-          <Panel className="hp-teaching">
-            <h2 className="sr-only">Demonstration</h2>
-            <Lesson pair={x.pair} />
-          </Panel>
-          <Steps x={x} />
-        </div>
-      </div>
+      </DrillJerseys.Provider>
       {ending && (
         <Modal
           title="End session?"

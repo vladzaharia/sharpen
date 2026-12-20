@@ -72,22 +72,10 @@
     border: 1px solid #081b25;
     font: 750 var(--text-xs) / 1 var(--body);
   }
-  .hone-legend [data-kind="focus"] {
-    margin-inline: 1px;
-    outline: 1px solid var(--ink);
-  }
-  .hone-legend i:where(:empty) {
-    inline-size: 0.8rem;
-    block-size: 0.8rem;
-  }
-  .hone-legend [data-kind="teammate"] {
-    background: #235f7d;
-    color: white;
-    border-color: #7fcbe7;
-  }
-  .hone-legend [data-kind="opponent"] {
-    background: #dce8ed;
-    border-radius: 24%;
+  .hone-legend .hone-kit {
+    flex: none;
+    inline-size: 2rem;
+    block-size: 1.875rem;
   }
   .hone-legend [data-kind="puck"] {
     background: #040607;

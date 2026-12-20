@@ -297,7 +297,7 @@ function save(data, body, staff) {
     case "workout":
     case "strength":
       assert.ok(data.plus && data.hone);
-      practice.strength = recordStrength(practice.strength, change, now);
+      practice.strength = recordStrength(practice.strength, change, data.now);
       break;
     case "favorite":
       practice.favorites = change.save ? [change.drill] : [];
@@ -332,8 +332,9 @@ function save(data, body, staff) {
       practice.log = [
         {
           ...change,
-          id: "session",
-          at: now,
+          id: "12345678-9999-4444-bbbb-000000000000",
+          at: data.now,
+          ...(change.elapsed && { started: data.now - change.elapsed }),
           minutes: change.drills.reduce((total, i) => {
             const drill = catalog[i];
             assert.ok(drill);
@@ -562,6 +563,8 @@ export async function mockHone(
         assert.equal(pathname, base);
         assert.equal(req.headers()["x-csrf-token"], data.csrf);
         const body = req.postDataJSON();
+        if (body.action === "practice")
+          data.now = await page.evaluate(() => Math.floor(Date.now() / 1000));
         save(data, body, staff);
         traffic.writes.push(body);
       } else {

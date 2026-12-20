@@ -369,6 +369,10 @@ export function checkNet(capture) {
     await button("Open drill").click();
     await heading("Reset after the save");
     await page.getByText(/full goalie gear · Low shots/).waitFor();
+    assert.equal(
+      await page.locator('.hone-rink [data-jersey="focus"] text').textContent(),
+      "19",
+    );
     await capture(t, `${id}-save`);
     await landscape(t, "Read");
     await back("What to practice");

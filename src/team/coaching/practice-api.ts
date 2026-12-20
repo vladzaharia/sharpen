@@ -26,6 +26,7 @@ export type SharedSkate = IcePlan & {
   mine: boolean;
 };
 export type PracticeLog = {
+  started?: number;
   id: string;
   at: number;
   drills: number[];
@@ -58,7 +59,13 @@ export type PracticeChange =
   | { op: "share" }
   | { op: "unshare"; id: string }
   | { op: "copy"; id: string }
-  | { op: "complete"; drills: number[]; people: number; goalie: boolean }
+  | {
+      op: "complete";
+      elapsed?: number;
+      drills: number[];
+      people: number;
+      goalie: boolean;
+    }
   | { op: "forget"; id: string };
 export type PracticeActor = {
   /** Server-only. The acting member's live roles take precedence over cached roles. */

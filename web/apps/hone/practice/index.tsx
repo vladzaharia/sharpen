@@ -10,6 +10,7 @@ import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
 import { IceSkills } from "../learn/ice";
 import { stopPlayback } from "../lesson";
+import { DrillJerseys } from "../lesson/jersey";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { type Selection, TrainingHeader, type TrainingPage } from "./catalog";
 import { Detail, Heading } from "./drill";
@@ -388,7 +389,9 @@ function Workspace(props: Props) {
   return (
     <div className="app-content hone-practice" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-practice" />
-      {screen()}
+      <DrillJerseys.Provider value={{ self: props.state.self?.number }}>
+        {screen()}
+      </DrillJerseys.Provider>
       {leaving && (
         <ConfirmDialog
           title="Discard unsaved changes?"

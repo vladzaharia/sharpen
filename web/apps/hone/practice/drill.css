@@ -17,9 +17,6 @@
     align-items: start;
     gap: var(--space);
   }
-  .hp-drill .hp-heading > .icon-button:last-child {
-    margin-inline: 0 calc(-1 * var(--space-sm));
-  }
   .hp-drill .hp-heading > [aria-pressed="true"],
   .hp-drill .ui-disclosure > summary,
   .hp-teaching > .button {

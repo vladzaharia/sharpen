@@ -2,8 +2,10 @@ import { memo } from "react";
 import type { Point } from "../../../../src/training/motion";
 import type { Activity } from "../../../../src/training/practice";
 import { at, layout, type Route, round, trace, validScene } from "./geometry";
+import { Ice } from "./ice";
+import { markerNumber, Skater, side, useJerseys } from "./jersey";
 
-const accent = "var(--hone-accent, var(--accent))";
+const accent = "#006c7a";
 const place = ([x, y]: Point, scale: number) =>
   `translate(${round(x)} ${round(y)}) scale(${scale})`;
 
@@ -30,9 +32,14 @@ type Props = { x: Activity; className?: string };
 export const DrillPreview = memo(
   function DrillPreview({ x, className }: Props) {
     const scene = x.pair.show;
+    const kit = useJerseys();
     if (!validScene(scene)) return null;
     const { decision, focus, cones, targetRing, guideLine } = scene;
-    const { box, actors, skaters, puck, facing } = layout(scene);
+    const numbered = className === "hp-route";
+    const { box, actors, skaters, puck, facing, places } = layout(
+      scene,
+      numbered,
+    );
     const { width, height, unit } = box;
     const skater = skaters.find(({ id }) => id === focus)?.frames;
     const route = skater && trace(skater, 0, 100, unit);
@@ -43,7 +50,7 @@ export const DrillPreview = memo(
     ];
     const skateArrow = route && direction(skater, unit, markers);
     const arrow = skateArrow || (pass && direction(puck, unit, markers));
-    const puckColor = route ? "var(--ink)" : accent;
+    const puckColor = route ? "#162f3f" : accent;
     const sight = scene.sight?.find(
       ([start, end]) => decision >= start && decision <= end,
     );
@@ -72,49 +79,11 @@ export const DrillPreview = memo(
           height={height}
           fill="var(--ground)"
         />
-        <rect
-          width={200}
-          height={85}
-          rx={28}
-          fill="var(--raised)"
-          stroke="var(--muted)"
-          strokeWidth={unit * 4}
-        />
-        <path
-          d="M100 0V85M85 42.5a15 15 0 1 0 30 0a15 15 0 1 0-30 0"
-          stroke="var(--ice-line)"
-          strokeWidth={unit * 3}
-        />
-        <path
-          d="M74.5 0V85M125.5 0V85"
-          stroke="var(--ice-line)"
-          strokeWidth={1}
-        />
-        {[false, true].map(
-          (right) =>
-            (right ? box.x + width > 154 : box.x < 46) && (
-              <g
-                key={String(right)}
-                transform={right ? "translate(200 0) scale(-1 1)" : undefined}
-                stroke="var(--ice-line)"
-                strokeWidth={unit * 3}
-              >
-                <path d="M31 20.5h0M31 64.5h0" strokeWidth={2} />
-                <path d="M11 5.75V79.25M16 20.5a15 15 0 1 0 30 0a15 15 0 1 0-30 0M16 64.5a15 15 0 1 0 30 0a15 15 0 1 0-30 0" />
-                <path d="M11 36.5a6 6 0 0 1 0 12Z" fill="var(--steel)" />
-                <path
-                  d="M11 39.5H9Q7.5 39.5 7.5 41V44Q7.5 45.5 9 45.5H11Z"
-                  fill="var(--ground)"
-                  stroke="var(--muted)"
-                  strokeWidth={unit * 4}
-                />
-              </g>
-            ),
-        )}
+        <Ice width={width} mini />
         {guide && (
           <polyline
             points={guide.join(" ")}
-            stroke="var(--muted)"
+            stroke="#426177"
             strokeWidth={unit * 3}
             strokeDasharray={`${unit * 7} ${unit * 10}`}
           />
@@ -165,32 +134,22 @@ export const DrillPreview = memo(
                 at(frames, decision),
                 unit * (scene.markerScale ?? 1),
               )}
-              fill={active ? accent : "var(--ink)"}
-              stroke="var(--raised)"
-              strokeWidth={4}
             >
-              {id === "G" ? (
-                <path d="M-18-16H18V16H-18ZM-18 0H18" />
-              ) : id.startsWith("-") ? (
-                <rect x={-14} y={-14} width={28} height={28} rx={4} />
-              ) : (
-                <circle r={active ? 20 : 16} />
-              )}
-              {active && facing && (
-                <path
-                  d="M-7-10 11 0-7 10Z"
-                  fill="var(--raised)"
-                  stroke="none"
-                  transform={`rotate(${round(at(facing, decision)[0])})`}
-                />
-              )}
+              <Skater
+                id={id}
+                team={side(scene, id)}
+                tiny={!numbered}
+                number={markerNumber(scene, id, kit)}
+                offset={places.get(id)}
+                facing={active && facing ? at(facing, decision)[0] : undefined}
+              />
             </g>
           );
         })}
         {puck && (
           <circle
             transform={place(at(puck, decision), unit)}
-            r={10}
+            r={numbered ? 6 : 10}
             fill="#101214"
             stroke="#f3f7f8"
             strokeWidth={4}
