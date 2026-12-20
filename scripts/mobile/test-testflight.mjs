@@ -293,6 +293,8 @@ test("widget instructions lead with the right task for each role", () => {
     const play = playNotes(app);
     for (const message of [flight, play, androidNotes("1006")]) {
       assert.match(message.slice(0, 100), /Next game widget/);
+      assert.match(message, /Sample game/i);
+      assert.match(message, /disappear/);
       assert.match(message, app === "Stride" ? /jersey/ : /arrivals/);
     }
     assert.match(flight, /small and medium/);

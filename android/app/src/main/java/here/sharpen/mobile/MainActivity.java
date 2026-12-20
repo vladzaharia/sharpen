@@ -119,6 +119,7 @@ public class MainActivity extends ComponentActivity {
         recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
         frame.addView(recovery);
+        if (state == null) WidgetPreview.offer(this);
         device = new DeviceBridge(this);
         offline = new OfflineGame(this, recovery);
         auth = new SignIn(routes, new SignInStore(this));

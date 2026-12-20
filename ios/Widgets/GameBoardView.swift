@@ -54,6 +54,7 @@ struct GameBoardView: View {
     let date: Date
     let wide: Bool
     let color: Bool
+    var example = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -188,20 +189,26 @@ struct GameBoardView: View {
 
     @ViewBuilder
     private func button(_ action: GameDay.Shortcut, for game: GlanceGame) -> some View {
-        #if STRIDE
-            Button(intent: RinkDirections(key: game.key, details: action == .rink)) {
-                buttonLabel(
-                    action, symbol: action == .rink ? "mappin.and.ellipse" : "arrow.triangle.turn.up.right.diamond.fill")
-            }.buttonStyle(.plain)
-        #else
-            Link(destination: game.state.teamDestination(for: action)) {
-                buttonLabel(action, symbol: "arrow.up.right")
-            }
-        #endif
+        if example {
+            buttonLabel(action)
+        } else {
+            #if STRIDE
+                Button(intent: RinkDirections(key: game.key, details: action == .rink)) {
+                    buttonLabel(action)
+                }.buttonStyle(.plain)
+            #else
+                Link(destination: game.state.teamDestination(for: action)) { buttonLabel(action) }
+            #endif
+        }
     }
 
-    private func buttonLabel(_ action: GameDay.Shortcut, symbol: String) -> some View {
-        HStack(spacing: 5) {
+    private func buttonLabel(_ action: GameDay.Shortcut) -> some View {
+        #if STRIDE
+            let symbol = action == .rink ? "mappin.and.ellipse" : "arrow.triangle.turn.up.right.diamond.fill"
+        #else
+            let symbol = "arrow.up.right"
+        #endif
+        return HStack(spacing: 5) {
             Image(systemName: symbol).accessibilityHidden(true)
             Text(action.label)
         }
