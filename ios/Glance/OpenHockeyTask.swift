@@ -46,29 +46,39 @@ struct OpenTripShortcut: LiveActivityIntent {
         import UIKit
     #endif
 
-    /// Resolve the venue after unlock from the latest valid local card. No
-    /// address or coordinates need to be embedded in a widget or Live Activity.
+    /// The widget may be older than the schedule. Resolve its game and
+    /// destination from the current account after unlock, even without a pin.
     struct RinkDirections: LiveActivityIntent {
-        static var title: LocalizedStringResource { "Directions to the rink" }
+        static var title: LocalizedStringResource { "Open rink" }
         static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
         static var isDiscoverable: Bool { false }
         static var openAppWhenRun: Bool { true }
         @available(iOS 26.0, *)
         static var supportedModes: IntentModes { .foreground(.immediate) }
         @Parameter(title: "Game") var key: String
+        @Parameter(title: "Rink details") var details: Bool?
         init() {}
-        init(key: String) { self.key = key }
+        init(key: String, details: Bool) {
+            self.key = key
+            self.details = details
+        }
 
         @MainActor
         func perform() async throws -> some IntentResult {
             #if !WIDGETS
                 let device = Date().milliseconds
                 guard let card = PhoneStore.current.card(at: device),
-                    let plan = HockeyGame.choices(card.schedule, now: card.time(at: device)).first(where: {
-                        card.schedule.key($0.id) == key
-                    }),
-                    await RinkSelections.shared.open(plan, scope: card.schedule.scope)
+                    let target = card.schedule.widgetRink(
+                        key: key, details: details == true, now: card.time(at: device),
+                        live: GameGlances.liveTrip(key: key))
                 else { throw GameLookupError.empty }
+                switch target {
+                case .open(let url):
+                    SceneDelegate.open(url)
+                case .directions(let plan):
+                    guard await RinkSelections.shared.open(plan, scope: card.schedule.scope)
+                    else { throw GameLookupError.empty }
+                }
             #endif
             return .result()
         }

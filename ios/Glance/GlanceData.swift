@@ -68,7 +68,10 @@ struct GameActivity: ActivityAttributes, Sendable {
 
 /// Shortcuts return the original value to automations. Spoken feedback, the
 /// offline card and Home Screen widgets all use the same readable wording.
-struct HockeyJersey: Sendable {
+struct HockeyJersey: Equatable, Sendable {
+    enum Tone: Sendable { case light, dark }
+
+    let tone: Tone?
     let value: String
     let label: String
 
@@ -78,9 +81,15 @@ struct HockeyJersey: Sendable {
         guard !name.isEmpty else { return nil }
         value = raw
         switch name.lowercased() {
-        case "dark": label = "Dark jersey"
-        case "light": label = "Light jersey"
-        default: label = name
+        case "dark":
+            tone = .dark
+            label = "Dark jersey"
+        case "light":
+            tone = .light
+            label = "Light jersey"
+        default:
+            tone = nil
+            label = name
         }
     }
 }
