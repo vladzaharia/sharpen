@@ -16,6 +16,7 @@ import { embedded } from "../../client";
 import { Failure, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AccountSettings } from "../shell";
+import { widgetChoices } from "./bridge";
 import { type Phone, usePhone } from "./context";
 import styles from "./device.css?url";
 import { menu, type PreferencePage, PreferenceSheet } from "./phone";
@@ -97,7 +98,8 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
       (status?.reminders ? "Duty reminders on" : "Duty reminders off"),
   );
   const device = summary(
-    supports("widget") && "Widgets",
+    widgetChoices(player ? "player" : "gameday", supports).length > 0 &&
+      "Widgets",
     supports("search") && (status?.search ? "Search on" : "Search off"),
     supports("background") &&
       (status?.background ? "Background refresh on" : "Background refresh off"),
