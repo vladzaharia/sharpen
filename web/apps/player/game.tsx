@@ -36,6 +36,7 @@ import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import {
   answerScope,
   ClashLine,
+  currentOffer,
   GameClock,
   GuestGame,
   LateControl,
@@ -618,10 +619,13 @@ function GameBody({
       document.getElementById("player-matchup")?.focus({ preventScroll: true });
   }, []);
   const row = data.game;
-  const { state, now } = useMatchup(row, data.hero.stage);
+  const { state, now } = useMatchup(row, data.hero.stage, {
+    expiresAt: data.sharpening?.expiresAt,
+  });
   const final = state === "final" || state === "forfeit";
   const cancelled = state === "cancelled" || state === "postponed";
   const active = state === "scheduled" || state === "started";
+  const hasOffer = active && currentOffer(data.sharpening, now);
   const who = data.whoIsIn;
   const team = !row.guest && !who.viewerIsSub && !data.ask;
   const full = useGameTour({
@@ -643,7 +647,7 @@ function GameBody({
   const repliesFirst =
     team &&
     !lineup &&
-    !!(data.opponent?.skaters.length || data.duties.length || data.sharpening);
+    !!(data.opponent?.skaters.length || data.duties.length || hasOffer);
   // A move up the waitlist, or onto the bench, is said once and the row lights.
   const place = row.waitlist?.place ?? null;
   const lastPlace = useRef(place);
@@ -739,7 +743,7 @@ function GameBody({
               {active && team && (
                 <PlayerDuties row={row} assignments={data.duties} />
               )}
-              {active && data.sharpening && <Offer data={data} now={now} />}
+              {hasOffer && <Offer data={data} now={now} />}
               {report?.skaters}
             </div>
           )}
