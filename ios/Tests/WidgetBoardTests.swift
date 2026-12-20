@@ -9,6 +9,54 @@ import XCTest
 final class WidgetBoardTests: XCTestCase {
     private let start = PhoneFixture.plan().start
 
+    func testGalleryDoesNotReadTheClubOrMakeAnActionableGame() throws {
+        let now = start.date
+        func privateCard() -> GlanceCard? {
+            XCTFail("A gallery preview must never open the stored schedule")
+            return nil
+        }
+        let sample = NextGameEntry(at: now, team: "personal", preview: true, card: privateCard())
+        let game = try XCTUnwrap(sample.game)
+        XCTAssertTrue(sample.isExample)
+        XCTAssertNil(sample.destination)
+        XCTAssertNil(game.teamID)
+        XCTAssertEqual(game.team, "Sample game")
+        XCTAssertEqual(sample.date, now)
+        XCTAssertEqual(sample.displayDate, game.state.checked)
+        let board = WidgetBoard(game, at: sample.displayDate)
+        #if STRIDE
+            XCTAssertEqual(board.focus, .time(.init(target: .leave, time: try XCTUnwrap(game.state.leave))))
+            XCTAssertEqual(board.kit?.jersey?.tone, .dark)
+            XCTAssertEqual(board.action, .directions)
+        #else
+            XCTAssertEqual(board.focus, .tally(.arrivals(4, of: 12)))
+            XCTAssertEqual(board.detail, "Goalie unmarked")
+            XCTAssertEqual(board.action, .roll)
+        #endif
+        let locked = NextGameEntry(at: now, accessory: true, preview: true, card: privateCard())
+        XCTAssertEqual(locked.game, game.lockScreen)
+        XCTAssertNil(locked.destination)
+    }
+
+    func testInstalledWidgetNeverUsesTheGalleryExample() throws {
+        let schedule = PhoneFixture.schedule()
+        let now = schedule.at.date
+        let empty = NextGameEntry(at: now, card: nil)
+        XCTAssertFalse(empty.isExample)
+        XCTAssertNil(empty.game)
+        XCTAssertNil(empty.destination)
+        let card = schedule.glance(at: schedule.at)
+        let item = try XCTUnwrap(card.games.first)
+        let installed = NextGameEntry(at: now, team: item.teamID, card: card)
+        XCTAssertEqual(installed.game, item)
+        XCTAssertEqual(installed.destination, item.state.game)
+        XCTAssertEqual(installed.date, now)
+        XCTAssertEqual(installed.displayDate, now)
+        XCTAssertEqual(NextGameEntry(at: now, accessory: true, card: card).game, item.lockScreen)
+        XCTAssertNil(NextGameEntry(at: now, team: "different", card: card).game)
+        XCTAssertNil(NextGameEntry(at: card.expires, card: card).game)
+    }
+
     #if STRIDE
         func testClockGivesDeparturePriorityThenFollowsTheTrip() throws {
             let schedule = PhoneFixture.schedule()

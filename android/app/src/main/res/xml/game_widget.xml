@@ -10,4 +10,6 @@
     android:updatePeriodMillis="1800000"
     android:configure="here.sharpen.mobile.WidgetTeam"
     android:widgetFeatures="reconfigurable|configuration_optional"
+    android:previewImage="@drawable/widget_sample"
+    android:previewLayout="@layout/widget_preview"
     android:initialLayout="@layout/game_widget" />

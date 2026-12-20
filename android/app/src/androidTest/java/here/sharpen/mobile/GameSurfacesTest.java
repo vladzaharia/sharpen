@@ -150,6 +150,43 @@ public class GameSurfacesTest {
         assertEquals("Duties · Pucks, Water", GameLabels.duties(context, java.util.Arrays.asList("Pucks", "Water")));
     }
 
+    @Test public void pickerExampleIsInertAndSeparateFromTheConfiguredWidget() throws Exception {
+        var info = AppWidgetManager.getInstance(context)
+                .getInstalledProvidersForPackage(context.getPackageName(), android.os.Process.myUserHandle())
+                .stream().filter(p -> p.provider.getClassName().equals(GameWidget.class.getName()))
+                .findFirst().orElseThrow(AssertionError::new);
+        assertEquals(R.drawable.widget_sample, info.previewImage);
+        assertEquals(R.layout.game_widget, info.initialLayout);
+        if (Build.VERSION.SDK_INT >= 31) assertEquals(R.layout.widget_preview, info.previewLayout);
+        Sample saved = sample(true);
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            int home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
+            View live = widget(saved, 190, home);
+            WidgetBoard example = WidgetPreview.example(context);
+            assertNull(example.open());
+            assertNull(example.action());
+            View preview = example.fit(276, 202).apply(context, new FrameLayout(context));
+            assertEquals("Sample game", text(preview, R.id.widget_title));
+            assertFalse(preview.hasOnClickListeners());
+            assertFalse(preview.findViewById(R.id.widget_action).hasOnClickListeners());
+            assertEquals(stride ? "Directions" : "Roll call", text(preview, R.id.widget_action));
+            assertEquals(stride ? "Dark jersey" : "Goalie unmarked", text(preview, R.id.widget_detail));
+            assertEquals(stride ? "Leave by" : "", text(preview, R.id.widget_phase));
+            if (!stride) {
+                assertEquals("4", text(preview, R.id.widget_value));
+                assertEquals("of 12 here", text(preview, R.id.widget_caption));
+                assertEquals(View.VISIBLE, preview.findViewById(R.id.widget_arrivals).getVisibility());
+            }
+            assertFalse(preview.getContentDescription().toString().contains(text(live, R.id.widget_title)));
+            assertFalse(text(widget(null, 190, home), R.id.widget_title).contains("Sample game"));
+            if (Build.VERSION.SDK_INT >= 35) {
+                View generated = WidgetPreview.preview(context).apply(context, new FrameLayout(context));
+                assertTrue(generated.getContentDescription().toString().contains("Sample game"));
+                assertFalse(generated.hasOnClickListeners());
+            }
+        });
+    }
+
     @Test public void resizedWidgetsRespectTeamIdentityAndNeverExposeLineupsOrOtherClubs() throws Exception {
         Sample copy = sample(true);
         int home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;

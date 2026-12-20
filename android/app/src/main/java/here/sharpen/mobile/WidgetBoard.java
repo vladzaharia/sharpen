@@ -75,7 +75,8 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
         int side = wide ? width - panel - 18 : width;
         float scale = Math.max(1, context.getResources().getConfiguration().fontScale);
         int available = Math.round(height / scale);
-        boolean button = action != null && available >= (wide ? 132 : 190);
+        boolean example = open == null;
+        boolean button = (example ? card.action() != 0 : action != null) && available >= (wide ? 132 : 190);
         boolean stamp = wide && card.phase().isEmpty() && !card.hint().isEmpty()
                 && available >= (button ? 155 : 104);
         RemoteViews views = new RemoteViews(context.getPackageName(),
@@ -87,8 +88,10 @@ record WidgetBoard(Context context, Plan plan, String title, WidgetCard card, Pe
         views.setViewVisibility(R.id.widget_facts, full ? View.GONE : View.VISIBLE);
         score(views, wide, panel, available, scale, stamp);
         facts(views, wide, side, available, scale, stamp, button);
-        views.setOnClickPendingIntent(R.id.widget, open);
-        views.setOnClickPendingIntent(R.id.widget_action, button ? action : null);
+        if (!example) {
+            views.setOnClickPendingIntent(R.id.widget, open);
+            views.setOnClickPendingIntent(R.id.widget_action, button ? action : null);
+        }
         return views;
     }
 

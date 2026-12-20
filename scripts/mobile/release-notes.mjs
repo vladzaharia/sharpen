@@ -4,14 +4,16 @@ const tests = {
   Stride: {
     plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Add the Next game widget. Resize it. Check Leave by and your jersey. Try Rink details when you get dressed.\nTap Follow trip. Add 10 minutes in Settings → Travel times. Check that you leave earlier and puck drop stays put. Restore it. Tap Unpin.",
+    play: "Find the Next game widget. Check that Sample game disappears when you add it. Resize it. Check Leave by and your jersey.\nTap Follow trip. Add 10 minutes in Settings → Travel times. Check you leave earlier and puck drop stays put. Restore it. Tap Unpin.",
   },
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "Add the Next game widget. Compare replies, then arrivals in Roll call. Resize it.\nTap Follow team. Check Wrap-up after play. Tap Unpin. Check for duplicates in Settings → Calendar sync.",
+    play: "Find the Next game widget. Check that Sample game disappears when you add it. Resize it. Compare replies, then arrivals in Roll call.\nTap Follow team. Check Wrap-up after play. Tap Unpin. Check for duplicates in Settings → Calendar sync.",
   },
 };
+
+const picker = `Find Next game in the widget gallery. Swipe between sizes. Does the preview say Sample game, even if you’re signed in? The sample should disappear when you add the widget.`;
 
 const appearance = `Colors and app icon
 
@@ -30,6 +32,8 @@ export function whatToTest(app, version, code) {
     return `${app} ${version} (${code})
 
 Try the new Next game widget
+
+${picker}
 
 Open a game you’re in. Add Stride’s small and medium widgets to your Home Screen. Check the team and puck drop. For a trip with a drive, look for Leave by closer to the game. Compare it with your trip. Check the jersey and duty count if assigned. Try Directions on the medium widget before leaving. When it’s time to dress, tap Rink details. Check that it opens the same game.
 
@@ -55,6 +59,8 @@ Send TestFlight feedback with the step, widget size, device, iOS version, expect
   return `${app} ${version} (${code})
 
 Try the new Next game widget
+
+${picker}
 
 Open your team’s game. Add Rally’s small and medium widgets to your Home Screen. Compare missing replies and goalie coverage with Team. Within 90 minutes of puck drop, compare the filled marks on the medium widget with recorded arrivals. Over 20 expected players? Check the share of the bar that’s full. Tap Roll call on the medium widget.
 
@@ -85,13 +91,15 @@ export function playNotes(app) {
 
 In Settings → Theme, try Team light with a Team dark icon. Try Enamel, Clean or Cut Steel with App color.
 
-Sign in with Discord. Try linked email, Apple or Google if offered. Report widget size, phone and Android version. Leave out names and codes.`;
+Use Discord. Try linked email, Apple or Google if offered. Report widget size, phone and Android version. Leave out names and codes.`;
 }
 
 export function androidNotes(code) {
   return `## Next game widgets
 
-Add Stride or Rally to your Home screen from Widgets. Drag the edges to resize.
+In Widgets, find Stride or Rally. Preview a departure time in Stride or arrivals in Rally. Both previews show a Sample game so you can try them before signing in.
+
+Add Next game to your Home screen. The sample should disappear. Open a game in the app to see your own team. Drag the edges to resize.
 
 • Stride puts your next time up front. Check when to leave, then when to arrive and get dressed. On a wider widget, try Directions before leaving and Rink details when you get dressed.
 • Rally puts team needs first. Check outstanding replies and goalie coverage. Near puck drop, the filled marks show arrivals in Roll call. Open Rally for fresh numbers if the count disappears.

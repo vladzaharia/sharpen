@@ -1,5 +1,49 @@
 import Foundation
 
+/// The picker may run before sign-in. Give it an inert example without
+/// opening the shared store. Only a configured widget gets the club's game.
+struct NextGameEntry: Sendable {
+    let date: Date
+    let game: GlanceGame?
+    let isExample: Bool
+
+    var destination: URL? { isExample ? nil : game?.state.game }
+    var displayDate: Date { isExample ? (game?.state.checked ?? date) : date }
+
+    init(
+        at now: Date, team: String? = nil, accessory: Bool = false, preview: Bool = false,
+        card: @autoclosure () -> GlanceCard?
+    ) {
+        date = now
+        isExample = preview
+        let selected = preview ? Self.example : card()?.next(team: team, at: now, accessory: accessory)
+        game = accessory ? selected?.lockScreen : selected
+    }
+
+    private static let example: GlanceGame? = {
+        // Both pickers show the guide's Thursday game in the phone's clock format.
+        guard let start = ISO8601DateFormatter().date(from: "2026-12-18T05:30:00Z"),
+            let game = URL(string: "about:blank")
+        else { return nil }
+        let end = start.addingTimeInterval(75 * 60)
+        let zone = "America/Los_Angeles"
+        #if STRIDE
+            let trip = GameActivity.Trip(
+                game: game, directions: true, checked: start.addingTimeInterval(-120 * 60),
+                start: start, end: end, zone: zone, practice: false,
+                pack: start.addingTimeInterval(-75 * 60), leave: start.addingTimeInterval(-60 * 60),
+                arrive: start.addingTimeInterval(-30 * 60), dress: start.addingTimeInterval(-10 * 60))
+            return GlanceGame(key: "", state: trip, teamID: nil, team: "Sample game", jersey: "dark", duties: 1)
+        #else
+            let trip = GameActivity.Trip(
+                game: game, directions: false, checked: start.addingTimeInterval(-40 * 60),
+                start: start, end: end, zone: zone, practice: false, captain: true,
+                roll: .init(expected: 12, arrived: 4, missing: 1, goalies: 1, active: true, short: 0, goaliesHere: 0))
+            return GlanceGame(key: "", state: trip, teamID: nil, team: "Sample game")
+        #endif
+    }()
+}
+
 /// One fact gets the largest type. All observations, including their
 /// timestamps, come from the same game-day state used by the Live Activity.
 struct WidgetBoard: Equatable, Sendable {

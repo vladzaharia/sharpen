@@ -29,34 +29,34 @@ struct ChooseTeam: WidgetConfigurationIntent {
     @Parameter(title: "Team") var team: TeamOption?
 }
 
-private struct NextGame: TimelineEntry {
-    let date: Date
-    let game: GlanceGame?
-}
+extension NextGameEntry: TimelineEntry {}
 
 private struct GameProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> NextGame { NextGame(date: Date(), game: nil) }
-
-    private func entry(_ card: GlanceCard?, team: String?, at date: Date, family: WidgetFamily) -> NextGame {
-        let home = family == .systemSmall || family == .systemMedium
-        let game = card?.next(team: team, at: date, accessory: !home)
-        return NextGame(date: date, game: home ? game : game?.lockScreen)
+    private func accessory(_ context: Context) -> Bool {
+        context.family != .systemSmall && context.family != .systemMedium
     }
 
-    func snapshot(for configuration: ChooseTeam, in context: Context) async -> NextGame {
+    func placeholder(in context: Context) -> NextGameEntry {
+        NextGameEntry(at: Date(), accessory: accessory(context), preview: context.isPreview, card: nil)
+    }
+
+    func snapshot(for configuration: ChooseTeam, in context: Context) async -> NextGameEntry {
         let now = Date()
-        return entry(GlanceStore.read(at: now), team: configuration.team?.id, at: now, family: context.family)
+        return NextGameEntry(
+            at: now, team: configuration.team?.id, accessory: accessory(context), preview: context.isPreview,
+            card: GlanceStore.read(at: now))
     }
 
-    func timeline(for configuration: ChooseTeam, in context: Context) async -> Timeline<NextGame> {
+    func timeline(for configuration: ChooseTeam, in context: Context) async -> Timeline<NextGameEntry> {
+        if context.isPreview { return Timeline(entries: [placeholder(in: context)], policy: .never) }
         let now = Date()
         let team = configuration.team?.id
         guard let card = GlanceStore.read(at: now) else {
             return Timeline(
-                entries: [NextGame(date: now, game: nil)], policy: .after(now.addingTimeInterval(900)))
+                entries: [NextGameEntry(at: now, card: nil)], policy: .after(now.addingTimeInterval(900)))
         }
         let entries = card.timeline(team: team, now: now).map {
-            entry(card, team: team, at: $0, family: context.family)
+            NextGameEntry(at: $0, team: team, accessory: accessory(context), card: card)
         }
         return Timeline(entries: entries, policy: .atEnd)
     }
@@ -64,7 +64,7 @@ private struct GameProvider: AppIntentTimelineProvider {
 
 private struct GameWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    let entry: NextGame
+    let entry: NextGameEntry
 
     @Environment(\.widgetRenderingMode) private var mode
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
@@ -76,17 +76,17 @@ private struct GameWidgetView: View {
         Group {
             if home {
                 GameBoardView(
-                    game: entry.game, date: entry.date, wide: family == .systemMedium,
-                    color: mode == .fullColor && showsBackground)
+                    game: entry.game, date: entry.displayDate, wide: family == .systemMedium,
+                    color: mode == .fullColor && showsBackground, example: entry.isExample)
             } else if let game = entry.game {
-                GameAccessory(game: game, date: entry.date, inline: family == .accessoryInline)
+                GameAccessory(game: game, date: entry.displayDate, inline: family == .accessoryInline)
                     .padding(margins)
             } else {
                 Label("Next game", systemImage: "figure.hockey").padding(margins)
             }
         }
         .privacySensitive()
-        .widgetURL(entry.game?.state.game)
+        .widgetURL(entry.destination)
         .containerBackground(for: .widget) {
             if home { BoardBackground(wide: family == .systemMedium) }
         }
