@@ -1,6 +1,7 @@
 import { InputError } from "../../errors";
 import { lineupSettings } from "../smartmatch/method";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
+import { ControlWindows, controlLimit } from "./control-windows";
 import { assignedNumbers, linkedFixture } from "./identity";
 import { comparisonGames } from "./reads";
 import {
@@ -42,6 +43,7 @@ type ClipRow = {
   job: string;
   fixture: string;
   starts_at: number;
+  seconds: number | null;
   home_ref: string;
   away_ref: string;
   home_name: string;
@@ -358,7 +360,7 @@ function sessionClip(
     reads.push({ ...r, number, unit });
   }
   const samples: NonNullable<ReviewedClip["samples"]> = [];
-  if (Array.isArray(c.samples) && c.samples.length <= 20)
+  if (Array.isArray(c.samples) && c.samples.length <= controlLimit)
     for (const sample of c.samples) {
       const n = sample?.number;
       const slot = n == null ? undefined : key(n, sample.sweater, false);
@@ -476,7 +478,11 @@ export function saveEvidence(
           !c.sourceOnly &&
           !b.practice &&
           validJerseyPoints(read.jerseyPoints)
-          ? JSON.stringify(read.jerseyPoints)
+          ? JSON.stringify(
+              !session && !goalie && validColor(read.mapColor)
+                ? { color: read.mapColor, points: read.jerseyPoints }
+                : read.jerseyPoints,
+            )
           : null,
       );
     }
@@ -516,7 +522,7 @@ function facts(
       WHERE ?=0 AND j.our_side=r.side AND r.jersey IS NOT NULL AND (n.person_id IS NULL OR n.person_id IS NOT ?)
     ) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
       ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
-        c.id clip,c.start,c.end,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
+        c.id clip,c.start,c.end,j.ends_at-j.starts_at seconds,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
         CASE WHEN c.source_only=0 THEN j.inherited ELSE 0 END inherited,
         c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.confidence,r.at,r.before_at,r.after_at,
         r.unit,r.jersey,r.jersey_first,r.jersey_last,n.person_id person,
@@ -606,33 +612,70 @@ function jerseyPoints(r: ClipRow) {
     return;
   try {
     const pair: unknown = JSON.parse(r.jersey_points);
-    if (validJerseyPoints(pair)) return pair;
+    if (validJerseyPoints(pair)) return { points: pair };
+    if (
+      (r.kind === "game" || r.kind === "playoff") &&
+      topics[r.metric].kind !== "goalie" &&
+      pair &&
+      typeof pair === "object" &&
+      Object.keys(pair).length === 2 &&
+      "color" in pair &&
+      validColor(pair.color) &&
+      "points" in pair &&
+      validJerseyPoints(pair.points)
+    )
+      return { color: pair.color, points: pair.points };
   } catch {
     // A damaged pin must not prevent playback of the source frames.
   }
 }
 
-function marker(r: ClipRow, personal: boolean): ClipMarker {
+function marker(
+  r: ClipRow,
+  personal: boolean,
+  windows?: ControlWindows,
+): ClipMarker {
   const print = personal ? uniform(r) : undefined;
   const seenAt = print && sightingTimes(r, [r.jersey_first, r.jersey_last]);
-  const points = seenAt && jerseyPoints(r);
+  const pin = seenAt && jerseyPoints(r);
+  const confirmed =
+    (r.observed === 0 || r.observed === 1) && inside(r.confidence, 0.8, 1);
+  const control =
+    windows &&
+    confirmed &&
+    r.our_side !== null &&
+    jobKey(r.job) &&
+    bounded(r.score, 75, 100) &&
+    r.seconds !== null &&
+    r.end <= r.seconds &&
+    r.start <= r.at &&
+    r.at < r.end &&
+    windows.forMarker(
+      r.clip,
+      r.job,
+      print && topics[r.metric].kind !== "goalie"
+        ? printKey(print.number, print.color)
+        : undefined,
+    );
   const sequence =
-    (r.observed === 0 || r.observed === 1) &&
-    inside(r.confidence, 0.8, 1) &&
+    confirmed &&
     r.before_at !== null &&
     r.after_at !== null &&
     reviewedSequence(r, r.at, { before: r.before_at, after: r.after_at });
   return {
     id: r.clip,
     ...(seenAt && { sourceStart: r.start }),
+    // Apply an observed competitive color only to this moment. Control and
+    // eligibility above use the original number or dated session assignment.
     ...(print && {
-      print: { ...print, ...(seenAt && { seenAt }), ...(points && { points }) },
+      print: { ...print, ...(seenAt && { seenAt }), ...pin },
     }),
     ...(r.replay > 0 &&
       r.angle === "rink" &&
       r.kind !== "practice" && {
         replay: { start: r.start, end: r.end },
         ...(r.our_side !== null && { reel: `game-${r.job}` }),
+        ...(control && { control }),
       }),
     at: r.at,
     ...(sequence && { sequence }),
@@ -642,7 +685,12 @@ function marker(r: ClipRow, personal: boolean): ClipMarker {
   };
 }
 
-function summarize(rows: ClipRow[], now: number, personal = false): Finding[] {
+function summarizeRows(
+  rows: ClipRow[],
+  now: number,
+  windows?: ControlWindows,
+  personal = false,
+): Finding[] {
   const results: Finding[] = [];
   for (const [key, reads] of group(rows, (r) => r.metric)) {
     const games: EvidenceGame[] = [];
@@ -679,7 +727,7 @@ function summarize(rows: ClipRow[], now: number, personal = false): Finding[] {
         clips: known
           .filter((r) => r.expires > now)
           .sort((a, b) => b.score - a.score || a.at - b.at)
-          .map((r) => marker(r, personal)),
+          .map((r) => marker(r, personal, windows)),
       });
     }
     // Game, scrimmage and practice opportunities are not interchangeable.
@@ -728,12 +776,14 @@ function project(
   if (!lineupSettings(sql, team).honePlusEnabled)
     return { report: empty, parents: new Map<string, ParentReplay>() };
   const rows = facts(sql, team, now, person, staff);
-  const times = measuredGames(sql, team, rows, person, staff);
+  const windows = requested === undefined ? new ControlWindows() : undefined;
+  const times = measuredGames(sql, team, rows, person, staff, windows);
+  const summarize = (items: ClipRow[], personal = false) =>
+    summarizeRows(items, now, windows, personal);
   const own = rows.filter((r) => r.side === r.our_side);
   const personal = person
     ? summarize(
         own.filter((r) => r.person === person),
-        now,
         true,
       )
     : [];
@@ -744,7 +794,6 @@ function project(
   const shareable = (r: ClipRow) => (r.restricted ? { ...r, expires: 0 } : r);
   const teamReport = summarize(
     staff ? teamRows : teamRows.filter(competitor).map(shareable),
-    now,
   );
   const scoutRows = rows.filter(
     (r) =>
@@ -757,10 +806,7 @@ function project(
   for (const [id, plays] of group(scoutRows, subject)) {
     const first = plays[0];
     if (!id || !first) continue;
-    const findings = summarize(plays.map(shareable), now).slice(
-      0,
-      staff ? 10 : 3,
-    );
+    const findings = summarize(plays.map(shareable)).slice(0, staff ? 10 : 3);
     if (findings.length)
       scouts.push({
         id,
@@ -785,7 +831,7 @@ function project(
       (r) => r.person,
     ),
   ].flatMap(([id, records]) =>
-    id ? [{ id, findings: summarize(records, now, true) }] : [],
+    id ? [{ id, findings: summarize(records, true) }] : [],
   );
   const matchups: Matchup[] = [];
   const jersey = new Map(
@@ -812,7 +858,7 @@ function project(
     );
     const units = [...combos].flatMap(([key, records]) => {
       if (!key || records.length < 2) return [];
-      const findings = summarize(records, now);
+      const findings = summarize(records);
       return findings.length
         ? [{ players: JSON.parse(key) as string[], findings }]
         : [];
@@ -820,7 +866,7 @@ function project(
     matchups.push({
       id,
       name: otherName(first),
-      findings: summarize(plays, now),
+      findings: summarize(plays),
       units: units.slice(0, 16),
     });
   }

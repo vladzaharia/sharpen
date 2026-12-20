@@ -15,6 +15,7 @@ import {
   vi,
 } from "vitest";
 import type { Env } from "../src/env";
+import { replayResponse } from "../src/replay-route";
 import { admit } from "../src/team/coaching/admission";
 import { type BudgetConfig, getBudget } from "../src/team/coaching/budget";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
@@ -30,10 +31,12 @@ import type {
   ReplayManifest,
   ReplayTick,
 } from "../src/team/coaching/replay-format";
+import type { ReplayHighlight } from "../src/team/coaching/replay-highlights";
 import { clearFilm } from "../src/team/coaching/replay-transfer";
 import {
   archivePrefix,
   gameReplays,
+  type ReplayLocation,
   replayLocation,
 } from "../src/team/coaching/replays";
 import {
@@ -184,12 +187,11 @@ async function upload(req: RunRequest, angle: "rink" | "goalie", seconds = 60) {
 
 // The processor is local to this harness. Faults can interrupt a real R2
 // write or RPC reply. Alarms, eviction and the ledger use Workers bindings.
-async function setup(req = request()) {
+async function setup(req = request(), policy = runtime) {
   const requester = { ...actor, now: Math.floor(Date.now() / 1000) };
   const quote = await db((sql) => {
-    const cap = admit(sql, requester, runtime, req, [], false).quote
-      .totalMicros;
-    return admit(sql, requester, runtime, req, [], true, cap).quote;
+    const cap = admit(sql, requester, policy, req, [], false).quote.totalMicros;
+    return admit(sql, requester, policy, req, [], true, cap).quote;
   });
   const ticket = { guildId, teamId, id: req.id };
   const stub = runner(env as Env, ticket);
@@ -212,7 +214,7 @@ async function setup(req = request()) {
     loseAck: false,
     postStatus: 202,
     unavailable: false,
-    runtime: { ...runtime },
+    runtime: { ...policy },
   };
   const container = {
     running: false,
@@ -1041,6 +1043,31 @@ const skater = { ...actor, staff: false, personId: `${teamId}-a` };
 const locateGame = (h: Harness, who = actor) =>
   db((sql) => replayLocation(sql, who, `game-${h.ticket.id}`, () => undefined));
 
+const pass: ReplayHighlight = {
+  kind: "pass",
+  before: 13.5,
+  at: 15.000001,
+  after: 16,
+};
+const save: ReplayHighlight = { kind: "save", before: 21, at: 22, after: 23 };
+const shot: ReplayHighlight = { kind: "shot", before: 9, at: 10, after: 11 };
+
+async function checkHighlightAccess(
+  location: ReplayLocation | undefined,
+  expected?: ReplayHighlight[],
+) {
+  const index = await replayResponse(film, location, new URLSearchParams());
+  expect(index.status).toBe(200);
+  expect(index.headers.get("X-Replay-Highlights")).toBe(expected ? "1" : null);
+  const moments = await replayResponse(
+    film,
+    location,
+    new URLSearchParams("highlights=1"),
+  );
+  expect(moments.status).toBe(expected ? 200 : 404);
+  if (expected) expect(await moments.json()).toEqual(expected);
+}
+
 async function stageMaster(h: Harness, master = manifest(false)) {
   h.host.status = { state: "running", downloads: h.quote.downloads, master };
   const prefix = ownPrefix(h);
@@ -1096,8 +1123,12 @@ describe("Early team recording", () => {
       if (uncertain) result.openaiMicros = 0;
       else last.confidence = 1.01;
       offerReplay(h, manifest(true, 2), result);
+      h.host.status.highlights = [save];
       h.host.loseAck = true;
       await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+      // Workshop has rejected the receipt. Until the runner hears back,
+      // even a staged sidecar must be inaccessible on the archived film.
+      await checkHighlightAccess(await locateGame(h, skater));
       const committed = await balance();
       expect(committed.heldMicros).toBe(uncertain ? h.quote.totalMicros : 0);
       expect(committed.spent.openaiMicros).toBe(
@@ -1170,6 +1201,7 @@ describe("Early team recording", () => {
     await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
     expect(await locateGame(h, skater)).toEqual({
       fullGame: true,
+      replayOnly: true,
       prefix: ownPrefix(h),
       seconds: 3600,
       expected: { parts: 2, mapped: true },
@@ -1288,12 +1320,14 @@ describe("Early team recording", () => {
       });
       expect(await locateGame(h, skater)).toEqual({
         fullGame: true,
+        replayOnly: true,
         prefix,
         expected,
         seconds: 3600,
       });
       expect(await locateGame(h)).toEqual({
         fullGame: true,
+        replayOnly: true,
         prefix,
         expected,
         seconds: 3600,
@@ -1393,6 +1427,7 @@ describe("Early team recording", () => {
               prefix,
               seconds: 3600,
               fullGame: true,
+              replayOnly: true,
               master: true,
               expected: { parts: 13, mapped: false },
             }
@@ -1477,6 +1512,7 @@ describe("Early team recording", () => {
     const replay = manifest(true);
     const report = complete(1);
     offerReplay(h, replay, report);
+    h.host.status.highlights = [shot];
     h.host.loseAck = true;
     await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
     const paid = await balance();
@@ -1493,6 +1529,7 @@ describe("Early team recording", () => {
       ...master.parts.map((_, i) => `/replay/${i}.json`),
     ]);
     expect(await film.head(`${prefix}master.json`)).toBeNull();
+    await checkHighlightAccess(await locateGame(h, skater), [shot]);
     expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
       replay,
     );
@@ -1596,6 +1633,7 @@ describe("Early team recording", () => {
       ]);
       const location = {
         fullGame: true,
+        replayOnly: true,
         prefix,
         seconds: master.seconds,
         master: true,
@@ -1603,6 +1641,7 @@ describe("Early team recording", () => {
       };
       expect(await locateGame(h, skater)).toEqual(location);
       expect(await locateGame(h)).toEqual(location);
+      await checkHighlightAccess(await locateGame(h, skater));
       expect(await db((sql) => gameReplays(sql, skater))).toMatchObject([
         {
           id: `game-${h.ticket.id}`,
@@ -1662,6 +1701,7 @@ describe("Replay delivery failures", () => {
     "network reset",
     "HTTP 503",
     "map connection reset after headers",
+    "lost highlights acknowledgement",
     "lost index acknowledgement",
   ])("resumes delivery without replaying a model call (%s)", async (reason) => {
     const h = await setup();
@@ -1669,11 +1709,14 @@ describe("Replay delivery failures", () => {
     await stageMaster(h, manifest(false, 2));
     const prefix = ownPrefix(h);
     const replay = manifest(true, 2);
-    const result = complete();
+    const result = { ...complete(), highlights: [shot] };
     offerReplay(h, replay, result);
     const path = "/replay/1.json";
     const marker = `${prefix}index.json`;
-    if (reason === "lost index acknowledgement") {
+    const sidecar = `${prefix}highlights.json`;
+    const lostIndex = reason === "lost index acknowledgement";
+    const copied = lostIndex || reason === "lost highlights acknowledgement";
+    if (copied) {
       h.host.film = {
         put: async (
           key: string,
@@ -1681,7 +1724,8 @@ describe("Replay delivery failures", () => {
           options?: R2PutOptions,
         ) => {
           const written = await film.put(key, data, options);
-          if (key === marker) throw new Error("Response lost after R2 commit");
+          if (key === (lostIndex ? marker : sidecar))
+            throw new Error("Response lost after R2 commit");
           return written;
         },
         delete: film.delete.bind(film),
@@ -1699,12 +1743,12 @@ describe("Replay delivery failures", () => {
       });
     }
     await h.step();
-    const lostIndex = reason === "lost index acknowledgement";
     expect((await h.snapshot()).run).toMatchObject({
       received: 1,
       deliveryRetries: 1,
-      replay: { next: lostIndex ? 2 : 1 },
+      replay: { next: copied ? 2 : 1 },
     });
+    expect(!!(await film.head(sidecar))).toBe(copied);
     expect(!!(await film.head(marker))).toBe(lostIndex);
     expect(await locateGame(h, skater)).toBeUndefined();
     expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
@@ -1719,7 +1763,7 @@ describe("Replay delivery failures", () => {
       "/replay/1.mp4",
       "/replay/0.json",
       path,
-      ...(lostIndex ? [] : [path]),
+      ...(copied ? [] : [path]),
     ]);
     expect(await h.job()).toMatchObject({
       state: "complete",
@@ -1727,11 +1771,13 @@ describe("Replay delivery failures", () => {
       heldMicros: 0,
     });
     expect(await (await film.get(marker))?.json()).toEqual(replay);
+    await checkHighlightAccess(await locateGame(h, skater), [shot]);
     expect(await replayKeys(prefix)).toEqual([
       "0.json",
       "0.mp4",
       "1.json",
       "1.mp4",
+      "highlights.json",
       "index.json",
     ]);
     expect((await balance()).spent).toMatchObject({
@@ -1809,6 +1855,246 @@ describe("Replay delivery failures", () => {
     expect(await locateGame(h, skater)).toMatchObject({ master: true });
     await closed(h);
   });
+});
+
+describe("Hone+ replay highlights", () => {
+  // The pass spans adjacent parts. The recovery is after a gap, in the
+  // final part delivered by the second alarm.
+  const highlights: ReplayHighlight[] = [
+    pass,
+    { kind: "recovery", before: 65, at: 66, after: 67 },
+  ];
+
+  it.each([
+    ["unchanged", { highlights }, "complete"],
+    ["replaced", { highlights: [pass, save] }, "failed"],
+    ["added", {}, "failed"],
+    // The same data in another optional field cannot become new evidence.
+    ["moved from the cache count", { cachedClips: highlights }, "failed"],
+  ] as const)(
+    "binds paid highlights without coaching reads across eviction when the list is %s",
+    async (_, first, state) => {
+      const h = await setup();
+      await launch(h);
+      const prefix = ownPrefix(h);
+      const key = `${prefix}highlights.json`;
+      const replay = manifest(true, 5);
+      const report = { ...complete(2), clips: [] };
+      offerReplay(h, replay, { ...report, ...first });
+      const start = h.traffic.length;
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        replay: { next: 4, parts: 5 },
+      });
+      expect(await film.head(key)).toBeNull();
+      expect(await locateGame(h, skater)).toBeUndefined();
+      await evictDurableObject(h.stub);
+      const final = { ...report, highlights };
+      offerReplay(h, replay, final);
+      await h.step();
+      const files = replay.parts.flatMap((_, i) => [
+        `/replay/${i}.json`,
+        `/replay/${i}.mp4`,
+      ]);
+      expect(h.traffic.slice(start).map((t) => t.path)).toEqual([
+        "/status",
+        ...files.slice(0, 8),
+        "/status",
+        ...(state === "complete" ? files.slice(8) : []),
+      ]);
+      expect(await h.job()).toMatchObject({
+        state,
+        clips: 0,
+        seen: 0,
+        heldMicros: 0,
+      });
+      expect((await balance()).spent).toMatchObject({
+        openaiMicros: report.openaiMicros,
+        anthropicMicros: report.anthropicMicros,
+      });
+      if (state === "complete") {
+        const item = await film.get(key);
+        expect(item?.httpMetadata).toMatchObject({
+          contentType: "application/json",
+          cacheControl: "private, no-store",
+        });
+        expect(await item?.json()).toEqual(highlights);
+        expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
+          replay,
+        );
+        const receipt = h.updates.at(-1);
+        expect(receipt).toMatchObject({
+          action: "complete",
+          result: { clips: [], reviewed: 2 },
+        });
+        expect(receipt).not.toHaveProperty("result.highlights");
+        await checkHighlightAccess(await locateGame(h, skater), highlights);
+        const paths = await db((sql) => withdraw(sql, actor, h.ticket.id));
+        expect(paths).toContain(key);
+        await clearFilm(film, paths);
+      }
+      expect(await replayKeys(prefix)).toEqual([]);
+      expect(await locateGame(h, skater)).toBeUndefined();
+      await closed(h);
+    },
+  );
+
+  it.each(["exact", "changed", "gap", "added", "flat"] as const)(
+    "binds a measured puck path to one completed team film across eviction (%s)",
+    async (condition) => {
+      const h = await setup();
+      await launch(h);
+      const key = `${ownPrefix(h)}puck.json`;
+      const paths = (at: number) => [
+        Array.from({ length: 6 }, (_, i) => [
+          at + i * 200000,
+          400 + i * 10,
+          792,
+          32 * i,
+          -1,
+        ]),
+      ];
+      const puckPaths = paths(condition === "gap" ? 59400000 : 14400000);
+      const replay = manifest(condition !== "flat", 5);
+      const report = { ...complete(), clips: [], puckPaths };
+      const initial =
+        condition === "added" ? { ...report, puckPaths: undefined } : report;
+      offerReplay(h, replay, initial);
+      await h.step();
+      expect(await film.head(key)).toBeNull();
+      await evictDurableObject(h.stub);
+      if (condition === "changed") report.puckPaths = paths(14401000);
+      offerReplay(h, replay, report);
+      await h.step();
+      const changed = condition === "added" || condition === "changed";
+      expect(await h.job()).toMatchObject({
+        state: changed ? "failed" : "complete",
+        clips: 0,
+      });
+      const file = await film.get(key);
+      if (condition === "exact") {
+        expect(file?.httpMetadata?.cacheControl).toBe("private, no-store");
+        expect(await file?.json()).toEqual(puckPaths);
+        expect(h.updates.at(-1)).not.toHaveProperty("result.puckPaths");
+      } else expect(file).toBeNull();
+      if (!changed) {
+        const remove = await db((sql) => withdraw(sql, actor, h.ticket.id));
+        if (condition === "exact") expect(remove).toContain(key);
+        await clearFilm(film, remove);
+      }
+      expect(await replayKeys(ownPrefix(h))).toEqual([]);
+      await closed(h);
+    },
+  );
+  it.each(["own", "medium", "deep"] as const)(
+    "never grants a clip access to %s highlights",
+    async (level) => {
+      const h = await setup(request(level));
+      await launch(h);
+      const report = { ...complete(), cache: false, highlights: [shot] };
+      offerReplay(h, manifest(false, 2), report);
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: 1,
+        seen: 1,
+      });
+      const grant = await db((sql) => {
+        const { id } = sql
+          .exec<{ id: string }>(
+            "SELECT id FROM hone_clips WHERE job=? AND source='play-0'",
+            h.ticket.id,
+          )
+          .one();
+        return replayLocation(sql, actor, id, () => undefined);
+      });
+      await checkHighlightAccess(grant);
+      if (level === "own") {
+        expect(grant?.prefix).toBe(ownPrefix(h));
+        await checkHighlightAccess(await locateGame(h), [shot]);
+      } else {
+        const prefix = archivePrefix(guildId, teamId, h.ticket.id, false);
+        expect(await replayKeys(prefix)).toEqual([
+          "0.mp4",
+          "1.mp4",
+          "index.json",
+        ]);
+        expect(await replayKeys(ownPrefix(h))).toEqual([]);
+      }
+      await closed(h);
+    },
+  );
+
+  it.each([
+    ["unfunded count", { reviewed: 2, highlights: [pass, save] }],
+    ["missing count", { reviewed: undefined }],
+    ["missing OpenAI debit", { openaiMicros: 0 }],
+    ["missing Anthropic debit", { anthropicMicros: 0 }],
+  ] as const)(
+    "keeps unverified highlights off the team recording (%s)",
+    async (_, changes) => {
+      // The month's two remaining games can each fund one review.
+      const h = await setup(request(), {
+        ...runtime,
+        HONE_VIDEO_POLICY: JSON.stringify([
+          { ...rates, guildId, anthropicMicros: 72_000 },
+        ]),
+      });
+      expect(h.quote.clips).toBe(1);
+      await launch(h);
+      h.host.status = {
+        ...complete(),
+        clips: [],
+        replay: manifest(false, 2),
+        highlights: [pass],
+        ...changes,
+      };
+      h.host.loseAck = true;
+      await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+      // Distinguish refusal before transfer from cleanup after the receipt.
+      expect(await film.head(`${ownPrefix(h)}highlights.json`)).toBeNull();
+      await evictDurableObject(h.stub);
+      await h.step();
+      expect(await h.job()).toMatchObject({ clips: 0, seen: 0 });
+      await closed(h);
+    },
+  );
+
+  it.each([
+    ["no moments", []],
+    ["more moments than reviewed", [shot, pass, save]],
+    ["clip identifier", [pass, { ...save, id: "play-1" }]],
+    ["team or jersey claim", [pass, { ...save, side: "home", number: 18 }]],
+    ["unknown play", [pass, { ...save, kind: "penalty" }]],
+    ["repeated frame time", [pass, { ...save, after: save.at }]],
+    ["off the retained clock", [pass, { ...save, after: 29.04 }]],
+    ["duplicate observation", [pass, pass]],
+  ] as const)(
+    "omits the whole invalid or empty list without losing paid team film (%s)",
+    async (_, entries) => {
+      const h = await setup();
+      await launch(h);
+      h.host.status = {
+        ...complete(2),
+        clips: [],
+        replay: manifest(false, 2),
+        highlights: entries,
+      };
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: 0,
+        seen: 0,
+      });
+      expect(await replayKeys(ownPrefix(h))).toEqual([
+        "0.mp4",
+        "1.mp4",
+        "index.json",
+      ]);
+      await checkHighlightAccess(await locateGame(h, skater), []);
+      await closed(h);
+    },
+  );
 });
 
 describe("Hone+ replay transfer", () => {
@@ -2017,11 +2303,13 @@ describe("Hone+ replay transfer", () => {
           { start: 3580, seconds: 20 },
         ],
       };
-      offerReplay(h, replay, complete(0));
+      const report = { ...complete(), clips: [], highlights: [shot] };
+      offerReplay(h, replay, report);
       await h.step();
       const prefix = archivePrefix(guildId, teamId, req.id, true);
       const listings = await db((sql) => gameReplays(sql, actor));
       if (kind === "scrimmage") {
+        await checkHighlightAccess(await locateGame(h, skater), [shot]);
         expect(listings).toMatchObject([
           { game: req.gameId, startsAt, seconds: 3600 },
         ]);
@@ -2130,6 +2418,7 @@ describe("Hone+ replay transfer", () => {
         seconds: 3600,
         expected: stored,
       });
+      await checkHighlightAccess(await locate(), []);
       const paid = await balance();
       const paths = await db((sql) => withdraw(sql, actor, req.id));
       expect(await locate()).toBeUndefined();
@@ -2967,12 +3256,18 @@ describe("Recording balance and media delivery", () => {
           expect(await locateGame(h, next)).toBeUndefined();
           expect(await replayKeys(ownPrefix(h))).toEqual([]);
         } else {
-          expect(await locateGame(h, next)).toEqual({
+          const location = await locateGame(h, next);
+          expect(location).toEqual({
             fullGame: true,
+            ...(phase === "failed" && { replayOnly: true }),
             prefix: ownPrefix(h),
             seconds: 3600,
             expected: { parts: 2, mapped: true },
           });
+          await checkHighlightAccess(
+            location,
+            phase === "failed" ? undefined : [],
+          );
           expect(await h.job()).toMatchObject({ state: phase, heldMicros: 0 });
         }
       }

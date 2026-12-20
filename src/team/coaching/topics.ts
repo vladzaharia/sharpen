@@ -72,11 +72,18 @@ export function validJerseyPoints(value: unknown): value is JerseyPoints {
     point(value[1])
   );
 }
+/** Half-open intervals in game seconds, limited to reviewed frames on this reel. */
+export type ControlWindow = {
+  start: number;
+  end: number;
+  control: "ours" | "theirs" | "loose" | "contested" | "player";
+};
 export type ClipMarker = {
   sourceStart?: number;
   print?: JerseyPrint & { seenAt?: [number, number]; points?: JerseyPoints };
   reel?: string;
   replay?: { start: number; end: number };
+  control?: ControlWindow[];
   id: string;
   at: number;
   sequence?: ReviewedSequence;

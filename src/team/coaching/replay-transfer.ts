@@ -11,6 +11,8 @@ import {
   validReplayManifest,
   validReplayMap,
 } from "./replay-format";
+import { type ReplayHighlight, validHighlights } from "./replay-highlights";
+import { puckBytes, type ReplayPuckPath, validPuckPaths } from "./replay-puck";
 import {
   appendSightings,
   findSightings,
@@ -20,7 +22,6 @@ import {
 } from "./replay-sightings";
 import { archivePrefix } from "./replays";
 import type { ReviewedClip } from "./video-api";
-
 export type ReplayStored = { parts: number; mapped: boolean; master?: true };
 export type Transfer = ReplayStored & {
   version: string;
@@ -68,10 +69,12 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
   )
     return [];
   const keys = [prefix + (entry.master ? "master.json" : "index.json")];
+  if (!entry.master && prefix.startsWith("replays/"))
+    keys.push(`${prefix}highlights.json`);
   // Cleanup can run after a failed publication, without a sidecar receipt.
   // A retained raw master must never keep a discarded map's sightings.
   if (entry.mapped && !entry.master && prefix.startsWith("replays/"))
-    keys.push(`${prefix}sightings.json`);
+    keys.push(`${prefix}sightings.json`, `${prefix}puck.json`);
   for (let i = 0; i < entry.parts; i++) {
     keys.push(`${prefix + i}.mp4`);
     if (entry.mapped) keys.push(`${prefix + i}.json`);
@@ -226,6 +229,8 @@ export async function transferParts(
   transfer: Transfer,
   source?: number[],
   saved?: Transfer,
+  highlights?: ReplayHighlight[],
+  puckPaths?: ReplayPuckPath[],
 ): Promise<boolean> {
   const prefix = archivePrefix(
     job.guildId,
@@ -288,7 +293,40 @@ export async function transferParts(
       transfer.sightings = appendSightings(transfer.sightings ?? [], sightings);
   }
   if (transfer.next !== transfer.parts) return false;
+  if (
+    job.level === "own" &&
+    job.kind !== "practice" &&
+    !transfer.master &&
+    highlights?.length &&
+    validHighlights(highlights, index)
+  ) {
+    await delivery(() =>
+      bucket.put(
+        `${prefix}highlights.json`,
+        JSON.stringify(highlights),
+        privateOptions("application/json"),
+      ),
+    );
+  }
   if (collect) {
+    // Independent of the two-reader event gate. This is a measured layer
+    // on the selected camera only, never a goal, a pass or puck ownership.
+    if (
+      job.kind !== "practice" &&
+      puckPaths?.length &&
+      validPuckPaths(puckPaths, index)
+    ) {
+      const paths = JSON.stringify(puckPaths);
+      if (paths.length <= puckBytes) {
+        await delivery(() =>
+          bucket.put(
+            `${prefix}puck.json`,
+            paths,
+            privateOptions("application/json"),
+          ),
+        );
+      }
+    }
     const path = `${prefix}sightings.json`;
     // Valid tuples contain only bounded integers, brackets and commas.
     const items = transfer.sightings;

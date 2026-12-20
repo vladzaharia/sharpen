@@ -14,7 +14,9 @@ import {
   type Update,
 } from "./jobs";
 import { cachedClipCount, type ReplayManifest } from "./replay-format";
+import { type ReplayHighlight, validHighlights } from "./replay-highlights";
 import { validColor } from "./replay-print";
+import type { ReplayPuckPath } from "./replay-puck";
 import {
   clearFilm,
   DeliveryError,
@@ -40,6 +42,8 @@ type Complete = Debits & {
   state: "complete";
   reviewed: number;
   clips: ReviewedClip[];
+  highlights?: ReplayHighlight[];
+  puckPaths?: ReplayPuckPath[];
   coverage: Coverage;
   cache: boolean;
   cachedClips?: number;
@@ -274,6 +278,10 @@ export class HoneRunner extends DurableObject<Env> {
               : ready(run.replay)
             : undefined;
       const keep = new Set(keysForReplay(prefix, kept));
+      if (reply.state !== "complete") {
+        keep.delete(`${prefix}highlights.json`);
+        keep.delete(`${prefix}puck.json`);
+      }
       // Index last, and retain the base movie only when Workshop has a receipt.
       for (const path of new Set([
         ...keysForReplay(prefix, run.master),
@@ -518,6 +526,12 @@ export class HoneRunner extends DurableObject<Env> {
           result.clips,
           result.reviewed,
           result.cache,
+          ...(result.highlights === undefined
+            ? []
+            : ["highlights", result.highlights]),
+          ...(result.puckPaths === undefined
+            ? []
+            : ["puckPaths", result.puckPaths]),
           ...(result.cachedClips === undefined ? [] : [result.cachedClips]),
         ]),
       ),
@@ -605,6 +619,18 @@ export class HoneRunner extends DurableObject<Env> {
           replay,
           keep.source,
           run.master,
+          job.level === "own" &&
+            job.kind !== "practice" &&
+            Number.isSafeInteger(result.reviewed) &&
+            result.reviewed > 0 &&
+            result.reviewed <= job.quote.clips &&
+            result.clips.length <= result.reviewed &&
+            usage.openaiMicros > 0 &&
+            usage.anthropicMicros > 0 &&
+            validHighlights(result.highlights, keep.replay, result.reviewed)
+            ? result.highlights
+            : undefined,
+          result.puckPaths,
         ))
       )
         return this.next(run, 1);

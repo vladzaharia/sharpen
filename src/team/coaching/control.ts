@@ -1,6 +1,7 @@
+import { type ControlWindows, controlLimit } from "./control-windows";
 import { assignedNumbers } from "./identity";
 import { printColor, validColor } from "./replay-print";
-import type { Side } from "./topics";
+import type { Angle, Side } from "./topics";
 import type { ControlSample, ReviewedClip } from "./video-api";
 
 type Clock = {
@@ -31,13 +32,17 @@ const ms = (n: number) => Math.round(n * 1000);
 /** Only adjacent, corroborated observations can claim duration. Keep jersey
  * identity tied to the validated action in the same clip and on the same side. */
 export function admittedSamples(
-  clip: ReviewedClip,
+  clip: Pick<ReviewedClip, "start" | "end" | "samples" | "angle">,
   side: Side | null,
   known: Set<number>,
   session = false,
 ) {
   const samples = clip.samples;
-  if (!Array.isArray(samples) || samples.length > 20 || clip.angle !== "rink")
+  if (
+    !Array.isArray(samples) ||
+    samples.length > controlLimit ||
+    clip.angle !== "rink"
+  )
     return [];
   let last = clip.start;
   const safe: ControlSample[] = [];
@@ -104,12 +109,13 @@ export function combine(
   samples: ControlSample[],
   numbers: Map<number, string>,
   practice: boolean,
+  windows?: ControlWindows,
 ) {
   const edges: Marker[] = [];
   for (const sample of samples) {
     edges.push(
-      { time: ms(sample.start), sample, add: true },
-      { time: ms(sample.end), sample, add: false },
+      { time: sample.start, sample, add: true },
+      { time: sample.end, sample, add: false },
     );
   }
   const active = new Set<ControlSample>();
@@ -117,7 +123,9 @@ export function combine(
   const identities = new Map<string, PlayerClock>();
   let previous = 0;
   for (const { time, sample, add } of edges.sort((a, b) => a.time - b.time)) {
-    const duration = time - previous;
+    // Keep the original fractional endpoints for playback. Round only the
+    // clock edges so the union still counts exactly the same milliseconds.
+    const duration = ms(time) - ms(previous);
     if (active.size && duration > 0) {
       const entries = [...active];
       const first = entries[0];
@@ -128,6 +136,7 @@ export function combine(
         const number = entries.every((e) => e.number === first.number)
           ? first.number
           : undefined;
+        windows?.record(previous, time, entries, control, number);
         if (!practice) increment(team, control, duration);
         for (const jersey of first.visible ?? []) {
           const id = numbers.get(jersey);
@@ -173,6 +182,10 @@ type Source = {
   away_name: string;
   kind: string;
   observed: number | null;
+  angle?: Angle;
+  start?: number;
+  end?: number;
+  replay?: number;
 };
 
 // A print is local to one recording. Check every visible player against
@@ -183,6 +196,7 @@ function gameClock(
   clips: Source[],
   person: string | undefined,
   staff: boolean,
+  windows?: ControlWindows,
 ): ClipTimes | undefined {
   const first = clips[0];
   if (!first) return;
@@ -230,20 +244,56 @@ function gameClock(
       (practice && !staff && (own === undefined || !keys?.has(own)))
     )
       continue;
-    const intervals = JSON.parse(row.samples) as ControlSample[];
+    let intervals: ControlSample[];
+    try {
+      intervals = JSON.parse(row.samples);
+    } catch {
+      continue;
+    }
     if (
+      !Array.isArray(intervals) ||
+      intervals.length > controlLimit ||
       intervals.some(
         (s) =>
+          !s ||
           (s.number != null && !keys?.has(s.number)) ||
-          s.visible?.some((n) => !keys?.has(n)),
+          (s.visible != null &&
+            (!Array.isArray(s.visible) ||
+              s.visible.some((n) => !keys?.has(n)))),
       )
     )
       continue;
+    const { start, end, angle, our_side: side } = row;
+    if (start !== undefined && end !== undefined && angle !== undefined) {
+      // Recheck the stored series against its own cut. A legacy clock row
+      // without a camera or bounds can never add a replay citation.
+      intervals = admittedSamples(
+        { start, end, angle, samples: intervals },
+        side,
+        keys ?? new Set(),
+        practice,
+      );
+      if (
+        side &&
+        row.replay === 1 &&
+        intervals.length &&
+        start >= 0 &&
+        end - start <= 60
+      )
+        windows?.bind(
+          row.clip,
+          row.job,
+          side,
+          practice,
+          !staff && own !== undefined && keys?.has(own) ? own : undefined,
+          intervals,
+        );
+    }
     samples.push(...intervals);
   }
   const numbers = staff ? owners : new Map<number, string>();
   if (!staff && person && own !== undefined) numbers.set(own, person);
-  const { clock, players } = combine(samples, numbers, practice);
+  const { clock, players } = combine(samples, numbers, practice, windows);
   if (clock.home + clock.away > 0 || players.length)
     return {
       id: first.game,
@@ -262,6 +312,7 @@ export function measuredGames(
   rows: Source[],
   person: string | undefined,
   staff: boolean,
+  windows?: ControlWindows,
 ) {
   const groups = new Map<string, Map<string, Source>>();
   for (const row of rows) {
@@ -274,7 +325,14 @@ export function measuredGames(
   }
   const result: ClipTimes[] = [];
   for (const clips of groups.values()) {
-    const measured = gameClock(sql, team, [...clips.values()], person, staff);
+    const measured = gameClock(
+      sql,
+      team,
+      [...clips.values()],
+      person,
+      staff,
+      windows,
+    );
     if (measured) result.push(measured);
   }
   return result;

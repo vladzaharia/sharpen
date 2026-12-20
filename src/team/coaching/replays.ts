@@ -14,6 +14,7 @@ export type ReplayLocation = {
   seconds: number;
   history?: true;
   fullGame?: true;
+  replayOnly?: true;
   expected?: { parts: number; mapped: boolean };
   master?: true;
   window?: { start: number; end: number };
@@ -123,8 +124,9 @@ export function replayLocation(
       parts: number;
       mapped: number;
       master: number | null;
+      active: number;
     }>(
-      `SELECT j.level,j.ends_at-j.starts_at seconds,c.start,c.end,json_extract(j.coverage,'$.replay.parts') parts,json_extract(j.coverage,'$.replay.mapped') mapped,json_type(j.coverage,'$.replay.master')='true' master
+      `SELECT j.level,j.active,j.ends_at-j.starts_at seconds,c.start,c.end,json_extract(j.coverage,'$.replay.parts') parts,json_extract(j.coverage,'$.replay.mapped') mapped,json_type(j.coverage,'$.replay.master')='true' master
    FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id LEFT JOIN hone_clips c ON c.job=j.id AND c.id=?4 AND c.angle='rink' AND c.expires>?2
    WHERE ${published} AND j.id=?3`,
       teamId,
@@ -143,6 +145,7 @@ export function replayLocation(
       seconds: row.seconds,
       expected,
       ...(full && { fullGame: true as const }),
+      ...(row.active !== 1 && { replayOnly: true as const }),
       ...(row.master === 1 && { master: true as const }),
     };
   if (

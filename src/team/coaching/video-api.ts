@@ -72,6 +72,8 @@ export type Read = {
   numberConfidence?: number;
   seenAt?: [number, number];
   jerseyPoints?: JerseyPoints;
+  // Display-only competitive replay proof. Never a roster or control key.
+  mapColor?: number;
   unit?: number[];
 };
 export type ControlSample = {

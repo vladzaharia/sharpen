@@ -217,6 +217,52 @@ describe("Private jersey citations", () => {
       ]);
     }));
 
+  it("colors only the matched game moment without changing the player control key", () =>
+    db((sql) => {
+      const seenAt: [number, number] = [3.2, 4.2];
+      const id = "e119c8fe-3c35-4539-a432-22ac84985581";
+      const cut = clip(0, { seenAt, jerseyPoints: points, mapColor: 9 });
+      cut.samples = [
+        { start: 3.2, end: 4.2, control: "home", number: 0, visible: [0] },
+      ];
+      record(sql, id, [
+        cut,
+        clip(10, { seenAt: [13, 14], jerseyPoints: reverse, mapColor: 17 }),
+      ]);
+      const read = () => report(sql).personal[0]?.games[0];
+      expect(read()?.clips[0]?.print).toStrictEqual({ number: 0, seenAt });
+      publish(sql, id);
+      const game = read();
+      expect(game?.print).toStrictEqual({ number: 0 });
+      expect(game?.clips[0]?.print).toStrictEqual({
+        number: 0,
+        seenAt,
+        color: 9,
+        points,
+      });
+      expect(game?.clips[0]?.control).toEqual([
+        { start: 3.2, end: 4.2, control: "player" },
+      ]);
+      expect(game?.clips[1]?.print).toStrictEqual({
+        number: 0,
+        seenAt: [13, 14],
+        points: reverse,
+      });
+      expectAnonymous(report(sql, "t-b"));
+      for (const damaged of [
+        { points, color: 0 },
+        { points, color: "9" },
+        { points, color: 9, number: 1 },
+        { points: [points[0]], color: 9 },
+      ]) {
+        sql.exec(
+          "UPDATE hone_reads SET jersey_points=?",
+          JSON.stringify(damaged),
+        );
+        expect(read()?.clips[0]?.print).toStrictEqual({ number: 0, seenAt });
+      }
+    }));
+
   it("omits a pair even one microsecond short of 400 ms without suppressing the finding", () =>
     db((sql) => {
       record(sql, "short", [
