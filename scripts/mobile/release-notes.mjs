@@ -4,12 +4,12 @@ const tests = {
   Stride: {
     plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Tap Follow trip for a game. Try Directions and Rink details. In Settings → Travel times, add 10 minutes to your usual drive. Check that you leave earlier and puck drop stays put. Restore it and tap Unpin.",
+    play: "Add the Next game widget. Resize it. Check Leave by and your jersey. Try Rink details when you get dressed.\nTap Follow trip. Add 10 minutes in Settings → Travel times. Check that you leave earlier and puck drop stays put. Restore it. Tap Unpin.",
   },
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "Tap Follow team as a captain or alternate. Compare replies with arrivals in Roll call. Open Wrap-up after play. Unpin. Check for duplicates in Settings → Calendar sync.",
+    play: "Add the Next game widget. Compare replies, then arrivals in Roll call. Resize it.\nTap Follow team. Check Wrap-up after play. Tap Unpin. Check for duplicates in Settings → Calendar sync.",
   },
 };
 
@@ -29,6 +29,12 @@ export function whatToTest(app, version, code) {
   if (app === "Stride")
     return `${app} ${version} (${code})
 
+Try the new Next game widget
+
+Open a game you’re in. Add Stride’s small and medium widgets to your Home Screen. Check the team and puck drop. For a trip with a drive, look for Leave by closer to the game. Compare it with your trip. Check the jersey and duty count if assigned. Try Directions on the medium widget before leaving. When it’s time to dress, tap Rink details. Check that it opens the same game.
+
+Switch to a tinted Home Screen if your phone offers it. Can you still read the time at a glance?
+
 Follow your trip from packing to the drive home
 
 1. Open a game or practice you’re in. Tap Follow trip. On iOS 26 or later you can choose it ahead of time. Look for the Live Activity closer to your trip.
@@ -45,8 +51,14 @@ ${appearance}
 
 Sign in from a game link with Discord. If offered, try your linked email with its six-digit code or use Apple or Google. ${end}
 
-Send TestFlight feedback with the step, device, iOS version, expected and displayed time, and whether the phone was locked. Leave out codes, links, names and team details.`;
+Send TestFlight feedback with the step, widget size, device, iOS version, expected and displayed time, and whether the phone was locked. Leave out codes, links, names and team details.`;
   return `${app} ${version} (${code})
+
+Try the new Next game widget
+
+Open your team’s game. Add Rally’s small and medium widgets to your Home Screen. Compare missing replies and goalie coverage with Team. Within 90 minutes of puck drop, compare the filled marks on the medium widget with recorded arrivals. Over 20 expected players? Check the share of the bar that’s full. Tap Roll call on the medium widget. Leave attendance unchanged.
+
+Check the “As of” time. After five minutes without an update, look for Check replies or Check arrivals instead of an old count. Open Rally to refresh.
 
 Follow your team as a captain or alternate
 
@@ -63,19 +75,26 @@ Also try sign-in and Calendar
 Start with Discord. Cancel once, then sign in from a team link. Try a linked email with its six-digit code, Apple or Google when offered. Check that the same team opens.
 Open Settings. ${plan} ${end}
 
-Send TestFlight feedback with the step, sign-in method, device, iOS or iPadOS version and approximate time. Leave out codes, email addresses, links and player details.`;
+Send TestFlight feedback with the step, widget size, device, iOS or iPadOS version and approximate time. Leave out codes, email addresses, links and player details.`;
 }
 
 export function playNotes(app) {
   return `${checks(app).play}
 
-In Settings → Theme, try Team light with a Team dark app icon. Check your home screen. Try Enamel, Clean or Cut Steel with App color.
+In Settings → Theme, try Team light with a Team dark icon. Try Enamel, Clean or Cut Steel with App color.
 
-Start with Discord. Try linked email, Apple or Google if offered. Report the step, phone and Android version. Leave out names and codes.`;
+Sign in with Discord. Try linked email, Apple or Google if offered. Report widget size, phone and Android version. Leave out names and codes.`;
 }
 
 export function androidNotes(code) {
-  return `## Colors and app icon
+  return `## Next game widgets
+
+Add Stride or Rally to your Home screen from Widgets. Drag the edges to resize.
+
+• Stride puts your next time up front. Check when to leave, then when to arrive and get dressed. On a wider widget, try Directions before leaving and Rink details when you get dressed.
+• Rally puts team needs first. Check outstanding replies and goalie coverage. Near puck drop, the filled marks show arrivals in Roll call. Open Rally for fresh numbers if the count disappears.
+
+## Colors and app icon
 
 In Settings → Theme, set your colors and app icon separately. Choose Team color for a solid tile or Team light and Team dark for jersey colors. Enamel is the default. Try Clean or Cut Steel with App color or Sharpen.
 
