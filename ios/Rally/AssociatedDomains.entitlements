@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>aps-environment</key>
+  <string>development</string>
+  <key>keychain-access-groups</key>
+  <array>
+    <string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <string>$(AppIdentifierPrefix)$(SHARPEN_PARENT_ID).glance</string>
+  </array>
+  <key>com.apple.developer.associated-domains</key>
+  <array>
+    <string>applinks:$(PRODUCT_HOST)</string>
+    <string>webcredentials:$(PRODUCT_HOST)</string>
+  </array>
+</dict>
+</plist>

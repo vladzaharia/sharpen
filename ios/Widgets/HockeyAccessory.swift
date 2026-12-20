@@ -40,7 +40,11 @@ struct HockeyAccessory: View {
                 if entry.kind == .training {
                     VStack(spacing: 0) {
                         mark
-                        Text("Train").font(.caption2.bold())
+                        #if STRIDE
+                            Text("Train").font(.caption2.bold())
+                        #else
+                            Text(text).font(.caption2.bold().width(.condensed))
+                        #endif
                     }
                 } else {
                     Image(systemName: symbol).font(.title3.bold())

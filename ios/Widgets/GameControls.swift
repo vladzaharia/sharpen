@@ -23,10 +23,10 @@ struct TrainingControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "OpenTraining") {
             ControlWidgetButton(action: OpenHockeyTask(.training)) {
-                Label("Training", systemImage: "figure.strengthtraining.functional")
+                Label(HockeyWidgetKind.training.title, systemImage: HockeyWidgetKind.training.symbol)
             }
         }
-        .displayName("Training")
+        .displayName(ChooseTraining.title)
     }
 }
 

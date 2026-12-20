@@ -110,7 +110,7 @@ struct TrainingWidget: Widget {
             GameWidgetView(entry: $0)
         }
         .contentMarginsDisabled()
-        .configurationDisplayName("Training")
+        .configurationDisplayName(HockeyWidgetKind.training.title)
         .supportedFamilies(WidgetFamily.hockeyFamilies)
     }
 }

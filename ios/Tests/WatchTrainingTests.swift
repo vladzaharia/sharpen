@@ -1,10 +1,6 @@
 import XCTest
 
-#if STRIDE
-    @testable import Stride
-#else
-    @testable import Rally
-#endif
+@testable import Stride
 
 final class WatchTrainingTests: XCTestCase {
     let member = String(repeating: "a", count: 32)

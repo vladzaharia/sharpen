@@ -23,10 +23,11 @@ extension HockeyWidgetKind {
         switch self {
         case .next: "Next game"
         case .schedule: "Schedule"
-        case .training: "Training"
         #if STRIDE
+            case .training: "Training"
             case .kit: "My kit"
         #else
+            case .training: "Practice"
             case .roll: "Roll call"
         #endif
         }
@@ -36,13 +37,23 @@ extension HockeyWidgetKind {
         switch self {
         case .next: "figure.hockey"
         case .schedule: "calendar"
-        case .training: "figure.strengthtraining.functional"
         #if STRIDE
+            case .training: "figure.strengthtraining.functional"
             case .kit: "bag.fill"
         #else
+            case .training: "figure.hockey"
             case .roll: "person.3.fill"
         #endif
         }
+    }
+
+    var emptyTitle: String {
+        guard self == .training else { return "No upcoming games" }
+        #if STRIDE
+            return "No training"
+        #else
+            return "No practice plan"
+        #endif
     }
 }
 
@@ -89,7 +100,7 @@ struct WidgetFace: View {
                                 .font(.system(size: layout.expanded ? 60 : 35, weight: .bold))
                                 .foregroundStyle(color ? BoardStyle.action : .primary)
                                 .widgetAccentable().accessibilityHidden(true)
-                            Text(entry.hasAccount ? (entry.kind == .training ? "No training" : "No upcoming games") : entry.kind.title)
+                            Text(entry.hasAccount ? entry.kind.emptyTitle : entry.kind.title)
                                 .font(.headline)
                             Text(BoardStyle.open).font(.subheadline.weight(.medium))
                         }

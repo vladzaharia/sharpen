@@ -13,6 +13,13 @@ struct TrainingView: View {
     private var extra: Bool { layout.landscape || layout.portrait }
     private var diagram: TrainingDiagram? { TrainingDiagram(board, target: target) }
 
+    private var library: Bool {
+        #if STRIDE
+            if target == .workouts { return true }
+        #endif
+        return target == .onIce
+    }
+
     var body: some View {
         let grid = layout.landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         grid {
@@ -34,7 +41,9 @@ struct TrainingView: View {
                         if let diagram {
                             DrillPreview(diagram: diagram, target: target, color: color, compact: false)
                         }
-                        if target == .resume || target == .workouts { otherTraining }
+                        #if STRIDE
+                            if target == .resume || target == .workouts { otherTraining }
+                        #endif
                     }
                     controls
                 }
@@ -47,30 +56,34 @@ struct TrainingView: View {
     @ViewBuilder
     private var headline: some View {
         switch target {
-        case .resume:
-            if let workout = board.away {
-                VStack(spacing: square ? 0 : 3) {
-                    Text(workout.progress).font(square ? .caption.bold() : .headline.bold())
-                    if let dose = workout.dose {
-                        Text(dose.value)
-                            .font(.system(size: square ? 39 : 57, weight: .black).width(.condensed))
-                        Text(dose.qualifier)
-                            .font(.system(size: square ? 14 : 18, weight: .heavy))
-                            .lineLimit(square ? 1 : 2).multilineTextAlignment(.center)
-                    } else {
-                        Text(workout.reps)
-                            .font(.system(size: square ? 15 : 19, weight: .heavy).width(.condensed))
-                            .lineLimit(4).minimumScaleFactor(0.68)
-                            .multilineTextAlignment(.center)
+        #if STRIDE
+            case .resume:
+                if let workout = board.away {
+                    VStack(spacing: square ? 0 : 3) {
+                        Text(workout.progress).font(square ? .caption.bold() : .headline.bold())
+                        if let dose = workout.dose {
+                            Text(dose.value)
+                                .font(.system(size: square ? 39 : 57, weight: .black).width(.condensed))
+                            Text(dose.qualifier)
+                                .font(.system(size: square ? 14 : 18, weight: .heavy))
+                                .lineLimit(square ? 1 : 2).multilineTextAlignment(.center)
+                        } else {
+                            Text(workout.reps)
+                                .font(.system(size: square ? 15 : 19, weight: .heavy).width(.condensed))
+                                .lineLimit(4).minimumScaleFactor(0.68)
+                                .multilineTextAlignment(.center)
+                        }
+                        if !square {
+                            Arrivals(here: workout.done, total: workout.total)
+                                .frame(height: 6).padding(.top, 4).accessibilityHidden(true)
+                        }
                     }
-                    if !square {
-                        Arrivals(here: workout.done, total: workout.total)
-                            .frame(height: 6).padding(.top, 4).accessibilityHidden(true)
-                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(workout.progress), \(workout.reps)")
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(workout.progress), \(workout.reps)")
-            }
+            case .workouts:
+                libraryTitle("Workouts", icon: "dumbbell.fill")
+        #endif
         case .plan:
             if let ice = board.ice {
                 duration(ice.minutes, label: "OnIce plan",
@@ -88,11 +101,15 @@ struct TrainingView: View {
                 Text("drills").font(square ? .caption.bold() : .headline.bold())
             }
         default:
-            VStack(spacing: 4) {
-                Image(systemName: target == .workouts ? "dumbbell.fill" : "figure.hockey")
-                    .font(.system(size: square ? 36 : 48, weight: .bold)).accessibilityHidden(true)
-                Text(target == .workouts ? "Workouts" : "OnIce").font(.title2.weight(.heavy))
-            }
+            libraryTitle("OnIce", icon: "figure.hockey")
+        }
+    }
+
+    private func libraryTitle(_ title: String, icon: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: square ? 36 : 48, weight: .bold)).accessibilityHidden(true)
+            Text(title).font(.title2.weight(.heavy))
         }
     }
 
@@ -112,7 +129,7 @@ struct TrainingView: View {
 
     private var summary: some View {
         VStack(alignment: square ? .center : .leading, spacing: square ? 2 : 5) {
-            if !square || (target == .plan && board.ice?.pace == nil) || target == .onIce || target == .workouts {
+            if !square || (target == .plan && board.ice?.pace == nil) || library {
                 HStack(spacing: 6) {
                     BoardIdentity(team: board.team, color: color, compact: square)
                     if board.tier != .training {
@@ -123,12 +140,15 @@ struct TrainingView: View {
                     }
                 }
             }
-            if let workout = board.away, target == .resume {
-                Text(workout.move)
-                    .font(square ? .subheadline.bold() : .title3.bold()).lineLimit(square ? 1 : 2)
-                Text(workout.completed)
-                    .font(square ? .caption.bold() : .footnote.bold()).foregroundStyle(lime)
-            } else if let plan = board.ice, target == .plan {
+            #if STRIDE
+                if let workout = board.away, target == .resume {
+                    Text(workout.move)
+                        .font(square ? .subheadline.bold() : .title3.bold()).lineLimit(square ? 1 : 2)
+                    Text(workout.completed)
+                        .font(square ? .caption.bold() : .footnote.bold()).foregroundStyle(lime)
+                }
+            #endif
+            if let plan = board.ice, target == .plan {
                 Text(plan.group).font(square ? .caption.bold() : .subheadline.bold()).foregroundStyle(lime)
                 if let pace = plan.pace { Text(pace).font(.footnote.bold()) }
                 if layout.expanded && !extra && color, let item = diagram, let image = item.image {
@@ -140,19 +160,21 @@ struct TrainingView: View {
                 Text(drill.title)
                     .font(square ? .headline.bold() : .title3.bold()).foregroundStyle(lime).lineLimit(2)
                     .multilineTextAlignment(square ? .center : .leading)
-            } else if layout.expanded && target == .onIce {
-                Text("Drill library").font(.headline.bold()).foregroundStyle(lime)
-            } else if !layout.expanded {
-                Text(target == .workouts ? "Choose workout" : "Browse drills")
-                    .font(.subheadline.bold()).foregroundStyle(lime)
+            } else if library {
+                if layout.expanded {
+                    if target == .onIce { Text("Drill library").font(.headline.bold()).foregroundStyle(lime) }
+                } else {
+                    Text(label(target)).font(.subheadline.bold()).foregroundStyle(lime)
+                }
             }
             if !square && !layout.expanded {
                 if let plan = board.ice, target == .plan, let first = plan.drills.first {
                     Text("First · \(first)").font(.footnote.weight(.medium))
-                } else if target == .resume {
-                    stamp
                 }
-                if target != .onIce && target != .workouts {
+                #if STRIDE
+                    if target == .resume { stamp }
+                #endif
+                if !library {
                     Spacer(minLength: 0)
                     action(target)
                 }
@@ -161,65 +183,76 @@ struct TrainingView: View {
         .frame(maxWidth: .infinity, alignment: square ? .center : .leading)
     }
 
-    private var stamp: some View {
-        Text("As of \(board.checked.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
-            .font(.caption).opacity(0.84)
-    }
+    #if STRIDE
+        private var stamp: some View {
+            Text("As of \(board.checked.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
+                .font(.caption).opacity(0.84)
+        }
+    #endif
 
     @ViewBuilder
     private var details: some View {
-        if let plan = board.ice, target == .plan {
-            GeometryReader { proxy in
-                let count = min(plan.drills.count, max(1, Int(proxy.size.height / 26)))
-                VStack(spacing: 0) {
-                    ForEach(0..<count, id: \.self) { index in
-                        if index > 0 { Divider().overlay(Color.primary.opacity(0.15)) }
-                        HStack(spacing: 9) {
-                            Text(verbatim: String(index + 1)).foregroundStyle(lime)
-                                .font(.headline.weight(.heavy)).frame(width: 22)
-                            Text(plan.drills[index]).font(.subheadline.bold())
-                            Spacer(minLength: 2)
-                            if let minutes = plan.durations, minutes.indices.contains(index) {
-                                Text("\(minutes[index]) min").font(.subheadline.bold()).layoutPriority(1)
+        switch target {
+        case .plan:
+            if let plan = board.ice {
+                GeometryReader { proxy in
+                    let count = min(plan.drills.count, max(1, Int(proxy.size.height / 26)))
+                    VStack(spacing: 0) {
+                        ForEach(0..<count, id: \.self) { index in
+                            if index > 0 { Divider().overlay(Color.primary.opacity(0.15)) }
+                            HStack(spacing: 9) {
+                                Text(verbatim: String(index + 1)).foregroundStyle(lime)
+                                    .font(.headline.weight(.heavy)).frame(width: 22)
+                                Text(plan.drills[index]).font(.subheadline.bold())
+                                Spacer(minLength: 2)
+                                if let minutes = plan.durations, minutes.indices.contains(index) {
+                                    Text("\(minutes[index]) min").font(.subheadline.bold()).layoutPriority(1)
+                                }
                             }
+                            .frame(maxHeight: .infinity)
+                            .accessibilityElement(children: .combine)
                         }
-                        .frame(maxHeight: .infinity)
-                        .accessibilityElement(children: .combine)
                     }
                 }
+                .padding(layout.landscape ? 16 : 0)
             }
-            .padding(layout.landscape ? 16 : 0)
-        } else if let workout = board.away, target == .resume {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(workout.title).font(.headline.bold()).lineLimit(2)
-                    Spacer(minLength: 0)
-                    stamp.layoutPriority(1)
+        #if STRIDE
+            case .resume:
+                if let workout = board.away {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(workout.title).font(.headline.bold()).lineLimit(2)
+                            Spacer(minLength: 0)
+                            stamp.layoutPriority(1)
+                        }
+                        if let equipment = workout.equipment {
+                            Text(equipment).font(.subheadline.weight(.medium)).lineLimit(2)
+                        }
+                        if let next = workout.next {
+                            Text("Next · \(next)").font(.subheadline.bold()).foregroundStyle(lime)
+                        }
+                    }
+                    .padding(layout.landscape ? 16 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
-                if let equipment = workout.equipment {
-                    Text(equipment).font(.subheadline.weight(.medium)).lineLimit(2)
-                }
-                if let next = workout.next {
-                    Text("Next · \(next)").font(.subheadline.bold()).foregroundStyle(lime)
-                }
-            }
-            .padding(layout.landscape ? 16 : 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        } else if extra {
-            if target != .workouts {
+            case .workouts where extra:
+                EmptyView()
+        #endif
+        default:
+            if extra {
                 otherTraining.padding(.horizontal, 16)
+            } else if let diagram {
+                DrillPreview(diagram: diagram, target: target, color: color, compact: true)
+                    .frame(maxHeight: .infinity)
+            } else {
+                otherTraining
             }
-        } else if let diagram {
-            DrillPreview(diagram: diagram, target: target, color: color, compact: true)
-                .frame(maxHeight: .infinity)
-        } else {
-            otherTraining
         }
     }
 
     private var otherTraining: some View {
         VStack(spacing: 10) {
-            if target == .onIce && board.ice == nil && board.favorite == nil && board.away == nil {
+            if target == .onIce && board.ice == nil && board.favorite == nil && !board.hasWorkout {
                 ForEach(TrainingDiagram.groups, id: \.name) { group in
                     HStack {
                         Text(group.name).font(.subheadline.bold())
@@ -235,15 +268,19 @@ struct TrainingView: View {
             if let drill = board.favorite, target != .favorite, target != .plan {
                 alternate(.favorite, title: drill.title, detail: "\(drill.minutes) min")
             }
-            if let workout = board.away, board.tier == .plus, target != .resume {
-                alternate(.resume, title: workout.move, detail: workout.completed)
-            }
+            #if STRIDE
+                if let workout = board.away, board.tier == .plus, target != .resume {
+                    alternate(.resume, title: workout.move, detail: workout.completed)
+                }
+            #endif
             if target != .onIce {
                 alternate(.onIce, title: "Browse drills", detail: nil)
             }
-            if board.tier == .plus, target != .workouts, board.away == nil {
-                alternate(.workouts, title: "Workouts", detail: nil)
-            }
+            #if STRIDE
+                if board.tier == .plus, target != .workouts, board.away == nil {
+                    alternate(.workouts, title: "Workouts", detail: nil)
+                }
+            #endif
         }
         .frame(maxHeight: .infinity)
     }
@@ -265,26 +302,28 @@ struct TrainingView: View {
     private var controls: some View {
         HStack(spacing: 8) {
             action(target)
-            if target == .plan || (target == .resume && !extra) {
-                if target == .resume && board.ice != nil {
-                    action(.plan)
-                } else if board.favorite != nil {
-                    action(.favorite)
-                } else {
-                    action(.onIce)
+            if target == .plan { action(board.favorite != nil ? .favorite : .onIce) }
+            #if STRIDE
+                if target == .resume && !extra {
+                    action(board.ice != nil ? .plan : board.favorite != nil ? .favorite : .onIce)
                 }
-            }
+            #endif
         }
     }
 
-    private func action(_ task: WidgetTarget) -> some View {
-        let label = switch task {
-        case .resume: "Resume"
-        case .workouts: "Choose workout"
+    private func label(_ task: WidgetTarget) -> String {
+        switch task {
+        #if STRIDE
+            case .resume: "Resume"
+            case .workouts: "Choose workout"
+        #endif
         case .plan: "Open plan"
         case .favorite: target == task ? "Open drill" : "Favorite drill"
         default: "Browse drills"
         }
-        return BoardAction(title: label, url: entry.url(task), color: color, accent: BoardStyle.lime)
+    }
+
+    private func action(_ task: WidgetTarget) -> some View {
+        BoardAction(title: label(task), url: entry.url(task), color: color, accent: BoardStyle.lime)
     }
 }

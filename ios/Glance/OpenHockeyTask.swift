@@ -98,7 +98,7 @@ enum HockeyTask: String, AppEnum {
         #if STRIDE
             [.next: "Next game", .training: "Training", .subs: "Sub availability", .bag: "Pack my bag", .rink: "At the rink"]
         #else
-            [.next: "Next game", .training: "Training", .roll: "Roll call"]
+            [.next: "Next game", .training: "Practice", .roll: "Roll call"]
         #endif
     }
 }

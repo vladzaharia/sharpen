@@ -18,7 +18,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var document = 0
 
     func attach(to web: WKWebView, owner: AppController) {
-        WatchTraining.shared.activate()
+        #if STRIDE
+            WatchTraining.shared.activate()
+        #endif
         self.web = web
         self.owner = owner
         sheets.presenter = owner
@@ -102,22 +104,26 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         BackgroundPlans.cancel()
         HockeySearch.clear()
         GameGlances.clear()
-        WatchTraining.shared.clear()
+        #if STRIDE
+            WatchTraining.shared.clear()
+        #endif
         store.clear()
         PlanNotifications.clear()
     }
 
-    // The event carries no workout data. A fresh main-frame bridge request
-    // must still present the active account, team and member.
-    func watchChanged(workout: Bool = false) {
-        guard let web, let url = web.url,
-            Self.accepts(mainFrame: true, scheme: url.scheme ?? "", host: url.host ?? "",
-                         port: url.port ?? 0, document: url, current: web.url)
-        else { return }
-        web.evaluateJavaScript(workout
-            ? "window.dispatchEvent(new Event('sharpenworkout'))"
-            : "window.dispatchEvent(new Event('sharpenwatchchange'))")
-    }
+    #if STRIDE
+        // The event carries no workout data. A fresh main-frame bridge request
+        // must still present the active account, team and member.
+        func watchChanged(workout: Bool = false) {
+            guard let web, let url = web.url,
+                Self.accepts(mainFrame: true, scheme: url.scheme ?? "", host: url.host ?? "",
+                             port: url.port ?? 0, document: url, current: web.url)
+            else { return }
+            web.evaluateJavaScript(workout
+                ? "window.dispatchEvent(new Event('sharpenworkout'))"
+                : "window.dispatchEvent(new Event('sharpenwatchchange'))")
+        }
+    #endif
 
     func changedDocument() { document += 1 }
 
@@ -201,7 +207,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 BackgroundPlans.cancel()
                 HockeySearch.clear()
                 GameGlances.clear()
-                WatchTraining.shared.clear()
+                #if STRIDE
+                    WatchTraining.shared.clear()
+                #endif
                 store.clear()
                 PlanNotifications.clear()
                 previous = nil
@@ -229,25 +237,27 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 GameGlances.clear()
                 throw DeviceFailure.stale
             }
-        case "training":
-            guard let payload = request.training else { throw DeviceFailure.failed }
-            if let title = payload.offer?.title {
-                _ = try await sheets.ask(title, ["Send to Apple Watch"])
-                guard self.generation == generation && self.document == document
-                    && self.store.card()?.schedule.scope == schedule.scope else { throw DeviceFailure.stale }
-            }
-            result.result = try WatchTraining.shared.sync(payload, schedule: schedule, now: now)
-            return result
-        case "workout":
-            guard let workout = request.workout, AppleWorkouts.available else { throw DeviceFailure.unsupported }
-            try await workout.export(
-                at: now, to: AppleWorkouts(),
-                current: {
-                    self.generation == generation && self.document == document
-                        && self.store.card()?.schedule.scope == schedule.scope
-                },
-                confirm: { title in _ = try await self.sheets.ask(title, ["Save workout"]) })
-            return result
+        #if STRIDE
+            case "training":
+                guard let payload = request.training else { throw DeviceFailure.failed }
+                if let title = payload.offer?.title {
+                    _ = try await sheets.ask(title, ["Send to Apple Watch"])
+                    guard self.generation == generation && self.document == document
+                        && self.store.card()?.schedule.scope == schedule.scope else { throw DeviceFailure.stale }
+                }
+                result.result = try WatchTraining.shared.sync(payload, schedule: schedule, now: now)
+                return result
+            case "workout":
+                guard let workout = request.workout, AppleWorkouts.available else { throw DeviceFailure.unsupported }
+                try await workout.export(
+                    at: now, to: AppleWorkouts(),
+                    current: {
+                        self.generation == generation && self.document == document
+                            && self.store.card()?.schedule.scope == schedule.scope
+                    },
+                    confirm: { title in _ = try await self.sheets.ask(title, ["Save workout"]) })
+                return result
+        #endif
         case "follow":
             guard let enabled = request.enabled, let plan = request.plan else { throw DeviceFailure.failed }
             try await GameGlances.change(plan: plan, enabled: enabled, schedule: schedule, now: now)
@@ -506,8 +516,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         result.report(settings, for: request)
         result.following = GameGlances.current(schedule)
         result.features = ["calendar", "alerts", "save", "directions", "drive"]
-        if WatchTraining.shared.available { result.features?.append("training") }
-        if AppleWorkouts.available { result.features?.append("workout") }
+        #if STRIDE
+            if WatchTraining.shared.available { result.features?.append("training") }
+            if AppleWorkouts.available { result.features?.append("workout") }
+        #endif
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if GameGlances.available {
             result.features?.append("follow")

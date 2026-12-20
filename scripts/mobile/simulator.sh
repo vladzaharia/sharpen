@@ -40,7 +40,7 @@ bundle = "here.sharpen." + app.stem.lower()
 host = info["Sharpen"]["host"]
 # Simulator entitlements are embedded in the linked executable.
 sys.path.insert(0, "scripts/mobile")
-from apple import verify_watch, verify_widget
+from apple import verify_health, verify_watch, verify_widget
 
 def read_entitlements(product):
     data = plistlib.loads((product / "Info.plist").read_bytes())
@@ -55,15 +55,13 @@ def read_entitlements(product):
 entitlements = read_entitlements(app)
 verify_widget(app, bundle, team, info, entitlements, read_entitlements)
 verify_watch(app, bundle, info)
-if (entitlements.get("com.apple.developer.healthkit") is not True
-        or not info.get("NSHealthUpdateUsageDescription") or "NSHealthShareUsageDescription" in info):
-    raise SystemExit(f"{app.stem} must request write-only workout access")
+verify_health(bundle, info, entitlements)
 identity = entitlements.get("application-identifier")
 if info["CFBundleIdentifier"] != bundle or identity != f"{team}.{bundle}":
     raise SystemExit(f"{app.stem} simulator identity does not match its public association")
 domains = entitlements.get("com.apple.developer.associated-domains", [])
 if sorted(domains) != [f"applinks:{host}", f"webcredentials:{host}"]:
     raise SystemExit(f"{app.stem} simulator is missing its exact sign-in domains")
-print(f"Verified {app.stem} simulator identity, domains, watch companion and widget isolation")
+print(f"Verified {app.stem} simulator identity, domains, Watch and Health access, and widget isolation")
 PY
 done

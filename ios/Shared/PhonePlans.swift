@@ -18,8 +18,10 @@ struct DeviceRequest: Decodable {
     var revoked: Bool?
     var ranges: [ConflictWindow]?
     var time: Int64?
-    var workout: HealthWorkout?
-    var training: TrainingRequest?
+    #if STRIDE
+        var workout: HealthWorkout?
+        var training: TrainingRequest?
+    #endif
 
     var clearsConflicts: Bool { action == "conflicts" && enabled == false && ranges?.isEmpty == true }
 
@@ -29,22 +31,26 @@ struct DeviceRequest: Decodable {
         guard request.v == 1, request.id.isToken(max: 64), request.action.isToken(max: 24) else {
             throw DeviceFailure.unsupported
         }
-        if request.action == "training" {
-            guard let payload = request.training, request.scope?.opaqueID == true,
-                let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-                command.count == 5
-            else { throw DeviceFailure.failed }
-            try payload.validate()
-        } else if request.training != nil { throw DeviceFailure.failed }
-        if request.action == "workout" {
-            guard let workout = request.workout, request.scope?.opaqueID == true,
-                let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-                command.count == 5, let payload = command["workout"] as? [String: Any], payload.count == 5
-            else { throw DeviceFailure.failed }
-            try workout.validate(now: Date().milliseconds)
-        } else if request.workout != nil {
-            throw DeviceFailure.failed
-        }
+        #if STRIDE
+            if request.action == "training" {
+                guard let payload = request.training, request.scope?.opaqueID == true,
+                    let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                    command.count == 5
+                else { throw DeviceFailure.failed }
+                try payload.validate()
+            } else if request.training != nil { throw DeviceFailure.failed }
+            if request.action == "workout" {
+                guard let workout = request.workout, request.scope?.opaqueID == true,
+                    let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                    command.count == 5, let payload = command["workout"] as? [String: Any], payload.count == 5
+                else { throw DeviceFailure.failed }
+                try workout.validate(now: Date().milliseconds)
+            } else if request.workout != nil {
+                throw DeviceFailure.failed
+            }
+        #else
+            if request.action == "training" || request.action == "workout" { throw DeviceFailure.unsupported }
+        #endif
         if let icon = request.icon {
             guard request.action == "icon", icon.isToken(max: 32) else { throw DeviceFailure.failed }
         }
@@ -75,7 +81,9 @@ struct DeviceReply: Encodable {
     var driveMinutes: Int?
     var estimatedAt: Int64?
     var features: [String]?
-    var result: TrainingResult?
+    #if STRIDE
+        var result: TrainingResult?
+    #endif
 
     mutating func record(_ issue: Error) {
         if error == nil { error = issue as? DeviceFailure ?? .failed }

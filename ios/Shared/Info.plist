@@ -12,8 +12,6 @@
   <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
-  <key>NSHealthUpdateUsageDescription</key>
-  <string>Save the hockey and strength workouts you choose to Apple Health.</string>
   <key>NSAlarmKitUsageDescription</key>
   <string>Set a wake-up alarm for the early ice times you choose.</string>
   <key>NSRemindersFullAccessUsageDescription</key>

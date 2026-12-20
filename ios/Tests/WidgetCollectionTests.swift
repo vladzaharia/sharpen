@@ -25,11 +25,13 @@ final class WidgetCollectionTests: XCTestCase {
                 ice: .init(
                     minutes: 24, people: 2, goalie: true, drills: ["Save and recover", "Post to angle"],
                     durations: [8, 6], pace: "Low shots"),
-                favorite: .init(drill: 0, title: "Staggered entry", minutes: 8),
-                away: .init(
-                    title: "My workout", move: "Step-up", reps: "5 each side", set: 2, sets: 2,
-                    done: 3, total: 8, equipment: "Low step", next: "Split squat"))
+                favorite: .init(drill: 0, title: "Staggered entry", minutes: 8))
         ]
+        #if STRIDE
+            schedule.training?[0].away = .init(
+                title: "My workout", move: "Step-up", reps: "5 each side", set: 2, sets: 2,
+                done: 3, total: 8, equipment: "Low step", next: "Split squat")
+        #endif
         return schedule
     }
 
@@ -43,12 +45,12 @@ final class WidgetCollectionTests: XCTestCase {
             for locked in [true, false] {
                 let entry = NextGameEntry(at: now.date, accessory: locked, preview: true, kind: kind, card: read())
                 XCTAssertNil(entry.destination)
-                XCTAssertNil(entry.url(.resume))
+                XCTAssertNil(entry.url(.training))
                 XCTAssertTrue(entry.isExample)
                 if kind == .training {
                     XCTAssertNil(entry.game)
                     XCTAssertEqual(entry.training?.team, locked ? nil : "Sample plan")
-                    XCTAssertNil(entry.training?.away)
+                    XCTAssertFalse(entry.training?.hasWorkout ?? false)
                 } else if !locked {
                     XCTAssertEqual(entry.game?.team, "Sample game")
                 }
@@ -110,9 +112,14 @@ final class WidgetCollectionTests: XCTestCase {
         let display = try XCTUnwrap(entry.training)
         XCTAssertEqual(display.ice?.group, "1 goalie + 1 skater")
         XCTAssertEqual(display.ice?.pace, "Low shots")
-        XCTAssertEqual(display.away?.progress, "Set 2 of 2")
-        XCTAssertEqual(display.away?.completed, "3 of 8 sets done")
-        XCTAssertEqual(display.target(for: .automatic), .resume)
+        #if STRIDE
+            XCTAssertEqual(display.away?.progress, "Set 2 of 2")
+            XCTAssertEqual(display.away?.completed, "3 of 8 sets done")
+            XCTAssertEqual(display.target(for: .automatic), .resume)
+        #else
+            XCTAssertEqual(display.target(for: .automatic), .plan)
+            XCTAssertFalse(display.hasWorkout)
+        #endif
         XCTAssertEqual(display.target(for: .ice), .plan)
         XCTAssertEqual(display.target(for: .favorite), .favorite)
         let lock = NextGameEntry(at: now.date, team: display.key, accessory: true, kind: .training, card: stored)
@@ -138,10 +145,12 @@ final class WidgetCollectionTests: XCTestCase {
         }
         let plan = current.plans[0]
         XCTAssertEqual(HockeyWidgetKind.next.controlDestination(in: card, at: now), plan.destination)
-        let workout = HockeyWidgetKind.training.controlDestination(in: card, at: now)
-        XCTAssertTrue(workout.absoluteString.contains("detail=active"))
-        XCTAssertTrue(workout.absoluteString.contains("section=away"))
-        #if RALLY
+        let openTraining = HockeyWidgetKind.training.controlDestination(in: card, at: now)
+        #if STRIDE
+            XCTAssertTrue(openTraining.absoluteString.contains("detail=active"))
+            XCTAssertTrue(openTraining.absoluteString.contains("section=away"))
+        #else
+            XCTAssertTrue(openTraining.absoluteString.contains("section=plan"))
             let open = HockeyWidgetKind.roll.controlDestination(in: card, at: plan.start - 30 * 60_000)
             XCTAssertTrue(open.absoluteString.contains("tab=roll"))
             let bench = HockeyWidgetKind.roll.controlDestination(in: card, at: plan.start)
@@ -167,7 +176,7 @@ final class WidgetCollectionTests: XCTestCase {
         func club(_ name: String, _ tier: TrainingBoard.Tier, ice: Bool = false, favorite: Bool = false) -> TrainingBoard {
             TrainingBoard(
                 key: name, team: name, tier: tier, checked: now.date, ice: ice ? full.ice : nil,
-                favorite: favorite ? full.favorite : nil, away: nil)
+                favorite: favorite ? full.favorite : nil)
         }
         let blank = club("Blue", .training)
         let favorite = club("Gold", .training, favorite: true)
@@ -178,14 +187,21 @@ final class WidgetCollectionTests: XCTestCase {
             NextGameEntry(at: now.date, team: key, kind: .training, focus: focus, card: card).training
         }
         XCTAssertEqual(selected(.automatic), plan)
-        XCTAssertEqual(selected(.workout), workouts)
+        #if STRIDE
+            XCTAssertEqual(selected(.workout), workouts)
+        #endif
         XCTAssertEqual(selected(.ice), plan)
         XCTAssertEqual(selected(.favorite), favorite)
         card.training?.append(full)
-        XCTAssertEqual(selected(.automatic), full)
-        XCTAssertEqual(selected(.workout), full)
-        XCTAssertEqual(selected(.favorite), favorite)
-        XCTAssertEqual(selected(.workout, blank.key)?.target(for: .workout), .onIce)
+        #if STRIDE
+            XCTAssertEqual(selected(.automatic), full)
+            XCTAssertEqual(selected(.workout), full)
+            XCTAssertEqual(selected(.favorite), favorite)
+            XCTAssertEqual(selected(.workout, blank.key)?.target(for: .workout), .onIce)
+        #else
+            XCTAssertEqual(selected(.automatic), plan)
+            XCTAssertEqual(selected(.favorite), favorite)
+        #endif
         XCTAssertEqual(selected(.automatic, favorite.key), favorite)
         XCTAssertNil(selected(.automatic, "former"))
     }
@@ -194,7 +210,13 @@ final class WidgetCollectionTests: XCTestCase {
         let schedule = schedule()
         let card = schedule.glance(at: now)
         let stored = PhoneStore.Card(schedule: schedule, received: now)
-        for (focus, section) in [(TrainingBoard.Focus.automatic, "away"), (.workout, "away"), (.ice, "plan"), (.favorite, "0")] {
+        var destinations: [(TrainingBoard.Focus, String)] = [(.ice, "plan"), (.favorite, "0")]
+        #if STRIDE
+            destinations += [(.automatic, "away"), (.workout, "away")]
+        #else
+            destinations.append((.automatic, "plan"))
+        #endif
+        for (focus, section) in destinations {
             let lock = NextGameEntry(at: now.date, accessory: true, kind: .training, focus: focus, card: card)
             XCTAssertNil(lock.training)
             let link = try XCTUnwrap(lock.destination)
@@ -204,17 +226,82 @@ final class WidgetCollectionTests: XCTestCase {
         }
     }
 
-    func testWorkoutPreservesRepQualifiersAndWholeInstructions() throws {
-        func workout(_ reps: String) -> TrainingBoard.Workout {
-            .init(title: "Circuit", move: "Side plank", reps: reps, set: 1, sets: 2, done: 0, total: 2)
+    #if STRIDE
+        func testWorkoutPreservesRepQualifiersAndWholeInstructions() throws {
+            func workout(_ reps: String) -> TrainingBoard.Workout {
+                .init(title: "Circuit", move: "Side plank", reps: reps, set: 1, sets: 2, done: 0, total: 2)
+            }
+            XCTAssertEqual(workout("5 each side").dose?.qualifier, "each side")
+            XCTAssertEqual(workout("30 seconds on each side").dose?.value, "30")
+            XCTAssertEqual(workout("30 seconds on each side").dose?.qualifier, "seconds on each side")
+            XCTAssertNil(workout("Alternate legs for 20 seconds").dose)
+            XCTAssertNil(workout("5 slow squats with a pause at the bottom").dose)
+            XCTAssertNil(workout("10").dose)
         }
-        XCTAssertEqual(workout("5 each side").dose?.qualifier, "each side")
-        XCTAssertEqual(workout("30 seconds on each side").dose?.value, "30")
-        XCTAssertEqual(workout("30 seconds on each side").dose?.qualifier, "seconds on each side")
-        XCTAssertNil(workout("Alternate legs for 20 seconds").dose)
-        XCTAssertNil(workout("5 slow squats with a pause at the bottom").dose)
-        XCTAssertNil(workout("10").dose)
-    }
+    #else
+        func testRallyIgnoresLegacyWorkoutsInPhoneAndWidgetCaches() throws {
+            let legacy: [String: Any] = [
+                "title": "Private workout", "move": "Step-up", "reps": "5 each side",
+                "set": 2, "sets": 2, "done": 3, "total": 8, "next": "Split squat",
+            ]
+            func withWorkout(_ raw: Any) throws -> [String: Any] {
+                var snapshot = try XCTUnwrap(raw as? [String: Any])
+                var teams = try XCTUnwrap(snapshot["training"] as? [[String: Any]])
+                teams[0]["away"] = legacy
+                snapshot["training"] = teams
+                return snapshot
+            }
+            let prior = schedule()
+            let raw = try withWorkout(JSONSerialization.jsonObject(with: JSONEncoder().encode(prior)))
+            let data = try JSONSerialization.data(withJSONObject: raw)
+            let decoded = try JSONDecoder().decode(PhoneSchedule.self, from: data)
+            try decoded.validate()
+            XCTAssertFalse(String(decoding: try JSONEncoder().encode(decoded), as: UTF8.self).contains("away"))
+
+            let plist = try PropertyListEncoder().encode(prior.glance(at: now))
+            let oldCard = try withWorkout(PropertyListSerialization.propertyList(from: plist, format: nil))
+            let stored = try PropertyListDecoder().decode(
+                GlanceCard.self, from: PropertyListSerialization.data(fromPropertyList: oldCard, format: .binary, options: 0))
+            XCTAssertFalse(String(decoding: try JSONEncoder().encode(stored), as: UTF8.self).contains("away"))
+            let plan = try XCTUnwrap(stored.training?.first)
+            XCTAssertEqual(plan.target(for: .automatic), .plan)
+            XCTAssertEqual(plan.target(for: .favorite), .favorite)
+            XCTAssertNil(TrainingBoard.Focus(rawValue: "workout"))
+            XCTAssertEqual(HockeyWidgetKind.training.rawValue, "Training")
+            let card = PhoneStore.Card(schedule: decoded, received: now)
+            let product = Product.current
+            for name in ["resume", "workouts"] {
+                let link = product.publicURL(product.root).appending(queryItems: [
+                    .init(name: "widget", value: plan.key), .init(name: "open", value: name),
+                ])
+                XCTAssertEqual(WidgetLink.destination(for: link, card: card, at: now), product.home)
+            }
+            for section in ["away", "log"] {
+                XCTAssertNil(product.destination(product.training + "?section=" + section))
+            }
+            for action in ["training", "workout"] {
+                let wire = """
+                    {"v":1,"id":"old","action":"\(action)","scope":"\(PhoneFixture.scope)","\(action)":{}}
+                    """
+                XCTAssertThrowsError(try DeviceRequest.decode(wire)) { error in
+                    XCTAssertEqual(error as? DeviceFailure, .unsupported)
+                }
+            }
+        }
+
+        func testPracticeSupportsSoloIceAndCoachFavorites() throws {
+            var current = schedule()
+            current.training?[0].ice = .init(minutes: 8, people: 1, goalie: false, drills: ["Staggered entry"])
+            try current.validate()
+            let entry = NextGameEntry(at: now.date, kind: .training, card: current.glance(at: now))
+            XCTAssertEqual(entry.training?.ice?.group, "1 skater")
+            XCTAssertEqual(entry.training?.target(for: .automatic), .plan)
+            current.training?[0].ice = nil
+            let card = PhoneStore.Card(schedule: current, received: now)
+            let favorite = HockeyWidgetKind.training.controlDestination(in: card, at: now)
+            XCTAssertTrue(favorite.absoluteString.contains("section=0"))
+        }
+    #endif
 
     func testTrainingTargetsCheckTheActiveClubRoleAndLatestPlan() throws {
         var schedule = schedule()
@@ -229,16 +316,22 @@ final class WidgetCollectionTests: XCTestCase {
             let card = PhoneStore.Card(schedule: schedule, received: now)
             return WidgetLink.destination(for: url, card: card, at: time)
         }
-        for (target, section) in [(WidgetTarget.resume, "away"), (.training, "away"), (.workouts, "away"),
-            (.favorite, "0"), (.plan, "plan"), (.onIce, "onice")]
-        {
+        var links: [(WidgetTarget, String)] = [(.favorite, "0"), (.plan, "plan"), (.onIce, "onice")]
+        #if STRIDE
+            links += [(.resume, "away"), (.training, "away"), (.workouts, "away")]
+        #else
+            links.append((.training, "plan"))
+        #endif
+        for (target, section) in links {
             let url = try XCTUnwrap(open(try XCTUnwrap(entry.url(target))))
             let params = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
             XCTAssertTrue(product.accepts(url))
             XCTAssertEqual(url.path, product.training)
             XCTAssertTrue(params.contains(.init(name: "team", value: team)))
             XCTAssertTrue(params.contains(.init(name: "section", value: section)))
-            XCTAssertEqual(params.contains(.init(name: "detail", value: "active")), target == .resume || target == .training)
+            XCTAssertEqual(
+                params.contains(.init(name: "detail", value: "active")),
+                section == "away" && target.rawValue != "workouts")
             XCTAssertFalse(params.contains { $0.name == "widget" })
             XCTAssertNotNil(product.destination(String(url.absoluteString.dropFirst(product.home.absoluteString.count - 1))))
         }
@@ -246,7 +339,9 @@ final class WidgetCollectionTests: XCTestCase {
         XCTAssertEqual(open(resume, at: schedule.expires), product.home)
         XCTAssertEqual(open(resume.appending(queryItems: [.init(name: "team", value: "elsewhere")])), product.home)
         XCTAssertEqual(WidgetLink.destination(for: resume, card: nil, at: now), product.home)
-        schedule.training?[0].away = nil
+        #if STRIDE
+            schedule.training?[0].away = nil
+        #endif
         let fallback = NextGameEntry(at: now.date, kind: .training, card: schedule.glance(at: now))
         XCTAssertEqual(fallback.training?.target(for: .automatic), .plan)
         XCTAssertFalse(try XCTUnwrap(open(resume)).absoluteString.contains("active"))
@@ -270,7 +365,7 @@ final class WidgetCollectionTests: XCTestCase {
         let original = try XCTUnwrap(changed as? [String: Any])
         for (key, value) in [
             ("team", "A\nB"), ("teamId", String(repeating: "c", count: 32)),
-            ("id", "other"), ("id", "not&allowed"), ("tier", "hone"),
+            ("id", "other"), ("id", "not&allowed"),
         ] {
             var fields = original
             fields[key] = value
@@ -285,9 +380,16 @@ final class WidgetCollectionTests: XCTestCase {
         invalid.training?[0].ice?.durations = [1]
         XCTAssertThrowsError(try invalid.validate())
         invalid.training?[0].ice = nil
-        invalid.training?[0].away = .init(title: "Workout", move: "Jump", reps: "6", set: 2, sets: 2, done: 0, total: 3)
-        XCTAssertThrowsError(try invalid.validate())
-        invalid.training?[0].away = nil
+        #if STRIDE
+            let mismatch = try JSONSerialization.data(withJSONObject: original.merging(["tier": "hone"]) { _, new in new })
+            invalid.training = [try JSONDecoder().decode(PhoneTraining.self, from: mismatch)]
+            XCTAssertThrowsError(try invalid.validate())
+            invalid.training?[0] = item
+            invalid.training?[0].ice = nil
+            invalid.training?[0].away = .init(title: "Workout", move: "Jump", reps: "6", set: 2, sets: 2, done: 0, total: 3)
+            XCTAssertThrowsError(try invalid.validate())
+            invalid.training?[0].away = nil
+        #endif
         XCTAssertEqual(invalid.glance(at: now).training?.first?.target(for: .automatic), .favorite)
         invalid.training?[0].favorite = nil
         XCTAssertEqual(invalid.glance(at: now).training?.first?.target(for: .automatic), .onIce)
