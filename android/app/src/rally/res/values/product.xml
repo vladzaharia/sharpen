@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Rally</string>
     <color name="accent">#ff5064</color>
+    <string name="widget_lock_sample_description">Sample game. As of 8:50 PM, 4 of 12 here, 1 to reply, goalie unmarked.</string>
     <string name="widget_sample_description">Sample game. 4 of 12 here. Goalie unmarked.</string>
     <color name="widget_face">#ff3b51</color>
     <color name="widget_button">#351b20</color>

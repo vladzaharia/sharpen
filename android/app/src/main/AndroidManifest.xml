@@ -59,6 +59,12 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_team" />
         </receiver>
+        <receiver android:name=".GameWidget$LockScreen" android:exported="false" android:label="@string/widget_lock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_lock" />
+        </receiver>
         <activity android:name=".WidgetTeam" android:exported="true"
             android:excludeFromRecents="true" android:theme="@style/AppDialog">
             <intent-filter>

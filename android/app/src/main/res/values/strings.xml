@@ -131,6 +131,16 @@
     <string name="bench_unavailable">Can’t print this lineup</string>
     <string name="next_game">Next game</string>
     <string name="widget_schedule">Schedule</string>
+    <string name="widget_lock">Lock Screen</string>
+    <string name="widget_lock_choose">Choose a Lock Screen view</string>
+    <string name="widget_lock_confirm">Show %1$s on the Lock Screen?</string>
+    <string name="widget_lock_trip">Anyone can see game, practice and trip times while this device is locked.</string>
+    <string name="widget_lock_schedule">Anyone can see game and practice times while this device is locked.</string>
+    <string name="widget_lock_team">Anyone can see game, practice and roll call times, team counts and goalie coverage while this device is locked.</string>
+    <string name="widget_lock_counts">Anyone can see team counts, goalie coverage and update times while this device is locked.</string>
+    <string name="widget_lock_action">Unlock to open %1$s.</string>
+    <string name="widget_lock_show">Show widget</string>
+    <string name="widget_lock_roll">Roll call opens</string>
     <string name="widget_training">Training</string>
     <string name="widget_hone" translatable="false">Hone</string>
     <string name="widget_hone_plus" translatable="false">Hone+</string>

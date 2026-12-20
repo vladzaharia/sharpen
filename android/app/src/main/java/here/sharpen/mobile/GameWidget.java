@@ -25,6 +25,7 @@ public class GameWidget extends AppWidgetProvider {
     public static final class Schedule extends GameWidget {}
     public static final class Training extends GameWidget {}
     public static final class Team extends GameWidget {}
+    public static final class LockScreen extends GameWidget {}
 
     static boolean supported(Context context) {
         try {
@@ -62,7 +63,7 @@ public class GameWidget extends AppWidgetProvider {
 
     @Override public void onDeleted(Context context, int[] ids) {
         SharedPreferences.Editor edit = teams(context).edit();
-        for (int id : ids) edit.remove(String.valueOf(id)).remove("training:" + id);
+        for (int id : ids) edit.remove(String.valueOf(id)).remove("training:" + id).remove(LockWidget.preference(id));
         edit.apply();
     }
 
@@ -113,6 +114,11 @@ public class GameWidget extends AppWidgetProvider {
                     next = Math.min(next, feed.transition());
                 }
             }
+            for (int id : manager.getAppWidgetIds(LockWidget.component(context))) {
+                LockWidget.Display display = LockWidget.display(context, id, sample, manager.getAppWidgetOptions(id), now);
+                manager.updateAppWidget(id, display.views());
+                next = Math.min(next, display.transition());
+            }
             // The shared expiration timer already blanks all surfaces at the end of the snapshot.
             schedule(context, sample != null && next < sample.snapshot().expires()
                     ? SystemClock.elapsedRealtime() + next - now : 0);
@@ -150,7 +156,14 @@ public class GameWidget extends AppWidgetProvider {
     }
 
     private static RemoteViews render(Context context, int id, WidgetFeed feed, Bundle options) {
-        WidgetSurface board = new WidgetSurface(context, id, feed, false);
+        return sized(options, new WidgetSurface(context, id, feed, false)::fit);
+    }
+
+    interface Renderer {
+        RemoteViews fit(int width, int height);
+    }
+
+    static RemoteViews sized(Bundle options, Renderer board) {
         if (Build.VERSION.SDK_INT >= 31) {
             List<SizeF> sizes = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF.class);
             if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
