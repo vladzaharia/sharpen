@@ -1,5 +1,6 @@
 package here.sharpen.mobile
 
+import android.app.AlertDialog
 import android.content.Context
 import android.os.Build
 import androidx.health.connect.client.HealthConnectClient
@@ -11,8 +12,10 @@ import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import java.text.DateFormat
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Date
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 import kotlin.coroutines.resume
@@ -25,7 +28,7 @@ import kotlinx.coroutines.withContext
 
 // The exercise permission covers both sports. Never request reads, routes,
 // body measurements, location, or access to other apps' workouts.
-internal class WorkoutHealth(private val activity: MainActivity) {
+internal class WorkoutHealth(private val activity: MainActivity) : DeviceBridge.WorkoutWriter {
     private val write = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
     private var pending: CancellableContinuation<Boolean>? = null
     private var saving = false
@@ -47,7 +50,24 @@ internal class WorkoutHealth(private val activity: MainActivity) {
         }
     }
 
-    fun save(workout: DeviceMessage.Workout, current: BooleanSupplier, done: Consumer<String?>) {
+    override fun available(): Boolean = available(activity)
+
+    override fun confirm(
+        log: DeviceMessage.Workout,
+        current: BooleanSupplier,
+        done: Consumer<String?>
+    ): AlertDialog.Builder {
+        val kind = activity.getString(if (log.kind() == "hockey") R.string.workout_ice else R.string.workout_strength)
+        val seconds = log.activeSeconds()
+        val start = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(log.start()))
+        return AlertDialog.Builder(activity)
+            .setTitle(R.string.workout_health)
+            .setMessage(activity.getString(R.string.workout_summary, kind, seconds / 60, seconds % 60, start))
+            .setNegativeButton(android.R.string.cancel) { _, _ -> done.accept("cancelled") }
+            .setPositiveButton(R.string.workout_save) { _, _ -> save(log, current, done) }
+    }
+
+    private fun save(workout: DeviceMessage.Workout, current: BooleanSupplier, done: Consumer<String?>) {
         if (saving || !available(activity)) {
             done.accept(if (saving) "cancelled" else "unsupported")
             return

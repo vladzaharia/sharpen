@@ -69,7 +69,8 @@ export function SkillDetail({
   skill,
   go,
   data,
-}: { skill?: Skill } & Pick<Props, "go" | "data">) {
+  staff,
+}: { skill?: Skill } & Pick<Props, "go" | "data" | "staff">) {
   if (!skill)
     return (
       <Empty action={<Button onClick={() => go("onice")}>OnIce</Button>}>
@@ -109,7 +110,11 @@ export function SkillDetail({
             )
           }
         />
-        <SkillLinks skill={skill} go={go} plus={data.hone && data.plus} />
+        <SkillLinks
+          skill={skill}
+          go={go}
+          plus={!staff && data.hone && data.plus}
+        />
       </section>
     </div>
   );

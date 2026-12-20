@@ -2,10 +2,10 @@ import { Fragment, useState } from "react";
 import { Accordion, Disclosure } from "../../../packages/ui/src";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import {
+  calendarKinds,
   limits,
   type PersonalKind,
   type Preferences,
-  personalKinds,
   planned,
   type Trip,
 } from "../../../src/mobile/planner";
@@ -209,7 +209,7 @@ export function Filters({
         </Fieldset>
       )}
       <Fieldset label="Include">
-        {personalKinds.map((kind) => (
+        {calendarKinds(agenda.app).map((kind) => (
           <Checkbox
             key={kind}
             label={kindNames[kind]}

@@ -76,26 +76,30 @@
             let state = game.state
             let day = TeamDay(state, at: entry.displayDate)
             let roll = day?.phase == .roll
-            VStack(spacing: 7) {
-                if let counts = day?.counts {
-                    if roll {
-                        statistic("To reply", "\(counts.missing)")
-                        if counts.goalies > 0, counts.goaliesHere != nil {
-                            statistic("Goalies expected", "\(counts.goalies)")
+            VStack(spacing: 6) {
+                if let counts = day?.counts, roll || entry.kind == .roll {
+                    HStack(spacing: 6) {
+                        if roll {
+                            count(counts.missing, "to reply")
+                        } else {
+                            switch day?.tally {
+                            case .replies, nil: count(counts.expected, "expected")
+                            default: EmptyView()
+                            }
                         }
-                    } else if entry.kind == .roll {
-                        switch day?.tally {
-                        case .replies, nil: statistic("Expected", "\(counts.expected)")
-                        default: EmptyView()
+                        if counts.goalies > 0, !roll || counts.goaliesHere != nil {
+                            count(counts.goalies, counts.goalies == 1 ? "goalie expected" : "goalies expected")
                         }
-                        if counts.goalies > 0 { statistic("Goalies expected", "\(counts.goalies)") }
                     }
                 }
-                if day?.phase == .replies {
-                    statistic("Roll call opens", state.widgetTime(state.rollCall, relativeTo: state.start))
-                }
-                if entry.displayDate < state.end, entry.displayDate < state.start || entry.kind == .roll {
-                    statistic("Scheduled end", state.widgetTime(state.end, relativeTo: state.start))
+                HStack(spacing: 6) {
+                    if day?.phase == .replies {
+                        deadline("Roll call opens", state.widgetTime(state.rollCall, relativeTo: state.start))
+                    }
+                    if let dressedBy = day?.dressedBy { deadline("Dressed by", dressedBy) }
+                    if entry.displayDate < state.end, entry.displayDate < state.start || entry.kind == .roll {
+                        deadline("Scheduled end", state.widgetTime(state.end, relativeTo: state.start))
+                    }
                 }
             }.frame(maxHeight: .infinity)
             HStack(spacing: 8) {
@@ -111,12 +115,22 @@
             }
         }
 
-        private func statistic(_ label: String, _ value: String) -> some View {
-            HStack(spacing: 7) {
-                Text(label).font(.subheadline.weight(.medium))
-                Spacer(minLength: 2)
-                Text(value).font(.headline.bold().width(.condensed)).foregroundStyle(color ? BoardStyle.action : .primary)
+        private func deadline(_ label: String, _ time: String) -> some View {
+            VStack(spacing: 1) {
+                Text(label).font(.footnote.weight(.medium))
+                Text(time).font(.title3.bold().width(.condensed)).foregroundStyle(color ? BoardStyle.action : .primary)
             }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+        }
+
+        private func count(_ value: Int, _ label: String) -> some View {
+            HStack(spacing: 4) {
+                Text(verbatim: String(value)).font(.headline.bold().width(.condensed))
+                    .foregroundStyle(color ? BoardStyle.action : .primary)
+                Text(label).font(.subheadline.weight(.medium).width(.condensed))
+            }
+            .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
         }
     }

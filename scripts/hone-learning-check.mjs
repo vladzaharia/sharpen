@@ -128,10 +128,10 @@ export function checkLearning(capture) {
     assert.ok(title);
     await drill.click();
     await heading(title);
-    await button("Start drill").waitFor();
+    await button(staff ? "Time drill" : "Start drill").waitFor();
     await button("Back").click();
     await heading(focus);
-    for (const kind of ["Session", "Workout"]) {
+    for (const kind of staff ? ["Session"] : ["Session", "Workout"]) {
       const link = screen.getByRole("button", {
         name: new RegExp(`^${kind} ·`),
       });
@@ -139,18 +139,30 @@ export function checkLearning(capture) {
       assert.ok(full);
       await link.click();
       await heading(full);
-      await button(`Start ${kind.toLowerCase()}`).waitFor();
+      await button(
+        staff ? "Run practice" : `Start ${kind.toLowerCase()}`,
+      ).waitFor();
       await capture(t, `${name}-${kind.toLowerCase()}`);
       await button("Back").click();
       await heading(focus);
     }
     const exercise = screen.getByRole("button", { name: /^TrainAway ·/ });
-    const move = (await exercise.getAttribute("aria-label"))?.split(" · ")[1];
-    assert.ok(move);
-    await exercise.click();
-    await heading(move);
-    await button("Back").click();
-    await heading(focus);
+    if (staff) {
+      assert.equal(await exercise.count(), 0);
+      assert.equal(
+        await screen
+          .getByRole("button", { name: /^(Workout|Practice solo)/ })
+          .count(),
+        0,
+      );
+    } else {
+      const move = (await exercise.getAttribute("aria-label"))?.split(" · ")[1];
+      assert.ok(move);
+      await exercise.click();
+      await heading(move);
+      await button("Back").click();
+      await heading(focus);
+    }
     await button("Browse examples").click();
     const list = page.getByRole("dialog", { name: "Browse examples" });
     await list.getByLabel("Search examples").fill("Pass");

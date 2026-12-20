@@ -258,7 +258,7 @@ function Share({
           </strong>
           <p>
             {recipients.map(label).join(", ")} will see the players, drills and
-            timing. Your training log stays private.
+            timing.{!staff && " Your training log stays private."}
           </p>
         </Modal>
       )}
@@ -340,7 +340,7 @@ export function Planner({
               onClick={() => start({ ...setup, drills: ids, participants })}
             >
               <Play size={16} aria-hidden />
-              Start session
+              {editor.staff ? "Run practice" : "Start session"}
             </Button>
             <Share key={snapshot} plan={plan} editor={editor} dirty={dirty} />
             <ToWatch
@@ -434,9 +434,11 @@ export function Planner({
         <Button variant="quiet" onClick={shared}>
           Shared practice
         </Button>
-        <Button variant="quiet" onClick={log}>
-          Training log
-        </Button>
+        {!editor.staff && (
+          <Button variant="quiet" onClick={log}>
+            Training log
+          </Button>
+        )}
       </div>
     </div>
   );

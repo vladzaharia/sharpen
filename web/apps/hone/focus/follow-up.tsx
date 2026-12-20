@@ -143,10 +143,12 @@ export function Evidence({
 }
 
 export function Practice({
+  staff,
   selection,
   go,
   busy,
 }: {
+  staff: boolean;
   selection: Selection;
   go: (page: Screen, detail?: string) => void;
   busy: boolean;
@@ -157,14 +159,14 @@ export function Practice({
     focus,
   } = selection;
   const { ice, away, check, awayFocus, start } = lesson;
-  const solo = start && previewDrill(start.i, start);
+  const solo = !staff && start && previewDrill(start.i, start);
   const drill = previewDrill(ice.i, ice);
   const id = exerciseIds[away];
-  const move = id && exercise(id);
+  const move = !staff && id && exercise(id);
   const session = lessonSession(lesson);
-  const workoutKey = lessonWorkout(lesson);
+  const workoutKey = !staff && lessonWorkout(lesson);
   const workout = workoutKey ? routine(workoutKey) : undefined;
-  const progress = scope === "personal" && focus?.practice;
+  const progress = !staff && scope === "personal" && focus?.practice;
   return (
     <section className="hf-stack">
       <Panel className="hf-training">

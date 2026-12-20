@@ -27,7 +27,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -296,7 +296,22 @@ function save(data, body, staff) {
   assert.equal(body.action, "practice");
   assert.equal(body.revision, practice.revision);
   const change = body.change;
+  if (staff)
+    assert.ok(
+      ["build", "edit", "favorite", "copy", "share", "unshare"].includes(
+        change.op,
+      ),
+    );
   switch (change.op) {
+    case "forget-rally": {
+      const saved = practice.rallyHistory;
+      assert.ok(saved && saved.revision === change.revision);
+      const prior = saved[change.kind];
+      assert.ok(prior?.length === 1 && prior[0]?.id === change.id);
+      delete saved[change.kind];
+      saved.revision++;
+      return;
+    }
     case "watch": {
       const result = change.result;
       assert.equal(body.requestId, result.id);
@@ -385,6 +400,7 @@ export async function mockHone(
     staff = false,
     tier,
     archive,
+    legacyLogs,
     learning,
     goalie,
     jerseyFrames,
@@ -402,6 +418,16 @@ export async function mockHone(
     hone: tier,
   };
   const data = fixture(team, staff, jerseyFrames);
+  if (legacyLogs) {
+    assert.ok(!staff && data.plus);
+    const at = now - 86400;
+    const sample = { id: "old", at, started: at - 600 };
+    data.practice.rallyHistory = {
+      revision: 12,
+      ice: [{ ...sample, drills: [0], minutes: 10, people: 2, goalie: false }],
+      away: [{ ...sample, key: "squat" }],
+    };
+  }
   if (staff && data.plus && !archive) {
     data.draft = {
       revision: 3,

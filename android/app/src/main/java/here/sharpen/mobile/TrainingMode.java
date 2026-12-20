@@ -8,7 +8,7 @@ enum TrainingMode {
     NEXT("next", R.string.widget_auto),
     ICE("ice", R.string.widget_ice_plan),
     FAVORITE("favorite", R.string.widget_favorite),
-    WORKOUT("workout", R.string.widget_workout);
+    WORKOUT("workout", TrainingExtras.WORKOUT_LABEL);
 
     final String key;
     final int label;
@@ -19,12 +19,17 @@ enum TrainingMode {
     }
 
     static TrainingMode read(String key) {
-        for (TrainingMode mode : values()) if (mode.key.equals(key)) return mode;
+        for (TrainingMode mode : values()) if (mode.key.equals(key)) return mode.supported();
         return NEXT;
     }
 
+    // Keep the existing widget ID and team selection when updating an old Rally workout.
+    TrainingMode supported() {
+        return label == 0 ? NEXT : this;
+    }
+
     private int priority(Training team) {
-        boolean active = team.plus() && team.away() != null;
+        boolean active = BuildConfig.PRODUCT.equals("stride") && team.plus() && team.away() != null;
         return switch (this) {
             case NEXT -> active ? 3 : team.ice() != null ? 2 : team.favorite() != null ? 1 : 0;
             case ICE -> team.ice() != null ? 1 : 0;
@@ -34,6 +39,7 @@ enum TrainingMode {
     }
 
     boolean offered(List<Training> teams, String filter) {
+        if (supported() != this) return false;
         if (this != WORKOUT) return true;
         Training chosen = choose(teams, filter);
         return chosen != null && chosen.plus();

@@ -242,6 +242,8 @@ function Workspace({
   const home = <Hub {...shared} picker={picker} />;
   const plus = data.plus && data.hone;
   const screen = () => {
+    // Old bookmarks and widget links must follow the current app’s role.
+    if (staff && (page === "log" || page === "away")) return home;
     if (page === "focus") {
       if (!plus || !data.learning) return home;
       return (
@@ -316,7 +318,7 @@ function Workspace({
           }
           goalie={goalie}
           goalieReview={netReview ? () => go("goalies", "findings") : undefined}
-          offIce={plus ? () => go("away", "goalie") : undefined}
+          offIce={plus && !staff ? () => go("away", "goalie") : undefined}
           detail={detail}
           origin={shared.origin}
           skills={stack.at(-1)?.filters?.skills}

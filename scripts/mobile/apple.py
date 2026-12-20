@@ -84,6 +84,7 @@ def verify_widget(directory, bundle, team, info, host_entitlements, read_entitle
         require(child[field] == info[field], "Mismatched widget version")
     group = f"{team}.{bundle}.glance"
     widget_entitlements = read_entitlements(widget)
+    verify_health(child_id, child, widget_entitlements)
     require(
         host_entitlements.get("aps-environment") in ("development", "production")
         and "aps-environment" not in widget_entitlements,
@@ -102,8 +103,40 @@ def verify_widget(directory, bundle, team, info, host_entitlements, read_entitle
         )
 
 
+def verify_health(bundle, info, entitlements):
+    require("NSHealthShareUsageDescription" not in info, "Unexpected Health read access")
+    if bundle == "here.sharpen.stride":
+        require(
+            entitlements.get("com.apple.developer.healthkit") is True
+            and info.get("NSHealthUpdateUsageDescription"),
+            "Missing write-only workout access",
+        )
+    else:
+        require(
+            "com.apple.developer.healthkit" not in entitlements
+            and "NSHealthUpdateUsageDescription" not in info,
+            "Only Stride may export workouts",
+        )
+
+
+def verify_plans(bundle, info):
+    require(info.get("NSCalendarsFullAccessUsageDescription"), "Missing hockey calendar access")
+    for key in (
+        "NSLocationWhenInUseUsageDescription",
+        "NSAlarmKitUsageDescription",
+        "NSRemindersFullAccessUsageDescription",
+    ):
+        if bundle == "here.sharpen.stride":
+            require(info.get(key), f"Missing Stride permission description for {key}")
+        else:
+            require(key not in info, f"Unexpected Rally permission description for {key}")
+
+
 def verify_watch(directory, bundle, info, team=None, read_entitlements=None):
     watches = list((directory / "Watch").glob("*.app"))
+    if bundle != "here.sharpen.stride":
+        require(not watches, "Only Stride may include an Apple Watch companion")
+        return
     require(len(watches) == 1, "Expected one Apple Watch companion")
     watch = watches[0]
     child = plistlib.loads((watch / "Info.plist").read_bytes())
@@ -119,9 +152,9 @@ def verify_watch(directory, bundle, info, team=None, read_entitlements=None):
         require(child.get(field) == info[field], "Mismatched watch app or version")
     if read_entitlements:
         entitlements = read_entitlements(watch)
+        verify_health(identifier, child, entitlements)
         require(
             entitlements.get("application-identifier") == f"{team}.{identifier}"
-            and "com.apple.developer.healthkit" not in entitlements
             and "aps-environment" not in entitlements
             and "com.apple.developer.associated-domains" not in entitlements,
             "Unexpected Apple Watch identity or capabilities",
@@ -148,12 +181,8 @@ def verify(app, directory, version, code, team):
         entitlements["application-identifier"] == f"{team}.{bundle}",
         "Unexpected signing team",
     )
-    require(
-        entitlements.get("com.apple.developer.healthkit") is True
-        and info.get("NSHealthUpdateUsageDescription")
-        and "NSHealthShareUsageDescription" not in info,
-        "Missing write-only workout access",
-    )
+    verify_health(bundle, info, entitlements)
+    verify_plans(bundle, info)
     verify_widget(directory, bundle, team, info, entitlements, signed_entitlements)
     verify_watch(directory, bundle, info, team, signed_entitlements)
     host = info["Sharpen"]["host"]
@@ -287,8 +316,11 @@ def distribute(app, version, code, output, mode):
                 )
                 binary = temp / app
                 binary.write_bytes(ipa.read(f"Payload/{app}.app/{info['CFBundleExecutable']}"))
+                entitlements = signed_entitlements(binary)
+                verify_health(bundle, info, entitlements)
+                verify_plans(bundle, info)
                 require(
-                    signed_entitlements(binary).get("aps-environment") == "production",
+                    entitlements.get("aps-environment") == "production",
                     "Missing production Live Activity entitlement",
                 )
             print(f"Verified {app} distribution export and production push entitlement")

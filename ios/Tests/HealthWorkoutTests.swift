@@ -1,11 +1,7 @@
 import HealthKit
 import XCTest
 
-#if STRIDE
-    @testable import Stride
-#else
-    @testable import Rally
-#endif
+@testable import Stride
 
 final class HealthWorkoutTests: XCTestCase {
     private let start: Int64 = 1_760_000_000_000

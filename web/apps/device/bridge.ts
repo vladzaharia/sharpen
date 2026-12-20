@@ -32,6 +32,23 @@ export const features = [
   "training",
 ] as const;
 export type Feature = (typeof features)[number];
+// Older Rally installations may still advertise personal player actions.
+export function availableInApp(app: DeviceApp, action: Feature) {
+  return (
+    app === "player" ||
+    ![
+      "training",
+      "workout",
+      "drive",
+      "conflicts",
+      "clock",
+      "wake",
+      "wakeReminder",
+      "reminders",
+      "widgetKit",
+    ].includes(action)
+  );
+}
 export function widgetChoices(
   app: DeviceApp,
   supports: (name: Feature) => boolean,
@@ -40,7 +57,10 @@ export function widgetChoices(
   const choices: { value: Feature; label: string }[] = [
     { value: "widget", label: "Next game" },
     { value: "widgetSchedule", label: "Schedule" },
-    { value: "widgetTraining", label: "Training" },
+    {
+      value: "widgetTraining",
+      label: app === "player" ? "Training" : "Practice",
+    },
     app === "player"
       ? { value: "widgetKit", label: "My kit" }
       : { value: "widgetRoll", label: "Roll call" },

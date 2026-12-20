@@ -59,9 +59,9 @@ struct OfflinePlan {
         line(plan.place)
         #if STRIDE
             if let pack = plan.pack { line("Pack \(plan.tripTime(pack))") }
+            if let leave = plan.leave { line("Leave \(plan.tripTime(leave))") }
+            if let arrive = plan.arrive { line("Arrive \(plan.tripTime(arrive))") }
         #endif
-        if let leave = plan.leave { line("Leave \(plan.tripTime(leave))") }
-        if let arrive = plan.arrive { line("Arrive \(plan.tripTime(arrive))") }
         if let dress = plan.dress { line("Dressed by \(plan.tripTime(dress))") }
         line(plan.lockerRoomName)
         line(HockeyJersey(plan.jersey)?.label)

@@ -1,7 +1,7 @@
 import Foundation
 
-/// The Home Screen gets one member's own training in this app. The account-scoped
-/// key opens the current selection after unlock. No roster, film or log is copied.
+/// The account-scoped key resolves the current selection after unlock.
+/// Rally's Codable models omit workouts, including on reads of older cards.
 struct TrainingBoard: Codable, Equatable, Sendable {
     enum Tier: String, Codable, Sendable {
         case training, hone, plus
@@ -29,28 +29,30 @@ struct TrainingBoard: Codable, Equatable, Sendable {
         let minutes: Int
     }
 
-    struct Workout: Codable, Equatable, Sendable {
-        let title: String
-        let move: String
-        let reps: String
-        let set: Int
-        let sets: Int
-        let done: Int
-        let total: Int
-        var equipment: String?
-        var next: String?
+    #if STRIDE
+        struct Workout: Codable, Equatable, Sendable {
+            let title: String
+            let move: String
+            let reps: String
+            let set: Int
+            let sets: Int
+            let done: Int
+            let total: Int
+            var equipment: String?
+            var next: String?
 
-        /// Keep the unit with its qualifier. A custom instruction that does
-        /// not follow the catalog format is displayed as one complete phrase.
-        var dose: (value: String, qualifier: String)? {
-            let words = reps.split(separator: " ", maxSplits: 1)
-            guard words.count == 2, Int(words[0]) != nil, words[1].count <= 21 else { return nil }
-            return (String(words[0]), String(words[1]))
+            /// Keep the unit with its qualifier. A custom instruction that does
+            /// not follow the catalog format is displayed as one complete phrase.
+            var dose: (value: String, qualifier: String)? {
+                let words = reps.split(separator: " ", maxSplits: 1)
+                guard words.count == 2, Int(words[0]) != nil, words[1].count <= 21 else { return nil }
+                return (String(words[0]), String(words[1]))
+            }
+
+            var progress: String { "Set \(set) of \(sets)" }
+            var completed: String { "\(done) of \(total) sets done" }
         }
-
-        var progress: String { "Set \(set) of \(sets)" }
-        var completed: String { "\(done) of \(total) sets done" }
-    }
+    #endif
 
     let key: String
     let team: String
@@ -58,10 +60,18 @@ struct TrainingBoard: Codable, Equatable, Sendable {
     let checked: Date
     let ice: Ice?
     let favorite: Favorite?
-    let away: Workout?
+    #if STRIDE
+        var away: Workout?
+        var hasWorkout: Bool { tier == .plus && away != nil }
+    #else
+        var hasWorkout: Bool { false }
+    #endif
 
     enum Focus: String, Codable, Sendable {
-        case automatic, ice, favorite, workout
+        case automatic, ice, favorite
+        #if STRIDE
+            case workout
+        #endif
 
         // Resolve the user's choice without putting the current workout or
         // favorite on the Lock Screen. The app will look it up after unlock.
@@ -70,20 +80,23 @@ struct TrainingBoard: Codable, Equatable, Sendable {
             case .automatic: .training
             case .ice: .plan
             case .favorite: .favorite
-            case .workout: .resume
+            #if STRIDE
+                case .workout: .resume
+            #endif
             }
         }
 
         private func priority(_ team: TrainingBoard) -> Int {
-            let active = team.tier == .plus && team.away != nil
             switch self {
             case .automatic:
-                if active { return 3 }
+                if team.hasWorkout { return 3 }
                 if team.ice != nil { return 2 }
                 return team.favorite == nil ? 0 : 1
             case .ice: return team.ice == nil ? 0 : 1
             case .favorite: return team.favorite == nil ? 0 : 1
-            case .workout: return active ? 2 : team.tier == .plus ? 1 : 0
+            #if STRIDE
+                case .workout: return team.hasWorkout ? 2 : team.tier == .plus ? 1 : 0
+            #endif
             }
         }
 
@@ -97,14 +110,18 @@ struct TrainingBoard: Codable, Equatable, Sendable {
     func target(for focus: Focus) -> WidgetTarget {
         switch focus {
         case .automatic:
-            if tier == .plus && away != nil { return .resume }
+            #if STRIDE
+                if hasWorkout { return .resume }
+            #endif
             if ice != nil { return .plan }
             return favorite == nil ? .onIce : .favorite
         case .ice: return ice == nil ? .onIce : .plan
         case .favorite: return favorite == nil ? .onIce : .favorite
-        case .workout:
-            guard tier == .plus else { return .onIce }
-            return away == nil ? .workouts : .resume
+        #if STRIDE
+            case .workout:
+                guard tier == .plus else { return .onIce }
+                return away == nil ? .workouts : .resume
+        #endif
         }
     }
 }
@@ -112,7 +129,10 @@ struct TrainingBoard: Codable, Equatable, Sendable {
 /// Widgets hand the app an opaque lookup, never a caller-selected path.
 enum WidgetTarget: String, Sendable {
     case game, bag, rink, team, roll
-    case training, plan, favorite, onIce, workouts, resume
+    case training, plan, favorite, onIce
+    #if STRIDE
+        case workouts, resume
+    #endif
 
     func link(base: URL?, key: String?) -> URL? {
         guard let base, let key, !key.isEmpty else { return nil }

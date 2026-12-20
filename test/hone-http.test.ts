@@ -15,9 +15,17 @@ import {
   type Snapshot,
 } from "../src/mobile/model";
 import { defaults, planned, refreshOptions } from "../src/mobile/planner";
+import type { PracticeState } from "../src/team/coaching/practice-api";
 import { clipPath } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
-import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  nextId,
+  teamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
@@ -111,7 +119,12 @@ async function setup() {
         refresh: refreshOptions(defaults(app)),
       }),
     });
-  return { call, as, session, refresh };
+  const practice = async (path: string, body?: object) => {
+    const response = await call(path, body);
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { practice: PracticeState }).practice;
+  };
+  return { call, as, session, refresh, practice };
 }
 const enable = () =>
   db((sql) => {
@@ -121,6 +134,291 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("preserves old Rally records during group edits and shows only past sessions to their owner in Stride", async () => {
+    const { call, as, refresh, practice } = await setup();
+    await enable();
+    const at = Math.floor(Date.now() / 1000);
+    const ice = [
+      { id: "old-ice", drills: [28], people: 1, goalie: true, minutes: 6, at },
+    ];
+    const away = [{ id: "old-away", key: "wall-sit", at, started: at - 200 }];
+    const strength = {
+      log: away,
+      saved: ["squat"],
+      plan: ["wall-sit"],
+      routines: [{ id: "private-routine", name: "Routine", lines: [], at }],
+      active: { key: "squat", at, done: 1 },
+    };
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES('t',?,1,4,?)",
+        userId,
+        JSON.stringify({ favorites: [0], plan: null, log: ice, strength }),
+      );
+    });
+    expect(await practice(player)).not.toHaveProperty("rallyHistory");
+    as(member, alternate);
+    const before = await practice(player);
+    expect(before.rallyHistory).toEqual({ revision: 4, ice, away });
+    expect(before).toMatchObject({
+      favorites: [],
+      revision: 0,
+      log: [],
+      plan: null,
+    });
+    expect(before).not.toHaveProperty("strength");
+    const requestId = crypto.randomUUID();
+    const edit = {
+      action: "practice",
+      requestId,
+      revision: 4,
+      change: {
+        op: "edit",
+        setup: {
+          people: 1,
+          goalie: true,
+          minutes: 20,
+          basics: false,
+          small: false,
+        },
+        drills: [29],
+        participants: [],
+      },
+    };
+    for (const response of [
+      await practice(rally),
+      await practice(rally, edit),
+      await practice(rally, edit),
+    ]) {
+      expect(response.log).toEqual([]);
+      expect(response.favorites).toEqual([0]);
+      expect(response).not.toHaveProperty("strength");
+      expect(response).not.toHaveProperty("rallyHistory");
+    }
+    for (const change of [
+      { op: "complete", drills: [28], people: 1, goalie: true },
+      { op: "forget", id: "old-ice" },
+      { op: "strength", move: "forget", key: "old-away" },
+      { op: "strength", move: "set", key: "squat" },
+      { op: "workout", move: "unit", unit: "lb" },
+      {
+        op: "watch",
+        result: {
+          id: requestId,
+          at,
+          started: at - 100,
+          done: 1,
+          pauses: [],
+          recipe: { kind: "hockey", drills: [28], counts: [1], goalie: true },
+        },
+      },
+    ]) {
+      // A pre-upgrade receipt or a forged role cannot authorize a personal write.
+      for (const id of [requestId, crypto.randomUUID()]) {
+        const denied = await call(rally, {
+          ...edit,
+          revision: 5,
+          requestId: id,
+          staff: false,
+          change,
+        });
+        expect(denied.status).toBe(400);
+        expect(await denied.json()).toEqual({
+          error: "Use Stride for personal training.",
+        });
+      }
+    }
+    await evictDurableObject(workshop());
+    const stored = await db((sql) =>
+      sql
+        .exec<{ revision: number; data: string }>(
+          "SELECT revision,data FROM hone_practice WHERE team_id='t' AND owner=? AND staff=1",
+          userId,
+        )
+        .one(),
+    );
+    expect(stored.revision).toBe(5);
+    expect(JSON.parse(stored.data)).toEqual({
+      favorites: [0],
+      plan: { ...edit.change.setup, drills: [29], participants: [] },
+      log: ice,
+      strength,
+    });
+    const active = await practice(player, {
+      action: "practice",
+      requestId: crypto.randomUUID(),
+      revision: 0,
+      change: { op: "strength", move: "start", key: "squat" },
+    });
+    expect(active.strength).toMatchObject({
+      log: [],
+      active: { key: "squat", done: 0 },
+    });
+    expect(active.rallyHistory).toEqual({ revision: 5, ice, away });
+    const agenda = (await (await call("/api/gameday/device")).json()) as Agenda;
+    const phone = (await (await refresh("gameday")).json()) as Snapshot;
+    expect(phone.training).toEqual([
+      {
+        teamId: deviceKey(guildId, "t"),
+        id: "t",
+        team: "Blues",
+        tier: "plus",
+        ice: {
+          minutes: 20,
+          people: 1,
+          goalie: true,
+          drills: ["Shuffle and set"],
+          durations: [6],
+          pace: "No shots",
+        },
+        favorite: { drill: 0, title: "Staggered entry", minutes: 8 },
+      },
+    ]);
+    expect(agenda.training).toEqual(phone.training);
+    const stride = (await (await refresh("player")).json()) as Snapshot;
+    const workout = stride.training?.[0]?.away;
+    expect(workout).toMatchObject({ move: "Bodyweight squat", done: 0 });
+    const cached = {
+      ...agenda,
+      training: agenda.training?.map((row) => ({ ...row, away: workout })),
+    };
+    expect(planned(cached, defaults("gameday")).training).toEqual(
+      phone.training,
+    );
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    expect((await practice(player)).rallyHistory).toEqual({ revision: 5, ice });
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=0,plus_granted=1");
+    });
+    expect(await practice(player)).not.toHaveProperty("rallyHistory");
+    expect((await practice(rally)).plan?.drills).toEqual([29]);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=1");
+    });
+    as(member);
+    expect(await practice(player)).not.toHaveProperty("rallyHistory");
+    expect((await call(rally)).status).toBe(403);
+    as(member, alternate);
+    await teamsOff();
+    for (const path of [player, rally])
+      expect((await call(path)).status).toBe(403);
+    expect(await (await refresh("player")).json()).not.toHaveProperty(
+      "training",
+    );
+    expect((await refresh("gameday")).status).toBe(403);
+  });
+
+  it("removes only an archived entry in Stride with current access and both records up to date", async () => {
+    const { call, as, practice } = await setup();
+    await enable();
+    const at = Math.floor(Date.now() / 1000);
+    const id = "same-id";
+    const log = [{ id, at, drills: [28], people: 1, goalie: true, minutes: 6 }];
+    const away = [{ id, at, key: "squat" }];
+    const strength = {
+      saved: ["squat"],
+      log: away,
+      active: { key: "squat", at, done: 1 },
+    };
+    const current = { favorites: [3], plan: null, log, strength };
+    const saved = {
+      ...current,
+      favorites: [2],
+      plan: {
+        people: 1,
+        goalie: true,
+        minutes: 30,
+        basics: false,
+        small: false,
+        participants: [],
+        drills: [28],
+      },
+    };
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES('t',?1,0,3,?2),('t',?1,1,8,?3)",
+        userId,
+        JSON.stringify(current),
+        JSON.stringify(saved),
+      );
+    });
+    const request = (kind: string, revision: number) => ({
+      action: "practice",
+      requestId: crypto.randomUUID(),
+      revision: 3,
+      change: { op: "forget-rally", kind, revision, id },
+    });
+    const ice = request("ice", 8);
+    expect((await call(player, ice)).status).toBe(400);
+    as(member, alternate);
+    expect((await call(rally, { ...ice, revision: 8 })).status).toBe(400);
+    for (const invalid of [
+      { ...ice, revision: 2 },
+      request("ice", 7),
+      request("other", 8),
+      { ...ice, change: { ...ice.change, id: "unknown" } },
+    ])
+      expect((await call(player, invalid)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=0");
+    });
+    expect((await call(player, ice)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET enabled=1");
+    });
+    const responses = await Promise.all([
+      practice(player, ice),
+      practice(player, ice),
+    ]);
+    for (const response of responses) {
+      expect(response).toMatchObject({ ...current, revision: 3 });
+      expect(response.rallyHistory).toEqual({ revision: 9, away });
+    }
+    await evictDurableObject(workshop());
+    expect((await practice(player, ice)).rallyHistory).toEqual({
+      revision: 9,
+      away,
+    });
+    const workout = request("away", 9);
+    expect(
+      (await call(player, { ...workout, requestId: ice.requestId })).status,
+    ).toBe(400);
+    expect((await call(player, request("away", 8))).status).toBe(400);
+    as(member);
+    for (const change of [ice, workout])
+      expect((await call(player, change)).status).toBe(400);
+    as(member, alternate);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    expect((await call(player, workout)).status).toBe(400);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=1");
+    });
+    for (let i = 0; i < 2; i++)
+      expect(await practice(player, workout)).not.toHaveProperty(
+        "rallyHistory",
+      );
+    const rows = await db((sql) =>
+      sql
+        .exec<{ revision: number; data: string }>(
+          "SELECT revision,data FROM hone_practice WHERE team_id='t' AND owner=? ORDER BY staff",
+          userId,
+        )
+        .toArray()
+        .map(({ revision, data }) => ({ revision, data: JSON.parse(data) })),
+    );
+    expect(rows).toEqual([
+      { revision: 3, data: current },
+      {
+        revision: 10,
+        data: { ...saved, log: [], strength: { ...strength, log: [] } },
+      },
+    ]);
+  });
+
   it("imports a changing skill setup once, preserving wrist timing and refusing invalid completions", async () => {
     const { call } = await setup();
     await enable();

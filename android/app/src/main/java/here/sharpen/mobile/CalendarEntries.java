@@ -26,6 +26,7 @@ import java.util.Set;
 
 /** Reconcile only bound events in the selected calendar, never a title or start-time match. */
 final class CalendarEntries {
+    private static final boolean STRIDE = BuildConfig.PRODUCT.equals("stride");
     private static final String MARKED = Events.DELETED + "=0 AND (" + Events.UID_2445
             + " LIKE ? OR " + Events.CUSTOM_APP_URI + " LIKE ?)";
     private final ContentResolver resolver;
@@ -50,6 +51,38 @@ final class CalendarEntries {
 
     /** The set of plans whose departure is handled by Calendar instead of an app notification. */
     record Result(boolean otherWriter, Set<String> departures) {}
+
+    /** An app upgrade can precede the next sync, even when the offline copy has expired.
+     * Retire only unchanged departure alarms in calendars still connected to this install.
+     * Never reconcile the schedule or edit the user's calendar choices from this path. */
+    static void retireDepartures(HockeyCalendars calendars, long now) {
+        if (STRIDE || !calendars.preferences.contains("writer")) return;
+        for (String key : calendars.preferences.getAll().keySet()) {
+            if (!key.startsWith("calendar:")) continue;
+            String scope = key.substring("calendar:".length());
+            if (!scope.matches("[a-f0-9]{32}")) continue;
+            try {
+                Choice selected = calendars.chosen(scope);
+                if (selected != null) new CalendarEntries(calendars, scope, selected).retireDepartures(now);
+            } catch (RuntimeException unavailable) {
+                // No permission prompt during an upgrade. A normal sync retries the same guarded change.
+            }
+        }
+    }
+
+    private void retireDepartures(long now) {
+        for (Event event : events(now, true).values()) {
+            if (event.start() <= now || !owned(event)) continue;
+            String key = event.marker().key();
+            Bound old = binding(key);
+            if (old.reminder() <= 0 || old.minutes() <= 0) continue;
+            ArrayList<ContentProviderOperation> ops = new ArrayList<>();
+            ops.add(check(event));
+            ops.add(removeReminder(old));
+            commit(ops);
+            bind(key, old.event(), 0, 0, old.titleHash(), old.placeHash());
+        }
+    }
 
     Result update(Snapshot snapshot, long now, boolean disconnect) {
         return update(snapshot, now, disconnect, false);
@@ -180,7 +213,7 @@ final class CalendarEntries {
         Bound binding = old == null ? EMPTY : binding(key);
         int minutes = offset(plan, now);
         if (elsewhere && binding.minutes() != minutes) minutes = 0;
-        if (old != null && plan.confirmed() && plan.leave() > 0 && plan.leave() <= now
+        if (STRIDE && old != null && plan.confirmed() && plan.leave() > 0 && plan.leave() <= now
                 && old.start() == plan.start() && binding.minutes() == minutes(plan)) {
             minutes = binding.minutes();
         }
@@ -240,12 +273,7 @@ final class CalendarEntries {
         int inserted = -1;
         if (minutes != binding.minutes()) {
             if (reminder != 0) {
-                // Never delete extra alarms added by the owner or modify one they have edited.
-                String where = Reminders._ID + "=? AND " + Reminders.EVENT_ID + "=? AND "
-                        + Reminders.MINUTES + "=? AND " + Reminders.METHOD + "=?";
-                String[] args = {String.valueOf(reminder), String.valueOf(binding.event()),
-                        String.valueOf(binding.minutes()), String.valueOf(Reminders.METHOD_ALERT)};
-                ops.add(ContentProviderOperation.newDelete(Reminders.CONTENT_URI).withSelection(where, args).build());
+                ops.add(removeReminder(binding));
                 reminder = 0;
             }
             if (minutes > 0 && (old == null || !hasAlert(old.id(), minutes))) {
@@ -268,6 +296,15 @@ final class CalendarEntries {
                 + titleHash + ":" + placeHash));
     }
 
+    private static ContentProviderOperation removeReminder(Bound binding) {
+        // Never delete extra alarms added by the owner or modify one they have edited.
+        String where = Reminders._ID + "=? AND " + Reminders.EVENT_ID + "=? AND "
+                + Reminders.MINUTES + "=? AND " + Reminders.METHOD + "=?";
+        String[] args = {String.valueOf(binding.reminder()), String.valueOf(binding.event()),
+                String.valueOf(binding.minutes()), String.valueOf(Reminders.METHOD_ALERT)};
+        return ContentProviderOperation.newDelete(Reminders.CONTENT_URI).withSelection(where, args).build();
+    }
+
     private boolean hasAlert(long event, int minutes) {
         String where = Reminders.EVENT_ID + "=? AND " + Reminders.MINUTES + "=? AND " + Reminders.METHOD + "=?";
         String[] args = {String.valueOf(event), String.valueOf(minutes), String.valueOf(Reminders.METHOD_ALERT)};
@@ -278,7 +315,7 @@ final class CalendarEntries {
     }
 
     static Set<String> departures(HockeyCalendars calendars, Snapshot snapshot, long now) {
-        if (!calendars.readable()) return Collections.emptySet();
+        if (!STRIDE || !calendars.readable()) return Collections.emptySet();
         return departures(calendars.resolver, calendars.link(snapshot.scope()), snapshot, now);
     }
 
@@ -290,6 +327,7 @@ final class CalendarEntries {
 
     private static Set<String> departures(ContentResolver resolver, HockeyLink link, Snapshot snapshot, long now,
                                           String exceptCalendar) {
+        if (!STRIDE) return Collections.emptySet();
         Map<String, Plan> plans = new HashMap<>();
         for (Plan plan : snapshot.plans().values()) {
             if (plan.active(now) && plan.confirmed() && plan.start() > now && plan.leave() > 0
@@ -339,7 +377,7 @@ final class CalendarEntries {
     }
 
     private int offset(Plan plan, long now) {
-        if (plan.busy() || !plan.confirmed() || choice.destination().reminders() <= 0
+        if (!STRIDE || plan.busy() || !plan.confirmed() || choice.destination().reminders() <= 0
                 || plan.leave() <= now || plan.leave() >= plan.start()) return 0;
         int offset = minutes(plan);
         return offset > 2 * 1440 ? 0 : offset;

@@ -29,6 +29,8 @@ enum WidgetLink {
         } catch (IllegalArgumentException unknown) {
             return null;
         }
+        // An installed old widget may still hold a personal action after an app upgrade.
+        if (!routes.product.equals("stride") && (link == AWAY || link == WORKOUT || link == SESSIONS)) return null;
         if (link == GAME || link == BAG || link == RINK || link == ROLL) {
             Plan plan = GameTarget.active(snapshot, key, now);
             if (plan == null || plan.finished() || !(plan.kind().equals("game") || plan.kind().equals("practice"))) {

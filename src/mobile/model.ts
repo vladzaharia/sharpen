@@ -140,7 +140,7 @@ export type Commitment = {
   role?: "skater" | "goalie";
   dressMinutes?: number;
   declined?: boolean;
-  /** A recent final or yesterday's game is here only for the return trip. */
+  /** A recent final or yesterday’s game stays for Stride’s return trip or Rally’s wrap-up. */
   returnOnly?: boolean;
 };
 export type Agenda = Omit<Snapshot, "plans" | "skates"> & {

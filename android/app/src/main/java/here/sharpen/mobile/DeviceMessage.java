@@ -159,7 +159,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
                 case "workout" -> {
-                    require(object.length() == 5);
+                    require(routes.product.equals("stride") && object.length() == 5);
                     workout = workout(object.getJSONObject("workout"));
                 }
                 case "calendar", "alerts", "background", "search" -> enabled = flag(object, "enabled");
@@ -170,7 +170,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 case "save", "directions", "print", "follow", "wake" -> {
                     plan = identifier(object, "plan", PLAN);
                     if (action.equals("follow")) enabled = flag(object, "enabled");
-                    if (action.equals("wake")) time = number(object, "time");
+                    if (action.equals("wake")) {
+                        require(routes.product.equals("stride"));
+                        time = number(object, "time");
+                    }
                 }
             }
         }
@@ -216,6 +219,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         JSONArray list = object.getJSONArray("plans");
         require(list.length() <= 512);
         Map<String, Plan> plans = new LinkedHashMap<>();
+        boolean stride = routes.product.equals("stride");
+        JSONArray teamPlans = new JSONArray();
         String guild = object.has("guild") ? text(object.get("guild"), 32) : "";
         require(guild.isEmpty() || guild.matches("[0-9]{1,32}"));
         for (int i = 0; i < list.length(); i++) {
@@ -225,6 +230,13 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             require((guild.isEmpty() || guild.equals(owner)) && plans.put(plan.id(), plan) == null
                     && plan.start() >= from - 2 * DAY && plan.start() <= to + 3 * DAY);
             guild = owner;
+            if (!stride && !plan.busy()) teamPlans.put(source);
+        }
+        if (!stride) {
+            // Only personal travel buffers have kind "busy". Validate the whole legacy
+            // payload first, including duplicate IDs and the club of each buffer.
+            plans.values().removeIf(Plan::busy);
+            object.put("plans", teamPlans);
         }
         // A review club is isolated to one short-lived reviewer session.
         if (guild.matches("9[0-9]{19}")) {
@@ -238,7 +250,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         require(refresh.getBytes(StandardCharsets.UTF_8).length <= 8192);
         List<Rule> rules = rules(object, guild, routes);
         List<Skates> skates = skates(object, routes);
-        List<Training> training = training(object, guild);
+        List<Training> training = training(object, guild, stride);
         // Do not retain unknown future protocol fields in the offline copy.
         keep(object, "scope", "guild", "at", "expires", "from", "to", "plans", "incomplete",
                 "subAvailableUntil", "refresh", "rules", "skates", "training");
@@ -248,7 +260,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 Collections.unmodifiableSet(incomplete), available, refresh, rules, skates, training, json);
     }
 
-    private static List<Training> training(JSONObject source, String guild) throws JSONException {
+    private static List<Training> training(JSONObject source, String guild, boolean personal) throws JSONException {
         if (!source.has("training")) return Collections.emptyList();
         JSONArray teams = source.getJSONArray("training");
         require(teams.length() <= 12 && (teams.length() == 0 || !guild.isEmpty()));
@@ -271,6 +283,9 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 favorite = new Favorite(bounded(field, "drill", 0, 999), label(field, "title"),
                         bounded(field, "minutes", 1, 120));
             }
+            // Older Rally copies may still include a member's personal set. Discard it before
+            // validation and persistence, keeping the team's drill plan intact.
+            if (!personal) item.remove("away");
             require(!item.has("away") || tier.equals("plus"));
             Away away = item.has("away") ? away(item.getJSONObject("away")) : null;
             keep(item, "teamId", "id", "team", "tier", "ice", "favorite", "away");
@@ -423,6 +438,15 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         if (object.has("dutyIds")) {
             require(stride && dutyIds.size() == duties.size());
             for (String id : dutyIds) require(DIGEST.matcher(id).matches());
+        }
+        if (!stride) {
+            // A previously saved Rally schedule may include an individual's trip.
+            // The team's dressed-by deadline remains relevant to captains.
+            object.remove("pack");
+            object.remove("leave");
+            object.remove("arrive");
+            object.remove("headHome");
+            object.remove("back");
         }
         keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed", "captain", "final",
                 "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "headHome", "back", "pack", "jersey",

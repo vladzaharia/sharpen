@@ -344,7 +344,7 @@ describe("Game focus in Discord", () => {
     });
     const view = await lesson();
     link(view, "Animated lesson", "45", "2g", true);
-    expect(view.has("TrainAway")).toBe(true);
+    expect(view.has("TrainAway")).toBe(false);
     expect(view.has("Set game focus")).toBe(false);
     expect(view.text).not.toContain("Your team will see");
     expect(
@@ -471,7 +471,7 @@ describe("Game focus in Discord", () => {
       "Skater",
     );
     link(goalie, "Animated lesson", "7", "3g", true);
-    link(goalie, "Movement demo", "away", "band-abduction", true);
+    expect(goalie.has("Movement demo")).toBe(false);
     link(skater, "Animated lesson", "34", "2s", true);
     expect(goalie.text).toContain(topicLesson("scout3", true)?.cue);
     expect(goalie.text).not.toContain(topics.scout3.action);
@@ -1353,7 +1353,11 @@ describe("Focus examples", () => {
       expect(card.text).toContain(topicLesson("scout2", true)?.start?.cue);
       link(card, "Animated lesson", "48", "3g", staff);
       link(card, "Solo demo", "28", "1g", staff);
-      link(card, "Movement demo", "away", "bird-dog", staff);
+      if (staff) {
+        expect(card.has("TrainAway")).toBe(false);
+        expect(card.has("Movement demo")).toBe(false);
+        expect(card.has("Workout")).toBe(false);
+      } else link(card, "Movement demo", "away", "bird-dog", false);
       const session = await click(card.id("OnIce session"), id);
       expect(session.text).toContain("Find the puck through traffic");
       link(session, "Open in app", "sessions", "f48-3g", staff);
@@ -1364,9 +1368,10 @@ describe("Focus examples", () => {
         "3g",
         staff,
       );
-      expect((await click(card.id("Workout"), id)).text).toContain(
-        "Steady eyes",
-      );
+      if (!staff)
+        expect((await click(card.id("Workout"), id)).text).toContain(
+          "Steady eyes",
+        );
       link(
         await click(card.id("Practice solo"), id),
         "Animated lesson",

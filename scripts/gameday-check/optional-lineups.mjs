@@ -127,7 +127,7 @@ export async function run(h, size) {
   assert.equal(await traditional.page.getByText(/Hone|Traditional/).count(), 0);
   assert.equal(
     await traditional.page.locator(".app-nav .hone-nav").textContent(),
-    "Training",
+    "Practice",
   );
   assert.equal(
     await traditional.page

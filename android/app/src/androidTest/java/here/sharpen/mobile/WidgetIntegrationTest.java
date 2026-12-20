@@ -140,6 +140,7 @@ public class WidgetIntegrationTest {
             });
         }
         assertEquals(4, pictures.size());
+        assertEquals(stride ? "Training" : "Practice", context.getString(WidgetKind.TRAINING.label));
     }
 
     private void configure(int id, TrainingMode mode) {
@@ -150,6 +151,11 @@ public class WidgetIntegrationTest {
     @Test public void independentTrainingChoicesResizeAndClearPrivateRowsWhenReused() throws Exception {
         Sample full = sample(practice(true));
         Sample standard = sample(practice(false));
+        JSONObject libraryOnly = practice(true);
+        JSONObject team = libraryOnly.getJSONArray("training").getJSONObject(0);
+        team.remove("ice");
+        team.remove("favorite");
+        Sample library = sample(libraryOnly);
         Sample changed = sample(practice(true).put("scope", HockeyLink.hash("other")));
         Sample expired = new Sample(full.snapshot(), full.elapsed() - DeviceMessage.DAY, 0, 0);
         Sample removed = sample(data());
@@ -180,12 +186,28 @@ public class WidgetIntegrationTest {
             assertFalse(drill.findViewById(R.id.widget_secondary).hasOnClickListeners());
 
             View workout = show(training(WORKOUT, full));
-            assertEquals("5 each side", text(workout, R.id.widget_number));
-            assertEquals("My private workout", text(workout, R.id.widget_name));
-            assertTrue(text(workout, R.id.widget_note).startsWith("As of "));
-            assertNotNull(((ImageView) workout.findViewById(R.id.widget_meter)).getDrawable());
+            if (stride) {
+                assertEquals("5 each side", text(workout, R.id.widget_number));
+                assertEquals("My private workout", text(workout, R.id.widget_name));
+                assertTrue(text(workout, R.id.widget_note).startsWith("As of "));
+                assertNotNull(((ImageView) workout.findViewById(R.id.widget_meter)).getDrawable());
+            } else {
+                assertEquals("17 min", text(workout, R.id.widget_number));
+                assertEquals("Open plan", text(workout, R.id.widget_primary));
+                assertEquals("Favorite drill", text(workout, R.id.widget_secondary));
+                assertNull(((ImageView) workout.findViewById(R.id.widget_meter)).getDrawable());
+                assertFalse(all(workout).contains("My private workout"));
+                assertFalse(all(workout).contains("5 each side"));
+                assertFalse(all(workout).contains("TrainAway"));
+                assertFalse(GameWidget.teams(context).contains("training:" + WORKOUT));
+                training(WORKOUT, library).reapply(context, workout);
+                assertEquals("OnIce", text(workout, R.id.widget_number));
+                assertEquals("Browse drills", text(workout, R.id.widget_primary));
+                assertFalse(workout.findViewById(R.id.widget_secondary).hasOnClickListeners());
+                assertFalse(all(workout).contains("TrainAway"));
+            }
             training(WORKOUT, standard).reapply(context, workout);
-            assertEquals("OnIce", text(workout, R.id.widget_number));
+            assertEquals(stride ? "OnIce" : "17 min", text(workout, R.id.widget_number));
             assertFalse(all(workout).contains("My private workout"));
             assertFalse(all(workout).contains("Hone"));
             assertNull(((TextView) workout.findViewById(R.id.widget_name)).getCompoundDrawablesRelative()[2]);
@@ -209,6 +231,34 @@ public class WidgetIntegrationTest {
         assertFalse(GameWidget.teams(context).contains(String.valueOf(PLAN)));
         assertFalse(GameWidget.teams(context).contains("training:" + PLAN));
         assertEquals("favorite", GameWidget.teams(context).getString("training:" + DRILL, ""));
+    }
+
+    @Test public void replacingRallyScrubsPersonalCacheWithoutResettingItsAgeOrLosingPractice() throws Exception {
+        var store = new PlanStore(context);
+        var prefs = context.getSharedPreferences("hockey", Context.MODE_PRIVATE);
+        store.clear(true);
+        try {
+            // Simulate an installed copy saved by the former two-product writer.
+            var old = DeviceMessage.snapshot(practice(true), new Routes("stride"));
+            assertNotNull(store.accept(old));
+            assertTrue(prefs.getString("copy", "").contains("My private workout"));
+            long elapsed = prefs.getLong("elapsed", -1);
+            Sample migrated = store.read();
+            assertNotNull(migrated);
+            assertEquals(elapsed, migrated.elapsed());
+            assertEquals(elapsed, prefs.getLong("elapsed", -1));
+            assertEquals(old.scope(), migrated.snapshot().scope());
+            assertEquals(old.expires(), migrated.snapshot().expires());
+            assertEquals(stride, prefs.getString("copy", "").contains("My private workout"));
+            assertEquals(stride, migrated.snapshot().training().get(0).away() != null);
+            assertEquals(old.training().get(0).ice(), migrated.snapshot().training().get(0).ice());
+            assertEquals(old.training().get(0).favorite(), migrated.snapshot().training().get(0).favorite());
+            String key = WidgetKind.TRAINING.action;
+            assertTrue(HockeyTile.destination(key, old, NOW).path()
+                    .endsWith(stride ? "section=away&detail=active" : "section=plan"));
+        } finally {
+            store.clear(true);
+        }
     }
 
     private JSONObject game(String id, int offset) throws JSONException {
@@ -257,7 +307,8 @@ public class WidgetIntegrationTest {
             labels.add(service.loadLabel(context.getPackageManager()).toString());
         }
         assertTrue(labels.contains("Next game"));
-        assertTrue(labels.contains("Training"));
+        assertEquals(stride, labels.contains("Training"));
+        assertEquals(!stride, labels.contains("Practice"));
         assertEquals(!stride, labels.contains("Roll call"));
         assertEquals(stride, labels.contains("At the rink"));
 
@@ -268,7 +319,8 @@ public class WidgetIntegrationTest {
         String key = tap.getData().getSchemeSpecificPart();
         Sample full = sample(practice(true));
         Sample basic = sample(practice(false));
-        assertTrue(HockeyTile.destination(key, full.snapshot(), NOW).path().contains("section=away&detail=active"));
+        assertTrue(HockeyTile.destination(key, full.snapshot(), NOW).path()
+                .endsWith(stride ? "section=away&detail=active" : "section=plan"));
         assertTrue(HockeyTile.destination(key, basic.snapshot(), NOW).path().endsWith("section=plan"));
         assertNull(HockeyTile.destination(key, full.snapshot(), full.snapshot().expires()));
         assertNull(HockeyTile.destination(null, full.snapshot(), NOW));
@@ -302,6 +354,38 @@ public class WidgetIntegrationTest {
             assertEquals(main.length(), main.getLayout().getLineEnd(main.getLineCount() - 1));
             assertTrue(main.getLayout().getHeight() <= main.getHeight() + 1);
             if (!stride) assertTrue(text(card, R.id.widget_note).startsWith("As of "));
+        });
+    }
+
+    @Test public void expandedRallyCardsUseTheTeamDeadlineAndNeverTheOldPersonalTrip() throws Exception {
+        if (stride) return;
+        long minute = DeviceMessage.MINUTE;
+        JSONObject game = game("1", 50).put("captain", true)
+                .put("pack", NOW + 5 * minute).put("leave", NOW + 10 * minute)
+                .put("arrive", NOW + 25 * minute).put("dress", NOW + 40 * minute)
+                .put("roll", new JSONObject().put("expected", 12).put("arrived", 4).put("goalies", 1)
+                        .put("goaliesHere", 0).put("missing", 1).put("active", true).put("short", 0));
+        Sample before = sample(data().put("plans", new JSONArray().put(game)));
+        Sample after = new Sample(before.snapshot(), before.elapsed() - 41 * minute, 0, 0);
+        assertEquals(NOW + 40 * minute, GameWidget.transition(before.snapshot().next(NOW), NOW + 6 * minute, NOW));
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            for (WidgetKind kind : new WidgetKind[]{WidgetKind.NEXT, WidgetKind.TEAM}) {
+                int id = kind == WidgetKind.NEXT ? PLAN : DRILL;
+                View card = show(widget(id, kind, before, 368, 388, WIDGET_CATEGORY_HOME_SCREEN));
+                String visible = all(card);
+                assertTrue(visible.contains("Dressed by"));
+                if (kind == WidgetKind.NEXT) {
+                    ViewGroup strip = card.findViewById(R.id.widget_strip);
+                    assertEquals(3, strip.getChildCount());
+                    assertEquals("Dressed by", text(strip.getChildAt(2), R.id.widget_fact_label));
+                    assertTrue(visible.contains("Scheduled end"));
+                }
+                assertFalse(visible.contains("Leave"));
+                assertFalse(visible.contains("Pack"));
+                assertFalse(visible.contains("Arrive by"));
+                widget(id, kind, after, 368, 388, WIDGET_CATEGORY_HOME_SCREEN).reapply(context, card);
+                assertFalse(all(card).contains("Dressed by"));
+            }
         });
     }
 

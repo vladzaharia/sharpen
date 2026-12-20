@@ -101,16 +101,24 @@ extension PhonePlan {
         event.endDate = end.date
     }
 
-    func hasDepartureAlarm(in event: EKEvent) -> Bool {
-        guard confirmed, canOpen, let leave else { return false }
-        return event.alarms?.contains(where: { alarm in
-            let date = alarm.absoluteDate ?? event.startDate.addingTimeInterval(alarm.relativeOffset)
-            return abs(date.timeIntervalSince(leave.date)) < 60
-        }) == true
-    }
+    #if STRIDE
+        func hasDepartureAlarm(in event: EKEvent) -> Bool {
+            guard confirmed, canOpen, let leave else { return false }
+            return event.alarms?.contains(where: { alarm in
+                let date = alarm.absoluteDate ?? event.startDate.addingTimeInterval(alarm.relativeOffset)
+                return abs(date.timeIntervalSince(leave.date)) < 60
+            }) == true
+        }
+    #endif
 
     func updateAlarm(_ event: EKEvent, previous: Int64?) -> Int64? {
-        let wanted = confirmed && canOpen ? leave.map { ($0 - start) / 1000 } : nil
+        #if STRIDE
+            let wanted = confirmed && canOpen ? leave.map { ($0 - start) / 1000 } : nil
+        #else
+            // Retire only the exact relative alarm this writer previously recorded.
+            // Other alerts, including personal absolute alarms, stay with the event.
+            let wanted: Int64? = nil
+        #endif
         if let previous, previous != wanted,
             let alarm = event.alarms?.first(where: {
                 $0.absoluteDate == nil && $0.relativeOffset == Double(previous)
@@ -118,10 +126,14 @@ extension PhonePlan {
         {
             event.removeAlarm(alarm)
         }
-        guard let wanted else { return nil }
-        if hasDepartureAlarm(in: event) { return previous == wanted ? wanted : nil }
-        event.addAlarm(EKAlarm(relativeOffset: Double(wanted)))
-        return wanted
+        #if STRIDE
+            guard let wanted else { return nil }
+            if hasDepartureAlarm(in: event) { return previous == wanted ? wanted : nil }
+            event.addAlarm(EKAlarm(relativeOffset: Double(wanted)))
+            return wanted
+        #else
+            return nil
+        #endif
     }
 }
 
@@ -270,9 +282,11 @@ actor HockeyCalendar {
                 guard let id = event.eventIdentifier else { throw DeviceFailure.failed }
                 result.destination.links[key] = CalendarDestination.Link(
                     eventID: id, kind: plan.kind, start: plan.start, alarm: alarm)
-                if plan.hasDepartureAlarm(in: event) {
-                    result.departures.insert(plan.id)
-                }
+                #if STRIDE
+                    if plan.hasDepartureAlarm(in: event) {
+                        result.departures.insert(plan.id)
+                    }
+                #endif
             } catch {
                 result.failed = true
             }
@@ -280,29 +294,31 @@ actor HockeyCalendar {
         return result
     }
 
-    /// Full access may already be granted for another opted-in integration.
-    /// Inspect only scoped ownership markers and matching alarms. Never ask for
-    /// access on a background read or expose any calendar entries to the page.
-    func existingDepartures(_ schedule: PhoneSchedule, excluding covered: Set<String>, now: Int64) -> Set<String> {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
-        let plans = schedule.plans.filter {
-            $0.confirmed && $0.canOpen && ($0.leave ?? now) > now && !covered.contains($0.id)
+    #if STRIDE
+        /// Full access may already be granted for another opted-in integration.
+        /// Inspect only scoped ownership markers and matching alarms. Never ask for
+        /// access on a background read or expose any calendar entries to the page.
+        func existingDepartures(_ schedule: PhoneSchedule, excluding covered: Set<String>, now: Int64) -> Set<String> {
+            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
+            let plans = schedule.plans.filter {
+                $0.confirmed && $0.canOpen && ($0.leave ?? now) > now && !covered.contains($0.id)
+            }
+            guard let end = plans.map(\.end).max(), end > now else { return [] }
+            let indexed = Dictionary(uniqueKeysWithValues: plans.map { (schedule.key($0.id), $0) })
+            let account = schedule.key("")
+            let store = EKEventStore()
+            let window = store.predicateForEvents(withStart: now.date, end: end.date, calendars: nil)
+            var matched = Set<String>()
+            for event in store.events(matching: window) {
+                guard event.status != .canceled, event.endDate > now.date,
+                    let marker = CalendarMarker(event.url), marker.account == account,
+                    let plan = indexed[marker.key], plan.hasDepartureAlarm(in: event)
+                else { continue }
+                matched.insert(plan.id)
+            }
+            return matched
         }
-        guard let end = plans.map(\.end).max(), end > now else { return [] }
-        let indexed = Dictionary(uniqueKeysWithValues: plans.map { (schedule.key($0.id), $0) })
-        let account = schedule.key("")
-        let store = EKEventStore()
-        let window = store.predicateForEvents(withStart: now.date, end: end.date, calendars: nil)
-        var matched = Set<String>()
-        for event in store.events(matching: window) {
-            guard event.status != .canceled, event.endDate > now.date,
-                let marker = CalendarMarker(event.url), marker.account == account,
-                let plan = indexed[marker.key], plan.hasDepartureAlarm(in: event)
-            else { continue }
-            matched.insert(plan.id)
-        }
-        return matched
-    }
+    #endif
 
     func busy(_ ranges: [ConflictWindow], in calendarIDs: [String], schedule: PhoneSchedule) throws -> [String] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw DeviceFailure.denied }

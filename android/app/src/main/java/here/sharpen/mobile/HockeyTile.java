@@ -34,6 +34,8 @@ public abstract class HockeyTile extends TileService {
     @Override public void onStartListening() {
         Tile tile = getQsTile();
         if (tile == null) return;
+        // System UI may retain the former Training label on a pinned Rally tile.
+        if (this instanceof Training) tile.setLabel(getString(R.string.widget_training));
         tile.setState(Tile.STATE_INACTIVE);
         tile.updateTile();
     }

@@ -58,7 +58,9 @@ type Props = PracticeProps & {
   explore?: (filters: Selection, page: "path", detail: string) => void;
 };
 
-function firstPage({ start, state, detail, skills }: Props): Page {
+function firstPage({ start, state, detail, skills, staff }: Props): Page {
+  if (staff && (start === "log" || (start === "onice" && detail === "log")))
+    return "sessions";
   if (skills) return "skills";
   if (start === "onice")
     return detail === "skills" || detail === "library" || detail === "log"
@@ -243,6 +245,7 @@ function Workspace(props: Props) {
           <>
             <Heading title={session.title} back={back} busy={busy} />
             <SessionDetail
+              staff={staff}
               session={session}
               open={go}
               busy={busy}
@@ -294,7 +297,16 @@ function Workspace(props: Props) {
         ) : (
           <TrainingHeader
             surface="onice"
-            title={goalie ? "Goalie training" : undefined}
+            staff={staff}
+            title={
+              staff
+                ? goalie
+                  ? "Goalie practice"
+                  : "OnIce practice"
+                : goalie
+                  ? "Goalie training"
+                  : undefined
+            }
             tab={page}
             back={back}
             busy={busy}
@@ -374,7 +386,7 @@ function Workspace(props: Props) {
             log={() => go("log")}
           />
         )}
-        {page === "log" && (
+        {!staff && page === "log" && (
           <Log editor={editor} open={go} viewPlan={viewPlan} />
         )}
         {page === "shared" && (
@@ -404,7 +416,9 @@ function Workspace(props: Props) {
   return (
     <div className="app-content hone-practice" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-practice" />
-      <DrillJerseys.Provider value={{ self: props.state.self?.number }}>
+      <DrillJerseys.Provider
+        value={{ self: staff ? undefined : props.state.self?.number }}
+      >
         {screen()}
       </DrillJerseys.Provider>
       {leaving && (

@@ -18,7 +18,9 @@ struct PhoneTraining: Codable, Sendable {
     let tier: TrainingBoard.Tier
     var ice: TrainingBoard.Ice?
     var favorite: TrainingBoard.Favorite?
-    var away: TrainingBoard.Workout?
+    #if STRIDE
+        var away: TrainingBoard.Workout?
+    #endif
 
     func valid(guild: String?) -> Bool {
         // Match deviceKey(guild, id). Both strings are restricted to ASCII tokens.
@@ -46,26 +48,32 @@ struct PhoneTraining: Codable, Sendable {
             guard (0...999).contains(favorite.drill), (1...120).contains(favorite.minutes), label(favorite.title)
             else { return false }
         }
-        if let away {
-            guard tier == .plus, (1...256).contains(away.total), (0..<away.total).contains(away.done),
-                (1...away.total).contains(away.sets), (1...away.sets).contains(away.set),
-                away.set <= away.done + 1, away.sets - away.set < away.total - away.done,
-                [away.title, away.move, away.reps, away.equipment, away.next]
-                    .compactMap({ $0 }).allSatisfy({ label($0) })
-            else { return false }
-        }
+        #if STRIDE
+            if let away {
+                guard tier == .plus, (1...256).contains(away.total), (0..<away.total).contains(away.done),
+                    (1...away.total).contains(away.sets), (1...away.sets).contains(away.set),
+                    away.set <= away.done + 1, away.sets - away.set < away.total - away.done,
+                    [away.title, away.move, away.reps, away.equipment, away.next]
+                        .compactMap({ $0 }).allSatisfy({ label($0) })
+                else { return false }
+            }
+        #endif
         return true
     }
 
     func board(in schedule: PhoneSchedule) -> TrainingBoard {
-        TrainingBoard(
+        var board = TrainingBoard(
             key: schedule.key("training:" + id), team: team, tier: tier, checked: schedule.at.date,
-            ice: ice, favorite: favorite, away: tier == .plus ? away : nil)
+            ice: ice, favorite: favorite)
+        #if STRIDE
+            board.away = tier == .plus ? away : nil
+        #endif
+        return board
     }
 }
 
 extension PhoneSchedule {
-    /// Only the app has the real team ID. Resolve the current workout, grant and
+    /// Only the app has the real team ID. Resolve the current selection, grant and
     /// role again on every tap. The destination itself performs a live access read.
     private func trainingLink(_ target: WidgetTarget, key: String) -> URL? {
         guard let guild, let item = training?.first(where: { self.key("training:" + $0.id) == key }),
@@ -77,11 +85,13 @@ extension PhoneSchedule {
         switch target == .training ? item.board(in: self).target(for: .automatic) : target {
         case .plan: section = item.ice == nil ? "onice" : "plan"
         case .favorite: section = item.favorite.map { String($0.drill) } ?? "onice"
-        case .resume, .workouts:
-            section = item.tier == .plus ? "away" : "onice"
-            if section == "away", target != .workouts, item.away != nil {
-                query.append(.init(name: "detail", value: "active"))
-            }
+        #if STRIDE
+            case .resume, .workouts:
+                section = item.tier == .plus ? "away" : "onice"
+                if section == "away", target != .workouts, item.away != nil {
+                    query.append(.init(name: "detail", value: "active"))
+                }
+        #endif
         case .onIce: section = "onice"
         default: return nil
         }
@@ -92,7 +102,11 @@ extension PhoneSchedule {
     func widgetDestination(key: String, target: WidgetTarget, now: Int64) -> URL? {
         guard now < expires else { return nil }
         switch target {
-        case .training, .plan, .favorite, .onIce, .workouts, .resume:
+        #if STRIDE
+            case .workouts, .resume:
+                return trainingLink(target, key: key)
+        #endif
+        case .training, .plan, .favorite, .onIce:
             return trainingLink(target, key: key)
         default: break
         }

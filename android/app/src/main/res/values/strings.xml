@@ -141,37 +141,24 @@
     <string name="widget_lock_action">Unlock to open %1$s.</string>
     <string name="widget_lock_show">Show widget</string>
     <string name="widget_lock_roll">Roll call opens</string>
-    <string name="widget_training">Training</string>
     <string name="widget_hone" translatable="false">Hone</string>
     <string name="widget_hone_plus" translatable="false">Hone+</string>
-    <string name="widget_mode">Choose training</string>
     <string name="widget_auto">Next up</string>
     <string name="widget_ice_plan">Ice plan</string>
-    <string name="widget_workout">Workout</string>
     <string name="widget_first">First · %1$s</string>
     <string name="widget_sample_team">Sample team</string>
     <string name="widget_sample_practice">Sample practice</string>
     <string name="widget_sample_training">Sample plan</string>
     <string name="widget_ice">OnIce</string>
-    <string name="widget_away">TrainAway</string>
     <string name="widget_plan">OnIce plan</string>
-    <string name="widget_sessions">Sessions</string>
     <string name="widget_drill_list">Browse drills</string>
     <string name="widget_equipment">Equipment</string>
-    <string name="widget_library">Drills and sessions</string>
     <string name="widget_example">Example · %1$s</string>
     <string name="widget_open_plan">Open plan</string>
     <string name="widget_favorite">Favorite drill</string>
     <string name="widget_open_drill">Open drill</string>
-    <string name="widget_continue">Resume</string>
     <string name="widget_min">min</string>
     <string name="widget_minutes">%1$d min</string>
-    <string name="widget_set">Set %1$d of %2$d</string>
-    <plurals name="widget_progress">
-        <item quantity="one">%1$d of %2$d set done</item>
-        <item quantity="other">%1$d of %2$d sets done</item>
-    </plurals>
-    <string name="widget_up_next">Up next</string>
     <string name="widget_goalie">1 goalie</string>
     <string name="widget_with_goalie">1 goalie + %1$s</string>
     <plurals name="widget_skaters">
@@ -218,12 +205,4 @@
         <item quantity="other">%1$d outings since sharpening</item>
     </plurals>
     <item name="web" type="id" />
-    <string name="workout_save">Save workout</string>
-    <string name="workout_health">Save to Health Connect?</string>
-    <string name="workout_ice">Ice hockey</string>
-    <string name="workout_strength">Strength training</string>
-    <string name="workout_summary">%1$s · %2$d:%3$02d\n%4$s</string>
-    <string name="workout_permission">Workouts in Health Connect</string>
-    <string name="workout_data">%1$s writes only workouts you choose. Each record includes the activity, times, pauses and a workout ID. The app never reads your health records. You can change access and delete exported workouts in Health Connect.</string>
-    <string name="workout_policy">Privacy policy</string>
 </resources>

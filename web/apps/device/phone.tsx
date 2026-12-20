@@ -19,6 +19,7 @@ export const PhoneSettings = lazy(() => import("./settings"));
 
 export const menu = {
   trips: "Upcoming trips",
+  schedule: "Team schedule",
   drive: "Drive estimate",
   times: "Travel times",
   ice: "Find ice",
@@ -221,6 +222,8 @@ export function PhoneButton({
     (!phone.failed || phone.status?.following === plan.id) &&
     canFollow(plan, snapshot, phone);
   if (returning && !follow) return null;
+  if (!player && returning)
+    return <CommandButton phone={phone} action="follow" plan={plan} />;
   const details = (
     <Button
       aria-haspopup="dialog"
@@ -229,7 +232,7 @@ export function PhoneButton({
         setOpen(true);
       }}
     >
-      <MapPin size={16} aria-hidden /> Trip
+      <MapPin size={16} aria-hidden /> {player ? "Trip" : "Team schedule"}
     </Button>
   );
   return (
@@ -248,7 +251,7 @@ export function PhoneButton({
       {open && (
         <PreferenceSheet
           phone={phone}
-          page="trips"
+          page={player ? "trips" : "schedule"}
           chosen={plan.id}
           close={() => setOpen(false)}
         />

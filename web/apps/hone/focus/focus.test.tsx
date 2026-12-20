@@ -388,7 +388,7 @@ describe("Film focus", () => {
     expect(confirmed(pending, view.change)).toBeUndefined();
     const html = render(input, true, highlight.id);
     expect(html).toContain("OnIce");
-    expect(html).toContain("TrainAway");
+    expect(html).not.toMatch(/TrainAway|Practice solo|Workout ·/);
     expect(html).not.toMatch(/Team focus|Set game focus|Clear focus|Scrimmage/);
     for (const staff of [true, false]) {
       expect(focusView(input, staff, "team").selected).toBeUndefined();

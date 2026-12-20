@@ -1,15 +1,15 @@
 import Foundation
 
-struct WakeTime: Encodable {
-    let plan: String
-    let time: Int64
-    let reminder: Bool
-}
-
 #if STRIDE
     import AlarmKit
     import SwiftUI
     import UserNotifications
+
+    struct WakeTime: Encodable {
+        let plan: String
+        let time: Int64
+        let reminder: Bool
+    }
 
     @available(iOS 26.0, *)
     private struct EarlyIce: AlarmMetadata {}

@@ -23,14 +23,16 @@ struct PlanNotice: Sendable {
     var directions = false
     var cancellation = false
 
-    static func packing(key: String, time: Int64?, duty: String) -> Self {
-        Self(
-            key: key, kind: .pack, title: "Team duties", body: "Review your packing list.", time: time, duty: duty)
-    }
+    #if STRIDE
+        static func packing(key: String, time: Int64?, duty: String) -> Self {
+            Self(
+                key: key, kind: .pack, title: "Team duties", body: "Review your packing list.", time: time, duty: duty)
+        }
 
-    static func sharpening(key: String, revision: String) -> Self {
-        Self(key: key, kind: .skates, title: "Sharpening due", body: "Review your skate log.", check: revision)
-    }
+        static func sharpening(key: String, revision: String) -> Self {
+            Self(key: key, kind: .skates, title: "Sharpening due", body: "Review your skate log.", check: revision)
+        }
+    #endif
 
     var id: String { "\(Self.prefix)\(kind.rawValue).\(key)" }
 
@@ -47,10 +49,11 @@ struct PlanNotice: Sendable {
         }
         var categories: Set<UNNotificationCategory> = [
             category(directions, [action(directions, "Directions"), action(open, "Open game")]),
-            category(Kind.change.rawValue, []), category(Kind.leave.rawValue, []),
-            category(Kind.skates.rawValue, []),
+            category(Kind.change.rawValue, []),
         ]
         #if STRIDE
+            categories.insert(category(Kind.leave.rawValue, []))
+            categories.insert(category(Kind.skates.rawValue, []))
             categories.insert(
                 category(
                     Kind.answer.rawValue,
@@ -125,14 +128,14 @@ extension PhoneSchedule {
             }
             if let change { notices.append(change) }
             guard plan.canOpen, plan.start > now else { continue }
-            if let leave = plan.leave, leave > now, plan.confirmed, !departures.contains(plan.id) {
-                notices.append(
-                    PlanNotice(
-                        key: id, kind: .leave, title: "Time to leave",
-                        body: leave < expires ? plan.whenAndWhere : "Open the schedule for directions.",
-                        time: leave, directions: leave < expires && !plan.place.isEmpty))
-            }
             #if STRIDE
+                if let leave = plan.leave, leave > now, plan.confirmed, !departures.contains(plan.id) {
+                    notices.append(
+                        PlanNotice(
+                            key: id, kind: .leave, title: "Time to leave",
+                            body: leave < expires ? plan.whenAndWhere : "Open the schedule for directions.",
+                            time: leave, directions: leave < expires && !plan.place.isEmpty))
+                }
                 if let check = plan.reply, !plan.confirmed, plan.kind == .game || plan.kind == .practice {
                     let due = plan.start - 86_400_000
                     let previousCheck = old?.reply ?? (old == nil ? settings.noticeRoutes?[id]?.check : nil)
@@ -204,28 +207,57 @@ extension PhonePlan {
         let moved = start != old.start || place != old.place || zone != old.zone
         if moved || end != old.end {
             var lines = ["Now \(intervalAndPlace)"]
-            if let leave { lines.append("Leave \(tripTime(leave))") }
+            #if STRIDE
+                if let leave { lines.append("Leave \(tripTime(leave))") }
+            #else
+                if let dress { lines.append("Dressed by \(tripTime(dress))") }
+            #endif
             lines.append("Was \(old.intervalAndPlace)")
             return PlanNotice(
                 key: key, kind: .change, title: "\(kind.genericTitle) \(moved ? "moved" : "end changed")",
                 body: lines.joined(separator: "\n"), directions: !place.isEmpty)
         }
-        // A revised team target or goalie assignment can move the trip without moving the game.
-        // Don't alert the player for adjusting their own driving or changing time.
-        guard samePreferences, confirmed, old.confirmed, start > now, kind == .game || kind == .practice,
-            let dress, let previousDress = old.dress,
-            dress != previousDress || (leave != nil && old.leave != nil && leave != old.leave)
+        guard confirmed, old.confirmed, start > now, kind == .game || kind == .practice,
+            let dress, let previousDress = old.dress
         else { return nil }
+        #if STRIDE
+            // Ignore an edit to the player's own drive and changing times.
+            guard samePreferences, dress != previousDress || (leave != nil && old.leave != nil && leave != old.leave)
+            else { return nil }
+            let title = "Trip changed"
+        #else
+            guard dress != previousDress else { return nil }
+            let title = "Dressed-by time changed"
+        #endif
         var steps = [revision("Dressed by", dress, previous: previousDress)]
-        if let leave { steps.insert(revision("Leave", leave, previous: old.leave), at: 0) }
+        #if STRIDE
+            if let leave { steps.insert(revision("Leave", leave, previous: old.leave), at: 0) }
+        #endif
         steps.append(whenAndWhere)
         return PlanNotice(
-            key: key, kind: .change, title: "Trip changed", body: steps.joined(separator: "\n"),
+            key: key, kind: .change, title: title, body: steps.joined(separator: "\n"),
             directions: !place.isEmpty)
     }
 }
 
 enum PlanNotifications {
+    #if RALLY
+        // Old scheduled departures can fire before the first online refresh.
+        // Leave team updates intact, including during a partial schedule read.
+        static func personal(_ id: String) -> Bool {
+            id.hasPrefix(PlanNotice.prefix + "leave.") || id.hasPrefix(PlanNotice.prefix + "pack.")
+                || id.hasPrefix("wake.")
+        }
+
+        static func removePersonalNotices() async {
+            let center = UNUserNotificationCenter.current()
+            let pending = await center.pendingNotificationRequests().map(\.identifier).filter(personal)
+            let delivered = await center.deliveredNotifications().map(\.request.identifier).filter(personal)
+            if !pending.isEmpty { center.removePendingNotificationRequests(withIdentifiers: pending) }
+            if !delivered.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered) }
+        }
+    #endif
+
     static func requestAccess() async throws -> Bool {
         try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
@@ -279,12 +311,18 @@ enum PlanNotifications {
         }
 
         func removePending(_ request: UNNotificationRequest) -> Bool {
-            request.identifier.hasPrefix(PlanNotice.prefix) && !planned.contains(request.identifier)
+            #if RALLY
+                if PlanNotifications.personal(request.identifier) { return true }
+            #endif
+            return request.identifier.hasPrefix(PlanNotice.prefix) && !planned.contains(request.identifier)
                 && !retained.contains(request.content.threadIdentifier)
         }
 
         func removeDelivered(_ request: UNNotificationRequest) -> Bool {
             let id = request.identifier
+            #if RALLY
+                if PlanNotifications.personal(id) { return true }
+            #endif
             let key = request.content.threadIdentifier
             guard id.hasPrefix(PlanNotice.prefix), !retained.contains(key) else { return false }
             if planned.contains(id) || planned.contains("\(PlanNotice.prefix)change.\(key)") { return true }
@@ -298,11 +336,11 @@ enum PlanNotifications {
                 return plan.cancelled != (data["cancellation"] as? Bool == true)
             }
             guard plan.canOpen, plan.start > now else { return true }
-            if id == "\(PlanNotice.prefix)leave.\(key)" {
-                guard let leave = plan.leave else { return true }
-                return !plan.confirmed || leave > now
-            }
             #if STRIDE
+                if id == "\(PlanNotice.prefix)leave.\(key)" {
+                    guard let leave = plan.leave else { return true }
+                    return !plan.confirmed || leave > now
+                }
                 if id == "\(PlanNotice.prefix)answer.\(key)" {
                     return plan.confirmed || plan.reply == nil || plan.reply != data["check"] as? String
                 }

@@ -85,7 +85,13 @@ async function enter(t, options) {
   const { page } = t;
   const { staff, tier, theme } = options;
   const plus = tier === "plus";
-  const name = plus ? "Hone+" : tier === "training" ? "Training" : "Hone";
+  const name = plus
+    ? "Hone+"
+    : tier === "training"
+      ? staff
+        ? "Practice"
+        : "Training"
+      : "Hone";
   await page.goto(staff ? url() : playerUrl(origin));
   const link = plus
     ? page.locator(".app-nav").getByRole("button", { name, exact: true })
@@ -123,8 +129,9 @@ async function enter(t, options) {
       "Overview",
       "Findings",
       "Coaching",
-      "OnIce Training",
-      "TrainAway Training",
+      ...(staff
+        ? ["OnIce practice"]
+        : ["OnIce Training", "TrainAway Training"]),
       "Hone+ for Goalies",
     ]);
     await links.first().click();
@@ -132,8 +139,23 @@ async function enter(t, options) {
   }
   await heading(
     page,
-    plus ? (staff ? "Team coaching" : "My coaching") : "Training",
+    plus
+      ? staff
+        ? "Team coaching"
+        : "My coaching"
+      : staff
+        ? "Team practice"
+        : "Training",
   );
+  if (staff) {
+    assert.equal(
+      await page
+        .getByRole("button", { name: /Training log|Workout|TrainAway/i })
+        .count(),
+      0,
+    );
+    await capture(t, "rally-team-home");
+  }
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");
   if (!options.archive || options.learning) {
@@ -330,7 +352,7 @@ async function savedSession(t, traffic) {
   await button(page, "Group plan").click();
   await heading(page, "Group ice");
   await button(page, "Build session").click();
-  await button(page, "Start session").waitFor();
+  await button(page, "Run practice").waitFor();
   const first = await page
     .getByRole("list", { name: "Session plan", exact: true })
     .getByRole("button")
@@ -338,12 +360,15 @@ async function savedSession(t, traffic) {
     .textContent();
   assert.ok(first);
   await button(page, "Back").click();
-  await heading(page, "Training");
-  await button(page, "Start session").click();
+  await heading(page, "Team practice");
+  await button(page, "Run practice").click();
   await heading(page, first);
   await button(page, "Back").click();
-  await button(page, "Leave without logging").click();
-  await heading(page, "Training");
+  await page
+    .getByRole("dialog", { name: "End practice?" })
+    .getByRole("button", { name: "End practice", exact: true })
+    .click();
+  await heading(page, "Team practice");
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change.op),
     ["build"],
@@ -713,7 +738,10 @@ async function gated(t, traffic, { staff, tier }) {
   const entry = new URL(page.url());
   entry.searchParams.set("section", staff ? "scouting" : "video");
   await page.goto(entry.href);
-  await heading(page, tier === "plus" ? "My coaching" : "Training");
+  await heading(
+    page,
+    tier === "plus" ? "My coaching" : staff ? "Team practice" : "Training",
+  );
   assert.equal(
     await page.getByRole("heading", { name: /^(Scouting|Game film)$/ }).count(),
     0,
@@ -722,7 +750,7 @@ async function gated(t, traffic, { staff, tier }) {
     for (const route of ["away", "findings", "coaching", "watch"]) {
       entry.searchParams.set("section", route);
       await page.goto(entry.href);
-      await heading(page, "Training");
+      await heading(page, staff ? "Team practice" : "Training");
       assert.equal(
         await page.locator(".hone-away,.hone-review,.hone-learn").count(),
         0,
@@ -730,7 +758,7 @@ async function gated(t, traffic, { staff, tier }) {
     }
     entry.searchParams.set("section", "scrimmages");
     await page.goto(entry.href);
-    await heading(page, "Training");
+    await heading(page, staff ? "Team practice" : "Training");
     assert.equal(await button(page, "Scrimmages").count(), 0);
     for (const [section, game] of Object.entries({
       replays: gameId,
@@ -740,7 +768,7 @@ async function gated(t, traffic, { staff, tier }) {
       entry.searchParams.set("game", game);
       entry.searchParams.set("replay", "24");
       await page.goto(entry.href);
-      await heading(page, "Training");
+      await heading(page, staff ? "Team practice" : "Training");
       assert.equal(await button(page, "Game replays").count(), 0);
       assert.equal(await button(page, "Watch replay").count(), 0);
       assert.equal(
@@ -870,11 +898,24 @@ async function checkHealth(platform, staff) {
     );
     await installPhone(page, origin, platform, agenda);
     await page.goto(staff ? url() : playerUrl(origin));
-    await visitHone(page, "OnIce Training");
+    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
     await button(page, "Drills").click();
     await page.getByLabel("Search drills").fill("Staggered entry");
     await button(page, "Staggered entry").click();
     assert.equal(await button(page, "Send to Apple Watch").count(), 0);
+    if (staff) {
+      await button(page, "Time drill").click();
+      await button(page, "Start timer").click();
+      await context.clock.fastForward("03:00");
+      await capture(t, `practice-${platform}-rally`);
+      await button(page, "End practice").click();
+      await button(page, "Time drill").waitFor();
+      assert.equal(await save.count(), 0);
+      assert.deepEqual(await workouts(), []);
+      assert.deepEqual(traffic.writes, []);
+      console.log(`Hone Rally ${platform} practice without workout exports ok`);
+      return;
+    }
     await button(page, "Start drill").click();
     await button(page, "Start timer").waitFor();
     await context.clock.fastForward("03:00");
@@ -1004,6 +1045,27 @@ async function checkWatch(staff) {
     await button(page, "Skills").click();
     await button(page, "Post play").click();
     await heading(page, "Post play");
+    if (staff) {
+      assert.equal(await send.count(), 0);
+      assert.equal(
+        await page.getByRole("button", { name: /TrainAway/ }).count(),
+        0,
+      );
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event("sharpenwatchchange"));
+        window.dispatchEvent(new Event("sharpenworkout"));
+      });
+      await visitHone(page, "OnIce practice");
+      await button(page, "Drills").click();
+      await page.getByLabel("Search drills").fill("Staggered entry");
+      await button(page, "Staggered entry").click();
+      await button(page, "Time drill").waitFor();
+      assert.equal(await send.count(), 0);
+      assert.deepEqual(await requests(), []);
+      assert.deepEqual(traffic.writes, []);
+      console.log("Hone Rally ignores legacy Watch support ok");
+      return;
+    }
     await send.waitFor();
     // Pairing can change after the current app screen has already loaded.
     await page.evaluate(() => {
@@ -1074,7 +1136,7 @@ async function checkWatch(staff) {
       plus: true,
       acknowledge: id,
     });
-    if (staff) {
+    {
       // Multiple offline finishes are independent, even when their recipes
       // are identical and saving the first refreshes the device agenda.
       const ids = [
@@ -1163,17 +1225,105 @@ async function checkWatch(staff) {
       ),
     );
     await context.clock.fastForward("01:00");
-    assert.equal(traffic.writes.length, staff ? 3 : 1);
+    assert.equal(traffic.writes.length, 3);
     console.log(`Hone ${product} watch skill, drill, workout and receipt ok`);
   } finally {
     await context.close();
   }
 }
+/** @param {Harness} t @param {Traffic} traffic */
+async function teamPractice(t, traffic) {
+  const { page } = t;
+  const current = new URL(page.url());
+  for (const section of ["away", "log", "onice"]) {
+    current.searchParams.set("section", section);
+    current.searchParams.set("detail", "log");
+    await page.goto(current.href);
+    await heading(
+      page,
+      section === "onice" ? "OnIce practice" : "Team coaching",
+    );
+    assert.equal(await page.locator(".hone-away, .hp-log").count(), 0);
+    assert.equal(await button(page, "Log").count(), 0);
+  }
+  await button(page, "Give and go").click();
+  await button(page, "Run practice").click();
+  await button(page, "Switch roles").click();
+  await capture(t, "rally-running");
+  await button(page, "Next drill").click();
+  await button(page, "Back").click();
+  await page.getByRole("dialog", { name: "End practice?" }).waitFor();
+  assert.equal(await button(page, "Log completed drills").count(), 0);
+  await button(page, "Continue").click();
+  await button(page, "Next drill").click();
+  await button(page, "End practice").click();
+  await heading(page, "Give and go");
+  await button(page, "Back").click();
+  await button(page, "Drills").click();
+  await page.getByLabel("Search drills").fill("Staggered entry");
+  await button(page, "Staggered entry").click();
+  await button(page, "Save drill").click();
+  await button(page, "Unsave drill").waitFor();
+  await button(page, "Add to plan").click();
+  await button(page, "Remove from plan").waitFor();
+  await capture(t, "rally-saved-drill");
+  assert.deepEqual(
+    traffic.writes.map((w) => w.action === "practice" && w.change.op),
+    ["favorite", "edit"],
+  );
+  assert.deepEqual(t.errors, []);
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function savedInRally(t, traffic) {
+  const { page } = t;
+  await visitHone(page, "OnIce Training");
+  await button(page, "Log").click();
+  await heading(page, "Saved in Rally");
+  await page.locator(".hp-history summary").click();
+  await button(page, "Staggered entry").waitFor();
+  await capture(t, "rally-history-ice");
+  await button(page, "Remove from log").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await page.getByText("No sessions logged.").waitFor();
+  await visitHone(page, "TrainAway Training");
+  await button(page, "Log").click();
+  await heading(page, "Saved in Rally");
+  await page
+    .getByRole("list", { name: "Saved in Rally" })
+    .getByRole("button", { name: "Bodyweight squat", exact: true })
+    .click();
+  await heading(page, "Bodyweight squat");
+  assert.equal(await button(page, "Repeat workout").count(), 0);
+  await capture(t, "rally-history-away");
+  await button(page, "Back").click();
+  await button(page, "Remove Bodyweight squat from log").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await page.getByText("No workouts logged.").waitFor();
+  assert.deepEqual(
+    traffic.writes.map((w) => w.action === "practice" && w.change),
+    [
+      { op: "forget-rally", kind: "ice", revision: 12, id: "old" },
+      { op: "forget-rally", kind: "away", revision: 13, id: "old" },
+    ],
+  );
+  assert.deepEqual(t.errors, []);
+}
+
 async function runChecks() {
+  await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await checkWatch(false);
   await checkWatch(true);
-  await checkHealth("iOS", false);
-  await checkHealth("Android", true);
+  for (const staff of [false, true]) {
+    await checkHealth("iOS", staff);
+    await checkHealth("Android", staff);
+  }
   const replayOnly = process.argv.includes("--replay");
   assert.ok(
     ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
@@ -1246,7 +1396,8 @@ async function runChecks() {
     const staff = i === 1;
     await check(size, { tier: "plus", staff }, checkCoaching(capture));
     await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));
-    await check(size, { tier: "plus", staff }, checkAway(capture));
+    await check(size, { tier: "plus" }, checkAway(capture));
+    await check(size, { tier: "plus", staff: true }, teamPractice);
     await check(size, { tier: "plus", staff: true }, checkDraft(capture));
   }
   for (const staff of [false, true]) {
@@ -1256,14 +1407,15 @@ async function runChecks() {
         { staff, tier: "plus", theme },
         async function kits(t) {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
-          await visitHone(t.page, "TrainAway Training");
-          await heading(t.page, "TrainAway Training");
+          const library = staff ? "OnIce practice" : "TrainAway Training";
+          await visitHone(t.page, library);
+          await heading(t.page, library);
           await button(t.page, "Filters").click();
           assert.equal(await button(t.page, "All").count(), 0);
           await assertReadable(
             t.page,
             '.hp-training-nav .button[aria-pressed="true"]',
-            `Selected workout view in ${theme}`,
+            `Selected library in ${theme}`,
           );
         },
       );
@@ -1271,9 +1423,9 @@ async function runChecks() {
   }
   await checkTrainingFromHome();
   await check(sizes[0], { tier: "plus" }, checkWorkout(capture));
-  await check(sizes[2], { tier: "plus", staff: true }, checkWorkout(capture));
+  await check(sizes[2], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[0], { tier: "plus" }, checkPlan(capture));
-  await check(sizes[2], { staff: true, tier: "plus" }, checkPlan(capture));
+  await check(sizes[2], { tier: "plus" }, checkPlan(capture));
   await check(sizes[0], { staff: true }, savedSession);
   await check(sizes[0], {}, checkSessions);
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);

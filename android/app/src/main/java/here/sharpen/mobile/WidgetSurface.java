@@ -9,18 +9,13 @@ import android.text.Spanned;
 import android.text.format.DateFormat;
 import android.text.style.RelativeSizeSpan;
 import android.widget.RemoteViews;
-import here.sharpen.mobile.DeviceMessage.Away;
 import here.sharpen.mobile.DeviceMessage.Favorite;
 import here.sharpen.mobile.DeviceMessage.Ice;
 import here.sharpen.mobile.DeviceMessage.Plan;
 import here.sharpen.mobile.DeviceMessage.Roll;
 import here.sharpen.mobile.DeviceMessage.Training;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.json.JSONObject;
 
 /** Build one set of facts and scope-checked destinations for all the launcher's suggested sizes. */
@@ -96,7 +91,7 @@ final class WidgetSurface {
         return pending(GameLookupActivity.widget(context, hash, action));
     }
 
-    private Action trainingAction(int label, WidgetLink target) {
+    Action trainingAction(int label, WidgetLink target) {
         return new Action(label, link(target, null));
     }
 
@@ -132,7 +127,7 @@ final class WidgetSurface {
         WidgetCard card = next.card();
         Figure figure = card.phase().isEmpty() ? new Figure("", card.displayValue(true), card.hint())
                 : new Figure(card.phase(), card.value(), "");
-        List<Row> rows = game.captain() ? coverage() : times(true);
+        List<Row> rows = BuildConfig.PRODUCT.equals("rally") ? coverage() : times(true);
         return new Page(figure, new Summary(game.team(), card.detail(), when(), ""), rows,
                 new Action(0, next.open()), null);
     }
@@ -207,6 +202,7 @@ final class WidgetSurface {
     }
 
     private List<Row> coverage() {
+        if (!game.confirmed()) return List.of();
         List<Row> rows = new ArrayList<>();
         TeamDay day = TeamDay.at(game, feed.now(), feed.checked());
         if (day != null && day.fresh() && day.phase() == TeamDay.Phase.ROLL) {
@@ -215,9 +211,14 @@ final class WidgetSurface {
             if (roll.goalies() > 0) rows.add(new Row(word(R.string.widget_expected),
                     plural(R.plurals.roll_goalies, roll.goalies())));
         }
+        teamTimes(rows);
+        return rows;
+    }
+
+    private void teamTimes(List<Row> rows) {
+        if (TeamDay.dressedBy(game, feed.now())) deadline(rows, R.string.widget_dressed, game.dress());
         deadline(rows, R.string.widget_end, game.end());
         if (!game.place().isEmpty()) rows.add(new Row(word(R.string.widget_rink), game.place(), "", null));
-        return rows;
     }
 
     private Page team() {
@@ -247,8 +248,7 @@ final class WidgetSurface {
                 rows.add(new Row(word(R.string.widget_expected), plural(R.plurals.roll_goalies, roll.goalies())));
             }
         }
-        deadline(rows, R.string.widget_end, game.end());
-        if (!game.place().isEmpty()) rows.add(new Row(word(R.string.widget_rink), game.place(), "", null));
+        teamTimes(rows);
         return new Page(figure, new Summary(game.title(), focus, detail, detail.equals(when()) ? "" : when()), rows,
                 new Action(status.action(), pending(GameLookupActivity.team(context, key(game)))), null);
     }
@@ -274,24 +274,8 @@ final class WidgetSurface {
         Action plan = trainingAction(R.string.widget_open_plan, WidgetLink.PLAN);
         Action favorite = trainingAction(R.string.widget_favorite, WidgetLink.FAVORITE);
         boolean automatic = feed.mode() == TrainingMode.NEXT;
-        boolean workout = feed.mode() == TrainingMode.WORKOUT;
-        if (team != null && team.plus() && (automatic || workout) && team.away() != null) {
-            Away away = team.away();
-            String observed = DateTimeFormatter.ofPattern(use24 ? "EEE H:mm" : "EEE h:mm a", Locale.getDefault())
-                    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(feed.checked()));
-            Figure sets = new Figure(word(R.string.widget_set, away.set(), away.sets()), away.reps(),
-                    word(R.string.roll_as_of, observed), 0, away.done(), away.total());
-            List<Row> rows = new ArrayList<>();
-            if (!away.equipment().isEmpty()) rows.add(new Row(word(R.string.widget_equipment), away.equipment(), "", null));
-            if (!away.next().isEmpty()) rows.add(new Row(word(R.string.widget_up_next), away.next(), "", null));
-            return new Page(sets, new Summary(away.title(), away.move(), context.getResources()
-                    .getQuantityString(R.plurals.widget_progress, away.total(), away.done(), away.total()), name), rows, trainingAction(R.string.widget_continue, WidgetLink.WORKOUT),
-                    team.ice() == null ? library : plan);
-        }
-        if (team != null && team.plus() && workout) {
-            return new Page(new Figure("", word(R.string.widget_away), ""), new Summary(name,
-                    word(R.string.widget_workout), "", ""), List.of(), trainingAction(R.string.widget_away, WidgetLink.AWAY), library);
-        }
+        Page personal = TrainingExtras.workout(this, context, feed);
+        if (personal != null) return personal;
         if (team != null && (automatic || feed.mode() == TrainingMode.ICE) && team.ice() != null) {
             Ice ice = team.ice();
             if (!example) drawing = WidgetDrills.first(WidgetDrills.catalog(context.getAssets()), ice);
@@ -329,7 +313,6 @@ final class WidgetSurface {
                 : new Figure("", word(R.string.widget_ice), "");
         return new Page(librarySize, new Summary(name, hint, sample == null ? "" : sample.optString("players"), ""),
                 List.of(), trainingAction(R.string.widget_drill_list, WidgetLink.ON_ICE),
-                team != null && team.plus() ? trainingAction(R.string.widget_away, WidgetLink.AWAY)
-                        : trainingAction(R.string.widget_sessions, WidgetLink.SESSIONS));
+                TrainingExtras.libraryAction(this, team));
     }
 }

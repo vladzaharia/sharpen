@@ -17,19 +17,23 @@ class Publication(TestCase):
         self.folder = Path(temp.name)
         self.file = self.folder / "stride-1001.apk"
         self.file.write_bytes(b"test-apk")
-        self.pkg = "package: name='here.sharpen.stride' versionCode='1001' versionName='1.0.0'\n"
+        self.write = "uses-permission: name='android.permission.health.WRITE_EXERCISE'\n"
+        self.pkg = (
+            "package: name='here.sharpen.stride' versionCode='1001' versionName='1.0.0'\n"
+            + self.write
+        )
         self.install = (
             "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'\n"
         )
         digest = apk.CERTIFICATES["stride"].replace(":", "").lower()
         self.signer = f"Signer #1 certificate SHA-256 digest: {digest}\n"
 
-    def inspect(self, info, signer, channel="direct"):
+    def inspect(self, info, signer, channel="direct", app="stride"):
         with (
             mock.patch.dict(os.environ, {"ANDROID_HOME": "/mock"}, clear=True),
             mock.patch("subprocess.check_output", side_effect=[info, signer]),
         ):
-            apk.inspect(self.file, "stride", channel, 1001, "1.0.0", True)
+            apk.inspect(self.file, app, channel, 1001, "1.0.0", True)
 
     def test_direct_update_is_bound_to_the_expected_artifact(self):
         self.assertEqual(
@@ -81,6 +85,33 @@ class Publication(TestCase):
             self.inspect(self.pkg, self.signer)
         with self.assertRaisesRegex(ValueError, "installer capability"):
             self.inspect(self.pkg + self.install, self.signer, "fdroid")
+
+    def test_each_product_requires_its_own_health_permissions_and_signer(self):
+        for app in apk.APPS:
+            package = self.pkg.replace("stride", app).replace(self.write, "")
+            expected = self.write if app == "stride" else ""
+            digest = apk.CERTIFICATES[app].replace(":", "").lower()
+            signer = f"Signer #1 certificate SHA-256 digest: {digest}\n"
+            other = next(product for product in apk.APPS if product != app)
+            wrong = apk.CERTIFICATES[other].replace(":", "").lower()
+            for channel in apk.CHANNELS:
+                info = package + (self.install if channel == "direct" else "")
+                self.inspect(info + expected, signer, channel, app)
+                with (
+                    self.subTest(app=app, channel=channel),
+                    self.assertRaisesRegex(ValueError, "signing certificate"),
+                ):
+                    self.inspect(info + expected, signer.replace(digest, wrong), channel, app)
+                for permissions in (
+                    "" if app == "stride" else self.write,
+                    expected + self.write.replace("WRITE", "READ"),
+                    expected + self.write.replace("WRITE_EXERCISE", "WRITE_HEART_RATE"),
+                ):
+                    with (
+                        self.subTest(app=app, channel=channel, permissions=permissions),
+                        self.assertRaisesRegex(ValueError, "health permissions"),
+                    ):
+                        self.inspect(info + permissions, signer, channel, app)
 
     def test_unsigned_extra_and_wrong_signers(self):
         wrong = apk.CERTIFICATES["rally"].replace(":", "").lower()

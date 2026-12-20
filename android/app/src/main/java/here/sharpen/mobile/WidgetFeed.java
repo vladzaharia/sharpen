@@ -33,6 +33,7 @@ record WidgetFeed(WidgetKind kind, Snapshot snapshot, long now, long checked, Pl
                                      Predicate<Plan> eligible) {
         if (snapshot == null || now >= snapshot.expires() || now < snapshot.at()) return empty(kind);
         if (kind == WidgetKind.TRAINING) {
+            mode = mode.supported();
             Training chosen = mode.choose(snapshot.training(), team);
             // A removed team must not drop through to another team's library.
             if (chosen == null && !team.isEmpty()) return empty(kind);

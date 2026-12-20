@@ -178,6 +178,10 @@ describe("personal ice in Calendar", () => {
     expect(phone?.incomplete).toContain("practice");
     expect(phone).not.toHaveProperty("training");
     expect(await workshop().mobileAgenda(member, "gameday")).toBeNull();
+    for (const surface of ["player", "gameday"] as const)
+      expect(await workshop().honePanel(member, surface, "t")).toMatchObject({
+        denied: true,
+      });
     expect(await workshop().profileModules(admin)).toMatchObject({
       enabledModules: personal,
       player: true,

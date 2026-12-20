@@ -12,6 +12,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let notifications = UNUserNotificationCenter.current()
         notifications.delegate = self
         notifications.setNotificationCategories(PlanNotice.categories())
+        #if RALLY
+            Task { await PlanNotifications.removePersonalNotices() }
+        #endif
         application.shortcutItems = Product.current.shortcuts.map {
             UIApplicationShortcutItem(
                 type: $0.id, localizedTitle: $0.name,
@@ -47,7 +50,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         privacyScreen = shield
     }
 
-    func sceneDidEnterBackground(_ scene: UIScene) { DeviceBridge.shared.stopDrive() }
+    #if STRIDE
+        func sceneDidEnterBackground(_ scene: UIScene) { DeviceBridge.shared.stopDrive() }
+    #endif
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         Task { await GameGlances.advance() }

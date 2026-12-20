@@ -65,7 +65,8 @@ export function Feature({
       <div className="hone-feature-actions">
         {start ? (
           <Button variant="primary" disabled={busy} onClick={() => go("skate")}>
-            <Play size={17} aria-hidden /> Start session
+            <Play size={17} aria-hidden />{" "}
+            {staff ? "Run practice" : "Start session"}
           </Button>
         ) : (
           <Button variant="primary" onClick={() => go(i, setupCode(x))}>
@@ -211,15 +212,17 @@ export function PracticeLinks({
             open={<button type="button" onClick={() => go("shared")} />}
           />
         )}
-        <ListRow
-          name="Training log"
-          meta={
-            p.log[0]
-              ? `${when(p.log[0].at)} · ${p.log[0].minutes} min`
-              : "No sessions yet"
-          }
-          open={<button type="button" onClick={() => go("log")} />}
-        />
+        {!staff && (
+          <ListRow
+            name="Training log"
+            meta={
+              p.log[0]
+                ? `${when(p.log[0].at)} · ${p.log[0].minutes} min`
+                : "No sessions yet"
+            }
+            open={<button type="button" onClick={() => go("log")} />}
+          />
+        )}
       </RowList>
     </section>
   );

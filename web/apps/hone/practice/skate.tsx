@@ -73,7 +73,7 @@ export function TimedSkate({
   const [step, setStep] = useState(0);
   const [offset, rotate] = useState(0);
   const [ending, ask] = useState(false);
-  const { send, busy, state } = editor;
+  const { send, busy, state, staff } = editor;
   const { drills, people, goalie, shareId } = skate;
   const i = drills[step];
   const top = useRef<HTMLDivElement>(null);
@@ -90,10 +90,10 @@ export function TimedSkate({
     );
   }
   const x = activity(i, people, goalie);
-  // Starting a drill without a plan puts the viewer in the lead role.
+  // Only personal sessions put the viewer in an unassigned lead role.
   // Resolve that slot before rotation, just like a named participant.
   const slots = [...skate.participants];
-  if (!slots.some(Boolean) && state.self) {
+  if (!staff && !slots.some(Boolean) && state.self) {
     const lead = goalie && x.pair.show.focus !== "G" && people > 1 ? 1 : 0;
     slots[lead] = state.self.id;
   }
@@ -124,8 +124,10 @@ export function TimedSkate({
   }
   function complete() {
     stopPlayback();
-    if (step + 1 === drills.length) void log(step + 1);
-    else {
+    if (step + 1 === drills.length) {
+      if (staff) back();
+      else void log(step + 1);
+    } else {
       top.current?.closest(".app-page")?.scrollTo(0, 0);
       top.current?.focus({ preventScroll: true });
       rotate(0);
@@ -144,7 +146,11 @@ export function TimedSkate({
         }}
       />
       <DrillJerseys.Provider
-        value={custom ? { assigned } : { self: state.self?.number }}
+        value={
+          custom
+            ? { assigned }
+            : { self: staff ? undefined : state.self?.number }
+        }
       >
         <div className="hp-drill-grid hp-skate" key={step}>
           <div className="hp-stack">
@@ -167,7 +173,11 @@ export function TimedSkate({
               )}
               <Button disabled={busy} onClick={complete}>
                 <Check size={18} aria-hidden />
-                Complete drill
+                {staff
+                  ? next === undefined
+                    ? "End practice"
+                    : "Next drill"
+                  : "Complete drill"}
               </Button>
               {next !== undefined && validSetup(next, people, goalie) && (
                 <p className="hp-meta">
@@ -188,7 +198,7 @@ export function TimedSkate({
       </DrillJerseys.Provider>
       {ending && (
         <Modal
-          title="End session?"
+          title={staff ? "End practice?" : "End session?"}
           onClose={() => ask(false)}
           busy={busy}
           footer={
@@ -197,9 +207,9 @@ export function TimedSkate({
                 Continue
               </Button>
               <Button disabled={busy} variant="danger" onClick={back}>
-                Leave without logging
+                {staff ? "End practice" : "Leave without logging"}
               </Button>
-              {step > 0 && (
+              {!staff && step > 0 && (
                 <Button
                   disabled={busy}
                   variant="primary"

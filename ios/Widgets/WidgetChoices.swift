@@ -75,7 +75,6 @@ struct TrainingTeams: EntityQuery {
 
 struct TrainingChoice: AppEntity {
     static let next = TrainingChoice(id: TrainingBoard.Focus.automatic.rawValue, name: "Next up")
-    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Training" }
     static var defaultQuery: TrainingChoices { TrainingChoices() }
     let id: String
     let name: String
@@ -83,31 +82,46 @@ struct TrainingChoice: AppEntity {
 }
 
 struct TrainingChoices: EntityQuery {
-    @IntentParameterDependency<ChooseTraining>(\.$team) private var intent
+    #if STRIDE
+        @IntentParameterDependency<ChooseTraining>(\.$team) private var intent
+    #endif
 
     func defaultResult() async -> TrainingChoice? { .next }
 
     func entities(for identifiers: [String]) async throws -> [TrainingChoice] {
-        try await suggestedEntities().filter { identifiers.contains($0.id) }
+        let choices = try await suggestedEntities().filter { identifiers.contains($0.id) }
+        #if RALLY
+            // Keep the saved widget and its team, even if it used to show a workout.
+            if identifiers.contains("workout") {
+                return choices + [.init(id: "workout", name: TrainingChoice.next.name)]
+            }
+        #endif
+        return choices
     }
 
     func suggestedEntities() async throws -> [TrainingChoice] {
-        let key = intent?.team.selectedKey
-        let selected = TrainingBoard.Focus.workout.select(GlanceStore.read()?.training ?? [], team: key)
-        var choices = [
+        let choices = [
             TrainingChoice.next,
             TrainingChoice(id: TrainingBoard.Focus.ice.rawValue, name: "Ice plan"),
             TrainingChoice(id: TrainingBoard.Focus.favorite.rawValue, name: "Favorite drill"),
         ]
-        if selected?.tier == .plus {
-            choices.append(.init(id: TrainingBoard.Focus.workout.rawValue, name: "Workout"))
-        }
+        #if STRIDE
+            let key = intent?.team.selectedKey
+            let selected = TrainingBoard.Focus.workout.select(GlanceStore.read()?.training ?? [], team: key)
+            if selected?.tier == .plus {
+                return choices + [.init(id: TrainingBoard.Focus.workout.rawValue, name: "Workout")]
+            }
+        #endif
         return choices
     }
 }
 
 struct ChooseTraining: WidgetChoice {
-    static var title: LocalizedStringResource { "Training" }
+    #if STRIDE
+        static var title: LocalizedStringResource { "Training" }
+    #else
+        static var title: LocalizedStringResource { "Practice" }
+    #endif
     @Parameter(title: "Team") var team: TrainingTeam?
     @Parameter(title: "Show") var activity: TrainingChoice?
     var teamKey: String? { team?.selectedKey }

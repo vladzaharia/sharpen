@@ -116,7 +116,7 @@ struct NextGameEntry: Sendable {
         ice: .init(
             minutes: 22, people: 2, goalie: false, drills: ["Staggered entry", "Low outlet", "Catch in stride"],
             durations: [8, 8, 6]),
-        favorite: nil, away: nil)
+        favorite: nil)
 
     private static let sampleSchedule: [GlanceGame] = {
         guard let first = example else { return [] }

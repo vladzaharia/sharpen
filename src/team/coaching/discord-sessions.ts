@@ -247,6 +247,18 @@ function runDrill(c: Training) {
   const end = until ? Number.parseInt(until, 36) : c.data.now + x.minutes * 60;
   check(Number.isSafeInteger(end) && end > 0);
   const last = index + 1 === plan.drills.length;
+  const advance = last
+    ? c.staff
+      ? []
+      : [c.button("complete", "Complete session", c.stamp(), 1)]
+    : [
+        c.button(
+          "run",
+          c.staff ? "Next drill" : "Complete drill",
+          c.stamp(index + 1),
+          1,
+        ),
+      ];
   const lines = [
     `Drill ${index + 1} of ${plan.drills.length} · Finish <t:${end}:R>`,
     goalie ? `In net · ${goalie}` : "",
@@ -257,9 +269,7 @@ function runDrill(c: Training) {
   ];
   return c.page(x.title, lines, [
     row(
-      last
-        ? c.button("complete", "Complete session", c.stamp(), 1)
-        : c.button("run", "Complete drill", c.stamp(index + 1), 1),
+      ...advance,
       ...(names.length > 1 && !x.parallel && x.roles.length
         ? [
             c.button(

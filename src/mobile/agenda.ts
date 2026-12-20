@@ -98,7 +98,7 @@ export function activityGame(
          SELECT 1 FROM attendance m WHERE m.game_id = g.id AND m.person_id = ?
          AND m.status IN ('no_show','excused')))`,
       gameId,
-      now - maxReturnSeconds,
+      now - (app === "gameday" ? TEAM_WRAP_MS / 1000 : maxReturnSeconds),
       now,
       app,
       personId,
@@ -204,7 +204,7 @@ function games(
     now,
     start - 86400,
     now,
-    now - maxReturnSeconds,
+    now - (rally ? TEAM_WRAP_MS / 1000 : maxReturnSeconds),
     Number(rally),
     personId ?? "",
     PLAN_LIMIT + 1,
@@ -275,9 +275,11 @@ function games(
       gameId: id,
       ...(returnOnly && { returnOnly }),
       dressMinutes: row.dress_minutes ?? undefined,
-      role:
-        assignedRole(slot) ??
-        (personId ? seatIn(sql, row, personId, guest) : "skater"),
+      ...(!rally && {
+        role:
+          assignedRole(slot) ??
+          (personId ? seatIn(sql, row, personId, guest) : "skater"),
+      }),
       declined: !rally && !game.reconfirm && game.mine?.status === "out",
       plan: {
         id: gameKey(id),
@@ -301,7 +303,9 @@ function games(
         ...(!returnOnly && row.jersey && { jersey: shortText(row.jersey) }),
         ...(!returnOnly &&
           row.locker_room && { room: shortText(row.locker_room) }),
-        ...(!returnOnly && game.spot && { spot: shortText(game.spot) }),
+        ...(!rally &&
+          !returnOnly &&
+          game.spot && { spot: shortText(game.spot) }),
         ...(!returnOnly &&
           duties?.length && {
             // Keep existing completions for the first assignment. A handoff
@@ -466,8 +470,10 @@ export function deviceAgenda(
       });
     }
   }
-  if (ctx.sharpeningOn) addBookings(ctx, entries, start, end);
-  addIce(ctx, { from, to }, entries, incomplete);
+  if (!rally) {
+    if (ctx.sharpeningOn) addBookings(ctx, entries, start, end);
+    addIce(ctx, { from, to }, entries, incomplete);
+  }
   entries.sort(
     (a, b) => a.plan.start - b.plan.start || a.plan.id.localeCompare(b.plan.id),
   );

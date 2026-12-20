@@ -39,7 +39,7 @@ export function AppPreferences(
   return (
     <div className="app-preferences">
       <link rel="stylesheet" href={styles} precedence="trip" />
-      {phone && (player || props.canPlanTrips) && (
+      {phone && (player || (props.canPlanTrips && phone.native)) && (
         <PlanPreferences phone={phone} player={player} />
       )}
       {player && props.children}
@@ -63,6 +63,7 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
     snapshot && !phone.failed ? upcoming(snapshot, supports("gameDay")) : [];
   const next = firstTrip(options);
   const destination =
+    player &&
     snapshot &&
     supports("drive") &&
     firstTrip(options.filter((p) => canEstimate(p, snapshot.at)));
@@ -93,7 +94,7 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
   );
   const notifications = summary(
     supports("alerts") &&
-      (status?.alerts ? "Trip alerts on" : "Trip alerts off"),
+      `${player ? "Trip" : "Schedule"} alerts ${status?.alerts ? "on" : "off"}`,
     supports("reminders") &&
       (status?.reminders ? "Duty reminders on" : "Duty reminders off"),
   );
@@ -108,35 +109,36 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
     <>
       {!phone.unavailable && (
         <>
-          <section className="trip-stack trip-settings">
-            <h2>Trips</h2>
-            <RowList
-              className="preference-links"
-              label="Trips"
-              cells={{ lead: true, last: true }}
-            >
-              {row(
-                "trips",
-                CalendarClock,
-                next && snapshot
-                  ? nextTime(next, snapshot.at)
-                  : snapshot && !phone.failed
-                    ? "No upcoming plans"
-                    : "Departure and return times",
-              )}
-              {destination && row("drive", Navigation, destination.place)}
-              {row(
-                "times",
-                Timer,
-                drive === returning
-                  ? `${drive} min each way`
-                  : `${drive} min to the rink · ${returning} min home`,
-              )}
-              {player &&
-                moduleOn(workspace, "stick-puck") &&
-                row("ice", Search, "Sessions that fit your free time")}
-            </RowList>
-          </section>
+          {player && (
+            <section className="trip-stack trip-settings">
+              <h2>Trips</h2>
+              <RowList
+                className="preference-links"
+                label="Trips"
+                cells={{ lead: true, last: true }}
+              >
+                {row(
+                  "trips",
+                  CalendarClock,
+                  next && snapshot
+                    ? nextTime(next, snapshot.at)
+                    : snapshot && !phone.failed
+                      ? "No upcoming plans"
+                      : "Departure and return times",
+                )}
+                {destination && row("drive", Navigation, destination.place)}
+                {row(
+                  "times",
+                  Timer,
+                  drive === returning
+                    ? `${drive} min each way`
+                    : `${drive} min to the rink · ${returning} min home`,
+                )}
+                {moduleOn(workspace, "stick-puck") &&
+                  row("ice", Search, "Sessions that fit your free time")}
+              </RowList>
+            </section>
+          )}
           {native && (calendar || notifications || device || kit) && (
             <section className="trip-stack">
               <h2>On this device</h2>
@@ -145,6 +147,12 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
                 label="On this device"
                 cells={{ lead: true, last: true }}
               >
+                {!player &&
+                  row(
+                    "schedule",
+                    CalendarClock,
+                    next && snapshot ? nextTime(next, snapshot.at) : undefined,
+                  )}
                 {calendar && row("calendar", CalendarSync, calendar)}
                 {notifications && row("alerts", Bell, notifications)}
                 {device && row("device", Smartphone, device)}
@@ -158,7 +166,13 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
               <Pending />
             ) : phone.failed || (phone.status && !phone.status.ok) ? (
               <Failure
-                error={new Error("Couldn’t refresh trips.")}
+                error={
+                  new Error(
+                    player
+                      ? "Couldn’t refresh trips."
+                      : "Couldn’t refresh schedule.",
+                  )
+                }
                 retry={phone.refresh}
               />
             ) : null)}

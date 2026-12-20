@@ -29,9 +29,10 @@ final class GameGlanceTests: XCTestCase {
         var plan = schedule.plans[0]
         #if RALLY
             plan.captain = true
+        #else
+            plan.headHome = plan.end + 20 * 60_000
+            plan.back = plan.end + 45 * 60_000
         #endif
-        plan.headHome = plan.end + 20 * 60_000
-        plan.back = plan.end + 45 * 60_000
         schedule.plans = [plan]
         let key = schedule.key(plan.id)
         let original = try XCTUnwrap(schedule.followedState(plan, now: now))
@@ -72,9 +73,16 @@ final class GameGlanceTests: XCTestCase {
         let shifted = schedule.currentTrip(key: key, now: plan.start, live: moved)
         #if RALLY
             XCTAssertNil(moved.pack)
-            XCTAssertNil(moved.dress)
+            XCTAssertNil(moved.arrive)
+            XCTAssertEqual(moved.dress, moved.start.addingTimeInterval(-15 * 60))
+            XCTAssertEqual(revised.dress, moved.dress)
+            XCTAssertEqual(moved.teamDay?.dressedBy, moved.widgetTime(try XCTUnwrap(moved.dress), relativeTo: moved.start))
+            XCTAssertNil(final.teamDay?.dressedBy)
             XCTAssertNil(moved.driveMinutes)
-            XCTAssertFalse(moved.needsNewBaseline(since: original))
+            XCTAssertTrue(moved.needsNewBaseline(since: original))
+            var shiftedGame = updated
+            shiftedGame.removeValue(forKey: "dressMinutes")
+            XCTAssertEqual(try apply(shiftedGame).dress, original.dress?.addingTimeInterval(600))
             XCTAssertEqual(moved.currentRoll(at: moved.checked)?.arrived, 9)
             XCTAssertEqual(revised.teamDay?.detail, "Rink changed")
             XCTAssertEqual(revised.shortcut, .team)
@@ -146,13 +154,19 @@ final class GameGlanceTests: XCTestCase {
             var plan = schedule.plans[0]
             plan.captain = true
             plan.roll = .init(expected: 12, arrived: 9, goalies: 1, missing: 3, active: true, short: 1, goaliesHere: 0)
-            plan.headHome = plan.end + 20 * 60_000
-            plan.back = plan.end + 45 * 60_000
             schedule.plans = [plan]
             let key = schedule.key(plan.id)
             let original = try XCTUnwrap(schedule.followedState(plan, now: now))
             XCTAssertTrue(original.stages.isEmpty)
             XCTAssertNil(original.leave)
+            XCTAssertNil(original.arrive)
+            let dress = try XCTUnwrap(plan.dress).date
+            XCTAssertEqual(original.dress, dress)
+            let deadline = try XCTUnwrap(original.teamDay?.dressedBy)
+            XCTAssertEqual(deadline, original.widgetTime(dress, relativeTo: original.start))
+            XCTAssertNotEqual(deadline, original.time(dress)) // Dressed Thursday for a Friday midnight game.
+            XCTAssertNil(TeamDay(original, at: plan.start.date)?.dressedBy)
+            XCTAssertEqual(schedule.glance(at: now).games.first?.state.dress, dress)
             XCTAssertNil(original.back)
             XCTAssertFalse(original.directions)
             XCTAssertEqual(original.countdown, (plan.start - 180 * 60_000).date)
@@ -225,9 +239,6 @@ final class GameGlanceTests: XCTestCase {
             var plan = schedule.plans[0]
             plan.captain = true
             plan.teamTask = .bench
-            plan.pack = nil
-            plan.leave = nil
-            plan.arrive = nil
             plan.dress = nil
             let checked = plan.start - 60_000
             let confirmed = try XCTUnwrap(plan.activity(checked: checked))

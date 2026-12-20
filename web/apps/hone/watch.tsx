@@ -30,7 +30,12 @@ type Props = {
 export function WatchTraining({ data, staff, send, busy, children }: Props) {
   const phone = usePhone();
   const self = data.practice.self;
-  const enabled = !!(phone?.native && phone.supports("training") && self);
+  const enabled = !!(
+    !staff &&
+    phone?.native &&
+    phone.supports("training") &&
+    self
+  );
   const member = enabled
     ? deviceKey("training", staff, data.guildId, data.team, self?.id)
     : undefined;

@@ -97,6 +97,7 @@ public class GameWidget extends AppWidgetProvider {
             GameDay day = GameDay.at(plan, now);
             if (day != null) next = Math.min(next, day.target().time());
         }
+        if (BuildConfig.PRODUCT.equals("rally") && TeamDay.dressedBy(plan, now)) next = Math.min(next, plan.dress());
         return next;
     }
 
@@ -150,8 +151,15 @@ public class GameWidget extends AppWidgetProvider {
             filter = prefix;
         }
         if (!filter.startsWith(prefix)) return WidgetFeed.empty(kind);
-        TrainingMode mode = kind == WidgetKind.TRAINING
-                ? TrainingMode.read(teams(context).getString("training:" + id, "")) : TrainingMode.NEXT;
+        TrainingMode mode = TrainingMode.NEXT;
+        if (kind == WidgetKind.TRAINING) {
+            String key = "training:" + id;
+            String choice = teams(context).getString(key, "");
+            mode = TrainingMode.read(choice);
+            if (TrainingMode.WORKOUT.key.equals(choice) && mode != TrainingMode.WORKOUT) {
+                teams(context).edit().remove(key).apply();
+            }
+        }
         return WidgetFeed.select(kind, sample.snapshot(), now, filter.substring(prefix.length()), mode);
     }
 
