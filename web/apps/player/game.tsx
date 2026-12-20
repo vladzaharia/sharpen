@@ -749,24 +749,26 @@ function GameBody({
           )}
         </MatchContent>
       )}
-      <div className="app-content pgame-return">
-        {!main && trip}
-        <div className="actions">
-          <RulebookLink game />
-          {!active && (
-            <Link
-              className="button button--quiet"
-              to={back.to}
-              params={back.params}
-              search={back.search}
-              replace
-              aria-label={`Return to ${back.label}`}
-            >
-              {back.label} <ArrowRight size={18} aria-hidden />
-            </Link>
-          )}
+      {(team || !active) && (
+        <div className="app-content pgame-return">
+          {!main && trip}
+          <div className="actions">
+            {team && <RulebookLink game />}
+            {!active && (
+              <Link
+                className="button button--quiet"
+                to={back.to}
+                params={back.params}
+                search={back.search}
+                replace
+                aria-label={`Return to ${back.label}`}
+              >
+                {back.label} <ArrowRight size={18} aria-hidden />
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -916,6 +916,7 @@ async function assertReports(browser, origin, output) {
     0,
   );
   assert.equal(await page.locator(".pgame a").count(), 0);
+  assert.equal(await page.locator(".pgame-return").count(), 0);
   await page.screenshot({ path: `${output}/game-guest.png` });
   await context.close();
 }
