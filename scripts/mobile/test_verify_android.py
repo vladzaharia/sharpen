@@ -92,6 +92,7 @@ class VerifyAndroid(TestCase):
                                 {"name": "android.permission.READ_CALENDAR"},
                                 {"name": "android.permission.RECEIVE_BOOT_COMPLETED"},
                                 {"name": "android.permission.WRITE_CALENDAR"},
+                                {"name": "android.permission.health.WRITE_EXERCISE"},
                                 *(
                                     [{"name": "com.android.alarm.permission.SET_ALARM"}]
                                     if app == "stride"
@@ -408,6 +409,26 @@ class VerifyAndroid(TestCase):
         self.index()
         with self.assertRaisesRegex(ValueError, "packages"):
             android.verify(VERSION)
+
+    def test_fdroid_requires_only_the_exercise_write_permission_for_health(self):
+        for app in apk.APPS:
+            package = self.packages[f"here.sharpen.{app}"]
+            manifest = next(iter(package["versions"].values()))["manifest"]
+            expected = manifest["usesPermission"]
+            for permissions in (
+                [
+                    p for p in expected
+                    if p["name"] != "android.permission.health.WRITE_EXERCISE"
+                ],
+                [*expected, {"name": "android.permission.health.READ_EXERCISE"}],
+            ):
+                with (
+                    self.subTest(app=app, permissions=permissions),
+                    mock.patch.dict(manifest, usesPermission=permissions),
+                    self.assertRaisesRegex(ValueError, f"capabilities for {app}"),
+                ):
+                    self.index()
+                    android.verify(VERSION)
 
     def test_fdroid_binds_every_file_and_manifest_to_its_release(self):
         package = self.packages["here.sharpen.stride"]

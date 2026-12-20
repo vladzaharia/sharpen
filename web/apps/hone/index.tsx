@@ -19,6 +19,7 @@ import {
 } from "../../../src/team/coaching/practice-reads";
 import { endpoint, post, request } from "../../client";
 import { Failure, Pending } from "../../ui";
+import { usePhone } from "../device/context";
 import {
   type HubData,
   honeEntry,
@@ -95,6 +96,7 @@ function Workspace({
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
+  const phone = usePhone();
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const [stack, navigate] = useReducer(
@@ -204,8 +206,15 @@ function Workspace({
       setBusy(false);
     }
   };
-  const send = (change: PracticeChange) =>
-    write({ action: "practice", revision: data.practice.revision, change });
+  const send = async (change: PracticeChange) => {
+    const saved = await write({
+      action: "practice",
+      revision: data.practice.revision,
+      change,
+    });
+    if (saved && phone?.native) phone.refresh();
+    return saved;
+  };
   const jump = (e: LearningJump, study?: string) => {
     leave();
     navigate(learningVisit(e, study));

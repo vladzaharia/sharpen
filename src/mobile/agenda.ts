@@ -38,6 +38,7 @@ import {
   type TeamTask,
 } from "./model";
 import { limits } from "./planner";
+import { deviceTraining } from "./training";
 
 // The foreground read has no access to this player's travel preferences.
 // Bound the lookback here and let the planner apply the exact return time.
@@ -283,6 +284,11 @@ function games(
         kind: game.kind === "practice" ? "practice" : "game",
         title: shortText(matchupName(teamName, game)),
         team: shortText(teamName),
+        ...(upcoming &&
+          game.kind !== "practice" &&
+          game.opponent.trim() && {
+            opponent: shortText(game.opponent, 64),
+          }),
         place: shortText(row.rink, 500),
         start: startsAt * 1000,
         end: endsAt * 1000,
@@ -407,11 +413,21 @@ function addBookings(
 
 /** Read a single consistent, signed-in view. All membership checks happen in the club's Workshop. */
 export function deviceAgenda(
-  ctx: PlayerCtx,
+  viewer: PlayerCtx,
   app: DeviceApp,
   guild: string,
   at: number,
 ): Agenda | null {
+  // A rank can require a league roster lookup. Share it across seats, games
+  // and training for this synchronous read only, never across refreshes.
+  const ranks = new Map<string, ReturnType<PlayerCtx["rank"]>>();
+  const ctx: PlayerCtx = {
+    ...viewer,
+    rank(id) {
+      if (!ranks.has(id)) ranks.set(id, viewer.rank(id));
+      return ranks.get(id) ?? null;
+    },
+  };
   const rally = app === "gameday";
   const scope = deviceScope(guild, ctx.actorId);
   const today = gameDateTime(ctx.now, ctx.zone).toPlainDate();
@@ -489,12 +505,14 @@ export function deviceAgenda(
     ctx.teamOn &&
     ctx.personId &&
     playerPrefs(ctx.sql, ctx.personId, ctx.now).subAvailableUntil;
+  const training = deviceTraining(ctx, guild, app, teams);
   return {
     app,
     guild,
     ...(available && { subAvailableUntil: available * 1000 }),
     scope,
     rules,
+    ...(training.length && { training }),
     at,
     zone: ctx.zone,
     from: start * 1000,

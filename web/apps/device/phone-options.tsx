@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 import { nativeClient } from "../../../src/core/native-client";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import { checkRange, type Preferences } from "../../../src/mobile/planner";
-import { Button, Notice, Switch } from "../../ui";
-import type { Feature } from "./bridge";
+import { Button, Notice, SelectField, Switch } from "../../ui";
+import { type Feature, widgetChoices } from "./bridge";
 import type { Phone } from "./context";
 import { menu, type useCommand } from "./phone";
 import { planLabel } from "./timeline";
@@ -56,7 +56,11 @@ export function PhoneOptions({
   const id = useId();
   const [checkedTrip, setCheckedTrip] = useState<string>();
   const { status, supports, settings } = phone;
-  const { run, pending, failedAction, problem } = command;
+  const { run, pending, failedAction, problem, setProblem } = command;
+  const [selection, selectWidget] = useState("widget");
+  const widgets = widgetChoices(agenda.app, supports);
+  const widget = (widgets.find((w) => w.value === selection) ?? widgets[0])
+    ?.value;
   const feedback = (action: Feature, hint?: string) => (
     <div className="trip-stack" id={id + action}>
       {hint && <small>{hint}</small>}
@@ -169,18 +173,28 @@ export function PhoneOptions({
           )}
         </div>
       )}
-      {page === "device" && supports("widget") && (
+      {page === "device" && widget && (
         <div className="trip-stack">
+          {widgets.length > 1 && (
+            <SelectField
+              label="Widget"
+              options={widgets}
+              value={widget}
+              disabled={blocked}
+              onValueChange={(value) => {
+                setProblem("");
+                selectWidget(value);
+              }}
+            />
+          )}
           <Button
-            aria-describedby={
-              failedAction === "widget" ? `${id}widget` : undefined
-            }
+            aria-describedby={failedAction === widget ? id + widget : undefined}
             disabled={blocked}
-            onClick={() => void run("widget", {})}
+            onClick={() => void run(widget, {})}
           >
             Add widget
           </Button>
-          {failedAction === "widget" && feedback("widget")}
+          {failedAction === widget && feedback(widget)}
         </div>
       )}
     </div>

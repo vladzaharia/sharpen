@@ -18,6 +18,13 @@ enum HockeyWidgets {
 private struct BaseWidgets: WidgetBundle {
     var body: some Widget {
         NextGameWidget()
+        ScheduleWidget()
+        TrainingWidget()
+        #if STRIDE
+            KitWidget()
+        #else
+            RollWidget()
+        #endif
         GameDayActivity()
     }
 }
@@ -26,11 +33,22 @@ private struct BaseWidgets: WidgetBundle {
 private struct AdaptiveWidgets: WidgetBundle {
     var body: some Widget {
         NextGameWidget()
+        ScheduleWidget()
+        TrainingWidget()
+        #if STRIDE
+            KitWidget()
+        #else
+            RollWidget()
+        #endif
         AdaptiveGameDayActivity()
+        NextGameControl()
+        TrainingControl()
         #if STRIDE
             SubControl()
             BagControl()
             RinkControl()
+        #else
+            RollCallControl()
         #endif
     }
 }

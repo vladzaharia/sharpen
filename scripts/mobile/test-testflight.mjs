@@ -295,10 +295,28 @@ test("widget instructions lead with the right task for each role", () => {
       assert.match(message.slice(0, 100), /Next game widget/);
       assert.match(message, /Sample game/i);
       assert.match(message, /disappear/);
+      assert.match(message, /Training/);
+      assert.match(message, /Lock Screen/);
+      assert.match(message, /Schedule/);
+      assert.match(message, app === "Stride" ? /My kit/ : /Roll call/);
       assert.match(message, app === "Stride" ? /jersey/ : /arrivals/);
     }
     assert.match(flight, /small and medium/);
     assert.match(flight, /widget size/);
+    assert.match(flight, /favorite drill/);
+    assert.match(flight, /Opening it should never mark a set done/);
+    assert.match(flight, /circle, line and rectangle/);
+    assert.match(flight, /Training as a bottom control/);
+    assert.match(flight, /team names, kit and training details stay private/);
+    assert.match(
+      flight,
+      app === "Stride" ? /Pack at, Leave by/ : /Next game beside Roll call/,
+    );
+    assert.match(flight, /Save to Apple Health.*Cancel before saving/);
+    assert.match(play, /Quick Settings/);
+    assert.match(play, /Save to Health Connect/);
+    assert.match(androidNotes("1006"), /Save to Health Connect/);
+    assert.match(androidNotes("1006"), /unlock before/);
     assert.match(flight, app === "Stride" ? /Leave by/ : /filled marks/);
     if (app === "Rally") {
       assert.match(flight, /short to start/);

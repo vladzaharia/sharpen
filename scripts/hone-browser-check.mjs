@@ -873,6 +873,15 @@ async function checkHealth(platform, staff) {
     await page.locator(".hp-history summary").first().click();
     await save.waitFor();
     await capture(t, `health-${platform}-ice`);
+    const saveBox = await save.boundingBox();
+    const removeBox = await button(page, "Remove from log").boundingBox();
+    assert.ok(saveBox && removeBox);
+    assert.ok(
+      saveBox.x + saveBox.width < removeBox.x ||
+        saveBox.y + saveBox.height < removeBox.y,
+      "Separate the workout export from removing a log entry",
+    );
+    assert.equal(saveBox.height, removeBox.height);
     const writes = traffic.writes.length;
     assert.deepEqual(await workouts(), []);
     await page.evaluate(() => Reflect.set(window, "deniedFeature", "workout"));

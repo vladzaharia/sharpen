@@ -386,6 +386,13 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
   if (settings.protect) plans.push(...travel(plans, data));
   if (plans.length > PLAN_LIMIT)
     for (const plan of plans.splice(PLAN_LIMIT)) missing.add(plan.kind);
+  // Calendar filters do not hide a workout. Access still requires the
+  // current app's team list and the same guild-specific team key.
+  const training = data.training?.filter(
+    (row) =>
+      data.teams.some((team) => team.id === row.id) &&
+      row.teamId === deviceKey(guild, row.id),
+  );
   return {
     guild,
     scope,
@@ -396,6 +403,7 @@ export function planned(data: Agenda, settings: Preferences): Snapshot {
     plans,
     refresh: refreshOptions(settings),
     rules: data.rules,
+    ...(training?.length && { training }),
     ...(missing.size && { incomplete: [...missing] }),
     ...(data.subAvailableUntil && {
       subAvailableUntil: data.subAvailableUntil,
