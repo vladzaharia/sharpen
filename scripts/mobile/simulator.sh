@@ -54,6 +54,9 @@ def read_entitlements(product):
 
 entitlements = read_entitlements(app)
 verify_widget(app, bundle, team, info, entitlements, read_entitlements)
+if (entitlements.get("com.apple.developer.healthkit") is not True
+        or not info.get("NSHealthUpdateUsageDescription") or "NSHealthShareUsageDescription" in info):
+    raise SystemExit(f"{app.stem} must request write-only workout access")
 identity = entitlements.get("application-identifier")
 if info["CFBundleIdentifier"] != bundle or identity != f"{team}.{bundle}":
     raise SystemExit(f"{app.stem} simulator identity does not match its public association")

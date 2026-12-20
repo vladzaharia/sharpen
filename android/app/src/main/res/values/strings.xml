@@ -158,4 +158,12 @@
         <item quantity="other">%1$d outings since sharpening</item>
     </plurals>
     <item name="web" type="id" />
+    <string name="workout_save">Save workout</string>
+    <string name="workout_health">Save to Health Connect?</string>
+    <string name="workout_ice">Ice hockey</string>
+    <string name="workout_strength">Strength training</string>
+    <string name="workout_summary">%1$s · %2$d:%3$02d\n%4$s</string>
+    <string name="workout_permission">Workouts in Health Connect</string>
+    <string name="workout_data">%1$s writes only workouts you choose. Each record includes the activity, times, pauses and a workout ID. The app never reads your health records. You can change access and delete exported workouts in Health Connect.</string>
+    <string name="workout_policy">Privacy policy</string>
 </resources>

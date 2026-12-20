@@ -64,6 +64,21 @@ public class ShellTest {
                 Arrays.asList(permissions).contains(Manifest.permission.REQUEST_INSTALL_PACKAGES));
     }
 
+    @SuppressWarnings("deprecation") // The flags overload also works on API 26.
+    @Test public void healthAccessIsWriteOnlyAndExplainsBothPermissionFlows() throws Exception {
+        PackageManager packages = shell.getPackageManager();
+        String name = shell.getPackageName();
+        String[] permissions = packages.getPackageInfo(name, PackageManager.GET_PERMISSIONS).requestedPermissions;
+        assertArrayEquals(new String[]{"android.permission.health.WRITE_EXERCISE"}, Arrays.stream(permissions)
+                .filter(p -> p.startsWith("android.permission.health.")).toArray(String[]::new));
+        Intent legacy = new Intent("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE").setPackage(name);
+        assertEquals(WorkoutPrivacyActivity.class.getName(), packages.resolveActivity(legacy, PackageManager.MATCH_DEFAULT_ONLY).activityInfo.name);
+        Intent current = new Intent("android.intent.action.VIEW_PERMISSION_USAGE").setPackage(name)
+                .addCategory("android.intent.category.HEALTH_PERMISSIONS");
+        assertEquals("android.permission.START_VIEW_PERMISSION_USAGE",
+                packages.resolveActivity(current, PackageManager.MATCH_DEFAULT_ONLY).activityInfo.permission);
+    }
+
     @Test public void isolatedWebViewAndRecoveryKeepTheRequestedProductPage() throws Exception {
         String destination = Routes.publicUrl(routes.host, routes.root + "?guild=123");
         link(destination);

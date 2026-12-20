@@ -20,7 +20,7 @@ import org.json.JSONObject;
 /** The only data the two products can send to the device. No HTML, arbitrary URLs or tokens. */
 record DeviceMessage(String id, String action, String scope, Snapshot snapshot, String plan,
                      boolean enabled, long time, List<Range> ranges, boolean signedOut, boolean revoked,
-                     boolean stopChecks, String icon) {
+                     boolean stopChecks, String icon, Workout workout) {
     static final long MINUTE = 60_000L;
     static final long DAY = 1440 * MINUTE;
     static final int MAX_BYTES = 1 << 20;
@@ -36,6 +36,16 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
 
         boolean overlaps(long from, long to) {
             return from < end && start < to;
+        }
+    }
+
+    record Pause(long start, long end) {}
+
+    record Workout(String id, String kind, long start, long end, List<Pause> pauses) {
+        long activeSeconds() {
+            long active = end - start;
+            for (Pause pause : pauses) active -= pause.end() - pause.start();
+            return active / 1000;
         }
     }
 
@@ -129,6 +139,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         boolean enabled = false;
         long time = 0;
         Snapshot snapshot = null;
+        Workout workout = null;
+        require(action.equals("workout") == object.has("workout"));
         List<Range> ranges = Collections.emptyList();
         if (action.equals("sync")) {
             snapshot = snapshot(object.getJSONObject("snapshot"), routes);
@@ -138,6 +150,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         } else if (!action.equals("clear")) {
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
+                case "workout" -> {
+                    require(object.length() == 5);
+                    workout = workout(object.getJSONObject("workout"));
+                }
                 case "calendar", "alerts", "background", "search" -> enabled = flag(object, "enabled");
                 case "conflicts" -> {
                     enabled = object.has("enabled") && flag(object, "enabled");
@@ -154,7 +170,31 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         boolean revoked = action.equals("clear") && object.has("revoked") && flag(object, "revoked");
         if (action.equals("clear") && object.has("scope")) scope = identifier(object, "scope", DIGEST);
         boolean stopChecks = action.equals("conflicts") && object.has("enabled") && !enabled && ranges.isEmpty();
-        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked, stopChecks, icon);
+        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked, stopChecks, icon, workout);
+    }
+
+    private static Workout workout(JSONObject object) throws JSONException {
+        require(object.length() == 5);
+        String id = identifier(object, "id", Pattern.compile("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"));
+        String kind = identifier(object, "kind", REQUEST);
+        require(kind.equals("hockey") || kind.equals("strength"));
+        long start = number(object, "start");
+        long end = number(object, "end");
+        require(start >= 946_684_800_000L && end > start && end - start <= DAY);
+        JSONArray list = object.getJSONArray("pauses");
+        require(list.length() <= 200);
+        ArrayList<Pause> pauses = new ArrayList<>();
+        long last = start;
+        for (int i = 0; i < list.length(); i++) {
+            JSONArray pair = list.getJSONArray(i);
+            require(pair.length() == 2);
+            long from = instant(pair.get(0));
+            long to = instant(pair.get(1));
+            require(last < from && from < to && to < end);
+            pauses.add(new Pause(from, to));
+            last = to;
+        }
+        return new Workout(id, kind, start, end, Collections.unmodifiableList(pauses));
     }
 
     static Snapshot snapshot(JSONObject object, Routes routes) throws JSONException {
@@ -372,7 +412,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
     }
 
     private static long number(JSONObject object, String key) throws JSONException {
-        Object value = object.get(key);
+        return instant(object.get(key));
+    }
+
+    private static long instant(Object value) throws JSONException {
         require(value instanceof Integer || value instanceof Long);
         long n = ((Number) value).longValue();
         require(n >= 0 && n <= 4_102_444_800_000L);
