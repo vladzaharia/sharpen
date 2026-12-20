@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Download, RefreshCw } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MOBILE_TEST_GROUP } from "../../src/copy";
 import { APP_NAMES } from "../../src/core/app-names";
 import { CANONICAL_ORIGIN } from "../../src/origin";
@@ -35,14 +35,24 @@ import {
   type Product,
   type Selection,
 } from "./links";
+import androidMovie from "./media/widget-video-android.mp4";
+import androidPoster from "./media/widget-video-android.webp";
+import iphoneMovie from "./media/widget-video-iphone.mp4";
+import iphonePoster from "./media/widget-video-iphone.webp";
 import { messages, promotionTeam } from "./messages";
 import { type Phone, phoneScreens, steps } from "./steps";
-import { widgetExample, widgetGuide } from "./widgets";
+import {
+  widgetCaption,
+  widgetEdition,
+  widgetExample,
+  widgetGuide,
+} from "./widgets";
 
 const materials = {
   guide: "Game-day guide",
   paired: "Playing and captaining",
   widgets: "Next game widgets",
+  video: "Widget video",
   steps: "Game-day steps",
   poster: "App poster",
   "game-day": "Game-day poster",
@@ -51,7 +61,7 @@ const materials = {
   story: "Story",
   discord: "Discord posts",
 } satisfies Record<
-  Artwork | "guide" | "paired" | "steps" | "widgets" | "discord",
+  Artwork | "guide" | "paired" | "steps" | "widgets" | "video" | "discord",
   string
 >;
 type Material = keyof typeof materials;
@@ -276,6 +286,110 @@ function DiscordPosts({
         readOnly
         value={active.body}
         rows={8}
+      />
+    </div>
+  );
+}
+
+const videos = {
+  iPhone: { src: iphoneMovie, poster: iphonePoster },
+  Android: { src: androidMovie, poster: androidPoster },
+};
+
+function WidgetVideo({
+  team,
+  phone,
+  links,
+  disabled,
+}: Omit<Output, "filename"> & { phone: Phone }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const body = widgetCaption(team, links, phone);
+  const edition = widgetEdition(phone);
+  const video = videos[phone];
+  const player = useRef<HTMLVideoElement>(null);
+  // Static assets can ignore Range. Use the same short file for a
+  // seekable preview and download, even if the connection drops.
+  const movie = useQuery({
+    queryKey: ["promotion-video", video.src],
+    queryFn: async ({ signal }) => {
+      try {
+        const response = await fetch(video.src, { signal, redirect: "error" });
+        if (response.ok) {
+          const file = await response.blob();
+          if (file.size && file.type.split(";")[0] === "video/mp4") return file;
+        }
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
+      throw new Error("Couldn’t load the video.");
+    },
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (!movie.data || !player.current) return;
+    const url = URL.createObjectURL(movie.data);
+    player.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [movie.data]);
+  return (
+    <div className="promotion-output">
+      <div className="promotion-actions">
+        <Button
+          variant="primary"
+          disabled={!movie.data}
+          onClick={() => {
+            if (movie.data)
+              save(
+                movie.data,
+                `Sharpen-widgets-${edition.replace(" ", "-")}.mp4`,
+              );
+          }}
+        >
+          <Download size={16} aria-hidden />
+          Download MP4
+        </Button>
+        <Button
+          disabled={disabled}
+          onClick={() => void copyMessage(body, field.current, "caption")}
+        >
+          <Copy size={16} aria-hidden />
+          Copy caption
+        </Button>
+      </div>
+      {movie.isError ? (
+        <QueryFailure error={movie.error} retry={() => void movie.refetch()} />
+      ) : (
+        <video
+          key={phone}
+          className="promotion-video"
+          ref={player}
+          aria-busy={movie.isPending}
+          poster={video.poster}
+          width={1080}
+          height={1920}
+          aria-label={`Next game widgets · ${edition}`}
+          aria-describedby="widget-sequence"
+          muted
+          controls={!movie.isPending}
+          playsInline
+          preload="metadata"
+        />
+      )}
+      <span className="sr-only" id="widget-sequence">
+        For a 9:30 PM game, Stride shows leave by 8:30, arrive by 9 and be
+        dressed by 9:20. Rally goes from one missing reply to four players
+        marked here out of twelve. At 9:18 the team is one short to start and
+        the goalie is unmarked. During play Stride shows the scheduled end at
+        10:45 and Rally opens the team.
+      </span>
+      <TextArea
+        label="Social caption"
+        hideLabel
+        rows={4}
+        grow
+        readOnly
+        value={body}
+        ref={field}
       />
     </div>
   );
@@ -507,12 +621,14 @@ export default function Promotions() {
     refetchOnWindowFocus: "always",
   });
   const phoneHandout = material === "steps" || material === "widgets";
+  const phoneMaterial = phoneHandout || material === "video";
   const handout =
     material === "guide" || material === "paired" || material === "widgets";
-  const illustrated = !handout && material !== "discord";
+  const illustrated =
+    !handout && material !== "discord" && material !== "video";
   const byRole = material === "card" || material === "steps";
   const product = byRole ? audienceApp : illustrated ? app : "sharpen";
-  const onePhone = phoneHandout || (illustrated && product === "sharpen");
+  const onePhone = phoneMaterial || (illustrated && product === "sharpen");
   const singlePhone = device === "both" ? "iPhone" : device;
   const phone = onePhone ? singlePhone : device;
   const fallback =
@@ -580,7 +696,7 @@ export default function Promotions() {
               value={edition}
               onChange={setEdition}
             />
-            {(market || phoneHandout) && (
+            {(market || phoneMaterial) && (
               <div className="promotion-market">
                 {market && (
                   <Choice
@@ -603,7 +719,11 @@ export default function Promotions() {
               </div>
             )}
             <TextField
-              label="Team on materials (optional)"
+              label={
+                material === "video"
+                  ? "Team in caption (optional)"
+                  : "Team on materials (optional)"
+              }
               placeholder={fallback}
               autoComplete="off"
               value={name}
@@ -645,6 +765,8 @@ export default function Promotions() {
           {() =>
             material === "discord" ? (
               <DiscordPosts {...output} choice={choice} onChange={setChoice} />
+            ) : material === "video" ? (
+              <WidgetVideo {...output} phone={singlePhone} />
             ) : phoneHandout ? (
               <PhoneHandout
                 {...output}

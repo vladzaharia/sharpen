@@ -133,6 +133,7 @@ async function appStyles() {
       ".svg": "text",
       ".woff2": "file",
       ".jpg": "file",
+      ".mp4": "file",
       ".webp": "file",
     },
   });

@@ -120,6 +120,8 @@ async function checkGuideSearch(drawer) {
     ["Quick Settings", "/docs/start/shortcuts"],
     ["Siri", "/docs/start/shortcuts"],
     ["Promotions", "/docs/admin"],
+    ["Widget video", "/docs/admin"],
+    ["Download MP4", "/docs/admin"],
     ["share equipment", "/docs/admin/settings"],
     ["Test DM", "/docs/discord/players"],
     ["who's in", "/docs/discord"],

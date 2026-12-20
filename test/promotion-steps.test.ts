@@ -3,7 +3,7 @@ import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { channels } from "../web/promotion/links";
 import { phoneScreens, steps } from "../web/promotion/steps";
-import { widgetGuide } from "../web/promotion/widgets";
+import { widgetCaption, widgetGuide } from "../web/promotion/widgets";
 
 it("pairs eight real game-day screens with one role and phone, including a public guide fallback", async () => {
   const images = new Set<string>();
@@ -181,19 +181,66 @@ it("prints both widgets for one phone with one shared setup code", async () => {
   expect(captures.size).toBe(2);
 });
 
+const release = (app: string) => ({
+  appStore: false as const,
+  testFlight: `https://example.test/${app}/flight`,
+  googlePlay: null,
+  android: `https://example.test/${app}/direct`,
+  internal: `https://example.test/${app}/internal`,
+  closed: `https://example.test/${app}/closed`,
+});
+const apps = {
+  player: release("stride"),
+  gameday: { ...release("rally"), testFlight: null },
+};
+
+it.each(["Android", "iPhone"] as const)(
+  "pairs the %s video with its own setup code and only the selected downloads",
+  (phone) => {
+    const apple = phone === "iPhone";
+    const url = publicUrl(
+      apple
+        ? "/docs/start/shortcuts#apple-widget"
+        : "/docs/start/shortcuts#android-widget",
+      CANONICAL_ORIGIN,
+    );
+    for (const edition of [
+      "generic",
+      "available",
+      "stores",
+      "internal",
+      "closed",
+    ] as const) {
+      const links = channels(apps, edition, phone);
+      const body = widgetCaption("North Shore", links, phone);
+      expect(body).toContain(
+        `North Shore · Next game widgets · ${apple ? "iPhone preview" : "Android"}`,
+      );
+      expect(body).toContain("Roll call");
+      expect(body.match(/^https:\/\/\S+$/gm)).toEqual([
+        url,
+        ...[...links.player, ...links.gameday]
+          .filter((l) => l.platform)
+          .map((l) => l.url),
+      ]);
+      expect(body.includes("invited Google account")).toBe(
+        !apple && (edition === "internal" || edition === "closed"),
+      );
+      expect(body.includes("leave the internal test")).toBe(
+        !apple && edition === "closed",
+      );
+      expect(body.includes("install TestFlight first")).toBe(
+        apple && edition !== "generic" && edition !== "stores",
+      );
+      expect(body).not.toContain("Rally · TestFlight");
+      expect(widgetCaption("@everyone", links, phone)).not.toContain(
+        "@everyone",
+      );
+    }
+  },
+);
+
 it("keeps each widget download, fallback and tester instruction on its phone", () => {
-  const release = (app: string) => ({
-    appStore: false as const,
-    testFlight: `https://example.test/${app}/flight`,
-    googlePlay: null,
-    android: `https://example.test/${app}/direct`,
-    internal: `https://example.test/${app}/internal`,
-    closed: `https://example.test/${app}/closed`,
-  });
-  const apps = {
-    player: release("stride"),
-    gameday: { ...release("rally"), testFlight: null },
-  };
   const image = "data:image/webp;base64,AA==";
   const iphone = widgetGuide("", channels(apps, "available", "iPhone"), {
     phone: "iPhone",
