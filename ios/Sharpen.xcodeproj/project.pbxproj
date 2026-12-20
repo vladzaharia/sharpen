@@ -57,6 +57,7 @@
 		30A2E1C871C3EBB8D3EBDE26 /* GameDayActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0922BC1652F721EA714417 /* GameDayActivity.swift */; };
 		32372772FA74F111EF3B6768 /* AppSteel.icon in Resources */ = {isa = PBXBuildFile; fileRef = 4B745A4677508A660BB6987B /* AppSteel.icon */; };
 		3397676FBF0AD3E9CBC13BB6 /* HockeyAccessory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 422972AD0E813A5D7A334AB1 /* HockeyAccessory.swift */; };
+		33AA490F194174A81E316E81 /* LockDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B941654ED4883C7ED2E5D046 /* LockDeadline.swift */; };
 		347667D57909E13D73008365 /* TeamNavy.icon in Resources */ = {isa = PBXBuildFile; fileRef = 775CBCD65E34BC7393AFE2D6 /* TeamNavy.icon */; };
 		348C8CC56DB93E1D7560F5EC /* LightSilver.icon in Resources */ = {isa = PBXBuildFile; fileRef = CC8795F381D2A054A73A61AC /* LightSilver.icon */; };
 		36E605023AC53A5559226924 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = F3BBAEFDF58D25BF5A36CC2E /* AppIcon.icon */; };
@@ -78,6 +79,7 @@
 		47344FA5D0CA40F0DA1B66FA /* WidgetBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC01D47A7ADD64B5D579272A /* WidgetBoard.swift */; };
 		478F1126735D4239A796C947 /* Canada.icon in Resources */ = {isa = PBXBuildFile; fileRef = E8446144BFED0ED9F616FF1B /* Canada.icon */; };
 		481F119B5E0B4DF3F1407946 /* TeamCyan.icon in Resources */ = {isa = PBXBuildFile; fileRef = 54A292B4988F3CDEB66D6576 /* TeamCyan.icon */; };
+		48C60D100AB7478FB52963E6 /* LockDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B941654ED4883C7ED2E5D046 /* LockDeadline.swift */; };
 		48F9AD38A846A178DE4F005B /* ActivityChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B83A5E47E585A168B86238 /* ActivityChanges.swift */; };
 		49DB11ABFDE0201011A94C18 /* TeamBlue.icon in Resources */ = {isa = PBXBuildFile; fileRef = 15955C282226E2D6F80498C6 /* TeamBlue.icon */; };
 		49E2F9B9E5C618DB06530955 /* Valentine.icon in Resources */ = {isa = PBXBuildFile; fileRef = 56CD3B8E3E287C63BD0CC77A /* Valentine.icon */; };
@@ -190,6 +192,7 @@
 		B755D804995EEE0BF2BC35F4 /* LightGreen.icon in Resources */ = {isa = PBXBuildFile; fileRef = E29E9ED658FE8852B833164C /* LightGreen.icon */; };
 		BA2B9899B36C84EA855649BD /* WidgetFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCDD93F0B02626B38F9CD268 /* WidgetFace.swift */; };
 		BCEB172EA372D2405FBC8C6B /* BrowserSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41364599A299FE6DC663DEBF /* BrowserSession.swift */; };
+		C01004B256087E6DA0048A57 /* LockDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B941654ED4883C7ED2E5D046 /* LockDeadline.swift */; };
 		C150152C6F85D023E8937311 /* DriveEstimateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F4FC4AAC49DE3A5268FB370 /* DriveEstimateTests.swift */; };
 		C16BCD8325FEE7E7CAA5E396 /* ActivityUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A627DF7BC7DEC3A0B3FED94A /* ActivityUpdates.swift */; };
 		C23A3CF8A2A289EF94439220 /* TeamBlue.icon in Resources */ = {isa = PBXBuildFile; fileRef = A28F6482D1BC81F978057837 /* TeamBlue.icon */; };
@@ -269,6 +272,7 @@
 		FB1F30FAB06286D21D4552CF /* TrainingBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D84BB15A7A64C321F225CF0 /* TrainingBoard.swift */; };
 		FB32855A7AE7BE391BBDE021 /* TeamDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F502D0E6C87724E3BE3991DE /* TeamDay.swift */; };
 		FB8385E36975C2AD828F4640 /* ActivityUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A627DF7BC7DEC3A0B3FED94A /* ActivityUpdates.swift */; };
+		FF7DA760A6C4DC75A4DDF858 /* LockDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B941654ED4883C7ED2E5D046 /* LockDeadline.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -458,6 +462,7 @@
 		AFF8F61D9204A84B8C7C32DF /* AppSteel.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppSteel.icon; sourceTree = "<group>"; };
 		B4DF6FB3D38E626C24A9AF9E /* NewYear.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = NewYear.icon; sourceTree = "<group>"; };
 		B56AE3C9CAB883A4954878DF /* OpenHockeyTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenHockeyTask.swift; sourceTree = "<group>"; };
+		B941654ED4883C7ED2E5D046 /* LockDeadline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockDeadline.swift; sourceTree = "<group>"; };
 		BAAB1009DD06872F5AF51120 /* DeviceBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBridge.swift; sourceTree = "<group>"; };
 		BC01D47A7ADD64B5D579272A /* WidgetBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBoard.swift; sourceTree = "<group>"; };
 		BC0FCD8ACCB17043BA023366 /* NextGameWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextGameWidget.swift; sourceTree = "<group>"; };
@@ -602,6 +607,7 @@
 				D3B83A5E47E585A168B86238 /* ActivityChanges.swift */,
 				050A66629B014D85CB09394A /* GameDay.swift */,
 				554863FC6E7D2FDE3A9E1E6E /* GlanceData.swift */,
+				B941654ED4883C7ED2E5D046 /* LockDeadline.swift */,
 				B56AE3C9CAB883A4954878DF /* OpenHockeyTask.swift */,
 				F502D0E6C87724E3BE3991DE /* TeamDay.swift */,
 				7D84BB15A7A64C321F225CF0 /* TrainingBoard.swift */,
@@ -1131,6 +1137,7 @@
 				B660551CC87A3F42609C67CF /* HockeySearch.swift in Sources */,
 				C852A6D2229312A75514A412 /* Launch.swift in Sources */,
 				77BE5F06E59F432921586D02 /* LauncherUnlocks.swift in Sources */,
+				33AA490F194174A81E316E81 /* LockDeadline.swift in Sources */,
 				5EE88FBB7442CF95B7D00592 /* Navigation.swift in Sources */,
 				7F03EF49A4A37F6DB566FAEC /* NotificationActions.swift in Sources */,
 				6F5AA900A97DE23B7E10A782 /* OfflinePlan.swift in Sources */,
@@ -1164,6 +1171,7 @@
 				3397676FBF0AD3E9CBC13BB6 /* HockeyAccessory.swift in Sources */,
 				6EED3624A5A2D3679F7E27FD /* HockeyActivities.swift in Sources */,
 				9F119A8CD50D4D7F33217A01 /* HoneGlyph.swift in Sources */,
+				48C60D100AB7478FB52963E6 /* LockDeadline.swift in Sources */,
 				CAF3E59751B69C687FF0336B /* NextGameWidget.swift in Sources */,
 				3E4D8936058182459C8C9847 /* OpenHockeyTask.swift in Sources */,
 				65114A8386E6EB81C18FEAF5 /* RollView.swift in Sources */,
@@ -1226,6 +1234,7 @@
 				182BDA6718C817D6EC73AFE1 /* HockeySearch.swift in Sources */,
 				9524F83A7793E370C1786B26 /* Launch.swift in Sources */,
 				D5FF49DFC17A4D0850954AD4 /* LauncherUnlocks.swift in Sources */,
+				FF7DA760A6C4DC75A4DDF858 /* LockDeadline.swift in Sources */,
 				EE564B3B895FCF58C3137F7D /* Navigation.swift in Sources */,
 				1AFC75CA36E5B907E5D1D36E /* NotificationActions.swift in Sources */,
 				6FACA456F89B670140E45DCF /* OfflinePlan.swift in Sources */,
@@ -1259,6 +1268,7 @@
 				76E36E8268709823466DAC4E /* HockeyAccessory.swift in Sources */,
 				F8B5901837A293D0B39DD81F /* HockeyActivities.swift in Sources */,
 				97DEF3149173575A21251C8B /* HoneGlyph.swift in Sources */,
+				C01004B256087E6DA0048A57 /* LockDeadline.swift in Sources */,
 				4C716D152F44FB14ADFC38F1 /* NextGameWidget.swift in Sources */,
 				0056D6539D64EF787835C4CB /* OpenHockeyTask.swift in Sources */,
 				3F2D435944181E050522F32F /* RollView.swift in Sources */,

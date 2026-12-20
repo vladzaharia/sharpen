@@ -126,6 +126,41 @@ final class WidgetCollectionTests: XCTestCase {
         XCTAssertNil(NextGameEntry(at: stored.expires, kind: .training, card: stored).training)
     }
 
+    func testControlsOpenOnlyTheCurrentAccountAfterUnlock() throws {
+        var current = schedule()
+        #if RALLY
+            current.plans[0].captain = true
+        #endif
+        var card = PhoneStore.Card(schedule: current, received: now)
+        for kind in HockeyWidgetKind.allCases {
+            XCTAssertEqual(kind.controlDestination(in: nil, at: now), Product.current.home)
+            XCTAssertEqual(kind.controlDestination(in: card, at: current.expires), Product.current.home)
+        }
+        let plan = current.plans[0]
+        XCTAssertEqual(HockeyWidgetKind.next.controlDestination(in: card, at: now), plan.destination)
+        let workout = HockeyWidgetKind.training.controlDestination(in: card, at: now)
+        XCTAssertTrue(workout.absoluteString.contains("detail=active"))
+        XCTAssertTrue(workout.absoluteString.contains("section=away"))
+        #if RALLY
+            let open = HockeyWidgetKind.roll.controlDestination(in: card, at: plan.start - 30 * 60_000)
+            XCTAssertTrue(open.absoluteString.contains("tab=roll"))
+            let bench = HockeyWidgetKind.roll.controlDestination(in: card, at: plan.start)
+            XCTAssertTrue(bench.absoluteString.contains("tab=lineup"))
+        #endif
+        let icePlan = try XCTUnwrap(current.training?.first?.ice)
+        current.training = [PhoneTraining(id: team, teamId: teamKey, team: "North", tier: .training, ice: icePlan)]
+        card = PhoneStore.Card(schedule: current, received: now)
+        let ice = HockeyWidgetKind.training.controlDestination(in: card, at: now)
+        XCTAssertTrue(ice.absoluteString.contains("section=plan"))
+        XCTAssertFalse(ice.absoluteString.contains("away"))
+        current.training = []
+        current.plans = []
+        card = PhoneStore.Card(schedule: current, received: now)
+        let product = Product.current
+        XCTAssertEqual(HockeyWidgetKind.training.controlDestination(in: card, at: now), product.publicURL(product.training))
+        XCTAssertEqual(HockeyWidgetKind.next.controlDestination(in: card, at: now), product.publicURL(product.calendar))
+    }
+
     func testFocusedTrainingPrefersContentAcrossTeamsButNeverMovesAPin() throws {
         var card = schedule().glance(at: now)
         let full = try XCTUnwrap(card.training?.first)

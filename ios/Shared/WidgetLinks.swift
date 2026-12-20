@@ -135,3 +135,16 @@ enum WidgetLink {
         return card.schedule.widgetDestination(key: key, target: target, now: card.time(at: time)) ?? product.home
     }
 }
+
+extension HockeyWidgetKind {
+    func controlDestination(in card: PhoneStore.Card?, at device: Int64) -> URL {
+        let product = Product.current
+        guard let card, card.valid(at: device) else { return product.home }
+        let now = card.time(at: device)
+        let entry = NextGameEntry(at: now.date, accessory: true, kind: self, card: card.schedule.glance(at: now))
+        guard let url = entry.destination else {
+            return product.publicURL(self == .training ? product.training : product.calendar)
+        }
+        return WidgetLink.destination(for: url, card: card, at: device) ?? product.home
+    }
+}

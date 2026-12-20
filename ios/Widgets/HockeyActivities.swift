@@ -41,10 +41,14 @@ private struct AdaptiveWidgets: WidgetBundle {
             RollWidget()
         #endif
         AdaptiveGameDayActivity()
+        NextGameControl()
+        TrainingControl()
         #if STRIDE
             SubControl()
             BagControl()
             RinkControl()
+        #else
+            RollCallControl()
         #endif
     }
 }
