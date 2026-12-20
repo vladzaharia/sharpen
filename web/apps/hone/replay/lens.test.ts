@@ -129,10 +129,10 @@ describe("Pano optics", () => {
     for (const [end, points] of ends.entries()) {
       const wide = shot([end ? 62 : -62, 10, 45]);
       expect(focusCamera(wide, points)).toBe(wide);
-      const view = focusCamera(wide, points, true);
+      const view = focusCamera(wide, points, "net");
       expect(view?.pose[2]).toBe(23);
       expect(view?.pose).toEqual(
-        focusCamera(shot([0, 18, 56]), [...points].reverse(), true)?.pose,
+        focusCamera(shot([0, 18, 56]), [...points].reverse(), "net")?.pose,
       );
       for (const { x, y } of points) {
         const pin = view?.project(x, y);

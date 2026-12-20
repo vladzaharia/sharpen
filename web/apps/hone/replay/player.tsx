@@ -1130,7 +1130,8 @@ export function Player({
               pano={fixed || view === "pano"}
               overlay={overlay}
               skateLine={line && overlay}
-              puckPaths={showTrail ? paths : undefined}
+              puckPaths={paths}
+              showPuck={showTrail}
               puckFocus={puck ? puckFocus : undefined}
               onManualChange={aim}
               onFollowChange={follow}
