@@ -1,19 +1,4 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Crosshair,
-  FastForward,
-  Map as MapIcon,
-  Maximize,
-  Minimize,
-  Pause,
-  Play,
-  Rewind,
-  RotateCcw,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -28,7 +13,6 @@ import {
   IconButton,
   InFlight,
   Options,
-  Segmented,
   Switch,
 } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
@@ -36,6 +20,7 @@ import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highl
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import {
   printColor,
+  printLabel,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
@@ -87,6 +72,7 @@ import {
   seekable,
   type Window,
 } from "./timeline";
+import { ReplayToolbar } from "./toolbar";
 import type { ViewProps } from "./viewer";
 
 type Props = ViewProps & {
@@ -97,15 +83,6 @@ type Props = ViewProps & {
   puckPaths?: ReplayPuckPath[];
   unavailable: () => void;
 };
-const views = [
-  { value: "auto", label: "Auto" },
-  { value: "pano", label: "Pano" },
-];
-const speeds = [0.25, 0.5, 1, 1.5, 2].map((s) => ({
-  id: String(s),
-  name: `${s}×`,
-}));
-
 // A click requests a fresh framing even for the same step. Subsequent
 // gestures and redraws belong to the viewer until the next selection.
 export function freezeStep(
@@ -310,8 +287,11 @@ export function Player({
   const [selection, showShirt] = useState<number | null>();
   const mapSeek = useRef<number | undefined>(undefined);
   const [jerseys, setJerseys] = useState<JerseyList>();
+  const picker = useRef<HTMLSelectElement>(null);
+  const focusPicker = useRef(false);
   const [manual, aim] = useState(false);
   const [following, follow] = useState(false);
+  const [searching, search] = useState<number | null>();
   const [wide, expand] = useState(false);
   const [rate, speed] = useState("1");
   const [extended, context] = useState(false);
@@ -497,7 +477,8 @@ export function Player({
   }, [index]);
   const fixed = flat(state.seconds);
   const own = !clip && (id.startsWith("game-") || !!session);
-  const paused = !fixed && !state.loading && !state.playing && !state.ended;
+  const canPick = !fixed && !state.loading && !state.ended;
+  const paused = canPick && !state.playing;
   const readings = own && overlay && paused ? jerseys : undefined;
   const { catalog, loading: loadingJerseys } = useSightings(
     own && (overlay || map) && !!index.lens,
@@ -666,6 +647,15 @@ export function Player({
       viewer,
     ],
   );
+  // The pause action is replaced in place by the native number picker.
+  useLayoutEffect(() => {
+    if (!focusPicker.current || !paused) return;
+    const menu = picker.current;
+    if (overlay && !choices.length && loadingJerseys) return;
+    focusPicker.current = false;
+    if (menu && document.activeElement === document.body)
+      menu.focus({ preventScroll: true });
+  }, [paused, overlay, choices.length, loadingJerseys]);
   // A sighting is only a seek destination. Wait for a freshly authorized
   // paused picture, then require the same selection checks as a direct tap.
   useLayoutEffect(() => {
@@ -850,6 +840,10 @@ export function Player({
     unfreeze();
     if (pause) deck.current?.pause();
     deck.current?.seek(seekable(spans, t, t < state.seconds));
+  }
+  function preparePick() {
+    track(true);
+    deck.current?.pause();
   }
   function findPuck(t: number) {
     if (!pathTimes?.includes(t)) return;
@@ -1089,26 +1083,6 @@ export function Player({
   }
   const side = !!(log.entries.length || study || showPlayer || report);
   const lens = index.lens;
-  const backFrame = (
-    <IconButton
-      label="Back 0.2 seconds"
-      variant="quiet"
-      disabled={state.seconds <= first}
-      onClick={() => go(state.seconds - 0.2, true)}
-    >
-      <ChevronLeft size={19} aria-hidden />
-    </IconButton>
-  );
-  const nextFrame = (
-    <IconButton
-      label="Forward 0.2 seconds"
-      variant="quiet"
-      disabled={state.seconds >= last - 1 / 30}
-      onClick={() => go(state.seconds + 0.2, true)}
-    >
-      <ChevronRight size={19} aria-hidden />
-    </IconButton>
-  );
   return (
     <div
       className={`rp-layout${side ? " rp-split" : ""}${clip ? " rp-clip" : ""}`}
@@ -1135,13 +1109,24 @@ export function Player({
               puckFocus={puck ? puckFocus : undefined}
               onManualChange={aim}
               onFollowChange={follow}
+              onSearching={search}
               onViewChange={paused ? angle : undefined}
               onJerseys={own ? setJerseys : undefined}
               onJerseyPick={own ? pickJersey : undefined}
               focus={step ?? witness}
             />
             {following && view === "auto" && (
-              <div className="rp-follow">
+              <div
+                className="rp-follow"
+                data-searching={searching !== undefined || undefined}
+              >
+                {searching !== undefined && (
+                  <span>
+                    {searching === null
+                      ? "Player out of view"
+                      : `Looking for ${printLabel(searching)}`}
+                  </span>
+                )}
                 <Button
                   aria-label="Stop following"
                   title="Stop following"
@@ -1227,184 +1212,132 @@ export function Player({
                 freeze={freeze}
               />
             )}
-            <div className="rp-line rp-actions">
-              <IconButton
-                label="Back 5 seconds"
-                variant="quiet"
-                disabled={state.seconds <= first}
-                onClick={() => go(state.seconds - 5)}
-              >
-                <Rewind size={19} aria-hidden />
-              </IconButton>
-              {backFrame}
-              <IconButton
-                ref={playControl}
-                label={
-                  state.playing ? "Pause" : state.ended ? "Replay" : "Play"
-                }
-                variant="primary"
-                onClick={toggle}
-              >
-                {state.playing ? (
-                  <Pause size={20} aria-hidden />
-                ) : state.ended ? (
-                  <RotateCcw size={20} aria-hidden />
-                ) : (
-                  <Play size={20} aria-hidden />
-                )}
-              </IconButton>
-              {nextFrame}
-              <IconButton
-                label="Forward 5 seconds"
-                variant="quiet"
-                disabled={state.seconds >= last - 1 / 30}
-                onClick={() => go(state.seconds + 5)}
-              >
-                <FastForward size={19} aria-hidden />
-              </IconButton>
-              <div className="rp-rate">
-                <Options
-                  aria-label="Playback speed"
-                  value={rate}
-                  options={speeds}
-                  onChange={(e) => {
-                    const s = e.currentTarget.value;
-                    speed(s);
-                    deck.current?.speed(Number(s));
+            <ReplayToolbar
+              state={state}
+              first={first}
+              last={last}
+              go={go}
+              toggle={toggle}
+              playControl={playControl}
+              wide={wide}
+              fullscreen={fullscreen}
+              rate={rate}
+              speed={(s) => {
+                speed(s);
+                deck.current?.speed(Number(s));
+              }}
+              camera={
+                lens
+                  ? { view, angle, fixed, reset: manual || following, image }
+                  : undefined
+              }
+              playerView={
+                own && lens
+                  ? {
+                      active: map,
+                      toggle: () => {
+                        mapSeek.current = undefined;
+                        showMap(!map);
+                        if (!map) {
+                          track(true);
+                          deck.current?.pause();
+                        }
+                      },
+                    }
+                  : undefined
+              }
+            >
+              <div>
+                <Switch
+                  label="Mark skaters"
+                  disabled={fixed}
+                  checked={!fixed && overlay}
+                  onCheckedChange={(enabled) => {
+                    target.current = undefined;
+                    choose(undefined);
+                    mapSeek.current = undefined;
+                    if (!enabled) trail(false);
+                    track(enabled);
                   }}
                 />
-              </div>
-              <IconButton
-                label={wide ? "Exit full screen" : "Full screen"}
-                variant="quiet"
-                onClick={fullscreen}
-              >
-                {wide ? (
-                  <Minimize size={19} aria-hidden />
-                ) : (
-                  <Maximize size={19} aria-hidden />
-                )}
-              </IconButton>
-            </div>
-            {stacked && moment && (
-              <div className="rp-inline-advice">
-                <Advice moment={moment} practice={drill} />
-              </div>
-            )}
-            {lens && (
-              <div className="rp-line rp-camera">
-                <Segmented
-                  label="Camera"
-                  hideLabel
-                  disabled={fixed}
-                  options={views}
-                  value={fixed ? "" : view}
-                  onValueChange={angle}
-                />
-                <div className="rp-line rp-zoom">
-                  {backFrame}
-                  <IconButton
-                    label="Zoom out"
-                    variant="quiet"
-                    disabled={fixed || view === "pano"}
-                    onClick={() => image.current?.zoom(-1)}
-                  >
-                    <ZoomOut size={19} aria-hidden />
-                  </IconButton>
-                  <IconButton
-                    label="Zoom in"
-                    variant="quiet"
-                    disabled={fixed || view === "pano"}
-                    onClick={() => image.current?.zoom(1)}
-                  >
-                    <ZoomIn size={19} aria-hidden />
-                  </IconButton>
-                  <IconButton
-                    label="Reset camera"
-                    variant="quiet"
-                    disabled={
-                      fixed || !(manual || following) || view === "pano"
-                    }
-                    onClick={() => image.current?.reset()}
-                  >
-                    <Crosshair size={19} aria-hidden />
-                  </IconButton>
-                  {nextFrame}
-                </div>
-                <div className="rp-line rp-tracking">
-                  <Switch
-                    label="Mark skaters"
-                    disabled={fixed}
-                    checked={!fixed && overlay}
-                    onCheckedChange={(enabled) => {
-                      target.current = undefined;
-                      choose(undefined);
-                      mapSeek.current = undefined;
-                      if (!enabled) trail(false);
-                      track(enabled);
+                {own && overlay && paused && (
+                  <Options
+                    // Cached sightings and fresh numbers belong to one
+                    // paused picture. Keep focus as the latter arrive.
+                    // Frame option IDs and selectJersey still check revision.
+                    key={state.seconds}
+                    ref={picker}
+                    className="rp-jersey"
+                    aria-label="Follow a jersey"
+                    title="Estimated jersey numbers and colors"
+                    empty="Follow #"
+                    value=""
+                    disabled={!choices.length}
+                    options={choices}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      const choice = choices.find((c) => c.id === value);
+                      if (!choice) return;
+                      if (choice.at !== undefined)
+                        findJersey(choice.number, choice.at);
+                      else if (readings)
+                        image.current?.selectJersey(readings, choice.number);
                     }}
                   />
-                  {own && overlay && (
-                    <Options
-                      key={readings?.revision}
-                      className="rp-jersey"
-                      aria-label="Follow a jersey"
-                      title="Estimated jersey numbers and colors"
-                      empty="Follow #"
-                      value=""
-                      disabled={!choices.length}
-                      options={choices}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        const choice = choices.find((c) => c.id === value);
-                        if (!choice) return;
-                        if (choice.at !== undefined)
-                          findJersey(choice.number, choice.at);
-                        else if (readings)
-                          image.current?.selectJersey(readings, choice.number);
-                      }}
-                    />
-                  )}
+                )}
+
+                {own && (!overlay || !paused) && (
+                  <Button
+                    className="rp-jersey"
+                    disabled={!canPick}
+                    onClick={() => {
+                      focusPicker.current = true;
+                      preparePick();
+                    }}
+                  >
+                    Follow #
+                  </Button>
+                )}
+              </div>
+              {own && (
+                <div>
+                  <Switch
+                    label="Skater trail"
+                    checked={line && overlay}
+                    disabled={fixed || (!line && !canPick)}
+                    onCheckedChange={(on) => {
+                      trail(on);
+                      if (on && !following) preparePick();
+                    }}
+                  />
                 </div>
-              </div>
-            )}
-            {own && lens && !wide && (
-              <div className="rp-line rp-map-tools">
-                <Button
-                  aria-pressed={map}
-                  variant={map ? "primary" : "secondary"}
-                  onClick={() => {
-                    mapSeek.current = undefined;
-                    showMap(!map);
-                    if (!map) {
-                      track(true);
-                      deck.current?.pause();
-                    }
-                  }}
-                >
-                  <MapIcon size={17} aria-hidden /> Player view
-                </Button>
-                <Switch
-                  label="Trail on video"
-                  checked={line && overlay}
-                  disabled={fixed}
-                  onCheckedChange={(on) => {
-                    trail(on);
-                    if (on) track(true);
-                  }}
-                />
-              </div>
-            )}
-            {!wide && nextPath !== undefined && (
-              <div className="rp-line rp-map-tools">
-                <Button variant="secondary" onClick={() => findPuck(nextPath)}>
-                  Next path · {stamp(nextPath, 1)}
-                </Button>
-                <Switch
-                  label="Puck trail"
-                  checked={puck}
-                  onCheckedChange={showPuck}
-                />
+              )}
+              {nextPath !== undefined && (
+                <div>
+                  <Switch
+                    label="Puck trail"
+                    checked={puck}
+                    onCheckedChange={showPuck}
+                  />
+                  <Button
+                    variant="quiet"
+                    aria-label={`Next path · ${stamp(nextPath, 1)}`}
+                    onClick={() => findPuck(nextPath)}
+                  >
+                    <span>
+                      Next path
+                      <span className="rp-next-time">
+                        {" "}
+                        · {stamp(nextPath, 1)}
+                      </span>
+                    </span>
+                  </Button>
+                </div>
+              )}
+            </ReplayToolbar>
+            {stacked && moment && (
+              <div className="rp-inline-advice">
+                <Advice inline moment={moment} practice={drill} />
               </div>
             )}
             {!!log.controls.length && (

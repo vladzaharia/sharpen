@@ -284,6 +284,7 @@ export function jerseyTargets(
   lens: Lens,
   spots: ReplaySpot[],
   seconds: number,
+  only?: number,
 ) {
   const choices = new Map<number, Follow>();
   if (!linkedSample(spots)) return choices;
@@ -296,6 +297,7 @@ export function jerseyTargets(
       !Number.isInteger(number) ||
       number < 0 ||
       number > 99 ||
+      (only !== undefined && printKey(number, spot[8]) !== only) ||
       !sustained(spot) ||
       spots.some((s) => s !== spot && samePrint(spot, s))
     )

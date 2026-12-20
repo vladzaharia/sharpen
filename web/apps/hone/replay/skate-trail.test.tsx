@@ -6,11 +6,12 @@ import type {
 } from "../../../../src/team/coaching/replay-format";
 import { mountSurface } from "./surface";
 
+const { draw } = vi.hoisted(() => ({ draw: vi.fn() }));
 vi.mock("./lens", async (original) => ({
   ...(await original<typeof import("./lens")>()),
   videoMesh: () => ({
     upload: () => true,
-    draw() {},
+    draw,
     clear() {},
     dispose() {},
   }),
@@ -62,7 +63,8 @@ function decoder(src = "blob:replay") {
   }) as HTMLVideoElement;
 }
 
-function start(skateLine?: boolean, first = tick(0)) {
+function start(skateLine?: boolean, first = tick(0), own = false) {
+  draw.mockClear();
   vi.stubGlobal("window", {
     devicePixelRatio: 1,
     matchMedia: () => ({ matches: true }),
@@ -92,6 +94,15 @@ function start(skateLine?: boolean, first = tick(0)) {
       if (this.globalAlpha < 1) this.keyline();
     },
     ellipse: vi.fn(),
+    arc() {},
+    arcTo() {},
+    scale() {},
+    fill() {},
+    fillText() {},
+    closePath() {},
+    measureText() {
+      return { width: 24 };
+    },
     moveTo() {},
     rect() {},
     translate() {},
@@ -108,7 +119,14 @@ function start(skateLine?: boolean, first = tick(0)) {
   if (!surface) throw new Error("Missing test canvas");
   const lens: ReplayLens = [0, 18, 0];
   const onFollowChange = vi.fn();
-  const settings = { lens, overlay: true, skateLine, onFollowChange };
+  const settings = {
+    lens,
+    overlay: true,
+    skateLine,
+    onFollowChange,
+    onSearching: vi.fn(),
+    onJerseyPick: own ? vi.fn() : undefined,
+  };
   const video = decoder();
   surface.configure(settings);
   surface.frame(video, 0, first);
@@ -124,6 +142,228 @@ function start(skateLine?: boolean, first = tick(0)) {
   return { surface, ctx, video, settings, reset };
 }
 
+function skater(
+  i: number,
+  id = 7,
+  color = 14,
+  number = 85,
+  previous = 1,
+  next = 1,
+) {
+  const t = tick(i, { id, previous, next });
+  const spot = t[4]?.[0];
+  if (spot?.length !== 15) throw Error("Missing measurement");
+  spot[8] = color;
+  spot[14] = number;
+  return t;
+}
+describe("following a sweater beyond one local track", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const pose = () => draw.mock.calls.at(-1)?.[0]?.pose;
+  it("holds the close camera across an unlinked restart and draws only the new line after the same print is confirmed", () => {
+    const { surface, ctx, video, settings, reset } = start(
+      true,
+      skater(0),
+      true,
+    );
+    surface.frame(video, 0.2, skater(1, 7, 14, 85, 1, 0));
+    const close = pose();
+    expect(close[2]).toBeLessThan(40);
+    reset();
+    surface.frame(video, 0.4, skater(2, 19, 14, 85, 0));
+    expect(pose()).toEqual(close);
+    expect(settings.onSearching).toHaveBeenCalledWith(1485);
+    expect(ctx.keyline).not.toHaveBeenCalled();
+    const first = skater(3, 19);
+    surface.frame(video, 0.6, first);
+    surface.frame(video, 0.65, first);
+    surface.frame(video, 0.8, skater(4, 19));
+    expect(pose()).toEqual(close);
+    expect(ctx.keyline).not.toHaveBeenCalled();
+    surface.frame(video, 1, skater(5, 19));
+    expect(pose()).not.toEqual(close);
+    expect(pose()[2]).toBeLessThan(40);
+    expect(settings.onFollowChange.mock.calls).toEqual([[true]]);
+    expect(settings.onSearching.mock.calls).toEqual([[1485], [undefined]]);
+    expect(ctx.keyline).toHaveBeenCalledTimes(4);
+    expect(settings.onJerseyPick).toHaveBeenLastCalledWith(1485, 19);
+    surface.dispose();
+  });
+  it("keeps Blue #85 past eight seconds with Light blue and Purple #85 in between", () => {
+    const { surface, settings, video } = start(
+      true,
+      skater(0, 7, 9, 85, 1, 0),
+      true,
+    );
+    const close = pose();
+    for (let i = 1; i <= 63; i++) {
+      const row =
+        i <= 60
+          ? skater(i, i <= 30 ? 3 : 6, i <= 30 ? 14 : 11)
+          : skater(i, 21, 9);
+      const spot = row[4]?.[0];
+      if (!spot) throw Error("Missing mark");
+      spot[1] = 2200;
+      surface.frame(video, i / 5, row);
+      if (i < 63) expect(pose()).toEqual(close);
+    }
+    expect(pose()).not.toEqual(close);
+    expect(settings.onFollowChange.mock.calls).toEqual([[true]]);
+    expect(settings.onSearching.mock.calls).toEqual([[985], [undefined]]);
+    expect(settings.onJerseyPick?.mock.calls).toEqual([
+      [985, 7],
+      [985, 21],
+    ]);
+    surface.dispose();
+  });
+  it("does not report a recovered jersey if the new frame cannot be drawn", () => {
+    const { surface, settings, video } = start(
+      true,
+      skater(0, 7, 14, 85, 1, 0),
+      true,
+    );
+    surface.frame(video, 0.2, skater(1, 18));
+    surface.frame(video, 0.4, skater(2, 18));
+    draw.mockImplementationOnce(() => {
+      throw Error("Display lost");
+    });
+    surface.frame(video, 0.6, skater(3, 18));
+    expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+    expect(settings.onFollowChange).toHaveBeenLastCalledWith(false);
+    surface.dispose();
+  });
+  it.each([
+    "Purple",
+    "Blue",
+    "colorless",
+    "other number",
+    "same print twice",
+    "unknown rival",
+    "weak",
+    "different IDs",
+    "no links",
+  ])("does not chase %s after losing Light blue #85", (kind) => {
+    const { surface, settings, video, ctx, reset } = start(
+      true,
+      skater(0, 7, 14, 85, 1, 0),
+      true,
+    );
+    const close = pose();
+    reset();
+    for (let i = 1; i < 9; i++) {
+      const color =
+        kind === "Purple"
+          ? 11
+          : kind === "Blue"
+            ? 9
+            : kind === "colorless"
+              ? 0
+              : 14;
+      const t = skater(
+        i,
+        kind === "different IDs" ? 100 + i : 21,
+        color,
+        kind === "other number" ? 0 : 85,
+        kind === "no links" ? 0 : 1,
+      );
+      const spot = t[4]?.[0];
+      if (spot?.length !== 15) throw Error("No spot");
+      if (kind === "weak") spot[7] = 1;
+      if (kind === "same print twice" || kind === "unknown rival") {
+        const twin: ReplaySpot = [...spot];
+        twin[0] = 45;
+        twin[1] += 300;
+        if (kind === "unknown rival") twin[8] = 0;
+        t[4]?.push(twin);
+      }
+      surface.frame(video, i / 5, t);
+      expect(pose()).toEqual(close);
+    }
+    expect(settings.onSearching.mock.calls).toEqual([[1485]]);
+    expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+    expect(ctx.keyline).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+
+  it.each([
+    "seek",
+    "unmapped",
+    "disable",
+    "pano",
+    "source",
+    "stop",
+    "rewind",
+    "manual",
+    "plain",
+    "mistimed",
+    "cut",
+  ])("cancels a pending return on %s", (kind) => {
+    const { surface, settings, video, ctx, reset } = start(
+      true,
+      skater(0, 7, 14, 85, 1, 0),
+      true,
+    );
+    surface.frame(video, 0.2, skater(1, 21));
+    surface.frame(video, 0.4, skater(2, 21));
+    expect(settings.onSearching).toHaveBeenCalledWith(1485);
+    reset();
+    if (kind === "seek") surface.clear();
+    if (kind === "unmapped") surface.frame(video, 0.5, [0, 18, 56, 80, null]);
+    if (kind === "disable") surface.configure({ ...settings, overlay: false });
+    if (kind === "pano") surface.configure({ ...settings, pano: true });
+    if (kind === "source")
+      surface.frame(decoder("blob:new"), 0.5, skater(2, 21));
+    if (kind === "stop") surface.reset();
+    if (kind === "rewind") surface.frame(video, 0.2, skater(1, 21));
+    if (kind === "manual") surface.zoom(1);
+    if (kind === "plain") surface.frame(video, 0.5, null, true);
+    if (kind === "mistimed") surface.frame(video, 0.5, skater(3, 21));
+    if (kind === "cut")
+      surface.frame(video, 0.5, skater(2, 21), false, false, [
+        [0, 18, 56, 0, null],
+      ]);
+    surface.configure(settings);
+    for (let i = 3; i <= 7; i++) surface.frame(video, i / 5, skater(i, 21));
+    expect(settings.onSearching.mock.calls).toEqual([[1485], [undefined]]);
+    expect(settings.onFollowChange.mock.calls).toEqual([[true], [false]]);
+    expect(ctx.keyline).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+  it("holds a tapped anonymous player without adopting a later jersey", () => {
+    const { surface, settings, video, ctx, reset } = start(
+      true,
+      tick(0, { next: 0 }),
+      true,
+    );
+    const close = pose();
+    reset();
+    for (let i = 1; i <= 5; i++) surface.frame(video, i / 5, skater(i, 88));
+    expect(pose()).toEqual(close);
+    expect(settings.onSearching.mock.calls).toEqual([[null]]);
+    expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+    expect(ctx.keyline).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+  it.each([false, true])(
+    "keeps #0 selected across a natural part change, delayed=%s",
+    (delayed) => {
+      const { surface, settings, video, ctx, reset } = start(
+        true,
+        skater(0, 7, 9, 0, 1, 0),
+        true,
+      );
+      const next = decoder("blob:next");
+      surface.frame(video, 0.2, skater(1, 18, 11, 0));
+      if (delayed) surface.clear(true);
+      reset();
+      for (let i = 2; i <= 4; i++)
+        surface.frame(next, i / 5, skater(i, 32, 9, 0), false, i === 2);
+      expect(settings.onJerseyPick).toHaveBeenLastCalledWith(900, 32);
+      expect(ctx.keyline).toHaveBeenCalledTimes(4);
+      surface.dispose();
+    },
+  );
+});
 describe("skate line on the replay surface", () => {
   afterEach(() => vi.unstubAllGlobals());
 
