@@ -485,15 +485,7 @@ export async function rally({
             );
           assert.deepEqual(
             links.map((link) => link.text),
-            [
-              "Game day",
-              "Calendar",
-              "Players",
-              "Hone",
-              "Subs",
-              "Rulebook",
-              "Settings",
-            ],
+            ["Game day", "Calendar", "Players", "Hone", "Subs", "Settings"],
           );
           assert.equal(new Set(links.map((link) => link.top)).size, 2);
           for (const [i, link] of links.entries()) {

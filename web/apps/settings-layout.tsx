@@ -25,7 +25,13 @@ function revealCurrent(nav: HTMLElement) {
 const label = "Settings sections";
 
 /** Both navigation modes follow the sections actually present for this role and device. */
-export function SettingsLayout({ children }: { children: ReactNode }) {
+export function SettingsLayout({
+  children,
+  tools,
+}: {
+  children: ReactNode;
+  tools?: ReactNode;
+}) {
   const content = useRef<HTMLDivElement>(null);
   const index = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
@@ -177,7 +183,7 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
             ))}
           </Menu>
         </h1>
-        <SettingsTools />
+        <SettingsTools>{tools}</SettingsTools>
       </header>
       <div className="settings-body">
         <nav ref={index} className="personal-index" aria-label={label}>

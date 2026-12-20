@@ -362,7 +362,6 @@ export default async function ({ browser, origin, output }) {
       "Calendar",
       "Games",
       "Hone",
-      "Rulebook",
       "Settings",
     ]);
     const screen = await page.locator(".game-hero").boundingBox();
@@ -410,10 +409,9 @@ export default async function ({ browser, origin, output }) {
       name: "Stride, Switch apps",
       exact: true,
     });
-    const rules = dock.getByRole("link", { name: "Rulebook" });
     for (const trigger of [
       launch,
-      rules,
+      dock.getByRole("link", { name: "Settings" }),
       header.getByRole("link", {
         name: `My profile Jersey ${numeral}`,
         exact: true,
@@ -441,7 +439,7 @@ export default async function ({ browser, origin, output }) {
           .evaluateAll((links) =>
             links.map((link) => link.getBoundingClientRect().top),
           );
-        assert.equal(new Set(rows).size, 2);
+        assert.equal(new Set(rows).size, percent === 100 ? 1 : 2);
       }
       await setTextScale(page, null);
       home.hero.lineup = null;

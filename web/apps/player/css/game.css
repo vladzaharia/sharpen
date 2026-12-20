@@ -45,7 +45,7 @@
     padding-block: 0;
     justify-items: start;
   }
-  .pgame-return > .button {
+  .pgame-return .button--quiet {
     padding-inline: 0;
     color: var(--accent-ink);
   }

@@ -5,16 +5,8 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import {
-  BookOpen,
-  CalendarDays,
-  Disc3,
-  Goal,
-  House,
-  Settings,
-} from "lucide-react";
+import { CalendarDays, Disc3, Goal, House, Settings } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
-import { RULEBOOK } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appsQuery, embedded, rememberServer } from "../../client";
@@ -54,7 +46,6 @@ const TABS = [
   { to: playerPaths.games, label: "Games", icon: Goal },
   { to: playerPaths.hone, label: "Hone", icon: HoneNav },
   { to: playerPaths.sharpening, label: "Sharpening", icon: Disc3 },
-  { to: playerPaths.rules, label: RULEBOOK, icon: BookOpen },
   { to: playerPaths.settings, label: "Settings", icon: Settings },
 ] as const;
 
@@ -198,22 +189,22 @@ export function PlayerApp({
           }
         : { steps: [] },
   );
+  const selectedPage = page === playerPaths.rules ? back?.to : page;
   const currentTab =
-    page === playerPaths.game
-      ? current.origin === "schedule"
+    selectedPage === playerPaths.game
+      ? (page === playerPaths.rules ? back?.search : current)?.origin ===
+        "schedule"
         ? playerPaths.schedule
         : playerPaths.games
-      : page === playerPaths.person
+      : selectedPage === playerPaths.person
         ? playerPaths.profile
-        : page;
+        : selectedPage;
   const honeTeam =
     me?.teams.find(
       (t) => t.id === (themeTeamId ?? selected?.id ?? current.team),
     ) ?? (me?.teams.length === 1 ? me.teams[0] : undefined);
   const tabs = TABS.filter(({ to }) =>
-    to === playerPaths.games ||
-    to === playerPaths.rules ||
-    to === playerPaths.hone
+    to === playerPaths.games || to === playerPaths.hone
       ? teamOn
       : to === playerPaths.sharpening
         ? !teamOn && moduleOn(scope, "sharpening")

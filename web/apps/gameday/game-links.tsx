@@ -3,6 +3,7 @@ import { ArrowUpRight, Ellipsis } from "lucide-react";
 import type { Search } from "../../router";
 import { IconButton } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { rulebookTarget } from "../rulebook-link";
 import type { GameBack } from "../shell";
 import { useRollRows } from "./attendance";
 import { calendarLink, rallySelection } from "./calendar-search";
@@ -85,7 +86,12 @@ export function GameLinks({
       <Link {...open("after")}>
         Wrap-up <ArrowUpRight aria-hidden size={16} />
       </Link>
-      <IconButton label="Options" variant="quiet" onClick={onOptions}>
+      <IconButton
+        ref={rulebookTarget}
+        label="Options"
+        variant="quiet"
+        onClick={onOptions}
+      >
         <Ellipsis size={21} aria-hidden />
       </IconButton>
     </nav>

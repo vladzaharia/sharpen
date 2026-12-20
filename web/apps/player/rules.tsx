@@ -6,6 +6,7 @@ import { RuleLibrary, RuleLookup } from "../../team/rule-library";
 import { Button, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AllRules, useLinkedEntries, useRuleLink } from "../device/rule-link";
+import { useRulebookBack } from "../rulebook-link";
 import { rulesQuery } from "./api";
 import { PlayerApp } from "./app";
 import { PlayerEmpty, PlayerLoading } from "./shared";
@@ -15,6 +16,7 @@ const TYPING_MS = 250;
 /** Discord's /rules for the player: search the rulebook, closest titles first. */
 export function RulesPage() {
   const { guild } = useWorkspace();
+  const back = useRulebookBack(true);
   const { target, clear } = useRuleLink();
   const search = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
@@ -43,7 +45,7 @@ export function RulesPage() {
       ? linked?.filter((entry) => entry.topic === selected)
       : linked;
   return (
-    <PlayerApp title={RULEBOOK}>
+    <PlayerApp title={RULEBOOK} back={back}>
       <RuleLookup
         inputRef={search}
         search={target ? "" : typed}

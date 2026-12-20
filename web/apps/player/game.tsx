@@ -24,6 +24,7 @@ import { CalendarTime } from "../calendar/row";
 import { PhoneButton } from "../device/phone";
 import { AlertReply } from "../device/reply";
 import { PlayerCoach } from "../hone/entry";
+import { RulebookLink } from "../rulebook-link";
 import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
 import { GameExtras } from "./game-extras";
@@ -744,21 +745,24 @@ function GameBody({
           )}
         </MatchContent>
       )}
-      {!active && (
-        <div className="app-content pgame-return">
-          {!main && trip}
-          <Link
-            className="button button--quiet"
-            to={back.to}
-            params={back.params}
-            search={back.search}
-            replace
-            aria-label={`Return to ${back.label}`}
-          >
-            {back.label} <ArrowRight size={18} aria-hidden />
-          </Link>
+      <div className="app-content pgame-return">
+        {!main && trip}
+        <div className="actions">
+          <RulebookLink game />
+          {!active && (
+            <Link
+              className="button button--quiet"
+              to={back.to}
+              params={back.params}
+              search={back.search}
+              replace
+              aria-label={`Return to ${back.label}`}
+            >
+              {back.label} <ArrowRight size={18} aria-hidden />
+            </Link>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

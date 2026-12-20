@@ -1,7 +1,6 @@
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import {
   ArrowUpRight,
-  BookOpen,
   CalendarDays,
   Goal,
   Settings,
@@ -10,7 +9,7 @@ import {
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { Portal } from "../../../packages/ui/src";
-import { RULEBOOK, SUBS } from "../../../src/copy";
+import { SUBS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { appWindow } from "../../hosts";
 import { useTourTeam } from "../../tour/context";
@@ -82,7 +81,6 @@ const routes = [
   { view: "players", label: "Players", icon: UsersRound },
   { view: "hone", label: "Hone", icon: HoneNav },
   { view: "subs", label: SUBS, icon: UserRoundPlus },
-  { view: "rules", label: RULEBOOK, icon: BookOpen },
   { view: "settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -119,7 +117,11 @@ export function GameHeader({
         ? "players"
         : back?.to === "/apps/gameday/team/$view"
           ? back.params.view
-          : view;
+          : view === "rules"
+            ? back?.search.origin === "schedule"
+              ? "calendar"
+              : undefined
+            : view;
   const teamSearch = scopedSearch(search, guild, { team: team?.id });
   return (
     <AppHeader
@@ -151,7 +153,8 @@ export function GameHeader({
                     current === view && back?.to === "/apps/gameday/team/$view"
                       ? back.search
                       : current === "calendar" && view === "calendar"
-                        ? calendarLink(search, guild, team.id).search
+                        ? calendarLink(back?.search ?? search, guild, team.id)
+                            .search
                         : teamSearch
                   }
                   aria-current={current === view ? "page" : undefined}
