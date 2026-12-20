@@ -1,4 +1,5 @@
 import { InputError } from "../../errors";
+import { disputeFilmConflicts } from "./storage";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -9,10 +10,20 @@ export function checkReviewJerseys(sql: Sql, from: string, to: string) {
   if (
     sql
       .exec(
-        `SELECT 1 FROM hone_numbers a JOIN hone_numbers b ON b.job=a.job
-       JOIN hone_jobs j ON j.id=a.job
-       WHERE a.person_id=? AND b.person_id=?
-         AND j.state NOT IN ('failed','cancelled','withdrawn') LIMIT 1`,
+        `WITH assignments AS (
+         SELECT n.job,j.game_id,n.person_id,n.number,n.goalie,n.color
+         FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job
+         WHERE n.person_id IN (?1,?2) AND j.state NOT IN ('failed','cancelled','withdrawn')
+         UNION ALL
+         SELECT NULL,f.game_id,f.person_id,json_extract(f.report,'$.number'),
+           json_extract(f.report,'$.role')='goalie',0
+         FROM game_film f WHERE f.person_id IN (?1,?2)
+       )
+       SELECT 1 FROM assignments a JOIN assignments b ON a.person_id=?1 AND b.person_id=?2
+         AND (a.job=b.job OR (a.game_id=b.game_id AND (
+           a.job IS b.job OR a.number IS NOT b.number OR a.goalie IS NOT b.goalie
+           OR (a.color<>0 AND b.color<>0 AND a.color<>b.color))))
+       LIMIT 1`,
         from,
         to,
       )
@@ -21,6 +32,36 @@ export function checkReviewJerseys(sql: Sql, from: string, to: string) {
     throw new InputError(
       "These players have different jerseys in the same film review.",
     );
+}
+
+/** A game can be imported a second time with the very same number. Bind
+ * the move to the report assignment and import, without copying the report. */
+export function filmReceipt(sql: Sql, game: SqlStorageValue, person: string) {
+  return sql
+    .exec<{ receipt: string }>(
+      `SELECT json_array(json_extract(f.report,'$.number'),json_extract(f.report,'$.role'),
+      (SELECT max(id) FROM team_audit WHERE team_id=g.team_id AND subject='film' AND after=g.id)) receipt
+     FROM game_film f JOIN games g ON g.id=f.game_id
+     WHERE f.game_id=? AND f.person_id=?`,
+      game,
+      person,
+    )
+    .toArray()[0]?.receipt;
+}
+
+// A captain may have updated reports or confirmed a new sweater between
+// link and unlink. Check again after both tables reach their final state.
+export function recheckFilm(sql: Sql, from: string, to: string) {
+  for (const { game_id } of sql
+    .exec<{ game_id: string }>(
+      `SELECT DISTINCT j.game_id FROM hone_numbers n JOIN hone_jobs j ON n.job=j.id
+     JOIN game_film f ON f.game_id=j.game_id
+     WHERE n.person_id IN (?1,?2) OR f.person_id IN (?1,?2)`,
+      from,
+      to,
+    )
+    .toArray())
+    disputeFilmConflicts(sql, game_id);
 }
 
 /** A link or unlink changes who can read both identities. A permanent join

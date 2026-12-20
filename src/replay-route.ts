@@ -8,6 +8,10 @@ import {
 } from "./team/coaching/replay-format";
 import { coversRequired } from "./team/coaching/replay-parent";
 import { validPlays } from "./team/coaching/replay-plays";
+import {
+  sightingBytes,
+  validSightings,
+} from "./team/coaching/replay-sightings";
 import type { ReplayLocation } from "./team/coaching/replays";
 
 const privateHeaders = {
@@ -124,13 +128,25 @@ export async function replayResponse(
   const { prefix, seconds, window } = loc;
   const part = query.get("part");
   const map = query.get("map");
+  const tracks = query.get("tracks");
   const plays = query.get("plays");
+  const sightings = query.get("sightings");
+  // Only Workshop can grant a full replay. An own-game clip can resolve
+  // to the same archive without a window, but cannot request shirts.
+  const full =
+    (loc.history || (loc.fullGame && loc.expected?.mapped)) &&
+    !loc.master &&
+    !window &&
+    !loc.required;
   if (
-    ["id", "team", "part", "map", "plays"].some(
+    ["id", "team", "part", "map", "tracks", "plays", "sightings"].some(
       (k) => query.getAll(k).length > 1,
     ) ||
     (map !== null && (map !== "1" || part === null)) ||
+    (tracks !== null && (tracks !== "1" || map !== "1")) ||
     (part !== null && !/^(?:0|[1-9]\d{0,3})$/.test(part)) ||
+    (sightings !== null &&
+      (sightings !== "1" || !full || part !== null || plays !== null)) ||
     (plays !== null && (plays !== "1" || !loc.history || part !== null))
   )
     return missing();
@@ -160,6 +176,17 @@ export async function replayResponse(
   };
   if (!index.parts.length || !coversRequired(index.parts, loc.required))
     return missing();
+  if (sightings) {
+    if (!index.lens) return missing();
+    const list = await metadata(
+      bucket,
+      `${prefix}sightings.json`,
+      sightingBytes,
+    );
+    return Response.json(validSightings(list, manifest) ? list : [], {
+      headers: privateHeaders,
+    });
+  }
   if (plays) {
     const list = await metadata(bucket, `${prefix}plays.json`, manifestBytes);
     if (!validPlays(list, seconds)) return missing();
@@ -171,9 +198,16 @@ export async function replayResponse(
   if (map) {
     if (!index.lens || selected.plain) return missing();
     const ticks = await metadata(bucket, `${prefix}${part}.json`, mapBytes);
-    return validReplayMap(ticks, selected)
-      ? Response.json(ticks, { headers: privateHeaders })
-      : missing();
+    if (!validReplayMap(ticks, selected)) return missing();
+    if (!tracks || !full) {
+      // The parsed map belongs only to this response. Validate before trimming.
+      for (const tick of ticks)
+        for (const spot of tick[4] ?? []) {
+          if (spot.length === 15) spot[8] = 0;
+          spot.length = 12;
+        }
+    }
+    return Response.json(ticks, { headers: privateHeaders });
   }
   return (
     (await movieResponse(bucket, `${prefix}${part}.mp4`, range)) ?? missing()

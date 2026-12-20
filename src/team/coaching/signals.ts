@@ -67,7 +67,7 @@ export function signalRevision(
     .exec(
       `SELECT j.id,j.fixture,j.revision,j.starts_at,j.ends_at,j.game_id,g.home,g.ends_at game_end,
     j.home_ref,j.away_ref,j.our_side,
-    (SELECT json_group_array(json_array(n.number,n.person_id,n.goalie,n.disputed) ORDER BY n.number)
+    (SELECT json_group_array(json_array(n.number,n.color,n.person_id,n.goalie,n.disputed) ORDER BY n.number,n.color)
       FROM hone_numbers n WHERE n.job=j.id) numbers
     ${eligible} ORDER BY j.id`,
       ...target.bounds,
@@ -191,7 +191,7 @@ function reviewed(sql: Sql, target: Window): Advisory | null {
   const rows = sql
     .exec<Exit>(
       `WITH recent AS (
-      SELECT j.id,j.game_id,j.starts_at,coalesce(j.ends_at,g.ends_at) game_end,
+      SELECT j.id,j.game_id,j.kind,j.request,j.starts_at,coalesce(j.ends_at,g.ends_at) game_end,
         j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side ${eligible}
     ), valid AS (${validNumbers}), exits AS (
     SELECT j.starts_at game,c.source,r.at,
@@ -237,7 +237,7 @@ function measured(sql: Sql, target: Window) {
   return sql
     .exec<Row>(
       `WITH recent AS (
-    SELECT j.id,j.game_id,j.starts_at,j.our_side,
+    SELECT j.id,j.game_id,j.kind,j.request,j.starts_at,j.our_side,
       CASE WHEN json_valid(j.coverage) THEN j.coverage END report
     ${eligible}
       AND j.level='own' AND g.home IS NOT NULL AND j.ends_at IS NOT NULL AND g.kind=?6

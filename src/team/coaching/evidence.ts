@@ -4,10 +4,11 @@ import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { assignedNumbers, linkedFixture } from "./identity";
 import { comparisonGames } from "./reads";
 import {
-  directReplay,
   type ParentReplay,
   parentReplays,
+  publishedReplay,
 } from "./replay-parent";
+import { printColor, printKey, printNumber, validColor } from "./replay-print";
 import {
   type Angle,
   type ClipMarker,
@@ -15,12 +16,15 @@ import {
   type Finding,
   isMetric,
   isRisk,
+  type JerseyPrint,
   type Matchup,
   type Metric,
   type ReviewedSequence,
   type ScoutProfile,
   type Side,
+  sightingTimes,
   topics,
+  validJerseyPoints,
 } from "./topics";
 import type { AnalysisResult, Coverage, ReviewedClip } from "./video-api";
 
@@ -31,6 +35,7 @@ type Bounds = {
   seconds: number;
   side: Side | null;
   skatersOnly: boolean;
+  practice?: boolean;
 };
 type ClipRow = {
   game: string;
@@ -57,10 +62,14 @@ type ClipRow = {
   observed: number | null;
   confidence: number;
   expires: number;
+  restricted: number;
   unit: string | null;
   person: string | null;
   kind: string;
   jersey: number | null;
+  jersey_first: number | null;
+  jersey_last: number | null;
+  jersey_points: string | null;
   samples: string | null;
 };
 
@@ -111,6 +120,7 @@ function validClip(
       jobKey(c.id) &&
       ["rink", "goalie"].includes(c.angle) &&
       !(b.skatersOnly && c.angle === "goalie") &&
+      (c.sourceOnly === undefined || c.sourceOnly === true) &&
       inside(c.start, -1800, b.seconds + 1800) &&
       inside(c.end, c.start + 0.1, c.start + 60) &&
       inside(c.at, c.start, c.end) &&
@@ -149,6 +159,30 @@ function reviewedSequence(
     return { before, after };
 }
 
+type Decision = {
+  clip: ReviewedClip;
+  read: ReviewedClip["reads"][number];
+  subject: number | null;
+  time: number;
+};
+
+// Compare on the processor's microsecond clock. Subtracting decimal
+// seconds can turn an exact two-second gap into a duplicate.
+const decisionTime = (at: number) => Math.round(at * 1e6);
+const nearby = (a: number, b: number) => Math.abs(a - b) < 2_000_000;
+
+// An anonymous angle cannot prove a second wearer. Resolve identified reads
+// first so a higher-scoring anonymous copy cannot replace a private read or
+// collapse two different wearers into one. Keep each winning read intact.
+function rankDecision(a: Decision, b: Decision) {
+  return (
+    Number(a.subject === null) - Number(b.subject === null) ||
+    b.clip.score - a.clip.score ||
+    a.time - b.time ||
+    (a.clip.id < b.clip.id ? -1 : a.clip.id > b.clip.id ? 1 : 0)
+  );
+}
+
 /** One eligibility and de-duplication pass, shared by storage and the
  * Workshop. A lower-ranked duplicate cannot create a new retention window. */
 function* admittedClips(
@@ -156,10 +190,11 @@ function* admittedClips(
   b: Pick<Bounds, "side" | "seconds" | "skatersOnly">,
   numbers: Map<number, boolean>,
 ) {
-  const decisions = new Map<string, number[]>();
+  const decisions: Decision[] = [];
   const clips = new Set<string>();
-  for (const c of candidates) validClip(c, b);
-  for (const c of [...candidates].sort((x, y) => y.score - x.score)) {
+  const invalidated = new Map<Metric, number[]>();
+  for (const c of candidates) {
+    validClip(c, b);
     expectVideo(!clips.has(c.id));
     clips.add(c.id);
     if (c.score < 75) continue;
@@ -169,18 +204,22 @@ function* admittedClips(
     if (c.start < 0 || c.end > b.seconds || c.at >= b.seconds) continue;
     // Never erase an invalidated subject and expose the same video through
     // the opponent observation on that clip. Test all reads before de-duping.
-    if (
-      c.reads.some(
-        (r) =>
-          r &&
-          r.side === b.side &&
-          ((r.number != null && !numbers.has(r.number)) ||
-            (Array.isArray(r.unit) && r.unit.some((n) => !numbers.has(n)))),
-      )
-    )
+    const rejected = c.reads.filter(
+      (r) =>
+        r &&
+        r.side === b.side &&
+        ((r.number != null && !numbers.has(r.number)) ||
+          (Array.isArray(r.unit) && r.unit.some((n) => !numbers.has(n)))),
+    );
+    if (rejected.length) {
+      for (const r of rejected) {
+        if (!isMetric(r.metric) || !inside(r.at, c.start, c.end)) continue;
+        const times = invalidated.get(r.metric) ?? [];
+        times.push(decisionTime(r.at));
+        invalidated.set(r.metric, times);
+      }
       continue;
-    const metrics = new Set<string>();
-    const accepted: ReviewedClip["reads"] = [];
+    }
     for (const read of c.reads) {
       expectVideo(
         read &&
@@ -205,17 +244,57 @@ function* admittedClips(
         (c.angle === "goalie" && !goalie)
       )
         continue;
-      const key = JSON.stringify([read.side, read.metric]);
-      if (metrics.has(key)) continue;
-      const seen = decisions.get(key) ?? [];
-      if (seen.some((at) => Math.abs(at - read.at) < 2)) continue;
-      seen.push(read.at);
-      decisions.set(key, seen);
-      metrics.add(key);
-      accepted.push(read);
+      // Inside a single game a new puck touch can belong to a different
+      // player almost immediately. Session numbers already include color.
+      const subject =
+        own &&
+        read.number != null &&
+        numbers.get(read.number) === goalie &&
+        inside(read.numberConfidence ?? 0, 0.92, 1)
+          ? read.number
+          : null;
+      decisions.push({
+        clip: c,
+        read,
+        subject,
+        time: decisionTime(read.at),
+      });
     }
-    if (accepted.length) yield { c, accepted };
   }
+  // If a correction arrived during processing, its rejected clip will not
+  // exist at playback. Withhold anonymous copies before choosing winners.
+  const blocked = new Set<ReviewedClip>();
+  if (invalidated.size)
+    for (const { clip, read, subject, time } of decisions)
+      if (
+        subject === null &&
+        read.side === b.side &&
+        invalidated.get(read.metric)?.some((t) => nearby(t, time))
+      )
+        blocked.add(clip);
+
+  const selected = new Map<ReviewedClip, ReviewedClip["reads"]>();
+  const seen = new Map<string, Decision[]>();
+  for (const decision of decisions.sort(rankDecision)) {
+    const { clip, read, subject, time } = decision;
+    if (blocked.has(clip)) continue;
+    const key = JSON.stringify([read.side, read.metric]);
+    const prior = seen.get(key) ?? [];
+    if (
+      prior.some(
+        (p) =>
+          p.clip === clip ||
+          ((subject === null || subject === p.subject) && nearby(p.time, time)),
+      )
+    )
+      continue;
+    prior.push(decision);
+    seen.set(key, prior);
+    const accepted = selected.get(clip) ?? [];
+    accepted.push(read);
+    selected.set(clip, accepted);
+  }
+  for (const [c, accepted] of selected) yield { c, accepted };
 }
 export function scoutVideos(candidates: ReviewedClip[], seconds: number) {
   const playable = new Set<string>();
@@ -233,6 +312,67 @@ export function scoutVideos(candidates: ReviewedClip[], seconds: number) {
       playable.add(c.id);
   }
   return candidates.filter((c) => playable.has(c.id));
+}
+
+// Reviewers see printed digits, never account IDs or storage keys. One
+// session observation can only describe a unit wearing a single sweater.
+// Fail closed on a pre-color receipt or any missing, edited or disputed kit.
+function sessionClip(
+  c: ReviewedClip,
+  b: Bounds,
+  numbers: Map<number, boolean>,
+): ReviewedClip {
+  validClip(c, b);
+  const key = (n: number, color: unknown, goalie: boolean) => {
+    if (!bounded(n, 0, 99) || !validColor(color)) return;
+    const k = printKey(n, color);
+    return numbers.get(k) === goalie ? k : undefined;
+  };
+  const reads: ReviewedClip["reads"] = [];
+  for (const r of c.reads) {
+    expectVideo(r && isMetric(r.metric));
+    if (r.number == null && r.unit == null) {
+      reads.push(r);
+      continue;
+    }
+    const omit = { ...c, reads: [], samples: [] };
+    if (r.side !== b.side) return omit;
+    const goalie = !b.skatersOnly && topics[r.metric].kind === "goalie";
+    const number =
+      r.number == null ? r.number : key(r.number, r.sweater, goalie);
+    if (r.number != null && number == null) return omit;
+    const unit: number[] = [];
+    if (r.unit != null) {
+      if (
+        !Array.isArray(r.unit) ||
+        r.unit.length > 5 ||
+        (goalie && r.unit.length)
+      )
+        return omit;
+      for (const n of r.unit) {
+        const slot = key(n, r.sweater, false);
+        if (slot == null) return omit;
+        unit.push(slot);
+      }
+    }
+    reads.push({ ...r, number, unit });
+  }
+  const samples: NonNullable<ReviewedClip["samples"]> = [];
+  if (Array.isArray(c.samples) && c.samples.length <= 20)
+    for (const sample of c.samples) {
+      const n = sample?.number;
+      const slot = n == null ? undefined : key(n, sample.sweater, false);
+      if (
+        slot === undefined ||
+        sample.control !== b.side ||
+        !Array.isArray(sample.visible) ||
+        sample.visible.length !== 1 ||
+        sample.visible[0] !== n
+      )
+        return { ...c, reads, samples: [] };
+      samples.push({ ...sample, number: slot, visible: [slot] });
+    }
+  return { ...c, reads, samples };
 }
 
 // The registry owns the explanations. Only discrete, independently reviewed
@@ -260,11 +400,15 @@ export function saveEvidence(
       .toArray()
       .map((r) => [r.number, Boolean(r.goalie)]),
   );
-  for (const { c, accepted } of admittedClips(result.clips, b, numbers)) {
+  const session = b.skatersOnly || b.practice === true;
+  const clips = session
+    ? result.clips.map((c) => sessionClip(c, b, numbers))
+    : result.clips;
+  for (const { c, accepted } of admittedClips(clips, b, numbers)) {
     const id = crypto.randomUUID();
     const visible = new Set<number>();
     sql.exec(
-      `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES(?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires,source_only) VALUES(?,?,?,?,?,?,?,?,?,?)`,
       id,
       b.job,
       c.id,
@@ -274,6 +418,7 @@ export function saveEvidence(
       c.at,
       c.score,
       now + 30 * 86400,
+      Number(c.sourceOnly === true),
     );
     for (const read of accepted) {
       const own = b.side === read.side;
@@ -303,13 +448,17 @@ export function saveEvidence(
         observed === null
           ? undefined
           : reviewedSequence(c, read.at, read.sequence);
+      const views =
+        observed !== null && number !== null
+          ? sightingTimes(c, read.seenAt)
+          : undefined;
       if (observed !== null && !goalie) {
         if (number !== null) visible.add(number);
         if (unit) for (const n of JSON.parse(unit) as number[]) visible.add(n);
       }
       sql.exec(
-        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at,before_at,after_at)
-         VALUES(?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at,before_at,after_at,jersey_first,jersey_last,jersey_points)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         id,
         read.side,
         read.metric,
@@ -320,9 +469,18 @@ export function saveEvidence(
         read.at,
         sequence?.before ?? null,
         sequence?.after ?? null,
+        views?.[0] ?? null,
+        views?.[1] ?? null,
+        views &&
+          c.angle === "rink" &&
+          !c.sourceOnly &&
+          !b.practice &&
+          validJerseyPoints(read.jerseyPoints)
+          ? JSON.stringify(read.jerseyPoints)
+          : null,
       );
     }
-    const samples = admittedSamples(c, b.side, visible);
+    const samples = admittedSamples(c, b.side, visible, session);
     if (samples.length)
       sql.exec(
         "UPDATE hone_clips SET samples=? WHERE id=?",
@@ -333,21 +491,39 @@ export function saveEvidence(
   return coverage;
 }
 
-function facts(sql: Sql, team: string, now: number) {
+function facts(
+  sql: Sql,
+  team: string,
+  now: number,
+  person: string | undefined,
+  staff: boolean,
+) {
+  // A second angle can retain an unrelated metric after its copy of a
+  // private decision was dropped. Protect that instant across the job,
+  // including when the original assignment has since been disputed.
   return sql
     .exec<ClipRow>(
       `WITH recent AS (
-      SELECT j.*, ${directReplay} replay,
+      SELECT j.*, CASE WHEN ${publishedReplay("?3")} THEN 1 ELSE 0 END replay,
         CASE WHEN j.level='deep' AND json_valid(j.request) THEN json_type(j.request,'$.replayParent')='text' END inherited
       FROM hone_jobs j LEFT JOIN games g ON j.game_id=g.id
-      WHERE j.team_id=? AND j.state='complete' AND j.active=1 AND j.starts_at BETWEEN ? AND ?
+      WHERE j.team_id=?1 AND j.state='complete' AND j.active=1 AND j.starts_at BETWEEN ?2 AND ?3
         AND ${linkedFixture}
       ORDER BY j.starts_at DESC,j.id DESC LIMIT 60
-    ), valid AS MATERIALIZED (${assignedNumbers("recent")}) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
+    ), valid AS MATERIALIZED (${assignedNumbers("recent")}), private AS MATERIALIZED (
+      SELECT c.job,r.clip,r.at FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
+      LEFT JOIN valid n ON n.job=j.id AND n.number=r.jersey
+      WHERE ?=0 AND j.our_side=r.side AND r.jersey IS NOT NULL AND (n.person_id IS NULL OR n.person_id IS NOT ?)
+    ) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
       ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
-        c.id clip,c.start,c.end,j.replay,j.inherited,
+        c.id clip,c.start,c.end,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
+        CASE WHEN c.source_only=0 THEN j.inherited ELSE 0 END inherited,
         c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.confidence,r.at,r.before_at,r.after_at,
-        r.unit,r.jersey,n.person_id person
+        r.unit,r.jersey,r.jersey_first,r.jersey_last,n.person_id person,
+        CASE WHEN j.replay=1 AND c.source_only=0 AND c.start>=0 AND c.end<=j.ends_at-j.starts_at THEN
+          CASE WHEN json_type(j.coverage,'$.replay.mapped')='true' THEN r.jersey_points END
+        END jersey_points,
+        EXISTS(SELECT 1 FROM private p WHERE p.job=j.id AND (p.clip=c.id OR (p.at>=c.start AND p.at<c.end))) restricted
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON j.id=n.job AND n.number=r.jersey AND j.our_side=r.side
       WHERE NOT EXISTS (
@@ -365,6 +541,8 @@ function facts(sql: Sql, team: string, now: number) {
       team,
       now - 180 * 86400,
       now,
+      Number(staff),
+      person ?? null,
     )
     .toArray();
 }
@@ -398,7 +576,46 @@ const weight = (f: Finding) => {
   );
 };
 
-function marker(r: ClipRow): ClipMarker {
+// Personal evidence has already passed the current assignment, attendance,
+// dispute and viewer checks. No chart lookup from a naked number.
+function uniform(r: ClipRow): JerseyPrint | undefined {
+  if (
+    !r.person ||
+    r.jersey === null ||
+    r.observed === null ||
+    r.our_side !== r.side ||
+    !inside(r.confidence, 0.8, 1) ||
+    !bounded(r.jersey, 0, 1699)
+  )
+    return;
+  const color = printColor(r.jersey);
+  if (r.kind === "practice" || r.kind === "scrimmage")
+    return validColor(color)
+      ? { number: printNumber(r.jersey), color }
+      : undefined;
+  return color ? undefined : { number: r.jersey };
+}
+
+function jerseyPoints(r: ClipRow) {
+  if (
+    !r.jersey_points ||
+    r.replay !== 1 ||
+    r.kind === "practice" ||
+    r.angle !== "rink"
+  )
+    return;
+  try {
+    const pair: unknown = JSON.parse(r.jersey_points);
+    if (validJerseyPoints(pair)) return pair;
+  } catch {
+    // A damaged pin must not prevent playback of the source frames.
+  }
+}
+
+function marker(r: ClipRow, personal: boolean): ClipMarker {
+  const print = personal ? uniform(r) : undefined;
+  const seenAt = print && sightingTimes(r, [r.jersey_first, r.jersey_last]);
+  const points = seenAt && jerseyPoints(r);
   const sequence =
     (r.observed === 0 || r.observed === 1) &&
     inside(r.confidence, 0.8, 1) &&
@@ -407,6 +624,10 @@ function marker(r: ClipRow): ClipMarker {
     reviewedSequence(r, r.at, { before: r.before_at, after: r.after_at });
   return {
     id: r.clip,
+    ...(seenAt && { sourceStart: r.start }),
+    ...(print && {
+      print: { ...print, ...(seenAt && { seenAt }), ...(points && { points }) },
+    }),
     ...(r.replay > 0 &&
       r.angle === "rink" &&
       r.kind !== "practice" && {
@@ -421,7 +642,7 @@ function marker(r: ClipRow): ClipMarker {
   };
 }
 
-function summarize(rows: ClipRow[], now: number): Finding[] {
+function summarize(rows: ClipRow[], now: number, personal = false): Finding[] {
   const results: Finding[] = [];
   for (const [key, reads] of group(rows, (r) => r.metric)) {
     const games: EvidenceGame[] = [];
@@ -438,8 +659,17 @@ function summarize(rows: ClipRow[], now: number): Finding[] {
         first.kind === "scrimmage" || first.kind === "practice"
           ? first.kind
           : undefined;
+      const print =
+        personal &&
+        known[0] &&
+        known.every(
+          (r) => r.jersey === known[0]?.jersey && r.person === known[0]?.person,
+        )
+          ? uniform(known[0])
+          : undefined;
       games.push({
         id,
+        ...(print && { print }),
         ...(session && { session }),
         title: otherName(first),
         at: first.starts_at,
@@ -449,7 +679,7 @@ function summarize(rows: ClipRow[], now: number): Finding[] {
         clips: known
           .filter((r) => r.expires > now)
           .sort((a, b) => b.score - a.score || a.at - b.at)
-          .map(marker),
+          .map((r) => marker(r, personal)),
       });
     }
     // Game, scrimmage and practice opportunities are not interchangeable.
@@ -497,26 +727,21 @@ function project(
   };
   if (!lineupSettings(sql, team).honePlusEnabled)
     return { report: empty, parents: new Map<string, ParentReplay>() };
-  const rows = facts(sql, team, now);
+  const rows = facts(sql, team, now, person, staff);
   const times = measuredGames(sql, team, rows, person, staff);
   const own = rows.filter((r) => r.side === r.our_side);
   const personal = person
     ? summarize(
         own.filter((r) => r.person === person),
         now,
+        true,
       )
     : [];
   const teamRows = own.filter((r) => topics[r.metric].kind !== "goalie");
   // A player's private practice and corrections must never reopen through
   // the team or scouting tabs. Keep team counts for competitive decisions,
   // but a clip attributed to a teammate requires a coaching seat.
-  const restricted = new Set(
-    staff
-      ? []
-      : rows.filter((r) => r.person && r.person !== person).map((r) => r.clip),
-  );
-  const shareable = (r: ClipRow) =>
-    restricted.has(r.clip) ? { ...r, expires: 0 } : r;
+  const shareable = (r: ClipRow) => (r.restricted ? { ...r, expires: 0 } : r);
   const teamReport = summarize(
     staff ? teamRows : teamRows.filter(competitor).map(shareable),
     now,
@@ -560,7 +785,7 @@ function project(
       (r) => r.person,
     ),
   ].flatMap(([id, records]) =>
-    id ? [{ id, findings: summarize(records, now) }] : [],
+    id ? [{ id, findings: summarize(records, now, true) }] : [],
   );
   const matchups: Matchup[] = [];
   const jersey = new Map(
@@ -643,7 +868,11 @@ export function clipLocation(
     ]),
   ];
   if (
-    !eligible.some((f) => f.games.some((g) => g.clips.some((c) => c.id === id)))
+    !eligible.some((f) =>
+      f.games.some((g) =>
+        g.clips.some((c) => c.id === id && (!replay || c.replay !== undefined)),
+      ),
+    )
   )
     return null;
   const row = sql

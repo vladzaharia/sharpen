@@ -23,6 +23,7 @@ import {
   scoutCacheLimit,
 } from "./replay-format";
 import { pinParent, retainParent, type StoredRequest } from "./replay-parent";
+import { printColor, printNumber, validColor } from "./replay-print";
 import { keysForReplay, type ReplayStored } from "./replay-transfer";
 import { archivePrefix } from "./replays";
 import {
@@ -39,6 +40,7 @@ import { scoutTeams } from "./scout";
 import type {
   AnalysisResult,
   Coverage,
+  NumberHint,
   RunRequest,
   RunStatus,
   VideoDispatch,
@@ -69,13 +71,8 @@ type Job = {
   level: RunRequest["level"];
 };
 export type Ticket = { guildId: string; teamId: string; id: string };
-export type Dispatch = Omit<VideoDispatch, "request"> & {
+export type Dispatch = VideoDispatch & {
   perDownloadMicros: number;
-  request: Omit<RunRequest, "assignment"> & {
-    assignment: Omit<RunRequest["assignment"], "numbers"> & {
-      numbers: { number: number; goalie: boolean }[];
-    };
-  };
 };
 export type Update =
   | { action: "begin" }
@@ -98,6 +95,7 @@ export type Update =
 export type Reply = {
   state: RunStatus | "missing";
   dispatch?: Dispatch;
+  numbers?: NumberHint[];
   allowed?: boolean;
   archived?: true;
   discard?: string[];
@@ -273,6 +271,30 @@ export function videoOptions(
   };
 }
 
+export function privateSession(kind: string) {
+  return kind === "practice" || kind === "scrimmage";
+}
+
+// Only current, undisputed links may recover a color. Never use a stored
+// label as a roster or infer a color for a reservation made before this check.
+function dispatchNumbers(sql: Sql, j: Job): NumberHint[] {
+  if (j.level !== "own") return [];
+  return sql
+    .exec<{ number: number; goalie: number }>(
+      `${assignedNumbers()} AND n.job=? ORDER BY n.number,n.color`,
+      j.id,
+    )
+    .toArray()
+    .flatMap(({ number: key, goalie: role }): NumberHint[] => {
+      const number = printNumber(key),
+        color = printColor(key),
+        goalie = !!role;
+      if (privateSession(j.kind))
+        return validColor(color) ? [{ number, goalie, color }] : [];
+      return color === 0 ? [{ number, goalie }] : [];
+    });
+}
+
 function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
   const {
     previous: pinned,
@@ -283,13 +305,7 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
   // Restore it on the same rink and clock, with the full field of view.
   if (request.recording?.view === "auto")
     request.recording = { ...request.recording, view: "pano" };
-  const numbers = sql
-    .exec<{ number: number; goalie: number }>(
-      `${assignedNumbers()} AND n.job=?`,
-      j.id,
-    )
-    .toArray()
-    .map((n) => ({ number: n.number, goalie: !!n.goalie }));
+  const numbers = dispatchNumbers(sql, j);
   const candidates = quote.upgrade
     ? sql
         .exec<{ id: string }>(
@@ -420,6 +436,12 @@ export function lifecycle(
     return {
       state: j.state,
       allowed: update.delivery ? allowed && j.state === "running" : active,
+      ...(!update.delivery &&
+        active &&
+        j.state === "running" &&
+        privateSession(j.kind) && {
+          numbers: dispatchNumbers(sql, j),
+        }),
     };
   if (update.action === "begin") {
     if (j.state === "reserved" && (!active || j.created < now - 1800)) {
@@ -477,23 +499,28 @@ export function lifecycle(
   const { result } = update;
   const usable = allowed && (!quote.upgrade || result.reviewed > 0);
   const state = usable ? "complete" : allowed ? "failed" : "cancelled";
-  const coverage = usable
-    ? saveEvidence(
-        sql,
-        {
-          job: j.id,
-          maxClips: quote.clips,
-          seconds:
-            (quote.upgrade && j.ends_at !== null
-              ? j.ends_at
-              : restore(sql, t, j, quote).endsAt) - j.starts_at,
-          side: j.our_side,
-          skatersOnly: j.kind === "scrimmage",
-        },
-        result,
-        now,
-      )
-    : null;
+  let coverage: Coverage | null = null;
+  if (usable) {
+    const dispatch =
+      quote.upgrade && j.ends_at !== null
+        ? undefined
+        : restore(sql, t, j, quote);
+    const end = dispatch?.endsAt ?? j.ends_at;
+    expectVideo(end !== null);
+    coverage = saveEvidence(
+      sql,
+      {
+        job: j.id,
+        maxClips: quote.clips,
+        seconds: end - j.starts_at,
+        side: j.our_side,
+        skatersOnly: j.kind === "scrimmage",
+        practice: j.kind === "practice",
+      },
+      result,
+      now,
+    );
+  }
   settleBudget(
     sql,
     {

@@ -7,12 +7,14 @@ import { canonicalBlocks, type RecordingQuote } from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
 import {
   type Dispatch,
+  privateSession,
   type Reply,
   sources,
   type Ticket,
   type Update,
 } from "./jobs";
 import { cachedClipCount, type ReplayManifest } from "./replay-format";
+import { validColor } from "./replay-print";
 import {
   clearFilm,
   DeliveryError,
@@ -111,6 +113,7 @@ export function meter(
 // durable storage or an error report. No identity or source object key leaves.
 export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
   const { assignment, feeds, recording } = j.request;
+  const session = privateSession(j.kind);
   const {
     openaiMicros,
     anthropicMicros,
@@ -135,11 +138,14 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     startsAt: j.startsAt,
     endsAt: j.endsAt,
     expectedSide: assignment.expectedSide,
-    numbers: assignment.numbers.map(({ number, goalie }) => ({
-      number,
-      goalie,
-    })),
-    jerseyColors: assignment.colors,
+    numbers:
+      j.level === "own"
+        ? assignment.numbers.flatMap(({ number, goalie, color }) => {
+            if (!session) return [{ number, goalie }];
+            return validColor(color) ? [{ number, goalie, color }] : [];
+          })
+        : [],
+    ...(!session && { jerseyColors: assignment.colors }),
     feeds: upgrade
       ? []
       : feeds.map(({ angle, offset, seconds, panorama }) => ({
@@ -339,8 +345,20 @@ export class HoneRunner extends DurableObject<Env> {
         run.staged++;
         return this.next(run, 1);
       }
-      if (!(await this.call(run, { action: "check" })).allowed)
-        return this.finish(run, preflight(run, "disabled"));
+      const check = await this.call(run, { action: "check" });
+      if (!check.allowed) return this.finish(run, preflight(run, "disabled"));
+      // Staging can span multiple alarms. Keep only the exact sweater links
+      // authorized both at the initial claim and immediately before submission.
+      if (privateSession(job.kind)) {
+        const { assignment } = job.request;
+        assignment.numbers = assignment.numbers.filter(
+          ({ number, goalie, color }) =>
+            check.numbers?.some(
+              (n) =>
+                n.number === number && n.goalie === goalie && n.color === color,
+            ),
+        );
+      }
       const remaining = Math.floor(((run.deadline ?? 0) - Date.now()) / SECOND);
       if (remaining < 1) return this.finish(run, preflight(run, "timeout"));
       run.launched = true;

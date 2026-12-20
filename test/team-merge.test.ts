@@ -6,6 +6,7 @@ import { stickPuckModule } from "../src/stick-puck/module";
 import { changeAnnouncement } from "../src/team/announcements";
 import { evidence } from "../src/team/coaching/evidence";
 import { applyPractice, practiceState } from "../src/team/coaching/practice";
+import { printKey } from "../src/team/coaching/replay-print";
 import { gameWho, type Who } from "../src/team/games";
 import {
   applyMergeAction,
@@ -595,18 +596,24 @@ describe("Hone+ identities", () => {
       `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,
           home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
         SELECT 'review-'||id,team_id,id,id,'own',kind,?,'complete',1,1,starts_at,
-          'blue','red','Blue','Red','home','{}','{}',1 FROM games`,
+          'blue','red','Blue','Red','home',CASE id
+            WHEN 'g1' THEN '{"assignment":{"numbers":[{"number":0,"goalie":false,"color":14}]}}'
+            WHEN 'g2' THEN '{"assignment":{"numbers":[{"number":17,"goalie":true,"color":2}]}}'
+            ELSE '{}' END,'{}',1 FROM games`,
       CAPTAIN,
     );
-    sql.exec(`INSERT INTO hone_numbers(job,person_id,number,goalie)
-      VALUES ('review-g1','pa',0,0),('review-g2','px',17,1)`);
+    sql.exec(`INSERT INTO hone_numbers(job,person_id,number,goalie,color)
+      VALUES ('review-g1','pa',0,0,14),('review-g2','px',17,1,2)`);
     sql.exec(
       `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
       VALUES ('example','review-g1','example','rink',0,5,3,90,?)`,
       NOW + 60,
     );
-    sql.exec(`INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at)
-      VALUES ('example','home','touch',1,1,0,3)`);
+    sql.exec(
+      `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at)
+      VALUES ('example','home','touch',1,1,?,3)`,
+      printKey(0, 14),
+    );
   }
 
   it("moves the reviewed jersey and keeps a later dispute when the account unlinks", () =>
@@ -631,6 +638,7 @@ describe("Hone+ identities", () => {
           job: "review-g1",
           person_id: "pa",
           number: 0,
+          color: 14,
           goalie: 0,
           disputed: 1,
         },
@@ -638,6 +646,7 @@ describe("Hone+ identities", () => {
           job: "review-g2",
           person_id: "px",
           number: 17,
+          color: 2,
           goalie: 1,
           disputed: 0,
         },
@@ -661,47 +670,218 @@ describe("Hone+ identities", () => {
       ]);
     }));
 
-  it("refuses two jerseys in one review before a link, join preview or join can change anything", () =>
+  it("does not undo a replacement sweater with the same number and role", () =>
     inServer((sql) => {
       film(sql);
-      sql.exec("INSERT INTO hone_numbers VALUES ('review-g1','px',17,1,1)");
-      for (const state of ["complete", "reserved", "running", "uncertain"]) {
+      act(sql, manager, merge());
+      const moved = rows(
+        sql,
+        `SELECT json_extract(value,'$.key.color') color
+        FROM player_merges,json_each(moved) WHERE json_extract(value,'$.table')='hone_numbers'`,
+      );
+      expect(moved).toEqual([{ color: 14 }]);
+      sql.exec("UPDATE hone_numbers SET color=1 WHERE job='review-g1'");
+      expect(act(sql, manager, unlink)).toMatchObject({
+        notRestored: { film: 1 },
+      });
+      expect(
+        rows(
+          sql,
+          "SELECT person_id,color FROM hone_numbers WHERE job='review-g1'",
+        ),
+      ).toEqual([{ person_id: "px", color: 1 }]);
+    }));
+
+  it.each([0, 4])(
+    "only restores an old move without a color if the current sweater is unconfirmed (color %i)",
+    (color) =>
+      inServer((sql) => {
+        film(sql);
+        sql.exec("UPDATE hone_numbers SET color=0 WHERE job='review-g1'");
+        act(sql, manager, merge());
+        sql.exec(`UPDATE player_merges SET moved=json_remove(moved,
+        (SELECT fullkey||'.key.color' FROM json_each(moved) WHERE json_extract(value,'$.table')='hone_numbers'))`);
         sql.exec(
-          "UPDATE hone_jobs SET state=?,active=? WHERE id='review-g1'",
-          state,
-          Number(state === "complete"),
+          "UPDATE hone_numbers SET color=? WHERE job='review-g1'",
+          color,
         );
+        expect(act(sql, manager, unlink)).toMatchObject({
+          notRestored: color ? { film: 1 } : {},
+        });
+        expect(
+          rows(
+            sql,
+            "SELECT person_id,color FROM hone_numbers WHERE job='review-g1'",
+          ),
+        ).toEqual([{ person_id: color ? "px" : "pa", color }]);
+      }),
+  );
+
+  it("keeps another account's matching number separate through link and unlink", () =>
+    inServer((sql) => {
+      film(sql);
+      sql.exec(`INSERT INTO hone_numbers(job,person_id,number,goalie,color)
+        VALUES ('review-g1','pb',0,0,2);
+        UPDATE hone_jobs SET request=json_insert(request,'$.assignment.numbers[#]',
+          json('{"number":0,"color":2,"goalie":false}')) WHERE id='review-g1'`);
+      const reads = (id: string) =>
+        evidence(sql, "blue", NOW, id, false).personal;
+      const before = snapshot(sql);
+      expect(reads("pa")).toMatchObject([{ key: "touch", seen: 1 }]);
+      expect(reads("pb")).toEqual([]);
+      act(sql, manager, merge());
+      expect(reads("px")).toMatchObject([{ key: "touch", seen: 1 }]);
+      expect(reads("pb")).toEqual([]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    }));
+
+  it.each([0, 17])(
+    "refuses a second sweater (#%i) in one review before a link, join preview or join can change anything",
+    (number) =>
+      inServer((sql) => {
+        film(sql);
+        sql.exec(
+          `INSERT INTO hone_numbers(job,person_id,number,goalie,disputed,color)
+        VALUES ('review-g1','px',?,?,1,2)`,
+          number,
+          Number(number === 17),
+        );
+        for (const state of ["complete", "reserved", "running", "uncertain"]) {
+          sql.exec(
+            "UPDATE hone_jobs SET state=?,active=? WHERE id='review-g1'",
+            state,
+            Number(state === "complete"),
+          );
+          const before = snapshot(sql);
+          for (const run of [
+            () => act(sql, manager, merge()),
+            () => joinPreview(sql, "pa", "px"),
+            () => act(sql, manager, join),
+          ])
+            expect(run).toThrow(/different jerseys/);
+          expect(snapshot(sql)).toEqual(before);
+          expect(rows(sql, "SELECT id FROM player_merges")).toEqual([]);
+        }
+      }),
+  );
+
+  it.each([0, 14])(
+    "restores a collision from a failed attempt without blocking a later link (color %i)",
+    (color) =>
+      inServer((sql) => {
+        film(sql);
+        sql.exec("DELETE FROM hone_clips");
+        sql.exec(
+          "UPDATE hone_numbers SET color=? WHERE job='review-g1'",
+          color,
+        );
+        sql.exec(
+          "UPDATE hone_jobs SET state='failed', active=0 WHERE id='review-g1'",
+        );
+        sql.exec(`INSERT INTO hone_numbers(job,person_id,number,goalie,color)
+        VALUES ('review-g1','px',17,1,2)`);
+        const before = snapshot(sql);
+        act(sql, manager, merge());
+        if (!color)
+          sql.exec(`UPDATE player_merges SET dropped=json_remove(dropped,
+          (SELECT fullkey||'.row.color' FROM json_each(dropped) WHERE json_extract(value,'$.table')='hone_numbers'))`);
+        expect(
+          rows(
+            sql,
+            "SELECT person_id,number FROM hone_numbers WHERE job='review-g1'",
+          ),
+        ).toEqual([{ person_id: "px", number: 17 }]);
+        act(sql, manager, unlink);
+        expect(snapshot(sql)).toEqual(before);
+      }),
+  );
+
+  function manual(
+    sql: Sql,
+    person: "pa" | "px",
+    number: number,
+    role = "skater",
+  ) {
+    sql.exec(
+      "INSERT OR REPLACE INTO game_film(game_id,person_id,report) VALUES ('g1',?,?)",
+      person,
+      JSON.stringify({ number, role, seconds: 55, url: "" }),
+    );
+    sql.exec(
+      "INSERT INTO team_audit(team_id,subject,after,actor_id,at) VALUES ('blue','film','g1','tester',?)",
+      NOW * 1000,
+    );
+  }
+
+  it.each(["unchanged", "number", "same", "role", "legacy"])(
+    "only unlinks the original report, including a reissued number (%s)",
+    (change) =>
+      inServer((sql) => {
+        seed(sql);
+        manual(sql, "pa", 0);
+        act(sql, manager, merge());
+        if (change === "legacy") {
+          sql.exec(
+            "UPDATE player_merges SET moved=json_array(json_object('table','game_film','key',json_object('game_id','g1')))",
+          );
+        }
+        if (change === "same") manual(sql, "px", 0);
+        if (change === "number" || change === "legacy") manual(sql, "px", 13);
+        if (change === "role") manual(sql, "px", 0, "goalie");
+        expect(act(sql, manager, unlink)).toMatchObject({
+          notRestored: change === "unchanged" ? {} : { film: 1 },
+        });
+        expect(rows(sql, "SELECT person_id FROM game_film")).toEqual([
+          { person_id: change === "unchanged" ? "pa" : "px" },
+        ]);
+      }),
+  );
+
+  it("keeps a later import and withholds a conflicting reading after unlink", () =>
+    inServer((sql) => {
+      film(sql);
+      act(sql, manager, merge());
+      manual(sql, "px", 0);
+      act(sql, manager, unlink);
+      expect(rows(sql, "SELECT person_id FROM game_film")).toEqual([
+        { person_id: "px" },
+      ]);
+      expect(
+        rows(
+          sql,
+          "SELECT person_id,disputed FROM hone_numbers WHERE job='review-g1'",
+        ),
+      ).toEqual([{ person_id: "pa", disputed: 1 }]);
+      expect(evidence(sql, "blue", NOW, "pa", false).personal).toEqual([]);
+    }));
+
+  it.each(["two reports", "role", "number", "two jobs"])(
+    "requires one jersey per person before linking roster rows (%s)",
+    (change) =>
+      inServer((sql) => {
+        film(sql);
+        if (change === "two reports") manual(sql, "pa", 0);
+        if (change === "two jobs")
+          sql.exec("UPDATE hone_jobs SET game_id='g1' WHERE id='review-g2'");
+        else
+          manual(
+            sql,
+            "px",
+            change === "role" ? 0 : 17,
+            change === "role" ? "goalie" : "skater",
+          );
         const before = snapshot(sql);
         for (const run of [
           () => act(sql, manager, merge()),
           () => joinPreview(sql, "pa", "px"),
           () => act(sql, manager, join),
-        ])
+        ]) {
           expect(run).toThrow(/different jerseys/);
-        expect(snapshot(sql)).toEqual(before);
-        expect(rows(sql, "SELECT id FROM player_merges")).toEqual([]);
-      }
-    }));
-
-  it("restores a collision from a failed attempt without blocking a later link", () =>
-    inServer((sql) => {
-      film(sql);
-      sql.exec("DELETE FROM hone_clips");
-      sql.exec(
-        "UPDATE hone_jobs SET state='failed', active=0 WHERE id='review-g1'",
-      );
-      sql.exec("INSERT INTO hone_numbers VALUES ('review-g1','px',17,1,0)");
-      const before = snapshot(sql);
-      act(sql, manager, merge());
-      expect(
-        rows(
-          sql,
-          "SELECT person_id,number FROM hone_numbers WHERE job='review-g1'",
-        ),
-      ).toEqual([{ person_id: "px", number: 17 }]);
-      act(sql, manager, unlink);
-      expect(snapshot(sql)).toEqual(before);
-    }));
+          expect(snapshot(sql)).toEqual(before);
+        }
+      }),
+  );
 
   function training(sql: Sql) {
     sql.exec(`INSERT INTO team_rank_overrides(team_id,person_id,rank,set_by,set_at)

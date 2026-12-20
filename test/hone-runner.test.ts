@@ -1169,6 +1169,7 @@ describe("Early team recording", () => {
     h.host.loseAck = true;
     await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
     expect(await locateGame(h, skater)).toEqual({
+      fullGame: true,
       prefix: ownPrefix(h),
       seconds: 3600,
       expected: { parts: 2, mapped: true },
@@ -1286,11 +1287,17 @@ describe("Early team recording", () => {
         archive: expected,
       });
       expect(await locateGame(h, skater)).toEqual({
+        fullGame: true,
         prefix,
         expected,
         seconds: 3600,
       });
-      expect(await locateGame(h)).toEqual({ prefix, expected, seconds: 3600 });
+      expect(await locateGame(h)).toEqual({
+        fullGame: true,
+        prefix,
+        expected,
+        seconds: 3600,
+      });
       expect(await h.job()).toMatchObject({
         replayOnly: true,
         state: "failed",
@@ -1385,6 +1392,7 @@ describe("Early team recording", () => {
           ? {
               prefix,
               seconds: 3600,
+              fullGame: true,
               master: true,
               expected: { parts: 13, mapped: false },
             }
@@ -1492,6 +1500,7 @@ describe("Early team recording", () => {
       motion(14.04, 8),
     );
     expect(await locateGame(h, skater)).toEqual({
+      fullGame: true,
       prefix,
       seconds: 3600,
       expected: { parts: 9, mapped: true },
@@ -1586,6 +1595,7 @@ describe("Early team recording", () => {
         "master.json",
       ]);
       const location = {
+        fullGame: true,
         prefix,
         seconds: master.seconds,
         master: true,
@@ -1922,6 +1932,59 @@ describe("Hone+ replay transfer", () => {
   });
 
   it.each(["scrimmage", "practice"])(
+    "sends only confirmed %s sweater links after a staging dispute and eviction",
+    async (kind) => {
+      const req = request();
+      const goalie = kind === "practice";
+      req.assignment = {
+        expectedSide: "home",
+        numbers: [
+          { number: 18, personId: `${teamId}-a`, goalie: false, color: 9 },
+          { number: 0, personId: `${teamId}-b`, goalie, color: 16 },
+        ],
+      };
+      await db((sql) => {
+        sql.exec("UPDATE games SET kind=?,home=NULL,opponent=''", kind);
+      });
+      const h = await setup(req);
+      await h.start();
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        job: {
+          request: {
+            assignment: {
+              numbers: [
+                { number: 0, goalie, color: 16 },
+                { number: 18, goalie: false, color: 9 },
+              ],
+            },
+          },
+        },
+      });
+      await evictDurableObject(h.stub);
+      await db((sql) => {
+        sql.exec(
+          "UPDATE hone_numbers SET disputed=1 WHERE job=? AND number=18",
+          req.id,
+        );
+      });
+      await h.start();
+      await h.step();
+      const [body] = h.posts();
+      expect(body.numbers).toStrictEqual([{ number: 0, goalie, color: 16 }]);
+      expect(body).not.toHaveProperty("jerseyColors");
+      expect(JSON.stringify([body, h.host.checkpoint])).not.toContain(
+        "personId",
+      );
+      expect(JSON.stringify(body)).not.toContain(teamId);
+      h.host.status = complete(0);
+      await h.step();
+      expect(h.posts()).toHaveLength(1);
+      await closed(h);
+    },
+  );
+
+  it.each(["scrimmage", "practice"])(
     "uses the Pano master and enforces archive eligibility for a scheduled %s",
     async (kind) => {
       const req = request();
@@ -2062,6 +2125,7 @@ describe("Hone+ replay transfer", () => {
       const locate = () =>
         db((sql) => replayLocation(sql, player, listing.id, () => undefined));
       expect(await locate()).toEqual({
+        fullGame: true,
         prefix,
         seconds: 3600,
         expected: stored,
@@ -2904,6 +2968,7 @@ describe("Recording balance and media delivery", () => {
           expect(await replayKeys(ownPrefix(h))).toEqual([]);
         } else {
           expect(await locateGame(h, next)).toEqual({
+            fullGame: true,
             prefix: ownPrefix(h),
             seconds: 3600,
             expected: { parts: 2, mapped: true },

@@ -2,6 +2,7 @@ import { fixtureSide, type JerseyColors } from "../core/jerseys";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
 import { supersedeScrimmageLinks } from "./coaching/scrimmage-conflicts";
+import { disputeFilmConflicts } from "./coaching/storage";
 import { validFilmDetail } from "./film-detail";
 import { filmPlan } from "./film-plan";
 import type { Film, Review } from "./film-types";
@@ -158,18 +159,7 @@ export function saveFilm(
     );
   if (kind === "scrimmage" && rows.length)
     supersedeScrimmageLinks(sql, game.team_id, game.id);
-  // A later reviewed import can disprove a previous video assignment.
-  // Withhold both numbers if a player was relabelled, including a role change.
-  sql.exec(
-    `UPDATE hone_numbers SET disputed=1 WHERE disputed=0 AND job IN
-    (SELECT id FROM hone_jobs WHERE team_id=?1 AND game_id=?2)
-    AND EXISTS (SELECT 1 FROM game_film f WHERE f.game_id=?2 AND
-      ((f.person_id=hone_numbers.person_id AND (json_extract(f.report,'$.number')<>hone_numbers.number
-        OR (json_extract(f.report,'$.role')='goalie')<>hone_numbers.goalie))
-      OR (f.person_id<>hone_numbers.person_id AND json_extract(f.report,'$.number')=hone_numbers.number)))`,
-    game.team_id,
-    game.id,
-  );
+  disputeFilmConflicts(sql, game.id);
   if (note)
     sql.exec(
       "INSERT INTO film_notes(game_id,note) VALUES (?,?)",

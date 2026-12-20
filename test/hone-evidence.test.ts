@@ -5,6 +5,7 @@ import {
   clipLocation,
   evidence,
   saveEvidence,
+  scoutVideos,
 } from "../src/team/coaching/evidence";
 import { replayLocation } from "../src/team/coaching/replays";
 import { matchupAdvisory, matchupSignals } from "../src/team/coaching/signals";
@@ -101,6 +102,26 @@ function session(
       "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES(?1,85,'t-a',0),(?1,71,'t-b',0),(?1,99,'t-c',1)",
       id,
     );
+  if (own && skatersOnly) {
+    sql.exec("UPDATE hone_numbers SET color=14 WHERE job=? AND goalie=0", id);
+    clips = clips.map((c) => ({
+      ...c,
+      reads: c.reads.map((r) => ({ ...r, sweater: 14 })),
+      samples: c.samples?.map((s) => ({ ...s, sweater: 14 })),
+    }));
+    sql.exec(
+      "UPDATE hone_jobs SET request=? WHERE id=?",
+      JSON.stringify({
+        assignment: {
+          numbers: [
+            { number: 85, color: 14, goalie: false },
+            { number: 71, color: 14, goalie: false },
+          ],
+        },
+      }),
+      id,
+    );
+  }
   return deliver(sql, id, clips, own, skatersOnly);
 }
 function deliver(
@@ -286,6 +307,158 @@ describe("Hone+ reviewed observations", () => {
       );
     }));
 
+  it.each([true, false])(
+    "keeps the attributed decision and its original context when the anonymous read comes first = %s",
+    (first) =>
+      run((sql) => {
+        const sequence = { before: 4.5, after: 7.5 };
+        const named = clip(0, [read("touch", { at: 5.8, sequence })]);
+        const anonymous = {
+          ...clip(4, [
+            read("touch", { at: 1.8, number: null, unit: undefined }),
+            read("finish", { at: 7, number: 71, unit: undefined }),
+          ]),
+          score: first ? 98 : 78,
+        };
+        session(sql, "game", first ? [anonymous, named] : [named, anonymous]);
+        const team = report(sql, true).team;
+        expect(team.find((f) => f.key === "touch")).toMatchObject({
+          hits: 1,
+          seen: 1,
+          games: [{ clips: [{ at: 5.8, score: 86, sequence }] }],
+        });
+        expect(report(sql).personal[0]?.seen).toBe(1);
+        const other = report(sql, false, "t-b");
+        expect(other.personal.map((f) => f.key)).toEqual(["finish"]);
+        expect(
+          other.team.find((f) => f.key === "touch")?.games[0]?.clips,
+        ).toEqual([]);
+        expect(sql.exec("SELECT count(*) n FROM hone_reads").one().n).toBe(2);
+        sql.exec("UPDATE hone_numbers SET disputed=1 WHERE number=85");
+        expect(report(sql, true).team.map((f) => f.key)).toEqual(["finish"]);
+      }),
+  );
+
+  it("uses decision timestamps and a strict two-second window independent of receipt order", () =>
+    run((sql) => {
+      const anonymous = { number: undefined, unit: undefined };
+      const at = (id: string, time: number, patch: Partial<Read> = {}) => ({
+        ...clip(0, [read("touch", { at: time, ...patch })]),
+        id,
+      });
+      const clips = [
+        at("later", 0.5),
+        at("z", 0.3),
+        at("a", 0.3),
+        at("near", 2.299999, anonymous),
+        at("boundary", 2.3, anonymous),
+        at("another", 0.2, { number: 71 }),
+      ];
+      session(sql, "forward", clips);
+      session(sql, "reverse", [...clips].reverse());
+      for (const job of ["forward", "reverse"])
+        expect(
+          sql
+            .exec(
+              "SELECT c.source,r.at,r.jersey FROM hone_clips c JOIN hone_reads r ON r.clip=c.id WHERE c.job=? ORDER BY r.at",
+              job,
+            )
+            .toArray(),
+        ).toEqual([
+          { source: "another", at: 0.2, jersey: 71 },
+          { source: "a", at: 0.3, jersey: 85 },
+          { source: "boundary", at: 2.3, jersey: null },
+        ]);
+    }));
+
+  it("keeps competitive #0 distinct from another skater and ignores unverified copies", () =>
+    run((sql) => {
+      session(sql, "zero", []);
+      sql.exec("UPDATE hone_numbers SET number=0 WHERE number=85");
+      const touch = (i: number, number: number, confidence: number) =>
+        clip(i, [
+          read("touch", {
+            at: 6 - i,
+            number,
+            numberConfidence: confidence,
+            unit: undefined,
+          }),
+        ]);
+      deliver(sql, "zero", [
+        { ...touch(0, 71, 0.91), score: 100 },
+        touch(1, 0, 0.92),
+        touch(2, 71, 0.99),
+        { ...touch(3, 0, 0.99), score: 95 },
+      ]);
+      expect(
+        sql
+          .exec(
+            "SELECT c.source,r.jersey FROM hone_clips c JOIN hone_reads r ON r.clip=c.id ORDER BY r.jersey",
+          )
+          .toArray(),
+      ).toEqual([
+        { source: "clip-3", jersey: 0 },
+        { source: "clip-2", jersey: 71 },
+      ]);
+      expect(report(sql, true).team[0]?.seen).toBe(2);
+      expect(report(sql).personal[0]?.seen).toBe(1);
+      expect(report(sql, false, "t-b").personal[0]?.seen).toBe(1);
+    }));
+
+  it("does not expose a private decision via a second angle's surviving opponent read", () =>
+    run((sql) => {
+      const anonymous = { number: null, unit: undefined };
+      session(sql, "game", [
+        clip(0, [read("touch", { at: 5.8 })]),
+        clip(4, [
+          read("touch", { ...anonymous, at: 1.8 }),
+          read("scout0", anonymous, "away"),
+        ]),
+        clip(20, [read("scout0", anonymous, "away")]),
+      ]);
+      const scout = (staff: boolean) =>
+        report(sql, staff, "t-b").scouts[0]?.findings[0]?.games[0];
+      expect(scout(true)).toMatchObject({
+        seen: 2,
+        clips: [{ at: 8 }, { at: 24 }],
+      });
+      const id = scout(true)?.clips[0]?.id ?? "";
+      expect(clipLocation(sql, "t", now, "t-a", false, rival, id)?.source).toBe(
+        "clip-4",
+      );
+      for (const disputed of [0, 1]) {
+        sql.exec(
+          "UPDATE hone_numbers SET disputed=? WHERE number=85",
+          disputed,
+        );
+        expect(scout(false)).toMatchObject({ seen: 2, clips: [{ at: 24 }] });
+        expect(clipLocation(sql, "t", now, "t-b", false, rival, id)).toBeNull();
+      }
+      expect(clipLocation(sql, "t", now, "t-a", false, rival, id)).toBeNull();
+    }));
+
+  it("keeps scout decisions grouped by side and metric through retention and storage", () =>
+    run((sql) => {
+      const best = { ...clip(0, [read("scout0", { number: 0 })]), score: 98 };
+      const duplicate = clip(1, [read("scout0", { number: 12 })]);
+      const other = clip(1, [read("scout0", {}, "away"), read("scout2")]);
+      other.id = "other";
+      const candidates = [duplicate, other, best];
+      expect(scoutVideos(candidates, 3600)).toEqual([other, best]);
+      session(sql, "scout", candidates, false);
+      expect(
+        sql
+          .exec(
+            "SELECT c.source,r.side,r.metric,r.jersey FROM hone_clips c JOIN hone_reads r ON r.clip=c.id ORDER BY c.source,r.side",
+          )
+          .toArray(),
+      ).toEqual([
+        { source: "clip-0", side: "home", metric: "scout0", jersey: null },
+        { source: "other", side: "away", metric: "scout0", jersey: null },
+        { source: "other", side: "home", metric: "scout2", jersey: null },
+      ]);
+    }));
+
   it("keeps marker context behind the whole clip's permissions, opt-out and expiry", () =>
     run((sql) => {
       const sequence = { before: 2, after: 6 };
@@ -440,6 +613,10 @@ describe("Hone+ reviewed observations", () => {
         "UPDATE hone_numbers SET disputed=1 WHERE job='processing' AND number=85",
       );
       deliver(sql, "processing", [
+        clip(1, [
+          read("touch", { number: null, unit: undefined }),
+          read("scout0", {}, "away"),
+        ]),
         clip(0, [
           read("touch", { unit: undefined }),
           read("scout0", {}, "away"),
@@ -448,6 +625,7 @@ describe("Hone+ reviewed observations", () => {
           read("touch", { number: 71, unit: [71, 85] }),
           read("scout0", {}, "away"),
         ]),
+        clip(11, [read("touch", { number: null, unit: undefined })]),
         clip(20, [read("touch", { number: 71, unit: undefined })]),
       ]);
       expect(sql.exec("SELECT source FROM hone_clips").toArray()).toEqual([
@@ -526,10 +704,12 @@ describe("Hone+ reviewed observations", () => {
         sql,
         "solo",
         [
+          // A returned unassigned goalie makes its entire clip private.
           clip(0, [
             read("goalieSet", { number: 99 }),
-            read("touch", { numberConfidence: 0.5 }),
+            read("finish", { unit: undefined, number: undefined }),
           ]),
+          clip(10, [read("touch", { numberConfidence: 0.5 })]),
         ],
         true,
         1,
@@ -574,6 +754,37 @@ describe("Hone+ reviewed observations", () => {
       sql.exec("UPDATE team_hone SET plus_enabled=0");
       expect(matchupSignals(sql, "t", "upcoming").retrieval).toEqual([]);
     }));
+  it("withholds session reports and clips when a legacy link lacks a confirmed sweater", () =>
+    run((sql) => {
+      session(
+        sql,
+        "old",
+        [clip(0, [read("touch", { unit: undefined })])],
+        true,
+        1,
+        true,
+      );
+      expect(report(sql).personal[0]?.key).toBe("touch");
+      const link = { number: 85, goalie: false, color: 14 };
+      for (const numbers of [
+        [],
+        [null],
+        ["broken"],
+        [{ ...link, color: undefined }],
+        [link, link],
+        [{ ...link, goalie: true }],
+        [{ ...link, color: "14" }],
+        [{ ...link, color: 0 }],
+      ]) {
+        sql.exec(
+          "UPDATE hone_jobs SET request=? WHERE id='old'",
+          JSON.stringify({ assignment: { numbers } }),
+        );
+        expect(report(sql).personal).toHaveLength(0);
+        expect(report(sql, true).team).toHaveLength(0);
+      }
+    }));
+
   it("keeps game rates separate from practice and removes a disputed control clock", () =>
     run((sql) => {
       const c = {

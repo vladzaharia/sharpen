@@ -61,7 +61,7 @@ export function challenge(sql: Sql, a: CoachingActor, game: unknown) {
   const rows = sql
     .exec(
       `UPDATE hone_numbers SET disputed=1 WHERE person_id=? AND job IN
-    (SELECT j.id FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id WHERE j.team_id=? AND coalesce(j.game_id,j.id)=? AND j.active=1 AND j.state='complete' AND ${linkedFixture}) RETURNING number`,
+    (SELECT j.id FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id WHERE j.team_id=? AND coalesce(j.game_id,j.id)=? AND ((j.active=1 AND j.state='complete') OR j.state IN ('reserved','running')) AND ${linkedFixture}) RETURNING number`,
       a.personId,
       a.teamId,
       game,

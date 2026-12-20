@@ -3,7 +3,11 @@ import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
 import { teamMembership } from "../league/matching";
 import { lineupSettings } from "../smartmatch/method";
-import { scrimmageConflict } from "./scrimmage-conflicts";
+import {
+  sameSession,
+  scrimmageConflict,
+  scrimmageJob,
+} from "./scrimmage-conflicts";
 import {
   type Scrimmage,
   type ScrimmageHistory,
@@ -242,6 +246,19 @@ export function disputeScrimmage(sql: Sql, a: CoachingActor, game: string) {
     (s) => scrimmageKey(s.date) === game,
   );
   check(session?.myNumber !== undefined);
+  // A delayed result must not restore the very same disputed attribution.
+  // Narrow by both the overlapping class and the matching assignment.
+  sql.exec(
+    `UPDATE hone_numbers SET disputed=1 WHERE person_id=? AND number=? AND job IN (
+       SELECT j.id FROM hone_jobs j JOIN games g ON g.id=j.game_id AND j.team_id=g.team_id
+       JOIN hone_scrimmages s ON s.team_id=? AND s.local_date=?
+       WHERE ${sameSession} AND ${scrimmageJob}
+    )`,
+    a.personId,
+    session.myNumber,
+    a.teamId,
+    session.date,
+  );
   change(sql, a, session.date, session.myNumber, a.personId, false);
   refreshHone(sql, a.now, a.teamId);
 }

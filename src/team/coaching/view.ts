@@ -67,6 +67,7 @@ export type HoneData = {
     job: string;
     player: string;
     number: number;
+    color?: number;
     at: number;
   }[];
 };
@@ -370,9 +371,10 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
           job: string;
           player: string;
           number: number;
+          color: number;
           at: number;
         }>(
-          `SELECT n.person_id id,n.job,p.name player,n.number,j.starts_at at
+          `SELECT n.person_id id,n.job,p.name player,n.number,n.color,j.starts_at at
         FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job JOIN people p ON p.id=n.person_id
         LEFT JOIN games g ON g.id=j.game_id WHERE j.team_id=? AND j.active=1 AND ${linkedFixture} AND n.disputed=1 ORDER BY j.starts_at DESC LIMIT 50`,
           a.teamId,

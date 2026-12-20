@@ -1,9 +1,16 @@
 import type { JerseyColors } from "../../core/jerseys";
 import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
-import type { Angle, Metric, ReviewedSequence, Side } from "./topics";
+import type {
+  Angle,
+  JerseyPoints,
+  Metric,
+  ReviewedSequence,
+  Side,
+} from "./topics";
 
 export type { JerseyColors };
-export type NumberLink = { number: number; personId: string; goalie: boolean };
+export type NumberHint = { number: number; goalie: boolean; color?: number };
+export type NumberLink = NumberHint & { personId: string };
 export type VideoFeed = {
   panorama?: true;
   id: string;
@@ -61,7 +68,10 @@ export type Read = {
   confidence: number;
   sideConfidence: number;
   number?: number | null;
+  sweater?: number;
   numberConfidence?: number;
+  seenAt?: [number, number];
+  jerseyPoints?: JerseyPoints;
   unit?: number[];
 };
 export type ControlSample = {
@@ -69,6 +79,7 @@ export type ControlSample = {
   end: number;
   control: Side | "loose" | "contested" | "unknown";
   number?: number;
+  sweater?: number;
   visible?: number[];
 };
 export type ReviewedClip = {
@@ -78,6 +89,8 @@ export type ReviewedClip = {
   end: number;
   at: number;
   score: number;
+  /** The retained replay cannot show the original camera for the entire cut. */
+  sourceOnly?: true;
   reads: Read[];
   samples?: ControlSample[];
 };
@@ -150,7 +163,9 @@ export type VideoDispatch = {
   startsAt: number;
   endsAt: number;
   level: RunRequest["level"];
-  request: RunRequest;
+  request: Omit<RunRequest, "assignment"> & {
+    assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
+  };
   quote: BudgetQuote;
   previous?: string;
 };

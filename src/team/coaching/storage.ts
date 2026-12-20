@@ -1,6 +1,20 @@
 import { onGameMerged } from "../league/game-merged";
+import { attendanceAgrees, filmDateAgrees } from "../smartmatch/evidence";
+import { sessionSweater } from "./scrimmage-conflicts";
 
 type Sql = Pick<SqlStorage, "exec">;
+
+// Zero keeps the single number per competitive jersey and marks legacy
+// sessions with no confirmed sweater. Only a private session supplies 1–16.
+const numbersTable = `CREATE TABLE IF NOT EXISTS hone_numbers (
+    job TEXT NOT NULL REFERENCES hone_jobs(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL CHECK(number BETWEEN 0 AND 99),
+    goalie INTEGER NOT NULL, disputed INTEGER NOT NULL DEFAULT 0,
+    color INTEGER NOT NULL DEFAULT 0 CHECK(typeof(color)='integer' AND color BETWEEN 0 AND 16),
+    PRIMARY KEY(job,number,color), UNIQUE(job,person_id)
+  );`;
+
 export function initAnalysis(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_jobs (
     id TEXT PRIMARY KEY,
@@ -22,13 +36,7 @@ export function initAnalysis(sql: Sql) {
   CREATE INDEX IF NOT EXISTS hone_jobs_recent ON hone_jobs(team_id,active,starts_at);
   CREATE INDEX IF NOT EXISTS hone_jobs_game ON hone_jobs(game_id);
   CREATE INDEX IF NOT EXISTS hone_jobs_scope ON hone_jobs(team_id,fixture);
-  CREATE TABLE IF NOT EXISTS hone_numbers (
-    job TEXT NOT NULL REFERENCES hone_jobs(id) ON DELETE CASCADE,
-    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-    number INTEGER NOT NULL CHECK(number BETWEEN 0 AND 99),
-    goalie INTEGER NOT NULL, disputed INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(job,number), UNIQUE(job,person_id)
-  );
+  ${numbersTable}
   CREATE TABLE IF NOT EXISTS hone_clips (
     id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES hone_jobs(id) ON DELETE CASCADE,
     source TEXT NOT NULL, angle TEXT NOT NULL,
@@ -108,6 +116,50 @@ export const withdrawnFilm = (row: "OLD" | "NEW" | "j") =>
 export const unpublishedFilm = (row: "NEW" | "j") =>
   `(${row}.state IN ('failed','uncertain','cancelled') AND ${row}.active=0 AND ${row}.coverage IS NULL)`;
 
+const cleanupWithdrawn = `CREATE TRIGGER IF NOT EXISTS hone_cleanup_withdrawn AFTER UPDATE OF state,coverage,request ON hone_jobs
+  WHEN ${withdrawnFilm("NEW")} AND NOT ${withdrawnFilm("OLD")} BEGIN
+    ${enqueueJob}
+    DELETE FROM hone_clips WHERE job=OLD.id;
+    DELETE FROM hone_numbers WHERE job=OLD.id;
+  END;`;
+
+export function initSweaterColors(sql: Sql) {
+  if (
+    !sql
+      .exec(
+        "SELECT 1 FROM pragma_table_info('hone_clips') WHERE name='source_only'",
+      )
+      .toArray().length
+  )
+    sql.exec(
+      "ALTER TABLE hone_clips ADD COLUMN source_only INTEGER NOT NULL DEFAULT 0 CHECK (source_only IN (0,1))",
+    );
+  const fields = sql
+    .exec<{ name: string }>("PRAGMA table_info(hone_reads)")
+    .toArray();
+  for (const column of ["jersey_first", "jersey_last"]) {
+    if (!fields.some((c) => c.name === column))
+      sql.exec(`ALTER TABLE hone_reads ADD COLUMN ${column} REAL`);
+  }
+  if (!fields.some((c) => c.name === "jersey_points"))
+    sql.exec("ALTER TABLE hone_reads ADD COLUMN jersey_points TEXT");
+  const color = sql
+    .exec<{ pk: number }>(
+      "SELECT pk FROM pragma_table_info('hone_numbers') WHERE name='color'",
+    )
+    .toArray()[0];
+  if (color?.pk === 3) return;
+  // SQLite would rewrite the trigger on hone_jobs to target the old table.
+  // Restore just that trigger without requeuing previously cleaned jobs.
+  sql.exec(`DROP TRIGGER IF EXISTS hone_cleanup_withdrawn;
+    ALTER TABLE hone_numbers RENAME TO hone_numbers_old;
+    ${numbersTable}
+    INSERT INTO hone_numbers(job,person_id,number,goalie,disputed,color)
+      SELECT job,person_id,number,goalie,disputed,${color ? "color" : "0"} FROM hone_numbers_old;
+    DROP TABLE hone_numbers_old;
+    ${cleanupWithdrawn}`);
+}
+
 /** The outbox must survive removal of both the job and its team. */
 export function initReplayCleanup(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_replay_cleanup (
@@ -128,12 +180,7 @@ export function initReplayCleanup(sql: Sql) {
   WHEN OLD.state='running' AND ${unpublishedFilm("NEW")} BEGIN
     ${enqueueJob}
   END;
-  CREATE TRIGGER IF NOT EXISTS hone_cleanup_withdrawn AFTER UPDATE OF state,coverage,request ON hone_jobs
-  WHEN ${withdrawnFilm("NEW")} AND NOT ${withdrawnFilm("OLD")} BEGIN
-    ${enqueueJob}
-    DELETE FROM hone_clips WHERE job=OLD.id;
-    DELETE FROM hone_numbers WHERE job=OLD.id;
-  END;
+  ${cleanupWithdrawn}
   INSERT OR IGNORE INTO hone_replay_cleanup(team_id,kind,target)
     SELECT team_id,CASE level WHEN 'own' THEN 'own' ELSE 'scout' END,id
     FROM hone_jobs j WHERE ${withdrawnFilm("j")};
@@ -157,10 +204,79 @@ export function initReplayCleanup(sql: Sql) {
   END`);
 }
 
+// A failed or cancelled attempt cannot publish observations. A reservation
+// can still start, and a running job may already have sent its original kit.
+const gameReviews = `SELECT id,team_id,game_id,kind,starts_at,ends_at,request FROM hone_jobs
+  WHERE game_id=?1 AND level='own'
+    AND (state IN ('reserved','running') OR (state='complete' AND active=1))`;
+
+// Compare the original assignments together, including earlier disputes.
+// Neither the surviving game nor the first job to finish decides who wore
+// a sweater. Keep each row so a late result cannot become a team clip.
+function disputeMergedAssignments(sql: Sql, gameId: string) {
+  sql.exec(
+    `WITH links AS MATERIALIZED (
+      SELECT n.*,j.team_id,j.kind,j.starts_at,j.ends_at
+      FROM (${gameReviews}) j JOIN hone_numbers n ON n.job=j.id
+    )
+    UPDATE hone_numbers AS n SET disputed=1
+    FROM links a JOIN links b ON a.job<>b.job AND a.team_id=b.team_id
+      AND a.kind=b.kind AND a.starts_at=b.starts_at
+      AND (a.ends_at=b.ends_at OR a.ends_at IS NULL OR b.ends_at IS NULL)
+    WHERE n.job=a.job AND n.person_id=a.person_id AND a.disputed=0 AND (
+      (a.person_id=b.person_id AND (b.disputed=1 OR a.number<>b.number OR a.goalie<>b.goalie
+        OR (a.color<>0 AND b.color<>0 AND a.color<>b.color)))
+      OR (a.person_id<>b.person_id AND a.number=b.number AND (
+        a.kind NOT IN ('practice','scrimmage') OR a.color=0 OR b.color=0 OR a.color=b.color))
+    )`,
+    gameId,
+  );
+}
+
+// A number-only report can coexist with a second sweater only when that
+// same session assignment confirms both players and the report owner's role.
+// Check the original receipt here. Playback also checks overlapping charts,
+// but during a merge the survivor still has its previous date and clock.
+export function disputeFilmConflicts(
+  sql: Sql,
+  gameId: string,
+  scheduleId = gameId,
+) {
+  sql.exec(
+    `WITH reviews AS (${gameReviews}), confirmed AS MATERIALIZED (
+      SELECT n.*, (p.merged_into IS NULL AND ${attendanceAgrees}) eligible
+      FROM reviews j JOIN hone_numbers n ON n.job=j.id
+      JOIN people p ON p.id=n.person_id
+      LEFT JOIN attendance a ON a.game_id=j.game_id AND a.person_id=n.person_id
+      WHERE j.kind IN ('practice','scrimmage') AND n.disputed=0 AND ${sessionSweater}
+    )
+    UPDATE hone_numbers AS n SET disputed=1
+    FROM reviews j JOIN game_film f ON f.game_id=j.game_id
+    JOIN games g ON g.id=?2 AND g.team_id=j.team_id
+    WHERE n.job=j.id AND n.disputed=0 AND ${filmDateAgrees}
+      AND ((f.person_id=n.person_id AND (json_extract(f.report,'$.number')<>n.number
+        OR (json_extract(f.report,'$.role')='goalie')<>n.goalie))
+      OR (f.person_id<>n.person_id AND json_extract(f.report,'$.number')=n.number
+        AND NOT EXISTS (
+          SELECT 1 FROM confirmed owner JOIN confirmed peer
+            ON peer.job=owner.job AND peer.number=owner.number AND peer.color<>owner.color
+          WHERE j.kind=g.kind AND owner.eligible
+            AND owner.job=j.id AND owner.person_id=f.person_id AND peer.person_id=n.person_id
+            AND owner.goalie=(json_extract(f.report,'$.role')='goalie')
+        )))`,
+    gameId,
+    scheduleId,
+  );
+}
+
 onGameMerged(
   "coaching",
   (sql, from, to) => {
     sql.exec("UPDATE hone_jobs SET game_id=? WHERE game_id=?", to, from);
+    disputeMergedAssignments(sql, to);
+    // The survivor keeps one reviewed film set but adopts the absorbed
+    // game's date and kind immediately after these handlers run.
+    disputeFilmConflicts(sql, to, from);
   },
-  { tables: ["hone_jobs"] },
+  { tables: ["hone_jobs"], after: ["film", "attendance"] },
 );

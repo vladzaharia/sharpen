@@ -1,4 +1,5 @@
 import { assignedNumbers } from "./identity";
+import { printColor, validColor } from "./replay-print";
 import type { Side } from "./topics";
 import type { ControlSample, ReviewedClip } from "./video-api";
 
@@ -21,8 +22,10 @@ export type ClipTimes = {
   players: PlayerClock[];
 };
 const types = ["home", "away", "loose", "contested", "unknown"];
-const skater = (num: number) =>
-  Number.isSafeInteger(num) && num >= 0 && num < 100;
+const skater = (num: number, session: boolean) =>
+  Number.isSafeInteger(num) &&
+  num >= 0 &&
+  (session ? validColor(printColor(num)) : num < 100);
 const ms = (n: number) => Math.round(n * 1000);
 
 /** Only adjacent, corroborated observations can claim duration. Keep jersey
@@ -31,6 +34,7 @@ export function admittedSamples(
   clip: ReviewedClip,
   side: Side | null,
   known: Set<number>,
+  session = false,
 ) {
   const samples = clip.samples;
   if (!Array.isArray(samples) || samples.length > 20 || clip.angle !== "rink")
@@ -52,7 +56,11 @@ export function admittedSamples(
     last = sample.end;
     const visible =
       side && Array.isArray(sample.visible) && sample.visible.length <= 5
-        ? [...new Set(sample.visible.filter((n) => skater(n) && known.has(n)))]
+        ? [
+            ...new Set(
+              sample.visible.filter((n) => skater(n, session) && known.has(n)),
+            ),
+          ]
         : [];
     const number =
       sample.control === side &&
@@ -166,6 +174,88 @@ type Source = {
   kind: string;
   observed: number | null;
 };
+
+// A print is local to one recording. Check every visible player against
+// that recording before letting an interval join the game clock.
+function gameClock(
+  sql: Pick<SqlStorage, "exec">,
+  team: string,
+  clips: Source[],
+  person: string | undefined,
+  staff: boolean,
+): ClipTimes | undefined {
+  const first = clips[0];
+  if (!first) return;
+  const practice = first.kind === "scrimmage" || first.kind === "practice";
+  const owners = new Map<number, string>();
+  const prints = new Map<string, number>();
+  const jobs = new Map<string, Set<number>>();
+  if (first.our_side) {
+    for (const link of sql.exec<{
+      job: string;
+      number: number;
+      person_id: string;
+    }>(
+      `${assignedNumbers()} AND j.team_id=? AND j.game_id=? AND n.goalie=0
+        AND j.state='complete' AND j.active=1 AND n.job IN (SELECT value FROM json_each(?))`,
+      team,
+      first.game,
+      JSON.stringify([...new Set(clips.map((c) => c.job))]),
+    )) {
+      // Validate both directions before restricting the output to the viewer.
+      // A relink must never give their clock a different player's intervals.
+      const owner = owners.get(link.number);
+      const print = prints.get(link.person_id);
+      if (
+        (owner !== undefined && owner !== link.person_id) ||
+        (print !== undefined && print !== link.number)
+      )
+        return;
+      owners.set(link.number, link.person_id);
+      prints.set(link.person_id, link.number);
+      const keys = jobs.get(link.job) ?? new Set<number>();
+      keys.add(link.number);
+      jobs.set(link.job, keys);
+    }
+  }
+  const own = person ? prints.get(person) : undefined;
+  const samples: ControlSample[] = [];
+  for (const row of clips) {
+    if (row.our_side !== first.our_side || row.kind !== first.kind) return;
+    const keys = jobs.get(row.job);
+    // A private session has no team clock. Only the player's own authorized
+    // recordings can corroborate or contradict their personal samples.
+    if (
+      !row.samples ||
+      (practice && !staff && (own === undefined || !keys?.has(own)))
+    )
+      continue;
+    const intervals = JSON.parse(row.samples) as ControlSample[];
+    if (
+      intervals.some(
+        (s) =>
+          (s.number != null && !keys?.has(s.number)) ||
+          s.visible?.some((n) => !keys?.has(n)),
+      )
+    )
+      continue;
+    samples.push(...intervals);
+  }
+  const numbers = staff ? owners : new Map<number, string>();
+  if (!staff && person && own !== undefined) numbers.set(own, person);
+  const { clock, players } = combine(samples, numbers, practice);
+  if (clock.home + clock.away > 0 || players.length)
+    return {
+      id: first.game,
+      side: first.our_side,
+      home: first.home_name,
+      away: first.away_name,
+      practice,
+      clock,
+      players,
+    };
+}
+
 export function measuredGames(
   sql: Pick<SqlStorage, "exec">,
   team: string,
@@ -183,41 +273,9 @@ export function measuredGames(
     groups.set(row.game, clips);
   }
   const result: ClipTimes[] = [];
-  for (const [id, clips] of groups) {
-    const list = [...clips.values()];
-    const first = list[0];
-    if (!first) continue;
-    const practice = first.kind === "scrimmage" || first.kind === "practice";
-    const numbers = new Map<number, string>();
-    if (first.our_side && (person || staff)) {
-      const links = sql
-        .exec<{ number: number; person_id: string }>(
-          `${assignedNumbers()} AND n.job=? AND j.team_id=? AND n.goalie=0
-        AND (? OR n.person_id=?)`,
-          first.job,
-          team,
-          Number(staff),
-          person ?? null,
-        )
-        .toArray();
-      for (const n of links) numbers.set(n.number, n.person_id);
-    }
-    const samples = list.flatMap((r) =>
-      r.samples && (r.job === first.job || !first.our_side)
-        ? (JSON.parse(r.samples) as ControlSample[])
-        : [],
-    );
-    const { clock, players } = combine(samples, numbers, practice);
-    if (clock.home + clock.away > 0 || players.length)
-      result.push({
-        id,
-        side: first.our_side,
-        home: first.home_name,
-        away: first.away_name,
-        practice,
-        clock,
-        players,
-      });
+  for (const clips of groups.values()) {
+    const measured = gameClock(sql, team, [...clips.values()], person, staff);
+    if (measured) result.push(measured);
   }
   return result;
 }
