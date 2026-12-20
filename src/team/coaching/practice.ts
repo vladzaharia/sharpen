@@ -23,6 +23,7 @@ import type {
   SharedSkate,
 } from "./practice-api";
 import { recordStrength } from "./strength";
+import { type TeamNumber, teamNumbers } from "./team-numbers";
 
 type Sql = Pick<SqlStorage, "exec">;
 type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
@@ -117,7 +118,7 @@ function eligible(sql: Sql, a: PracticeActor) {
   );
 }
 
-function available(sql: Sql, a: PracticeActor) {
+function available(sql: Sql, a: PracticeActor, numberFor?: TeamNumber) {
   const blocked = contactLimits(sql, a.userId).people;
   const ids = teamMembership(sql, a.teamId)
     .map((m) => m.personId)
@@ -133,13 +134,11 @@ function available(sql: Sql, a: PracticeActor) {
       JSON.stringify(ids),
     )
     .toArray()
-    .map(
-      ({ id, name, number }): PracticePerson => ({
-        id,
-        name,
-        ...(number ? { number } : {}),
-      }),
-    );
+    .map(({ id, name, number: fallback }): PracticePerson => {
+      // Membership checks on writes need only the ids.
+      const number = numberFor?.(id, fallback);
+      return { id, name, ...(number ? { number } : {}) };
+    });
   return new Map(roster.map((p) => [p.id, p]));
 }
 function hydrate(
@@ -290,7 +289,11 @@ function shared(
   });
 }
 
-export function practiceState(sql: Sql, a: PracticeActor): PracticeState {
+export function practiceState(
+  sql: Sql,
+  a: PracticeActor,
+  numberFor?: TeamNumber,
+): PracticeState {
   if (!eligible(sql, a))
     return {
       revision: 0,
@@ -302,7 +305,7 @@ export function practiceState(sql: Sql, a: PracticeActor): PracticeState {
       shared: [],
       priorities: [],
     };
-  const roster = available(sql, a);
+  const roster = available(sql, a, numberFor ?? teamNumbers(sql, a.teamId));
   const sessions = shared(sql, a, roster);
   const state = read(sql, a);
   if (state.strength && !lineupSettings(sql, a.teamId).honePlusEnabled)

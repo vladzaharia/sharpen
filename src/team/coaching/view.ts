@@ -31,6 +31,7 @@ import { gameReplays } from "./replays";
 import type { ScrimmageHistory } from "./scrimmage-types";
 import { scrimmageHistory } from "./scrimmages";
 import { kitChoices } from "./study-library";
+import { type TeamNumber, teamNumbers } from "./team-numbers";
 import { type Finding, isRisk, topics } from "./topics";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -126,6 +127,7 @@ function gameView(
   sql: Sql,
   game: GameRow | null,
   a: CoachingActor,
+  numberFor: TeamNumber,
 ): HoneGame | null {
   if (!game) return null;
   const id = game.id;
@@ -159,17 +161,22 @@ function gameView(
           )
           .sort((x, y) => gameDaySlotOrder(x.slot, y.slot))
       : [];
-  const unit = mates.flatMap((p) => {
-    const info = sql
-      .exec<{ name: string; number: string }>(
-        "SELECT name,coalesce(number,'') number FROM people WHERE id=? AND merged_into IS NULL",
-        p.personId,
-      )
-      .toArray()[0];
-    return info
-      ? [{ ...info, position: seat(p.slot), self: p.personId === a.personId }]
-      : [];
-  });
+  const unit = mates.length
+    ? sql
+        .exec<{ id: string; name: string; number: string; slot: string }>(
+          `SELECT p.id,p.name,p.number,json_extract(m.value,'$.slot') slot
+           FROM json_each(?) m JOIN people p ON p.id=json_extract(m.value,'$.personId')
+           WHERE p.merged_into IS NULL ORDER BY m.key`,
+          JSON.stringify(mates),
+        )
+        .toArray()
+        .map((p) => ({
+          name: p.name,
+          number: numberFor(p.id, p.number),
+          position: seat(p.slot),
+          self: p.id === a.personId,
+        }))
+    : [];
   const official = a.personId
     ? (gameLines(sql, a.personId, [id]).get(id) ?? null)
     : null;
@@ -292,8 +299,9 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
         a.now,
       )
       .toArray()[0] ?? null;
-  const next = gameView(sql, upcoming, a),
-    last = gameView(sql, previous, a);
+  const numberFor = teamNumbers(sql, a.teamId);
+  const next = gameView(sql, upcoming, a, numberFor),
+    last = gameView(sql, previous, a, numberFor);
   const review = plus
     ? reviewEvidence(sql, a.teamId, a.now, a.personId, a.staff, next?.opponent)
     : undefined;
@@ -329,7 +337,7 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
         ]),
       ]
     : [];
-  const practice = practiceState(sql, { ...a, priorities });
+  const practice = practiceState(sql, { ...a, priorities }, numberFor);
   const data: HoneData = {
     team: a.teamId,
     name,
@@ -343,7 +351,8 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
   if (a.staff && options.honeEnabled && next)
     data.draft = draftInsights(sql, a.teamId, next.id, a.now, report);
   if (plus) {
-    const archive = scrimmageHistory(sql, a);
+    const snapshots = new Map<string, unknown[]>();
+    const archive = scrimmageHistory(sql, a, snapshots);
     if (archive) data.scrimmages = archive;
     const replays = gameReplays(sql, a);
     if (replays.length) data.replays = replays;
@@ -379,14 +388,22 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
     }
     if (report && !a.staff && a.personId)
       data.reviewVersions = Object.fromEntries(
-        gameDates(report.personal, reviews).map(({ id }) => [
+        [
+          ...new Set([
+            ...gameDates(report.personal, reviews).map((g) => g.id),
+            ...snapshots.keys(),
+          ]),
+        ].map((id) => [
           id,
           sha256Hex(
             new TextEncoder().encode(
               JSON.stringify([
+                a.guildId,
                 a.teamId,
+                a.userId,
                 a.personId,
                 id,
+                snapshots.get(id),
                 reviews?.find((r) => r.gameId === id),
                 forGame(report.personal, id),
               ]),

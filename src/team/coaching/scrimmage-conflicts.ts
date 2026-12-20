@@ -12,7 +12,7 @@ export const sameSession = `g.team_id=s.team_id AND g.kind='scrimmage'
     AND g.ends_at>json_extract(s.report,'$.startsAt') AND g.ends_at>g.starts_at)
     OR (g.local_date=s.local_date AND EXISTS (
       SELECT 1 FROM game_film f JOIN json_each(s.report,'$.skaters') sk
-        ON json_extract(sk.value,'$.url')=json_extract(f.report,'$.url')
+        ON CASE WHEN sk.type='object' THEN sk.value->>'$.url' END=json_extract(f.report,'$.url')
       WHERE f.game_id=g.id AND json_extract(f.report,'$.url')<>'' AND ${filmDateAgrees}
     )))`;
 
@@ -109,10 +109,17 @@ export const scrimmageJob = `j.game_id=g.id AND j.team_id=g.team_id
   AND j.starts_at=g.starts_at AND (j.ends_at IS NULL OR j.ends_at=g.ends_at)
   AND (j.state IN ('reserved','running') OR (j.state='complete' AND j.active=1))`;
 
+// Legacy imports only constrained the outer array. Never parse a scalar as
+// JSON, or let two rows for the same jersey become two private reports.
+export const chartNumber = `CASE WHEN r.type='object' AND l.number BETWEEN 0 AND 99
+    THEN json_type(r.value,'$.number')='integer' AND r.value->>'$.number'=l.number END`;
+
 // Use the same test for a proposed link and every read of an existing link.
 // Evaluate the session window once for attendance, imports and analysis.
 function eligibility(analysis: string) {
-  return `json_extract(r.value,'$.role')='skater'
+  return `CASE WHEN r.type='object' THEN r.value->>'$.role' END='skater'
+  AND (SELECT count(*) FROM json_each(s.report,'$.skaters') other
+    WHERE CASE WHEN other.type='object' THEN other.value->>'$.number'=l.number END)=1
   AND NOT EXISTS (
     SELECT 1 FROM games g LEFT JOIN attendance a ON a.game_id=g.id AND a.person_id=l.person_id
     WHERE ${sameSession} AND (NOT (${attendanceAgrees})
@@ -137,7 +144,7 @@ export function scrimmageConflict(
     .exec(
       `SELECT 1 FROM hone_scrimmages s
      JOIN (SELECT ?3 number,?4 person_id) l
-     JOIN json_each(s.report,'$.skaters') r ON json_extract(r.value,'$.number')=l.number
+     JOIN json_each(s.report,'$.skaters') r ON ${chartNumber}
      WHERE s.team_id=?1 AND s.local_date=?2 AND ${scrimmageEligible}`,
       teamId,
       date,
@@ -157,8 +164,8 @@ export function supersedeScrimmageLinks(
   personId?: string,
 ) {
   const removed = sql
-    .exec<{ local_date: string }>(
-      `DELETE FROM hone_scrimmage_links AS l WHERE l.team_id=?1 AND EXISTS (
+    .exec<{ local_date: string; number: number; automatic: number }>(
+      `SELECT l.local_date,l.number,l.automatic FROM scrimmage_assignments AS l WHERE l.team_id=?1 AND EXISTS (
       SELECT 1 FROM hone_scrimmages s JOIN games g ON g.id=?2
       WHERE s.team_id=l.team_id AND s.local_date=l.local_date AND ${sameSession}
         AND (EXISTS (SELECT 1 FROM game_film f
@@ -167,12 +174,23 @@ export function supersedeScrimmageLinks(
           SELECT 1 FROM hone_jobs j JOIN hone_numbers n ON n.job=j.id
           WHERE ${scrimmageJob} AND n.person_id=l.person_id AND n.number=l.number AND n.disputed=1
         )))
-    ) RETURNING local_date`,
+    )`,
       teamId,
       gameId,
       personId ?? null,
     )
     .toArray();
+  for (const row of removed) {
+    const table = row.automatic
+      ? "hone_scrimmage_roster"
+      : "hone_scrimmage_links";
+    sql.exec(
+      `DELETE FROM ${table} WHERE team_id=? AND local_date=? AND number=?`,
+      teamId,
+      row.local_date,
+      row.number,
+    );
+  }
   for (const date of new Set(removed.map((r) => r.local_date)))
     sql.exec(
       "UPDATE hone_scrimmages SET revision=revision+1 WHERE team_id=? AND local_date=?",

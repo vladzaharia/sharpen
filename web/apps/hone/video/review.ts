@@ -8,7 +8,7 @@ import type {
 import { available, FilmError } from "./model";
 
 export type Item = { title: string; request: RunRequest };
-export type Analysis = { items: Item[]; review: VideoReview };
+export type Analysis = { items: Item[]; review: VideoReview; scope: string };
 type Submission = { team: string; requests: RunRequest[] } & (
   | { action: "preview" }
   | { action: "run"; confirmation: string }
@@ -37,6 +37,7 @@ function requestsFor(options: VideoOptions, items: Item[]) {
     requests.some(
       (r) =>
         !r.id ||
+        (r.level !== "own" && r.assignment.numbers.length > 0) ||
         (!r.recording && !r.feeds.length) ||
         (r.recording && !options.livebarn) ||
         (r.feeds.length && !options.upload) ||
@@ -50,6 +51,14 @@ function requestsFor(options: VideoOptions, items: Item[]) {
   )
     throw new FilmError("review", "Check the selected games and recordings.");
   return requests;
+}
+
+// Keep the preview tied to the exact edits and the proposals staff saw.
+// The server also checks the identities and permissions behind those rows.
+function approvalScope(options: VideoOptions, requests: RunRequest[]) {
+  const id = requests[0]?.gameId;
+  const game = id && options.games.find((g) => g.id === id);
+  return JSON.stringify([options.month, game, requests]);
 }
 
 function matches(team: string, requests: RunRequest[], reply: VideoReview) {
@@ -102,23 +111,26 @@ export async function preview(
   send: Send,
 ): Promise<Analysis> {
   const requests = requestsFor(options, items);
+  const scope = approvalScope(options, requests);
   const review = await send({
     action: "preview",
     team: options.teamId,
     requests,
   });
   check(options, requests, review);
-  return { items, review };
+  return { items, review, scope };
 }
 
 // One confirmation covers the original ordered set, including any existing games.
 // A lost response can mean every game started. Never retry a run automatically.
 export async function runApproved(
   options: VideoOptions,
-  { items, review }: Analysis,
+  { items, review, scope }: Analysis,
   send: Send,
 ) {
   const requests = requestsFor(options, items);
+  if (scope !== approvalScope(options, requests))
+    throw new FilmError("review", "The selection changed. Check video again.");
   check(options, requests, review);
   if (review.games.every((g) => g.duplicate)) return [];
   const reply = await send({

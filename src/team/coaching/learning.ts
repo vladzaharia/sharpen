@@ -1,6 +1,6 @@
 import { InputError } from "../../errors";
 import { exerciseIds } from "../../training/away/catalog";
-import { routine } from "../../training/away/session";
+import { loggedSheet } from "../../training/away/session";
 import { lineupSettings } from "../smartmatch/method";
 import type { Recall } from "./evidence";
 import { canShareFocus } from "./focus-cues";
@@ -159,9 +159,17 @@ function practiced(data: HoneData, card: Opportunity, since: number) {
   return {
     ice: completed(ice),
     ...(start && { solo: completed(start) }),
+    // Older logs were written only after the full routine. A saved sheet
+    // can be partial, so require a checked set of this exact movement.
     away: (data.practice.strength?.log ?? []).filter(
-      (l) =>
-        l.at > since && routine(l.key)?.moves.some((x) => x.id === activity),
+      (entry) =>
+        entry.at > since &&
+        loggedSheet(entry)?.lines.some(
+          (line) =>
+            line.id === activity &&
+            (entry.sheet === undefined ||
+              line.sets.some((set) => set.order !== undefined)),
+        ),
     ).length,
   };
 }

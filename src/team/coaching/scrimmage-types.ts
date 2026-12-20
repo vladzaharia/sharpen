@@ -1,5 +1,6 @@
 import type { Film } from "../film-types";
 import { viewerFirst } from "../viewer-first.ts";
+import { printKey, printLabel } from "./replay-print.ts";
 
 export type ScrimmageVideo = { id: string; start: number };
 export type ScrimmageSkater = Film & {
@@ -28,11 +29,14 @@ export type ScrimmageReport = {
   skaters: ScrimmageSkater[];
 };
 export type Scrimmage = Omit<ScrimmageReport, "video"> & {
+  /** Chapters in the complete replay, including those outside the recent picker. */
+  study?: { plays: number; highlights: number };
   myNumber?: number;
   myColor?: number;
   links?: {
     number: number;
     personId: string;
+    automatic?: true;
     withheld?: true;
     // A staff-only choice for this recording, independent of the shift link.
     sweater?: { colors: number[]; color?: number };
@@ -40,6 +44,7 @@ export type Scrimmage = Omit<ScrimmageReport, "video"> & {
 };
 export type ScrimmageHistory = {
   sessions: Scrimmage[];
+  reviewRoster?: true;
   roster?: { id: string; name: string; number: string }[];
   version?: string;
 };
@@ -57,6 +62,12 @@ export type ScrimmageChange = {
   | { person: string; dates: [string]; sweater: number | null; confirmed: true }
 );
 export const scrimmageKey = (date: string) => `scrimmage-${date}`;
+
+export function sessionJersey(session: Scrimmage, number: number) {
+  return printLabel(
+    printKey(number, session.myNumber === number ? session.myColor : undefined),
+  );
+}
 
 export function skaterChoices(session: Scrimmage) {
   return viewerFirst(

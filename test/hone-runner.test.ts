@@ -2217,20 +2217,29 @@ describe("Hone+ replay transfer", () => {
     await closed(h);
   });
 
-  it.each(["scrimmage", "practice"])(
+  it.each(["scrimmage", "practice", "game", "playoff"])(
     "sends only confirmed %s sweater links after a staging dispute and eviction",
     async (kind) => {
       const req = request();
-      const goalie = kind === "practice";
+      const competitive = kind === "game" || kind === "playoff";
+      const goalie = kind !== "scrimmage";
+      const first = {
+        number: 18,
+        goalie: false,
+        ...(!competitive && { color: 9 }),
+      };
+      const second = { number: 0, goalie, ...(!competitive && { color: 16 }) };
       req.assignment = {
-        expectedSide: "home",
+        expectedSide: competitive ? "away" : "home",
+        ...(competitive && { colors }),
         numbers: [
-          { number: 18, personId: `${teamId}-a`, goalie: false, color: 9 },
-          { number: 0, personId: `${teamId}-b`, goalie, color: 16 },
+          { ...first, personId: `${teamId}-a` },
+          { ...second, personId: `${teamId}-b` },
         ],
       };
       await db((sql) => {
-        sql.exec("UPDATE games SET kind=?,home=NULL,opponent=''", kind);
+        if (competitive) sql.exec("UPDATE games SET kind=?", kind);
+        else sql.exec("UPDATE games SET kind=?,home=NULL,opponent=''", kind);
       });
       const h = await setup(req);
       await h.start();
@@ -2239,10 +2248,7 @@ describe("Hone+ replay transfer", () => {
         job: {
           request: {
             assignment: {
-              numbers: [
-                { number: 0, goalie, color: 16 },
-                { number: 18, goalie: false, color: 9 },
-              ],
+              numbers: [second, first],
             },
           },
         },
@@ -2257,8 +2263,9 @@ describe("Hone+ replay transfer", () => {
       await h.start();
       await h.step();
       const [body] = h.posts();
-      expect(body.numbers).toStrictEqual([{ number: 0, goalie, color: 16 }]);
-      expect(body).not.toHaveProperty("jerseyColors");
+      expect(body.numbers).toStrictEqual([second]);
+      if (competitive) expect(body.jerseyColors).toEqual(colors);
+      else expect(body).not.toHaveProperty("jerseyColors");
       expect(JSON.stringify([body, h.host.checkpoint])).not.toContain(
         "personId",
       );

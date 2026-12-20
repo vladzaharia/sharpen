@@ -4,12 +4,14 @@ import { refreshHone } from "../hone";
 import { teamMembership } from "../league/matching";
 import { lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
+import { chartColors } from "./chart-colors";
 import { validColor } from "./replay-print";
 import {
   sameSession,
   scrimmageConflict,
   scrimmageJob,
 } from "./scrimmage-conflicts";
+import { rosterSuggestion } from "./scrimmage-roster";
 import { sweaterAgrees } from "./scrimmage-sweaters";
 import {
   type Scrimmage,
@@ -17,7 +19,7 @@ import {
   type ScrimmageReport,
   scrimmageKey,
 } from "./scrimmage-types";
-import { studyColors } from "./study-store";
+import { teamNumbers } from "./team-numbers";
 import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -30,6 +32,7 @@ function check(
 
 function players(sql: Sql, team: string) {
   const ids = teamMembership(sql, team).map((m) => m.personId);
+  const number = teamNumbers(sql, team);
   return sql
     .exec<{
       id: string;
@@ -44,50 +47,46 @@ function players(sql: Sql, team: string) {
        ORDER BY p.name COLLATE NOCASE,p.id`,
       JSON.stringify(ids),
     )
-    .toArray();
+    .toArray()
+    .map((p) => ({ ...p, number: number(p.id, p.number) }));
 }
 
-// Keep an old choice removable if its study or an overlapping assignment changes.
-// Only currently eligible colors can be selected again.
-function choices(
-  sql: Sql,
-  team: string,
-  date: string,
-  number: number,
-  color: number | null,
-) {
-  const available = studyColors(sql, team, date, number);
-  const colors = available.length
-    ? sql
-        .exec<{ color: number }>(
-          `SELECT option.value AS color FROM hone_scrimmage_links l, json_each(?4) option
-     WHERE l.team_id=?1 AND l.local_date=?2 AND l.number=?3 AND ${sweaterAgrees("l", "option.value")}
-     ORDER BY option.key`,
-          team,
-          date,
-          number,
-          JSON.stringify(available),
-        )
-        .toArray()
-        .map((r) => r.color)
-    : [];
-  if (colors.length || color !== null)
-    return { colors, ...(color !== null && { color }) };
-}
+// Resolve candidate colors in one read for the current audience. Keep an
+// explicit prior color removable even after the recording is taken down.
+const colors = `SELECT json_group_array(DISTINCT kit.value->>'$.color')
+  FROM json_each(CASE WHEN st.status='ready' AND json_valid(st.motion) THEN st.motion END, '$.jerseys') kit
+  WHERE CASE WHEN kit.type='object' THEN
+    json_type(kit.value,'$.number')='integer' AND kit.value->>'$.number'=l.number
+    AND json_type(kit.value,'$.seconds') IN ('integer','real') AND kit.value->>'$.seconds'>0
+    AND ${sweaterAgrees("l", "(kit.value->>'$.color')")} END`;
 
 /** Operator-imported, jersey-only video facts. The roster and the names
  * behind assignments belong exclusively to the current captain/alternate view. */
 export function scrimmageHistory(
   sql: Sql,
   a: CoachingActor,
+  snapshots?: Map<string, unknown[]>,
 ): ScrimmageHistory | undefined {
   if (a.admin || a.review || !lineupSettings(sql, a.teamId).honePlusEnabled)
     return;
   const rows = sql
-    .exec<{ date: string; report: string; revision: number }>(
-      `SELECT local_date date, report, revision FROM hone_scrimmages
-      WHERE team_id=? AND json_extract(report,'$.endsAt')<=?
-      ORDER BY local_date DESC`,
+    .exec<{
+      date: string;
+      report: string;
+      revision: number;
+      jerseys: string | null;
+      plays: number | null;
+      highlights: number | null;
+    }>(
+      `SELECT s.local_date date, s.report, s.revision,
+        CASE WHEN json_valid(d.motion) THEN d.motion->'$.jerseys' END jerseys,
+        CASE WHEN json_valid(d.lessons) THEN json_array_length(d.lessons,'$.plays') END plays,
+        CASE WHEN json_valid(d.lessons) THEN json_array_length(d.lessons,'$.highlights') END highlights
+      FROM hone_scrimmages s
+      LEFT JOIN hone_studies d ON d.team_id=s.team_id AND d.source='scrimmage-'||s.local_date
+        AND d.status='ready'
+      WHERE s.team_id=? AND json_extract(s.report,'$.endsAt')<=?
+      ORDER BY s.local_date DESC`,
       a.teamId,
       a.now,
     )
@@ -99,12 +98,15 @@ export function scrimmageHistory(
       number: number;
       personId: string;
       confirmed: number;
+      automatic: number;
+      hidden: number;
+      available: string;
       color: number | null;
       ready: number;
     }>(
-      `SELECT l.local_date date,l.number,l.person_id personId,f.person_id IS NOT NULL confirmed,
+      `SELECT l.local_date date,l.number,l.person_id personId,l.automatic,l.hidden,(${rows.some((row) => row.jerseys) ? colors : "'[]'"}) available,f.person_id IS NOT NULL confirmed,
           c.color,st.id AS study,st.revision AS studyRevision,st.status IS 'ready' AS ready
-       FROM hone_scrimmage_links l LEFT JOIN confirmed_scrimmage_film f
+       FROM scrimmage_assignments l LEFT JOIN confirmed_scrimmage_film f
          USING (team_id,local_date,person_id,number)
        LEFT JOIN hone_scrimmage_colors c USING (team_id,local_date,number)
        LEFT JOIN hone_studies st ON st.team_id=l.team_id AND st.source='scrimmage-'||l.local_date
@@ -136,41 +138,98 @@ export function scrimmageHistory(
       opponent,
       offensive,
       goals,
-      skaters: skaters.map((s) => ({ ...s, url: "" })),
+      skaters: skaters
+        .filter(
+          (s) =>
+            s?.role === "skater" &&
+            Number.isInteger(s.number) &&
+            s.number >= 0 &&
+            s.number <= 99 &&
+            skaters.filter((other) => other?.number === s.number).length === 1,
+        )
+        .map((s) => ({ ...s, url: "" })),
     };
+    if (row.plays !== null && row.highlights !== null)
+      session.study = { plays: row.plays, highlights: row.highlights };
     const matched = links.filter((l) => l.date === date);
-    if (a.staff)
-      session.links = matched.map(
-        ({ number, personId, confirmed, color, ready }) => {
-          const sweater =
-            confirmed &&
-            !a.readOnly &&
-            eligible.has(personId) &&
-            (ready || color !== null) &&
-            choices(sql, a.teamId, date, number, color);
-          return {
-            number,
-            personId,
-            ...(!confirmed && { withheld: true as const }),
-            ...(sweater && { sweater }),
-          };
-        },
-      );
-    const mine = matched.find((l) => l.confirmed && l.personId === a.personId);
-    if (mine) {
-      session.myNumber = mine.number;
-      // Only the wearer's current, explicit confirmation may order a
-      // viewer's replay. Never infer a preferred kit from earlier dates.
-      if (mine.ready && mine.color !== null) {
-        const sweater =
-          session.links?.find((l) => l.number === mine.number)?.sweater ??
-          choices(sql, a.teamId, date, mine.number, mine.color);
-        if (sweater?.colors.includes(mine.color)) session.myColor = mine.color;
-      }
-    }
+    const measured =
+      row.jerseys &&
+      matched.some((l) => l.automatic && l.confirmed && !l.hidden)
+        ? chartColors(
+            { ...session, skaters },
+            { jerseys: JSON.parse(row.jerseys) },
+          )
+        : undefined;
+    const choices = matched.map(
+      ({
+        number,
+        personId,
+        confirmed,
+        color,
+        ready,
+        automatic,
+        hidden,
+        available,
+      }) => {
+        const options = (JSON.parse(available) as unknown[])
+          .filter(validColor)
+          .sort((a, b) => a - b);
+        const proposed =
+          automatic && !hidden ? measured?.get(number) : undefined;
+        const selected =
+          color ??
+          (proposed !== undefined && options.includes(proposed)
+            ? proposed
+            : undefined);
+        if (confirmed && personId === a.personId) {
+          session.myNumber = number;
+          if (ready && selected !== undefined && options.includes(selected))
+            session.myColor = selected;
+          // Include older dates outside the recap list. A sweater correction,
+          // relink or chart replacement invalidates a pending player dispute.
+          if (!a.staff)
+            snapshots?.set(scrimmageKey(date), [
+              row.revision,
+              automatic,
+              number,
+              session.myColor,
+              startsAt,
+              endsAt,
+              session.skaters.find((s) => s.number === number),
+            ]);
+        }
+        const editable =
+          a.staff &&
+          confirmed &&
+          !a.readOnly &&
+          eligible.has(personId) &&
+          (options.length || selected !== undefined);
+        return {
+          number,
+          personId,
+          ...(automatic && { automatic: true as const }),
+          ...(!confirmed && { withheld: true as const }),
+          ...(editable && {
+            sweater: {
+              colors: options,
+              ...(selected !== undefined && { color: selected }),
+            },
+          }),
+        };
+      },
+    );
+    if (a.staff) session.links = choices;
     return session;
   });
-  if (!a.staff) return { sessions };
+  if (!a.staff)
+    return {
+      sessions,
+      ...(!a.readOnly &&
+        a.personId &&
+        rosterSuggestion(sql, a.teamId, a.personId) && {
+          reviewRoster: true as const,
+        }),
+    };
   // A player can gain or change accounts without changing any displayed field.
   const roster = identities.map(({ id, name, number }) => ({
     id,
@@ -215,16 +274,24 @@ function change(
       person,
     );
   } else {
+    const binding = [a.teamId, date, number, person] as const;
+    const manual = sql
+      .exec(
+        "DELETE FROM hone_scrimmage_links WHERE team_id=? AND local_date=? AND number=? AND person_id=? RETURNING number",
+        ...binding,
+      )
+      .toArray().length;
+    // Deleting a dated roster slot persists a correction. A fresh roster
+    // sync or relaunch cannot reapply a number the viewer just disputed.
     check(
-      sql
-        .exec(
-          "DELETE FROM hone_scrimmage_links WHERE team_id=? AND local_date=? AND number=? AND person_id=? RETURNING number",
-          a.teamId,
-          date,
-          number,
-          person,
-        )
-        .toArray().length === 1,
+      manual ||
+        sql.exec(
+          `DELETE FROM hone_scrimmage_roster
+      WHERE team_id=?1 AND local_date=?2 AND number=?3 AND EXISTS (
+        SELECT 1 FROM scrimmage_assignments WHERE team_id=?1 AND local_date=?2
+          AND number=?3 AND person_id=?4 AND automatic=1)`,
+          ...binding,
+        ).rowsWritten,
     );
   }
   const key = JSON.stringify([date, number]);
@@ -303,14 +370,38 @@ export function linkScrimmage(
     const date = session.date;
     if (color === null) {
       check(before !== undefined);
-      sql.exec(
-        "DELETE FROM hone_scrimmage_colors WHERE team_id=? AND local_date=? AND number=?",
-        a.teamId,
-        date,
-        number,
-      );
+      if (current.automatic) {
+        sql.exec(
+          "UPDATE hone_scrimmage_roster SET hidden=1 WHERE team_id=? AND local_date=? AND number=?",
+          a.teamId,
+          date,
+          number,
+        );
+      } else {
+        sql.exec(
+          "DELETE FROM hone_scrimmage_colors WHERE team_id=? AND local_date=? AND number=?",
+          a.teamId,
+          date,
+          number,
+        );
+      }
     } else {
-      check(validColor(color) && colors.includes(color) && color !== before);
+      check(
+        validColor(color) &&
+          colors.includes(color) &&
+          (current.automatic || color !== before),
+      );
+      if (current.automatic) {
+        // Only a deliberate staff confirmation promotes a roster match to
+        // a manual assignment with draft pairing weight.
+        sql.exec(
+          "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES(?,?,?,?)",
+          a.teamId,
+          date,
+          number,
+          person,
+        );
+      }
       sql.exec(
         `INSERT INTO hone_scrimmage_colors(team_id,local_date,number,color) VALUES(?,?,?,?)
         ON CONFLICT(team_id,local_date,number) DO UPDATE SET color=excluded.color`,

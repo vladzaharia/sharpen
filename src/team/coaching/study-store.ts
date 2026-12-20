@@ -1,6 +1,4 @@
-import { lineupSettings } from "../smartmatch/method";
 import { directReplay } from "./replay-parent";
-import { validColor } from "./replay-print";
 import { recordingChanged } from "./scrimmage-sweaters";
 import { hasRecording } from "./storage";
 
@@ -80,31 +78,6 @@ export function initStudies(sql: Sql) {
   INSERT OR IGNORE INTO hone_studies(team_id,source,due)
     SELECT s.team_id,'scrimmage-'||s.local_date,json_extract(s.report,'$.endsAt')*1000
     FROM hone_scrimmages s WHERE ${hasRecording("s")};`);
-}
-
-// Only offer measurements of actual connected intervals. The jersey remains
-// unassigned until a captain explicitly confirms the recording-specific color.
-export function studyColors(
-  sql: Sql,
-  teamId: string,
-  date: string,
-  number: number,
-): number[] {
-  if (!lineupSettings(sql, teamId).honePlusEnabled) return [];
-  return sql
-    .exec<{ color: number }>(
-      `SELECT DISTINCT json_extract(j.value,'$.color') color
-    FROM hone_studies s JOIN json_each(s.motion,'$.jerseys') j
-    WHERE s.team_id=?1 AND s.source='scrimmage-'||?2 AND s.status='ready'
-    AND json_extract(j.value,'$.number')=?3 AND json_extract(j.value,'$.seconds')>0
-    ORDER BY color`,
-      teamId,
-      date,
-      number,
-    )
-    .toArray()
-    .map((r) => r.color)
-    .filter(validColor);
 }
 
 const accessible = `FROM hone_studies s JOIN team_hone h ON h.team_id=s.team_id

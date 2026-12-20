@@ -16,6 +16,7 @@ import {
 } from "./budget";
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
+import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { assignedNumbers, linked } from "./identity";
 import {
   cachedClipCount,
@@ -52,6 +53,7 @@ import { type CoachingActor, gameTitle } from "./view";
 type Sql = Pick<SqlStorage, "exec">;
 type Job = {
   id: string;
+  owner: string;
   team_id: string;
   game_id: string | null;
   kind: string;
@@ -243,7 +245,7 @@ export function videoOptions(
   env: Runtime & { LEAGUE_SOURCES_OFF?: string },
 ): VideoOptions {
   mediaPermission(sql, a);
-  const games = sql
+  const rows = sql
     .exec<GameRow>(
       `SELECT * FROM games WHERE team_id=? AND status IN ('scheduled','final')
     AND archived_at IS NULL AND ends_at<=? AND starts_at>=? AND ends_at>starts_at ORDER BY starts_at DESC LIMIT 80`,
@@ -251,8 +253,15 @@ export function videoOptions(
       a.now,
       a.now - 180 * 86400,
     )
-    .toArray()
-    .map((g) => ({
+    .toArray();
+  const suggestions = gameJerseys(
+    sql,
+    a,
+    rows.map((g) => g.id),
+  );
+  const games = rows.map((g) => {
+    const players = suggestions.get(g.id)?.map(({ player }) => player);
+    return {
       id: g.id,
       opponent: gameTitle(g),
       startsAt: g.starts_at,
@@ -260,7 +269,9 @@ export function videoOptions(
       rink: g.rink,
       kind: g.kind,
       ...(fixtureSide(g) && { side: fixtureSide(g) }),
-    }));
+      ...(players && { players }),
+    };
+  });
   const colors = teamMarks(sql, [a.teamId]).get(a.teamId)?.jerseyColors;
   return {
     ...videoUsage(sql, a, env),
@@ -279,20 +290,28 @@ export function privateSession(kind: string) {
 // label as a roster or infer a color for a reservation made before this check.
 function dispatchNumbers(sql: Sql, j: Job): NumberHint[] {
   if (j.level !== "own") return [];
-  return sql
-    .exec<{ number: number; goalie: number }>(
+  const links = sql
+    .exec<{ number: number; goalie: number; person_id: string }>(
       `${assignedNumbers()} AND n.job=? ORDER BY n.number,n.color`,
       j.id,
     )
-    .toArray()
-    .flatMap(({ number: key, goalie: role }): NumberHint[] => {
+    .toArray();
+  const visible = visiblePlayers(
+    sql,
+    j.owner,
+    links.map((n) => n.person_id),
+  );
+  return links.flatMap(
+    ({ number: key, goalie: role, person_id }): NumberHint[] => {
+      if (!visible.has(person_id)) return [];
       const number = printNumber(key),
         color = printColor(key),
         goalie = !!role;
       if (privateSession(j.kind))
         return validColor(color) ? [{ number, goalie, color }] : [];
       return color === 0 ? [{ number, goalie }] : [];
-    });
+    },
+  );
 }
 
 function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
@@ -439,7 +458,7 @@ export function lifecycle(
       ...(!update.delivery &&
         active &&
         j.state === "running" &&
-        privateSession(j.kind) && {
+        j.level === "own" && {
           numbers: dispatchNumbers(sql, j),
         }),
     };

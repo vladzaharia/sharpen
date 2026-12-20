@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -164,45 +165,149 @@ export function PlayerLinks({
   edit: Edit;
   game: Game;
 }) {
+  const [editing, expand] = useState<string>();
+  const list = useRef<HTMLElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  const focus = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focus.current === null) return;
+    // The row's first button is either the player picker or Edit.
+    const row = list.current?.querySelectorAll(".hv-entry")[focus.current];
+    focus.current = null;
+    (row?.querySelector("button") ?? add.current)?.focus();
+  });
   if (!roster.length) return null;
   const skaters = game.kind === "scrimmage";
   const session = internal(game);
   const set = (players: Player[]) => edit({ players, playersConfirmed: false });
   const selected = d.players.map((p) => p.personId);
   return (
-    <section className="hv-stack hv-rule">
+    <section ref={list} className="hv-stack hv-rule hv-links">
       <div className="hv-line">
         <h3>{skaters ? "Skater numbers" : "Player numbers"}</h3>
-        <Button
-          variant="quiet"
-          disabled={
-            d.players.length >= Math.min(roster.length, 50) ||
-            selected.includes("")
-          }
-          onClick={() =>
-            set([
-              ...d.players,
-              { personId: "", number: "", role: skaters ? "skater" : "" },
-            ])
-          }
-        >
-          Link player
-        </Button>
+        <div className="hv-line hv-actions">
+          {d.players.length > 1 && (
+            <Button
+              variant="quiet"
+              aria-label="Clear all players"
+              onClick={() => {
+                focus.current = 0;
+                expand(undefined);
+                set([]);
+              }}
+            >
+              Clear all
+            </Button>
+          )}
+          <Button
+            ref={add}
+            variant="quiet"
+            disabled={
+              d.players.length >= Math.min(roster.length, 50) ||
+              selected.includes("")
+            }
+            onClick={() => {
+              focus.current = d.players.length;
+              set([
+                ...d.players,
+                { personId: "", number: "", role: skaters ? "skater" : "" },
+              ]);
+            }}
+          >
+            Link player
+          </Button>
+        </div>
       </div>
       {d.players.map((p, i) => {
-        const choices = roster.filter(
-          (person) => p.personId === person.id || !selected.includes(person.id),
-        );
+        const person = roster.find((r) => r.id === p.personId);
+        const foldable = !!game.players?.length && !!person;
+        const complete = !!p.role && /^\d{1,2}$/.test(p.number);
+        const compact = foldable && complete && editing !== p.personId;
         const update = (patch: Partial<Player>) =>
           set(
             d.players.map((item, index) =>
               index === i ? { ...item, ...patch } : item,
             ),
           );
+        const sweater = session && (
+          <Field
+            label="Sweater color"
+            className={compact ? "hv-sweater ui-label-hidden" : "hv-sweater"}
+          >
+            <Options
+              required
+              empty="Choose color"
+              options={sweaters}
+              value={p.color ?? ""}
+              onChange={(e) =>
+                update({ color: Number(e.currentTarget.value) || undefined })
+              }
+            />
+          </Field>
+        );
+        const actions = (
+          <div className="hv-line hv-actions">
+            {foldable && (
+              <Button
+                variant="quiet"
+                aria-label={
+                  compact
+                    ? `Edit player ${i + 1}`
+                    : `Done editing player ${i + 1}`
+                }
+                aria-expanded={!compact}
+                disabled={!complete}
+                onClick={() => {
+                  focus.current = i;
+                  expand(compact ? p.personId : undefined);
+                }}
+              >
+                {compact ? "Edit" : "Done"}
+              </Button>
+            )}
+            <Button
+              variant="quiet"
+              aria-label={`Remove player ${i + 1}`}
+              onClick={() => {
+                focus.current = Math.max(0, Math.min(i, d.players.length - 2));
+                set(d.players.filter((player) => player !== p));
+              }}
+            >
+              Remove
+            </Button>
+          </div>
+        );
+        if (compact) {
+          return (
+            <fieldset
+              key={p.personId}
+              className="hv-entry hv-assignment"
+              aria-label={person.name}
+            >
+              <span className="hv-name">
+                <strong>
+                  #{Number(p.number)} {person.name}
+                </strong>
+                {!skaters && (
+                  <span className="hv-meta">
+                    {p.role === "goalie" ? "Goalie" : "Skater"}
+                  </span>
+                )}
+              </span>
+              {sweater}
+              {actions}
+            </fieldset>
+          );
+        }
+        const choices = roster.filter(
+          (person) => p.personId === person.id || !selected.includes(person.id),
+        );
         return (
           <div
             className={
-              skaters ? "hv-stack hv-entry hv-skaters" : "hv-stack hv-entry"
+              skaters && !foldable
+                ? "hv-stack hv-entry hv-skaters"
+                : "hv-stack hv-entry"
             }
             key={p.personId}
           >
@@ -217,6 +322,8 @@ export function PlayerLinks({
                   label: person.name,
                 }))}
                 onValueChange={(personId) => {
+                  focus.current = i;
+                  expand(personId);
                   const number = choices.find(
                     (person) => person.id === personId,
                   )?.number;
@@ -242,21 +349,7 @@ export function PlayerLinks({
                   onChange={(e) => update({ number: e.currentTarget.value })}
                 />
               </Field>
-              {session && (
-                <Field label="Sweater color" className="hv-sweater">
-                  <Options
-                    required
-                    empty="Choose color"
-                    options={sweaters}
-                    value={p.color ?? ""}
-                    onChange={(e) =>
-                      update({
-                        color: Number(e.currentTarget.value) || undefined,
-                      })
-                    }
-                  />
-                </Field>
-              )}
+              {sweater}
             </div>
             <div className="hv-line">
               {!skaters && (
@@ -274,13 +367,7 @@ export function PlayerLinks({
                   }
                 />
               )}
-              <Button
-                variant="quiet"
-                aria-label={`Remove player ${i + 1}`}
-                onClick={() => set(d.players.filter((player) => player !== p))}
-              >
-                Remove
-              </Button>
+              {actions}
             </div>
           </div>
         );

@@ -46,10 +46,14 @@ export function filmOverlaps(sql: Sql, teamId: string, gameId?: string) {
          ))
        UNION ALL
        SELECT game_id,person_id,report,ends_at,1,NULL,json_extract(report,'$.number'),1
-       FROM confirmed_scrimmage_film
+       FROM confirmed_scrimmage_film f
+       -- A roster match opens a personal report. Shared ice that changes
+       -- automatic lineups still needs a dated staff assignment.
        WHERE team_id=?1 AND ends_at>starts_at AND (?2 IS NULL OR ends_at<=(
          SELECT starts_at FROM games WHERE id=?2 AND team_id=?1 AND archived_at IS NULL AND status='scheduled'
        ))
+       AND EXISTS (SELECT 1 FROM hone_scrimmage_links l WHERE l.team_id=f.team_id AND l.local_date=f.local_date
+         AND l.number=f.number AND l.person_id=f.person_id)
      ), sightings AS (
        SELECT r.game_id,r.person_id,r.jersey,r.ends_at,r.won,r.scrimmage, json_extract(p.value,'$.number') AS partner,
          json_extract(p.value,'$.seconds') AS seconds

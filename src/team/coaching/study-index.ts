@@ -76,8 +76,9 @@ function location(
     return loc;
 }
 
-// Storage interruptions are transient. Missing, malformed and superseded
-// data use the shorter retry window, including a JSON parse failure.
+// Treat invalid content as missing. Required manifests and maps still fail
+// validation, while each optional annotation can be omitted independently.
+// Storage interruptions must retry even for optional files.
 async function read(
   bucket: Bucket,
   key: string,
@@ -92,12 +93,12 @@ async function read(
   if (!file) return;
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > limit) {
     await file.body.cancel();
-    throw new Error("Invalid replay metadata");
+    return;
   }
   try {
     return await file.json();
   } catch (error) {
-    if (error instanceof SyntaxError) throw error;
+    if (error instanceof SyntaxError) return;
     throw new InterruptedRead();
   }
 }
@@ -385,7 +386,7 @@ export async function drainStudies(
     });
   } catch (error) {
     if (!active()) return;
-    // Five attempts for incomplete sidecars. A storage outage may retry
+    // Five attempts for incomplete recordings. A storage outage may retry
     // hourly for up to a day. A lost lease is not a failed read.
     const attempts = error instanceof InterruptedRead ? 29 : 5;
     const stop = work.attempts + 1 >= attempts;
