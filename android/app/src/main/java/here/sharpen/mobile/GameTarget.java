@@ -48,7 +48,7 @@ final class GameTarget {
         return plan == null ? null : team(plan, now, snapshot.at());
     }
 
-    private static String kit(Routes routes, Snapshot snapshot, Plan plan, GameDay.Task task) {
+    static String kit(Routes routes, Snapshot snapshot, Plan plan, GameDay.Task task) {
         return calendar(routes) + "?guild=" + snapshot.guild()
                 + "&kit=" + (task == GameDay.Task.BAG ? "bag" : "rink") + "&trip=" + plan.id();
     }

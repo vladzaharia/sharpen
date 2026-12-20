@@ -3,7 +3,6 @@ package here.sharpen.mobile;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.ArrayAdapter;
@@ -27,27 +26,33 @@ public final class WidgetTeam extends Activity {
             return;
         }
         AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
-        if (info == null || !new ComponentName(this, GameWidget.class).equals(info.provider)) {
+        WidgetKind kind = info == null ? null : WidgetKind.forProvider(this, info.provider);
+        if (kind == null) {
             finish();
             return;
         }
         setTitle(R.string.choose_team);
         PlanStore.SERIAL.execute(() -> {
             Sample sample = new PlanStore(this).read();
-            runOnUiThread(() -> choose(id, sample));
+            runOnUiThread(() -> choose(id, kind, sample));
         });
     }
 
-    private void choose(int id, Sample sample) {
+    private void choose(int id, WidgetKind kind, Sample sample) {
         if (isDestroyed() || isFinishing()) return;
         Map<String, String> options = new LinkedHashMap<>();
         String prefix = sample != null && sample.valid() ? sample.snapshot().scope() + ":" : "";
         options.put(prefix, getString(R.string.all_teams));
         if (sample != null && sample.valid()) {
-            for (Plan plan : sample.snapshot().plans().values()) {
-                if (!plan.team().isEmpty() && plan.active(sample.now())
-                        && (plan.kind().equals("game") || plan.kind().equals("practice"))) {
-                    options.put(prefix + plan.group(), plan.team());
+            if (kind == WidgetKind.TRAINING) {
+                for (var team : sample.snapshot().training()) options.put(prefix + team.teamId(), team.team());
+            } else {
+                for (Plan plan : sample.snapshot().plans().values()) {
+                    if (kind == WidgetKind.TEAM && BuildConfig.PRODUCT.equals("rally") && !plan.captain()) continue;
+                    if (!plan.team().isEmpty() && plan.active(sample.now())
+                            && (plan.kind().equals("game") || plan.kind().equals("practice"))) {
+                        options.put(prefix + plan.group(), plan.team());
+                    }
                 }
             }
             List<String> names = new ArrayList<>(options.values());
@@ -59,18 +64,39 @@ public final class WidgetTeam extends Activity {
         }
         List<String> keys = new ArrayList<>(options.keySet());
         if (keys.size() == 1) {
-            save(id, keys.get(0));
+            selected(id, kind, sample, prefix, keys.get(0));
             return;
         }
         ListView list = new ListView(this);
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1,
                 new ArrayList<>(options.values())));
-        list.setOnItemClickListener((parent, view, position, row) -> save(id, keys.get(position)));
+        list.setOnItemClickListener((parent, view, position, row) -> selected(id, kind, sample, prefix, keys.get(position)));
         setContentView(list);
     }
 
-    private void save(int id, String team) {
-        GameWidget.teams(this).edit().putString(String.valueOf(id), team).apply();
+    private void selected(int id, WidgetKind kind, Sample sample, String prefix, String team) {
+        if (kind != WidgetKind.TRAINING || sample == null || !sample.valid()) {
+            save(id, team, TrainingMode.NEXT);
+            return;
+        }
+        setTitle(R.string.widget_mode);
+        String filter = team.substring(prefix.length());
+        List<TrainingMode> modes = new ArrayList<>();
+        List<String> titles = new ArrayList<>();
+        for (TrainingMode mode : TrainingMode.values()) {
+            if (!mode.offered(sample.snapshot().training(), filter)) continue;
+            modes.add(mode);
+            titles.add(getString(mode.label));
+        }
+        ListView list = new ListView(this);
+        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, titles));
+        list.setOnItemClickListener((parent, view, position, row) -> save(id, team, modes.get(position)));
+        setContentView(list);
+    }
+
+    private void save(int id, String team, TrainingMode mode) {
+        GameWidget.teams(this).edit().putString(String.valueOf(id), team)
+                .putString("training:" + id, mode.key).apply();
         PlanStore.SERIAL.execute(() -> GameWidget.update(this, new PlanStore(this).read()));
         setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
         finish();
