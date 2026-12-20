@@ -4,12 +4,12 @@ const tests = {
   Stride: {
     plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Resize the Next game widget. Sample game should disappear. Check Leave by. Try Schedule, Training and My kit. Check your jersey.\nTap Follow trip, then Unpin. Add 10 minutes in Settings → Travel times. Check you leave earlier and puck drop stays put. Restore it.",
+    play: "Resize the Next game widget. Sample game should disappear. Try Schedule, Training and your jersey in My kit.\nTap Follow trip, then Unpin. In Settings → Travel times add 10 min. Check you leave earlier and puck drop stays put. Restore it.",
   },
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "Resize the Next game widget. Sample game should disappear. Compare arrivals with Roll call. Tap dates in Schedule. Try Training.\nTap Follow team. Check Wrap-up after play, then Unpin. Look for duplicates in Settings → Calendar sync.",
+    play: "Resize the Next game widget. Sample game should disappear. Compare arrivals with Roll call. Tap dates in Schedule. Try Training.\nTry Follow team, Wrap-up and Unpin. Check for duplicates in Settings → Calendar sync.",
   },
 };
 
@@ -20,12 +20,20 @@ function sizes(app) {
     app === "Stride"
       ? "Add My kit. Check the jersey and duties against the game. Open your packing list or rink details."
       : "Add Roll call. Check replies, arrivals and goalie coverage against your team. Leave attendance unchanged.";
+  const lock =
+    app === "Stride"
+      ? "Check Pack at, Leave by and Dressed by against your plan. Tap My kit before leaving and again at the rink."
+      : "Put Next game beside Roll call. Check the deadline on one and the time of the count on the other. Compare the goalie warning with the team.";
   return `Try a second widget
 
 • Add a large Schedule. Tap two different games and check the team and date each time. If you have an iPad, try the biggest sizes offered.
 • ${role}
 • Add Training. Hold it and choose Edit Widget. Pick a team and an ice plan or favorite drill. Compare the setup with the app. If a workout is available, check your next set. Opening it should never mark a set done.
-• Add a Lock Screen widget. Try the circle, line and rectangle where available. Check that team names, kit and training details stay private.`;
+
+On the Lock Screen
+
+• Try the circle, line and rectangle where available. ${lock}
+• On iOS 18 or later, add Training as a bottom control. Tap it, unlock and check where you land. Check that team names, kit and training details stay private.`;
 }
 
 const appearance = `Colors and app icon
@@ -106,9 +114,10 @@ Send TestFlight feedback with the step, widget size, device, iOS or iPadOS versi
 export function playNotes(app) {
   return `${checks(app).play}
 
+Try Quick Settings and a Lock Screen widget if offered.
 Settings → Theme. Pair Team light with a Team dark icon. Try Enamel, Clean or Cut Steel.
 
-Try Discord, linked email, Apple or Google. Report widget size and Android version. Leave out names and codes.`;
+Try Discord, email, Apple or Google. Report widget size and Android version. Leave out names and codes.`;
 }
 
 export function androidNotes(code) {
@@ -128,6 +137,12 @@ In Settings, open Phone features. Pick a widget and tap Add widget. You can also
 • In either app, open Schedule and tap a date. On Training, choose your team, then Next up, Ice plan or Favorite drill. Try a second copy with another choice.
 • In Stride, use My kit to check your jersey and duties, then open the bag list or rink details.
 • In Rally, compare Roll call with recorded arrivals and goalie coverage. Check the “As of” time before acting.
+
+## Lock Screen and Quick Settings
+
+If your device offers Lock Screen widgets, add the Lock Screen option under Stride or Rally. Choose a view, then a team. Tap Show widget. Check the times in Next game or the time beside the Roll call count. Team names, rink, jersey and workout details should stay private.
+
+Swipe down twice and edit Quick Settings. Add Next game or Training in either app. In Rally, try Roll call. Tap a tile while your phone is locked. Check that you have to unlock before you can see the details.
 
 ## Colors and app icon
 
