@@ -39,36 +39,53 @@ export function WatchTraining({ data, staff, send, busy, children }: Props) {
   const [sending, set] = useState(false);
   // The watch's Finish action authorizes one import. Leave the receipt on the
   // phone until the current member's ledger has accepted the whole selection.
-  const latest = useRef({ busy, send });
+  const [next, queue] = useState<{
+    member: string;
+    id: string;
+    logged: number;
+  }>();
+  const latest = useRef({ busy, send, request });
   useEffect(() => {
-    latest.current = { busy, send };
-  }, [busy, send]);
+    latest.current = { busy, send, request };
+  }, [busy, send, request]);
   useEffect(() => {
-    if (!member || !request) return;
+    if (!member) return;
     const binding = { member, plus };
     let closed = false,
       reading = false;
     async function refresh() {
-      if (
-        !request ||
-        closed ||
-        reading ||
-        latest.current.busy ||
-        document.hidden
-      )
+      // A widget refresh can replace the phone callback while saving.
+      // It must not interrupt acknowledgement or replay this same finish.
+      const read = latest.current.request;
+      if (!read || closed || reading || latest.current.busy || document.hidden)
         return;
       reading = true;
       try {
-        const { result, ok } = await request("training", { training: binding });
+        const { result, ok } = await read("training", { training: binding });
         if (!ok || !result || closed || latest.current.busy) return;
         if (result.recipe.kind === "strength" && !plus) return;
         if (await latest.current.send({ op: "watch", result })) {
           if (closed) return;
-          const acknowledged = await request("training", {
+          const acknowledged = await read("training", {
             training: { ...binding, acknowledge: result.id },
           });
-          if (!closed && acknowledged.ok)
-            toast("Watch workout logged", "success");
+          if (closed || !acknowledged.ok) return;
+          const count =
+            next?.member === binding.member && next.id === result.id
+              ? next.logged + 1
+              : 1;
+          const following = acknowledged.result;
+          if (following && following.id !== result.id && count < 8) {
+            // Start the next receipt on a fresh render with the new revision.
+            queue({ member: binding.member, id: following.id, logged: count });
+          } else {
+            toast(
+              count === 1
+                ? "Watch workout logged"
+                : `${count} watch workouts logged`,
+              "success",
+            );
+          }
         }
       } finally {
         reading = false;
@@ -86,7 +103,7 @@ export function WatchTraining({ data, staff, send, busy, children }: Props) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("sharpenworkout", refresh);
     };
-  }, [member, request, plus]);
+  }, [member, plus, next]);
   const value: SendPlan | null =
     member && request
       ? {

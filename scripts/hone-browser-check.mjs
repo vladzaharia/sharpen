@@ -1055,6 +1055,38 @@ async function checkWatch(staff) {
       plus: true,
       acknowledge: id,
     });
+    if (staff) {
+      // Multiple offline finishes are independent, even when their recipes
+      // are identical and saving the first refreshes the device agenda.
+      const ids = [
+        "177a75b9-6597-4020-b810-f0f47de64549",
+        "2369f24d-a124-4bea-be8b-fb0974c93b85",
+      ];
+      await page.evaluate(
+        ([first, second]) => {
+          Reflect.set(window, "watchResult", first);
+          Reflect.set(window, "watchInbox", [second]);
+          window.dispatchEvent(new Event("sharpenworkout"));
+          window.dispatchEvent(new Event("focus"));
+        },
+        ids.map((id, n) => ({
+          id,
+          recipe: offer.recipe,
+          started: at - 3600 * (n + 1) - 360,
+          at: at - 3600 * (n + 1),
+          pauses: [],
+          done: 1,
+        })),
+      );
+      await page
+        .getByText("2 watch workouts logged", { exact: true })
+        .waitFor();
+      assert.deepEqual(
+        traffic.writes.slice(1).map((c) => c.requestId),
+        ids,
+      );
+      assert.equal((await requests()).at(-1).training.acknowledge, ids[1]);
+    }
     await visitHone(page, "OnIce Training");
     await button(page, "Drills").click();
     await page.getByLabel("Search drills").fill("Staggered entry");
@@ -1088,7 +1120,7 @@ async function checkWatch(staff) {
       ),
     );
     await context.clock.fastForward("01:00");
-    assert.equal(traffic.writes.length, 1);
+    assert.equal(traffic.writes.length, staff ? 3 : 1);
     console.log(`Hone ${product} watch skill, drill, workout and receipt ok`);
   } finally {
     await context.close();

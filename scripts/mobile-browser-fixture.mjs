@@ -567,7 +567,7 @@ export async function installPhone(
             command.training.acknowledge === window.watchResult?.id &&
             command.training.acknowledge
           )
-            delete window.watchResult;
+            window.watchResult = Reflect.get(window, "watchInbox")?.shift();
           data.result = window.watchResult;
         } else if (action === "conflicts" && window.conflictError) {
           data.ok = false;

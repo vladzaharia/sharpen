@@ -163,6 +163,34 @@ describe("Coaching on the authenticated team routes", () => {
       expect(await response.json()).toMatchObject(expected);
     await evictDurableObject(workshop());
     expect(await (await call(player, finish)).json()).toMatchObject(expected);
+    const reordered = Object.fromEntries(
+      Object.entries(finish.change.result).reverse(),
+    );
+    expect(
+      (
+        await call(player, {
+          ...finish,
+          revision: 1,
+          change: { op: "watch", result: reordered },
+        })
+      ).status,
+    ).toBe(200);
+    for (const conflicting of [
+      { done: 1 },
+      { pauses: [] },
+      { recipe: { ...recipe, counts: [2, 1] } },
+    ]) {
+      expect(
+        (
+          await call(player, {
+            ...finish,
+            revision: 1,
+            change: { op: "watch", result: { ...reordered, ...conflicting } },
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(await (await call(player, finish)).json()).toMatchObject(expected);
   });
   it("imports only completed watch sets in superset order without overwriting a running phone workout", async () => {
     const { call } = await setup();
