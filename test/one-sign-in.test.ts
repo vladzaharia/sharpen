@@ -487,8 +487,9 @@ describe("next never leaves the host table", () => {
     "javascript:alert(1)",
     "/\tevil",
   ];
-  it("lands on the default page of the same fixed host for every hostile value", async () => {
-    for (const host of HOSTS)
+  it.each(HOSTS)(
+    "%s lands on the default page of the same fixed host for every hostile value",
+    async (host) => {
       for (const next of hostile) {
         // Each is a different person signing in once.
         address = (address % 250) + 1;
@@ -498,7 +499,8 @@ describe("next never leaves the host table", () => {
           "https://go.sharpen.here/",
         );
       }
-  });
+    },
+  );
   it("carries a valid destination, query and all", async () => {
     const next = "/apps/gameday?guild=100000000000000001";
     const { done } = await signIn("sharpen.here", next);
