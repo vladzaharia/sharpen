@@ -335,11 +335,7 @@ describe("Back from a review drill", () => {
 
   it("restores the picker's new date over the entry date for this visit only", () => {
     const visit = honeHistory([], { page: "review", game: recent.id });
-    const page = returnPage(
-      { name: "review", game: old.id },
-      props.data,
-      false,
-    );
+    const page = returnPage({ name: "review", game: old.id });
     const current = { page, top: 320, focus: 5 };
     const drill = honeHistory(visit, {
       page: 7,
@@ -356,19 +352,14 @@ describe("Back from a review drill", () => {
     expect(honeHistory(honeHistory(back, "back"), "review")).toEqual([
       { page: "review" },
     ]);
-    expect(returnPage({ name: "review" }, props.data, false)).toEqual({
+    expect(returnPage({ name: "review" })).toEqual({
       name: "review",
-      game: recent.id,
     });
   });
 
   it("resolves a nested player and date against the current evidence only", () => {
     const staff = { ...props, staff: true, start: "players" as const };
-    const page = returnPage(
-      { name: "review", player: other.id, game: old.id },
-      staff.data,
-      true,
-    );
+    const page = returnPage({ name: "review", player: other.id, game: old.id });
     const resume: ReviewReturn = {
       scope: reviewScope(staff),
       history: [{ page: { name: "players" }, top: 50 }],
@@ -391,23 +382,19 @@ describe("Back from a review drill", () => {
   it("keeps the staff player and film history without replaying the watch request", () => {
     const staff = { ...props, staff: true };
     const player = { name: "review" as const, player: other.id, game: old.id };
-    const page = returnPage(
-      {
-        name: "film",
-        subject: { kind: "player", id: other.id },
-        key: "onTime",
-        game: old.id,
-        watch: "private",
-      },
-      staff.data,
-      true,
-    );
+    const page = returnPage({
+      name: "film",
+      subject: { kind: "player", id: other.id },
+      key: "onTime",
+      game: old.id,
+      watch: "private",
+    });
     const fromReview: ReviewReturn = {
       scope: reviewScope(staff),
       history: [
         { page: { name: "team", game: recent.id }, top: 24 },
         { page: { name: "players" }, top: 50 },
-        { page: returnPage(player, staff.data, true), top: 90, focus: 3 },
+        { page: returnPage(player), top: 90, focus: 3 },
       ],
       current: { page, top: 112 },
     };

@@ -7,6 +7,10 @@ import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import { clipSources } from "../../../src/team/coaching/practice-reads";
 import { count, gameDates } from "../../../src/team/coaching/reads";
+import {
+  reviewHistory,
+  reviewRange,
+} from "../../../src/team/coaching/review-summary";
 import { sessionJersey } from "../../../src/team/coaching/scrimmage-types";
 import { topics } from "../../../src/team/coaching/topics";
 import { draftSummary } from "../../../src/team/smartmatch/reasons";
@@ -273,7 +277,8 @@ export function ScrimmageList({
 }
 
 function ReviewLinks({ data, staff, go, selection }: Selected) {
-  const { evidence: e, reviews } = data;
+  const { evidence: e } = data;
+  const reviews = reviewHistory(data, staff);
   const games = gameDates(
     (staff ? e?.team : e?.personal) ?? [],
     staff ? [] : reviews,
@@ -382,18 +387,24 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
         {recent && personal && (
           <ListRow
             name={staff ? "Team findings" : "My review"}
-            meta={[
-              when(recent.at),
-              recent.title,
-              recap && iceTime(recap),
-              recap && recap.role === "skater" && plural(recap.shifts, "shift"),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            meta={
+              !staff && games.length > 1
+                ? reviewRange(games)
+                : [
+                    when(recent.at),
+                    recent.title,
+                    recap && iceTime(recap),
+                    recap &&
+                      recap.role === "skater" &&
+                      plural(recap.shifts, "shift"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+            }
             open={
               <button
                 type="button"
-                onClick={() => (staff ? go("team") : go("review", recent.id))}
+                onClick={() => (staff ? go("team") : go("findings"))}
               />
             }
           />

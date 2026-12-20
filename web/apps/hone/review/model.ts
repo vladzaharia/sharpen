@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import {
   type DateRow,
@@ -10,7 +11,7 @@ import {
   shirtColors,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
-import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
+import { personalSession } from "../../../../src/team/coaching/review-summary";
 import type {
   Finding,
   Matchup,
@@ -18,6 +19,7 @@ import type {
   ScoutProfile,
 } from "../../../../src/team/coaching/topics";
 import type { HoneData, Recap } from "../../../../src/team/coaching/view";
+import type { Visit } from "../data";
 
 export {
   benchReads,
@@ -52,20 +54,8 @@ export function playerReplay(
   const available = data.replays?.filter((r) => r.game === game);
   if (available?.length === 1 && available[0])
     return { page: "replays", game: available[0].id, at: 0, playerView: true };
-  if (
-    staff ||
-    !recap ||
-    recap.gameId !== game ||
-    !recap.personId ||
-    recap.personId !== data.practice.self?.id
-  )
-    return;
-  const session = data.scrimmages?.sessions.find(
-    (s) =>
-      scrimmageKey(s.date) === game &&
-      s.myNumber === recap.number &&
-      s.skaters.some((p) => p.number === s.myNumber),
-  );
+  if (!recap || recap.gameId !== game) return;
+  const session = personalSession({ data, staff }, recap);
   if (session)
     return {
       page: "scrimmages",
@@ -82,10 +72,17 @@ export type ReviewProps = {
   game?: string;
   player?: string;
   example?: FilmExample;
+  reports?: {
+    picker: ReactNode;
+    team?: string;
+    goalies: boolean;
+    readings: Finding[];
+    reviews: Recap[];
+  };
+  busy?: boolean;
   onBack: () => void;
   resume?: ReviewReturn;
-  openReplay?: (visit: PlayerReplay, from: ReviewReturn) => void;
-  openFocus?: (detail: string, from: ReviewReturn) => void;
+  openVisit?: (visit: Visit, from: ReviewReturn) => void;
   practice: (
     drill: number,
     detail: string | undefined,
@@ -133,6 +130,9 @@ export type ReviewReturn = {
 };
 
 export type Surface = Pick<ReviewProps, "data" | "staff"> & {
+  busy?: boolean;
+  reports?: ReviewProps["reports"];
+  visit?: (target: Visit) => void;
   replay?: (visit: PlayerReplay) => void;
   learn?: (detail: string) => void;
   practice: (drill: number, detail?: string) => void;
@@ -148,6 +148,7 @@ export function reviewScope({
   game,
   player,
   example,
+  reports,
 }: ReviewProps) {
   return JSON.stringify([
     data.team,
@@ -158,25 +159,16 @@ export function reviewScope({
     player,
     data.hone && data.plus,
     example,
+    reports?.goalies,
   ]);
 }
 
-// A clip request is a one-time action. Remember the film room without opening
-// a video again, and pin even an implicit latest game before the feed changes.
-export function returnPage(page: Page, data: HoneData, staff: boolean): Page {
-  if (page.name === "film") {
-    const { subject, key, game } = page;
-    return { name: "film", subject, key, game };
-  }
-  if (page.name !== "review" || page.game) return page;
-  const id = staff ? page.player : data.practice.self?.id;
-  if (!id) return page;
-  const findings = staff
-    ? data.evidence?.players.find((p) => p.id === id)?.findings
-    : data.evidence?.personal;
-  const reviews = data.reviews?.filter((r) => r.personId === id);
-  const latest = gameDates(findings ?? [], reviews)[0];
-  return { ...page, game: latest?.id ?? (staff ? undefined : data.last?.id) };
+// An omitted game is the overall review. Returning from a drill must never
+// turn it into a specific game or replay a one-time clip request.
+export function returnPage(page: Page): Page {
+  if (page.name !== "film") return page;
+  const { subject, key, game } = page;
+  return { name: "film", subject, key, game };
 }
 
 export function personalGame(

@@ -16,5 +16,4 @@ export type Props = HomeProps & {
   onBack: () => void;
   filters: Filters;
   change: (settings: Filters) => void;
-  coach: (filters: Filters) => void;
 };

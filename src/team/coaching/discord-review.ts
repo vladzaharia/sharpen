@@ -18,6 +18,8 @@ import {
   teachingSetup,
 } from "./reads";
 import { printKey, printLabel } from "./replay-print";
+import { overallReview } from "./review-coach";
+import { personalSession, reviewHistory } from "./review-summary";
 import { scrimmageKey } from "./scrimmage-types";
 import { sampleTime } from "./time";
 import { topics } from "./topics";
@@ -92,12 +94,15 @@ function history(c: Training) {
   const { evidence, last, learning } = c.data;
   const recaps = c.staff
     ? []
-    : (c.data.reviews?.filter((r) => r.personId === c.actor.personId) ?? []);
+    : (reviewHistory(c.data, false)?.filter(
+        (r) => r.personId === c.actor.personId,
+      ) ?? []);
   // Keep dated team replay access even if all the decisions were personal.
   const dates = gameDates(
     (c.staff ? evidence?.team : evidence?.personal) ?? [],
     recaps,
   );
+  const overall = !c.staff && dates.length > 1;
   // A player may have chosen a team decision privately. The comparison
   // belongs to that fixture, without creating an individual observation.
   const latest = !c.staff && learning?.personal?.latest;
@@ -107,23 +112,67 @@ function history(c: Training) {
     dates.push({ id: last.id, title: last.title, at: last.startsAt });
   }
   dates.sort((a, b) => b.at - a.at);
-  return { recaps, dates };
+  return { recaps, dates, overall };
 }
 
 export function reviewButton(c: Training) {
   if (!c.data.hone || !c.data.plus || !c.data.evidence) return;
-  if (c.staff || history(c).dates.length)
-    return c.button("review", c.staff ? "Team review" : "My review");
+  if (c.staff) return c.button("review", "Team review");
+  const { dates, overall } = history(c);
+  if (dates.length)
+    return c.button("review", "My review", overall ? "overall" : "");
+}
+
+function games(
+  c: Training,
+  dates: ReturnType<typeof history>["dates"],
+  start: number,
+  current?: string,
+) {
+  return c.select(
+    "review",
+    "Choose a game",
+    dates.slice(start, start + 25).map((d) => ({
+      label: d.title || "Game",
+      value: keyOf(d.id),
+      description: dayLabel(d.at),
+      default: d.id === current,
+    })),
+  );
 }
 
 function review(c: Training, action: string) {
   const { evidence } = c.data;
   check(c.data.hone && c.data.plus && evidence, "Review unavailable.");
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
-  const { recaps, dates } = history(c);
+  const { recaps, dates, overall } = history(c);
   const title = c.staff ? "Team review" : "My review";
   const [selected] = c.arg.split(".");
   const key = action === "review" ? (c.value ?? selected) : selected;
+  // Only the player's private menu offers the multi-game view. Bookmarks,
+  // saved cues and corrections keep their original game.
+  if (action === "review" && key === "overall") {
+    const advice = overall && overallReview(source, recaps).advice;
+    if (!advice)
+      return c.page(title, ["Review unavailable"], [row(c.home, c.plan)]);
+    const { notes, next, goalie, topic, drill } = advice;
+    return c.page(
+      title,
+      [
+        ...notes.map((n) => `**${n.heading}**\n${n.text}`),
+        `**${goalie ? "Next shot" : "Next shift"}**\n${next}`,
+      ],
+      [
+        games(c, dates, 0),
+        ...drillLinks(
+          c,
+          topic ? [teachingSetup(topic)] : [],
+          topic ? undefined : drill,
+        ),
+        row(c.open("Full review", "review"), c.home, c.plan),
+      ],
+    );
+  }
   const index = key ? dates.findIndex((d) => keyOf(d.id) === key) : 0;
   const correcting = action === "mismatch" || action === "dispute";
   // A dated chart can outlive the recent recaps in My review.
@@ -208,11 +257,7 @@ function review(c: Training, action: string) {
   )
     lines.push(resultLineOf(c.sql, date.id) ?? "");
   // Only the same dated, confirmed jersey can link a recap to its shifts.
-  const session =
-    recap &&
-    c.data.scrimmages?.sessions.find(
-      (s) => scrimmageKey(s.date) === date.id && s.myNumber === recap.number,
-    );
+  const session = recap && personalSession(c, recap);
   const jersey = session && {
     scrimmage: session.date,
     number: session.myNumber,
@@ -264,19 +309,7 @@ function review(c: Training, action: string) {
     lines.push("No clear observations");
   const rows: MessageRows = [];
   const from = Math.floor(index / 25) * 25;
-  if (dates.length > 1)
-    rows.push(
-      c.select(
-        "review",
-        "Choose a game",
-        dates.slice(from, from + 25).map((d) => ({
-          label: d.title || "Game",
-          value: keyOf(d.id),
-          description: dayLabel(d.at),
-          default: d === date,
-        })),
-      ),
-    );
+  if (dates.length > 1) rows.push(games(c, dates, from, date.id));
   if (scoped.length > 1)
     rows.push(
       c.select(
@@ -311,8 +344,11 @@ function review(c: Training, action: string) {
       c.button("mismatch", "Wrong player?", `${game}.${keyOf(version)}`),
     );
   rows.push(row(...nav, c.home, c.plan));
+  const links = [];
+  if (overall) links.push(c.button("review", "Overall", "overall"));
   if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
-    rows.push(row(c.open("Full review", "review", date.id)));
+    links.push(c.open("Full review", "review", date.id));
+  if (links.length) rows.push(row(...links));
   const replay = c.data.replays?.find((r) => r.game === date.id);
   if (jersey) rows.push(row(c.open("Watch replay", { ...jersey, replay: 0 })));
   else if (replay) rows.push(row(c.open("Watch replay", "replays", replay.id)));
