@@ -776,6 +776,8 @@ async function runChecks() {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
           await button(t.page, "TrainAway").click();
           await heading(t.page, "TrainAway Training");
+          await button(t.page, "Filters").click();
+          await button(t.page, "All").waitFor();
           await assertReadable(
             t.page,
             '.hone-options .segmented > .button[aria-pressed="true"]',
