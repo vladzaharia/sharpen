@@ -79,6 +79,26 @@ describe("the guides under /docs", () => {
     expect(studies).not.toMatch(privateText);
   });
 
+  it("leads players and captains from the app guides to the right practice flow", () => {
+    const stride = article("/docs/player/app");
+    const rally = article("/docs/captain/game-day");
+    expect(stride).toContain('id="personal-log"');
+    expect(rally).toContain('id="practice"');
+    const practice = "/docs/captain/practice";
+    const plan = "/docs/player/ice-plan";
+    for (const path of ["/docs/player/onice", plan, "/docs/player/goalies"]) {
+      expect(stride, path).toContain(`href="${path}"`);
+      expect(article(path), path).toContain("Complete drill");
+    }
+    expect(rally).toContain(`href="${practice}"`);
+    expect(article(practice)).toContain(`href="${plan}#shared"`);
+    expect(article(practice)).toContain("End practice");
+    expect(article(plan)).toContain("Log completed drills");
+    expect(article(plan)).toContain(
+      'href="/docs/start/shortcuts#save-workout"',
+    );
+  });
+
   it("takes old drill bookmarks to Stride without forwarding query parameters", async () => {
     for (const host of [origin, "https://sharpen.here"]) {
       const page = new URL(publicUrl("/docs/training", host), host);
