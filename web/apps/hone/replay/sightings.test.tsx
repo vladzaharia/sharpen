@@ -214,15 +214,16 @@ describe("finding a jersey in one recording", () => {
       <Sightings number={0} times={[0]} now={0} jump={() => {}} />,
     );
     expect(html).toContain("Sightings of #0 · Color unclear");
-    expect(html).toContain("#0 · Color unclear · 1 sighting");
+    expect(html).toContain(">#0 · Color unclear<");
+    expect(html).toContain(">1 sighting<");
     expect(html).toContain('aria-label="Jump to #0 · Color unclear"');
     expect(html).toContain("0:00");
     expect(html.match(/<button[^>]+disabled/g)).toHaveLength(2);
-    expect(
-      renderToStaticMarkup(
-        <Sightings number={99} times={[0, 61.8]} now={20} jump={() => {}} />,
-      ),
-    ).toContain("#99 · Color unclear · 2 sightings");
+    const many = renderToStaticMarkup(
+      <Sightings number={99} times={[0, 61.8]} now={20} jump={() => {}} />,
+    );
+    expect(many).toContain(">#99 · Color unclear<");
+    expect(many).toContain(">2 sightings<");
   });
 
   it.each([
@@ -236,7 +237,8 @@ describe("finding a jersey in one recording", () => {
         <Sightings number={key} times={[0, 25]} now={0} jump={() => {}} />,
       );
       expect(html).toContain(`aria-label="Sightings of ${label}"`);
-      expect(html).toContain(`${label} · 2 sightings`);
+      expect(html).toContain(`>${label}<`);
+      expect(html).toContain(">2 sightings<");
       expect(html).toContain(`aria-label="Jump to ${label}"`);
       expect(html).not.toContain(`#${key}`);
     },

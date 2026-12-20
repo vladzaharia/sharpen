@@ -144,9 +144,11 @@ const focus: Partial<Record<Metric, string>> = {
 
 export function Advice({
   moment,
+  inline,
   practice,
 }: {
   moment: Moment;
+  inline?: boolean;
   practice?: (i: number, setup: string) => void;
 }) {
   const { key, matched, goalie } = moment;
@@ -156,6 +158,12 @@ export function Advice({
   const counter =
     opponent && matched && goalie ? goalieCounters[key] : undefined;
   const skaters = goalie && !counter && topic.kind !== "goalie";
+  const heading =
+    inline && moment.scope === "You"
+      ? "My focus"
+      : inline && moment.scope === "Team"
+        ? "Team focus"
+        : "Next time";
   const drill = skaters ? undefined : drillFor(key, opponent && goalie);
   return (
     <>
@@ -173,7 +181,7 @@ export function Advice({
                 ? counter
                   ? "In net"
                   : "How to counter"
-                : "Next time"}
+                : heading}
           </h2>
           <p>{counter?.action ?? topic.action}</p>
           {!counter && topic.more && (

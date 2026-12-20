@@ -82,6 +82,15 @@ function paired(reads, seconds, part = Math.floor(seconds / partSeconds)) {
   );
 }
 
+/** @param {Page} page @param {boolean} [open] */
+async function settings(page, open = true) {
+  const trigger = button(page, "Replay settings");
+  if (((await trigger.getAttribute("aria-expanded")) === "true") !== open)
+    await trigger.click();
+  const panel = page.getByRole("region", { name: "Replay settings" });
+  assert.equal(await panel.isVisible(), open);
+}
+
 /** @param {Harness} t @param {Traffic} traffic @param {string} action @param {string} id @param {number} at */
 async function openReplay({ page, errors }, traffic, action, id, at) {
   const start = traffic.replays.length;
@@ -92,8 +101,35 @@ async function openReplay({ page, errors }, traffic, action, id, at) {
   await frame(page, "blue");
   assert.deepEqual(errors, []);
   assert.equal(Number(await clock(page).inputValue()), at, action);
-  assert.ok(await radio(page, "Auto").isChecked());
   await button(page, "Play").waitFor();
+  const toolbar = page.getByRole("group", { name: "Playback", exact: true });
+  const compact = await toolbar.evaluate((root) => {
+    /** @param {Element | null} node */
+    const center = (node) => {
+      if (!node) throw Error("Missing replay control");
+      const rect = node.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    };
+    const first = center(root.querySelector(".rp-transport"));
+    const last = center(root.querySelector(".rp-extras"));
+    return root.scrollWidth <= root.clientWidth && Math.abs(first - last) <= 1;
+  });
+  assert.ok(compact, "One row of playback controls");
+  assert.equal(
+    await page.getByRole("switch", { name: "Mark skaters" }).count(),
+    0,
+  );
+  if (await radio(page, "Auto").isVisible())
+    assert.ok(await radio(page, "Auto").isChecked());
+  else {
+    await settings(page);
+    assert.ok(await radio(page, "Auto").isChecked());
+    await button(page, "Zoom in").press("Escape");
+    assert.equal(
+      await button(page, "Replay settings").getAttribute("aria-expanded"),
+      "false",
+    );
+  }
   const reads = traffic.replays.slice(start);
   assert.equal(reads[0]?.kind, "index");
   assert.ok(
@@ -153,7 +189,10 @@ async function controls(page, traffic) {
     traffic.replays.slice(before).filter((r) => r.kind === "sightings").length,
     1,
   );
-  await marks.check();
+  await button(page, "Follow #").press("Enter");
+  await picker.waitFor();
+  assert.ok(await marks.isChecked());
+  assert.ok(await picker.evaluate((node) => node === document.activeElement));
   await picker.selectOption({ label: "#85 · Purple · 0:33" });
   await button(page, "Stop following").waitFor();
   assert.equal(await clock(page).inputValue(), "33.1");
@@ -178,6 +217,7 @@ async function controls(page, traffic) {
   assert.equal(await clock(page).inputValue(), "2.1");
   await marks.uncheck();
   await picker.waitFor({ state: "hidden" });
+  await settings(page, false);
   await clock(page).fill("76");
   await frame(page, "green");
   assert.equal(Number(await clock(page).inputValue()), 76);
@@ -219,6 +259,7 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
       );
     }
     await capture();
+    await settings(page);
     if (number)
       await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
     await controls(page, traffic);
@@ -407,7 +448,9 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(page, "Previous position").click();
   await page.locator(".rp-sheet polyline").waitFor({ state: "attached" });
   assert.equal(await clock(page).inputValue(), "29.6");
-  await page.getByRole("switch", { name: "Trail on video" }).check();
+  await settings(page);
+  await page.getByRole("switch", { name: "Skater trail" }).check();
+  await settings(page, false);
   await map.scrollIntoViewIfNeeded();
   await capture?.(t, staff ? "rally-line" : "stride-line");
   await jerseyMap.selectOption({ label: "#85 · Purple" });
@@ -421,6 +464,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.ok(landed >= 30 && landed < 40);
   const chart = page.getByRole("region", { name: "Jersey timeline" });
   const paths = button(chart, "Puck paths");
+  await settings(page);
   const trail = page.getByRole("switch", { name: "Puck trail" });
   assert.equal(await trail.isChecked(), false);
   await paths.press("Home");
@@ -435,6 +479,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(page, "Next path · 0:30.4").waitFor();
   assert.equal(await clock(page).inputValue(), "34.2");
   await trail.uncheck();
+  await settings(page, false);
   assert.equal(await page.locator(".rp-sheet .rp-puck-dots").count(), 0);
   await chart.scrollIntoViewIfNeeded();
   const fit = button(chart, "Fit marks");
@@ -493,7 +538,9 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   );
   await privateScreen(page);
   await button(page, "Player view").click();
+  await settings(page);
   await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
+  await settings(page, false);
   await button(page, "Outlet support").first().click();
   await frame(page, "blue");
   assert.equal(await clock(page).inputValue(), "33");
@@ -515,6 +562,11 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     await page.locator(".rp-inline-advice").count(),
     t.size[1] >= 1100 ? 0 : 1,
   );
+  if (t.size[1] < 1100)
+    await page
+      .locator(".rp-inline-advice")
+      .getByRole("heading", { name: "Team focus", exact: true })
+      .waitFor();
   await capture?.(t, staff ? "rally-frames" : "stride-frames");
   await button(page, "Low outlet").click();
   await page
@@ -537,6 +589,11 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   if (!staff) {
     await button(page, "Wall receptions").click();
     await frame(page, "blue");
+    if (t.size[1] < 1100)
+      await page
+        .locator(".rp-inline-advice")
+        .getByRole("heading", { name: "My focus", exact: true })
+        .waitFor();
     // The default director is opposite each print. Require the decoded
     // shirt view at both timestamps, then the director at the decision.
     await button(jersey, "Show #19 · Blue at 1:54.2").click();

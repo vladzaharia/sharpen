@@ -121,7 +121,7 @@ function player(selection?: number | null) {
     />,
   );
   const map = html
-    .split('aria-label="Player view"')[1]
+    .split('<section class="rp-map" aria-label="Player view"')[1]
     ?.split('class="rp-log"')[0];
   const main = html.split('class="rp-log"')[1];
   if (!map || !main) throw Error("Missing map or main timeline");
