@@ -47,9 +47,17 @@ function pending<T>() {
 class Video extends EventTarget {
   src = "";
   currentSrc = "";
-  currentTime = 0;
+  // Native playback moves the playhead without issuing a script seek.
+  playhead = 0;
+  get currentTime() {
+    return this.playhead;
+  }
+  set currentTime(value: number) {
+    this.playhead = value;
+  }
   playbackRate = 1;
   readyState = 0;
+  networkState = 2;
   seeking = false;
   ended = false;
   paused = true;
@@ -77,11 +85,29 @@ class Video extends EventTarget {
   event(type: string) {
     this.dispatchEvent(new Event(type));
   }
-  metadata() {
+  metadataOnly() {
+    this.currentSrc = this.src;
     this.readyState = 1;
     this.event("loadedmetadata");
+  }
+  metadata() {
+    this.metadataOnly();
     this.readyState = 4;
     this.event("loadeddata");
+  }
+  suspend() {
+    this.networkState = 1;
+    this.event("suspend");
+  }
+  buffered() {
+    this.metadata();
+    this.event("canplay");
+    this.event("canplaythrough");
+    this.suspend();
+  }
+  seeked() {
+    this.seeking = false;
+    this.event("seeked");
   }
   present(time = this.currentTime) {
     const draw = this.draw;
@@ -93,6 +119,15 @@ class Video extends EventTarget {
     this.event("pause");
     this.event("ended");
   }
+}
+
+// A same-time assignment still starts a native seek. Deliver its completion
+// separately so the caller can check what was visible before the new pixels.
+function recordSeeks(v: Video) {
+  return vi.spyOn(v, "currentTime", "set").mockImplementation((value) => {
+    v.seeking = true;
+    v.playhead = value;
+  });
 }
 
 beforeEach(() => {
@@ -141,6 +176,10 @@ function setup(
     const queue = [...frames.values()];
     frames.clear();
     for (const frame of queue) frame(0);
+  }
+  function drain(untilSeek?: Video) {
+    // Bound a broken redraw loop without depending on its retry count.
+    for (let i = 0; i < 256 && frames.size && !untilSeek?.seeking; i++) paint();
   }
   const live = new Set<string>();
   const created = vi.fn((blob: Blob) => {
@@ -194,8 +233,10 @@ function setup(
     live,
     videos,
     video,
+    probe,
     frames,
     paint,
+    drain,
   };
 }
 
@@ -1608,7 +1649,627 @@ describe("skipped replay samples", () => {
   });
 });
 
+describe("range replay autoplay", () => {
+  function start(at = 10.25, first = "movie") {
+    const map = pending<Response>();
+    const replay = setup(async () => map.promise, index, movie);
+    replay.deck.cue(10.25, 12.25, at);
+    replay.deck.play();
+    const v = replay.video(0);
+    const seek = recordSeeks(v);
+    if (first === "movie") v.buffered();
+    replay.drain();
+    expect(replay.last()).toMatchObject({
+      playing: true,
+      loading: true,
+      seconds: at,
+    });
+    expect(v.play).not.toHaveBeenCalled();
+    expect(seek).not.toHaveBeenCalled();
+    expect(replay.frame).not.toHaveBeenCalled();
+    async function admit() {
+      map.resolve(response(4, true));
+      await flush();
+    }
+    return { ...replay, map, v, seek, admit };
+  }
+
+  it("starts at the selected cue after authorization and keeps later paused seeks still", async () => {
+    const r = start(11.5);
+    await r.admit();
+    expect(r.v).toMatchObject({
+      muted: true,
+      playsInline: true,
+      paused: false,
+    });
+    expect(r.v.play).toHaveBeenCalledOnce();
+    expect(r.seek).toHaveBeenCalledExactlyOnceWith(1.25 + 0.5e-6);
+    r.paint();
+    expect(r.frame).not.toHaveBeenCalled();
+    r.v.seeked();
+    r.drain();
+    expect(r.frame).toHaveBeenCalledExactlyOnceWith(r.v, 11.5, [
+      4,
+      6,
+      50,
+      80,
+      null,
+    ]);
+    expect(r.last()).toMatchObject({ playing: true, loading: false });
+    const stale = r.v.draw;
+    r.deck.pause();
+    r.deck.seek(10.75);
+    stale?.(1.4);
+    expect(r.frame).toHaveBeenCalledOnce();
+    r.v.seeked();
+    r.drain();
+    expect(r.frame).toHaveBeenLastCalledWith(r.v, 10.75, [4, 2, 50, 80, null]);
+    expect(r.last()).toMatchObject({
+      playing: false,
+      loading: false,
+      seconds: 10.75,
+    });
+    expect(r.v.paused).toBe(true);
+    expect(r.v.play).toHaveBeenCalledOnce();
+    expect(r.calls()).toEqual([[4, true]]);
+    expect(r.error).not.toHaveBeenCalled();
+    r.deck.dispose();
+  });
+
+  it.each([
+    { first: "movie", callbacks: true },
+    { first: "map", callbacks: true },
+    { first: "movie", callbacks: false },
+    { first: "map", callbacks: false },
+  ])(
+    "recovers blocked autoplay for manual Play ($first first, native callbacks $callbacks)",
+    async ({ first, callbacks }) => {
+      const r = start(10.25, first);
+      if (!callbacks)
+        Object.defineProperty(r.v, "requestVideoFrameCallback", {
+          value: undefined,
+        });
+      r.v.play.mockRejectedValueOnce(
+        new DOMException("Gesture required", "NotAllowedError"),
+      );
+      r.probe.getImageData.mockReturnValue({ data: [0, 0, 0, 0] });
+      await r.admit();
+      if (first === "map") r.v.buffered();
+      r.drain(r.v);
+      // WebKit's animation-only path must first find an opaque picture. A
+      // native decoder already tried to play and fell back to paused loading.
+      expect(r.v.play).toHaveBeenCalledTimes(callbacks ? 1 : 0);
+      expect(r.last()).toMatchObject({ playing: !callbacks, loading: true });
+      expect(r.seek).toHaveBeenCalledExactlyOnceWith(0);
+      expect(r.frame).not.toHaveBeenCalled();
+      r.probe.getImageData.mockReturnValue({ data: [0, 0, 0, 255] });
+      r.v.seeked();
+      r.paint();
+      await flush();
+      r.drain();
+      expect(r.error).toHaveBeenCalledExactlyOnceWith("blocked");
+      expect(r.frame).toHaveBeenCalledExactlyOnceWith(r.v, 10.25, [
+        4,
+        0,
+        50,
+        80,
+        null,
+      ]);
+      expect(r.last()).toMatchObject({ playing: false, loading: false });
+      expect(r.v.play).toHaveBeenCalledOnce();
+      r.deck.play();
+      r.v.playhead = 0.4;
+      if (callbacks) r.v.present();
+      else r.paint();
+      expect(r.last()).toMatchObject({
+        playing: true,
+        loading: false,
+        seconds: 10.65,
+      });
+      expect(r.frame).toHaveBeenCalledTimes(2);
+      expect(r.frame).toHaveBeenLastCalledWith(r.v, 10.65, [
+        4,
+        2,
+        50,
+        80,
+        null,
+      ]);
+      expect(r.seek).toHaveBeenCalledOnce();
+      expect(r.v.paused).toBe(false);
+      expect(r.v.play).toHaveBeenCalledTimes(2);
+      expect(r.v.load).toHaveBeenCalledOnce();
+      expect(r.calls()).toEqual([[4, true]]);
+      expect(r.error).toHaveBeenCalledOnce();
+      r.deck.dispose();
+    },
+  );
+
+  it("wakes an idle metadata-only decoder for autoplay without native callbacks", async () => {
+    const r = start(10.25, "map");
+    Object.defineProperty(r.v, "requestVideoFrameCallback", {
+      value: undefined,
+    });
+    await r.admit();
+    r.v.metadataOnly();
+    r.v.suspend();
+    r.drain(r.v);
+    expect(r.seek).toHaveBeenCalledExactlyOnceWith(0);
+    expect(r.v.play).not.toHaveBeenCalled();
+    expect(r.frame).not.toHaveBeenCalled();
+    r.v.readyState = 4;
+    r.v.seeked();
+    r.paint();
+    expect(r.v.play).not.toHaveBeenCalled();
+    r.paint();
+    expect(r.frame).toHaveBeenCalledOnce();
+    expect(r.v.play).toHaveBeenCalledOnce();
+    expect(r.last()).toMatchObject({
+      playing: true,
+      loading: false,
+      seconds: 10.25,
+    });
+    r.deck.dispose();
+    expect(r.frames.size).toBe(0);
+  });
+
+  it("recovers metadata-only suspension when the autoplay rejection arrives after the idle probe", async () => {
+    const play = pending<void>();
+    const { deck, video, drain, frame, last, error } = setup(
+      undefined,
+      index,
+      movie,
+    );
+    deck.cue(10.25, 12.25);
+    deck.play();
+    const v = video(0);
+    const seek = recordSeeks(v);
+    v.play.mockReturnValueOnce(play.promise);
+    v.metadataOnly();
+    v.suspend();
+    await flush();
+    drain();
+    expect(v.play).toHaveBeenCalledOnce();
+    expect(seek).not.toHaveBeenCalled();
+    play.reject(new DOMException("Gesture required", "NotAllowedError"));
+    await flush();
+    expect(error).toHaveBeenCalledExactlyOnceWith("blocked");
+    drain(v);
+    expect(seek).toHaveBeenCalledExactlyOnceWith(0);
+    expect(frame).not.toHaveBeenCalled();
+    v.readyState = 4;
+    v.seeked();
+    drain();
+    expect(last()).toMatchObject({
+      playing: false,
+      loading: false,
+      seconds: 10.25,
+    });
+    expect(frame).toHaveBeenCalledOnce();
+    expect(v.play).toHaveBeenCalledOnce();
+    deck.dispose();
+  });
+
+  it.each(["pause", "hide"])(
+    "cancels pending autoplay on %s before the map arrives",
+    async (action) => {
+      const r = start();
+      if (action === "pause") r.deck.pause();
+      else {
+        Object.assign(document, { hidden: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      await r.admit();
+      r.drain();
+      expect(r.frame).toHaveBeenCalledOnce();
+      expect(r.last()).toMatchObject({ playing: false, loading: false });
+      expect(r.v.play).not.toHaveBeenCalled();
+      expect(r.error).not.toHaveBeenCalled();
+      r.deck.dispose();
+    },
+  );
+
+  it("prevents autoplay and manual retry after the map denies access", async () => {
+    const r = start(11.5);
+    r.clear.mockClear();
+    r.map.resolve(new Response(null, { status: 403 }));
+    await flush();
+    r.v.event("canplay");
+    r.deck.play();
+    r.v.present();
+    r.drain();
+    expect(r.error).toHaveBeenCalledExactlyOnceWith("revoked");
+    expect(r.load.mock.calls[0]?.[2].aborted).toBe(true);
+    expect(r.clear).toHaveBeenCalledOnce();
+    expect(r.v.src).toBe("");
+    expect(r.v.play).not.toHaveBeenCalled();
+    expect(r.seek).not.toHaveBeenCalled();
+    expect(r.frame).not.toHaveBeenCalled();
+    expect(r.calls()).toEqual([[4, true]]);
+    expect(r.created).not.toHaveBeenCalled();
+    expect(r.last()).toMatchObject({ playing: false, loading: false });
+  });
+});
+
 describe("cookie-authenticated range playback", () => {
+  it("paints a paused range movie on canplay without loadeddata or a frame callback", async () => {
+    const { deck, video, frame, last, drain, frames, calls, created } = setup(
+      undefined,
+      index,
+      movie,
+    );
+    deck.seek(10.25);
+    await flush();
+    const v = video(0);
+    const seek = recordSeeks(v);
+    v.metadataOnly();
+    const stale = v.draw;
+    v.readyState = 3;
+    v.event("canplay");
+    // One transparent probe followed by opaque black needs no seek.
+    drain();
+    expect(frame).toHaveBeenCalledExactlyOnceWith(v, 10.25, [
+      4,
+      0,
+      50,
+      80,
+      null,
+    ]);
+    stale?.(0);
+    expect(frame).toHaveBeenCalledOnce();
+    expect(seek).not.toHaveBeenCalled();
+    expect(last()).toMatchObject({ loading: false, playing: false });
+    expect(v.play).not.toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+    expect(calls()).toEqual([[4, true]]);
+    expect(created).not.toHaveBeenCalled();
+    deck.dispose();
+  });
+
+  it.each(["before", "after"])(
+    "recovers metadata-only suspension %s the map with a single paused seek",
+    async (order) => {
+      const { deck, video, frame, drain, last, calls, error } = setup(
+        undefined,
+        index,
+        movie,
+      );
+      deck.seek(10.25);
+      if (order === "after") await flush();
+      const v = video(0);
+      const seek = recordSeeks(v);
+      v.metadataOnly();
+      v.suspend();
+      if (order === "before") {
+        drain();
+        expect(seek).not.toHaveBeenCalled();
+        await flush();
+      }
+      drain(v);
+      expect(seek).toHaveBeenCalledExactlyOnceWith(0);
+      deck.redraw();
+      expect(last()).toMatchObject({ loading: true, playing: false });
+      expect(frame).not.toHaveBeenCalled();
+      v.readyState = 4;
+      v.seeked();
+      drain();
+      expect(frame).toHaveBeenCalledExactlyOnceWith(v, 10.25, [
+        4,
+        0,
+        50,
+        80,
+        null,
+      ]);
+      expect(last()).toMatchObject({ playing: false, loading: false });
+      expect(v.play).not.toHaveBeenCalled();
+      expect(seek).toHaveBeenCalledOnce();
+      expect(calls()).toEqual([[4, true]]);
+      expect(error).not.toHaveBeenCalled();
+      deck.dispose();
+    },
+  );
+
+  it("ends a metadata-only stall when the decoder ignores the same-time seek", async () => {
+    const { deck, video, frame, drain, error, last } = setup(
+      undefined,
+      index,
+      movie,
+    );
+    deck.seek(10.25);
+    await flush();
+    const v = video(0);
+    // Simulate a decoder that remains idle after a write to its current time.
+    const seek = vi.spyOn(v, "currentTime", "set").mockImplementation(() => {});
+    v.metadataOnly();
+    v.suspend();
+    drain();
+    v.suspend();
+    drain();
+    expect(seek).toHaveBeenCalledExactlyOnceWith(0);
+    expect(v.play).not.toHaveBeenCalled();
+    expect(frame).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledExactlyOnceWith("unavailable");
+    expect(last()).toMatchObject({ loading: false, playing: false });
+    expect(v.src).toBe("");
+  });
+
+  it.each([
+    "loading",
+    "seeking",
+    "playing",
+    "other source",
+    "bearer",
+    "disposed",
+  ])(
+    "does not wake a suspended decoder when %s at paint time",
+    async (mode) => {
+      const { deck, video, paint, frame, frames } = setup(
+        undefined,
+        index,
+        mode === "bearer" ? undefined : movie,
+      );
+      deck.cue(10.25, 12.25);
+      await flush();
+      const v = video(0);
+      const seek = recordSeeks(v);
+      v.metadataOnly();
+      v.suspend();
+      if (mode === "loading") v.networkState = 2;
+      if (mode === "seeking") v.seeking = true;
+      if (mode === "playing") deck.play();
+      if (mode === "other source") v.currentSrc = movie(5).href;
+      if (mode === "disposed") deck.dispose();
+      paint();
+      expect(seek).not.toHaveBeenCalled();
+      expect(frame).not.toHaveBeenCalled();
+      deck.dispose();
+      expect(frames.size).toBe(0);
+    },
+  );
+
+  it.each([
+    { at: 10.25, end: 12.25, target: 0, tick: 0 },
+    { at: 11.5, end: 12.25, target: 1.25 + 0.5e-6, tick: 6 },
+    { at: 11.5, end: 11.50000025, target: 1.25, tick: 6 },
+  ])(
+    "recovers transparent pixels after a slow map at $at before $end without Play",
+    async ({ at, end, target, tick }) => {
+      const map = pending<Response>();
+      const {
+        deck,
+        video,
+        frame,
+        drain,
+        probe,
+        calls,
+        last,
+        frames,
+        error,
+        created,
+      } = setup(async () => map.promise, index, movie);
+      deck.cue(10.25, end, at);
+      const v = video(0);
+      const seek = recordSeeks(v);
+      // Chrome has already fired all readiness events at local zero. Until
+      // the decoder seeks again, even HAVE_ENOUGH_DATA yields no pixels.
+      let alpha = 0;
+      probe.getImageData
+        .mockReset()
+        .mockImplementation(() => ({ data: [0, 0, 0, alpha] }));
+      v.buffered();
+      drain();
+      expect(v).toMatchObject({
+        paused: true,
+        readyState: 4,
+        currentTime: 0,
+        src: movie(4).href,
+      });
+      expect(seek).not.toHaveBeenCalled();
+      expect(probe.drawImage).not.toHaveBeenCalled();
+      map.resolve(response(4, true));
+      await flush();
+      if (target) {
+        expect(seek).toHaveBeenCalledExactlyOnceWith(target);
+        seek.mockClear();
+        v.seeked();
+      }
+      drain(v);
+      expect(probe.drawImage).toHaveBeenCalled();
+      expect(seek).toHaveBeenCalledExactlyOnceWith(target);
+      expect(last()).toMatchObject({
+        loading: true,
+        playing: false,
+        seconds: at,
+      });
+      expect(frame).not.toHaveBeenCalled();
+      alpha = 255;
+      v.seeked();
+      drain();
+      expect(frame).toHaveBeenCalledExactlyOnceWith(v, at, [
+        4,
+        tick,
+        50,
+        80,
+        null,
+      ]);
+      expect(last()).toEqual({
+        seconds: at,
+        loading: false,
+        playing: false,
+        ended: false,
+      });
+      expect(frames.size).toBe(0);
+      expect(seek).toHaveBeenCalledOnce();
+      expect(v.play).not.toHaveBeenCalled();
+      expect(v.load).toHaveBeenCalledOnce();
+      expect(calls()).toEqual([[4, true]]);
+      expect(created).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      deck.dispose();
+    },
+  );
+
+  it("stops probing and releases a range movie that stays transparent after recovery", async () => {
+    const {
+      deck,
+      video,
+      frame,
+      probe,
+      error,
+      drain,
+      frames,
+      last,
+      load,
+      clear,
+    } = setup(undefined, index, movie);
+    deck.seek(10.25);
+    await flush();
+    clear.mockClear();
+    const v = video(0);
+    const seek = recordSeeks(v);
+    probe.getImageData.mockReturnValue({ data: [0, 0, 0, 0] });
+    v.metadata();
+    drain(v);
+    expect(seek).toHaveBeenCalledExactlyOnceWith(0);
+    v.seeked();
+    drain();
+    expect(error).toHaveBeenCalledExactlyOnceWith("unavailable");
+    expect(last()).toMatchObject({ loading: false, playing: false });
+    expect(clear).toHaveBeenCalledOnce();
+    expect(load.mock.calls[0]?.[2].aborted).toBe(true);
+    expect(v.src).toBe("");
+    expect(v.draw).toBeUndefined();
+    expect(frames.size).toBe(0);
+    expect(frame).not.toHaveBeenCalled();
+    expect(v.play).not.toHaveBeenCalled();
+    expect(seek).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the current movie playing while its paused successor has no pixels", async () => {
+    const { deck, video, probe, drain, error, last, frame } = setup(
+      undefined,
+      index,
+      movie,
+    );
+    deck.cue(10.25, 14.25);
+    deck.play();
+    await flush();
+    const a = video(0),
+      b = video(1);
+    const seek = recordSeeks(b);
+    a.metadata();
+    a.present();
+    // An idle, preloaded successor can be transparent until it starts.
+    probe.getImageData.mockReturnValue({ data: [0, 0, 0, 0] });
+    b.metadata();
+    drain();
+    expect(seek).not.toHaveBeenCalled();
+    expect(b.play).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    a.present(1.5);
+    expect(last()).toMatchObject({ playing: true, seconds: 11.75 });
+    a.end();
+    expect(b.play).toHaveBeenCalledOnce();
+    probe.getImageData.mockReturnValue({ data: [0, 0, 0, 255] });
+    b.present(0);
+    drain();
+    expect(frame.mock.lastCall?.slice(0, 3)).toEqual([
+      b,
+      12.25,
+      [5, 0, 50, 80, null],
+    ]);
+    expect(error).not.toHaveBeenCalled();
+    deck.dispose();
+  });
+
+  it("waits for the map and the selected mid-part picture when canplay arrives first", async () => {
+    const map = pending<Response>();
+    const { deck, video, frame, calls, last, paint, drain } = setup(
+      async () => map.promise,
+      index,
+      movie,
+    );
+    deck.cue(10.25, 12.25);
+    const v = video(0);
+    v.metadataOnly();
+    v.suspend();
+    deck.seek(11.5);
+    v.readyState = 3;
+    v.event("canplay");
+    paint();
+    deck.redraw();
+    expect(last()).toMatchObject({
+      loading: true,
+      playing: false,
+      seconds: 11.5,
+    });
+    expect(v.play).not.toHaveBeenCalled();
+    expect(frame).not.toHaveBeenCalled();
+    // The available pixels are still the first picture of the part.
+    const seek = recordSeeks(v);
+    map.resolve(response(4, true));
+    await flush();
+    expect(seek).toHaveBeenCalledExactlyOnceWith(1.25 + 0.5e-6);
+    paint();
+    expect(frame).not.toHaveBeenCalled();
+    v.seeked();
+    drain();
+    expect(seek).toHaveBeenCalledOnce();
+    expect(frame).toHaveBeenCalledExactlyOnceWith(v, 11.5, [
+      4,
+      6,
+      50,
+      80,
+      null,
+    ]);
+    expect(last()).toMatchObject({ loading: false, playing: false });
+    expect(v.play).not.toHaveBeenCalled();
+    expect(calls()).toEqual([[4, true]]);
+    deck.dispose();
+  });
+
+  it.each(["denied", "dismissed"])(
+    "discards a paused decoder and late media events when its map is %s",
+    async (reason) => {
+      const map = pending<Response>();
+      const { deck, video, frame, load, error, paint, frames, clear } = setup(
+        async () => map.promise,
+        index,
+        movie,
+      );
+      deck.seek(10.25);
+      const v = video(0);
+      const seek = recordSeeks(v);
+      clear.mockClear();
+      v.metadataOnly();
+      v.suspend();
+      v.readyState = 3;
+      v.event("canplay");
+      if (reason === "dismissed") deck.dispose();
+      map.resolve(
+        reason === "denied"
+          ? new Response(null, { status: 403 })
+          : response(4, true),
+      );
+      await flush();
+      expect(load.mock.calls[0]?.[2].aborted).toBe(true);
+      expect(v.src).toBe("");
+      expect(v.draw).toBeUndefined();
+      expect(clear).toHaveBeenCalledOnce();
+      v.event("canplay");
+      v.event("loadeddata");
+      v.present();
+      paint();
+      deck.redraw();
+      expect(frames.size).toBe(0);
+      expect(v.play).not.toHaveBeenCalled();
+      expect(seek).not.toHaveBeenCalled();
+      expect(frame).not.toHaveBeenCalled();
+      if (reason === "denied")
+        expect(error).toHaveBeenCalledExactlyOnceWith("revoked");
+      else expect(error).not.toHaveBeenCalled();
+    },
+  );
+
   it("authenticates the exact decoder and both URLs only for its lifetime", async () => {
     const { deck, video, frame } = setup(undefined, index, movie);
     deck.seek(10.25);
