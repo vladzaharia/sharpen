@@ -13,6 +13,8 @@ export type Screen =
   | "onice"
   | "away"
   | "hub"
+  | "focus"
+  | "example"
   | "prep"
   | "scrimmages"
   | "replays"
@@ -67,6 +69,10 @@ export function honeEntry(
   hash = "",
 ): Visit {
   switch (section) {
+    case "example":
+      return { page: section, game, detail };
+    case "focus":
+      return { page: section, detail };
     case "scrimmages":
     case "replays":
       return {
@@ -123,11 +129,18 @@ export function honeHistory(
     | Screen
     | "back"
     | Visit
-    | { page: number; detail?: string; fromReview: ReviewReturn }
+    | { page: number | "focus"; detail?: string; fromReview: ReviewReturn }
     | (PlayerReplay & { fromReview: ReviewReturn })
-    | { page: number; detail: string; fromReplay: ReplayReturn }
-    | { filter: Filters },
+    | { page: number | "focus"; detail: string; fromReplay: ReplayReturn }
+    | { filter: Filters }
+    | { choose: string },
 ): Visit[] {
+  if (typeof next === "object" && "choose" in next) {
+    const last = stack.at(-1);
+    return last?.page === "focus"
+      ? [...stack.slice(0, -1), { ...last, detail: next.choose }]
+      : stack;
+  }
   if (typeof next === "object" && "filter" in next) {
     const current = stack.at(-1);
     return current
@@ -153,6 +166,7 @@ export function honeHistory(
   }
   if (typeof next === "object" && "at" in next && next.page === "scrimmages") {
     const { game, detail } = next;
+    if (stack.at(-1)?.page !== "scrimmages") return [...stack, next];
     return [...stack.slice(0, -1), { page: "scrimmages", game, detail }, next];
   }
   if (typeof next === "object") return [...stack, next];

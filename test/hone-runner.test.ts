@@ -2311,7 +2311,7 @@ describe("Hone+ replay transfer", () => {
       if (kind === "scrimmage") {
         await checkHighlightAccess(await locateGame(h, skater), [shot]);
         expect(listings).toMatchObject([
-          { game: req.gameId, startsAt, seconds: 3600 },
+          { game: req.gameId, kind: "scrimmage", startsAt, seconds: 3600 },
         ]);
         expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
           replay,

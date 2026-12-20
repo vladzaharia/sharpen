@@ -2,19 +2,35 @@ import { finishedGame, seatOf } from "../smartmatch/evidence";
 import { lineupSettings } from "../smartmatch/method";
 import type { Signals } from "../smartmatch/projection";
 import type { Role } from "../smartmatch/rating";
+import { type Evidence, evidence, jobKey } from "./evidence";
 import { assignedNumbers, linkedFixture, resolvedOpponent } from "./identity";
+import type { Finding, Metric } from "./topics";
 
 export { type OpponentKey, opponentKey } from "./identity";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Pressure = "one" | "two";
 type Skill = "support" | "retrieval" | "finish";
-type Advisory = {
+/** An existing staff film destination, never a new playback grant. */
+export type PressureExample = {
+  kind: "clip";
   pressure: Pressure;
+  game: string;
+  startsAt: number;
+  watch: string;
+  at: number;
+} & (
+  | { subject: "team"; key: "press1" | "press2" }
+  | { subject: "scout"; opponent: string; key: Metric }
+);
+export type Advisory = {
+  pressure: Pressure;
+  matched: number;
   games: number;
   attempts: number;
   unclear: number;
   reviewedOnly: true;
+  examples?: PressureExample[];
 };
 type Target = {
   id: string;
@@ -60,6 +76,8 @@ export function signalRevision(
   sql: Sql,
   teamId: string,
   gameId: string,
+  nowSeconds?: number,
+  report?: Evidence,
 ): string {
   const target = targetGame(sql, teamId, gameId);
   if (!target) return "";
@@ -77,7 +95,8 @@ export function signalRevision(
     target.game,
     target.ref,
     jobs,
-    jobs.length ? reviewed(sql, target) : null,
+    // Bind the actual selection. Passage of time alone is not a revision.
+    jobs.length ? reviewed(sql, target, nowSeconds, report) : null,
   ]);
 }
 
@@ -152,50 +171,185 @@ function trend(history: History) {
   if (one) return { pressure: "one" as const, ...one };
 }
 
-type Exit = { game: number; at: number; two: number | null };
+type Exit = {
+  job: string;
+  game: number;
+  at: number;
+  pressure: Pressure | null;
+  source: string;
+  clip: string | null;
+  scout: number;
+};
+type Attempt = Pick<Exit, "game" | "at" | "pressure"> & { reads: Exit[] };
+const micros = (at: number) => Math.round(at * 1e6);
+
 // The other side applies pressure. Count an exit once even when the two
 // scouting depths cite different frames of it. A conflict stays unclear.
 function reviewedExits(rows: Exit[]) {
-  const history: History = new Map();
-  let last: Exit | undefined;
+  // Rows arrive in game-clock order. Resolve agreement across all calls,
+  // including those whose footage has expired, before choosing examples.
+  const sources = new Map<string, Attempt>();
+  const attempts: Attempt[] = [];
   for (const row of rows) {
-    if (last && last.game === row.game && row.at - last.at < 2) {
-      if (row.two !== last.two) last.two = null;
-      continue;
+    const key = JSON.stringify([row.game, row.source]);
+    let attempt = sources.get(key);
+    if (!attempt) {
+      const { game, at, pressure } = row;
+      const last = attempts.at(-1);
+      if (
+        last &&
+        last.game === game &&
+        micros(at) - micros(last.at) < 2_000_000
+      ) {
+        attempt = last;
+      } else {
+        attempt = { game, at, pressure, reads: [] };
+        attempts.push(attempt);
+      }
+      sources.set(key, attempt);
     }
-    if (last)
-      record(history, last.game, last.two === null ? null : last.two === 1);
-    last = row;
+    if (attempt.pressure !== row.pressure) attempt.pressure = null;
+    if (row.clip) attempt.reads.push(row);
   }
-  if (last)
-    record(history, last.game, last.two === null ? null : last.two === 1);
-  return history;
+  return attempts;
 }
 
-/** Staff guidance on reviewed exits only. This result never enters Signals. */
+/** Staff guidance only. After the coaching seat check, pass the server time
+ * and optionally the staff evidence from this same read. Never reuse a cached
+ * report. Omit the clock for counts alone, including viewers without media. */
 export function matchupAdvisory(
   sql: Sql,
   teamId: string,
   gameId: string,
+  nowSeconds?: number,
+  report?: Evidence,
 ): Advisory | null {
   const target = targetGame(sql, teamId, gameId);
-  return target ? reviewed(sql, target) : null;
+  return target ? reviewed(sql, target, nowSeconds, report) : null;
 }
 
 type Window = NonNullable<ReturnType<typeof targetGame>>;
 const validNumbers = `${assignedNumbers("recent")} AND n.goalie=0
     AND n.person_id NOT IN (SELECT person_id FROM lineup_excluded)`;
 
-function reviewed(sql: Sql, target: Window): Advisory | null {
+function* markers(findings: Finding[]) {
+  for (const { key, games } of findings)
+    for (const game of games) {
+      if (game.session || game.print) continue;
+      for (const clip of game.clips)
+        if (clip.angle === "rink" && !clip.print) yield { key, game, clip };
+    }
+}
+
+// A pressure read in a scouting job isn't itself a published finding.
+// Require an existing marker for that opponent on the very same clip and
+// decision frame. Never infer the number of forecheckers from a scout cue.
+function pressureExamples(
+  sql: Sql,
+  target: Window,
+  now: number,
+  attempts: Attempt[],
+  pressure: Pressure,
+  current?: Evidence,
+) {
+  const candidates = new Map<string, { attempt: Attempt; read: Exit }>();
+  for (const attempt of attempts) {
+    if (!attempt.pressure) continue;
+    for (const read of attempt.reads)
+      if (jobKey(read.clip) && jobKey(read.job) && jobKey(read.source))
+        candidates.set(read.clip, { attempt, read });
+  }
+  if (!candidates.size) return [];
+  const report =
+    current ??
+    evidence(sql, target.game.team_id, now, undefined, true, target.ref);
+  const scout = report.scouts.find((s) => s.id === target.ref);
+  const team = report.team.filter(
+    (f) => f.key === "press1" || f.key === "press2",
+  );
+  // The film room and the group projection have independent date limits.
+  // A group clip has to be available in the film room as well.
+  const shared =
+    report.group &&
+    new Set(Array.from(markers(report.group), ({ clip }) => clip.id));
+  const selected = new Map<Attempt, PressureExample>();
+  for (const { key, game, clip } of markers([
+    ...team,
+    ...(scout?.group ?? scout?.findings ?? []),
+  ])) {
+    const item = candidates.get(clip.id);
+    if (!item || selected.has(item.attempt)) continue;
+    const { attempt, read } = item;
+    if (
+      !attempt.pressure ||
+      game.at !== read.game ||
+      micros(clip.at) !== micros(read.at)
+    )
+      continue;
+    const jump = {
+      kind: "clip" as const,
+      pressure: attempt.pressure,
+      startsAt: game.at,
+      game: game.id,
+      watch: clip.id,
+      at: read.at,
+    };
+    if (key === "press1" || key === "press2") {
+      if (
+        read.scout ||
+        key !== (attempt.pressure === "two" ? "press2" : "press1") ||
+        (shared && !shared.has(clip.id))
+      )
+        continue;
+      selected.set(attempt, { ...jump, subject: "team", key });
+    } else if (read.scout) {
+      selected.set(attempt, {
+        ...jump,
+        subject: "scout",
+        opponent: target.ref,
+        key,
+      });
+    }
+  }
+  // Prefer separate games. Preserve the film room's quality order within a game.
+  const clips = [...selected.values()].sort((a, b) => b.startsAt - a.startsAt);
+  const support = clips.filter((c) => c.pressure === pressure);
+  const first = support[0];
+  const second =
+    support.find((c) => c.startsAt !== first?.startsAt) ?? support[1];
+  const other = clips.find((c) => c.pressure !== pressure);
+  return [first, second, other].filter((c) => c !== undefined);
+}
+
+function reviewed(
+  sql: Sql,
+  target: Window,
+  nowSeconds?: number,
+  report?: Evidence,
+): Advisory | null {
   if (!target.ref) return null;
+  const now =
+    nowSeconds && Number.isSafeInteger(nowSeconds) && nowSeconds > 0
+      ? nowSeconds
+      : null;
   const rows = sql
     .exec<Exit>(
       `WITH recent AS (
       SELECT j.id,j.game_id,j.kind,j.request,j.starts_at,coalesce(j.ends_at,g.ends_at) game_end,
         j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side ${eligible}
-    ), valid AS (${validNumbers}), exits AS (
-    SELECT j.starts_at game,c.source,r.at,
-      CASE WHEN r.observed IN (0,1) AND r.confidence BETWEEN 0.85 AND 1 THEN r.metric='press2' END two
+    ), valid AS (${validNumbers})
+    SELECT j.id job,j.starts_at game,c.source,r.at,j.our_side IS NULL scout,
+      CASE WHEN r.observed IN (0,1) AND r.confidence BETWEEN 0.85 AND 1
+        THEN CASE r.metric WHEN 'press2' THEN 'two' ELSE 'one' END END pressure,
+      CASE WHEN c.expires>?6 AND c.start>=0 AND c.end<=c.start+60 AND r.at<c.end
+        AND c.at BETWEEN c.start AND c.end
+        AND j.starts_at+c.end<=?6 AND (j.game_end IS NULL OR j.game_end<=?6 AND c.end<=j.game_end-j.starts_at)
+        -- Keep private decisions out of an adjacent angle even after a dispute.
+        AND NOT EXISTS (
+          SELECT 1 FROM hone_clips p JOIN hone_reads x ON x.clip=p.id
+          WHERE p.job=j.id AND x.side=j.our_side AND x.jersey IS NOT NULL
+            AND (p.id=c.id OR (x.at>=c.start AND x.at<c.end))
+        ) THEN c.id END clip
     FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
     LEFT JOIN valid n ON n.job=j.id AND n.number=r.jersey
     WHERE r.metric IN ('press1','press2') AND c.angle='rink' AND c.score BETWEEN 75 AND 100
@@ -206,16 +360,30 @@ function reviewed(sql: Sql, target: Window): Advisory | null {
       AND (r.unit IS NULL OR (r.side=j.our_side AND json_valid(r.unit) AND NOT EXISTS (
         SELECT 1 FROM json_each(CASE WHEN json_valid(r.unit) THEN r.unit END) member
         LEFT JOIN valid u ON u.job=j.id AND u.number=member.value WHERE u.person_id IS NULL)))
-    )
-    SELECT game,min(at) at,CASE WHEN count(two)=count(*) AND min(two)=max(two) THEN min(two) END two
-    FROM exits GROUP BY game,source ORDER BY game,min(at)`,
+    ORDER BY j.starts_at DESC,r.at,c.id,r.metric`,
       ...target.bounds,
       target.ref,
       target.game.opponent,
+      now,
     )
     .toArray();
-  const result = trend(reviewedExits(rows));
-  return result ? { ...result, reviewedOnly: true } : null;
+  const attempts = reviewedExits(rows);
+  const history: History = new Map();
+  for (const { game, pressure } of attempts)
+    record(history, game, pressure === null ? null : pressure === "two");
+  const result = trend(history);
+  if (!result) return null;
+  const matched = attempts.filter((a) => a.pressure === result.pressure).length;
+  const examples =
+    now === null
+      ? []
+      : pressureExamples(sql, target, now, attempts, result.pressure, report);
+  return {
+    ...result,
+    matched,
+    reviewedOnly: true,
+    ...(examples.length && { examples }),
+  };
 }
 
 // A source marked "full" still has a selected set of reviewed clips. Only a

@@ -3,7 +3,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { ControlWindows, controlLimit } from "./control-windows";
 import { assignedNumbers, linkedFixture } from "./identity";
-import { comparisonGames } from "./reads";
+import { comparisonGames, sharedCounters } from "./reads";
 import {
   type ParentReplay,
   parentReplays,
@@ -65,6 +65,7 @@ type ClipRow = {
   confidence: number;
   expires: number;
   restricted: number;
+  individual: number;
   unit: string | null;
   person: string | null;
   kind: string;
@@ -195,6 +196,7 @@ function* admittedClips(
   const decisions: Decision[] = [];
   const clips = new Set<string>();
   const invalidated = new Map<Metric, number[]>();
+  const withdrawn: ReviewedClip[] = [];
   for (const c of candidates) {
     validClip(c, b);
     expectVideo(!clips.has(c.id));
@@ -214,6 +216,7 @@ function* admittedClips(
           (Array.isArray(r.unit) && r.unit.some((n) => !numbers.has(n)))),
     );
     if (rejected.length) {
+      withdrawn.push(c);
       for (const r of rejected) {
         if (!isMetric(r.metric) || !inside(r.at, c.start, c.end)) continue;
         const times = invalidated.get(r.metric) ?? [];
@@ -264,9 +267,13 @@ function* admittedClips(
     }
   }
   // If a correction arrived during processing, its rejected clip will not
-  // exist at playback. Withhold anonymous copies before choosing winners.
+  // exist at playback. Protect every overlapping cut across angles, even
+  // if the other camera measured a different decision in the lead-in.
   const blocked = new Set<ReviewedClip>();
-  if (invalidated.size)
+  if (withdrawn.length) {
+    for (const c of candidates)
+      if (withdrawn.some((p) => p.start < c.end && c.start < p.end))
+        blocked.add(c);
     for (const { clip, read, subject, time } of decisions)
       if (
         subject === null &&
@@ -274,6 +281,7 @@ function* admittedClips(
         invalidated.get(read.metric)?.some((t) => nearby(t, time))
       )
         blocked.add(clip);
+  }
 
   const selected = new Map<ReviewedClip, ReviewedClip["reads"]>();
   const seen = new Map<string, Decision[]>();
@@ -505,7 +513,7 @@ function facts(
   staff: boolean,
 ) {
   // A second angle can retain an unrelated metric after its copy of a
-  // private decision was dropped. Protect that instant across the job,
+  // private decision was dropped. Protect the full cut across the job,
   // including when the original assignment has since been disputed.
   return sql
     .exec<ClipRow>(
@@ -517,9 +525,10 @@ function facts(
         AND ${linkedFixture}
       ORDER BY j.starts_at DESC,j.id DESC LIMIT 60
     ), valid AS MATERIALIZED (${assignedNumbers("recent")}), private AS MATERIALIZED (
-      SELECT c.job,r.clip,r.at FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
+      SELECT c.job,r.clip,c.start,c.end,(?=0 AND (n.person_id IS NULL OR n.person_id IS NOT ?)) restricted
+      FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON n.job=j.id AND n.number=r.jersey
-      WHERE ?=0 AND j.our_side=r.side AND r.jersey IS NOT NULL AND (n.person_id IS NULL OR n.person_id IS NOT ?)
+      WHERE j.our_side=r.side AND r.jersey IS NOT NULL
     ) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
       ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
         c.id clip,c.start,c.end,j.ends_at-j.starts_at seconds,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
@@ -529,7 +538,8 @@ function facts(
         CASE WHEN j.replay=1 AND c.source_only=0 AND c.start>=0 AND c.end<=j.ends_at-j.starts_at THEN
           CASE WHEN json_type(j.coverage,'$.replay.mapped')='true' THEN r.jersey_points END
         END jersey_points,
-        EXISTS(SELECT 1 FROM private p WHERE p.job=j.id AND (p.clip=c.id OR (p.at>=c.start AND p.at<c.end))) restricted
+        EXISTS(SELECT 1 FROM private p WHERE p.job=j.id AND (p.clip=c.id OR (p.start<c.end AND c.start<p.end))) individual,
+        EXISTS(SELECT 1 FROM private p WHERE p.job=j.id AND p.restricted AND (p.clip=c.id OR (p.start<c.end AND c.start<p.end))) restricted
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON j.id=n.job AND n.number=r.jersey AND j.our_side=r.side
       WHERE NOT EXISTS (
@@ -690,6 +700,7 @@ function summarizeRows(
   now: number,
   windows?: ControlWindows,
   personal = false,
+  limit = 10,
 ): Finding[] {
   const results: Finding[] = [];
   for (const [key, reads] of group(rows, (r) => r.metric)) {
@@ -699,7 +710,7 @@ function summarizeRows(
       unclear = 0;
     for (const [id, items] of group(reads, (r) => r.game)) {
       const first = items[0];
-      if (!first || games.length === 10) continue;
+      if (!first || games.length >= limit) continue;
       const known = items.filter((r) => r.observed !== null);
       const count = known.filter((r) => r.observed === 1).length;
       const unknown = items.length - known.length;
@@ -753,10 +764,21 @@ export type Evidence = {
   times?: ClipTimes[];
   personal: Finding[];
   team: Finding[];
+  /** Competitive reads safe to use for team recommendations and game cues. */
+  group?: Finding[];
   scouts: ScoutProfile[];
   matchups: Matchup[];
   players: { id: string; findings: Finding[] }[];
 };
+// A saved focus can outlive a ten-game picker or the three suggestions
+// for an opponent. Keep this resolver local to the request. It reuses the
+// already vetted 180-day facts and cannot add any media permission.
+export type Recall = (
+  source: "personal" | "team" | "opponent",
+  key: Metric,
+  opponent?: string,
+) => Finding | undefined;
+
 function project(
   sql: Sql,
   team: string,
@@ -774,7 +796,11 @@ function project(
     players: [],
   };
   if (!lineupSettings(sql, team).honePlusEnabled)
-    return { report: empty, parents: new Map<string, ParentReplay>() };
+    return {
+      report: empty,
+      parents: new Map<string, ParentReplay>(),
+      recall: undefined,
+    };
   const rows = facts(sql, team, now, person, staff);
   const windows = requested === undefined ? new ControlWindows() : undefined;
   const times = measuredGames(sql, team, rows, person, staff, windows);
@@ -792,6 +818,10 @@ function project(
   // the team or scouting tabs. Keep team counts for competitive decisions,
   // but a clip attributed to a teammate requires a coaching seat.
   const shareable = (r: ClipRow) => (r.restricted ? { ...r, expires: 0 } : r);
+  // Use the same safe source for every member and every coach. Remove
+  // observations spanning an individual decision on any camera, including
+  // the viewer’s own, before ranking a suggestion or publishing a cue.
+  const groupRows = teamRows.filter((r) => competitor(r) && !r.individual);
   const teamReport = summarize(
     staff ? teamRows : teamRows.filter(competitor).map(shareable),
   );
@@ -807,24 +837,85 @@ function project(
     const first = plays[0];
     if (!id || !first) continue;
     const findings = summarize(plays.map(shareable)).slice(0, staff ? 10 : 3);
-    if (findings.length)
+    if (findings.length) {
+      // The scouting report can contain additional footage in its owner's
+      // own view. A lesson must be identical for everyone on the team.
+      // Filter within already authorized topics, dates and clip grants.
+      let safe: Finding[] | undefined;
+      if (plays.some((r) => r.individual)) {
+        const visible = new Map(
+          findings.map((f) => [f.key, new Set(f.games.map((g) => g.id))]),
+        );
+        const common = summarize(
+          plays.filter(
+            (r) => !r.individual && visible.get(r.metric)?.has(r.game),
+          ),
+        );
+        safe = findings.flatMap(
+          (f) => common.find((o) => o.key === f.key) ?? [],
+        );
+      }
       scouts.push({
         id,
         name: subjectName(first),
         played: new Set(plays.map((r) => r.fixture)).size,
         last: first.starts_at,
         findings,
+        ...(safe && { group: safe }),
       });
+    }
   }
   const parents = parentReplays(sql, team, now, scouts, scoutRows, requested);
   const report: Evidence = {
     ...empty,
     personal,
     team: teamReport,
+    ...(teamRows.length !== groupRows.length && {
+      group: summarize(groupRows),
+    }),
     scouts,
     ...(times.length && { times }),
   };
-  if (!staff) return { report, parents };
+  const recall: Recall = (source, key, club) => {
+    if (source === "personal" && (staff || !person)) return;
+    if (source === "opponent" && !club) return;
+    const records =
+      source === "team"
+        ? groupRows
+        : source === "personal"
+          ? own.filter((r) => r.person === person)
+          : rows.filter(
+              (r) =>
+                competitor(r) &&
+                r.side !== r.our_side &&
+                topics[r.metric].kind === "scout" &&
+                subject(r) === club &&
+                !r.individual,
+            );
+    const finding = summarizeRows(
+      records
+        .filter((r) => r.metric === key)
+        .map((r) => ({ ...r, expires: 0 })),
+      now,
+      undefined,
+      false,
+      60,
+    )[0];
+    if (!finding) return;
+    const visible =
+      source === "team"
+        ? (report.group ?? report.team)
+        : source === "personal"
+          ? report.personal
+          : sharedCounters(report.scouts.find((s) => s.id === club));
+    const dates = visible?.find((f) => f.key === key)?.games;
+    // The only allowed clip markers are those already delivered to this
+    // viewer on this exact decision. Never bring back an expired clip.
+    for (const g of finding.games)
+      g.clips = dates?.find((d) => d.id === g.id)?.clips ?? [];
+    return finding;
+  };
+  if (!staff) return { report, parents, recall };
   const players = [
     ...group(
       own.filter((r) => r.person),
@@ -870,7 +961,19 @@ function project(
       units: units.slice(0, 16),
     });
   }
-  return { report: { ...report, players, matchups }, parents };
+  return { report: { ...report, players, matchups }, parents, recall };
+}
+
+export function reviewEvidence(
+  sql: Sql,
+  team: string,
+  now: number,
+  person: string | undefined,
+  staff: boolean,
+  opponent?: string,
+) {
+  const { report, recall } = project(sql, team, now, person, staff, opponent);
+  return { report, recall };
 }
 
 export function evidence(
@@ -906,6 +1009,7 @@ export function clipLocation(
   const eligible = [
     ...report.personal,
     ...report.team,
+    ...(report.group ?? []),
     ...report.scouts.flatMap((s) => s.findings),
     ...report.players.flatMap((p) => p.findings),
     ...report.matchups.flatMap((m) => [

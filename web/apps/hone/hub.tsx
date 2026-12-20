@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../src/copy";
+import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import { count, gameDates } from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
@@ -22,9 +23,10 @@ import { goaliePace } from "../../../src/training/summary";
 import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch } from "../../workspace";
-import { sampleScope } from "./card";
+import { reviewedUnit, sampleScope } from "./card";
 import { clock, type HubData, iceTime, type Screen, when } from "./data";
 import { DraftSheet } from "./draft";
+import { sources } from "./focus/model";
 import { DrillPreview } from "./lesson/preview";
 import { Drills, Feature, PracticeLinks } from "./onice";
 import { type Origin, useOrigin } from "./return";
@@ -37,6 +39,7 @@ export type HomeProps = {
   staff: boolean;
   go: (page: Screen, detail?: string, player?: string) => void;
   examples: (example: FilmExample) => void;
+  jump?: (jump: LearningJump) => void;
   send: (change: PracticeChange) => Promise<boolean>;
   busy: boolean;
   picker?: ReactNode;
@@ -65,12 +68,26 @@ function Destinations({ go }: HomeProps) {
   );
 }
 
-function GameFocus({ selection, go, staff, data, examples }: Selected) {
+function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
   const { coach, lead, paired } = selection;
   if (!coach || !lead || !paired) return null;
-  const { focus: f, example } = coach;
+  const { focus: f, example, study, suggested } = coach;
+  const shared =
+    study &&
+    !suggested &&
+    study.id === data.learning?.team?.id &&
+    (staff || study.id !== data.learning?.personal?.id);
+  const progress = !suggested && !shared && data.learning?.personal?.practice;
+  const reading = study?.samples[0];
+  const moment = reading?.jump;
   const prep = coach.page === "prep";
-  const game = prep ? data.next : data.last;
+  const game = prep
+    ? data.next
+    : study
+      ? shared
+        ? data.next
+        : undefined
+      : data.last;
   const { i, x } = lead;
   const subject = example?.subject.kind;
   const scope = [
@@ -88,6 +105,39 @@ function GameFocus({ selection, go, staff, data, examples }: Selected) {
             .join(" · ")}
         </p>
       )}
+      {study && (
+        <Button
+          variant="quiet"
+          className="hone-read"
+          onClick={() => go("focus", shared ? "team" : study.id)}
+        >
+          <span>
+            <strong>{study.title}</strong>
+            <span className="hone-meta">
+              {[
+                suggested
+                  ? sources[study.source]
+                  : shared
+                    ? "Game focus"
+                    : "My focus",
+                !staff && reading?.shift && `During shift ${reading.shift}`,
+                progress && (progress.ice || progress.solo || progress.away)
+                  ? [
+                      progress.ice && `${progress.ice} OnIce`,
+                      progress.solo && `${progress.solo} solo`,
+                      progress.away && `${progress.away} TrainAway`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : reading && !shared && when(reading.startsAt),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </span>
+          <ChevronRight size={18} aria-hidden />
+        </Button>
+      )}
       {f && example && (
         <Button
           variant="quiet"
@@ -96,7 +146,8 @@ function GameFocus({ selection, go, staff, data, examples }: Selected) {
             "History and examples",
             topics[f.key].name,
             scope,
-            count(f),
+            `${count(f)} ${reviewedUnit(f)}`,
+            topics[f.key].denom,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -106,7 +157,10 @@ function GameFocus({ selection, go, staff, data, examples }: Selected) {
             <strong>{topics[f.key].name}</strong>{" "}
             <span className="hone-meta">{scope}</span>
           </span>{" "}
-          <strong>{count(f)}</strong>
+          <span className="hone-rate">
+            <strong>{count(f)}</strong>{" "}
+            <span className="hone-meta">{reviewedUnit(f)}</span>
+          </span>
           <ChevronRight size={18} aria-hidden />
         </Button>
       )}
@@ -125,15 +179,29 @@ function GameFocus({ selection, go, staff, data, examples }: Selected) {
         <Button variant="primary" onClick={() => go(i, setupCode(x))}>
           Open drill
         </Button>
-        <Button onClick={() => go(coach.page, prep ? undefined : game?.id)}>
-          {prep
-            ? staff
-              ? "Opponent brief"
-              : "Game prep"
-            : staff
-              ? "Game review"
-              : "My review"}
-        </Button>
+        {study ? (
+          moment && jump ? (
+            <Button onClick={() => jump(moment)}>
+              {moment.kind === "report"
+                ? "My review"
+                : moment.kind === "replay"
+                  ? "Watch play"
+                  : "Watch clip"}
+            </Button>
+          ) : (
+            <Button onClick={() => go("focus", study.id)}>View progress</Button>
+          )
+        ) : (
+          <Button onClick={() => go(coach.page, prep ? undefined : game?.id)}>
+            {prep
+              ? staff
+                ? "Opponent brief"
+                : "Game prep"
+              : staff
+                ? "Game review"
+                : "My review"}
+          </Button>
+        )}
       </div>
     </Panel>
   );
@@ -211,10 +279,38 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
   const prep =
     data.next &&
     shown !== "prep" &&
-    (selection.coach?.page === "prep" || data.next.spot || staff);
+    (selection.coach?.page === "prep" ||
+      shown === "focus" ||
+      data.next.spot ||
+      staff);
   const personal =
     recent && (staff || !(shown === "review" && data.last?.id === recent.id));
-  if (!staff && !prep && !personal && !data.replays?.length) return null;
+  const available = data.learning;
+  const mine = staff ? undefined : available?.personal;
+  const cue = available?.team;
+  const current = staff ? cue : mine;
+  const active = available?.cards.find((c) => c.id === current?.id);
+  const more =
+    !!available?.cards.length &&
+    !(shown === "focus" && selection.coach?.study?.id === active?.id);
+  const team =
+    !staff &&
+    cue &&
+    available?.cards.find(
+      (c) =>
+        c.id === cue.id &&
+        !(shown === "focus" && c.id === selection.coach?.study?.id),
+    );
+  if (
+    !staff &&
+    !prep &&
+    !personal &&
+    !data.replays?.length &&
+    !more &&
+    !team &&
+    !available?.recap
+  )
+    return null;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -225,6 +321,27 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
         label={staff ? "Team review" : "Film room"}
         cells={{ last: true }}
       >
+        {more && available && (
+          <ListRow
+            name={staff ? "Game focus" : "My focus"}
+            meta={active?.title ?? plural(available.cards.length, "lesson")}
+            open={<button type="button" onClick={() => go("focus")} />}
+          />
+        )}
+        {team && (
+          <ListRow
+            name="Game focus"
+            meta={team.title}
+            open={<button type="button" onClick={() => go("focus", "team")} />}
+          />
+        )}
+        {available?.recap && (
+          <ListRow
+            name="Last game’s focus"
+            meta={available.recap.card.title}
+            open={<button type="button" onClick={() => go("focus", "recap")} />}
+          />
+        )}
         {prep && data.next && (
           <ListRow
             name={staff ? "Opponent brief" : "Game prep"}
@@ -378,7 +495,14 @@ function Games({ data, staff }: HomeProps) {
         )}
       </RowList>
       {review && opened === review && next && draft && (
-        <DraftSheet draft={draft} onClose={() => setOpened(undefined)}>
+        <DraftSheet
+          draft={draft}
+          team={data.plus ? data.team : undefined}
+          opponent={next.title}
+          next={next.id}
+          roster={data.draftRoster}
+          onClose={() => setOpened(undefined)}
+        >
           <Link
             className="button button--primary"
             to="/apps/gameday/$gameId"

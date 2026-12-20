@@ -5,6 +5,8 @@ import {
   Empty,
   toast,
 } from "../../../../packages/ui/src";
+import type { Learning } from "../../../../src/team/coaching/learning-types";
+import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
@@ -34,7 +36,7 @@ import { TimedSkate } from "./skate";
 
 type Page =
   | TrainingPage
-  | { preset: number }
+  | { preset: number | "focus" }
   | "plan"
   | "shared"
   | "missing"
@@ -44,6 +46,7 @@ type Page =
 type View = { page: Page; top?: number; focus?: string };
 
 type Props = PracticeProps & {
+  learning?: Learning;
   detail?: string;
   origin?: Origin;
   skills?: Selection;
@@ -72,6 +75,7 @@ function firstPage({ start, state, detail, skills }: Props): Page {
     };
   }
   if (start === "sessions" && detail !== undefined) {
+    if (detail.startsWith("f")) return { preset: "focus" };
     const preset = Number(detail);
     return String(preset) === detail && quickSessions[preset]
       ? { preset }
@@ -209,7 +213,10 @@ function Workspace(props: Props) {
   function screen() {
     if (typeof page !== "string") {
       if ("preset" in page) {
-        const session = quickSessions[page.preset];
+        const session =
+          page.preset === "focus"
+            ? guidedSession(props.learning, props.detail)
+            : quickSessions[page.preset];
         if (!session)
           return (
             <Empty action={<Button onClick={back}>Back</Button>}>

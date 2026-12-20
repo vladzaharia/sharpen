@@ -17,11 +17,15 @@ import {
   sessionAction,
   setupLines,
 } from "./discord-sessions";
+import { guidedSession } from "./lesson-links";
 import type { IcePlan, IceSetup } from "./practice-api";
 
 const focus = ["All skills", "Basics", "Small area", "Small area basics"];
 
-export function sessionMenu(c: Training, current?: number): MessageRows {
+export function sessionMenu(
+  c: Training,
+  current?: number | string,
+): MessageRows {
   const options = quickSessions.flatMap(
     ({ title, setup, drills, rating }, i) => {
       if (i === current || !drills.length) return [];
@@ -43,8 +47,13 @@ function preset(c: Training, action: string) {
   const selecting =
     action === "session-drill" || (action === "session" && !c.arg);
   const raw = stamped ? c.arg.split(".")[1] : c.arg || c.value;
-  const index = Number(raw);
-  const session = quickSessions[index];
+  const index = raw?.startsWith("f") ? raw : Number(raw);
+  const session =
+    typeof index === "number"
+      ? quickSessions[index]
+      : c.data.plus && c.data.hone && !c.actor.review
+        ? guidedSession(c.data.learning, index)
+        : undefined;
   check(
     raw === String(index) &&
       session?.drills.length &&

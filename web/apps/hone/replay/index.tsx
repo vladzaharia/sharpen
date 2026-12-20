@@ -4,6 +4,7 @@ import { Empty, Field, IconButton, Options } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { dayLabel } from "../../../team/format";
 import type { HubData, ReplayReturn } from "../data";
+import { replayLessons } from "./film-practice";
 import { moments } from "./moments";
 import styles from "./replay.css?url";
 import { Viewer } from "./viewer";
@@ -19,6 +20,7 @@ type Props = {
   onBack: () => void;
   bookmark?: ReplayReturn;
   practice: (drill: number, setup: string, bookmark: ReplayReturn) => void;
+  learn?: (detail: string, bookmark: ReplayReturn) => void;
 };
 
 export function Replays({
@@ -31,13 +33,16 @@ export function Replays({
   at,
   onBack,
   practice,
+  learn,
   bookmark,
 }: Props) {
   const [choice, select] = useState(initialGame);
-  const session = scrimmage
-    ? data.scrimmages?.sessions.find((s) => s.date === initialGame)
-    : undefined;
-  const games = data.replays ?? [];
+  const allowed = data.hone && data.plus;
+  const session =
+    allowed && scrimmage
+      ? data.scrimmages?.sessions.find((s) => s.date === initialGame)
+      : undefined;
+  const games = allowed ? (data.replays ?? []) : [];
   const game = scrimmage
     ? undefined
     : choice
@@ -57,7 +62,7 @@ export function Replays({
   const label = session
     ? `${dayLabel(session.startsAt)} · ${session.opponent}`
     : game
-      ? `${dayLabel(game.startsAt)} · ${game.opponent}`
+      ? `${dayLabel(game.startsAt)} · ${game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`
       : "";
   return (
     <div className="app-content replay-room">
@@ -77,7 +82,7 @@ export function Replays({
               onChange={(e) => select(e.currentTarget.value)}
               options={games.map((g) => ({
                 id: g.id,
-                name: `${dayLabel(g.startsAt)} · ${g.opponent}`,
+                name: `${dayLabel(g.startsAt)} · ${g.kind === "scrimmage" ? "Scrimmage" : g.opponent}`,
               }))}
             />
           </Field>
@@ -96,6 +101,12 @@ export function Replays({
           playerView={playerView && choice === initialGame}
           jumps={game ? moments(data, game, staff) : []}
           bookmark={bookmark?.game === choice ? bookmark : undefined}
+          lessons={replayLessons(data, staff, id, game, recap)}
+          learn={
+            learn &&
+            ((detail, position) =>
+              learn(detail, { game: session?.date ?? id, ...position }))
+          }
           practice={(i, detail, position) =>
             practice(i, detail, { game: session?.date ?? id, ...position })
           }

@@ -47,6 +47,7 @@ export type ReplayManifest = Omit<ReplayIndex, "parts"> & {
 };
 export type ReplayListing = {
   id: string;
+  kind?: "game" | "playoff" | "scrimmage";
   game: string;
   startsAt: number;
   opponent: string;

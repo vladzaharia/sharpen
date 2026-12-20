@@ -3,12 +3,18 @@ import {
   Button,
   Checkbox,
   CheckboxGroup,
+  type ChoiceOption,
   Field,
   Form,
   Modal,
   Notice,
   Options,
+  RadioGroup,
 } from "../../../../packages/ui/src";
+import {
+  shirtColors,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
 import type {
   ScrimmageChange,
   ScrimmageHistory,
@@ -40,6 +46,7 @@ export function jerseyTarget({
         date: s.date,
         owner: assignment?.personId,
         withheld: assignment?.withheld,
+        sweater: assignment?.sweater,
         taken: s.links.map((link) => link.personId),
       },
     ];
@@ -65,6 +72,7 @@ export function jerseyTarget({
     choices,
     dates,
     withheld: current.withheld,
+    sweater: owner && name && !current.withheld ? current.sweater : undefined,
   };
 }
 
@@ -73,6 +81,7 @@ type Selection = {
   player: string;
   dates: string[];
   confirmed: boolean;
+  sweater?: string;
 };
 
 export function jerseyReview(
@@ -82,6 +91,50 @@ export function jerseyReview(
 ) {
   const stale = JSON.stringify(opened) !== JSON.stringify(current);
   const { version, number, owner, choices, dates } = opened;
+  if (selection.sweater !== undefined) {
+    const { sweater } = opened;
+    const options: ChoiceOption[] = (sweater?.colors ?? [])
+      .filter(validColor)
+      .map((color) => ({
+        value: String(color),
+        label: shirtColors[color] ?? "",
+        disabled: color === sweater?.color,
+      }));
+    if (sweater?.color !== undefined)
+      options.push({
+        value: "clear",
+        label: `Clear ${shirtColors[sweater.color]}`,
+        disabled: false,
+      });
+    const date = dates[0]?.date;
+    const valid =
+      !stale &&
+      !!owner &&
+      !selection.player &&
+      !!date &&
+      selection.dates.length === 1 &&
+      selection.dates[0] === date &&
+      options.some((o) => !o.disabled && o.value === selection.sweater);
+    const color =
+      selection.sweater === "clear" ? null : Number(selection.sweater);
+    const consequence =
+      color === null
+        ? "Stop using this sweater for draft pairings"
+        : "Give shared ice in this sweater a small weight in draft pairings";
+    const body: ScrimmageChange | undefined =
+      valid && selection.confirmed
+        ? {
+            action: "scrimmage-link",
+            version,
+            number,
+            person: owner,
+            dates: [date],
+            sweater: color,
+            confirmed: true,
+          }
+        : undefined;
+    return { stale, options, valid, consequence, body };
+  }
   const player = choices.find((p) => p.id === selection.player);
   const options = dates.map(({ date, taken }) => ({
     value: date,
@@ -144,7 +197,24 @@ function Picker({
   const trigger = target.owner
     ? `Unlink ${target.name || "player"}`
     : "Link player";
+  const sweater = selection.sweater !== undefined;
   const review = opened && jerseyReview(opened, target, selection);
+  const sweaterLabel =
+    target.sweater?.color === undefined
+      ? "Choose sweater"
+      : `Sweater · ${shirtColors[target.sweater.color]}`;
+  function open(color: boolean) {
+    if (opened || pending) return;
+    setSelection({
+      player: "",
+      dates: [date],
+      confirmed: false,
+      ...(color && { sweater: "" }),
+    });
+    setFailed(false);
+    setExpired(false);
+    setOpened(target);
+  }
   // A late response from an older request must not revive a stale confirmation.
   useLayoutEffect(() => {
     if (review?.stale) setExpired(true);
@@ -176,28 +246,33 @@ function Picker({
       {target.withheld && (
         <Notice tone="warning">Jersey link excluded from coaching.</Notice>
       )}
-      <Button
-        className="hs-jersey-trigger"
-        aria-label={`${trigger} ${target.owner ? "from" : "to"} #${number}`}
-        aria-haspopup="dialog"
-        // The modal makes the opener inert. Keep it focusable while the
-        // dialog closes so WebKit can return to this jersey after a save.
-        disabled={
-          !opened && (pending || (!target.owner && !target.choices.length))
-        }
-        onClick={() => {
-          if (opened || pending) return;
-          setSelection({ player: "", dates: [date], confirmed: false });
-          setFailed(false);
-          setExpired(false);
-          setOpened(target);
-        }}
-      >
-        {trigger}
-      </Button>
+      <div className="hs-jersey-actions">
+        <Button
+          aria-label={`${trigger} ${target.owner ? "from" : "to"} #${number}`}
+          aria-haspopup="dialog"
+          // The modal makes the opener inert. Keep it focusable while the
+          // dialog closes so WebKit can return to this jersey after a save.
+          disabled={
+            !opened && (pending || (!target.owner && !target.choices.length))
+          }
+          onClick={() => open(false)}
+        >
+          {trigger}
+        </Button>
+        {target.sweater && (
+          <Button
+            aria-label={`${sweaterLabel} for #${number}`}
+            aria-haspopup="dialog"
+            disabled={!opened && pending}
+            onClick={() => open(true)}
+          >
+            {sweaterLabel}
+          </Button>
+        )}
+      </div>
       {opened && review && (
         <Modal
-          title={`Jersey #${number}`}
+          title={`${sweater ? "Sweater" : "Jersey"} #${number}`}
           busy={pending}
           initialFocus={opened.owner ? cancel : undefined}
           onClose={close}
@@ -207,11 +282,17 @@ function Picker({
                 Cancel
               </Button>
               <Button
-                variant={opened.owner ? "danger" : "primary"}
+                variant={opened.owner && !sweater ? "danger" : "primary"}
                 disabled={pending || expired || !review.body}
                 onClick={save}
               >
-                {opened.owner ? "Remove link" : "Link jersey"}
+                {sweater
+                  ? selection.sweater === "clear"
+                    ? "Clear sweater"
+                    : "Confirm sweater"
+                  : opened.owner
+                    ? "Remove link"
+                    : "Link jersey"}
               </Button>
             </>
           }
@@ -245,15 +326,31 @@ function Picker({
                   />
                 </Field>
               )}
-              <CheckboxGroup
-                label="Scrimmages"
-                options={review.options}
-                value={selection.dates}
-                disabled={pending || (!opened.owner && !selection.player)}
-                onValueChange={(dates) =>
-                  setSelection({ ...selection, dates, confirmed: false })
-                }
-              />
+              {sweater ? (
+                <RadioGroup
+                  label={`${opened.name} · ${dateLabel(date)}, ${date.slice(0, 4)}`}
+                  options={review.options}
+                  value={selection.sweater ?? ""}
+                  disabled={pending}
+                  onValueChange={(value) =>
+                    setSelection({
+                      ...selection,
+                      sweater: value,
+                      confirmed: false,
+                    })
+                  }
+                />
+              ) : (
+                <CheckboxGroup
+                  label="Scrimmages"
+                  options={review.options}
+                  value={selection.dates}
+                  disabled={pending || (!opened.owner && !selection.player)}
+                  onValueChange={(dates) =>
+                    setSelection({ ...selection, dates, confirmed: false })
+                  }
+                />
+              )}
               <Checkbox
                 label={review.consequence}
                 disabled={pending || !review.valid}
@@ -263,7 +360,11 @@ function Picker({
                 }
               />
               {failed && (
-                <Notice tone="error">Couldn’t save the link. Try again.</Notice>
+                <Notice tone="error">
+                  {sweater
+                    ? "Couldn’t save the sweater. Try again."
+                    : "Couldn’t save the link. Try again."}
+                </Notice>
               )}
             </Form>
           )}

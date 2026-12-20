@@ -1,6 +1,16 @@
+@layer tokens, base, components, layout, features, print;
+
 @layer features {
-  .hs-jersey-trigger {
-    justify-self: start;
+  .hs-jersey-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+    min-inline-size: 0;
+  }
+  .hs-jersey-actions .button {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
   .hs-jersey-form {
     display: grid;

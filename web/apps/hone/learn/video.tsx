@@ -32,7 +32,12 @@ export function Video(props: Props) {
     subject: Subject;
     findings: NonNullable<typeof data.evidence>["team"];
     reviews?: typeof data.reviews;
-  }[] = profiles(data, staff).map((p) => ({ ...p, id: profileKey(p) }));
+  }[] = profiles(data, staff).map((p) => ({
+    ...p,
+    id: profileKey(p),
+    subject:
+      p.subject.kind === "team" ? { kind: "team", group: true } : p.subject,
+  }));
   if (staff)
     for (const scout of data.evidence?.scouts ?? []) {
       sources.push({

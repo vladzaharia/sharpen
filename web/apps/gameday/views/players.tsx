@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   NO_PLAYERS,
   NO_POSITION,
@@ -12,10 +12,14 @@ import {
   SKATERS,
   SUSPENDED,
 } from "../../../../src/copy";
-import type { GamedayPlayer } from "../../../../src/team/gameday-home";
+import type {
+  GamedayPlayer,
+  GamedayPlayers,
+} from "../../../../src/team/gameday-home";
 import { get } from "../../../client";
 import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
+import { PlayerReport } from "../../hone/player-report";
 import { readFailure, retryRead } from "../data";
 import { ReliabilityRows } from "../duties";
 import { todayKey } from "../game-actions";
@@ -28,17 +32,7 @@ import { AddPlayer } from "./add-player";
 
 export const title = "Players";
 
-type Position = keyof typeof POSITION_NAMES;
-type Group = {
-  kind: "skater" | "goalie" | null;
-  position: Position | null;
-  players: GamedayPlayer[];
-};
-type Read = {
-  count: number;
-  groups: Group[];
-  viewer?: { personId: string | null };
-};
+type Read = GamedayPlayers & Pick<ViewProps["today"], "guildId" | "viewer">;
 
 const rankWord = (player: GamedayPlayer) =>
   player.rank && player.rank !== "player" ? RANK_NAMES[player.rank] : null;
@@ -47,7 +41,7 @@ const positionWords = (player: GamedayPlayer) =>
   player.positions.map((position) => POSITION_NAMES[position]).join(", ");
 
 /** Skaters (their positions), then Goalies, then those who have not answered. */
-function sections(groups: Group[]) {
+function sections(groups: Read["groups"]) {
   const skaters = groups.filter((group) => group.kind === "skater");
   return [
     { key: "skaters", name: SKATERS, groups: skaters },
@@ -75,7 +69,7 @@ export default function Players({ team, guild, today }: ViewProps) {
     refetchOnMount: "always",
     retry: retryRead,
   });
-  const [open, setOpen] = useState<GamedayPlayer | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   if (read.error || (!read.data && read.isPaused))
     return (
@@ -86,6 +80,8 @@ export default function Players({ team, guild, today }: ViewProps) {
     );
   if (!read.data) return <Pending />;
   const { count, groups, viewer } = read.data;
+  const selected =
+    open && groups.flatMap((g) => g.players).find((p) => p.personId === open);
   const add = (
     <Button variant="quiet" onClick={() => setAdding(true)}>
       <Plus aria-hidden />
@@ -94,14 +90,24 @@ export default function Players({ team, guild, today }: ViewProps) {
   );
   const sheets = (
     <>
-      {open && (
+      {selected && (
         <PlayerSheet
-          player={open}
+          key={selected.personId}
+          player={selected}
           guild={guild}
           csrf={today.csrf}
           team={team.id}
           onClose={() => setOpen(null)}
-        />
+        >
+          {online && read.isFetchedAfterMount && !read.isPaused && (
+            <PlayerReport
+              team={team}
+              today={today}
+              roster={read.data}
+              personId={selected.personId}
+            />
+          )}
+        </PlayerSheet>
       )}
       {adding && (
         <AddPlayer
@@ -156,7 +162,7 @@ export default function Players({ team, guild, today }: ViewProps) {
                         Boolean(viewer?.personId) &&
                         viewer?.personId === player.personId
                       }
-                      onOpen={() => setOpen(player)}
+                      onOpen={() => setOpen(player.personId)}
                       guild={guild}
                       team={team.id}
                     />
@@ -248,12 +254,14 @@ function PlayerSheet({
   csrf,
   team,
   onClose,
+  children,
 }: {
   player: GamedayPlayer;
   guild: string;
   csrf: string;
   team: string;
   onClose: () => void;
+  children: ReactNode;
 }) {
   const rank = rankWord(player);
   const facts: [string, string][] = [
@@ -307,6 +315,7 @@ function PlayerSheet({
         <ReliabilityRows guild={guild} team={team} personId={player.personId} />
       </dl>
       <PlayerDiscipline guild={guild} team={team} personId={player.personId} />
+      {children}
     </Sheet>
   );
 }

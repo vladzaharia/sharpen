@@ -1,0 +1,155 @@
+import { ArrowRight } from "lucide-react";
+import { useMemo } from "react";
+import { Button } from "../../../../packages/ui/src";
+import type { Opportunity } from "../../../../src/team/coaching/learning-types";
+import {
+  highlightLesson,
+  playLesson,
+} from "../../../../src/team/coaching/lessons";
+import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
+import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
+import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
+import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
+import type { HoneData } from "../../../../src/team/coaching/view";
+import type { Film } from "../../../../src/team/film-types";
+import { previewDrill } from "../../../../src/training/practice";
+import { validSetup } from "../../../../src/training/summary";
+
+export type ReplayLessons = {
+  role: Opportunity["role"];
+  cards: Opportunity[];
+};
+
+// Pick a training perspective, never a person in the picture. Only Stride's
+// own game recap can override that preference. The archive is skater-only.
+export function replayLessons(
+  data: HoneData,
+  staff: boolean,
+  id: string,
+  game?: ReplayListing,
+  recap?: Film,
+): ReplayLessons {
+  const role =
+    game && game.kind !== "scrimmage"
+      ? (!staff && recap?.role) || trainingPosition(data, staff)
+      : "skater";
+  const cards = (data.learning?.cards ?? []).filter((c) => {
+    if (c.role !== role || (c.source !== "play" && c.source !== "highlight"))
+      return false;
+    const sample = c.samples[0];
+    return (
+      sample?.game === (game?.game ?? id) &&
+      sample.jump?.kind === "replay" &&
+      sample.jump.id === id
+    );
+  });
+  return { role, cards };
+}
+
+type Target = ReplayPlay | ReplayHighlight;
+export type PracticeActions = {
+  lessons?: ReplayLessons;
+  practice?: (i: number, setup: string) => void;
+  learn?: (detail: string) => void;
+};
+
+// The study index anchors a teaching play at its middle step. Seeking to
+// another frame or switching shifts must never change the linked example.
+function matches(c: Opportunity, target: Target, index?: number) {
+  const jump = c.samples[0]?.jump;
+  if (jump?.kind !== "replay") return false;
+  if ("kind" in target)
+    return (
+      c.source === "highlight" &&
+      c.kind === target.kind &&
+      jump.play === undefined &&
+      jump.at === target.at
+    );
+  const middle = Math.floor(target.steps.length / 2);
+  return (
+    c.source === "play" &&
+    index !== undefined &&
+    jump.play === index &&
+    jump.start === target.start &&
+    jump.step === middle &&
+    jump.at === target.steps[middle]?.seconds &&
+    c.title === target.title &&
+    c.lesson.cue === target.cue &&
+    c.lesson.check === target.rep
+  );
+}
+
+export function filmPractice(
+  target: Target,
+  lessons?: ReplayLessons,
+  index?: number,
+) {
+  const play = "steps" in target ? target : undefined;
+  const lesson =
+    "kind" in target
+      ? highlightLesson(target.kind, lessons?.role === "goalie")
+      : playLesson(target);
+  // Keep the authored on-ice setup available even without a paired lesson.
+  const setup =
+    lesson?.ice ??
+    (play && validSetup(play.drill, play.count, false)
+      ? {
+          i: play.drill,
+          count: play.count,
+          net: false,
+          detail: `${play.count}s`,
+        }
+      : undefined);
+  if (!setup) return;
+  const candidates = lessons?.cards.filter((c) => matches(c, target, index));
+  const card = candidates?.length === 1 ? candidates[0] : undefined;
+  const ice = card?.lesson.ice;
+  const exact =
+    ice &&
+    ice.i === setup.i &&
+    ice.count === setup.count &&
+    ice.net === setup.net &&
+    ice.detail === setup.detail
+      ? card
+      : undefined;
+  const chosen = exact?.lesson.ice ?? setup;
+  const drill = previewDrill(chosen.i, chosen);
+  if (!drill) return;
+  return {
+    title: drill.title,
+    ice: chosen,
+    focus: exact?.id,
+    cue: play ? undefined : (exact?.lesson ?? lesson)?.cue,
+    rep: play?.rep,
+  };
+}
+
+export function FilmPractice({
+  target,
+  index,
+  lessons,
+  practice,
+  learn,
+}: PracticeActions & { target: Target; index?: number }) {
+  const activity = useMemo(
+    () => filmPractice(target, lessons, index),
+    [target, lessons, index],
+  );
+  if (!activity || (!practice && !(learn && activity.focus))) return null;
+  const { cue, rep, ice, title, focus } = activity;
+  return (
+    <>
+      {cue && <p>{cue}</p>}
+      {rep && <p>{rep}</p>}
+      {practice && (
+        <Button onClick={() => practice(ice.i, ice.detail)}>
+          {title}
+          <ArrowRight size={18} aria-hidden />
+        </Button>
+      )}
+      {focus && learn && (
+        <Button onClick={() => learn(focus)}>Practice from film</Button>
+      )}
+    </>
+  );
+}

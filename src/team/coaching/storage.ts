@@ -73,7 +73,7 @@ export function initReviewedFrames(sql: Sql) {
 
 // Store only the seven inputs to historyPrefix. The JSON arrow preserves the
 // original fractional offsets. Re-encoding a REAL in SQL can change the hash.
-const recording = (row: string) =>
+export const recording = (row: string) =>
   `json_object('date',${row}.local_date,
     'startsAt',${row}.report->'$.startsAt','endsAt',${row}.report->'$.endsAt',
     'video',json_object(
@@ -82,7 +82,7 @@ const recording = (row: string) =>
 
 // A legacy report need only have a date and skaters to pass its table CHECK.
 // Never copy an arbitrary JSON object or URL into a pending deletion.
-const hasRecording = (row: "OLD" | "s") =>
+export const hasRecording = (row: "OLD" | "NEW" | "s") =>
   `${row}.local_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
    AND json_type(${row}.report,'$.startsAt') IN ('integer','real')
    AND json_type(${row}.report,'$.endsAt') IN ('integer','real')

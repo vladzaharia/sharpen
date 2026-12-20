@@ -3,17 +3,20 @@ import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
 import { teamMembership } from "../league/matching";
 import { lineupSettings } from "../smartmatch/method";
+import { validColor } from "./replay-print";
 import {
   sameSession,
   scrimmageConflict,
   scrimmageJob,
 } from "./scrimmage-conflicts";
+import { sweaterAgrees } from "./scrimmage-sweaters";
 import {
   type Scrimmage,
   type ScrimmageHistory,
   type ScrimmageReport,
   scrimmageKey,
 } from "./scrimmage-types";
+import { studyColors } from "./study-store";
 import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -43,6 +46,34 @@ function players(sql: Sql, team: string) {
     .toArray();
 }
 
+// Keep an old choice removable if its study or an overlapping assignment changes.
+// Only currently eligible colors can be selected again.
+function choices(
+  sql: Sql,
+  team: string,
+  date: string,
+  number: number,
+  color: number | null,
+) {
+  const available = studyColors(sql, team, date, number);
+  const colors = available.length
+    ? sql
+        .exec<{ color: number }>(
+          `SELECT option.value AS color FROM hone_scrimmage_links l, json_each(?4) option
+     WHERE l.team_id=?1 AND l.local_date=?2 AND l.number=?3 AND ${sweaterAgrees("l", "option.value")}
+     ORDER BY option.key`,
+          team,
+          date,
+          number,
+          JSON.stringify(available),
+        )
+        .toArray()
+        .map((r) => r.color)
+    : [];
+  if (colors.length || color !== null)
+    return { colors, ...(color !== null && { color }) };
+}
+
 /** Operator-imported, jersey-only video facts. The roster and the names
  * behind assignments belong exclusively to the current captain/alternate view. */
 export function scrimmageHistory(
@@ -67,10 +98,15 @@ export function scrimmageHistory(
       number: number;
       personId: string;
       confirmed: number;
+      color: number | null;
+      ready: number;
     }>(
-      `SELECT l.local_date date,l.number,l.person_id personId,f.person_id IS NOT NULL confirmed
+      `SELECT l.local_date date,l.number,l.person_id personId,f.person_id IS NOT NULL confirmed,
+          c.color,st.id AS study,st.revision AS studyRevision,st.status IS 'ready' AS ready
        FROM hone_scrimmage_links l LEFT JOIN confirmed_scrimmage_film f
          USING (team_id,local_date,person_id,number)
+       LEFT JOIN hone_scrimmage_colors c USING (team_id,local_date,number)
+       LEFT JOIN hone_studies st ON st.team_id=l.team_id AND st.source='scrimmage-'||l.local_date
        WHERE l.team_id=? AND (l.person_id=? OR ?=1)
        ORDER BY l.local_date DESC,l.number`,
       a.teamId,
@@ -78,6 +114,8 @@ export function scrimmageHistory(
       Number(a.staff),
     )
     .toArray();
+  const identities = a.staff ? players(sql, a.teamId) : [];
+  const eligible = new Set(identities.map((p) => p.id));
   const sessions: Scrimmage[] = rows.map((row) => {
     const {
       date,
@@ -101,18 +139,38 @@ export function scrimmageHistory(
     };
     const matched = links.filter((l) => l.date === date);
     if (a.staff)
-      session.links = matched.map(({ number, personId, confirmed }) => ({
-        number,
-        personId,
-        ...(!confirmed && { withheld: true as const }),
-      }));
+      session.links = matched.map(
+        ({ number, personId, confirmed, color, ready }) => {
+          const sweater =
+            confirmed &&
+            !a.readOnly &&
+            eligible.has(personId) &&
+            (ready || color !== null) &&
+            choices(sql, a.teamId, date, number, color);
+          return {
+            number,
+            personId,
+            ...(!confirmed && { withheld: true as const }),
+            ...(sweater && { sweater }),
+          };
+        },
+      );
     const mine = matched.find((l) => l.confirmed && l.personId === a.personId);
-    if (mine) session.myNumber = mine.number;
+    if (mine) {
+      session.myNumber = mine.number;
+      // Only the wearer's current, explicit confirmation may order a
+      // viewer's replay. Never infer a preferred kit from earlier dates.
+      if (mine.ready && mine.color !== null) {
+        const sweater =
+          session.links?.find((l) => l.number === mine.number)?.sweater ??
+          choices(sql, a.teamId, date, mine.number, mine.color);
+        if (sweater?.colors.includes(mine.color)) session.myColor = mine.color;
+      }
+    }
     return session;
   });
   if (!a.staff) return { sessions };
   // A player can gain or change accounts without changing any displayed field.
-  const identities = players(sql, a.teamId);
   const roster = identities.map(({ id, name, number }) => ({
     id,
     name,
@@ -127,6 +185,7 @@ export function scrimmageHistory(
         a.personId,
         rows.map((r) => [r.date, r.revision, r.report]),
         links,
+        sessions.map((s) => s.links),
         identities,
       ]),
     ),
@@ -152,28 +211,41 @@ function change(
     );
   } else {
     check(
-      sql.exec(
-        "DELETE FROM hone_scrimmage_links WHERE team_id=? AND local_date=? AND number=? AND person_id=?",
-        a.teamId,
-        date,
-        number,
-        person,
-      ).rowsWritten === 1,
+      sql
+        .exec(
+          "DELETE FROM hone_scrimmage_links WHERE team_id=? AND local_date=? AND number=? AND person_id=? RETURNING number",
+          a.teamId,
+          date,
+          number,
+          person,
+        )
+        .toArray().length === 1,
     );
   }
+  const key = JSON.stringify([date, number]);
+  recordChange(sql, a, date, person, adding ? null : key, adding ? key : null);
+}
+
+function recordChange(
+  sql: Sql,
+  a: CoachingActor,
+  date: string,
+  person: string,
+  before: string | null,
+  after: string | null,
+) {
   sql.exec(
     "UPDATE hone_scrimmages SET revision=revision+1 WHERE team_id=? AND local_date=?",
     a.teamId,
     date,
   );
-  const key = JSON.stringify([date, number]);
   sql.exec(
     "INSERT INTO team_audit(team_id,person_id,subject,before,after,actor_id,at) VALUES (?,?,?,?,?,?,?)",
     a.teamId,
     person,
     "scrimmage-link",
-    adding ? null : key,
-    adding ? key : null,
+    before,
+    after,
     a.userId,
     a.now * 1000,
   );
@@ -210,6 +282,50 @@ export function linkScrimmage(
       (typeof person === "string" && data.roster.some((p) => p.id === person)),
     "Choose a player on this team.",
   );
+  if ("sweater" in body || "confirmed" in body) {
+    const color = body.sweater;
+    check(
+      body.confirmed === true &&
+        dates.length === 1 &&
+        typeof person === "string",
+    );
+    const session = data.sessions.find((s) => s.date === dates[0]);
+    const current = session?.links?.find(
+      (l) => l.number === number && l.personId === person,
+    );
+    check(session && current?.sweater && !current.withheld);
+    const { color: before, colors } = current.sweater;
+    const date = session.date;
+    if (color === null) {
+      check(before !== undefined);
+      sql.exec(
+        "DELETE FROM hone_scrimmage_colors WHERE team_id=? AND local_date=? AND number=?",
+        a.teamId,
+        date,
+        number,
+      );
+    } else {
+      check(validColor(color) && colors.includes(color) && color !== before);
+      sql.exec(
+        `INSERT INTO hone_scrimmage_colors(team_id,local_date,number,color) VALUES(?,?,?,?)
+        ON CONFLICT(team_id,local_date,number) DO UPDATE SET color=excluded.color`,
+        a.teamId,
+        date,
+        number,
+        color,
+      );
+    }
+    recordChange(
+      sql,
+      a,
+      date,
+      person,
+      JSON.stringify([date, number, before ?? null]),
+      JSON.stringify([date, number, color]),
+    );
+    refreshHone(sql, a.now, a.teamId);
+    return;
+  }
   const selected = dates.map((date) => {
     const session = data.sessions.find((s) => s.date === date);
     check(session?.links && session.skaters.some((s) => s.number === number));

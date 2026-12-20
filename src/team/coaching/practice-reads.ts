@@ -4,8 +4,10 @@ import {
   firstShift,
   forGame,
   gameDates,
+  groupFindings,
   roleOf,
   teachingSetup,
+  teamReads,
 } from "./reads";
 import { type Finding, isRisk, topics } from "./topics";
 import type { HoneData, Recap } from "./view";
@@ -78,7 +80,7 @@ export function profiles(
       history.filter((r) => r.personId === practice.self?.id),
     );
   }
-  if (!goalies) add({ kind: "team" }, data.name, e?.team);
+  if (!goalies) add({ kind: "team" }, data.name, teamReads(groupFindings(e)));
   if (!staff) return result;
   const known = new Set([
     ...(e?.players ?? []).map((p) => p.id),
@@ -154,13 +156,27 @@ export function lessons(findings: Finding[]) {
     .sort((a, b) => Number(b.missed > 0) - Number(a.missed > 0));
 }
 
-export function exampleFor(f: Finding) {
-  const group = comparisonGames(f);
-  for (const g of group) {
-    const clip = g.clips.find((c) => c.matched === isRisk(f.key));
-    if (clip) return { game: g.id, watch: clip.id };
+// Prefer the missed decision. A successful rep can still teach the same
+// skill, but a safe clear or entry can never illustrate a risk that expired.
+export function decisionExample(f: Finding, game?: string) {
+  const positive = isRisk(f.key) || topics[f.key].kind === "scout";
+  const group = game
+    ? f.games.filter((g) => g.id === game)
+    : comparisonGames(f);
+  for (const matched of positive ? [true] : [false, true]) {
+    for (const row of group) {
+      if (!row.seen || (matched ? !row.hits : row.hits >= row.seen)) continue;
+      const clip = row.clips.find(
+        (c) =>
+          c.matched === matched &&
+          (c.angle === "rink" || roleOf(f) === "goalie"),
+      );
+      if (clip) return { row, clip };
+    }
   }
-  const first = group.find((g) => g.clips.length);
-  const clip = first?.clips[0];
-  if (first && clip) return { game: first.id, watch: clip.id };
+}
+
+export function exampleFor(f: Finding) {
+  const match = decisionExample(f);
+  if (match) return { game: match.row.id, watch: match.clip.id };
 }

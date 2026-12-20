@@ -39,6 +39,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
+import type { ReplayReturn } from "../data";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
 import { sameExposure, stamp } from "./clock";
@@ -48,6 +49,8 @@ import {
   atEvent,
   controlLabels,
   gameLog,
+  highlightId,
+  isHighlightId,
   jumpId,
   type Log,
   shiftSeries,
@@ -274,6 +277,8 @@ export function Player({
   puckPaths,
   jumps,
   practice,
+  lessons,
+  learn,
   unavailable,
 }: Props) {
   const deck = useRef<Deck | null>(null);
@@ -324,7 +329,9 @@ export function Player({
       step: i !== undefined && play.steps[i]?.seconds === at ? i : undefined,
     };
   });
-  const [active, select] = useState(bookmark?.read);
+  const [active, select] = useState(
+    isHighlightId(bookmark?.read) ? undefined : bookmark?.read,
+  );
   const list = useMemo(
     () =>
       jumps?.filter(
@@ -363,7 +370,11 @@ export function Player({
     () => gameLog(groups, windows, highlights),
     [groups, windows, highlights],
   );
-  const [piece, showPiece] = useState<ReplayHighlight>();
+  const [piece, showPiece] = useState<ReplayHighlight | undefined>(() =>
+    !clip && bookmark?.read && !study
+      ? highlights?.find((h) => highlightId(h) === bookmark.read)
+      : undefined,
+  );
   const highlight =
     piece &&
     highlights?.find(
@@ -1015,34 +1026,41 @@ export function Player({
     }
     context(!extended);
   }
-  const drill = practice
-    ? (i: number, detail: string) =>
-        practice(i, detail, {
-          at: step?.seconds ?? state.seconds,
-          ...(eventFilter !== "all" && { eventFilter }),
-          ...(shift !== undefined && { shift }),
-          ...(own &&
-            index.lens && {
-              chart: showPlayer
-                ? {
-                    mode: mode === "line" ? "line" : "heat",
-                    selection:
-                      selection === undefined
-                        ? bookmark?.chart?.selection
-                        : selection,
-                    marks: overlay,
-                    trail: line,
-                  }
-                : null,
-            }),
-          ...(study && {
-            start: study.play.start,
-            playIndex: plays.indexOf(study.play),
-            step: study.step,
-          }),
-          ...(moment && { read: moment.id }),
-        })
-    : undefined;
+  function capture(): Omit<ReplayReturn, "game"> {
+    return {
+      at: step?.seconds ?? state.seconds,
+      ...(eventFilter !== "all" && { eventFilter }),
+      ...(shift !== undefined && { shift }),
+      ...(own &&
+        index.lens && {
+          chart: showPlayer
+            ? {
+                mode: mode === "line" ? "line" : "heat",
+                selection:
+                  selection === undefined
+                    ? bookmark?.chart?.selection
+                    : selection,
+                marks: overlay,
+                trail: line,
+              }
+            : null,
+        }),
+      ...(study && {
+        start: study.play.start,
+        playIndex: plays.indexOf(study.play),
+        step: study.step,
+      }),
+      ...(moment && { read: moment.id }),
+      ...(highlight && { read: highlightId(highlight) }),
+    };
+  }
+  const drill =
+    practice && ((i: number, detail: string) => practice(i, detail, capture()));
+  const training = {
+    lessons,
+    practice: drill,
+    learn: learn && ((detail: string) => learn(detail, capture())),
+  };
   function watch() {
     mapSeek.current = undefined;
     mark(undefined);
@@ -1422,9 +1440,10 @@ export function Player({
               {study ? (
                 <Breakdown
                   study={study}
+                  index={plays.indexOf(study.play)}
                   onStep={onStep}
                   back={back}
-                  practice={drill}
+                  {...training}
                   run={watch}
                 />
               ) : moment ? (
@@ -1440,6 +1459,7 @@ export function Player({
               ) : highlight ? (
                 <Highlight
                   item={highlight}
+                  {...training}
                   back={back}
                   now={
                     paused || (!state.playing && !state.loading && !state.ended)
