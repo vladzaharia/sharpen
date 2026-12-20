@@ -4,16 +4,29 @@ const tests = {
   Stride: {
     plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Find the Next game widget. Check that Sample game disappears when you add it. Resize it. Check Leave by and your jersey.\nTap Follow trip. Add 10 minutes in Settings → Travel times. Check you leave earlier and puck drop stays put. Restore it. Tap Unpin.",
+    play: "Resize the Next game widget. Sample game should disappear. Check Leave by. Try Schedule, Training and My kit. Check your jersey.\nTap Follow trip, then Unpin. Add 10 minutes in Settings → Travel times. Check you leave earlier and puck drop stays put. Restore it.",
   },
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
     end: "Sign out while following a game. Check that the activity disappears and the bench sheet stays private.",
-    play: "Find the Next game widget. Check that Sample game disappears when you add it. Resize it. Compare replies, then arrivals in Roll call.\nTap Follow team. Check Wrap-up after play. Tap Unpin. Check for duplicates in Settings → Calendar sync.",
+    play: "Resize the Next game widget. Sample game should disappear. Compare arrivals with Roll call. Tap dates in Schedule. Try Training.\nTap Follow team. Check Wrap-up after play, then Unpin. Look for duplicates in Settings → Calendar sync.",
   },
 };
 
 const picker = `Find Next game in the widget gallery. Swipe between sizes. Does the preview say Sample game, even if you’re signed in? The sample should disappear when you add the widget.`;
+
+function sizes(app) {
+  const role =
+    app === "Stride"
+      ? "Add My kit. Check the jersey and duties against the game. Open your packing list or rink details."
+      : "Add Roll call. Check replies, arrivals and goalie coverage against your team. Leave attendance unchanged.";
+  return `Try a second widget
+
+• Add a large Schedule. Tap two different games and check the team and date each time. If you have an iPad, try the biggest sizes offered.
+• ${role}
+• Add Training. Hold it and choose Edit Widget. Pick a team and an ice plan or favorite drill. Compare the setup with the app. If a workout is available, check your next set. Opening it should never mark a set done.
+• Add a Lock Screen widget. Try the circle, line and rectangle where available. Check that team names, kit and training details stay private.`;
+}
 
 const appearance = `Colors and app icon
 
@@ -31,11 +44,13 @@ export function whatToTest(app, version, code) {
   if (app === "Stride")
     return `${app} ${version} (${code})
 
-Try the new Next game widget
+Next game widget and new sizes
 
 ${picker}
 
 Open a game you’re in. Add Stride’s small and medium widgets to your Home Screen. Check the team and puck drop. For a trip with a drive, look for Leave by closer to the game. Compare it with your trip. Check the jersey and duty count if assigned. Try Directions on the medium widget before leaving. When it’s time to dress, tap Rink details. Check that it opens the same game.
+
+${sizes(app)}
 
 Switch to a tinted Home Screen if your phone offers it. Can you still read the time at a glance?
 
@@ -58,7 +73,7 @@ Sign in from a game link with Discord. If offered, try your linked email with it
 Send TestFlight feedback with the step, widget size, device, iOS version, expected and displayed time, and whether the phone was locked. Leave out codes, links, names and team details.`;
   return `${app} ${version} (${code})
 
-Try the new Next game widget
+Next game widget and new sizes
 
 ${picker}
 
@@ -67,6 +82,8 @@ Open your team’s game. Add Rally’s small and medium widgets to your Home Scr
 If “short to start” appears in the last 15 minutes, compare the shortage with Roll call. With larger text, check that you can still read the full goalie status on the medium widget. Leave attendance unchanged.
 
 Check the “As of” time. After five minutes without an update, look for Check replies or Check arrivals instead of an old count. Open Rally to refresh.
+
+${sizes(app)}
 
 Follow your team as a captain or alternate
 
@@ -89,13 +106,13 @@ Send TestFlight feedback with the step, widget size, device, iOS or iPadOS versi
 export function playNotes(app) {
   return `${checks(app).play}
 
-In Settings → Theme, try Team light with a Team dark icon. Try Enamel, Clean or Cut Steel with App color.
+Settings → Theme. Pair Team light with a Team dark icon. Try Enamel, Clean or Cut Steel.
 
-Use Discord. Try linked email, Apple or Google if offered. Report widget size, phone and Android version. Leave out names and codes.`;
+Try Discord, linked email, Apple or Google. Report widget size and Android version. Leave out names and codes.`;
 }
 
 export function androidNotes(code) {
-  return `## Next game widgets
+  return `## Next game widgets and new sizes
 
 In Widgets, find Stride or Rally. Preview a departure time in Stride or arrivals in Rally. Both previews show a Sample game so you can try them before signing in.
 
@@ -103,6 +120,14 @@ Add Next game to your Home screen. The sample should disappear. Open a game in t
 
 • Stride puts your next time up front. Check when to leave, then when to arrive and get dressed. On a wider widget, try Directions before leaving and Rink details when you get dressed.
 • Rally puts team needs first. Check outstanding replies and goalie coverage. Near puck drop, the filled marks show arrivals in Roll call. Open Rally for fresh numbers if the count disappears.
+
+## Choose a widget
+
+In Settings, open Phone features. Pick a widget and tap Add widget. You can also use the Home screen picker.
+
+• In either app, open Schedule and tap a date. On Training, choose your team, then Next up, Ice plan or Favorite drill. Try a second copy with another choice.
+• In Stride, use My kit to check your jersey and duties, then open the bag list or rink details.
+• In Rally, compare Roll call with recorded arrivals and goalie coverage. Check the “As of” time before acting.
 
 ## Colors and app icon
 
