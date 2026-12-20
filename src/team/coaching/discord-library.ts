@@ -46,10 +46,23 @@ const options = (labels: string[]) =>
     default: index === 0,
   }));
 
+// A shared plan may include either role. Keep a skill library's position
+// through category changes and the search form.
+function scope(arg: string) {
+  const net = arg === "g" ? true : arg === "s" ? false : undefined;
+  return {
+    net,
+    key: net === undefined ? "" : arg,
+    categoryChoices: options(categoryOptions).filter(
+      (o) => net === undefined || o.label !== "Goalie",
+    ),
+  };
+}
 function search(c: Training) {
+  const { net, key, categoryChoices } = scope(c.arg);
   const modal = new ModalBuilder()
     .setTitle("Search drills")
-    .setCustomId(c.id("find"))
+    .setCustomId(c.id("find", key))
     .addLabelComponents(
       new LabelBuilder()
         .setLabel("Search")
@@ -63,14 +76,16 @@ function search(c: Training) {
       new LabelBuilder()
         .setLabel("Skill")
         .setStringSelectMenuComponent(
-          select("category", "Skill", options(categoryOptions)),
+          select("category", "Skill", categoryChoices),
         ),
       new LabelBuilder()
         .setLabel("Players")
         .setStringSelectMenuComponent(
           select("group", "Players", [
             { label: "Any group", value: "any", default: true },
-            ...groups.map(({ label, value }) => ({ label, value })),
+            ...groups
+              .filter((g) => net === undefined || g.goalie === net)
+              .map(({ label, value }) => ({ label, value })),
           ]),
         ),
       new LabelBuilder()
@@ -109,6 +124,7 @@ function pick(c: Training, i: number, group?: string) {
 }
 
 function library(c: Training, action: string) {
+  const { net, key, categoryChoices } = scope(c.arg);
   const field = (id: string) => modalValue(c.context.i, id)?.values?.[0];
   const searching = action === "find";
   const query = searching
@@ -136,6 +152,7 @@ function library(c: Training, action: string) {
   const selected = groups.find((entry) => entry.value === group);
   const match = (x: Activity | null): x is Activity =>
     !!x &&
+    (net === undefined || x.selectedGoalie === net) &&
     matchesClass(x, saved || inPlan ? undefined : category, level, effort) &&
     appearsFor(x, query);
   const choices = drills
@@ -152,6 +169,7 @@ function library(c: Training, action: string) {
       if (match(x)) return [{ i, x }];
       if (selected || inPlan) return [];
       const usual = previewDrill(i, {
+        net,
         category,
         basics: category === "Basics",
       });
@@ -166,10 +184,11 @@ function library(c: Training, action: string) {
     c.select(
       "library",
       "Filter by skill",
-      options(categoryOptions).map((o) => ({
+      categoryChoices.map((o) => ({
         ...o,
         default: o.label === category,
       })),
+      key,
     ),
   ];
   for (let at = 0; at < choices.length; at += 20) {
@@ -185,9 +204,9 @@ function library(c: Training, action: string) {
       ),
     );
   }
-  rows.push(row(c.button("search", "Search"), c.plan, c.home));
+  rows.push(row(c.button("search", "Search", key), c.plan, c.home));
   return c.page(
-    saved ? "Saved drills" : "Drill library",
+    saved ? "Saved drills" : net ? "Goalie drills" : "Drill library",
     [
       choices.length
         ? counted(choices.length, "drill")

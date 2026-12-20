@@ -14,14 +14,13 @@ import {
   workload,
 } from "../../../../src/training/away/session";
 import { awaySkills } from "../../../../src/training/away/skills";
-import { compareTraining } from "../../../../src/training/platform";
+import { compareTraining, peakRating } from "../../../../src/training/platform";
 import { plural } from "../../../team/format";
 import {
   Catalog,
   Choice,
   fitsTime,
   lengths,
-  PositionFilter,
   type RatedRow,
   RatingFilters,
   type Selection,
@@ -89,13 +88,12 @@ export function Workouts({ filters: f, change, open }: Browse) {
       setQuery={(query) => patch({ query })}
       sort={f.sort}
       setSort={(sort) => patch({ sort })}
-      quick={<PositionFilter role={f.role} set={(role) => patch({ role })} />}
       expanded={f.expanded}
-      narrow={count + Number(!!f.role) + Number(!!f.collection)}
+      narrow={count + Number(!!f.collection)}
       toggle={() => patch({ expanded: !f.expanded })}
       clear={
-        !!(f.query || f.role || count) &&
-        (() => change({ sort: f.sort, expanded: f.expanded }))
+        !!(f.query || count) &&
+        (() => change({ role: f.role, sort: f.sort, expanded: f.expanded }))
       }
       filters={
         <>
@@ -187,29 +185,26 @@ export function Exercises({
       sort={f.sort}
       setSort={(sort) => patch({ sort })}
       expanded={f.expanded}
-      narrow={count + Number(!!f.role) + Number(!!f.collection)}
+      narrow={count + Number(!!f.collection)}
       toggle={() => patch({ expanded: !f.expanded })}
       clear={
-        !!(f.query || f.role || count || collection) &&
-        (() => change({ expanded: f.expanded, sort: f.sort }))
+        !!(f.query || count || collection) &&
+        (() => change({ role: f.role, expanded: f.expanded, sort: f.sort }))
       }
       quick={
-        <>
-          <PositionFilter role={f.role} set={(role) => patch({ role })} />
-          <div className="hp-quick">
-            {(["Saved", "In plan"] as const).map((name) => (
-              <Toggle
-                key={name}
-                pressed={collection === name}
-                onPressedChange={(on) =>
-                  patch({ collection: on ? name : undefined })
-                }
-              >
-                {name}
-              </Toggle>
-            ))}
-          </div>
-        </>
+        <div className="hp-quick">
+          {(["Saved", "In plan"] as const).map((name) => (
+            <Toggle
+              key={name}
+              pressed={collection === name}
+              onPressedChange={(on) =>
+                patch({ collection: on ? name : undefined })
+              }
+            >
+              {name}
+            </Toggle>
+          ))}
+        </div>
       }
       filters={
         <>
@@ -253,6 +248,8 @@ export function AwaySkills({ filters, change, open }: Browse) {
             id: skill.id,
             title: skill.title,
             role: skill.role,
+            rating: peakRating(skill.moves.map(exerciseRating)),
+            terms: [skill.cue, ...skill.moves.map((x) => x.title)],
             preview: <Figure id={first.id} time={50} />,
             meta: [plural(skill.moves.length, "exercise"), plan?.title]
               .filter(Boolean)

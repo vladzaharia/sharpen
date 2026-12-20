@@ -15,7 +15,9 @@ import {
   printColor,
   printLabel,
   printNumber,
+  type ViewerPrint,
   validColor,
+  viewerPrint,
 } from "../../../../src/team/coaching/replay-print";
 import {
   puckTrailAt,
@@ -402,6 +404,7 @@ export function IceMap({
   choose,
   seconds,
   hint,
+  viewer,
 }: PuckLayer & {
   log: Log;
   seconds: number;
@@ -417,6 +420,7 @@ export function IceMap({
   pick: (j: Jump) => void;
   choose: (shirt: number) => void;
   hint?: number;
+  viewer?: ViewerPrint;
 }) {
   const options = useMemo(() => {
     const keys = Array.from(catalog.keys()).filter((k) =>
@@ -426,12 +430,13 @@ export function IceMap({
     return keys
       .sort(
         (a, b) =>
+          Number(viewerPrint(b, viewer)) - Number(viewerPrint(a, viewer)) ||
           Number(printNumber(b) === hint) - Number(printNumber(a) === hint) ||
           printNumber(a) - printNumber(b) ||
           printColor(a) - printColor(b),
       )
       .map((k) => ({ id: String(k), name: printLabel(k) }));
-  }, [shirt, catalog, hint]);
+  }, [shirt, catalog, hint, viewer]);
   const matches =
     hint === undefined
       ? []

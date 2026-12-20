@@ -10,7 +10,7 @@ const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-player";
 await fs.mkdir(output, { recursive: true });
 
 const folder = new URL("./player-checks/", import.meta.url);
-const names = (await fs.readdir(fileURLToPath(folder)))
+const files = (await fs.readdir(fileURLToPath(folder)))
   .filter(
     (name) =>
       name.endsWith(".mjs") &&
@@ -18,6 +18,14 @@ const names = (await fs.readdir(fileURLToPath(folder)))
       name.includes(process.argv[2] ?? ""),
   )
   .sort();
+// Alternate sorted scenario files. Every viewport of a scenario runs on
+// the same runner. An unsharded invocation still exercises all scenarios.
+const shard = process.env.PLAYER_SHARD;
+if (shard !== undefined && shard !== "1/2" && shard !== "2/2")
+  throw new Error("PLAYER_SHARD must be 1/2 or 2/2.");
+const names = shard
+  ? files.filter((_, i) => i % 2 === (shard === "1/2" ? 0 : 1))
+  : files;
 if (!names.length) throw new Error("No Player check files matched.");
 
 const launched = await chromium.launch();

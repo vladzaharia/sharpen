@@ -12,6 +12,20 @@ describe("finding a jersey in one recording", () => {
     [81500, 85],
   ]);
 
+  it("prioritizes the viewer, including zero, without choosing a color or losing a shift hint", () => {
+    const red = printKey(0, 4),
+      blue = printKey(0, 9),
+      other = printKey(32, 9);
+    const frame = { numbers: [other, red, blue, 7], revision: 1 };
+    const shift = { number: 32, shiftStarts: [0], shiftSeconds: [10] };
+    const list = (color?: number) =>
+      jerseyOptions(frame, new Map(), 1, shift, { number: 0, color }).map(
+        (o) => o.number,
+      );
+    expect(list()).toEqual([red, blue, other, 7]);
+    expect(list(9)).toEqual([blue, other, red, 7]);
+    expect(frame.numbers).toEqual([other, red, blue, 7]);
+  });
   it("offers both colors inside the selected shift before unrelated digits, without assuming a wearer", () => {
     const purple = printKey(0, 11);
     const lightBlue = printKey(0, 14);

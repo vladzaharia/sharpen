@@ -7,6 +7,8 @@ import {
   printKey,
   printNumber,
   sightingLabel,
+  type ViewerPrint,
+  viewerPrint,
 } from "../../../../src/team/coaching/replay-print";
 import {
   type Sighting,
@@ -99,6 +101,7 @@ export function jerseyOptions(
   list: Catalog,
   now: number,
   report?: Pick<ScrimmageSkater, "number" | "shiftStarts" | "shiftSeconds">,
+  viewer?: ViewerPrint,
 ): Choice[] {
   // A dated shift is a search hint, never a kit assignment. Show every matching
   // color and leave selection to the viewer. Unreadable colors stay separate.
@@ -145,11 +148,13 @@ export function jerseyOptions(
     ...instant.sort(compareJerseys),
     ...later.sort(compareJerseys),
   ];
-  if (start === undefined) return options;
+  if (!viewer && start === undefined) return options;
   return options.sort(
     (a, b) =>
+      Number(viewerPrint(b.number, viewer)) -
+        Number(viewerPrint(a.number, viewer)) ||
       Number(withinShift(b.number, b.at ?? now)) -
-      Number(withinShift(a.number, a.at ?? now)),
+        Number(withinShift(a.number, a.at ?? now)),
   );
 }
 

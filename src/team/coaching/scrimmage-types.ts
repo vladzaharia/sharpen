@@ -1,4 +1,5 @@
 import type { Film } from "../film-types";
+import { viewerFirst } from "../viewer-first.ts";
 
 export type ScrimmageVideo = { id: string; start: number };
 export type ScrimmageSkater = Film & {
@@ -28,6 +29,7 @@ export type ScrimmageReport = {
 };
 export type Scrimmage = Omit<ScrimmageReport, "video"> & {
   myNumber?: number;
+  myColor?: number;
   links?: { number: number; personId: string; withheld?: true }[];
 };
 export type ScrimmageHistory = {
@@ -43,3 +45,14 @@ export type ScrimmageChange = {
   dates: string[];
 };
 export const scrimmageKey = (date: string) => `scrimmage-${date}`;
+
+export function skaterChoices(session: Scrimmage) {
+  return viewerFirst(
+    [...session.skaters].sort((a, b) => a.number - b.number),
+    (s) => s.number === session.myNumber,
+  );
+}
+
+export function onIceJerseys(session: Scrimmage, numbers?: number[]) {
+  return numbers && viewerFirst(numbers, (n) => n === session.myNumber);
+}

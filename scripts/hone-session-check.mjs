@@ -1,5 +1,7 @@
 // @ts-check
+
 import assert from "node:assert/strict";
+import { visitHone } from "./hone-menu.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -49,7 +51,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   );
   await button("Back").click();
 
-  if (tier === "plus") await button("OnIce").click();
+  if (tier === "plus") await visitHone(page, "OnIce Training");
   else await heading("Sessions", 2);
   const pick = paired ? "Give and go" : basics.title;
   await button(pick).click();
@@ -73,7 +75,8 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   ]);
   await choices.getByRole("option", { name: "Any size", exact: true }).click();
   const { filter, title, group, drills, count } = staff ? goalie : basics;
-  await button(filter).click();
+  if (staff) await visitHone(page, "Hone+ for Goalies");
+  else await button(filter).click();
   await heading(`${count} sessions`, 2);
   assert.equal(await rows("Sessions").count(), count);
   await button(title).click();
@@ -99,10 +102,11 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     .click();
   await heading(title);
   await button("Back").click();
-  await heading("OnIce Training");
-  assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
+  await heading(staff ? "Goalie training" : "OnIce Training");
+  if (!staff)
+    assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();
-  if (tier === "plus") await button("OnIce").waitFor();
+  if (tier === "plus") await heading(staff ? "Team coaching" : "My coaching");
   else await heading("Sessions", 2);
   assert.deepEqual(
     traffic.writes,

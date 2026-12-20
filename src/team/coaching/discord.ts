@@ -23,7 +23,7 @@ import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
 import { reviewAction } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
-import { trainingPosition } from "./practice-reads";
+import { clipSources, trainingPosition } from "./practice-reads";
 import { coachingAccess } from "./service";
 
 function hub(c: Training, picker: MessageRows) {
@@ -55,7 +55,9 @@ function hub(c: Training, picker: MessageRows) {
       ? [
           row(
             c.button("coaching", "Coaching"),
-            c.open("Video", "watch"),
+            ...(clipSources(c.data, c.staff).length
+              ? [c.open("Reviewed clips", "watch")]
+              : []),
             ...(practice.strength?.active
               ? [c.button("away-resume", "Resume workout")]
               : []),

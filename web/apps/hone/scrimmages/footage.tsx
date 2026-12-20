@@ -53,7 +53,7 @@ function Timeline({
             const event = `${title === "Goals" ? "goal" : "shift"} ${i + 1}`;
             return (
               <li key={event}>
-                <div>
+                <div className="hsc-event">
                   <strong>{name}</strong>
                   <p className="hsc-meta">
                     {filmClock(at)}

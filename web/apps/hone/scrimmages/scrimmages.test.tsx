@@ -205,6 +205,28 @@ describe("Scrimmage reports", () => {
     ]);
   });
 
+  it("moves only the viewer's dated jersey ahead of all other choices and on-ice numbers", () => {
+    const sessionA = session("2030-01-06");
+    const sessionB = session("2030-01-05");
+    sessionA.myNumber = 7;
+    for (const s of [sessionA, sessionB])
+      s.goals = [{ at: 37, forTeam: true, onIce: [0, 8, 7] }];
+    const history = { sessions: [sessionA, sessionB] };
+    const html = render({ history, initialNumber: "" });
+    expect(html.indexOf("Jersey #7 · you")).toBeGreaterThan(-1);
+    expect(html.indexOf("Jersey #7 · you")).toBeLessThan(
+      html.indexOf("Jersey #0"),
+    );
+    expect(html.indexOf('value="7"')).toBeLessThan(html.indexOf('value="0"'));
+    expect(html).toContain("On ice · #7, #0, #8");
+    expect(sessionA.goals[0]?.onIce).toEqual([0, 8, 7]);
+    const older = render({
+      history,
+      initialDate: sessionB.date,
+      initialNumber: "7",
+    });
+    expect(older).toContain("On ice · #0, #8, #7");
+  });
   it("accepts a confirmed zero jersey without treating 00 as its identity", () => {
     const s = { ...session("2030-01-06"), myNumber: 0 };
     const history = { sessions: [s] };
