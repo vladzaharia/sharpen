@@ -1,4 +1,7 @@
-import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
+import {
+  onIceJerseys,
+  type Scrimmage,
+} from "../../../../src/team/coaching/scrimmage-types";
 
 export function scoring(session: Scrimmage) {
   let us = 0,
@@ -10,6 +13,7 @@ export function scoring(session: Scrimmage) {
       else them++;
       return {
         ...goal,
+        onIce: onIceJerseys(session, goal.onIce),
         forTeam,
         title: `${us}–${them}`,
         detail: forTeam ? "For" : "Against",

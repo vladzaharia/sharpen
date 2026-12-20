@@ -13,6 +13,10 @@ import {
 import { Button, Empty, toast } from "../../../packages/ui/src";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
+import {
+  clipSources,
+  profiles,
+} from "../../../src/team/coaching/practice-reads";
 import { endpoint, post, request } from "../../client";
 import { Failure, Pending } from "../../ui";
 import {
@@ -61,11 +65,20 @@ type Props = {
 };
 
 export function Hone(props: Props) {
-  const hash = useLocation({ select: (l) => l.hash });
+  const {
+    hash,
+    state: { honeVisit },
+  } = useLocation();
   const entry = honeEntry(useSearch({ strict: false }), hash);
   return (
     <Workspace
-      key={JSON.stringify([props.team, props.guild, props.staff, entry])}
+      key={JSON.stringify([
+        props.team,
+        props.guild,
+        props.staff,
+        entry,
+        honeVisit,
+      ])}
       {...props}
       entry={entry}
     />
@@ -110,7 +123,13 @@ function Workspace({
   const [origins, remember] = useState<Origin[]>([]);
   function leave() {
     const current = saveOrigin(pane.current);
-    remember((previous) => [...previous.slice(0, stack.length), current]);
+    // A menu or incoming link can start more than one level deep without
+    // visiting the hub. Store the return point at the actual visit depth.
+    remember((previous) => {
+      const points = previous.slice(0, stack.length);
+      points[stack.length] = current;
+      return points;
+    });
   }
   const go = (page: Screen, detail?: string, player?: string) => {
     leave();
@@ -187,9 +206,9 @@ function Workspace({
   };
   const send = (change: PracticeChange) =>
     write({ action: "practice", revision: data.practice.revision, change });
-  const jump = (e: LearningJump) => {
+  const jump = (e: LearningJump, study?: string) => {
     leave();
-    navigate(learningVisit(e));
+    navigate(learningVisit(e, study));
   };
   const shared = {
     data,
@@ -214,17 +233,23 @@ function Workspace({
           data={data}
           staff={staff}
           detail={detail}
+          recording={game}
           busy={busy}
           save={write}
           jump={jump}
           go={go}
-          choose={(choose) => navigate({ choose })}
+          choose={(choose, recording) => navigate({ choose, recording })}
           onBack={back}
         />
       );
     }
-    if (
+    const goalie =
       page === "goalies" ||
+      ((page === "library" || page === "onice") && detail === "goalie");
+    const netReview = plus && profiles(data, staff, true).length > 0;
+    if (page === "watch" && !clipSources(data, staff).length) return home;
+    if (
+      (page === "goalies" && detail === "findings" && netReview) ||
       page === "path" ||
       page === "findings" ||
       page === "coaching" ||
@@ -254,6 +279,7 @@ function Workspace({
     if (
       typeof page === "number" ||
       page === "onice" ||
+      page === "goalies" ||
       page === "plan" ||
       page === "skate" ||
       page === "sessions" ||
@@ -265,7 +291,16 @@ function Workspace({
       return (
         <Practice
           learning={plus ? data.learning : undefined}
-          start={page}
+          start={
+            page === "goalies"
+              ? detail === "basics"
+                ? "basics"
+                : "onice"
+              : page
+          }
+          goalie={goalie}
+          goalieReview={netReview ? () => go("goalies", "findings") : undefined}
+          offIce={plus ? () => go("away", "goalie") : undefined}
           detail={detail}
           origin={shared.origin}
           skills={stack.at(-1)?.filters?.skills}

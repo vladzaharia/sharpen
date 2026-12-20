@@ -106,6 +106,7 @@ type Interface = AppId | "launcher";
 declare module "@tanstack/react-router" {
   interface HistoryState {
     appChooser?: "apps" | "server" | "tours";
+    honeVisit?: string;
     headerMenu?: { label: string; owner: string };
   }
 }

@@ -3,58 +3,44 @@ import { dayLabel } from "../../core/game-clock";
 import { escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import { exercise } from "../../training/away/session";
-import { ratingText } from "../../training/platform";
 import { previewDrill } from "../../training/practice";
-import { quickSessions } from "../../training/sessions";
 import { relatedSkill, skills, stages } from "../../training/skills";
-import { goalieSessionPace } from "../../training/summary";
 import { check, keyOf, row, type Training } from "./discord-controls";
-import { focusButton } from "./discord-focus";
+import { focusButton, recordingFocus } from "./discord-focus";
 import { drillLinks, observation } from "./discord-game";
 import { drillOption, lesson } from "./discord-library";
 import { lineup } from "./discord-lineup";
+import { sessionMenu } from "./discord-plan";
 import { topicLesson } from "./lessons";
-import { lessons, profiles, recordingDates, sample } from "./practice-reads";
+import {
+  clipSources,
+  lessons,
+  profiles,
+  recordingDates,
+  sample,
+} from "./practice-reads";
 import { comparisonGames, count, sampleLabel } from "./reads";
 import { topics } from "./topics";
 
 function skillMenu(c: Training, goalie: boolean) {
-  const rows: MessageRows = [
-    c.select(
-      "skill",
-      "Choose a skill",
-      skills
-        .filter((p) => p.goalie === goalie)
-        .map((p) => ({
+  const rows: MessageRows = [];
+  const paths = skills.filter((p) => p.goalie === goalie);
+  for (let i = 0; i < paths.length; i += 20) {
+    const group = paths.slice(i, i + 20);
+    rows.push(
+      c.select(
+        "skill",
+        i === 0 ? "Choose a skill" : `Skills ${i + 1} to ${i + group.length}`,
+        group.map((p) => ({
           label: p.title,
           value: p.id,
           description: counted(p.steps.length, "drill"),
         })),
-    ),
-  ];
-  if (goalie)
-    rows.push(
-      c.select(
-        "session",
-        "Goalie sessions",
-        quickSessions.flatMap(({ setup: s, title, drills, rating }, i) =>
-          s.goalie
-            ? [
-                {
-                  label: title,
-                  value: String(i),
-                  description: [
-                    `${s.minutes} min`,
-                    s.people === 1 ? "Solo" : s.people === 2 ? "Pair" : "Trio",
-                    goalieSessionPace(drills),
-                    ratingText(rating),
-                  ].join(" · "),
-                },
-              ]
-            : [],
-        ),
+        i || "",
       ),
     );
+  }
+  rows.push(...sessionMenu(c, undefined, goalie));
   const plus = c.data.hone && c.data.plus;
   const group = goalie ? "goalie" : "skater";
   if (plus)
@@ -68,7 +54,13 @@ function skillMenu(c: Training, goalie: boolean) {
         c.button("away", "TrainAway", group),
       ),
     );
-  rows.push(row(c.button("library", "Drill library"), c.plan, c.home));
+  rows.push(
+    row(
+      c.button("library", "Drill library", goalie ? "g" : "s"),
+      c.plan,
+      c.home,
+    ),
+  );
   return c.page(goalie ? "Goaltending" : TRAINING_TITLES.onice, [], rows);
 }
 
@@ -228,7 +220,7 @@ function reports(c: Training, action: string) {
       rows.push(
         row(
           ...(path ? [c.button("skill", path.title, path.id)] : []),
-          ...(card ? [focusButton(c, card.id)] : []),
+          ...(card ? [recordingFocus(c, card, date?.id)] : []),
         ),
       );
   } else if (recap) {
@@ -275,7 +267,9 @@ function reports(c: Training, action: string) {
   if (all.length > 1) rows.push(...reportMenu(c, all, prefix, target));
   rows.push(
     row(
-      c.open("Game video", "watch"),
+      ...(clipSources(c.data, c.staff).length
+        ? [c.open("Reviewed clips", "watch")]
+        : []),
       c.open("Full coaching", goalie ? "goalies" : "coaching"),
       c.home,
     ),

@@ -1,4 +1,5 @@
 // @ts-check
+
 // The two real apps share coaching screens but never share player and staff API grants.
 import assert from "node:assert/strict";
 import { productPalette } from "../src/core/theme.ts";
@@ -14,6 +15,7 @@ import {
 import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
+import { visitHone } from "./hone-menu.mjs";
 import {
   checkGameReplay,
   checkScrimmageReplay,
@@ -75,7 +77,9 @@ async function enter(t, options) {
   const plus = tier === "plus";
   const name = plus ? "Hone+" : tier === "training" ? "Training" : "Hone";
   await page.goto(staff ? url() : playerUrl(origin));
-  const link = nav(page, name);
+  const link = plus
+    ? page.locator(".app-nav").getByRole("button", { name, exact: true })
+    : nav(page, name);
   await link.waitFor();
   await assertTouchLink(link);
   const colorsForTeam =
@@ -101,6 +105,21 @@ async function enter(t, options) {
     );
   } else assert.equal(await page.locator(".hone-footer").count(), 0);
   await link.click();
+  if (plus) {
+    const popup = page.getByRole("dialog", { name, exact: true });
+    await popup.waitFor();
+    const links = popup.getByRole("link");
+    assert.deepEqual(await links.allTextContents(), [
+      "Overview",
+      "Findings",
+      "Coaching",
+      "OnIce Training",
+      "TrainAway Training",
+      "Hone+ for Goalies",
+    ]);
+    await links.first().click();
+    await popup.waitFor({ state: "hidden" });
+  }
   await heading(
     page,
     plus ? (staff ? "Team coaching" : "My coaching") : "Training",
@@ -122,17 +141,10 @@ async function enter(t, options) {
       "Dates lead an archive with no assigned drill",
     );
   if (plus) {
-    const destinations = page.getByRole("navigation", {
-      name: "Coaching and training",
-    });
-    assert.deepEqual(await destinations.getByRole("button").allTextContents(), [
-      "Findings",
-      "Coaching",
-      "Video",
-      "OnIce",
-      "TrainAway",
-      "Goalies",
-    ]);
+    assert.equal(await page.locator(".hone-destinations").count(), 0);
+    assert.equal(await button(page, "Video").count(), 0);
+    if (options.archive)
+      assert.equal(await button(page, "Reviewed clips").count(), 0);
   } else {
     await button(page, "OnIce").waitFor();
     await button(page, "Goalies").waitFor();
@@ -199,7 +211,7 @@ async function practice(t, traffic) {
   await heading(page, "OnIce Training");
   await button(page, "Three-point handles").waitFor();
   await button(page, "Clear filters").click();
-  await heading(page, "52 drills");
+  await heading(page, "36 drills");
   await page.getByLabel("Search drills").fill("Staggered entry");
   await button(page, "Staggered entry").click();
   await heading(page, "Staggered entry");
@@ -750,8 +762,7 @@ async function checkTrainingFromHome() {
         await button(page, "No thanks").click();
         await offer.waitFor({ state: "detached" });
       }
-      await nav(page, "Hone+").click();
-      await button(page, "TrainAway").click();
+      await visitHone(page, "TrainAway Training");
       await heading(page, "TrainAway Training");
       await button(page, "First strides").waitFor();
       await capture(t, dismiss ? "after-offer" : "with-offer");
@@ -868,14 +879,14 @@ async function runChecks() {
         { staff, tier: "plus", theme },
         async function kits(t) {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
-          await button(t.page, "TrainAway").click();
+          await visitHone(t.page, "TrainAway Training");
           await heading(t.page, "TrainAway Training");
           await button(t.page, "Filters").click();
-          await button(t.page, "All").waitFor();
+          assert.equal(await button(t.page, "All").count(), 0);
           await assertReadable(
             t.page,
-            '.hone-options .segmented > .button[aria-pressed="true"]',
-            `Selected workout and position in ${theme}`,
+            '.hp-training-nav .button[aria-pressed="true"]',
+            `Selected workout view in ${theme}`,
           );
         },
       );

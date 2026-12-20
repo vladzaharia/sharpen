@@ -1,7 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
-  Disclosure,
   Empty,
   Field,
   IconButton,
@@ -14,12 +13,14 @@ import type {
   ScrimmageChange,
   ScrimmageHistory,
 } from "../../../../src/team/coaching/scrimmage-types";
+import { skaterChoices } from "../../../../src/team/coaching/scrimmage-types";
 import { dateLabel } from "../../../team/format";
 import { Goals, SessionSummary, Shifts, scoring } from "./footage";
 import {
   JerseyDetails,
   JerseyList,
   JerseySummary,
+  JerseyZones,
   type Selection,
   SkaterHeading,
 } from "./jerseys";
@@ -141,7 +142,7 @@ function Workspace({
     </div>
   );
   function content(session: Scrimmage) {
-    const skaters = [...session.skaters].sort((a, b) => a.number - b.number);
+    const skaters = skaterChoices(session);
     const skater =
       session.date === selected.date
         ? jersey(session, selected.number)
@@ -218,7 +219,19 @@ function Workspace({
               <div className="hsc-column">
                 {skater ? (
                   <>
-                    <JerseySummary skater={skater}>
+                    <JerseySummary
+                      skater={skater}
+                      compare={
+                        matches.length > 1 && (
+                          <JerseyList
+                            rows={matches}
+                            current={{ session, skater }}
+                            choose={choose}
+                            busy={busy}
+                          />
+                        )
+                      }
+                    >
                       {staff && (
                         <LinkJersey
                           history={history}
@@ -229,17 +242,8 @@ function Workspace({
                         />
                       )}
                     </JerseySummary>
-                    {matches.length > 1 && (
-                      <Disclosure summary="Compare dates">
-                        <JerseyList
-                          rows={matches}
-                          current={{ session, skater }}
-                          choose={choose}
-                          busy={busy}
-                        />
-                      </Disclosure>
-                    )}
                     <Shifts skater={skater} {...playback} />
+                    <JerseyZones skater={skater} />
                   </>
                 ) : skaters.length ? (
                   <section className="hsc-stack hsc-team">
@@ -265,7 +269,7 @@ function Workspace({
                   }
                   {...playback}
                 />
-                {skater && <JerseyDetails skater={skater} />}
+                {skater && <JerseyDetails session={session} skater={skater} />}
               </div>
             </div>
           </div>

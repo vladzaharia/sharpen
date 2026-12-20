@@ -50,6 +50,7 @@ export type ReplayReturn = {
   } | null;
   step?: number;
   read?: string;
+  study?: string;
 };
 export type Visit = {
   page: Screen;
@@ -71,8 +72,13 @@ export function honeEntry(
   switch (section) {
     case "example":
       return { page: section, game, detail };
-    case "focus":
-      return { page: section, detail };
+    case "focus": {
+      // Only a plain, dated example carries a recording. A team cue, recap,
+      // player page or playback cursor has its own independent game context.
+      const dated =
+        detail && detail !== "team" && detail !== "recap" && !player && !replay;
+      return { page: section, detail, ...(dated && game && { game }) };
+    }
     case "scrimmages":
     case "replays":
       return {
@@ -133,13 +139,15 @@ export function honeHistory(
     | (PlayerReplay & { fromReview: ReviewReturn })
     | { page: number | "focus"; detail: string; fromReplay: ReplayReturn }
     | { filter: Filters }
-    | { choose: string },
+    | { choose: string; recording?: string },
 ): Visit[] {
   if (typeof next === "object" && "choose" in next) {
     const last = stack.at(-1);
-    return last?.page === "focus"
-      ? [...stack.slice(0, -1), { ...last, detail: next.choose }]
-      : stack;
+    if (last?.page !== "focus") return stack;
+    const page = { ...last, detail: next.choose };
+    if (next.recording) page.game = next.recording;
+    else delete page.game;
+    return [...stack.slice(0, -1), page];
   }
   if (typeof next === "object" && "filter" in next) {
     const current = stack.at(-1);
@@ -148,10 +156,13 @@ export function honeHistory(
       : stack;
   }
   if (typeof next === "object" && "fromReplay" in next) {
-    const { fromReplay: bookmark, ...drill } = next;
+    const { fromReplay: position, ...drill } = next;
     const last = stack.at(-1);
     if (!last || (last.page !== "replays" && last.page !== "scrimmages"))
       return [...stack, drill];
+    // Keep the selected lesson perspective only while revisiting this recording.
+    const study = last.bookmark?.game === position.game && last.bookmark.study;
+    const bookmark = study ? { ...position, study } : position;
     return [
       ...stack.slice(0, -1),
       { ...last, game: bookmark.game, at: bookmark.at, bookmark },

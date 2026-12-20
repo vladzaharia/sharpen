@@ -283,6 +283,20 @@ describe("coaching from reviewed opportunities", () => {
 describe("on-ice skill progressions", () => {
   it("covers every drill with explicit setups and a matching off-ice role", () => {
     expect(new Set(skills.map((s) => s.id)).size).toBe(skills.length);
+    for (const goalie of [false, true]) {
+      const paths = skills.filter((s) => s.goalie === goalie);
+      expect(paths.length).toBeGreaterThanOrEqual(30);
+      expect(new Set(paths.map((p) => p.title)).size).toBe(paths.length);
+      expect(
+        new Set(
+          paths.map((p) =>
+            stages(p)
+              .map((s) => `${s.i}.${s.detail}`)
+              .join("/"),
+          ),
+        ).size,
+      ).toBe(paths.length);
+    }
     const covered = new Set<number>();
     for (const s of skills) {
       expect(s.steps.length).toBeGreaterThan(1);

@@ -1,19 +1,11 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  ArrowUpRight,
-  ChartNoAxesColumn,
-  ChevronRight,
-  ClipboardList,
-  Dumbbell,
-  Film,
-  Route,
-  Shield,
-} from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../src/copy";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
+import { clipSources } from "../../../src/team/coaching/practice-reads";
 import { count, gameDates } from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
 import { draftSummary } from "../../../src/team/smartmatch/reasons";
@@ -39,35 +31,13 @@ export type HomeProps = {
   staff: boolean;
   go: (page: Screen, detail?: string, player?: string) => void;
   examples: (example: FilmExample) => void;
-  jump?: (jump: LearningJump) => void;
+  jump?: (jump: LearningJump, study?: string) => void;
   send: (change: PracticeChange) => Promise<boolean>;
   busy: boolean;
   picker?: ReactNode;
   origin?: Origin;
 };
 type Selected = HomeProps & { selection: ReturnType<typeof choices> };
-const tools = [
-  ["findings", "Findings", ChartNoAxesColumn],
-  ["coaching", "Coaching", ClipboardList],
-  ["watch", "Video", Film],
-  ["onice", "OnIce", Route],
-  ["away", "TrainAway", Dumbbell],
-  ["goalies", "Goalies", Shield],
-] as const;
-
-function Destinations({ go }: HomeProps) {
-  return (
-    <nav aria-label="Coaching and training" className="hone-destinations">
-      {tools.map(([page, name, Icon]) => (
-        <Button key={page} variant="quiet" onClick={() => go(page)}>
-          <Icon size={22} aria-hidden />
-          {name}
-        </Button>
-      ))}
-    </nav>
-  );
-}
-
 function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
   const { coach, lead, paired } = selection;
   if (!coach || !lead || !paired) return null;
@@ -181,7 +151,7 @@ function GameFocus({ selection, go, staff, data, examples, jump }: Selected) {
         </Button>
         {study ? (
           moment && jump ? (
-            <Button onClick={() => jump(moment)}>
+            <Button onClick={() => jump(moment, study.id)}>
               {moment.kind === "report"
                 ? "My review"
                 : moment.kind === "replay"
@@ -285,6 +255,7 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
       staff);
   const personal =
     recent && (staff || !(shown === "review" && data.last?.id === recent.id));
+  const reviewed = clipSources(data, staff).length > 0;
   const available = data.learning;
   const mine = staff ? undefined : available?.personal;
   const cue = available?.team;
@@ -305,6 +276,7 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
     !staff &&
     !prep &&
     !personal &&
+    !reviewed &&
     !data.replays?.length &&
     !more &&
     !team &&
@@ -325,7 +297,14 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
           <ListRow
             name={staff ? "Game focus" : "My focus"}
             meta={active?.title ?? plural(available.cards.length, "lesson")}
-            open={<button type="button" onClick={() => go("focus")} />}
+            open={
+              <button
+                type="button"
+                onClick={() =>
+                  go("focus", active?.id ?? available.cards[0]?.id)
+                }
+              />
+            }
           />
         )}
         {team && (
@@ -366,6 +345,12 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
                 onClick={() => (staff ? go("team") : go("review", recent.id))}
               />
             }
+          />
+        )}
+        {reviewed && (
+          <ListRow
+            name="Reviewed clips"
+            open={<button type="button" onClick={() => go("watch")} />}
           />
         )}
         {data.replays?.[0] && (
@@ -600,6 +585,11 @@ export function Hub(props: HomeProps) {
   const archive = !!data.scrimmages?.sessions.length;
   const feature = plan || !plus || (!focus && !archive);
   const archiveFirst = archive && !feature && !focus;
+  const practice = (
+    <Practice {...props} withPlan={!feature} shortcuts={archiveFirst} />
+  );
+  // With two blocks at left and no games at right, keep Practice beside Scrimmages.
+  const besideArchive = archive && !archiveFirst && !data.next && !data.last;
   const root = useOrigin(props.origin);
   return (
     <div ref={root} className="app-content hone-hub" tabIndex={-1}>
@@ -612,9 +602,7 @@ export function Hub(props: HomeProps) {
           </Button>
         )}
       </header>
-      {plus ? (
-        <Destinations {...props} />
-      ) : (
+      {!plus && (
         <div className="hone-feature-actions">
           <Button onClick={() => go("onice")}>OnIce</Button>
           <Button onClick={() => go("goalies")}>Goalies</Button>
@@ -633,8 +621,9 @@ export function Hub(props: HomeProps) {
           <div className="hone-column hone-film-links">
             <ReviewLinks {...props} selection={selection} />
             <Games {...props} />
+            {besideArchive && practice}
           </div>
-          <Practice {...props} withPlan={!feature} shortcuts={archiveFirst} />
+          {!besideArchive && practice}
         </div>
       ) : (
         <>

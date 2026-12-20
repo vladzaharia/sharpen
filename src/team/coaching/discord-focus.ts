@@ -176,6 +176,7 @@ function lessons(
   card: Opportunity,
   lines: string[],
   rows: MessageRows,
+  targetLink: { focus: string; recording?: string },
 ) {
   const { ice, start, away, check: target, awayFocus } = card.lesson;
   const drill = previewDrill(ice.i, ice);
@@ -184,7 +185,7 @@ function lessons(
   check(drill && move, unavailable);
   const practice = [c.button("drill", "OnIce", drillValue(ice.i, drill))];
   const links = [
-    c.open("All examples", { focus: card.id }),
+    c.open("All examples", targetLink),
     c.open("Animated lesson", { drill: ice.i, group: ice.detail }),
   ];
   lines.push(
@@ -275,8 +276,23 @@ const gameButton = (c: Training, focus: Focus) =>
   c.button("focus-game", "Game focus", prepKey(c, focus));
 
 // A dated review and its selected menu option must reopen the same example.
-const sampleRef = (c: Training, card: Opportunity, sample: LearningSample) =>
-  `${card.id}.${keyOf([c.actor.userId, c.actor.personId, sample])}`;
+function sampleRef(c: Training, card: Opportunity, sample: LearningSample) {
+  // A shared observation can also be a player's private follow-up. Once
+  // cleared, its progress button must not reopen as an ordinary team read.
+  const pin = !c.staff && c.data.learning?.personal;
+  const progress =
+    pin && pin.id === card.id && pin.latest?.game === sample.game
+      ? pin.since
+      : null;
+  return `${card.id}.${keyOf([c.actor.teamId, c.staff, c.actor.userId, c.actor.personId, sample, progress])}`;
+}
+
+export function recordingFocus(c: Training, card: Opportunity, game?: string) {
+  if (!game) return focusButton(c, card.id);
+  const sample = card.samples.find((s) => s.game === game);
+  check(sample, unavailable);
+  return focusButton(c, sampleRef(c, card, sample));
+}
 
 export function gameCues(c: Training, game: string) {
   const { learning, next, last } = c.data;
@@ -423,7 +439,10 @@ function panel(
       );
     }
   }
-  lessons(c, card, lines, rows);
+  lessons(c, card, lines, rows, {
+    focus: recap ? "recap" : mode === "game" ? "team" : card.id,
+    recording: sample?.game,
+  });
   const nav = [];
   if (current && (recap || current.id !== card.id || (team && !c.staff)))
     nav.push(focusButton(c, current.id));
@@ -461,14 +480,15 @@ export function focusAction(c: Training, action: string) {
       if (!selected.includes(".")) return panel(c, selected || undefined);
       const [id] = selected.split(".");
       const card = c.data.learning?.cards.find((item) => item.id === id);
-      check(!c.staff && card, unavailable);
+      check(card && (!c.staff || card.source === "team"), unavailable);
       const sample = card.samples.find(
         (s) => sampleRef(c, card, s) === selected,
       );
       const personal = c.data.learning?.personal;
       check(
         sample &&
-          (card.source === "personal" ||
+          (card.source === "team" ||
+            card.source === "personal" ||
             card.source === "report" ||
             (personal?.id === card.id &&
               personal.latest?.game === sample.game)),

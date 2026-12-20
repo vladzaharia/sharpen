@@ -310,6 +310,43 @@ describe("Practice from an authorized replay", () => {
     expect(practice.mock.calls).toEqual([[1, "3s", position]]);
   });
 
+  it("keeps a chosen goalie read through playback and practice, without carrying it to a replacement reel", () => {
+    const selected = competition.find(
+      (c) => c.role === "goalie" && c.kind === "goal",
+    );
+    const jump = selected?.samples[0]?.jump;
+    if (!jump || !selected) throw Error();
+    const entry = learningVisit(jump, selected.id);
+    const position = entry.bookmark;
+    if (!position) throw Error();
+    const input = data(competition);
+    for (const staff of [true, false]) {
+      const view = render(position, input, staff);
+      expect(view.html).toContain("Across and set");
+      expect(view.html).not.toContain("Catch and release");
+      view.click("Practice from film");
+      expect(view.learn.mock.calls[0]?.[0]).toBe(selected.id);
+    }
+    const updated = { game: game.id, read: position.read, at: goal.after };
+    const stack = honeHistory([entry], {
+      page: "focus",
+      detail: selected.id,
+      fromReplay: updated,
+    });
+    const again = honeHistory(stack, "back")[0]?.bookmark;
+    expect(again).toMatchObject({ ...updated, study: selected.id });
+    if (!again) throw Error();
+    expect(render(again, input, true).html).toContain("Across and set");
+    const changed = honeHistory([entry], {
+      page: "focus",
+      detail: selected.id,
+      fromReplay: { ...updated, game: "different" },
+    });
+    expect(changed[0]?.bookmark?.study).toBeUndefined();
+    const other = data(competition.filter((c) => c.id !== selected.id));
+    expect(render(position, other, true).html).not.toContain("Across and set");
+  });
+
   it("opens the correct role and excludes cards from other games or recordings", () => {
     const input = data(competition);
     const skater = replayLessons(input, false, game.id, game);

@@ -27,8 +27,12 @@ const SUPPRESS_EMBEDS = 1 << 2;
 export function discordFilmFacts(
   review: Film,
   chart?: ReturnType<Training["open"]>,
+  myNumber?: number,
 ) {
-  const { ice, average, longest, zones, overlaps } = filmFacts(review);
+  const { ice, average, longest, zones, overlaps } = filmFacts(
+    review,
+    myNumber,
+  );
   const clock = [review.role === "goalie" ? `${ice} in net` : `${ice} on ice`];
   if (review.role === "skater") clock.push(counted(review.shifts, "shift"));
   if (average) clock.push(`${average} average`);

@@ -32,7 +32,12 @@ function shared(card: Opportunity) {
 
 // Re-resolve every link on the current response. The same exercise can be
 // both a private choice and a game cue with a different starting sample.
-export function focusView(data: HoneData, staff: boolean, detail?: string) {
+export function focusView(
+  data: HoneData,
+  staff: boolean,
+  detail?: string,
+  recording?: string,
+) {
   const guide = data.hone && data.plus ? data.learning : undefined;
   const self = data.practice.self?.id;
   const cards = (guide?.cards ?? []).filter(
@@ -72,7 +77,13 @@ export function focusView(data: HoneData, staff: boolean, detail?: string) {
     if (card === team) return { card, focus: guide?.team, scope: "team" };
     return { card, scope: "example" };
   }
-  const selected = select();
+  // A dated link must resolve on that card. A newer sample on the same
+  // topic cannot silently take the place of a withdrawn recording.
+  const candidate = select();
+  const selected =
+    recording && !candidate?.card.samples.some((s) => s.game === recording)
+      ? undefined
+      : candidate;
   const current = staff ? team : personal;
   let change: FocusChange | undefined;
   if (

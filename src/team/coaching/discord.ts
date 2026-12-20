@@ -25,7 +25,7 @@ import { planAction, sessionMenu } from "./discord-plan";
 import { reviewAction } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
 import { suggestedMoment } from "./focus-cues";
-import { trainingPosition } from "./practice-reads";
+import { clipSources, trainingPosition } from "./practice-reads";
 import { coachingAccess } from "./service";
 
 function hub(c: Training, picker: MessageRows) {
@@ -75,7 +75,9 @@ function hub(c: Training, picker: MessageRows) {
               ? [focusButton(c, example ? example.id : undefined)]
               : []),
             c.button("coaching", "Coaching"),
-            c.open("Video", "watch"),
+            ...(clipSources(c.data, c.staff).length
+              ? [c.open("Reviewed clips", "watch")]
+              : []),
             ...(practice.strength?.active
               ? [c.button("away-resume", "Resume workout")]
               : []),

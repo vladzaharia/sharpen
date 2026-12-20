@@ -3,6 +3,7 @@ import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
 import { teamMembership } from "../league/matching";
 import { lineupSettings } from "../smartmatch/method";
+import { viewerFirst } from "../viewer-first";
 import { validColor } from "./replay-print";
 import {
   sameSession,
@@ -190,7 +191,11 @@ export function scrimmageHistory(
       ]),
     ),
   ).slice(0, 24);
-  return { sessions, roster, version };
+  return {
+    sessions,
+    roster: viewerFirst(roster, (p) => p.id === a.personId),
+    version,
+  };
 }
 
 function change(

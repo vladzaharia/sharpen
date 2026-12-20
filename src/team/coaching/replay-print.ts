@@ -63,3 +63,14 @@ export function samePrint(a: ReplaySpot, b: ReplaySpot) {
     (!validColor(a[8]) || !validColor(b[8]) || a[8] === b[8])
   );
 }
+
+/** A number alone moves every matching sweater together. A confirmed color
+ * narrows the match. This is presentation only, never an auto-selection. */
+export type ViewerPrint = { number: number; color?: number };
+export function viewerPrint(key: number, viewer?: ViewerPrint) {
+  return (
+    viewer !== undefined &&
+    printNumber(key) === viewer.number &&
+    (viewer.color === undefined || printColor(key) === viewer.color)
+  );
+}

@@ -507,6 +507,12 @@ export function Player({
     unavailable,
   );
   const skater = session?.skaters.find((s) => String(s.number) === number);
+  const mine = own ? (session ? session.myNumber : recap?.number) : undefined;
+  const myColor = session?.myColor;
+  const viewer = useMemo(
+    () => (mine === undefined ? undefined : { number: mine, color: myColor }),
+    [mine, myColor],
+  );
   const report = own ? (skater ?? recap) : undefined;
   const grounded = useMemo(
     () => personalJersey(list, catalog, report?.number),
@@ -645,9 +651,20 @@ export function Player({
               : catalog,
             state.seconds,
             skater,
+            viewer,
           )
         : [],
-    [paused, readings, range, catalog, first, last, state.seconds, skater],
+    [
+      paused,
+      readings,
+      range,
+      catalog,
+      first,
+      last,
+      state.seconds,
+      skater,
+      viewer,
+    ],
   );
   // A sighting is only a seek destination. Wait for a freshly authorized
   // paused picture, then require the same selection checks as a direct tap.
@@ -1482,6 +1499,7 @@ export function Player({
               showPuck={showTrail && !state.loading && !state.ended}
               findPuck={findPuck}
               shirt={shirt}
+              viewer={viewer}
               hint={skater?.number ?? recap?.number}
               choose={chooseMapJersey}
               catalog={catalog}

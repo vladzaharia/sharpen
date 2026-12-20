@@ -22,6 +22,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../../src/team/coaching/view";
 import { filmFacts } from "../../../../src/team/film-facts";
+import { viewerFirst } from "../../../../src/team/viewer-first";
 import { previewDrill } from "../../../../src/training/practice";
 import {
   GameFigures,
@@ -440,7 +441,7 @@ export function Players({
   if (!list.length) return <Empty>No player reviews yet.</Empty>;
   return (
     <RowList label="Players" cells={{ lead: true, last: true }}>
-      {list.map((p) => (
+      {viewerFirst(list, (p) => p.id === data.practice.self?.id).map((p) => (
         <ListRow
           key={p.id}
           lead={<JerseyDisc number={p.jersey?.number} size={40} />}

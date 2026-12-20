@@ -13,7 +13,7 @@ import type { HoneData } from "../../../src/team/coaching/view";
 import type { Visit } from "./data";
 import type { FilmExample, Subject } from "./review/model";
 
-export function learningVisit(source: LearningJump): Visit {
+export function learningVisit(source: LearningJump, study?: string): Visit {
   if (source.kind === "replay") {
     const { id, at, play: playIndex, start, step } = source;
     const archive = id.startsWith("scrimmage-");
@@ -29,6 +29,7 @@ export function learningVisit(source: LearningJump): Visit {
               bookmark: {
                 game,
                 at,
+                ...(study && { study }),
                 read: highlightId({ kind: source.highlight, at }),
               },
             }

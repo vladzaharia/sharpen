@@ -12,6 +12,7 @@ import {
 import { messageSize } from "../src/discord-layout";
 import { internalPath } from "../src/hosts";
 import type { Interaction, Message } from "../src/protocol";
+import { SERVER_SIGNATURE } from "../src/server-link";
 import { keyOf } from "../src/team/coaching/discord-controls";
 import { lessonSession } from "../src/team/coaching/lesson-session";
 import { topicLesson } from "../src/team/coaching/lessons";
@@ -219,8 +220,9 @@ function link(
   page: Page,
   name: string,
   section: string,
-  detail: string,
+  detail?: string,
   staff = false,
+  game?: string,
 ) {
   const url = page.url(name);
   expect(internalPath(url)).toBe(
@@ -228,10 +230,11 @@ function link(
   );
   expect(Object.fromEntries(url.searchParams)).toEqual({
     guild: guildId,
-    sig: expect.any(String),
+    sig: expect.stringMatching(SERVER_SIGNATURE),
     team: "t",
     section,
-    detail,
+    ...(detail !== undefined && { detail }),
+    ...(game !== undefined && { game }),
   });
 }
 
@@ -435,6 +438,8 @@ describe("Game focus in Discord", () => {
     const privatePage = await click(player.id("Set my focus"), peer);
     expect(privatePage.has("Clear my focus")).toBe(true);
     const shared = await click(privatePage.id("Game focus"), peer);
+    link(shared, "All examples", "focus", "team");
+    link(privatePage, "All examples", "focus", card.id);
     expect(shared.text).not.toContain("TrainAway workout");
     expect(shared.has("Clear my focus")).toBe(false);
     expect((await click(shared.id("My focus"), peer)).text).toBe(
@@ -496,7 +501,7 @@ describe("Game focus in Discord", () => {
     expect((await guide())?.team).toBeUndefined();
   });
 
-  it("keeps the previous opponent’s exact card on the staff recap after it leaves the picker", async () => {
+  it("keeps the previous opponent’s exact card on the recap after it leaves the picker", async () => {
     const choice = await choose(
       await open(captain, true),
       topics.scout3.name,
@@ -509,22 +514,29 @@ describe("Game focus in Discord", () => {
     await db((sql) => {
       sql.exec("UPDATE games SET status='final' WHERE id='next'");
     });
-    const data = await guide(captain, true);
-    const previous = data?.recap?.card;
-    expect.assert(previous);
-    expect(data?.cards.map((c) => c.id)).not.toContain(previous.id);
-    const view = await open(captain, true);
-    const recap = await click(view.id("Game recap"), captain);
-    link(recap, "All examples", "focus", previous.id, true);
-    link(recap, "Animated lesson", "7", "3g", true);
-    expect(recap.text).toContain(previous.lesson.cue);
-    expect(recap.has("Set game focus")).toBe(false);
+    const buttons = [];
+    for (const [id, staff] of [
+      [captain, true],
+      [me, false],
+    ] as const) {
+      const data = await guide(id, staff);
+      const previous = data?.recap?.card;
+      expect.assert(previous);
+      expect(data?.cards.map((c) => c.id)).not.toContain(previous.id);
+      const button = (await open(id, staff)).id("Game recap");
+      buttons.push({ button, id });
+      const recap = await click(button, id);
+      link(recap, "All examples", "focus", "recap", staff);
+      link(recap, "Animated lesson", "7", "3g", staff);
+      expect(recap.text).toContain(previous.lesson.cue);
+      expect(recap.has("Set game focus")).toBe(false);
+      expect(recap.has("Set my focus")).toBe(false);
+    }
     await db((sql) => {
       sql.exec("UPDATE games SET status='cancelled' WHERE id='next'");
     });
-    expect((await click(view.id("Game recap"), captain)).text).toContain(
-      "unavailable",
-    );
+    for (const { button, id } of buttons)
+      expect((await click(button, id)).text).toContain("unavailable");
   });
 
   it("shows the dated baseline and next comparable review on the team recap without assigning an actor", async () => {
@@ -548,9 +560,11 @@ describe("Game focus in Discord", () => {
     ] as const) {
       const page = await open(id, staff);
       const recap = await click(page.id("Game recap"), id);
-      const previous = (await guide(id, staff))?.recap;
+      const data = await guide(id, staff);
+      const previous = data?.recap;
       expect.assert(previous);
-      link(recap, "All examples", "focus", previous.card.id, staff);
+      expect(data?.cards.map((c) => c.id)).toContain(previous.card.id);
+      link(recap, "All examples", "focus", "recap", staff);
       for (const line of [
         "Starting point",
         "0 of 1",
@@ -566,6 +580,176 @@ describe("Game focus in Discord", () => {
       expect(recap.has("Set my focus")).toBe(false);
       expect(recap.has("Clear game focus")).toBe(false);
       expect(recap.url("Open game").pathname).toMatch(/\/next$/);
+    }
+  });
+});
+
+describe("Discord coaching recordings", () => {
+  it("opens goalie findings from Full coaching and keeps the skater route", async () => {
+    await db((sql) => {
+      sql.exec("UPDATE hone_numbers SET goalie=1 WHERE number=9");
+      sql.exec("UPDATE hone_reads SET metric='goalieSet' WHERE jersey=9");
+    });
+    const skater = await click((await click(personal)).id("Coaching"));
+    link(skater, "Full coaching", "coaching");
+    const goalies = await click(
+      (await click(personal, peer)).id("Goalies"),
+      peer,
+    );
+    const goalie = await click(goalies.id("Goalie coaching"), peer);
+    expect(goalie.text).toContain(topics.goalieSet.name);
+    link(goalie, "Full coaching", "goalies", "findings");
+    const bench = await click(group, captain);
+    const team = await click(bench.id("Coaching"), captain);
+    link(team, "Full coaching", "coaching", undefined, true);
+    const net = await click(bench.id("Goalies"), captain);
+    const reports = await click(net.id("Goalie coaching"), captain);
+    const keeper = reports
+      .options("Choose a report")
+      .find((o) => o.label.includes("Player t-d"));
+    expect.assert(keeper);
+    const individual = await click(
+      reports.id("Choose a report"),
+      captain,
+      keeper.value,
+    );
+    expect(individual.text).toContain(topics.goalieSet.name);
+    expect(individual.has("Game focus")).toBe(false);
+    link(individual, "Full coaching", "goalies", "findings", true);
+  });
+
+  async function earlierRecording() {
+    await db((sql) => {
+      seedGame(sql, "t", "early-2", 2, {});
+      record(sql, "early-2");
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES('job-early-2',0,'t-a',0)",
+      );
+      read(sql, "early-2", 13, "support", 0, 0);
+      read(sql, "early-2", 23, "support", 1);
+    });
+  }
+
+  async function footage(id: string, staff: boolean, game = "early-2") {
+    const hub = await click(staff ? group : personal, id);
+    const report = await click(hub.id("Coaching"), id);
+    const dates = report.options("Footage");
+    expect(dates.map((o) => o.value)).toEqual([
+      "all",
+      keyOf("past"),
+      keyOf("early-2"),
+    ]);
+    const selected = dates.find((o) => o.value === keyOf(game));
+    expect.assert(selected);
+    const date = await click(report.id("Footage"), id, selected.value);
+    if (date.has("Findings")) return click(date.id("Findings"), id, "support");
+    return date;
+  }
+
+  for (const [role, id, staff] of [
+    ["player", me, false],
+    ["captain", captain, true],
+    ["alternate", alternate, true],
+  ] as const)
+    it(`keeps the ${role}’s earlier support example separate from the newer game and the other report`, async () => {
+      await earlierRecording();
+      const date = await footage(id, staff);
+      expect(date.text).toContain(topics.support.name);
+      expect(date.text).toContain(staff ? "1 of 1" : "0 of 1");
+      const card = (await guide(id, staff))?.cards.find(
+        (o) =>
+          o.key === "support" && o.source === (staff ? "team" : "personal"),
+      );
+      expect.assert(card);
+      expect(card.samples.map((s) => s.game)).toEqual(["past", "early-2"]);
+      const page = await click(date.id(staff ? "Game focus" : "My focus"), id);
+      expect(page.text).toContain(staff ? "0:23" : "0:13");
+      expect(page.text).toContain(staff ? "1 of 1" : "0 of 1");
+      expect(page.text).not.toMatch(
+        staff ? /0:13|0:45|0:55/ : /0:23|0:45|0:55/,
+      );
+      link(page, "All examples", "focus", card.id, staff, "early-2");
+      const selected = page.options().find((o) => o.default);
+      expect.assert(selected);
+      const again = await click(page.id("Choose a focus"), id, selected.value);
+      expect(again.text).toBe(page.text);
+      link(again, "All examples", "focus", card.id, staff, "early-2");
+      const recent = await footage(id, staff, "past");
+      expect(recent.text).toContain(staff ? "0 of 1" : "1 of 1");
+      const latest = await click(
+        recent.id(staff ? "Game focus" : "My focus"),
+        id,
+      );
+      expect(latest.text).toContain(staff ? "0:55" : "0:45");
+      expect(latest.text).not.toContain(staff ? "0:45" : "0:55");
+      link(latest, "All examples", "focus", card.id, staff, "past");
+    });
+
+  it("lets a player study the team recording separately from their private finding on that date", async () => {
+    await earlierRecording();
+    const report = await click((await click(personal)).id("Coaching"));
+    const team = report
+      .options("Choose a report")
+      .find((o) => o.value === keyOf({ kind: "team" }));
+    expect.assert(team);
+    const groupReport = await click(
+      report.id("Choose a report"),
+      me,
+      team.value,
+    );
+    const earlier = await click(
+      groupReport.id("Footage"),
+      me,
+      keyOf("early-2"),
+    );
+    const page = await click(earlier.id("My focus"));
+    const card = (await guide())?.cards.find(
+      (o) => o.source === "team" && o.key === "support",
+    );
+    expect.assert(card);
+    expect(page.text).toContain("Team · Skater");
+    expect(page.text).toContain("1 of 1");
+    expect(page.text).toContain("0:23");
+    expect(page.text).not.toMatch(/0:13|0:45|0:55|My review/);
+    link(page, "All examples", "focus", card.id, false, "early-2");
+  });
+
+  it("rejects a changed sample without falling back to the latest game", async () => {
+    await earlierRecording();
+    const mine = (await footage(me, false)).id("My focus");
+    const team = (await footage(captain, true)).id("Game focus");
+    await db((sql) => {
+      read(sql, "early-2", 33, "support", 1, 0);
+      read(sql, "early-2", 43, "support", 0);
+    });
+    for (const [button, id] of [
+      [mine, me],
+      [team, captain],
+    ] as const) {
+      const stale = await click(button, id);
+      expect(stale.text).toContain("unavailable");
+      expect(stale.has("All examples")).toBe(false);
+    }
+  });
+
+  it("rejects stale buttons and menu choices after the recording is cancelled", async () => {
+    await earlierRecording();
+    const earlier = await footage(alternate, true);
+    const pending = earlier.id("Game focus");
+    const page = await click(pending, alternate);
+    const selected = page.options().find((o) => o.default);
+    expect.assert(selected);
+    await db((sql) => {
+      sql.exec("UPDATE games SET status='cancelled' WHERE id='early-2'");
+    });
+    await evictDurableObject(workshop());
+    for (const cancelled of [
+      await click(pending, alternate),
+      await click(page.id("Choose a focus"), alternate, selected.value),
+      await click(earlier.id("Footage"), alternate, keyOf("early-2")),
+    ]) {
+      expect(cancelled.text).toContain("unavailable");
+      expect(cancelled.has("All examples")).toBe(false);
     }
   });
 });
@@ -651,6 +835,7 @@ describe("Discord game cues", () => {
     ]);
     expect((await click(prep.id("My focus"))).has("Clear my focus")).toBe(true);
     const shared = await click(prep.id("Game focus"));
+    link(shared, "All examples", "focus", "team");
     expect(shared.text).toContain("Shared with your team");
     expect(shared.text).not.toMatch(/0:45|OnIce session|TrainAway workout/);
     expect(prep.has("Why these lines")).toBe(false);
@@ -660,9 +845,11 @@ describe("Discord game cues", () => {
     expect(bench.text).not.toContain(topics.touch.action);
     expect(bench.has("My focus")).toBe(false);
     expect(bench.options("Practice a drill")[0]?.value).toBe("1.3s");
-    expect(
-      (await click(bench.id("Game focus"), alternate)).has("Clear game focus"),
-    ).toBe(true);
+    const benchFocus = await click(bench.id("Game focus"), alternate);
+    expect(benchFocus.has("Clear game focus")).toBe(true);
+    const team = (await guide(alternate, true))?.team;
+    expect.assert(team);
+    link(benchFocus, "All examples", "focus", team.id, true);
     expect((await click(bench.id("Game focus"), me)).text).toContain(
       "Training unavailable",
     );

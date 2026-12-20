@@ -30,11 +30,12 @@ type Props = {
   data: HoneData;
   staff: boolean;
   detail?: string;
+  recording?: string;
   busy: boolean;
   save: (body: FocusChange) => Promise<boolean>;
-  jump: (e: LearningJump) => void;
+  jump: (e: LearningJump, study?: string) => void;
   go: (page: Screen, detail?: string) => void;
-  choose: (id: string) => void;
+  choose: (id: string, recording?: string) => void;
   onBack: () => void;
 };
 
@@ -53,6 +54,7 @@ function Workspace({
   data,
   staff,
   detail,
+  recording,
   busy,
   save,
   jump,
@@ -62,7 +64,7 @@ function Workspace({
 }: Props) {
   const root = useOrigin();
   const [browse, open] = useState(false);
-  const [filters, filter] = useState<Filters>({});
+  const [filters, filter] = useState<Filters>(recording ? { recording } : {});
   const [pending, ask] = useState<FocusChange>();
   const [saving, setSaving] = useState(false);
   const locked = useRef(false);
@@ -70,6 +72,7 @@ function Workspace({
     data,
     staff,
     detail,
+    filters.recording,
   );
   const { card, scope } = selected ?? {};
   const game =
@@ -87,7 +90,7 @@ function Workspace({
   function pick(id: string, next: Filters = {}) {
     filter(next);
     open(false);
-    choose(id);
+    choose(id, next.recording);
   }
   async function commit(body: FocusChange) {
     if (locked.current || blocked || !card) return;
@@ -248,7 +251,7 @@ function Workspace({
               selection={selected}
               busy={blocked}
               staff={staff}
-              jump={jump}
+              jump={(source) => jump(source, card.id)}
               recording={filters.recording}
             />
           </Panel>

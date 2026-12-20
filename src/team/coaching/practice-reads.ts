@@ -1,4 +1,5 @@
 import { clock, dayLabel, monthDay } from "../../core/game-clock";
+import { viewerFirst } from "../viewer-first";
 import {
   comparisonGames,
   firstShift,
@@ -86,7 +87,7 @@ export function profiles(
     ...(e?.players ?? []).map((p) => p.id),
     ...history.map((r) => r.personId),
   ]);
-  for (const id of known) {
+  for (const id of viewerFirst([...known], (id) => id === practice.self?.id)) {
     const person = practice.roster.find((p) => p.id === id);
     const reviews = history.filter((r) => r.personId === id);
     const name = person?.name || reviews[0]?.name;
@@ -115,6 +116,28 @@ export function profileKey(p: Profile) {
     : p.subject.kind;
 }
 
+export function clipSources(data: HoneData, staff: boolean) {
+  if (!data.plus || !data.hone) return [];
+  const sources: {
+    id: string;
+    label: string;
+    subject: PracticeSubject | { kind: "scout"; id: string };
+    findings: NonNullable<typeof data.evidence>["team"];
+    reviews?: typeof data.reviews;
+  }[] = profiles(data, staff).map((p) => ({ ...p, id: profileKey(p) }));
+  if (staff)
+    for (const scout of data.evidence?.scouts ?? []) {
+      sources.push({
+        id: `scout-${scout.id}`,
+        label: scout.name,
+        subject: { kind: "scout", id: scout.id },
+        findings: scout.findings,
+      });
+    }
+  return sources.filter((p) =>
+    p.findings.some((f) => f.games.some((g) => g.clips.length > 0)),
+  );
+}
 // A tournament can have two games against the same opponent on one day.
 // Keep a single date compact. A second faceoff adds the time to both rows.
 export function recordingDates(starts: number[]) {

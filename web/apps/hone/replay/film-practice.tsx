@@ -21,21 +21,18 @@ export type ReplayLessons = {
 };
 
 // Pick a training perspective, never a person in the picture. Only Stride's
-// own game recap can override that preference. The archive is skater-only.
+// own game recap changes the default. An explicitly chosen lesson can
+// set a different perspective on its own replay. The archive is skater-only.
 export function replayLessons(
   data: HoneData,
   staff: boolean,
   id: string,
   game?: ReplayListing,
   recap?: Film,
+  study?: string,
 ): ReplayLessons {
-  const role =
-    game && game.kind !== "scrimmage"
-      ? (!staff && recap?.role) || trainingPosition(data, staff)
-      : "skater";
   const cards = (data.learning?.cards ?? []).filter((c) => {
-    if (c.role !== role || (c.source !== "play" && c.source !== "highlight"))
-      return false;
+    if (c.source !== "play" && c.source !== "highlight") return false;
     const sample = c.samples[0];
     return (
       sample?.game === (game?.game ?? id) &&
@@ -43,7 +40,16 @@ export function replayLessons(
       sample.jump.id === id
     );
   });
-  return { role, cards };
+  const selected = cards.find(
+    (c) => c.source === "highlight" && c.id === study,
+  );
+  const role =
+    game && game.kind !== "scrimmage"
+      ? selected?.role ||
+        (!staff && recap?.role) ||
+        trainingPosition(data, staff)
+      : "skater";
+  return { role, cards: cards.filter((c) => c.role === role) };
 }
 
 type Target = ReplayPlay | ReplayHighlight;

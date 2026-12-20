@@ -214,9 +214,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The shared runner assigns suites and Game Day shards to these groups.
+        # The shared runner assigns suites and Game Day and player shards to these groups.
         group:
-          [profile, gameday-1, gameday-2, guides, components, players, rest]
+          [
+            profile,
+            gameday-1,
+            gameday-2,
+            guides,
+            components,
+            players-1,
+            players-2,
+            rest,
+          ]
     env:
       BROWSER_GROUP: ${{ matrix.group }}
       SHARPEN_PREVIEW_URL: http://127.0.0.1:8794

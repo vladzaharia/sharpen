@@ -23,6 +23,21 @@ export function checkTeaching(capture) {
     assert.match(body, /Highlight/);
     assert.doesNotMatch(body, /My focus|Game focus/);
     assert.equal(body.includes("During shift 1"), !staff);
+    /** @param {string} name */
+    const column = (name) =>
+      page.getByRole("heading", { name, exact: true }).boundingBox();
+    const datesBox = await column("Scrimmages");
+    const toolsBox = await column("Practice");
+    const reviewBox = await column(staff ? "Team review" : "Film room");
+    assert.ok(datesBox && toolsBox && reviewBox);
+    if (reviewBox.x > datesBox.x + datesBox.width) {
+      assert.ok(
+        Math.abs(toolsBox.x - reviewBox.x) < 1,
+        "Practice balances the film column",
+      );
+    } else {
+      assert.ok(toolsBox.y > reviewBox.y && reviewBox.y > datesBox.y);
+    }
     await capture(t, staff ? "rally-teaching" : "stride-teaching");
     await page.getByRole("button", { name: "Watch play", exact: true }).click();
     await frame(page, "blue");

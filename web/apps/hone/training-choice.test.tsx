@@ -151,6 +151,7 @@ describe("Training home", () => {
     function video(filters: { subject?: string; game?: string }) {
       return renderToStaticMarkup(
         <Video
+          heading={<h1>Reviewed clips</h1>}
           data={{ ...data, csrf: "", guildId: "g" }}
           page="watch"
           busy={false}
@@ -184,7 +185,7 @@ describe("Training home", () => {
     for (const staff of [true, false]) {
       expect(choices(data, staff).coach).toBeUndefined();
       const html = render(data, staff);
-      expect(html).toContain("View all 52");
+      expect(html).toContain("View all 36");
       expect(html).toContain("View all 22");
       expect(html).not.toMatch(
         /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Manage film|Game film/,

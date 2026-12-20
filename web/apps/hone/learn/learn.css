@@ -117,7 +117,7 @@
     .hl-report-head:has(.hl-filters:empty) {
       grid-template-columns: minmax(0, 1fr);
     }
-    .hl-video.hp-stack {
+    .hl-video > .hp-stack {
       max-inline-size: 48rem;
     }
   }

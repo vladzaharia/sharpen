@@ -133,13 +133,20 @@ function data(extra: Partial<Learning> = {}): HoneData {
     },
   };
 }
-function render(input: HoneData, staff = false, detail?: string, busy = false) {
+function render(
+  input: HoneData,
+  staff = false,
+  detail?: string,
+  busy = false,
+  recording?: string,
+) {
   const action = vi.fn();
   const html = renderToStaticMarkup(
     <FilmFocus
       data={input}
       staff={staff}
       detail={detail}
+      recording={recording}
       busy={busy}
       save={action}
       jump={action}
@@ -153,6 +160,17 @@ function render(input: HoneData, staff = false, detail?: string, busy = false) {
 }
 
 describe("Film focus", () => {
+  it("opens the dated Discord example without substituting another game when it disappears", () => {
+    for (const staff of [true, false]) {
+      const html = render(data(), staff, team.id, false, baseline.game);
+      expect(html).toContain("Selected recording");
+      expect(html).toContain("Sun Jan 6");
+      const missing = render(data(), staff, team.id, false, "other");
+      expect(missing).toContain("Example unavailable");
+      expect(missing).not.toMatch(/Watch 0:37|Set my focus|Set game focus/);
+    }
+  });
+
   it("defaults to the private selection and keeps a game choice on the same lesson separate", () => {
     const input = data({
       personal,

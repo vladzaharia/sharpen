@@ -123,7 +123,7 @@ export class Training {
     label: string,
     section:
       | { drill: number; group: string }
-      | { focus: string }
+      | { focus: string; recording?: string }
       | { example: string; key: string }
       | { reel: string; replay: number }
       | { session: number | string }
@@ -154,6 +154,7 @@ export class Training {
     if (typeof section === "string") {
       url.searchParams.set("section", section);
       if (game) url.searchParams.set("game", game);
+      if (section === "goalies") url.searchParams.set("detail", "findings");
       if (section === "replays" && game) url.searchParams.set("replay", "0");
     } else if ("example" in section) {
       check(
@@ -169,6 +170,7 @@ export class Training {
     } else if ("focus" in section) {
       url.searchParams.set("section", "focus");
       url.searchParams.set("detail", section.focus);
+      if (section.recording) url.searchParams.set("game", section.recording);
     } else if ("away" in section) {
       url.searchParams.set("section", "away");
       url.searchParams.set("detail", section.away);

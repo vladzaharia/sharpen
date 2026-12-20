@@ -101,7 +101,14 @@ export function Replays({
           playerView={playerView && choice === initialGame}
           jumps={game ? moments(data, game, staff) : []}
           bookmark={bookmark?.game === choice ? bookmark : undefined}
-          lessons={replayLessons(data, staff, id, game, recap)}
+          lessons={replayLessons(
+            data,
+            staff,
+            id,
+            game,
+            recap,
+            bookmark?.game === choice ? bookmark?.study : undefined,
+          )}
           learn={
             learn &&
             ((detail, position) =>
