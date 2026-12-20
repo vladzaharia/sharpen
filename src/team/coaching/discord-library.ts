@@ -274,7 +274,7 @@ export function lesson(
           : c.button("adjust", "Adjust plan"),
       c.button("single", "Log drill", arg),
     ),
-    row(back, c.plan),
+    plan?.drills.length ? row(back, c.plan) : row(back),
     lessonLinks(c, i, x),
   );
   return c.page(x.title, lessonLines(i, x), rows);

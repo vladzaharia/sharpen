@@ -94,7 +94,7 @@
   .hone-practice .hp-sequence .button:disabled {
     color: var(--muted);
   }
-  .hone-practice .hp-heading:has(> .button:not(.icon-button)),
+  .hone-practice .hp-heading:has(+ .hp-shared),
   .hone-practice .hp-log,
   .hone-practice .hp-shared {
     max-inline-size: 52rem;

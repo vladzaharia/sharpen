@@ -376,6 +376,7 @@ describe("Private training in Discord", () => {
   it("keeps saved drills and edits current across duplicate delivery, concurrent buttons and app revisions", async () => {
     await seed();
     const drill = await click(`${personal}-drill:8.1s`);
+    expect(drill.has("My plan")).toBe(false);
     const save = press(drill.id("Save"));
     const [saved] = await Promise.all([handle(save), handle(save)]);
     expect((await state()).revision).toBe(1);
@@ -1918,6 +1919,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         expect(r.text).toContain(x.label);
         expect(r.text).toContain("Form check");
         expect(r.id("TrainAway")).toBe(`${personal}-away:${role}`);
+        expect(r.has("My plan")).toBe(false);
         expect(r.has("Training")).toBe(false);
         const url = r.url("Movement demo");
         expect(url.searchParams.get("detail")).toBe(x.value);
@@ -1997,6 +1999,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const removed = await choose(restored, "Remove from plan", me, "bridge");
     expect(removed.text).not.toContain("Glute bridge");
     const exercise = await click(`${personal}-away-show:wall-sit`);
+    expect(exercise.has("My plan")).toBe(true);
     const add = press(exercise.id("Add to plan"));
     await Promise.all([handle(add), handle(add)]);
     const ids = ["squat", "calf-raise", "dead-bug", "wall-sit"] as const;

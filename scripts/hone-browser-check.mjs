@@ -258,6 +258,18 @@ async function practice(t, traffic) {
     people: 2,
     goalie: false,
   });
+  await button(page, "Sessions").click();
+  await heading(page, "22 sessions");
+  const [header, catalog] = await Promise.all([
+    page.locator(".hp-heading").boundingBox(),
+    page.locator(".hp-catalog").boundingBox(),
+  ]);
+  assert.ok(header && catalog);
+  assert.equal(
+    header.width,
+    catalog.width,
+    "Opening the log must not narrow the catalog header",
+  );
 }
 
 /** @param {Harness} t @param {Traffic} traffic */

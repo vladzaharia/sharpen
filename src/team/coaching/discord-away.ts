@@ -100,7 +100,7 @@ function detail(c: Training, key: string) {
               ),
             ]
           : []),
-        c.button("away-plan", "My plan"),
+        ...(ids.length ? [c.button("away-plan", "My plan")] : []),
       ),
     );
   }
