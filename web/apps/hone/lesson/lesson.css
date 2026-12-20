@@ -119,6 +119,8 @@
     gap: var(--space-xs);
   }
   .hone-controls {
+    /* Keep the slider's SVG from painting over Setup in Android WebView. */
+    isolation: isolate;
     grid-template-columns: var(--control-height) minmax(0, 1fr) auto;
     align-items: center;
   }
