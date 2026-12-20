@@ -11,6 +11,8 @@ import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { parseTeamId } from "../src/team/discord";
 import { leagueSources } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
+import { planKey } from "../src/training/away/session";
+import { ratingText } from "../src/training/platform";
 import { activity, groupLabel } from "../src/training/practice";
 import { quickSessions } from "../src/training/sessions";
 import { summaries } from "../src/training/summary";
@@ -426,14 +428,18 @@ describe("Practice sessions in Discord", () => {
     expect(options.map((o) => o.label)).toEqual(
       quickSessions.map((s) => s.title),
     );
-    for (const [i, { title, drills, setup, work }] of quickSessions.entries()) {
+    for (const [
+      i,
+      { title, drills, setup, work, rating },
+    ] of quickSessions.entries()) {
       const { people, goalie, minutes } = setup;
       const group = `${people}${goalie ? "g" : "s"}`;
       expect(options[i]?.description).toBe(
-        `${minutes} min · ${groupLabel(people, goalie)}`,
+        `${minutes} min · ${groupLabel(people, goalie)} · ${ratingText(rating)}`,
       );
       const detail = await choose(page, menu, me, String(i));
       expect(detail.text).toContain(title);
+      expect(detail.text).toContain(ratingText(rating));
       expect(detail.text).toContain("Warm-up and resets · 4 min");
       expect(minutes).toBe(work + 4);
       const url = detail.url("Open in app");
@@ -1890,11 +1896,15 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const skater = await click(p.id("TrainAway"));
     const keeper = await click(skater.id("Goalie"));
     for (const page of [skater, keeper]) {
-      expect(page.control("Choose a workout").options).toHaveLength(7);
       const role = page === skater ? "skater" : "goalie";
+      const menu = page === skater ? "Skater workouts" : "Goalie workouts";
+      expect(page.text).toContain("TrainAway Training");
+      expect(page.control("Skater workouts").options).toHaveLength(14);
+      expect(page.control("Goalie workouts").options).toHaveLength(14);
       expect(page.id("Training")).toBe(personal);
-      for (const o of page.control("Choose a workout").options ?? []) {
-        const plan = await choose(page, "Choose a workout", me, o.value);
+      for (const o of page.control(menu).options ?? []) {
+        expect(o.description).toContain("intensity");
+        const plan = await choose(page, menu, me, o.value);
         expect(plan.id("TrainAway")).toBe(`${personal}-away:${role}`);
         const move = await choose(plan, "Choose an exercise");
         expect((await click(move.id("Back to workout"))).text).toBe(plan.text);
@@ -1902,7 +1912,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       const exercises = page.items
         .filter((n) => n.placeholder?.startsWith("Exercises "))
         .flatMap((n) => n.options ?? []);
-      expect(exercises).toHaveLength(26);
+      expect(exercises).toHaveLength(36);
       for (const x of exercises) {
         const r = await click(`${personal}-away-show:${x.value}`);
         expect(r.text).toContain(x.label);
@@ -1915,7 +1925,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         expect(url.searchParams.get("team")).toBe(team);
       }
     }
-    const search = await click(skater.id("Search"));
+    const search = await click(skater.id("Find exercises"));
     const matches = await form(search, {
       query: "squat",
       place: "Home",
@@ -1937,16 +1947,82 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       (await click(saved.id("Unsave exercise"))).has("Save exercise"),
     ).toBe(true);
   });
+  it("connects all TrainAway skills to the same on-ice role and filters both workout lists", async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const page = await click(`${personal}-away:skater`);
+    const list = await click(page.id("Skills"));
+    expect(list.control("Choose a skill").options).toHaveLength(11);
+    for (const option of list.control("Choose a skill").options ?? []) {
+      const skill = await choose(list, "Choose a skill", me, option.value);
+      const first = await choose(skill, "Choose an exercise");
+      expect((await click(first.id("Back to skill"))).text).toBe(skill.text);
+      const ice = await click(skill.id("OnIce Training"));
+      const steps = ice.control("Practice a drill").options ?? [];
+      expect(steps.length).toBeGreaterThan(0);
+      for (const step of steps)
+        expect(step.value).toMatch(
+          option.description?.startsWith("Goalie") ? /g$/ : /s$/,
+        );
+    }
+    const filtered = await form(await click(page.id("Find workouts")), {
+      place: "Home",
+      equipment: "None",
+      level: "Beginner",
+      intensity: "Low",
+    });
+    for (const label of ["Skater workouts", "Goalie workouts"]) {
+      const options = filtered.control(label).options;
+      expect(options?.length).toBeGreaterThan(0);
+      for (const option of options ?? []) {
+        expect(option.description).toContain(
+          "Beginner · Low intensity · No equipment",
+        );
+      }
+    }
+    expect((await state()).strength).toBeUndefined();
+  });
+  it("confirms replacement and keeps private, ordered workouts across edits and duplicate presses", async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const page = await click(`${personal}-away:skater`);
+    const workout = await choose(page, "Skater workouts", me, "steady-start");
+    expect((await click(page.id("My plan"))).text).toContain("No exercises");
+    const first = await click(workout.id("Edit plan"));
+    const stale = first.id("Move down");
+    const next = await choose(first, "Move up", me, "calf-raise");
+    expect((await state()).strength?.plan?.[0]).toBe("calf-raise");
+    expect((await click(stale, me, "squat")).text).toContain("plan changed");
+    const restored = await choose(next, "Move down", me, "calf-raise");
+    const removed = await choose(restored, "Remove from plan", me, "bridge");
+    expect(removed.text).not.toContain("Glute bridge");
+    const exercise = await click(`${personal}-away-show:wall-sit`);
+    const add = press(exercise.id("Add to plan"));
+    await Promise.all([handle(add), handle(add)]);
+    const ids = ["squat", "calf-raise", "dead-bug", "wall-sit"] as const;
+    expect((await state()).strength?.plan).toEqual(ids);
+    const plan = await click(page.id("My plan"));
+    const active = await click(plan.id("Start workout"));
+    expect(active.text).toContain("Exercise 1 of 4");
+    const goalie = await choose(page, "Goalie workouts", me, "set-position");
+    const confirm = await click(goalie.id("Edit plan"));
+    expect(confirm.text).toContain("Replace your plan?");
+    await click(confirm.id("Cancel"));
+    expect((await state()).strength?.plan).toEqual(ids);
+    await click(confirm.id("Replace plan"));
+    expect((await state()).strength?.plan).not.toEqual(ids);
+    expect((await state()).strength?.active?.key).toBe(planKey(ids));
+    expect((await state(peer)).strength).toBeUndefined();
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0");
+    });
+    expect((await click(page.id("My plan"))).text).toContain("unavailable");
+  });
   it("checks a set once, resumes after restart and confirms removal and early exit", async () => {
     await seed();
     await db((sql) => film(sql));
     const skater = await click(`${personal}-away:skater`);
-    const workout = await choose(
-      skater,
-      "Choose a workout",
-      me,
-      "steady-start",
-    );
+    const workout = await choose(skater, "Skater workouts", me, "steady-start");
     const begin = await click(workout.id("Start workout"));
     const first = press(begin.id("Complete set"));
     await Promise.all([handle(first), handle(first)]);
@@ -1975,7 +2051,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       sql.exec("UPDATE team_hone SET plus_enabled=0");
     });
     expect((await click(finalSet.id("Finish workout"))).text).toContain(
-      "Off-ice training unavailable",
+      "TrainAway Training unavailable",
     );
     expect((await state()).strength).toBeUndefined();
   });

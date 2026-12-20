@@ -1,173 +1,25 @@
-import {
-  LabelBuilder,
-  ModalBuilder,
-  TextInputBuilder,
-} from "@discordjs/builders";
-import { counted } from "../../copy";
-import { modalValue } from "../../discord-ui";
+import { counted, TRAINING_TITLES } from "../../copy";
 import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
-import { workouts } from "../../training/away/presets";
 import {
   currentSet,
   equipmentLabel,
   exercise,
+  exerciseRating,
+  planKey,
+  planLimit,
   routine,
   safety,
-  selectExercises,
-  trainingOptions,
   workload,
 } from "../../training/away/session";
-import {
-  check,
-  keyOf,
-  link,
-  row,
-  select,
-  type Training,
-} from "./discord-controls";
+import { awaySkill } from "../../training/away/skills";
+import { positionName, ratingText } from "../../training/platform";
+import { awayLibrary, browse, movements } from "./discord-away-library";
+import { check, keyOf, link, row, type Training } from "./discord-controls";
 
-type Role = Exercise["role"];
-function roleOf(arg: string): Role {
-  check(arg === "goalie" || arg === "skater");
-  return arg;
-}
-const fields = [
-  ["place", "Location"],
-  ["equipment", "Equipment"],
-  ["level", "Difficulty"],
-  ["muscle", "Muscle"],
-] as const;
-function search(c: Training, role: Role) {
-  const options = trainingOptions(role);
-  const modal = new ModalBuilder()
-    .setTitle("Find exercises")
-    .setCustomId(c.id("away-find", role))
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Movement or hockey skill")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("query")
-            .setStyle(1)
-            .setRequired(false)
-            .setMaxLength(80),
-        ),
-    );
-  for (const [key, label] of fields) {
-    modal.addLabelComponents(
-      new LabelBuilder().setLabel(label).setStringSelectMenuComponent(
-        select(key, label, [
-          { label: "Any", value: "all", default: true },
-          ...options[key].map((value) => ({
-            value,
-            label: equipmentLabel(value),
-          })),
-        ]),
-      ),
-    );
-  }
-  return { type: 9, data: modal.toJSON() };
-}
-function filtered(c: Training, role: Role) {
-  const options = trainingOptions(role);
-  const where: Partial<Record<keyof typeof options, string>> = {};
-  for (const [key] of fields) {
-    const v = modalValue(c.context.i, key)?.values?.[0];
-    if (v === "all" || v === undefined) continue;
-    check(options[key].includes(v));
-    where[key] = v;
-  }
-  const query = modalValue(c.context.i, "query")?.value?.trim() ?? "";
-  check(query.length <= 80);
-  return selectExercises({ role, query, ...where });
-}
-
-function movements(c: Training, xs: Exercise[], workout?: string): MessageRows {
-  const menus: MessageRows = [];
-  for (let i = 0; i < xs.length; i += 15) {
-    const part = xs.slice(i, i + 15);
-    menus.push(
-      c.select(
-        "away-show",
-        xs.length <= 15
-          ? "Choose an exercise"
-          : `Exercises ${i + 1} to ${i + part.length}`,
-        part.map((x) => ({
-          label: x.title,
-          value: x.id,
-          description: `${workload(x)} · ${equipmentLabel(x.equipment)} · ${x.level}`,
-        })),
-        workout ?? i,
-      ),
-    );
-  }
-  return menus;
-}
-
-function browse(c: Training, role: Role, action: string) {
-  const active = currentSet(c.practice.strength);
-  const saved = action === "away-saved";
-  const list =
-    action === "away-find"
-      ? filtered(c, role)
-      : selectExercises({
-          role,
-          saved: saved ? (c.practice.strength?.saved ?? []) : undefined,
-        });
-  const rows: MessageRows = [];
-  if (action === "away")
-    rows.push(
-      c.select(
-        "away-show",
-        "Choose a workout",
-        workouts
-          .filter((w) => w.role === role)
-          .map((w) => ({
-            value: w.id,
-            label: w.title,
-            description: `${w.minutes} min · ${routine(w.id)?.requirements}`,
-          })),
-      ),
-    );
-  rows.push(
-    ...movements(c, list),
-    row(
-      c.button("away-search", "Search", role),
-      c.button("away-saved", "Saved exercises", role),
-      c.button("away-log", "Workout log"),
-    ),
-  );
-  if (active) rows.push(row(c.button("away-resume", "Resume workout", "", 1)));
-  rows.push(
-    row(
-      ...(role === "skater" && action === "away"
-        ? []
-        : [c.button("away", "Skater", "skater")]),
-      ...(role === "goalie" && action === "away"
-        ? []
-        : [c.button("away", "Goalie", "goalie")]),
-      c.home,
-    ),
-  );
-  return c.page(
-    role === "goalie" ? "Goalie workouts" : "Skater workouts",
-    [
-      list.length
-        ? counted(list.length, "exercise")
-        : saved
-          ? "No saved exercises"
-          : "No exercises match",
-      active
-        ? `**In progress** ${active.plan.title} · Set ${active.n} of ${active.x.sets}`
-        : "",
-    ],
-    rows,
-  );
-}
 function instructions(x: Exercise) {
   return [
-    `${x.focus} · ${x.level} · ${equipmentLabel(x.equipment)}`,
+    `${positionName(x.role)} · ${x.focus} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
     `**Muscles** ${x.muscles}`,
     x.why,
     `**Setup** ${x.setup}`,
@@ -199,13 +51,19 @@ function detail(c: Training, key: string) {
   const lines = x
     ? [`${workload(x)} · Rest ${x.rest}s`, ...instructions(x)]
     : [
-        `${plan.minutes} min · ${plan.requirements}`,
+        [
+          plan.position,
+          plan.minutes && `${plan.minutes} min`,
+          ratingText(plan.rating),
+          plan.gear,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         ...plan.moves.map((x, i) => `${i + 1}. ${x.title} · ${workload(x)}`),
       ];
-  const parent =
-    x &&
-    c.value &&
-    workouts.find((w) => w.id === c.arg && w.exercises.includes(x.id));
+  const parent = x && c.value && routine(c.arg)?.moves.includes(x);
+  const path =
+    x && c.value && c.arg.startsWith("skill-") && awaySkill(c.arg.slice(6));
   const rows: MessageRows = x
     ? [references(c, x)]
     : movements(c, plan.moves, key);
@@ -220,13 +78,78 @@ function detail(c: Training, key: string) {
             1,
           ),
       ...(x ? [bookmark(c, x)] : []),
-      parent
-        ? c.button("away-show", "Back to workout", parent.id)
-        : c.button("away", "TrainAway", plan.role),
+      ...(x ? [] : [c.button("away-copy", "Edit plan", c.stamp(key))]),
+      path
+        ? c.button("away-skill", "Back to skill", path.id)
+        : parent
+          ? c.button("away-show", "Back to workout", c.arg)
+          : c.button("away", "TrainAway", plan.role),
     ),
   );
+  if (x) {
+    const ids = c.practice.strength?.plan ?? [];
+    const added = ids.includes(x.id);
+    rows.push(
+      row(
+        ...(added || ids.length < planLimit
+          ? [
+              c.button(
+                added ? "away-remove" : "away-add",
+                added ? "Remove from plan" : "Add to plan",
+                c.stamp(x.id),
+              ),
+            ]
+          : []),
+        c.button("away-plan", "My plan"),
+      ),
+    );
+  }
   return c.page(plan.title, [...lines, safety], rows);
 }
+function myPlan(c: Training) {
+  const state = c.practice.strength;
+  const key = planKey(state?.plan ?? []);
+  const plan = key && routine(key);
+  const rows: MessageRows = [];
+  const lines: string[] = [];
+  if (plan) {
+    lines.push(
+      `${plan.position} · ${ratingText(plan.rating)} · ${plan.gear}`,
+      ...plan.moves.map((x, i) => `${i + 1}. ${x.title} · ${workload(x)}`),
+      safety,
+    );
+    const choices = plan.moves.map((x, i) => ({
+      value: x.id,
+      label: `${i + 1}. ${x.title}`,
+      description: `${positionName(x.role)} · ${ratingText(exerciseRating(x))}`,
+    }));
+    rows.push(...movements(c, plan.moves, "plan"));
+    if (choices.length > 1) {
+      rows.push(
+        c.select("away-earlier", "Move up", choices.slice(1), c.stamp()),
+        c.select("away-later", "Move down", choices.slice(0, -1), c.stamp()),
+      );
+    }
+    rows.push(
+      c.select("away-remove", "Remove from plan", choices, c.stamp()),
+      row(
+        state?.active
+          ? c.button("away-resume", "Resume workout", "", 1)
+          : c.button("away-start", "Start workout", c.stamp(plan.key), 1),
+      ),
+    );
+  } else lines.push("No exercises in your plan");
+  rows.push(
+    row(
+      c.button("away", "Skater exercises", "skater"),
+      c.button("away", "Goalie exercises", "goalie"),
+      c.button("away-skills", "Skills"),
+      c.home,
+    ),
+  );
+  return c.page("My plan", lines, rows);
+}
+
 function active(c: Training) {
   const step = currentSet(c.practice.strength);
   if (!step) return history(c);
@@ -306,15 +229,55 @@ function history(c: Training, complete?: string) {
 
 export function awayAction(c: Training, action: string) {
   if (action !== "away" && !action.startsWith("away-")) return;
-  check(c.data.plus && c.data.hone, "Off-ice training unavailable.");
+  check(c.data.plus && c.data.hone, `${TRAINING_TITLES.away} unavailable.`);
   const key = c.arg.split(".")[1] ?? "";
   switch (action) {
-    case "away":
-    case "away-saved":
-    case "away-find":
-      return browse(c, roleOf(c.arg), action);
-    case "away-search":
-      return search(c, roleOf(c.arg));
+    case "away-plan":
+      return myPlan(c);
+    case "away-add":
+    case "away-earlier":
+    case "away-later":
+    case "away-remove": {
+      const id = c.value ?? key;
+      const move =
+        action === "away-add"
+          ? "add"
+          : action === "away-earlier"
+            ? "earlier"
+            : action === "away-later"
+              ? "later"
+              : "remove";
+      c.change(
+        { op: "strength", move, key: id },
+        c.value ? c.stamp() : c.stamp(key),
+      );
+      return myPlan(c);
+    }
+    case "away-copy":
+    case "away-replace": {
+      const proposed = routine(key);
+      check(
+        proposed && !exercise(key) && c.arg === c.stamp(key),
+        "Open the workout again.",
+      );
+      const existing = planKey(c.practice.strength?.plan ?? []);
+      if (existing === planKey(proposed.moves.map((x) => x.id)))
+        return myPlan(c);
+      if (existing && action === "away-copy")
+        return c.page(
+          "Replace your plan?",
+          [proposed.title],
+          [
+            row(
+              c.button("away-replace", "Replace plan", c.arg, 4),
+              c.button("away-cancel", "Cancel", key),
+            ),
+          ],
+        );
+      c.change({ op: "strength", move: "copy", key }, c.stamp(key));
+      return myPlan(c);
+    }
+    case "away-cancel":
     case "away-show":
       return detail(c, c.value ?? c.arg);
     case "away-save":
@@ -410,5 +373,7 @@ export function awayAction(c: Training, action: string) {
         ],
       );
     }
+    default:
+      return awayLibrary(c, action);
   }
 }

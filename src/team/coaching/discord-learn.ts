@@ -1,8 +1,9 @@
-import { counted } from "../../copy";
+import { counted, TRAINING_TITLES } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
 import { escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import { exercise } from "../../training/away/session";
+import { ratingText } from "../../training/platform";
 import { previewDrill } from "../../training/practice";
 import { quickSessions } from "../../training/sessions";
 import { relatedSkill, skills, stages } from "../../training/skills";
@@ -34,7 +35,7 @@ function skillMenu(c: Training, goalie: boolean) {
       c.select(
         "session",
         "Goalie sessions",
-        quickSessions.flatMap(({ setup: s, title, drills }, i) =>
+        quickSessions.flatMap(({ setup: s, title, drills, rating }, i) =>
           s.goalie
             ? [
                 {
@@ -44,6 +45,7 @@ function skillMenu(c: Training, goalie: boolean) {
                     `${s.minutes} min`,
                     s.people === 1 ? "Solo" : s.people === 2 ? "Pair" : "Trio",
                     goalieSessionPace(drills),
+                    ratingText(rating),
                   ].join(" · "),
                 },
               ]
@@ -65,7 +67,7 @@ function skillMenu(c: Training, goalie: boolean) {
       ),
     );
   rows.push(row(c.button("library", "Drill library"), c.plan, c.home));
-  return c.page(goalie ? "Goaltending" : "On the ice", [], rows);
+  return c.page(goalie ? "Goaltending" : TRAINING_TITLES.onice, [], rows);
 }
 
 function path(c: Training, drill: boolean) {
@@ -84,12 +86,14 @@ function path(c: Training, drill: boolean) {
   const offIce = c.data.hone && c.data.plus && exercise(p.away);
   return c.page(
     p.title,
-    [p.cue, ...moves.map((x, i) => `${i + 1}. ${x.label} · ${x.description}`)],
+    [
+      p.cue,
+      ...moves.map((x, i) => `${i + 1}. ${x.label} · ${x.description}`),
+      offIce ? `**Off ice** ${offIce.title}` : "",
+    ],
     [
       c.select("skill-drill", "Practice a drill", moves, p.id),
-      ...(offIce
-        ? [row(c.button("away-show", `TrainAway · ${offIce.title}`, offIce.id))]
-        : []),
+      ...(offIce ? [row(c.button("away-show", "TrainAway", offIce.id))] : []),
       row(c.button(p.goalie ? "goalies" : "skills", "Skills")),
     ],
   );
