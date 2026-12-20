@@ -45,6 +45,8 @@ describe("Club posts to copy into Discord", () => {
       "short-bench",
       "stride-trip",
       "rally-trip",
+      "stride-widget",
+      "rally-widget",
       "club-intro",
       "invite",
     ]);
@@ -100,6 +102,14 @@ describe("Club posts to copy into Discord", () => {
     );
     expect(copy["rally-trip"]).toContain("Follow your own trip in Stride");
     expect(copy["rally-trip"]).not.toMatch(/when to leave|ride home/);
+    expect(copy["stride-widget"]).toMatch(/Leave by.*Dressed by.*Rink details/);
+    expect(copy["stride-widget"]).not.toContain("Roll call");
+    expect(copy["rally-widget"]).toMatch(/As of.*Roll call.*In.*Here/);
+    expect(copy["rally-widget"]).toContain("Stride widget for your own trip");
+    for (const id of ["stride-widget", "rally-widget"])
+      expect(linksOf(copy[id] ?? "")[0]).toBe(
+        publicUrl("/docs/start/shortcuts#next-game", generic.origin),
+      );
   });
 
   it("addresses the selected team once or works as a standalone post", () => {
@@ -124,11 +134,21 @@ describe("Club posts to copy into Discord", () => {
       ];
       const gameday = [{ label, url: "https://example.org/test" }];
       const copy = posts({ links: { player, gameday } });
-      for (const id of ["player-intro", "profile", "stride-trip"]) {
+      for (const id of [
+        "player-intro",
+        "profile",
+        "stride-trip",
+        "stride-widget",
+      ]) {
         expect(copy[id]).toContain("On iPhone, install TestFlight first.");
         expect(copy[id]).not.toContain("invited Google account");
       }
-      for (const id of ["captain-intro", "rally", "rally-trip"]) {
+      for (const id of [
+        "captain-intro",
+        "rally",
+        "rally-trip",
+        "rally-widget",
+      ]) {
         expect(copy[id]).toContain(
           "In Google Play, use the invited Google account.",
         );
