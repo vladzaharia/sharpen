@@ -122,6 +122,12 @@ def verify(app, directory, version, code, team):
         entitlements["application-identifier"] == f"{team}.{bundle}",
         "Unexpected signing team",
     )
+    require(
+        entitlements.get("com.apple.developer.healthkit") is True
+        and info.get("NSHealthUpdateUsageDescription")
+        and "NSHealthShareUsageDescription" not in info,
+        "Missing write-only workout access",
+    )
     verify_widget(directory, bundle, team, info, entitlements, signed_entitlements)
     host = info["Sharpen"]["host"]
     require(

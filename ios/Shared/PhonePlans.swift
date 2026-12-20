@@ -18,6 +18,7 @@ struct DeviceRequest: Decodable {
     var revoked: Bool?
     var ranges: [ConflictWindow]?
     var time: Int64?
+    var workout: HealthWorkout?
 
     var clearsConflicts: Bool { action == "conflicts" && enabled == false && ranges?.isEmpty == true }
 
@@ -26,6 +27,15 @@ struct DeviceRequest: Decodable {
         let request = try JSONDecoder().decode(Self.self, from: Data(text.utf8))
         guard request.v == 1, request.id.isToken(max: 64), request.action.isToken(max: 24) else {
             throw DeviceFailure.unsupported
+        }
+        if request.action == "workout" {
+            guard let workout = request.workout, request.scope?.opaqueID == true,
+                let command = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                command.count == 5, let payload = command["workout"] as? [String: Any], payload.count == 5
+            else { throw DeviceFailure.failed }
+            try workout.validate(now: Date().milliseconds)
+        } else if request.workout != nil {
+            throw DeviceFailure.failed
         }
         if let icon = request.icon {
             guard request.action == "icon", icon.isToken(max: 32) else { throw DeviceFailure.failed }

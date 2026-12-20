@@ -1,15 +1,21 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Button, Empty, toast } from "../../../../packages/ui/src";
+import { Button, Empty } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
+import {
+  defaultRequest,
+  type Request,
+} from "../../../../src/training/away/generate";
 import {
   currentSet,
   exercise,
+  loggedSheet,
   planKey,
   routine,
   type StrengthChange,
   type StrengthState,
 } from "../../../../src/training/away/session";
 import { awaySkill } from "../../../../src/training/away/skills";
+import type { Workout } from "../../../../src/training/away/workout";
 import type { HubData } from "../data";
 import { stopPlayback } from "../lesson";
 import {
@@ -22,8 +28,13 @@ import practiceStyles from "../practice/practice.css?url";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import styles from "./away.css?url";
 import { AwaySkills, Exercises, type Filters, Workouts } from "./browse";
+import { Editor, type RoutineDraft } from "./editor";
+import { LoggedWorkout } from "./history";
 import { Log, SkillDetail } from "./library";
-import { Preview, Save, Workout } from "./training";
+import logStyles from "./log.css?url";
+import { Generator, QuickActions, RoutineDetail, Routines } from "./routines";
+import type { Submit } from "./tools";
+import { Preview, Save } from "./training";
 
 type Tab = Exclude<TrainingPage, "log">;
 type View = Origin & { key?: string; tab: TrainingPage };
@@ -37,7 +48,7 @@ type Props = {
   receivedAt: number;
   busy: boolean;
   detail?: string;
-  send: (change: StrengthChange) => Promise<boolean>;
+  send: Submit;
   onBack: () => void;
   resume?: AwayReturn;
   ice: (skill: string, resume: AwayReturn) => void;
@@ -76,7 +87,9 @@ export function TrainAway({
   resume,
 }: Props) {
   const state: StrengthState = data.practice.strength ?? { saved: [], log: [] };
-  const active = currentSet(state);
+  const next = currentSet(state);
+  const active = state.active;
+  const [draft, editSheet] = useState<RoutineDraft>();
   const [filters, changeFilters] = useState<Record<Tab, Filters>>(() => {
     const role =
       detail === "skater" || detail === "goalie" ? detail : undefined;
@@ -87,6 +100,10 @@ export function TrainAway({
         library: { role },
       }
     );
+  });
+  const [build, configure] = useState<{ request: Request; variant: number }>({
+    request: { ...defaultRequest, role: filters.sessions.role ?? "skater" },
+    variant: 0,
   });
   const [view, set] = useState<View>(() => resume?.view ?? initial(detail));
   const history = useRef<View[]>(resume?.history.slice() ?? []);
@@ -141,20 +158,46 @@ export function TrainAway({
     };
   }
   function screen() {
-    if (key === "active" && active)
+    const tools = {
+      state,
+      busy,
+      open,
+      back,
+      send,
+      editRoutine: (sheet: Workout, id?: string) => {
+        editSheet({ sheet, id });
+        open("editor");
+      },
+    };
+    if ((key === "active" && active) || (key === "editor" && draft))
       return (
-        <Workout
-          {...actions}
-          step={active}
+        <Editor
+          {...tools}
+          key={key}
+          active={key === "active" ? active : undefined}
+          draft={key === "editor" ? draft : undefined}
           receivedAt={receivedAt}
           now={data.now}
-          save={save(active.x)}
-          done={(logged) => {
-            if (logged) toast("Workout logged", "success");
-            browse(logged ? "log" : "sessions");
+          done={(where) => {
+            if (where === "routines") {
+              history.current = [{ tab: "sessions", top: 0 }];
+              set({ key: "routines", tab: "sessions", top: 0 });
+            } else browse(where);
           }}
         />
       );
+    if (key === "generate")
+      return <Generator {...tools} {...build} configure={configure} />;
+    if (key === "routines") return <Routines {...tools} />;
+    const saved =
+      key?.startsWith("routine-") &&
+      state.routines?.find((r) => r.id === key.slice(8));
+    if (saved) return <RoutineDetail {...tools} item={saved} />;
+    const item =
+      key?.startsWith("log-") && state.log.find((l) => l.id === key.slice(4));
+    const logged = item && loggedSheet(item);
+    if (item && logged)
+      return <LoggedWorkout {...tools} item={item} sheet={logged} />;
     if (skill)
       return (
         <>
@@ -187,7 +230,7 @@ export function TrainAway({
             {...actions}
             state={state}
             plan={plan}
-            active={active}
+            customize={tools.editRoutine}
             edit={edit}
             library={library}
           />
@@ -246,10 +289,22 @@ export function TrainAway({
         {active && (
           <div className="hp-line ha-resume">
             <div>
-              <strong>{active.plan.title}</strong>
+              <strong>
+                {active.sheet?.name ?? next?.plan.title ?? "My workout"}
+              </strong>
               <span className="hp-meta">
-                {active.x.title !== active.plan.title && `${active.x.title} · `}
-                Set {active.n} of {active.x.sets}
+                {active.paused !== undefined
+                  ? "Paused"
+                  : next
+                    ? [
+                        next.x.title !== next.plan.title && next.x.title,
+                        `Set ${next.n} of ${next.line.sets.length}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : active.done
+                      ? "All sets done"
+                      : "No exercises"}
               </span>
             </div>
             <Button variant="primary" onClick={() => open("active")}>
@@ -258,7 +313,10 @@ export function TrainAway({
           </div>
         )}
         {tab === "sessions" ? (
-          <Workouts {...options(tab)} />
+          <>
+            <QuickActions {...tools} />
+            <Workouts {...options(tab)} />
+          </>
         ) : tab === "skills" ? (
           <AwaySkills {...options(tab)} />
         ) : tab === "library" ? (
@@ -292,6 +350,7 @@ export function TrainAway({
       <DrillStyles />
       <LibraryStyles />
       <link rel="stylesheet" href={styles} precedence="hone-away" />
+      <link rel="stylesheet" href={logStyles} precedence="hone-log" />
       {screen()}
     </div>
   );

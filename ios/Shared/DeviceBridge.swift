@@ -15,6 +15,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var queue: Task<Void, Never>?
     private var estimator: DriveEstimator?
     private var generation = 0
+    private var document = 0
 
     func attach(to web: WKWebView, owner: AppController) {
         self.web = web
@@ -64,6 +65,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         // queued work immediately, including the result of a pending permission sheet.
         let previous = queue
         let generation = generation
+        let document = document
         queue = Task { @MainActor [weak self] in
             await previous?.value
             guard let self, generation == self.generation else {
@@ -72,7 +74,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             var reply = DeviceReply(id: request.id)
             do {
-                reply = try await self.handle(request, generation: generation)
+                reply = try await self.handle(request, generation: generation, document: document)
                 if request.action == "sync", request.snapshot != nil, generation == self.generation {
                     self.owner?.verifiedSession()
                 }
@@ -103,7 +105,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         PlanNotifications.clear()
     }
 
+    func changedDocument() { document += 1 }
+
     func dismiss() {
+        changedDocument()
         estimator?.cancel()
         sheets.cancel()
     }
@@ -136,7 +141,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 refresh.matches(current), self.store.settings(current).background == true
             else { return false }
             let request = DeviceRequest(v: 1, id: "refresh", action: "sync", snapshot: incoming)
-            return (try? await self.handle(request, generation: generation))?.ok == true
+            return (try? await self.handle(request, generation: generation, document: self.document))?.ok == true
         }
         queue = Task { _ = await work.value }
         return await withTaskCancellationHandler {
@@ -158,7 +163,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         throw DeviceFailure.unsupported
     }
 
-    private func handle(_ request: DeviceRequest, generation: Int) async throws -> DeviceReply {
+    private func handle(_ request: DeviceRequest, generation: Int, document: Int) async throws -> DeviceReply {
         var result = DeviceReply(id: request.id)
         if request.action == "icon" {
             let app = UIApplication.shared
@@ -209,6 +214,16 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 GameGlances.clear()
                 throw DeviceFailure.stale
             }
+        case "workout":
+            guard let workout = request.workout, AppleWorkouts.available else { throw DeviceFailure.unsupported }
+            try await workout.export(
+                at: now, to: AppleWorkouts(),
+                current: {
+                    self.generation == generation && self.document == document
+                        && self.store.card()?.schedule.scope == schedule.scope
+                },
+                confirm: { title in _ = try await self.sheets.ask(title, ["Save workout"]) })
+            return result
         case "follow":
             guard let enabled = request.enabled, let plan = request.plan else { throw DeviceFailure.failed }
             try await GameGlances.change(plan: plan, enabled: enabled, schedule: schedule, now: now)
@@ -467,6 +482,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         result.report(settings, for: request)
         result.following = GameGlances.current(schedule)
         result.features = ["calendar", "alerts", "save", "directions", "drive"]
+        if AppleWorkouts.available { result.features?.append("workout") }
         if PlanRefresh(schedule) != nil { result.features?.append("background") }
         if GameGlances.available {
             result.features?.append("follow")

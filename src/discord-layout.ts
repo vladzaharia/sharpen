@@ -299,6 +299,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("complete", [
     "train-complete",
     "group-complete",
+    "train-away-finish",
+    "group-away-finish",
     "train-away-set",
     "group-away-set",
   ]),

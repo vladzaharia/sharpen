@@ -9,7 +9,6 @@ import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
 import { workouts } from "../../training/away/presets";
 import {
-  currentSet,
   equipmentLabel,
   exerciseRating,
   matchesWorkout,
@@ -152,7 +151,7 @@ function workoutMenu(c: Training, role: Role, filters: TrainingFilter) {
 }
 
 export function browse(c: Training, mode: Search, action: string) {
-  const active = currentSet(c.practice.strength);
+  const active = c.practice.strength?.active;
   const saved = action === "away-saved";
   const all = action === "away";
   const filters = action === "away-find" ? filtered(c, mode) : {};
@@ -199,6 +198,15 @@ export function browse(c: Training, mode: Search, action: string) {
       c.button("away-log", "Workout log"),
     ),
     row(
+      ...(active
+        ? []
+        : [
+            c.button("away-build", "Build workout"),
+            c.button("away-empty", "Start empty", c.stamp()),
+          ]),
+      c.button("away-routines", "My routines"),
+    ),
+    row(
       ...(mode === "skater" && all
         ? []
         : [c.button("away", "Skater", "skater")]),
@@ -213,7 +221,7 @@ export function browse(c: Training, mode: Search, action: string) {
     [
       summary,
       active
-        ? `**In progress** ${active.plan.title} · Set ${active.n} of ${active.x.sets}`
+        ? `**${active.paused === undefined ? "In progress" : "Paused"}** · ${counted(active.done, "set")} completed`
         : "",
     ],
     rows,

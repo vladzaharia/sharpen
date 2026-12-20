@@ -2,24 +2,27 @@ import { memo, useMemo } from "react";
 import type { Point, Scene } from "../../../../src/training/motion";
 import { at, layout, type Route, round, trace } from "./geometry";
 import { Ice } from "./ice";
+import { markerNumber, rinkCue, Skater, side, useJerseys } from "./jersey";
+import { Landmarks } from "./landmarks";
 
-type Box = ReturnType<typeof layout>["box"];
-const skate = "#65d5ff";
-const pass = "#f8fcff";
+const skate = "#006c7a";
+const pass = "#142b3b";
 const transform = ([x, y]: Point, scale: number) =>
   `translate(${round(x)} ${round(y)}) scale(${scale})`;
 
 const Surface = memo(function Surface({
   scene,
-  box: { width, unit },
+  drawing,
 }: {
   scene: Scene;
-  box: Box;
+  drawing: ReturnType<typeof layout>;
 }) {
+  const { width, unit } = drawing.box;
   const { bench, targetRing, guideLine } = scene;
   return (
     <>
       <Ice width={width} />
+      <Landmarks scene={scene} drawing={drawing} />
       {bench && (
         <g>
           <rect
@@ -48,7 +51,7 @@ const Surface = memo(function Surface({
           y1={guideLine[0][1]}
           x2={guideLine[1][0]}
           y2={guideLine[1][1]}
-          stroke="#b6d1db"
+          stroke="#506778"
           strokeWidth={unit * 1.8}
           strokeDasharray={`${unit * 4.5} ${unit * 5.2}`}
         />
@@ -59,7 +62,7 @@ const Surface = memo(function Surface({
           cy={targetRing[1]}
           r={unit * 10.8}
           fill="none"
-          stroke="#ffbf5e"
+          stroke="#be5908"
           strokeWidth={unit * 2.6}
         />
       )}
@@ -119,7 +122,7 @@ function Trail({
       strokeDasharray={dashed ? `${width * 2.5} ${width * 2.6}` : undefined}
     >
       {dashed && guide && (
-        <polyline points={points} stroke="#101e26" strokeWidth={width * 1.7} />
+        <polyline points={points} stroke="#f5fbff" strokeWidth={width * 1.7} />
       )}
       <polyline points={points} stroke={color} strokeWidth={width} />
       {head && (
@@ -127,7 +130,7 @@ function Trail({
           d="M-14-9 3 0-14 9-10 0Z"
           transform={head}
           fill={color}
-          stroke="#101e26"
+          stroke="#fff"
           strokeWidth={1.5}
           strokeDasharray="none"
         />
@@ -135,75 +138,6 @@ function Trail({
     </g>
   );
 }
-
-const Skater = memo(function Skater({
-  id,
-  active,
-  offset,
-  facing,
-}: {
-  id: string;
-  active: boolean;
-  offset?: Point;
-  facing?: number;
-}) {
-  const opponent = id.startsWith("-");
-  const letter = id.replace(/^-/, "");
-  const [x, y] = offset ?? [0, 0];
-  return (
-    <>
-      {facing !== undefined && (
-        <path
-          d="M18-9 33 0 18 9 21 0Z"
-          fill="#fff"
-          stroke="#10212b"
-          strokeWidth={1.6}
-          transform={`rotate(${round(facing)})`}
-        />
-      )}
-      {active && (
-        <circle r={18} fill="#0d1f2c" stroke="#f7fcff" strokeWidth={2.5} />
-      )}
-      {opponent ? (
-        <rect
-          x={-13}
-          y={-13}
-          rx={5}
-          width={26}
-          height={26}
-          fill="#dce8ed"
-          stroke="#122533"
-          strokeWidth={1.5}
-        />
-      ) : (
-        <circle
-          r={active ? 15.5 : 14.5}
-          fill={active ? skate : "#235f7d"}
-          stroke={active ? "#0b3546" : "#7fcbe7"}
-          strokeWidth={1.5}
-        />
-      )}
-      {offset && (
-        <rect
-          x={x - 12}
-          y={y - 10}
-          width={24}
-          height={20}
-          rx={5}
-          fill="#081a24"
-        />
-      )}
-      <text
-        x={x}
-        y={y + 6}
-        fill={!offset && (active || opponent) ? "#081b25" : "#fff"}
-        fontSize={letter.length > 1 ? 15 : 18}
-      >
-        {letter}
-      </text>
-    </>
-  );
-});
 
 export function Rink({
   scene,
@@ -216,12 +150,15 @@ export function Rink({
   path: boolean;
   calls: Scene["calls"];
 }) {
-  const { skaters, puck, places, facing, box } = useMemo(
-    () => layout(scene),
-    [scene],
-  );
+  const drawing = useMemo(() => layout(scene), [scene]);
+  const { skaters, puck, places, facing, box } = drawing;
   const { x, y, width, height, unit } = box;
   const { focus, exit } = scene;
+  const kit = useJerseys();
+  const jerseys = skaters.flatMap(({ id }) => {
+    const number = markerNumber(scene, id, kit);
+    return number ? [`${id} wears number ${number}`] : [];
+  });
 
   return (
     <svg
@@ -233,8 +170,13 @@ export function Rink({
       textAnchor="middle"
     >
       <title>{scene.title}</title>
-      <desc>{scene.beats.join(" ")}</desc>
-      <Surface scene={scene} box={box} />
+      <desc>
+        {[
+          ...jerseys,
+          ...scene.beats.map((cue) => rinkCue(cue, scene, kit)),
+        ].join(" ")}
+      </desc>
+      <Surface scene={scene} drawing={drawing} />
       {scene.sight?.map(
         ([from, to, cx, cy]) =>
           time >= from &&
@@ -245,7 +187,7 @@ export function Rink({
               y1={42.5}
               x2={cx}
               y2={cy}
-              stroke="#a3d7e6"
+              stroke="#456580"
               strokeWidth={unit * 1.8}
               strokeDasharray={`${unit * 4.5} ${unit * 5.2}`}
             />
@@ -297,7 +239,8 @@ export function Rink({
           >
             <Skater
               id={id}
-              active={focus === id}
+              team={side(scene, id)}
+              number={markerNumber(scene, id, kit)}
               offset={places.get(id)}
               facing={focus === id && facing ? at(facing, time)[0] : undefined}
             />

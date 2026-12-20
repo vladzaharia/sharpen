@@ -66,7 +66,7 @@ describe("drill previews", () => {
     const solo = draw(activity(6, 1, false));
     expect(solo).toContain('class="thumbnail"');
     expect(solo).toContain('aria-hidden="true"');
-    expect(solo).toContain("var(--hone-accent");
+    expect(solo).toContain('data-jersey="focus"');
     expect(solo).not.toMatch(/tabindex|<button|<a\b|<title|<style|\sstyle=/i);
     expect(solo).not.toEqual(draw(activity(6, 2, false)));
     expect(solo).not.toEqual(draw(activity(6, 2, true)));

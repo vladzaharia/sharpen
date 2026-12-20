@@ -1,19 +1,16 @@
 import {
   Bookmark,
-  Check,
   ExternalLink,
   ListMinus,
   ListPlus,
   Play,
-  RotateCcw,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   ConfirmDialog,
   Disclosure,
   IconButton,
-  Progress,
 } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
 import {
@@ -23,16 +20,16 @@ import {
   planKey,
   planLimit,
   type Routine,
-  type SetInfo,
   type StrengthChange,
   type StrengthState,
   safety,
   workload,
 } from "../../../../src/training/away/session";
+import { prescribe, type Workout } from "../../../../src/training/away/workout";
 import { plural } from "../../../team/format";
-import { stopPlayback, TrainingStats } from "../lesson";
-import { Heading } from "../practice/drill";
+import { TrainingStats } from "../lesson";
 import { Demo } from "./demo";
+import { ProgressHistory } from "./history";
 import { ExerciseList } from "./library";
 
 type Actions = {
@@ -59,7 +56,7 @@ export function Save({
     </IconButton>
   );
 }
-function Guide({ x }: { x: Exercise }) {
+export function Guide({ x }: { x: Exercise }) {
   return (
     <div className="hp-stack">
       <section className="hp-instructions">
@@ -103,7 +100,7 @@ function Guide({ x }: { x: Exercise }) {
 
 export function Preview({
   plan,
-  active,
+  customize,
   busy,
   open,
   change,
@@ -112,12 +109,13 @@ export function Preview({
   library,
 }: Actions & {
   plan: Routine;
-  active?: SetInfo;
+  customize: (sheet: Workout) => void;
   state: StrengthState;
   edit: boolean;
   library: () => void;
 }) {
   const [replace, ask] = useState(false);
+  const active = state.active;
   const x = exercise(plan.key);
   const planned = state.plan ?? [];
   const added = x && planned.includes(x.id);
@@ -137,7 +135,7 @@ export function Preview({
           disabled={busy}
           onClick={() => open("active")}
         >
-          Resume {active.plan.title}
+          Resume {active.sheet?.name ?? "workout"}
         </Button>
       ) : (
         <Button
@@ -169,6 +167,12 @@ export function Preview({
           <TrainingStats rating={plan.rating} detail />
           <strong>{plan.gear}</strong>
           {begin}
+          <Button
+            disabled={busy}
+            onClick={() => customize(prescribe(plan.title, plan.moves))}
+          >
+            Customize routine
+          </Button>
           {edit ? (
             <Button
               disabled={busy || planned.length >= planLimit}
@@ -227,146 +231,9 @@ export function Preview({
           </Button>
         </div>
         <Demo exercise={x} />
+        <ProgressHistory state={state} x={x} open={open} />
       </div>
       <Guide x={x} />
     </div>
-  );
-}
-
-// The clock only guides recovery. Changing tabs or running out of time
-// cannot mark a set complete. Use the last completed exercise's rest.
-function Rest({ end }: { end: number }) {
-  const [left, set] = useState(() => remaining(end));
-  useEffect(() => {
-    const tick = () => {
-      const seconds = remaining(end);
-      set(seconds);
-      if (!seconds) window.clearInterval(timer);
-    };
-    const timer = window.setInterval(tick, 500);
-    tick();
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [end]);
-  return (
-    <span role="timer">{left > 0 ? `Rest ${left}s` : "Rest complete"}</span>
-  );
-}
-
-function remaining(end: number) {
-  return Math.max(0, Math.ceil((end - Date.now()) / 1000));
-}
-
-export function Workout({
-  step,
-  now,
-  receivedAt,
-  busy,
-  change,
-  back,
-  done,
-  save,
-}: Actions & {
-  step: SetInfo;
-  now: number;
-  receivedAt: number;
-  done: (completed: boolean) => void;
-  save: ReactNode;
-}) {
-  const [ending, ask] = useState(false);
-  const { current, plan, x, index, n, last } = step;
-  // Project server time onto the local clock once per response. Leaving
-  // the workout and coming back must not restart a completed rest.
-  const restEnd =
-    receivedAt + ((current.rest ?? 0) - Math.max(0, now - current.at)) * 1000;
-  const next = plan.moves[index + 1];
-  async function update(move: "set" | "undo" | "stop") {
-    stopPlayback();
-    if (!(await change(move, plan.key))) return;
-    if (move === "stop") done(false);
-    else if (move === "set" && last) done(true);
-  }
-  return (
-    <>
-      <Heading title={plan.title} back={back} busy={busy}>
-        {save}
-      </Heading>
-      <div className="hp-columns">
-        <div className="hp-stack">
-          <div className="hp-stage">
-            <div className="hp-line">
-              <h2 aria-live="polite" aria-atomic="true">
-                {plan.moves.length > 1 || plan.custom ? `${x.title} · ` : ""}Set{" "}
-                {n} of {x.sets}
-              </h2>
-              {current.rest !== undefined ? (
-                <Rest key={current.done} end={restEnd} />
-              ) : (
-                <span>Rest {x.rest}s</span>
-              )}
-            </div>
-            <Progress
-              label="Sets completed"
-              value={current.done}
-              max={plan.sets.length}
-            />
-            <div className="hp-line">
-              <strong>{x.reps}</strong>
-              <span>{equipmentLabel(x.equipment)}</span>
-            </div>
-            <div className="ha-finish">
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => void update("set")}
-              >
-                <Check size={18} aria-hidden />
-                {last ? "Finish workout" : "Complete set"}
-              </Button>
-              <IconButton
-                label="Undo set"
-                disabled={busy || !current.done}
-                onClick={() => void update("undo")}
-              >
-                <RotateCcw size={18} aria-hidden />
-              </IconButton>
-            </div>
-          </div>
-          <Demo key={x.id} exercise={x} />
-          <div className="hp-line">
-            {next && <span className="hp-meta">Next · {next.title}</span>}
-            <Button
-              variant="quiet"
-              disabled={busy}
-              onClick={() => {
-                stopPlayback();
-                ask(true);
-              }}
-            >
-              End workout
-            </Button>
-          </div>
-        </div>
-        <Guide x={x} />
-      </div>
-      {ending && (
-        <ConfirmDialog
-          title="End without logging?"
-          busy={busy}
-          tone="danger"
-          confirm="End workout"
-          onClose={() => ask(false)}
-          onConfirm={() => void update("stop")}
-        >
-          <p>
-            {plan.title} · {current.done} of {plural(plan.sets.length, "set")}{" "}
-            complete
-          </p>
-        </ConfirmDialog>
-      )}
-    </>
   );
 }

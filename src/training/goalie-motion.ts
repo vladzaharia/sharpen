@@ -481,7 +481,7 @@ export const goalieMotion = {
       beats: [
         "G pushes across while A can still turn back.",
         "G is already on the far post as the puck passes behind the net.",
-        "A continues across this time. A reversal would have left the first post open.",
+        "A continues across this time. Reversing would have left the first post open.",
       ],
     },
   ),

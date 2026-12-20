@@ -4,6 +4,7 @@ import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import type { Pair, Scene } from "../../../../src/training/motion";
 import { Segmented } from "../../../team/segmented";
 import { validScene } from "./geometry";
+import { JerseyKey, markerNumber, rinkCue, side, useJerseys } from "./jersey";
 import { phaseAt, stopPlayback, usePlayback } from "./playback";
 import { Rink } from "./rink";
 import { LessonStyles } from "./styles";
@@ -65,52 +66,73 @@ export function ToggleGroup({
   );
 }
 
-function sideKey(kind: "teammate" | "opponent", ids: string[]) {
-  if (!ids.length) return null;
-  const single = ids.length === 1 ? ids[0] : undefined;
-  const label =
-    kind === "opponent" ? "Opponent" : single === "G" ? "Goalie" : "Teammate";
-  return (
-    <span>
-      <i data-kind={kind}>{single}</i>
-      {single ? label : `${label}s`}
-      {!single && <span className="sr-only"> {ids.join(", ")}</span>}
-    </span>
-  );
-}
-
 const Legend = memo(function Legend({ scene }: { scene: Scene }) {
+  const kit = useJerseys();
   const players = Object.keys(scene.tracks).filter((id) => id !== "p");
-  // In the close-up puck drills the sole skater still has a named role.
-  const puck = scene.focus === "p";
-  const marker = puck ? players[0] : scene.focus;
+  const marker = scene.focus === "p" ? players[0] : scene.focus;
   const role = scene.role.replace(/^[A-Z0-9]+ [·-] /, "");
-  const opponents = players
-    .filter((id) => id.startsWith("-"))
-    .map((id) => id.slice(1));
-  const teammates = players.filter(
-    (id) => id !== marker && !id.startsWith("-"),
+  const assigned = players.filter(
+    (id) => id !== marker && markerNumber(scene, id, kit),
   );
+  function group(opponent: boolean) {
+    const ids = players.filter(
+      (id) =>
+        id !== marker &&
+        !assigned.includes(id) &&
+        id.startsWith("-") === opponent,
+    );
+    if (!ids.length) return null;
+    const single = ids.length === 1 ? ids[0]?.replace(/^-/, "") : undefined;
+    const kind = opponent ? "opponent" : "teammate";
+    const label = opponent
+      ? "Opponent"
+      : single === "G"
+        ? "Goalie"
+        : "Teammate";
+    return (
+      <span>
+        <JerseyKey team={kind} letter={single} goalie={single === "G"} />
+        {single ? label : `${label}s`}
+        {!single && (
+          <span className="sr-only">
+            {" "}
+            {ids.map((id) => id.replace(/^-/, "")).join(", ")}
+          </span>
+        )}
+      </span>
+    );
+  }
   return (
     <div className="hone-legend">
-      {marker && (
-        <span>
-          <i data-kind={puck ? "teammate" : "focus"}>{marker}</i>
-          {role}
-        </span>
-      )}
+      {[...(marker ? [marker] : []), ...assigned].map((id) => {
+        const number = markerNumber(scene, id, kit);
+        const label = id === marker ? role : id === "G" ? "Goalie" : "Teammate";
+        return (
+          <span key={id}>
+            <JerseyKey
+              team={side(scene, id)}
+              letter={id}
+              number={number}
+              goalie={id === "G"}
+            />
+            {number && (
+              <>
+                <span className="sr-only">Number {number} · </span>
+                {id} ·{" "}
+              </>
+            )}
+            {label}
+          </span>
+        );
+      })}
       {scene.tracks.p && (
         <span>
           <i data-kind="puck" />
           Puck
         </span>
       )}
-      {(teammates.length > 0 || opponents.length > 0) && (
-        <div>
-          {sideKey("teammate", teammates)}
-          {sideKey("opponent", opponents)}
-        </div>
-      )}
+      {group(false)}
+      {group(true)}
       {scene.facing && (
         <span>
           <i data-kind="facing" />
@@ -188,6 +210,7 @@ function Board({
   slow: boolean;
   speed: (next: boolean) => void;
 }) {
+  const kit = useJerseys();
   const playback = usePlayback(scene, slow);
   const { stage, time, playing, pause, seek, path, togglePath } = playback;
   const [preview, setPreview] = useState(true);
@@ -203,9 +226,9 @@ function Board({
       seek(scene.decision);
   }, [scene, pause, seek, time]);
   const phase = phaseAt(scene, time);
-  const calls = scene.calls?.filter(
-    ({ from, to }) => time >= from && time <= to,
-  );
+  const calls = scene.calls
+    ?.filter(({ from, to }) => time >= from && time <= to)
+    .map((call) => ({ ...call, text: rinkCue(call.text, scene, kit) }));
   return (
     <fieldset className="hone-board" aria-label={scene.title} ref={stage}>
       <Legend scene={scene} />
@@ -257,7 +280,7 @@ function Board({
               key={`${side.asset}-${steps[index]}`}
               aria-hidden={side !== scene || index !== phase}
             >
-              {cue}
+              {rinkCue(cue, side, kit)}
             </p>
           )),
         )}

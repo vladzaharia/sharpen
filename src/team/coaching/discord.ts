@@ -170,7 +170,17 @@ export function training(
     const action = target.action?.slice(6) ?? "";
     check(
       (i.type === 5) ===
-        ["find", "built", "edited", "away-find"].includes(action),
+        [
+          "find",
+          "built",
+          "edited",
+          "away-find",
+          "away-settings",
+          "away-store",
+          "away-generate",
+          "away-record",
+          "away-rename",
+        ].includes(action),
     );
     if (!action) return hub(c, picker);
     const response =
