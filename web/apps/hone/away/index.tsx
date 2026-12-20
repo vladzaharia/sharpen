@@ -228,6 +228,13 @@ export function TrainAway({
       <>
         <TrainingHeader
           surface="away"
+          title={
+            detail === "goalie"
+              ? "Goalie TrainAway"
+              : detail === "skater"
+                ? "Skater TrainAway"
+                : undefined
+          }
           busy={busy}
           tab={tab}
           browse={browse}

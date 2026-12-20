@@ -15,7 +15,7 @@ import { planKey } from "../src/training/away/session";
 import { ratingText } from "../src/training/platform";
 import { activity, groupLabel } from "../src/training/practice";
 import { quickSessions } from "../src/training/sessions";
-import { summaries } from "../src/training/summary";
+import { goalieSessionPace, summaries } from "../src/training/summary";
 import {
   guildId,
   interaction,
@@ -436,7 +436,7 @@ describe("Practice sessions in Discord", () => {
       const { people, goalie, minutes } = setup;
       const group = `${people}${goalie ? "g" : "s"}`;
       expect(options[i]?.description).toBe(
-        `${minutes} min · ${groupLabel(people, goalie)} · ${ratingText(rating)}`,
+        `${minutes} min · ${groupLabel(people, goalie)} · ${goalie ? `${goalieSessionPace(drills)} · ` : ""}${ratingText(rating)}`,
       );
       const detail = await choose(page, menu, me, String(i));
       expect(detail.text).toContain(title);
@@ -1855,19 +1855,29 @@ describe("Skills, coaching and TrainAway in private messages", () => {
           p.control("Goalie sessions").options?.[0]?.description,
         ).toContain("No shots");
       }
-      for (const o of p.control("Choose a skill").options ?? []) {
-        const path = await choose(p, "Choose a skill", me, o.value);
-        expect(path.text).toContain(o.label);
-        const first = await choose(path, "Practice a drill");
-        expect((await click(first.id("Back to skill"))).text).toBe(path.text);
-        expect(path.id("Skills")).toBe(home.id(title));
-        expect(p.id("Training")).toBe(personal);
-        expect(first.url("Animated lesson").searchParams.get("detail")).toMatch(
-          title === "OnIce" ? /s$/ : /g$/,
-        );
-        if (title === "Goalies")
-          expect(first.text).toMatch(/No shots|Slow feeds|Low shots/);
-      }
+      const suffix = title === "Goalies" ? "g" : "s";
+      const library = await click(p.id("Drill library"));
+      const drills = drillMenus(library).flatMap((m) => m.options ?? []);
+      expect(drills.length).toBeGreaterThan(0);
+      expect(drills.every((o) => o.value.endsWith(suffix))).toBe(true);
+      const menus = [
+        "Choose a skill",
+        title === "Goalies" ? "Skills 21 to 30" : "Skills 21 to 40",
+      ];
+      for (const label of menus)
+        for (const o of p.control(label).options ?? []) {
+          const path = await choose(p, label, me, o.value);
+          expect(path.text).toContain(o.label);
+          const first = await choose(path, "Practice a drill");
+          expect((await click(first.id("Back to skill"))).text).toBe(path.text);
+          expect(path.id("Skills")).toBe(home.id(title));
+          expect(p.id("Training")).toBe(personal);
+          expect(
+            first.url("Animated lesson").searchParams.get("detail"),
+          ).toMatch(title === "OnIce" ? /s$/ : /g$/);
+          if (title === "Goalies")
+            expect(first.text).toMatch(/No shots|Slow feeds|Low shots/);
+        }
     }
     expect((await click(`${personal}-away:skater`)).text).toContain(
       "unavailable",
@@ -1882,7 +1892,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       personalPage.control("Choose a report").options?.map((o) => o.label),
     ).not.toContain("Player 2");
     const p = await click(staff, captain);
-    expect(p.url("Video").searchParams.get("section")).toBe("watch");
+    expect(p.has("Video")).toBe(false);
+    expect(p.url("Reviewed clips").searchParams.get("section")).toBe("watch");
     const teamPage = await click(p.id("Coaching"), captain);
     const menu = teamPage.control("Choose a report").options;
     const player = menu?.find((o) => o.label.includes("Player 2"));

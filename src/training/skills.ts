@@ -1,4 +1,6 @@
 import type { ExerciseId } from "./away/catalog";
+import { goaliePaths } from "./goalie-paths";
+import { skaterPaths } from "./skater-paths";
 import { summaries } from "./summary";
 
 type Steps = (number | readonly [drill: number, people: number])[];
@@ -23,6 +25,7 @@ function skill(
 ): Path {
   return { id, title, cue, steps, away, goalie };
 }
+export type SkillBuilder = typeof skill;
 export const skills = [
   skill(
     "starts",
@@ -150,6 +153,8 @@ export const skills = [
     "wall-push-up",
     true,
   ),
+  ...skaterPaths(skill),
+  ...goaliePaths(skill),
 ];
 
 export type Skill = (typeof skills)[number];

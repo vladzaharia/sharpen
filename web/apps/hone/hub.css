@@ -226,28 +226,6 @@
     }
   }
 
-  .hone-destinations {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-xs);
-    padding: var(--space-xs);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-  }
-  .hone-destinations .button {
-    flex-direction: column;
-    height: auto;
-    gap: var(--space-xs);
-    padding: var(--space-sm) var(--space-xs);
-    font-size: var(--text-sm);
-    color: var(--ink);
-  }
-  .hone-destinations .button svg {
-    color: var(--accent);
-  }
-  .hone-destinations .button:hover {
-    background: var(--raised);
-  }
   .hone-today,
   .hone-exercise {
     display: grid;
@@ -300,9 +278,6 @@
     margin-block-end: var(--space-xs);
   }
   @container hone-hub (inline-size < 17rem) {
-    .hone-destinations {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
     .hone-today .hone-read {
       flex-wrap: wrap;
     }
@@ -314,28 +289,6 @@
     }
     .hone-exercise .hone-rink-map {
       max-inline-size: 100%;
-    }
-  }
-  @container hone-hub (inline-size >= 35rem) {
-    .hone-destinations {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-  }
-  @container hone-hub (inline-size >= 52rem) {
-    .hone-destinations .button {
-      flex-direction: row;
-      font-size: var(--text-action);
-      gap: var(--space-sm);
-    }
-  }
-  @container hone-hub (inline-size < 12rem) {
-    .hone-destinations {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hone-destinations .button {
-      justify-content: flex-start;
-      flex-direction: row;
-      gap: var(--space-sm);
     }
   }
   @container hone-hub (inline-size < 18rem) {

@@ -16,6 +16,7 @@ import { useTourTeam } from "../../tour/context";
 import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { HoneNav } from "../hone/mark";
+import { HoneMenu } from "../hone/menu";
 import type { Op } from "../queue-store";
 import {
   AppHeader,
@@ -143,37 +144,48 @@ export function GameHeader({
             </Link>
             {routes
               .filter(({ view }) => view !== "hone" || team.coaching !== false)
-              .map(({ view, label, icon: Icon }) => (
-                <Link
-                  key={view}
-                  className={view === "hone" ? "hone-nav" : undefined}
-                  to="/apps/gameday/team/$view"
-                  params={{ view }}
-                  search={
-                    current === view && back?.to === "/apps/gameday/team/$view"
-                      ? back.search
-                      : current === "calendar" && view === "calendar"
-                        ? calendarLink(back?.search ?? search, guild, team.id)
-                            .search
-                        : teamSearch
-                  }
-                  aria-current={current === view ? "page" : undefined}
-                >
-                  {view === "hone" ? (
-                    <HoneNav tier={team.hone} />
-                  ) : (
-                    <>
-                      <Icon aria-hidden />
-                      <span>
-                        {label}
-                        {counts && (view === "players" || view === "subs") && (
-                          <span className="sr-only">, {counts[view]}</span>
-                        )}
-                      </span>
-                    </>
-                  )}
-                </Link>
-              ))}
+              .map(({ view, label, icon: Icon }) =>
+                view === "hone" && team.hone === "plus" ? (
+                  <HoneMenu
+                    key={view}
+                    team={team.id}
+                    staff
+                    current={current === view}
+                  />
+                ) : (
+                  <Link
+                    key={view}
+                    className={view === "hone" ? "hone-nav" : undefined}
+                    to="/apps/gameday/team/$view"
+                    params={{ view }}
+                    search={
+                      current === view &&
+                      back?.to === "/apps/gameday/team/$view"
+                        ? back.search
+                        : current === "calendar" && view === "calendar"
+                          ? calendarLink(back?.search ?? search, guild, team.id)
+                              .search
+                          : teamSearch
+                    }
+                    aria-current={current === view ? "page" : undefined}
+                  >
+                    {view === "hone" ? (
+                      <HoneNav tier={team.hone} />
+                    ) : (
+                      <>
+                        <Icon aria-hidden />
+                        <span>
+                          {label}
+                          {counts &&
+                            (view === "players" || view === "subs") && (
+                              <span className="sr-only">, {counts[view]}</span>
+                            )}
+                        </span>
+                      </>
+                    )}
+                  </Link>
+                ),
+              )}
           </AppNav>
         )
       }

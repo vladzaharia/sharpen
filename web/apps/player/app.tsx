@@ -16,6 +16,7 @@ import { playerPaths } from "../../routes";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { HoneNav } from "../hone/mark";
+import { HoneMenu } from "../hone/menu";
 import { HoneStyles } from "../hone/styles";
 import { ServerChoice } from "../server-choice";
 import {
@@ -225,29 +226,37 @@ export function PlayerApp({
           back={back}
           nav={
             <AppNav label={APP_NAMES.player}>
-              {tabs.map(({ to, label, icon: Icon }) => (
-                <Link
-                  key={to}
-                  to={to}
-                  className={to === playerPaths.hone ? "hone-nav" : undefined}
-                  search={
-                    to === playerPaths.hone
-                      ? scopedSearch(current, guild, { team: honeTeam?.id })
-                      : search
-                  }
-                  activeOptions={{ exact: true }}
-                  aria-current={currentTab === to ? "page" : undefined}
-                >
-                  {to === playerPaths.hone ? (
-                    <HoneNav tier={honeTeam?.hone} />
-                  ) : (
-                    <>
-                      <Icon aria-hidden />
-                      <span>{label}</span>
-                    </>
-                  )}
-                </Link>
-              ))}
+              {tabs.map(({ to, label, icon: Icon }) =>
+                to === playerPaths.hone && honeTeam?.hone === "plus" ? (
+                  <HoneMenu
+                    key={to}
+                    team={honeTeam.id}
+                    current={currentTab === to}
+                  />
+                ) : (
+                  <Link
+                    key={to}
+                    to={to}
+                    className={to === playerPaths.hone ? "hone-nav" : undefined}
+                    search={
+                      to === playerPaths.hone
+                        ? scopedSearch(current, guild, { team: honeTeam?.id })
+                        : search
+                    }
+                    activeOptions={{ exact: true }}
+                    aria-current={currentTab === to ? "page" : undefined}
+                  >
+                    {to === playerPaths.hone ? (
+                      <HoneNav tier={honeTeam?.hone} />
+                    ) : (
+                      <>
+                        <Icon aria-hidden />
+                        <span>{label}</span>
+                      </>
+                    )}
+                  </Link>
+                ),
+              )}
             </AppNav>
           }
           context={

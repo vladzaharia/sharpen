@@ -10,6 +10,7 @@ import {
 } from "../../../../packages/ui/src";
 import { TRAINING_TITLES } from "../../../../src/copy";
 import {
+  compareTraining,
   effortLabels,
   levels,
   matchesRating,
@@ -36,6 +37,7 @@ export type Surface = keyof typeof TRAINING_TITLES;
 
 export function TrainingHeader({
   surface,
+  title = TRAINING_TITLES[surface],
   tab,
   browse,
   back,
@@ -45,6 +47,7 @@ export function TrainingHeader({
   viewPlan,
 }: {
   surface: Surface;
+  title?: string;
   tab: TrainingPage;
   browse: (tab: TrainingPage) => void;
   back: () => void;
@@ -57,10 +60,10 @@ export function TrainingHeader({
   return (
     <>
       <LibraryStyles />
-      <Heading title={TRAINING_TITLES[surface]} back={back} busy={busy}>
+      <Heading title={title} back={back} busy={busy}>
         <div className="hp-training-nav">
           <ToggleGroup
-            label={TRAINING_TITLES[surface]}
+            label={title}
             labels={[
               ice ? "Sessions" : "Workouts",
               "Skills",
@@ -189,23 +192,6 @@ export function RatingFilters({
   );
 }
 
-export function PositionFilter({
-  role,
-  set,
-}: {
-  role?: Position;
-  set: (role?: Position) => void;
-}) {
-  return (
-    <ToggleGroup
-      label="Position"
-      labels={["All", "Skater", "Goalie"]}
-      active={role === "skater" ? 1 : role === "goalie" ? 2 : 0}
-      set={(i) => set(i === 1 ? "skater" : i === 2 ? "goalie" : undefined)}
-    />
-  );
-}
-
 type Item = "exercise" | "drill" | "workout" | "session" | "skill";
 const sortingWithoutTime = sortOptions.filter((o) => o !== "Shortest");
 
@@ -324,7 +310,9 @@ export function TrainingList({
   label,
   rows,
   ordered,
+  singleRole,
 }: {
+  singleRole?: boolean;
   label: string;
   rows: RatedRow[];
   ordered?: boolean;
@@ -345,7 +333,9 @@ export function TrainingList({
           meta={
             <>
               <span className="hp-drill-meta">
-                <span className="hp-position">{positionName(r.role)}</span>
+                {!singleRole && (
+                  <span className="hp-position">{positionName(r.role)}</span>
+                )}
                 {r.minutes !== undefined && (
                   <strong className="hp-minutes">{r.minutes} min</strong>
                 )}
@@ -364,60 +354,51 @@ export function TrainingList({
 
 export function SkillLibrary({
   rows,
-  filters,
+  filters: f,
   change,
-  actions,
+  singleRole,
 }: {
-  rows: BaseRow[];
+  rows: (RatedRow & { terms: string[] })[];
   filters: Selection;
-  change: (value: Selection) => void;
-  actions?: ReactNode;
+  change: (next: Selection) => void;
+  singleRole?: boolean;
 }) {
-  const { query, role } = filters;
-  const results = rows.filter(
-    (r) =>
-      (!role || r.role === role) &&
-      matchesWords(query ?? "", [
-        r.title,
-        r.role,
-        typeof r.meta === "string" ? r.meta : "",
-      ]),
-  );
+  const patch = (update: Partial<Selection>) => change({ ...f, ...update });
+  const results = rows
+    .filter(
+      (r) =>
+        fitsTraining(r, f) &&
+        matchesWords(f.query ?? "", [
+          r.title,
+          r.role,
+          ...r.terms,
+          typeof r.meta === "string" ? r.meta : "",
+        ]),
+    )
+    .sort((a, b) => compareTraining(a, b, f.sort, f.query));
+  const count = [f.level, f.intensity].filter(Boolean).length;
   return (
     <Catalog
       item="skill"
       total={results.length}
-      query={query}
-      setQuery={(query) => change({ ...filters, query })}
-      quick={
-        <PositionFilter
-          role={role}
-          set={(role) => change({ ...filters, role })}
-        />
+      query={f.query}
+      setQuery={(query) => patch({ query })}
+      sort={f.sort}
+      setSort={(sort) => patch({ sort })}
+      expanded={f.expanded}
+      narrow={count}
+      toggle={() => patch({ expanded: !f.expanded })}
+      filters={<RatingFilters filters={f} patch={patch} />}
+      clear={
+        !!(f.query || count) &&
+        (() => change({ expanded: f.expanded, sort: f.sort, role: f.role }))
       }
-      actions={actions}
-      clear={!!(query || role) && (() => change({}))}
     >
-      <RowList
+      <TrainingList
         label="Skills library"
-        className="hp-skills hone-picks"
-        cells={{ lead: true, last: true }}
-      >
-        {results.map((r) => (
-          <ListRow
-            key={r.id}
-            name={r.title}
-            lead={r.preview}
-            meta={
-              <span className="hp-drill-meta">
-                <span className="hp-position">{positionName(r.role)}</span>
-                <span>{r.meta}</span>
-              </span>
-            }
-            open={<button type="button" onClick={r.choose} />}
-          />
-        ))}
-      </RowList>
+        rows={results}
+        singleRole={singleRole}
+      />
     </Catalog>
   );
 }

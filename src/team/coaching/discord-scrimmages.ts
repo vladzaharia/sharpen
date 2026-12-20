@@ -13,6 +13,7 @@ import {
 } from "./discord-controls";
 import { discordFilmFacts } from "./discord-review";
 import type { Scrimmage, ScrimmageSkater } from "./scrimmage-types";
+import { onIceJerseys, skaterChoices } from "./scrimmage-types";
 
 const SUPPRESS_EMBEDS = 1 << 2;
 const unavailable = "Scrimmage unavailable.";
@@ -70,14 +71,12 @@ function jerseys(c: Training, s: Scrimmage, selected?: ScrimmageSkater) {
     c,
     "jersey",
     s.date,
-    s.skaters
-      .toSorted((a, b) => a.number - b.number)
-      .map((p) => ({
-        label: `Skater #${p.number}${s.myNumber === p.number ? " · you" : ""}`,
-        description: ice(p),
-        value: String(p.number),
-        default: p === selected,
-      })),
+    skaterChoices(s).map((p) => ({
+      label: `Skater #${p.number}${s.myNumber === p.number ? " · you" : ""}`,
+      description: ice(p),
+      value: String(p.number),
+      default: p === selected,
+    })),
   );
 }
 
@@ -119,7 +118,7 @@ function scrimmage(
   ];
   // Only the report can place a jersey on the ice. Shift boundaries can
   // be estimated, and being present never identifies a scorer.
-  const onIce = event?.onIce?.map((n) => `#${n}`) ?? [];
+  const onIce = onIceJerseys(s, event?.onIce)?.map((n) => `#${n}`) ?? [];
   if (event?.unmatched) onIce.push(`${event.unmatched} unidentified`);
   if (onIce.length) lines.push(`**On ice** · ${onIce.join(" · ")}`);
   const replay = watch(c, s, event ? (event.watchAt ?? event.at) : 0);
@@ -173,7 +172,7 @@ function skater(c: Training, s: Scrimmage, number: string, shift?: string) {
     s.links?.find((l) => !l.withheld && l.number === p.number)?.personId;
   const name =
     person && c.data.scrimmages?.roster?.find((r) => r.id === person)?.name;
-  const facts = discordFilmFacts(p);
+  const facts = discordFilmFacts(p, undefined, s.myNumber);
   const lines = [
     name
       ? `Confirmed for ${escapeMarkdown(name)}`

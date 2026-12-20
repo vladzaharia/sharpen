@@ -54,10 +54,14 @@ export type PlanActions = {
   busy: boolean;
 };
 
-export function draftOf(plan: IcePlan | null, staff = false): Draft {
+export function draftOf(
+  plan: IcePlan | null,
+  staff = false,
+  net = false,
+): Draft {
   const { people, goalie, minutes, basics, small } = plan ?? {
     people: staff ? 3 : 1,
-    goalie: false,
+    goalie: net,
     minutes: 30,
     basics: false,
     small: false,

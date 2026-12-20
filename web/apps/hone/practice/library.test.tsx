@@ -25,6 +25,7 @@ function render(filters: Partial<Filters>, plan = empty) {
     <Library
       filters={{ ...allDrills, ...filters }}
       change={() => {}}
+      goalie={filters.goalie}
       favorites={[]}
       actions={{ plan, toggle: () => {}, open: () => {}, busy: false }}
     />,
@@ -36,8 +37,7 @@ describe("Drill library", () => {
     for (const [index, size] of ["Solo", "Pair", "Trio"].entries()) {
       const people = index + 1;
       for (const goalie of [false, true]) {
-        const role = goalie ? "With a goalie" : "Skaters only";
-        const results = find({ size, role });
+        const results = find({ size, goalie });
         expect(results.map(({ i }) => i)).toEqual(
           [...drills.keys()].filter((i) => validSetup(i, people, goalie)),
         );
@@ -66,7 +66,7 @@ describe("Drill library", () => {
   it("combines space and rating filters with the selected variant and collection", () => {
     const short = find({
       category: "Basics",
-      role: "Skaters only",
+      goalie: false,
       size: "Solo",
       space: "Small area",
       level: "Beginner",
@@ -88,7 +88,7 @@ describe("Drill library", () => {
       collection: "Saved",
       space: "Net or crease",
       size: "Pair",
-      role: "With a goalie",
+      goalie: true,
       category: "Basics",
     });
     expect(goal.every(({ i }) => netReq(i))).toBe(true);

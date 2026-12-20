@@ -30,7 +30,6 @@ const sizes = ["Any size", "Solo", "Pair", "Trio"] satisfies [
   string,
   ...string[],
 ];
-const roles = ["Any mix", "Skaters only", "With a goalie"] as const;
 const spaces = [
   "Any space",
   "Small area",
@@ -41,7 +40,6 @@ const spaces = [
 const fields = [
   ["category", "Category", categories],
   ["size", "Group", sizes],
-  ["role", "Players", roles],
   ["space", "Space", spaces],
   ["intensity", "Intensity", effortLabels],
   ["level", "Difficulty", levels],
@@ -55,7 +53,7 @@ export type Filters = {
   level: string;
   collection: string;
   expanded: boolean;
-  role?: string;
+  goalie?: boolean;
   space?: string;
   sort?: string;
 };
@@ -68,7 +66,6 @@ export const allDrills: Filters = {
   level: levels[0],
   collection: "All drills",
   expanded: false,
-  role: roles[0],
   space: spaces[0],
   sort: sorts[0],
 };
@@ -79,6 +76,21 @@ const setups = drills.map((_, i) =>
     [false, true].flatMap((net) => previewDrill(i, { count, net }) ?? []),
   ),
 );
+function relevantCategories(goalie: boolean) {
+  return categories.filter(
+    (category) =>
+      category !== "Goalie" &&
+      setups.some((options) =>
+        options.some(
+          (x) => x.selectedGoalie === goalie && matchesClass(x, category),
+        ),
+      ),
+  );
+}
+const drillCategories = {
+  goalie: relevantCategories(true),
+  skater: relevantCategories(false),
+};
 const titles = new Set(setups.flat().map((x) => x.title.toLowerCase()));
 
 function compare(a: Activity, b: Activity, sort?: string) {
@@ -90,14 +102,14 @@ function compare(a: Activity, b: Activity, sort?: string) {
 }
 
 export function search(filters: Filters, plan: Draft, favorites: number[]) {
-  const { category, level, intensity, collection, role, space, sort } = filters;
+  const { category, level, intensity, collection, space, sort } = filters;
   const query = filters.query
     .trim()
     .replace(/\s+/g, " ")
     .replaceAll("'", "’")
     .toLowerCase();
   const count = sizes.indexOf(filters.size);
-  const net = role === roles[1] ? false : role === roles[2] ? true : null;
+  const net = filters.goalie ?? null;
   const inPlan = collection === "In plan";
   const basics = category === "Basics";
   const named = titles.has(query);
@@ -119,7 +131,6 @@ export function search(filters: Filters, plan: Draft, favorites: number[]) {
     const options = [planned];
     if (!inPlan) {
       options.push(previewDrill(i, { count, net, category, basics }));
-      // A size alone keeps the usual skater/goalie mix.
       if (query || !count) options.push(...(setups[i] ?? []));
     }
     let best: Activity | undefined;
@@ -216,14 +227,16 @@ export function Library({
   change,
   actions,
   favorites,
+  goalie = false,
 }: {
+  goalie?: boolean;
   filters: Filters;
   change: (next: Filters) => void;
   actions: PlanActions;
   favorites: number[];
 }) {
   const patch = (update: Partial<Filters>) => change({ ...filters, ...update });
-  const results = search(filters, actions.plan, favorites);
+  const results = search({ ...filters, goalie }, actions.plan, favorites);
   const { query, category, expanded, collection } = filters;
   const narrow = fields.filter(
     ([key]) => filters[key] && filters[key] !== allDrills[key],
@@ -266,7 +279,11 @@ export function Library({
         <Choice
           key={key}
           label={label}
-          options={items}
+          options={
+            key === "category"
+              ? drillCategories[goalie ? "goalie" : "skater"]
+              : items
+          }
           value={filters[key]}
           set={(value) => patch({ [key]: value })}
         />

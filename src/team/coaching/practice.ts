@@ -10,6 +10,7 @@ import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
 import { effectiveRank, type Rank } from "../ranks";
 import { lineupSettings } from "../smartmatch/method";
+import { viewerFirst } from "../viewer-first";
 import type {
   IcePlan,
   IceSetup,
@@ -308,7 +309,7 @@ export function practiceState(sql: Sql, a: PracticeActor): PracticeState {
   return {
     ...state,
     plan: state.plan ? hydrate(state.plan, roster) : null,
-    roster: [...roster.values()],
+    roster: viewerFirst([...roster.values()], (p) => p.id === a.personId),
     self: roster.get(a.personId ?? "") ?? null,
     shared: sessions,
     priorities: a.priorities.filter(known),

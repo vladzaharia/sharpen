@@ -8,7 +8,7 @@ import type { MessageRows } from "../../protocol";
 import { ratingText } from "../../training/platform";
 import { activity, groupLabel } from "../../training/practice";
 import { quickSessions } from "../../training/sessions";
-import { fitsSession } from "../../training/summary";
+import { fitsSession, goalieSessionPace } from "../../training/summary";
 import { check, keyOf, row, select, type Training } from "./discord-controls";
 import { groups, lesson, plannedOption } from "./discord-library";
 import {
@@ -21,20 +21,40 @@ import type { IcePlan, IceSetup } from "./practice-api";
 
 const focus = ["All skills", "Basics", "Small area", "Small area basics"];
 
-export function sessionMenu(c: Training, current?: number): MessageRows {
+export function sessionMenu(
+  c: Training,
+  current?: number,
+  goalie?: boolean,
+): MessageRows {
   const options = quickSessions.flatMap(
     ({ title, setup, drills, rating }, i) => {
-      if (i === current || !drills.length) return [];
+      if (
+        i === current ||
+        !drills.length ||
+        (goalie !== undefined && setup.goalie !== goalie)
+      )
+        return [];
       return [
         {
           label: title,
           value: String(i),
-          description: `${setup.minutes} min · ${groupLabel(setup.people, setup.goalie)} · ${ratingText(rating)}`,
+          description: [
+            `${setup.minutes} min`,
+            groupLabel(setup.people, setup.goalie),
+            setup.goalie && goalieSessionPace(drills),
+            ratingText(rating),
+          ]
+            .filter(Boolean)
+            .join(" · "),
         },
       ];
     },
   );
-  const label = current === undefined ? "Practice sessions" : "Other sessions";
+  const label = goalie
+    ? "Goalie sessions"
+    : current === undefined
+      ? "Practice sessions"
+      : "Other sessions";
   return options.length ? [c.select("session", label, options)] : [];
 }
 

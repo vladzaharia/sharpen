@@ -1,4 +1,7 @@
 @layer features {
+  .office-menu .hone-menu ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .hone-mark {
     flex: none;
     fill: currentColor;

@@ -120,12 +120,19 @@ export function JerseyList({
 
 export function JerseySummary({
   skater,
+  compare,
   children,
 }: {
   skater: ScrimmageSkater;
   children?: ReactNode;
+  compare?: ReactNode;
 }) {
   const { ice, average, longest } = filmFacts(skater);
+  const onIce = (
+    <span className="hsc-meta">
+      On-ice goals · {skater.goalsFor} for · {skater.goalsAgainst} against
+    </span>
+  );
   return (
     <section className="hsc-stack">
       <h2>Video estimates</h2>
@@ -142,41 +149,55 @@ export function JerseySummary({
             : []),
         ]}
       />
-      <div className="hsc-line">
-        <p className="hsc-meta">
-          On-ice goals · {skater.goalsFor} for · {skater.goalsAgainst} against
-        </p>
-        {children}
-      </div>
+      {compare ? (
+        <Disclosure
+          className="hsc-compare"
+          summary={
+            <>
+              <span>Compare dates</span>
+              {onIce}
+            </>
+          }
+        >
+          {compare}
+        </Disclosure>
+      ) : (
+        onIce
+      )}
+      {children}
     </section>
   );
 }
-
-export function JerseyDetails({ skater }: { skater: ScrimmageSkater }) {
-  const { zones, overlaps, ice } = filmFacts(skater);
+export function JerseyZones({ skater }: Pick<Selection, "skater">) {
+  const { zones } = filmFacts(skater);
+  return (
+    (zones.length > 0 || skater.located !== undefined) && (
+      <section className="hsc-stack">
+        <div className="hsc-line">
+          <h2>Zone time</h2>
+          <span className="hsc-meta">
+            {skater.located === undefined
+              ? "Located time only"
+              : `${skater.located}% of ice time located`}
+          </span>
+        </div>
+        <GameFigures
+          items={zones.map(({ label, percent }) => ({
+            label,
+            value: `${percent}%`,
+          }))}
+        />
+      </section>
+    )
+  );
+}
+export function JerseyDetails({ skater, session }: Selection) {
+  const { overlaps, ice } = filmFacts(skater, session.myNumber);
   const shared = overlaps.map(({ number, time, percent }) => (
     <Meter key={number} label={`#${number}`} value={percent} valueText={time} />
   ));
   return (
     <>
-      {(zones.length > 0 || skater.located !== undefined) && (
-        <section className="hsc-stack">
-          <div className="hsc-line">
-            <h2>Zone time</h2>
-            <span className="hsc-meta">
-              {skater.located === undefined
-                ? "Located time only"
-                : `${skater.located}% of ice time located`}
-            </span>
-          </div>
-          <GameFigures
-            items={zones.map(({ label, percent }) => ({
-              label,
-              value: `${percent}%`,
-            }))}
-          />
-        </section>
-      )}
       {shared.length > 0 && (
         <section className="hsc-stack">
           <div className="hsc-line">
