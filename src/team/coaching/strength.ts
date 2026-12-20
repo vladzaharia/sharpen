@@ -2,6 +2,7 @@ import { InputError } from "../../errors.ts";
 import {
   currentSet,
   exercise,
+  planLimit,
   routine,
   type StrengthChange,
   type StrengthState,
@@ -24,6 +25,34 @@ export function recordStrength(
   const state = prior ?? { saved: [], log: [] };
   const { key, move } = change;
   switch (move) {
+    case "copy": {
+      const source = routine(key);
+      valid(source && source.moves.length <= planLimit && !exercise(key));
+      return { ...state, plan: source.moves.map((item) => item.id) };
+    }
+    case "add":
+    case "remove":
+    case "earlier":
+    case "later": {
+      const x = exercise(key);
+      valid(x);
+      const plan = [...(state.plan ?? [])];
+      const index = plan.indexOf(x.id);
+      if (move === "add") {
+        valid(index < 0, "Already in your plan.");
+        valid(plan.length < planLimit, `Choose up to ${planLimit} exercises.`);
+        plan.push(x.id);
+      } else {
+        valid(index >= 0, "Open your current plan.");
+        plan.splice(index, 1);
+        if (move !== "remove") {
+          const to = index + (move === "earlier" ? -1 : 1);
+          valid(to >= 0 && to <= plan.length, "Choose another position.");
+          plan.splice(to, 0, x.id);
+        }
+      }
+      return { ...state, plan };
+    }
     case "save":
     case "unsave": {
       const x = exercise(key);
@@ -40,20 +69,22 @@ export function recordStrength(
     case "stop": {
       const active = state.active;
       valid(active && active.key === key, "Open your current workout.");
-      const { saved, log } = state;
-      if (move === "stop") return { saved, log };
+      const { active: _, ...rest } = state;
+      if (move === "stop") return rest;
       const step = currentSet(state);
       valid(step);
       if (move === "undo") valid(active.done > 0, "No completed sets.");
       if (move === "set" && step.last) {
         return {
-          saved,
-          log: [{ id: crypto.randomUUID(), key, at: now }, ...log].slice(0, 50),
+          ...rest,
+          log: [{ id: crypto.randomUUID(), key, at: now }, ...state.log].slice(
+            0,
+            50,
+          ),
         };
       }
       return {
-        saved,
-        log,
+        ...rest,
         active: {
           key,
           done: active.done + (move === "set" ? 1 : -1),

@@ -1,11 +1,14 @@
 import { ArrowRight, Play } from "lucide-react";
+import type { ReactNode } from "react";
 import {
   Button,
   Empty,
   Field,
+  ListRow,
   Meter,
   Options,
   Panel,
+  RowList,
 } from "../../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../../src/copy";
 import {
@@ -56,7 +59,15 @@ export function ReviewLink({ props, subject, date, dates }: Selection) {
   );
 }
 
-function Observation({ f, selection }: { f: Finding; selection: Selection }) {
+function Observation({
+  f,
+  selection,
+  expanded,
+}: {
+  f: Finding;
+  selection: Selection;
+  expanded?: boolean;
+}) {
   const {
     subject,
     date,
@@ -65,7 +76,7 @@ function Observation({ f, selection }: { f: Finding; selection: Selection }) {
   const topic = topics[f.key];
   const moment = exampleFor(f);
   const link = { name: "film", key: f.key, subject } as const;
-  const skill = relatedSkill(topic.drill, roleOf(f) === "goalie");
+  const skill = !expanded && relatedSkill(topic.drill, roleOf(f) === "goalie");
   // Repeated controls need a stable name when the player returns from film.
   const action = (name: string) =>
     selection.findings.length > 1 ? `${name} · ${topic.name}` : undefined;
@@ -107,6 +118,74 @@ function Observation({ f, selection }: { f: Finding; selection: Selection }) {
   );
 }
 
+/** With one finding, show the authorized game breakdown and give its skill
+ * progression the adjacent column. No film is requested until a press. */
+function SingleFinding({ f, selection }: { f: Finding; selection: Selection }) {
+  const {
+    subject,
+    date,
+    props: { data, go, examples },
+  } = selection;
+  const skill = relatedSkill(topics[f.key].drill, roleOf(f) === "goalie");
+  const games =
+    !date && f.games.length > 1
+      ? [...f.games].sort((a, b) => b.at - a.at).slice(0, 4)
+      : [];
+  const when = recordingDates(games.map((g) => g.at));
+  return (
+    <div className={skill ? "hp-columns" : "hp-stack"}>
+      <div className="hp-stack">
+        <Panel>
+          <Observation f={f} selection={selection} expanded />
+        </Panel>
+        {games.length > 0 && (
+          <section className="hp-stack hp-sessions">
+            <h2>By game</h2>
+            <RowList label="By game" cells={{ lead: true, last: true }}>
+              {games.map((g) => (
+                <ListRow
+                  key={g.id}
+                  lead={<strong className="hl-timestamp">{count(g)}</strong>}
+                  name={g.title}
+                  meta={[when(g.at), g.unclear ? `${g.unclear} unclear` : ""]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  open={
+                    <button
+                      type="button"
+                      aria-label={`${when(g.at)} · ${g.title} · ${count(g)}`}
+                      onClick={() =>
+                        examples({
+                          name: "film",
+                          key: f.key,
+                          subject,
+                          game: g.id,
+                        })
+                      }
+                    />
+                  }
+                />
+              ))}
+            </RowList>
+          </section>
+        )}
+      </div>
+      {skill && (
+        <section className="hp-stack hp-sessions">
+          <div className="hp-line">
+            <h2>Practice</h2>
+            <Button variant="quiet" onClick={() => go("path", skill.id)}>
+              {skill.title}
+              <ArrowRight size={16} aria-hidden />
+            </Button>
+          </div>
+          <SkillLinks go={go} skill={skill} plus={data.hone && data.plus} />
+        </section>
+      )}
+    </div>
+  );
+}
+
 function Readings({ selection }: { selection: Selection }) {
   const {
     findings,
@@ -119,15 +198,19 @@ function Readings({ selection }: { selection: Selection }) {
         <h2>
           {page === "goalies" ? "In net" : plural(findings.length, "finding")}
         </h2>
-        <ReviewLink {...selection} />
+        <div className="hp-actions hl-review">
+          <ReviewLink {...selection} />
+          {findings.length > 0 && page === "goalies" && (
+            <Button variant="primary" onClick={() => coach(filters)}>
+              Goalie coaching
+              <ArrowRight size={16} aria-hidden />
+            </Button>
+          )}
+        </div>
       </div>
-      {findings.length > 0 && page === "goalies" && (
-        <Button variant="primary" onClick={() => coach(filters)}>
-          Goalie coaching
-          <ArrowRight size={16} aria-hidden />
-        </Button>
-      )}
-      {findings.length ? (
+      {findings.length === 1 && findings[0] ? (
+        <SingleFinding f={findings[0]} selection={selection} />
+      ) : findings.length ? (
         <div className="hp-history">
           {findings.map((f) => (
             <Observation key={f.key} f={f} selection={selection} />
@@ -152,7 +235,7 @@ function Lesson({
 }: {
   i: number;
   detail: string;
-  title: string;
+  title: ReactNode;
   cue: string;
   caption: string;
   measure?: string;
@@ -174,7 +257,7 @@ function Lesson({
       <Panel className="hl-session">
         <div className="hl-heading">
           <div>
-            <h2>{title}</h2>
+            {typeof title === "string" ? <h2>{title}</h2> : title}
             {caption && <span className="hone-meta">{caption}</span>}
           </div>
           {f && <strong>{count(f)}</strong>}
@@ -275,23 +358,8 @@ function Coaching({ selection }: { selection: Selection }) {
   const topic = topics[f.key];
   return (
     <>
-      <div className="hp-line hl-focus">
-        {picks.length > 1 ? (
-          <Field label="Focus">
-            <Options
-              options={picks.map((item) => ({
-                id: item.f.key,
-                name: topics[item.f.key].name,
-              }))}
-              value={f.key}
-              onChange={(e) =>
-                change({ ...filters, topic: e.currentTarget.value })
-              }
-            />
-          </Field>
-        ) : (
-          <h2>{missed > 0 ? "Next adjustment" : "Repeat"}</h2>
-        )}
+      <div className="hp-line">
+        <h2>{missed > 0 ? "Next adjustment" : "Repeat"}</h2>
         <ReviewLink {...selection} />
       </div>
       <Lesson
@@ -299,11 +367,22 @@ function Coaching({ selection }: { selection: Selection }) {
         detail={setup.detail}
         selection={selection}
         title={
-          picks.length > 1
-            ? missed > 0
-              ? "Next adjustment"
-              : "Repeat"
-            : topic.name
+          picks.length > 1 ? (
+            <Field label="Focus">
+              <Options
+                options={picks.map((item) => ({
+                  id: item.f.key,
+                  name: topics[item.f.key].name,
+                }))}
+                value={f.key}
+                onChange={(e) =>
+                  change({ ...filters, topic: e.currentTarget.value })
+                }
+              />
+            </Field>
+          ) : (
+            topic.name
+          )
         }
         cue={topic.action}
         caption={sampleScope(f, !date)}
@@ -313,7 +392,7 @@ function Coaching({ selection }: { selection: Selection }) {
   );
 }
 
-export function Reports(props: Props) {
+export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
   const { data, staff, go, filters, change, page, detail } = props;
   const goalies = page === "goalies" || detail === "goalie";
   const all = profiles(data, staff, goalies);
@@ -321,25 +400,28 @@ export function Reports(props: Props) {
     ? all.find((p) => profileKey(p) === filters.subject)
     : all[0];
   if (!subject) {
-    if (goalies && page === "goalies" && !filters.subject) return null;
+    if (goalies && page === "goalies" && !filters.subject) return heading;
     return (
-      <Empty
-        action={
-          filters.subject ? (
-            <Button onClick={() => change({})}>Show reports</Button>
-          ) : (
-            <Button
-              onClick={() =>
-                go(goalies ? "goalies" : staff ? "video" : "onice")
-              }
-            >
-              {goalies ? "Goalies" : staff ? MANAGE_FILM : "OnIce"}
-            </Button>
-          )
-        }
-      >
-        {goalies ? "No goalie footage reviewed." : "No observations yet."}
-      </Empty>
+      <>
+        {heading}
+        <Empty
+          action={
+            filters.subject ? (
+              <Button onClick={() => change({})}>Show reports</Button>
+            ) : (
+              <Button
+                onClick={() =>
+                  go(goalies ? "goalies" : staff ? "video" : "onice")
+                }
+              >
+                {goalies ? "Goalies" : staff ? MANAGE_FILM : "OnIce"}
+              </Button>
+            )
+          }
+        >
+          {goalies ? "No goalie footage reviewed." : "No observations yet."}
+        </Empty>
+      </>
     );
   }
   const result = sample(subject, filters.game);
@@ -348,37 +430,44 @@ export function Reports(props: Props) {
   const selection = { ...result, subject: subject.subject, props };
   const choose = all.length > 1;
   return (
-    <div className="hp-stack">
-      <div className="hp-fields hl-filters">
-        {choose ? (
-          <Field label={staff ? "Team or player" : "Review"}>
-            <Options
-              options={all.map((p) => ({ id: profileKey(p), name: p.label }))}
-              value={profileKey(subject)}
-              onChange={(e) => change({ subject: e.currentTarget.value })}
-            />
-          </Field>
-        ) : (
-          <strong>{subject.label}</strong>
-        )}
-        {dates.length > 0 && (
-          <Field label="Footage">
-            <Options
-              options={dates.map((d) => ({
-                id: d.id,
-                name: `${dateLabel(d.at)} · ${d.title}`,
-              }))}
-              value={date?.id ?? ""}
-              empty="All dates"
-              onChange={(e) =>
-                change({
-                  subject: profileKey(subject),
-                  game: e.currentTarget.value || undefined,
-                })
-              }
-            />
-          </Field>
-        )}
+    <>
+      <div
+        className={
+          page === "goalies" ? "hl-report-head hl-net" : "hl-report-head"
+        }
+      >
+        {heading}
+        <div className="hp-fields hl-filters">
+          {choose ? (
+            <Field label={staff ? "Team or player" : "Review"}>
+              <Options
+                options={all.map((p) => ({ id: profileKey(p), name: p.label }))}
+                value={profileKey(subject)}
+                onChange={(e) => change({ subject: e.currentTarget.value })}
+              />
+            </Field>
+          ) : subject.subject.kind !== "personal" ? (
+            <strong>{subject.label}</strong>
+          ) : null}
+          {dates.length > 0 && (
+            <Field label="Footage">
+              <Options
+                options={dates.map((d) => ({
+                  id: d.id,
+                  name: `${dateLabel(d.at)} · ${d.title}`,
+                }))}
+                value={date?.id ?? ""}
+                empty="All dates"
+                onChange={(e) =>
+                  change({
+                    subject: profileKey(subject),
+                    game: e.currentTarget.value || undefined,
+                  })
+                }
+              />
+            </Field>
+          )}
+        </div>
       </div>
       {filters.game && !date ? (
         <Empty
@@ -397,6 +486,6 @@ export function Reports(props: Props) {
       ) : (
         <Readings selection={selection} />
       )}
-    </div>
+    </>
   );
 }

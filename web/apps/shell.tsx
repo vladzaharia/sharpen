@@ -82,11 +82,19 @@ export type GameBack = {
             | "home"
             | "games"
             | "schedule"
+            | "settings"
             | "profile"
             | "sharpening"];
       params?: never;
     }
-  | { to: "/apps/gameday/team/$view"; params: { view: "calendar" } }
+  | {
+      to: "/apps/gameday/team/$view";
+      params: { view: "calendar" | "settings" };
+    }
+  | {
+      to: "/apps/gameday/$gameId" | typeof playerPaths.game;
+      params: { gameId: string };
+    }
   | { to: typeof playerPaths.person; params: { personId: string } }
 );
 export type HeaderTeam = {
@@ -571,14 +579,16 @@ function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
   );
 }
 
-export function SettingsTools() {
+export function SettingsTools({ children }: { children?: ReactNode }) {
   const target = useContext(SettingsTarget);
   return (
     <fieldset
       className="settings-tools"
       aria-label="General"
       ref={target?.attach}
-    />
+    >
+      {children}
+    </fieldset>
   );
 }
 

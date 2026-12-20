@@ -3,13 +3,16 @@ import {
   add,
   band,
   bench,
+  diff,
   dumbbell,
   ease,
   forward,
+  hinge,
   limbs,
   mix,
   type Point,
   type Pose,
+  pivot,
   posture,
   rad,
   right,
@@ -36,6 +39,137 @@ type Arms =
   | "walk"
   | "push";
 
+function seated(
+  p: Pose,
+  key: "chair-rise" | "wrist-curl" | "knee-extension",
+  t: number,
+) {
+  const stand = key === "chair-rise";
+  const curl = key === "wrist-curl";
+  const forwardShift = stand ? ease(t / 0.4) : 0;
+  const rise = stand ? ease((t - 0.25) / 0.75) : 0;
+  p.pelvis = [-10 * forwardShift, 53 + 39 * rise, 6 * forwardShift + 34 * rise];
+  posture(p, curl ? 54 : 40 * (forwardShift - rise));
+  bench(p, 0, 44, -9, 47, 36);
+  p.yaw = curl ? -77 : -72;
+  if (curl) p.other = { yaw: -32, pitch: 24 };
+  if (stand) {
+    p.pitch = 3;
+    support(p, [0, 1.5, -30], [0, 172, -30], 3);
+  }
+  p.center = [0, stand ? 89 : curl ? 59 : 68, 23];
+  p.height = stand ? 208 : curl ? 148 : 165;
+  for (const l of [p.left, p.right]) {
+    const s = l.sign;
+    l.ankle = [s * 12, 8, stand ? 40 : 43];
+    l.wrist = stand ? add(l.shoulder, forward, 55) : [s * 22, 49, 6];
+    if (stand && s === 1) {
+      l.ankle = [l.hip[0] + 4, 14 + 2 * rise, 63 + 12 * rise];
+      l.foot = [0, 0.32, 1];
+    }
+    limbs(l);
+    if (stand && s === -1) {
+      // As the pelvis shifts over the left foot, keep the working
+      // knee tracking over its toes in that same vertical plane.
+      const lateral = l.hip[0] - l.ankle[0];
+      l.knee = hinge(
+        [l.ankle[0], l.hip[1], l.hip[2]],
+        l.ankle,
+        forward,
+        Math.sqrt(43 ** 2 - lateral ** 2),
+        42,
+      );
+    }
+    if (key === "knee-extension" && s === 1) {
+      const angle = (Math.PI / 2) * t;
+      // The thigh remains on the seat. Only the lower leg swings.
+      l.knee = [12, 50, Math.sqrt(43 ** 2 - 3 ** 2 - 3 ** 2)];
+      l.ankle = add(l.knee, [0, -Math.cos(angle), Math.sin(angle)], 42);
+      l.foot = [0, Math.sin(angle), Math.cos(angle)];
+    }
+    if (curl && s === 1) {
+      // Keep the elbow and forearm on the thigh. The hand rotates the
+      // weight about a wrist just beyond the kneecap.
+      const y = 63;
+      const reach = Math.sqrt(30 ** 2 - (l.shoulder[1] - y) ** 2 - 2 ** 2);
+      l.elbow = [16, y, l.shoulder[2] - reach];
+      l.wrist = add(l.elbow, forward, 26);
+      const angle = (-28 + 71 * t) * rad;
+      l.hand = add(l.wrist, [0, Math.sin(angle), Math.cos(angle)], 10);
+      dumbbell(p, l.hand, right);
+    }
+  }
+}
+
+function chop(p: Pose, t: number) {
+  p.yaw = -13;
+  p.other = { yaw: 35, pitch: 14 };
+  p.height = 222;
+  p.center = [-20, 87, 9];
+  p.pelvis = [0, 88, -4];
+  // Turn the rib cage and hips together. The left heel can come up
+  // while the ball of the foot remains in place.
+  posture(p, 0, 37 - 82 * t);
+  const turn = (-16 + 43 * t) * rad;
+  const heel = ease((t - 0.35) / 0.65);
+  const hands = add(add(p.pelvis, up, 46), p.chest, 51);
+  for (const l of [p.left, p.right]) {
+    const s = l.sign;
+    l.hip = add(p.pelvis, [Math.cos(turn), 0, -Math.sin(turn)], 9 * s);
+    l.ankle = [s * 18, 8, 0];
+    l.foot = forward;
+    if (l === p.left) {
+      pivot(l, "soleFront", [0.58 * heel, -0.41 * heel, 1]);
+      l.legPole = [0.7 * heel, 0, 1];
+    }
+    l.wrist = add(hands, p.across, s * 3.5);
+    l.hand = add(hands, p.chest, 4);
+    limbs(l);
+  }
+  const anchor: Point = [-110, 134, 30];
+  support(p, [-110, 1.5, 30], [-110, 173, 30]);
+  band(p, anchor, add(hands, p.chest, 4), 3);
+}
+
+function raises(
+  p: Pose,
+  key: "reverse-fly" | "lateral-raise" | "overhead-press",
+  t: number,
+) {
+  const fly = key === "reverse-fly";
+  const press = key === "overhead-press";
+  if (fly) p.pelvis = [0, 80, -24];
+  posture(p, fly ? 65 : 0);
+  p.yaw = fly ? 24 : 14;
+  p.center[1] = press ? 106 : fly ? 67 : 89;
+  p.height = press ? 238 : fly ? 165 : 199;
+  for (const l of [p.left, p.right]) {
+    const s = l.sign;
+    l.knee = hinge(l.hip, l.ankle, forward, 43, 42);
+    if (press) {
+      const angle = (55 + 122 * t) * rad;
+      const out = Math.sin(angle);
+      l.elbow = add(
+        l.shoulder,
+        [s * out * Math.cos(0.24), -Math.cos(angle), out * Math.sin(0.24)],
+        30,
+      );
+      l.wrist = add(l.elbow, up, 26);
+    } else {
+      const start = fly ? 0.06 : 0.18;
+      const angle = start + (1.49 - start) * t;
+      l.wrist = add(l.shoulder, [
+        s * 54 * Math.sin(angle),
+        -54 * Math.cos(angle),
+        6,
+      ]);
+      l.elbow = hinge(l.shoulder, l.wrist, [s * 0.2, 0.1, -1], 30, 26);
+    }
+    l.hand = add(l.wrist, unit(diff(l.wrist, l.elbow)), 5);
+    dumbbell(p, l.hand, press ? right : forward);
+  }
+}
+
 export function standing(p: Pose, key: ExerciseId, t: number, u: number) {
   const { left: a, right: b } = p;
   let incline = 0,
@@ -53,6 +187,43 @@ export function standing(p: Pose, key: ExerciseId, t: number, u: number) {
     }
   };
   switch (key) {
+    case "chair-rise":
+    case "wrist-curl":
+    case "knee-extension":
+      seated(p, key, t);
+      return true;
+    case "band-chop":
+      chop(p, t);
+      return true;
+    case "overhead-press":
+    case "reverse-fly":
+    case "lateral-raise":
+      raises(p, key, t);
+      return true;
+    case "toe-raise":
+      p.pelvis = [0, 88, -24];
+      for (const l of [a, b]) {
+        l.foot = forward;
+        pivot(l, "soleBack", [0, Math.sin(0.45 * t), Math.cos(0.45 * t)]);
+      }
+      support(p, [0, 2, -36], [0, 181, -36], 4);
+      arms = "guard";
+      p.yaw = 76;
+      p.center[2] = -12;
+      break;
+    case "band-squat":
+      wide(19);
+      lower(20, 16, 21);
+      p.yaw = 19;
+      break;
+    case "staggered-hinge":
+      p.pelvis = [-6, 91 - 10 * t, -2 - 23 * t];
+      incline = 54 * t;
+      b.ankle = [12, 8, -26];
+      pivot(b, "soleFront", [0, -0.62, 1]);
+      arms = "carry";
+      p.yaw = -68;
+      break;
     case "squat":
     case "goblet-squat":
     case "offset-squat":
@@ -383,6 +554,12 @@ export function standing(p: Pose, key: ExerciseId, t: number, u: number) {
         l.wrist = add(l.shoulder, [-s * 12, -12, 22]);
         break;
       case "carry":
+        if (key === "staggered-hinge") {
+          l.wrist = at(1, -51, 20 - 14 * t);
+          l.hand = add(l.wrist, [0, -5, 0]);
+          dumbbell(p, l.hand, right);
+          break;
+        }
         l.wrist = at(5, -55, 0);
         if (key === "romanian-deadlift") l.wrist = at(-1, -52, 3);
         if (key === "suitcase-march" && s === 1) l.wrist = at(10, -49, 12);
@@ -465,7 +642,12 @@ export function standing(p: Pose, key: ExerciseId, t: number, u: number) {
   }
   if (arms === "row") for (const l of [a, b]) band(p, [0, 130, 111], l.wrist);
   if (arms === "press") band(p, [-100, 130, 16], a.wrist);
-  if (key === "band-abduction" || key === "band-walk" || key === "band-clam")
+  if (
+    key === "band-abduction" ||
+    key === "band-walk" ||
+    key === "band-clam" ||
+    key === "band-squat"
+  )
     band(p, mix(a.knee, a.hip, 0.23), mix(b.knee, b.hip, 0.23), 5);
   if (key === "lateral-hop") support(p, [0, 1, -31], [0, 1, 33], 1.4);
   return true;

@@ -21,10 +21,12 @@ import {
 } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch } from "../../workspace";
+import { RulebookLink } from "../rulebook-link";
 import { gameKey, retryRead, todayKey, todayQuery } from "./data";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
+import type { GameStep } from "./steps";
 
 export { todayKey };
 
@@ -418,11 +420,13 @@ export function useGameActions({
   guild,
   sendInOrder,
   online,
+  step,
 }: {
   game: Game;
   guild: string;
   sendInOrder: (payload: GamePayload) => Promise<unknown>;
   online: boolean;
+  step?: GameStep;
 }) {
   const [layer, setLayer] = useState<"edit" | "cancel" | "restore" | "add">();
   const close = () => setLayer(undefined);
@@ -438,6 +442,7 @@ export function useGameActions({
     void op.run({ action, gameId: game.id }, close);
   const menu = (hide: () => void): ReactNode => (
     <>
+      <RulebookLink game team={game.teamId} tab={step} />
       {!closed && (
         <Button disabled={!online} onClick={open("edit", hide)}>
           Edit game

@@ -517,7 +517,7 @@ export async function checkNative(browser, origin) {
         await offer(page)
           .getByRole("heading", { name: "Find public ice" })
           .waitFor();
-        await checkRail(page, 6, offer(page));
+        await checkRail(page, 5, offer(page));
         await logo.click();
         await page.locator(".player-ice").waitFor();
         // Keep a real unresolved reply error while editing and rotating.

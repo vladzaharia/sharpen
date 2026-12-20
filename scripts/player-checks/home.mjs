@@ -122,7 +122,30 @@ const noOverflow = async (page, label) =>
     `${label}: wider than the viewport`,
   );
 
+async function checkOfferExpiry(browser, origin) {
+  const { context, page, state } = await open(browser, origin, 1440, {
+    scenario: "quiet-ice",
+    icePicks: { "ice-1": null },
+  });
+  try {
+    await context.clock.install({ time: state.now * 1000 });
+    const [offer] = homePayload("day", state.now).sharpening;
+    state.offers = [{ ...offer, expiresAt: state.now + 120 }];
+    await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const list = page.getByRole("list", { name: "Coming up" });
+    await list.getByRole("button", { name: "No thanks" }).focus();
+    state.now += 121;
+    await context.clock.fastForward(121_000);
+    await list.waitFor({ state: "detached" });
+    assert.equal(await page.locator(".player-home__stream").count(), 0);
+    assert.deepEqual(state.actions, []);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
+  await checkOfferExpiry(browser, origin);
   // A starter has no line mates. Only show the section when it has useful rows.
   for (const width of widths) {
     const { page, context } = await open(browser, origin, width);

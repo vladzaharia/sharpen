@@ -9,7 +9,7 @@ import type {
   Scrimmage,
   ScrimmageSkater,
 } from "../../../../src/team/coaching/scrimmage-types";
-import { filmFacts } from "../../../../src/team/film-facts";
+import { filmClock, filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
 import { dayLabel, plural } from "../../../team/format";
 
@@ -20,6 +20,51 @@ export type Selection = {
   session: Scrimmage;
   skater: ScrimmageSkater;
 };
+
+/** Display the recorded intervals on a common faceoff clock. A shift
+ * crossing a goal time is not evidence of who was on ice for the goal. */
+function ShiftTrack({ session, skater }: Selection) {
+  const duration = session.endsAt - session.startsAt;
+  if (!(duration > 0)) return null;
+  const shifts = skater.shiftStarts.flatMap((at, i) => {
+    const seconds = skater.shiftSeconds[i];
+    if (seconds === undefined || !(seconds > 0)) return [];
+    const start = Math.max(0, at);
+    const end = Math.min(duration, at + seconds);
+    if (!(end > start)) return [];
+    return [{ start, end, label: `${filmClock(start)}–${filmClock(end)}` }];
+  });
+  if (!shifts.length) return null;
+  return (
+    <span className="hsc-track">
+      <span className="sr-only">{shifts.map((s) => s.label).join(", ")}</span>
+      {shifts.map(({ start, end, label }) => (
+        <span
+          key={label}
+          className="hsc-interval"
+          style={{
+            insetInlineStart: `${(100 * start) / duration}%`,
+            inlineSize: `${(100 * (end - start)) / duration}%`,
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+export function SkaterHeading({ session }: { session: Scrimmage }) {
+  const duration = session.endsAt - session.startsAt;
+  return (
+    <div className="hsc-scale">
+      <h2>Skaters</h2>
+      <div className="hsc-meta" aria-hidden>
+        <span>{filmClock(0)}</span>
+        <span>{filmClock(Math.floor(duration / 2))}</span>
+        <span>{filmClock(duration)}</span>
+      </div>
+    </div>
+  );
+}
 
 export function JerseyList({
   rows,
@@ -48,7 +93,15 @@ export function JerseyList({
             key={current ? session.date : skater.number}
             aria-current={selected ? "date" : undefined}
             name={name}
-            meta={`${filmFacts(skater).ice} on ice · ${plural(skater.shifts, "shift")}`}
+            meta={
+              <>
+                <span>
+                  {filmFacts(skater).ice} on ice ·{" "}
+                  {plural(skater.shifts, "shift")}
+                </span>
+                {!current && <ShiftTrack {...row} />}
+              </>
+            }
             open={
               selected ? undefined : (
                 <button

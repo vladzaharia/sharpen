@@ -63,6 +63,8 @@ const PROPER = new Set([
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
+  // Training surface names use the spelling in TRAINING_TITLES.
+  /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,
   // Every rink of every pack, by its name.
   new RegExp(

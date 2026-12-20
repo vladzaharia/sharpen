@@ -1,4 +1,5 @@
-import { catalogEntry, smallArea } from "./summary";
+import { peakRating } from "./platform";
+import { catalogEntry, ratingFor, smallArea, variantId } from "./summary";
 
 function session(
   title: string,
@@ -14,7 +15,14 @@ function session(
     basics,
     minutes: work + 4,
   };
-  return { title, setup, drills, work };
+  const rating = peakRating(
+    drills.map((i) =>
+      ratingFor({
+        idKey: variantId(i, people, goalie) ?? `d${i}`,
+      }),
+    ),
+  );
+  return { title, setup, drills, work, rating };
 }
 
 // IDs are shared by Discord and app links. Append new sessions at the end.

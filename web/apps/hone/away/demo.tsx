@@ -8,9 +8,8 @@ import { LessonStyles } from "../lesson/styles";
 import { Figure } from "./figure";
 
 const frames = ["Start", "Move", "Finish"] as const;
-const model = { decision: 50, duration: 4 };
-
 export function Demo({ exercise: x }: { exercise: Exercise }) {
+  const model = { decision: 50, duration: x.id === "squat-thrust" ? 6 : 4 };
   const [slow, speed] = useState(false);
   const [other, angle] = useState(false);
   const playback = usePlayback(model, slow);

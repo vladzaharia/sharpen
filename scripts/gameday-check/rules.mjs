@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { digest } from "../mobile-browser-fixture.mjs";
 
 const entry = (group, key, topic, title, body, over = {}) => ({
   rule_set_id: group === "league" ? "set1" : "set2",
@@ -151,5 +152,77 @@ export async function run(h, size) {
   await t.page.getByRole("button", { name: "Clear" }).click();
   await rows.first().waitFor();
   assert.equal(await rows.count(), 4);
+
+  const { page } = t;
+  const nav = page.locator(".app-nav");
+  assert.equal(await nav.getByRole("link").count(), 6);
+  assert.equal(await nav.getByRole("link", { name: "Rulebook" }).count(), 0);
+  assert.equal(
+    await nav.locator('[aria-current="page"]').textContent(),
+    "Settings",
+  );
+  const back = page.getByRole("link", { name: "Back to Settings" });
+  await back.click();
+  const settings = page
+    .getByRole("group", { name: "General" })
+    .getByRole("link", { name: "Rulebook" });
+  await settings.focus();
+  await noOverflow(t, "Rulebook in Settings");
+  await shot(t, "rules-settings");
+  await settings.press("Enter");
+  await rows.first().waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
+  await back.click();
+  await settings.waitFor();
+  assert.ok(await settings.evaluate((link) => link === document.activeElement));
+
+  // Leave the rulebook link shareable, then return to the same game and step.
+  await page.goto(`${url("/g1")}&tab=roll&origin=schedule&day=2026-12-12`);
+  const options = page.getByRole("button", { name: "Options", exact: true });
+  await options.click();
+  const shortcut = page
+    .getByRole("dialog", { name: "Options" })
+    .getByRole("link", { name: "Rulebook" });
+  await shortcut.focus();
+  await noOverflow(t, "game shortcut");
+  await shot(t, "rules-game");
+  await shortcut.press("Enter");
+  await rows.first().waitFor();
+  assert.equal(page.url(), `${url("/team/rules")}&team=t1`);
+  assert.equal(
+    await nav.locator('[aria-current="page"]').textContent(),
+    "Calendar",
+  );
+  await page.getByRole("link", { name: "Back to game", exact: true }).click();
+  await options.waitFor();
+  assert.ok(
+    await options.evaluate((button) => button === document.activeElement),
+  );
+  const restored = new URL(page.url()).searchParams;
+  assert.equal(restored.get("day"), "2026-12-12");
+  assert.equal(restored.get("team"), "t1");
+  assert.equal(restored.get("origin"), "schedule");
+  assert.equal(restored.get("tab"), "roll");
+
+  if (size[0] === "phone") {
+    // Game day uses the same sheet without a game URL.
+    await page.goto(url());
+    await options.click();
+    await shortcut.click();
+    await rows.first().waitFor();
+    await page.getByRole("link", { name: "Back to Game day" }).click();
+    await options.waitFor();
+    assert.ok(
+      await options.evaluate((button) => button === document.activeElement),
+    );
+
+    // An installed app can still open a single, authorized entry.
+    const rule = view.entries[0];
+    const key = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
+    await page.goto(`${url("/team/rules")}&team=t1&rule=${key}`);
+    await page.getByRole("button", { name: "All rules" }).waitFor();
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.textContent(), /Captains/);
+  }
   await t.context.close();
 }

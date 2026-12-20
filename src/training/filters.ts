@@ -1,4 +1,5 @@
 import { drillAt } from "./drills";
+import { effortLabels, levels, matchesRating } from "./platform";
 import type { Activity } from "./practice";
 import { goaliePace, ratingFor } from "./summary";
 
@@ -10,18 +11,7 @@ export const categories = [
   "Team play",
   "Goalie",
 ] satisfies [string, ...string[]];
-export const levels = [
-  "All levels",
-  "Beginner",
-  "Intermediate",
-  "Advanced",
-] satisfies [string, ...string[]];
-export const effortLabels = [
-  "Any intensity",
-  "Low",
-  "Moderate",
-  "High",
-] satisfies [string, ...string[]];
+export { effortLabels, levels } from "./platform";
 
 export function matchesClass(
   x: Activity | null,
@@ -35,10 +25,7 @@ export function matchesClass(
     (!category ||
       category === categories[0] ||
       (category === "Basics" ? r.basic : x.category === category)) &&
-    (!level || level === levels[0] || level === levels[r.difficulty]) &&
-    (!intensity ||
-      intensity === effortLabels[0] ||
-      intensity === effortLabels[r.intensity])
+    matchesRating(r, level, intensity)
   );
 }
 

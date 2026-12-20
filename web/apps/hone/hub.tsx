@@ -16,6 +16,8 @@ import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import { count, gameDates } from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
 import { draftSummary } from "../../../src/team/smartmatch/reasons";
+import { workouts } from "../../../src/training/away/presets";
+import { quickSessions } from "../../../src/training/sessions";
 import { goaliePace } from "../../../src/training/summary";
 import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
@@ -27,6 +29,7 @@ import { DrillPreview } from "./lesson/preview";
 import { Drills, Feature, PracticeLinks } from "./onice";
 import { type Origin, useOrigin } from "./return";
 import type { FilmExample } from "./review/model";
+import { scoring } from "./scrimmages/score";
 import { choices, setupCode } from "./training-choice";
 
 export type HomeProps = {
@@ -136,7 +139,12 @@ function GameFocus({ selection, go, staff, data, examples }: Selected) {
   );
 }
 
-export function ScrimmageList({ data, go, staff }: HomeProps) {
+export function ScrimmageList({
+  data,
+  go,
+  staff,
+  extended,
+}: HomeProps & { extended?: boolean }) {
   const sessions = data.scrimmages?.sessions;
   if (!sessions?.length) return null;
   return (
@@ -152,12 +160,17 @@ export function ScrimmageList({ data, go, staff }: HomeProps) {
           <ArrowUpRight size={16} aria-hidden />
         </Button>
       </div>
-      <RowList label="Recent scrimmages" cells={{ last: true }}>
-        {sessions.slice(0, 2).map((s) => {
+      <RowList
+        className="hone-scrimmage-list"
+        label="Recent scrimmages"
+        cells={{ lead: true, last: true }}
+      >
+        {sessions.slice(0, extended ? 6 : 2).map((s) => {
           const me = !staff && s.skaters.find((p) => p.number === s.myNumber);
           return (
             <ListRow
               key={s.date}
+              lead={<strong className="hone-score">{scoring(s).score}</strong>}
               name={`${when(s.startsAt)} · vs ${s.opponent}`}
               meta={
                 me
@@ -389,8 +402,9 @@ function Practice({
   staff,
   go,
   withPlan,
-}: HomeProps & { withPlan: boolean }) {
-  const { plan, shared, log } = data.practice;
+  shortcuts,
+}: HomeProps & { withPlan: boolean; shortcuts?: boolean }) {
+  const { plan, shared, log, strength } = data.practice;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -415,11 +429,39 @@ function Practice({
             open={<button type="button" onClick={() => go("shared")} />}
           />
         )}
+        {shortcuts && (
+          <ListRow
+            name="OnIce sessions"
+            meta={plural(quickSessions.length, "session")}
+            open={<button type="button" onClick={() => go("sessions")} />}
+          />
+        )}
         <ListRow
           name="Training log"
           meta={log[0] && `${when(log[0].at)} · ${log[0].minutes} min`}
           open={<button type="button" onClick={() => go("log")} />}
         />
+        {shortcuts && (
+          <ListRow
+            name="TrainAway workouts"
+            meta={plural(workouts.length, "workout")}
+            open={<button type="button" onClick={() => go("away")} />}
+          />
+        )}
+        {!!strength?.plan?.length && (
+          <ListRow
+            name="Workout plan"
+            meta={plural(strength.plan.length, "exercise")}
+            open={<button type="button" onClick={() => go("away", "plan")} />}
+          />
+        )}
+        {strength?.log[0] && (
+          <ListRow
+            name="Workout log"
+            meta={`${when(strength.log[0].at)} · ${plural(strength.log.length, "workout")}`}
+            open={<button type="button" onClick={() => go("away", "log")} />}
+          />
+        )}
       </RowList>
     </section>
   );
@@ -433,6 +475,7 @@ export function Hub(props: HomeProps) {
   const focus = selection.paired && !plan;
   const archive = !!data.scrimmages?.sessions.length;
   const feature = plan || !plus || (!focus && !archive);
+  const archiveFirst = archive && !feature && !focus;
   const root = useOrigin(props.origin);
   return (
     <div ref={root} className="app-content hone-hub" tabIndex={-1}>
@@ -461,13 +504,13 @@ export function Hub(props: HomeProps) {
             ) : (
               focus && <GameFocus {...props} selection={selection} />
             )}
-            {archive && <ScrimmageList {...props} />}
+            {archive && <ScrimmageList {...props} extended={archiveFirst} />}
           </div>
           <div className="hone-column hone-film-links">
             <ReviewLinks {...props} selection={selection} />
             <Games {...props} />
           </div>
-          <Practice {...props} withPlan={!feature} />
+          <Practice {...props} withPlan={!feature} shortcuts={archiveFirst} />
         </div>
       ) : (
         <>

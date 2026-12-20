@@ -12,18 +12,18 @@ export function saveOrigin(pane: HTMLElement | null): Origin {
     focus: focus && pane?.contains(focus) ? name(focus) : undefined,
   };
 }
+export function restoreOrigin(content: HTMLElement | null, origin?: Origin) {
+  if (!content) return;
+  content.closest(".app-page")?.scrollTo(0, origin?.top ?? 0);
+  const target =
+    origin?.focus &&
+    Array.from(
+      content.querySelectorAll<HTMLElement>("button,a[href],select"),
+    ).find((el) => name(el) === origin.focus);
+  (target || content).focus({ preventScroll: true });
+}
 export function useOrigin(origin?: Origin) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const content = ref.current;
-    if (!content) return;
-    content.closest(".app-page")?.scrollTo(0, origin?.top ?? 0);
-    const target =
-      origin?.focus &&
-      Array.from(
-        content.querySelectorAll<HTMLElement>("button,a[href],select"),
-      ).find((el) => name(el) === origin.focus);
-    (target || content).focus({ preventScroll: true });
-  }, [origin]);
+  useLayoutEffect(() => restoreOrigin(ref.current, origin), [origin]);
   return ref;
 }

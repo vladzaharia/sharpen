@@ -29,53 +29,59 @@
     container: hp-stage / inline-size;
   }
   .hp-group {
-    grid-template-columns: minmax(0, 1fr) 5.25rem var(--control-height);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
   }
-  .hp-group > strong {
-    align-self: center;
+  .hp-people {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm) var(--space);
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  .hp-people > :first-child:not(strong) {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+  .hp-duration {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-size: var(--text-action);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    white-space: nowrap;
   }
   .hp-group > .button {
-    padding-inline: var(--space-xs);
-  }
-  .hp-group > .ui-binary {
-    grid-column: 1 / -1;
-  }
-  .hp-go :where(span) > span {
-    display: block;
-    font-size: var(--text-sm);
-    font-weight: var(--body-weight);
-  }
-  .hp-go svg,
-  .hp-add > span {
-    display: none;
+    min-block-size: var(--control-height);
+    padding-inline: var(--space-sm);
   }
   .hp-add[aria-pressed="true"] {
     color: var(--accent);
     background: var(--selected);
   }
-  @container hp-stage (inline-size >= 21rem) {
-    .hp-group {
-      grid-template-columns: minmax(0, 1fr) 6.75rem var(--control-height);
-    }
-    .hp-go svg {
-      display: block;
-    }
-  }
-  @container hp-stage (inline-size >= 28rem) {
-    .hp-group {
-      grid-template-columns: minmax(0, 1fr) 7rem 11rem;
-    }
-    .hp-add > span {
-      display: inline;
-    }
-  }
-  @container hp-stage (inline-size < 17rem) {
+  @container hp-stage (inline-size < 21rem) {
     .hp-group {
       grid-template-columns: minmax(0, 1fr) var(--control-height);
     }
-    .hp-group > :first-child {
-      grid-column: 1 / -1;
+    .hp-add > span {
+      display: none;
+    }
+  }
+  @container hp-stage (inline-size < 14rem) {
+    .hp-go svg {
+      display: none;
+    }
+  }
+  @container hp-stage (inline-size >= 32rem) {
+    .hp-group:has(.hp-people > strong:only-of-type):not(:has(.ui-binary)) {
+      grid-template-columns: minmax(0, 1fr) 8.5rem 10.75rem;
+    }
+    .hp-people:has(> strong):not(:has(.ui-binary)) {
+      grid-column: auto;
+      justify-content: start;
     }
   }
   .hp-drill .hp-teaching,

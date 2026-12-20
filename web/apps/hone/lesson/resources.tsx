@@ -6,10 +6,9 @@ import { motion, variants } from "../../../../src/training/motion";
 import {
   effortLabels,
   levels,
-  peopleRange,
   type Rating,
-  ratingFor,
-} from "../../../../src/training/practice";
+} from "../../../../src/training/platform";
+import { peopleRange, ratingFor } from "../../../../src/training/practice";
 import {
   cueTime,
   type Resource,
@@ -192,17 +191,36 @@ export function DrillStats({
   detail?: boolean;
 }) {
   if (!knownDrill(i, x.idKey)) return null;
-  const { intensity, difficulty } = ratingFor(x);
+  return (
+    <TrainingStats
+      rating={ratingFor(x)}
+      people={peopleRange(i)}
+      detail={detail}
+    />
+  );
+}
+
+export function TrainingStats({
+  rating: { intensity, difficulty },
+  people,
+  detail,
+}: {
+  rating: Rating;
+  people?: string;
+  detail?: boolean;
+}) {
   return (
     <span className="hone-stats" data-detail={detail || undefined}>
       <LessonStyles />
       <span className="hone-ratings">
         <Signal name="Intensity" value={intensity} labels={effortLabels} />
         <Signal name="Difficulty" value={difficulty} labels={levels} />
-        <span className="hone-stat">
-          <span>People</span>
-          <strong>{peopleRange(i)}</strong>
-        </span>
+        {people && (
+          <span className="hone-stat">
+            <span>People</span>
+            <strong>{people}</strong>
+          </span>
+        )}
       </span>
     </span>
   );

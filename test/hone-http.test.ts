@@ -98,6 +98,53 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("keeps a private workout in order across app and Discord edits, restarts and concurrent saves", async () => {
+    const { call } = await setup();
+    await enable();
+    const move = (revision: number, move: string, key: string) => ({
+      requestId: crypto.randomUUID(),
+      action: "practice",
+      revision,
+      change: { op: "strength", key, move },
+    });
+    const add = move(0, "add", "squat");
+    const first = await Promise.all([call(player, add), call(player, add)]);
+    for (const response of first)
+      expect(await response.json()).toMatchObject({
+        practice: { revision: 1, strength: { plan: ["squat"] } },
+      });
+    const include = interaction({
+      type: 3,
+      member: {
+        user: { id: userId, username: "Skater" },
+        roles: [member],
+        permissions: "0",
+      },
+      message: { id: nextId(), flags: 64 },
+      data: { custom_id: "tm:me:t:train-away-add:1.wall-sit" },
+    });
+    await workshop().handle(include);
+    await evictDurableObject(workshop());
+    expect(await (await call(player)).json()).toMatchObject({
+      practice: { revision: 2, strength: { plan: ["squat", "wall-sit"] } },
+    });
+    expect((await call(player, move(1, "remove", "squat"))).status).toBe(400);
+    expect((await call(player, move(2, "copy", "p-0000"))).status).toBe(400);
+    const reorder = move(2, "earlier", "wall-sit");
+    expect(await (await call(player, reorder)).json()).toMatchObject({
+      practice: { revision: 3, strength: { plan: ["wall-sit", "squat"] } },
+    });
+    expect((await call(player, move(3, "start", "p-0q00"))).status).toBe(200);
+    expect(
+      await (await call(player, move(4, "remove", "wall-sit"))).json(),
+    ).toMatchObject({
+      practice: {
+        revision: 5,
+        strength: { plan: ["squat"], active: { key: "p-0q00", done: 0 } },
+      },
+    });
+  });
+
   it("can start on the phone, check in on Discord and finish privately on the phone", async () => {
     const { call } = await setup();
     await enable();

@@ -2,6 +2,7 @@ import {
   Bookmark,
   ChevronLeft,
   ClipboardList,
+  Clock3,
   ListMinus,
   ListPlus,
   Play,
@@ -82,7 +83,7 @@ export function Setup({ i, x, timed }: DrillChoice & { timed?: boolean }) {
 export function Steps({ x }: { x: Activity }) {
   return (
     <section className="hp-instructions">
-      <h2>On the ice</h2>
+      <h2>Steps</h2>
       <ol className="hp-steps">
         {x.steps.map((step) => (
           <li key={step}>{step}</li>
@@ -199,16 +200,36 @@ export function Detail({
       <div className="hp-drill-grid">
         <div className="hp-stage">
           <div className="hp-group">
-            {available.length > 1 ? (
-              <ToggleGroup
-                label="People"
-                labels={available.map(sizeName)}
-                active={available.indexOf(people)}
-                set={(index) => choose(available[index] ?? people, goalie)}
-              />
-            ) : (
-              <strong>{x.players}</strong>
-            )}
+            <div className="hp-people">
+              {available.length > 1 ? (
+                <ToggleGroup
+                  label="People"
+                  labels={available.map(sizeName)}
+                  active={available.indexOf(people)}
+                  set={(index) => choose(available[index] ?? people, goalie)}
+                />
+              ) : (
+                <strong>{x.players}</strong>
+              )}
+              {alternate.length > 0 && (
+                <Switch
+                  label="Goalie included"
+                  checked={goalie}
+                  onCheckedChange={(net) =>
+                    choose(
+                      alternate.includes(people)
+                        ? people
+                        : (alternate[0] ?? people),
+                      net,
+                    )
+                  }
+                />
+              )}
+              <span className="hp-duration">
+                <Clock3 size={16} aria-hidden />
+                {x.minutes} min
+              </span>
+            </div>
             <Button
               className="hp-go"
               variant="primary"
@@ -217,10 +238,8 @@ export function Detail({
                 start({ people, goalie, drills: [i], participants: [] })
               }
             >
-              <Play size={16} aria-hidden />
-              <span>
-                Start drill <span>{x.minutes} min</span>
-              </span>
+              <Play size={18} aria-hidden />
+              Start drill
             </Button>
             <Button
               className="hp-add"
@@ -233,20 +252,6 @@ export function Detail({
               <PlanIcon size={20} aria-hidden />
               <span>{planLabel}</span>
             </Button>
-            {alternate.length > 0 && (
-              <Switch
-                label="Goalie included"
-                checked={goalie}
-                onCheckedChange={(net) =>
-                  choose(
-                    alternate.includes(people)
-                      ? people
-                      : (alternate[0] ?? people),
-                    net,
-                  )
-                }
-              />
-            )}
           </div>
           <TeachingRink key={`${x.idKey}-${people}`} {...choice} />
         </div>

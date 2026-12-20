@@ -26,7 +26,9 @@ import {
   checkCoaching,
   checkDraft,
   checkNet,
+  checkPlan,
 } from "./hone-training-check.mjs";
+import { userAgent } from "./mobile-browser-fixture.mjs";
 import { playerUrl, zone } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -192,7 +194,7 @@ async function enter(t, options) {
 async function practice(t, traffic) {
   const { page } = t;
   await button(page, "Basics").click();
-  await heading(page, "Drill library");
+  await heading(page, "OnIce Training");
   await button(page, "Three-point handles").waitFor();
   await button(page, "Clear filters").click();
   await heading(page, "52 drills");
@@ -203,6 +205,31 @@ async function practice(t, traffic) {
   await heading(page, "Carry over the blue line");
   await button(page, "Pair").click();
   await heading(page, "Staggered entry");
+  const start = button(page, "Start drill");
+  const [play, add] = await Promise.all([
+    start.boundingBox(),
+    button(page, "Add to plan").boundingBox(),
+  ]);
+  assert.ok(play && add && play.height >= 44);
+  assert.equal(play.y, add.y);
+  assert.equal(play.height, add.height);
+  assert.equal(
+    await start.evaluate((el) => {
+      const text = document.createRange();
+      const label = [...el.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      if (!label) return 0;
+      text.selectNodeContents(label);
+      return text.getClientRects().length;
+    }),
+    1,
+    "Start drill stays on one line",
+  );
+  assert.match(
+    (await page.locator(".hp-people .hp-duration").textContent()) ?? "",
+    /^\d+ min$/,
+  );
   await button(page, "Save drill").click();
   await button(page, "Unsave drill").waitFor();
   await button(page, "Add to plan").click();
@@ -216,11 +243,11 @@ async function practice(t, traffic) {
   const { change } = edit;
   assert.equal(change.setup.people, 2);
   assert.deepEqual(change.drills, [0]);
-  await button(page, "Start drill 8 min").click();
+  await button(page, "Start drill").click();
   await button(page, "Start timer").click();
   await button(page, "Pause timer").click();
   await button(page, "Complete drill").click();
-  await heading(page, "Training log");
+  await heading(page, "OnIce Training");
   await page.locator(".hp-history summary").click();
   await button(page, "Staggered entry").waitFor();
   const completion = traffic.writes[2];
@@ -231,6 +258,18 @@ async function practice(t, traffic) {
     people: 2,
     goalie: false,
   });
+  await button(page, "Sessions").click();
+  await heading(page, "22 sessions");
+  const [header, catalog] = await Promise.all([
+    page.locator(".hp-heading").boundingBox(),
+    page.locator(".hp-catalog").boundingBox(),
+  ]);
+  assert.ok(header && catalog);
+  assert.equal(
+    header.width,
+    catalog.width,
+    "Opening the log must not narrow the catalog header",
+  );
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
@@ -443,6 +482,40 @@ async function scrimmages(t, traffic, { staff }) {
   );
   assert.equal(await date.inputValue(), "2025-01-12");
   assert.equal(await jersey.inputValue(), "");
+  const scores = page.getByRole("list", { name: "Scores by date" });
+  if (t.size[0] === "desktop") {
+    const datesOnScreen = scores.getByRole("button");
+    assert.equal(await datesOnScreen.count(), dates.length);
+    await datesOnScreen.nth(1).click();
+    assert.equal(await date.inputValue(), "2025-01-05");
+    assert.equal(
+      await datesOnScreen.nth(1).getAttribute("aria-current"),
+      "date",
+    );
+    await datesOnScreen.first().click();
+    assert.equal(await date.inputValue(), "2025-01-12");
+    const shifts = page.locator(".hsc-track").first();
+    const scale = await shifts.boundingBox();
+    const goal = await page.locator(".hsc-goal-track").first().boundingBox();
+    assert.ok(scale && goal);
+    assert.ok(
+      Math.abs(scale.x - goal.x) < 1 && Math.abs(scale.width - goal.width) < 1,
+      `Mismatched shift and goal clocks: ${JSON.stringify({ scale, goal })}`,
+    );
+    const second = await shifts.locator(".hsc-interval").nth(1).boundingBox();
+    const marker = await page
+      .locator(".hsc-goal-track > span")
+      .first()
+      .boundingBox();
+    assert.ok(second && marker);
+    assert.ok(Math.abs(second.x - scale.x - (210 / 430) * scale.width) < 1);
+    assert.ok(
+      Math.abs(marker.x + marker.width / 2 - goal.x - (30 / 430) * goal.width) <
+        1,
+    );
+  } else {
+    assert.equal(await scores.count(), 0);
+  }
   await privateScreen(page);
   assert.deepEqual(
     traffic.replays,
@@ -593,6 +666,64 @@ async function check(size, options, run) {
   }
 }
 
+/** Enter from an installed Stride window with the offer still on Home, then
+ * with the last offer dismissed. Neither path should leave a bottom panel. */
+async function checkTrainingFromHome() {
+  const t = await open(["installed", 1484, 978], undefined, {
+    hasTouch: true,
+    timezoneId: zone,
+    userAgent: userAgent("Stride", "iOS"),
+  });
+  const { page } = t;
+  try {
+    const traffic = await mockHone(t, origin, {
+      tier: "plus",
+      scenario: "day",
+    });
+    await page.goto(playerUrl(origin));
+    const offer = page.getByText("Sharpen before puck drop?", { exact: true });
+    for (const dismiss of [false, true]) {
+      if (dismiss) await nav(page, "Home").click();
+      await offer.waitFor();
+      if (dismiss) {
+        await button(page, "No thanks").click();
+        await offer.waitFor({ state: "detached" });
+      }
+      await nav(page, "Hone+").click();
+      await button(page, "TrainAway").click();
+      await heading(page, "TrainAway Training");
+      await button(page, "First strides").waitFor();
+      await capture(t, dismiss ? "after-offer" : "with-offer");
+      assert.equal(
+        await page
+          .locator(".player-home__stream, .player-row, .app-dock")
+          .count(),
+        0,
+      );
+      const bars = await page.evaluate(() =>
+        Array.from(document.elementsFromPoint(innerWidth / 2, innerHeight - 22))
+          .filter((element) => {
+            const { width, height } = element.getBoundingClientRect();
+            return (
+              height > 0 &&
+              height < 120 &&
+              width > innerWidth * 0.8 &&
+              !element.textContent?.trim() &&
+              getComputedStyle(element).borderRadius !== "0px"
+            );
+          })
+          .map((element) => element.className),
+      );
+      assert.deepEqual(bars, [], "Empty bar over the workouts");
+    }
+    assert.deepEqual(traffic.writes, []);
+    assert.deepEqual(traffic.replays, []);
+    assert.deepEqual(t.errors, []);
+  } finally {
+    await t.context.close();
+  }
+}
+
 async function runChecks() {
   const replayOnly = process.argv.includes("--replay");
   assert.ok(
@@ -644,7 +775,9 @@ async function runChecks() {
         async function kits(t) {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
           await button(t.page, "TrainAway").click();
-          await heading(t.page, "Off-ice training");
+          await heading(t.page, "TrainAway Training");
+          await button(t.page, "Filters").click();
+          await button(t.page, "All").waitFor();
           await assertReadable(
             t.page,
             '.hone-options .segmented > .button[aria-pressed="true"]',
@@ -654,11 +787,15 @@ async function runChecks() {
       );
     }
   }
+  await checkTrainingFromHome();
+  await check(sizes[0], { tier: "plus" }, checkPlan(capture));
+  await check(sizes[2], { staff: true, tier: "plus" }, checkPlan(capture));
   await check(sizes[0], { staff: true }, savedSession);
   await check(sizes[0], {}, checkSessions);
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
   await check(sizes[0], { tier: "plus", scenario: "final" }, finalReview);
   await check(sizes[0], {}, practice);
+  await check(sizes[2], {}, practice);
   await checkAccess();
 }
 
