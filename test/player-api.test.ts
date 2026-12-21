@@ -28,13 +28,14 @@ import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE, VANCOUVER } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { localDate, mondayOf } from "../src/stick-puck/time";
-import type { Session } from "../src/stick-puck/types";
+import { type Session, sessionKey } from "../src/stick-puck/types";
 import { type CardGame, GAME_SQL } from "../src/team/card";
 import { saveDutiesOn } from "../src/team/duties";
 import { confirmation } from "../src/team/game-discord";
 import { answerRowView } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
+import { saveTeamKind } from "../src/team/positions";
 import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
 import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
@@ -151,6 +152,7 @@ const read = (
     person?: string;
     sharpeningOn?: boolean;
     teamOn?: boolean;
+    iceOn?: boolean;
     ranks?: Record<string, "captain" | "alternate" | "player">;
   } = {
     id: userId,
@@ -168,6 +170,7 @@ const read = (
       personId: who.person,
       sharpeningOn: who.sharpeningOn,
       teamOn: who.teamOn,
+      iceOn: who.iceOn,
       rank: (team) => who.ranks?.[team] ?? null,
       now,
       zone: ZONE,
@@ -663,6 +666,124 @@ describe("Player API reads", () => {
     expect(
       schedule.items.flatMap((i) => (i.type === "event" ? [i.event.id] : [])),
     ).toEqual(["e1", "e2"]);
+  });
+
+  it("keeps Home openings separate from picks and skips busy, elapsed, full and stale ice", async () => {
+    await seed();
+    const week = "2026-12-14";
+    const now = la(week, "07:00");
+    const at = (hour: number) => now + hour * 3600;
+    const session = (hour: number, extra: Partial<Session> = {}): Session => ({
+      rinkId: "kraken",
+      kind: "stick-puck",
+      ref: String(hour),
+      startsAt: at(hour),
+      endsAt: at(hour + 1),
+      ...extra,
+    });
+    const mine = session(2);
+    const first = session(4);
+    const sessions = [
+      session(7),
+      session(6, { kind: "drop-in" }),
+      session(5),
+      first,
+      session(4, { surface: "Other sheet" }),
+      session(3.5, { rinkId: "lynnwood" }),
+      session(3, { spots: { left: 0, capacity: 10 } }),
+      mine,
+      session(2.5),
+      session(1.25),
+      session(0.25, {
+        endsAt: at(1),
+        kind: "drop-in",
+        spots: { left: 0, capacity: 20 },
+        goalies: { left: 0, capacity: 2 },
+      }),
+      session(0.5, {
+        endsAt: at(1),
+        kind: "drop-in",
+        spots: { left: 0, capacity: 20 },
+        goalies: { left: 1, capacity: 2 },
+      }),
+      session(0),
+    ];
+    await addGame(at(1));
+    await inServer((sql) => {
+      saveSpSettings(
+        sql,
+        {
+          area: "seattle",
+          channelId: "100000000000000777",
+          dropInChannelId: "100000000000000778",
+        },
+        admin.id,
+        now * 1000,
+      );
+      const snapshot = {
+        from: week,
+        sessions,
+        version: `${week}:1`,
+        rinks: seattleStatuses(now * 1000).map((r) => ({
+          ...r,
+          stale: r.id === "lynnwood",
+        })),
+      };
+      sql.exec(
+        "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",
+        week,
+        JSON.stringify(snapshot),
+        snapshot.version,
+        now * 1000,
+      );
+      for (const [user, s] of [
+        [userId, mine],
+        [MATE, first],
+      ] as const)
+        sql.exec(
+          "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, 'kraken', ?, ?, ?)",
+          week,
+          sessionKey(s),
+          user,
+          now,
+        );
+    });
+    expect((await home(now)).availableIce).toBeUndefined();
+    await verifyStored();
+    const page = await home(now);
+    expect(page.stream.filter((s) => s.kind === "ice")).toMatchObject([
+      { session: { mine: true, startsAt: mine.startsAt } },
+    ]);
+    expect(page.availableIce?.map((s) => s.startsAt)).toEqual([
+      at(4),
+      at(5),
+      at(6),
+    ]);
+    expect(page.availableIce?.[0]).toStrictEqual({
+      kind: "stick-puck",
+      kindName: expect.any(String),
+      rinkId: "kraken",
+      rinkName: expect.any(String),
+      group: null,
+      startsAt: at(4),
+      endsAt: at(5),
+    });
+    expect((await home(at(4))).availableIce?.map((s) => s.startsAt)).toEqual([
+      at(5),
+      at(6),
+      at(7),
+    ]);
+    await inServer((sql) =>
+      saveTeamKind(sql, "me", "", "goalie", "self", "me", now),
+    );
+    expect((await home(now)).availableIce?.map((s) => s.startsAt)).toEqual([
+      at(0.5),
+      at(4),
+      at(5),
+    ]);
+    const off = await home(now, { id: userId, person: "me", iceOn: false });
+    expect(off.availableIce).toBeUndefined();
+    expect(off.stream.some((s) => s.kind === "ice")).toBe(false);
   });
 
   it("Ice times sessions say who is going and what Going may offer", async () => {

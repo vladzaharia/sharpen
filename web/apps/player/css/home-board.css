@@ -1,0 +1,167 @@
+@layer features {
+  .player-board,
+  .player-board__season,
+  .player-board__section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: clamp(20px, 2dvw, 28px);
+  }
+  .player-board:empty {
+    display: none;
+  }
+  /* Never move a sub switch or game link out from under a tap. Keep forms
+     mounted during a fresh access check so local picks survive a tab switch. */
+  .player-board > .pending ~ * {
+    display: none;
+  }
+  .player-quiet > .player-board:not(:empty),
+  .player-home__side + .player-board:not(:empty) {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: clamp(18px, 2dvw, 28px);
+  }
+  .player-board__section {
+    container: board-section / inline-size;
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+  .player-board__section > .player-actions > .button {
+    padding-inline: var(--space-sm);
+  }
+  .player-board .game-figures {
+    margin-block: 0;
+  }
+  .player-board__match,
+  .player-board__drill {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: inherit;
+    text-decoration: none;
+    min-block-size: var(--control-height);
+  }
+  .player-board__drill {
+    display: grid;
+    grid-template-columns: minmax(0, 45%) minmax(0, 1fr) auto;
+    gap: var(--space);
+    padding: var(--space);
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+  }
+  .player-board__drill > svg:first-child {
+    inline-size: 100%;
+    block-size: clamp(5.5rem, 24cqi, 6.5rem);
+    border-radius: var(--radius);
+  }
+  .player-board__labels {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+    line-height: var(--leading-tight);
+  }
+  .player-board__labels b {
+    font-size: var(--text-lg);
+  }
+  .player-board__labels > span:not(.badge),
+  .player-board__labels > time,
+  .player-board__match > .lucide,
+  .player-board__drill > .lucide {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    flex: none;
+  }
+  .player-board__score {
+    margin-inline-start: auto;
+    text-align: end;
+  }
+  .player-board__score b {
+    font-size: var(--text-xl);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (hover: hover) {
+    :is(.player-board__match, .player-board__drill):hover b {
+      color: var(--accent-ink);
+    }
+  }
+  @container board-section (width < 21rem) {
+    .player-board__drill {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-sm);
+    }
+    .player-board__drill > svg:first-child {
+      grid-column: 1 / -1;
+    }
+    .player-board__match {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(40%) auto;
+      gap: var(--space-sm);
+    }
+    .player-board__section > .player-actions > .button {
+      flex-basis: 9rem;
+    }
+  }
+  @container board-section (width < 16rem) {
+    .player-board__match {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .player-board__score {
+      margin-inline-start: 0;
+      text-align: start;
+    }
+    .player-board__match > .lucide {
+      grid-area: 1 / 2 / span 2;
+    }
+  }
+  .player-board > .settings-availability .settings-any {
+    margin: 0;
+    line-height: var(--leading);
+  }
+  @container player (min-width: 46rem) {
+    .player-board > .settings-availability:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(0, 1fr) minmax(12rem, 30%);
+      column-gap: var(--space);
+      align-items: center;
+    }
+    .player-board > .settings-availability:last-child:nth-child(odd) > .field {
+      grid-area: 1 / 2 / span 2;
+    }
+    .player-board
+      > .settings-availability:last-child:nth-child(odd)
+      > .panel-heading {
+      justify-content: start;
+    }
+    .player-board
+      > .player-board__film:first-child:has(+ .player-board__practice),
+    .player-board > .player-board__film:first-child + .player-board__practice {
+      align-self: stretch;
+      grid-template-rows: auto 1fr auto;
+      align-content: stretch;
+    }
+    .player-board__practice > .player-board__drill {
+      align-self: stretch;
+    }
+    .player-home__side + .player-board {
+      grid-column: 1 / -1;
+    }
+    .player-board:has(> :nth-child(2)):not(
+      :where(.player-home__game + .player-board)
+    ) {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      column-gap: clamp(26px, 3.2dvw, 48px);
+    }
+    /* Keep the game reply and results together beside a longer schedule. */
+    .player-home__decisions--busy:has(> .player-board:not(:empty)) {
+      grid-template-rows: auto 1fr;
+    }
+    .player-home__decisions--busy
+      > .player-home__side:has(+ .player-board:not(:empty)) {
+      grid-area: 1 / 2 / span 2;
+    }
+    .player-home__decisions--busy > .player-home__side + .player-board {
+      grid-area: 2 / 1;
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

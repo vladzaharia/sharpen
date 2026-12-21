@@ -281,13 +281,6 @@
   .hone-today :is(h2, p) {
     margin: 0;
   }
-  .hone-review-home .hone-today {
-    gap: calc(var(--space-sm) + var(--space-xs));
-  }
-  .hone-review-home .hone-today p {
-    line-height: var(--leading);
-    font-weight: 400;
-  }
   .hone-today .hone-read {
     display: flex;
     text-align: start;

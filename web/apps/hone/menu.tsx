@@ -16,7 +16,7 @@ import { HoneNav, honeTitle } from "./mark";
 
 const overview = [
   ["hub", "Overview", LayoutDashboard],
-  ["findings", "Findings", ChartNoAxesColumn],
+  ["findings", "Reviews", ChartNoAxesColumn],
   ["coaching", "Coaching", ClipboardList],
 ] as const;
 const training = [

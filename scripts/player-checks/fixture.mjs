@@ -1353,6 +1353,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             lastGame: null,
             sharpening: [],
             teams: state.homeTeams ?? teams,
+            availableIce: state.availableIce,
             timeZone: zone,
             now: state.now,
           },
@@ -1672,6 +1673,14 @@ export async function mockPlayer(page, origin, initial = {}) {
             },
           },
         });
+      }
+      if (body.action === "settings-save" && body.subWindow && state.meFields) {
+        const { until, expectedVersion } = body.subWindow;
+        state.meFields.prefs = {
+          ...state.meFields.prefs,
+          subVersion: expectedVersion + 1,
+          subAvailableUntil: until ?? undefined,
+        };
       }
       if (body.action === "ice-pick") {
         state.icePicks[body.key] = body.going ? (body.as ?? "going") : null;

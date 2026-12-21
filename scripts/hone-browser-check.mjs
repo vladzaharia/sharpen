@@ -95,19 +95,52 @@ async function enter(t, options) {
         ? "Practice"
         : "Training"
       : "Hone";
-  await page.goto(staff ? url() : playerUrl(origin));
-  if (
+  const homeFilm =
     !staff &&
     plus &&
     options.archive &&
     options.learning &&
-    options.scenario === "quiet-ice"
-  ) {
+    options.scenario === "quiet-ice";
+  const filmRead = Promise.withResolvers();
+  if (homeFilm)
+    await page.route(
+      (u) => u.pathname === "/api/player/hone",
+      async (route) => {
+        await filmRead.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+  await page.goto(staff ? url() : playerUrl(origin));
+  if (homeFilm) {
+    const available = page.getByRole("switch", { name: "Available to sub" });
+    try {
+      await page.locator(".player-board > .pending").waitFor();
+      await heading(page, "Coming up");
+      assert.equal(await available.isVisible(), false);
+    } finally {
+      filmRead.resolve(undefined);
+    }
+    await available.waitFor();
     const film = page.getByRole("link", {
-      name: /^Scrimmage · .* · #0 · Light blue ·/,
+      name: /Against .+ · #0 · Light blue.*Video score/,
     });
     await film.waitFor();
     await assertTouchLink(film);
+    const drill = page.locator(".player-board__drill");
+    await drill.waitFor();
+    await assertTouchLink(drill);
+    const review = page.getByRole("link", { name: "My review", exact: true });
+    await assertTouchLink(review);
+    const replay = page.getByRole("link", {
+      name: "Watch replay",
+      exact: true,
+    });
+    await assertTouchLink(replay);
+    const reviewUrl = new URL(
+      await review.evaluate((a) => /** @type {HTMLAnchorElement} */ (a).href),
+    );
+    assert.equal(reviewUrl.searchParams.get("game"), `scrimmage-${dates[0]}`);
     await capture(t, "stride-home-film");
     await film.click();
     await heading(page, "Shifts");
@@ -118,6 +151,14 @@ async function enter(t, options) {
     assert.equal(
       await page.getByRole("combobox", { name: "Jersey" }).inputValue(),
       "0",
+    );
+    await page.goto(playerUrl(origin));
+    await review.click();
+    await heading(page, "My review");
+    await heading(page, "Shifts");
+    assert.equal(
+      new URL(page.url()).searchParams.get("game"),
+      `scrimmage-${dates[0]}`,
     );
     await page.goto(playerUrl(origin));
   }
@@ -155,7 +196,7 @@ async function enter(t, options) {
     const links = popup.getByRole("link");
     assert.deepEqual(await links.allTextContents(), [
       "Overview",
-      "Findings",
+      "Reviews",
       "Coaching",
       ...(staff
         ? ["OnIce practice"]
@@ -215,7 +256,7 @@ async function enter(t, options) {
   } else {
     await button(page, "OnIce").waitFor();
     await button(page, "Goalies").waitFor();
-    for (const label of ["Findings", "Coaching", "Video", "TrainAway"])
+    for (const label of ["Reviews", "Coaching", "Video", "TrainAway"])
       assert.equal(await button(page, label).count(), 0);
   }
   const colors = await link.evaluate((node) => [
@@ -1521,12 +1562,17 @@ async function skatingReview(t, traffic) {
       duplicateKeys.push(msg.text());
   });
   const back = button(page, "Back");
+  await heading(page, "Film room");
+  await heading(page, "Scrimmages");
+  await heading(page, "Practice");
+  await page.getByText("Total ice", { exact: true }).waitFor();
+  assert.equal(await page.locator(".hone-skate-film").count(), 0);
+  await capture(t, "skating-home");
+  await button(page, "My review").click();
   await page
     .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
     .waitFor();
   await page.getByRole("img", { name: /#85 · Cut inside/ }).waitFor();
-  await capture(t, "skating-home");
-  await button(page, "My review").click();
   await heading(page, "Compare shifts");
   const positioning = page.getByRole("region", { name: "Your positioning" });
   const chooseExample = positioning.getByRole("combobox");
@@ -1637,7 +1683,7 @@ async function skatingReview(t, traffic) {
   await footage.selectOption(`scrimmage-${dates[2]}`);
   await teamNotes.getByText("3 examples").waitFor();
   assert.equal(await positioning.count(), 0);
-  await visitHone(page, "Findings");
+  await visitHone(page, "Reviews");
   await page
     .getByRole("list", { name: "Recent scrimmages" })
     .getByRole("button", { name: /Jan 12/ })
