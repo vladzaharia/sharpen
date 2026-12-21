@@ -79,6 +79,7 @@ export type ReviewProps = {
   player?: string;
   example?: FilmExample;
   reports?: {
+    positions?: ReactNode;
     picker: ReactNode;
     team?: string;
     goalies: boolean;

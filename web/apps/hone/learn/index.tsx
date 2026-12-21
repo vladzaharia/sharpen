@@ -16,8 +16,10 @@ import { Video } from "./video";
 
 export function Learn({
   review,
+  reviewPositions,
   ...props
 }: Props & {
+  reviewPositions?: ReactNode;
   review: (
     target: Pick<ReviewProps, "data" | "player" | "game" | "reports">,
   ) => ReactNode;
@@ -44,6 +46,7 @@ export function Learn({
         profile.subject.kind === "player" ? profile.subject.id : undefined,
       game: props.filters.game,
       reports: {
+        positions: reviewPositions,
         picker: report.picker,
         team: report.team,
         goalies: report.goalies,
@@ -82,7 +85,20 @@ export function Learn({
       <link rel="stylesheet" href={practice} precedence="hone-practice" />
       <link rel="stylesheet" href={style} precedence="hone-learn" />
       {report ? (
-        <Reports {...props} scope={report} heading={heading} />
+        <Reports
+          {...props}
+          scope={report}
+          heading={
+            reviewPositions ? (
+              <div className="hp-stack">
+                {heading}
+                {reviewPositions}
+              </div>
+            ) : (
+              heading
+            )
+          }
+        />
       ) : page === "watch" && plus ? (
         <Video {...props} heading={heading} />
       ) : (

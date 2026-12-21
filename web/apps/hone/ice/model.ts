@@ -7,6 +7,7 @@ import type {
   IcePrint,
   IceSession,
 } from "../../../../src/team/coaching/ice-api";
+import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   printKey,
   printLabel,
@@ -14,6 +15,34 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import { sampleTime } from "../../../../src/team/coaching/time";
 import { clock, dayLabel, plural, stamp } from "../../../team/format";
+
+// A Going choice opens the event, but only the paired color and number
+// can label it as the viewer's jersey. Neither adds a game to their stats.
+export function personalIce(replays: ReplayListing[] = []) {
+  return replays
+    .flatMap(({ sessionId, myNumber, myColor, going, opponent, startsAt }) => {
+      if (!sessionId || !/^[a-f0-9]{32}$/.test(sessionId)) return [];
+      let label: string;
+      if (going === true && myNumber == null && myColor == null) label = GOING;
+      else if (
+        myNumber != null &&
+        Number.isInteger(myNumber) &&
+        myNumber >= 0 &&
+        myNumber <= 99 &&
+        validColor(myColor)
+      )
+        label = printLabel(printKey(myNumber, myColor));
+      else return [];
+      return [
+        {
+          sessionId,
+          name: opponent,
+          meta: [stamp(startsAt), label].join(" · "),
+        },
+      ];
+    })
+    .slice(0, 3);
+}
 
 export function catalog(value: IceCatalog, team: string) {
   if (

@@ -34,6 +34,7 @@ import { dayLabel, plural } from "../../../team/format";
 import { sampleScope } from "../card";
 import { iceTime } from "../data";
 import { Development } from "../development";
+import { personalIce } from "../ice/model";
 import { opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { coachingSetup } from "../training-choice";
@@ -426,6 +427,19 @@ export function reportScope(props: Props) {
     (!staff && data.practice.position === "goalie");
   const reviews = reviewHistory(data, staff);
   const all = profiles({ ...data, reviews }, staff, goalies);
+  const personal = !staff && !goalies && page === "findings";
+  if (
+    personal &&
+    !all.some((p) => p.subject.kind === "personal") &&
+    personalIce(data.replays).length
+  ) {
+    all.unshift({
+      subject: { kind: "personal" },
+      label: "My open ice",
+      findings: [],
+      reviews: [],
+    });
+  }
   // Archive recaps create player profiles before there are any reviewed
   // decisions. Keep a team view for Rally and all dates accessible in Stride.
   const onlyFilm =
@@ -451,7 +465,6 @@ export function reportScope(props: Props) {
   const key =
     filters.subject ?? (onlyFilm && staff ? "recordings" : options[0]?.id);
   const subject = all.find((p) => profileKey(p) === key);
-  const personal = !staff && !goalies && page === "findings";
   const team = personal
     ? options.find((o) => o.id !== "personal")?.id
     : undefined;
@@ -547,14 +560,17 @@ export function Reports({
   }
   if (!subject) {
     const stale = filters.subject || filters.game || filters.topic;
-    if (!stale && !staff)
+    if (!stale && !staff) {
+      const training = (
+        <div className="hone-column">
+          <Development {...props} />
+        </div>
+      );
       return (
         <>
           {heading}
           <div className="hp-columns">
-            <div className="hone-column">
-              <Development {...props} />
-            </div>
+            {coaching && training}
             <section className="hone-stack">
               <Empty
                 action={
@@ -580,9 +596,11 @@ export function Reports({
                 <Button onClick={() => go("replays")}>Game replays</Button>
               ) : null}
             </section>
+            {!coaching && training}
           </div>
         </>
       );
+    }
     return (
       <>
         {heading}

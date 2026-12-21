@@ -271,6 +271,8 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       .click();
     await shared.waitFor();
     assert.equal(traffic.replays.length, 0);
+    // The roster now lists this player as a goalie. They skated out here.
+    if (!staff) traffic.usual = "goalie";
     await noPersonal();
     await review(false);
     await button("Watch replay").click();
@@ -361,11 +363,33 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     assert.deepEqual(posts, ["preview", "preview", "run", "match", "unmatch"]);
     if (!staff) {
       await visitHone(page, "Reviews");
+      await page.getByText("No goalie footage reviewed.").waitFor();
+      const skater = button("Skater reviews");
+      await skater.waitFor();
+      await page.screenshot({
+        path: `${output}/hone-review-position-goalie-${size[0]}.png`,
+        animations: "disabled",
+      });
+      await skater.click();
       const overall = page.getByRole("region", { name: "Overall review" });
       const session = overall.getByRole("button", {
         name: "Stick and Puck · Paper Lake Arena",
       });
       await overall.getByRole("heading", { name: "My open ice" }).waitFor();
+      assert.equal(await skater.getAttribute("aria-pressed"), "true");
+      await page.screenshot({
+        path: `${output}/hone-review-position-skater-${size[0]}.png`,
+        animations: "disabled",
+      });
+      const game = page.getByRole("combobox", { name: "Game", exact: true });
+      await game.click();
+      await page.getByRole("option", { name: /Ice Hogs/ }).click();
+      await page.waitForURL((url) => url.searchParams.has("game"));
+      await overall.waitFor({ state: "hidden" });
+      assert.equal(await skater.getAttribute("aria-pressed"), "true");
+      await game.click();
+      await page.getByRole("option", { name: "Overall", exact: true }).click();
+      await overall.waitFor();
       await overall
         .getByText(/#85 · Light blue/)
         .first()
@@ -406,6 +430,13 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
         "unmatch",
       ]);
       assert.equal(traffic.replays.length, reads);
+      await button("Goalie reviews").click();
+      await page.getByText("No goalie footage reviewed.").waitFor();
+      assert.equal(await overall.count(), 0);
+      await visitHone(page, "Overview");
+      const goalie = button("Hone+ for Goalies");
+      await goalie.waitFor();
+      assert.equal(await goalie.getAttribute("aria-pressed"), "true");
     }
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(traffic.clips, []);

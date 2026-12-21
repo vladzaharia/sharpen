@@ -6,6 +6,44 @@ import { drillBookmark } from "./bookmark";
 import type { Visit } from "./data";
 import type { FilmExample, Page, Subject } from "./review/model";
 
+// This choice scopes a visit to already authorized film. It must not run
+// the position change that replaces a player's practice plan.
+export function viewPosition(
+  visit: Visit,
+  data?: Pick<HoneData, "replays">,
+): Visit["role"] {
+  const { page, detail, game } = visit;
+  if (page === "goalies") return "goalie";
+  if (page === "ice" || page === "scrimmages") return "skater";
+  if (page === "replays" && game) {
+    const film = data?.replays?.find((r) => r.id === game);
+    if (film?.kind === "scrimmage" || film?.sessionId) return "skater";
+  }
+  return (
+    visit.role ??
+    (detail === "goalie" || detail === "skater" ? detail : undefined)
+  );
+}
+
+function reviewPage({ page }: Visit) {
+  return (
+    page === "findings" ||
+    page === "coaching" ||
+    page === "review" ||
+    page === "focus" ||
+    page === "team" ||
+    page === "replays" ||
+    page === "scrimmages" ||
+    page === "ice"
+  );
+}
+
+export function reviewTarget(from: Visit, to: Visit): Visit {
+  if (!reviewPage(from) || !reviewPage(to) || viewPosition(to)) return to;
+  const role = viewPosition(from);
+  return role ? { ...to, role } : to;
+}
+
 /** A film link identifies an observation in the reader's own response.
  * Never put names, a roster, a clip URL or a playback request in history. */
 function filmSubject(subject: Subject) {
@@ -122,6 +160,8 @@ export function honeEntry(
     ...(teamNote && /^[a-f0-9]{16}$/.test(teamNote) && { teamNote }),
   };
   const observed = choices.spacing || choices.teamNote;
+  const view =
+    role === "goalie" || role === "skater" ? ({ role } as const) : {};
   const skating =
     move === "wide" || move === "through" || move === "inside"
       ? ({ move } as const)
@@ -132,13 +172,13 @@ export function honeEntry(
     case "example":
       return { page: section, game, detail };
     case "film":
-      return { page: "review", game, detail, film: subject ?? "" };
+      return { page: "review", game, detail, film: subject ?? "", ...view };
     case "focus": {
       // Only a plain, dated example carries a recording. A team cue, recap,
       // player page or playback cursor has its own independent game context.
       const dated =
         detail && detail !== "team" && detail !== "recap" && !player && !replay;
-      return { page: section, detail, ...(dated && game && { game }) };
+      return { page: section, detail, ...view, ...(dated && game && { game }) };
     }
     case "ice":
       return { page: section, detail };
@@ -146,6 +186,7 @@ export function honeEntry(
     case "replays":
       return {
         page: section,
+        ...view,
         game,
         detail,
         ...(section === "scrimmages" && lesson && { lesson }),
@@ -161,6 +202,7 @@ export function honeEntry(
     case "players":
       return {
         page: section,
+        ...(section === "review" && view),
         game,
         player,
         ...skating,
@@ -169,6 +211,7 @@ export function honeEntry(
     case "team":
       return {
         page: section,
+        ...view,
         game,
         ...(choices.teamNote && { filters: { teamNote: choices.teamNote } }),
       };
@@ -184,6 +227,7 @@ export function honeEntry(
     case "watch":
       return {
         page: section,
+        ...((section === "findings" || section === "coaching") && view),
         detail,
         ...skating,
         ...((subject || game || topic || observed) && {
@@ -242,6 +286,7 @@ export function honeSearch(visit: Visit): Search {
       subject: example ? filmSubject(example.subject) : visit.film,
       detail: example?.key ?? detail,
       game: example?.game ?? visit.game,
+      ...(visit.role && { role: visit.role }),
     };
   const subject = filters?.subject;
   return {

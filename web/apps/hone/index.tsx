@@ -16,6 +16,7 @@ import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import {
   clipSources,
+  hasReview,
   positionView,
   profiles,
 } from "../../../src/team/coaching/practice-reads";
@@ -27,7 +28,7 @@ import { usePhone } from "../device/context";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
 import { draftExample, learningVisit } from "./learning";
-import { filmLink } from "./links";
+import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
 import { ReplayAccess } from "./replay/access";
@@ -118,13 +119,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
           : { page, detail },
     );
   };
-  const requested =
-    visit.role ??
-    (page === "goalies" || detail === "goalie"
-      ? "goalie"
-      : detail === "skater"
-        ? "skater"
-        : undefined);
+  const requested = viewPosition(visit, query.data);
   const data = useMemo(
     () => query.data && positionView(query.data, staff, requested),
     [query.data, staff, requested],
@@ -251,6 +246,34 @@ function Workspace({ guild, team, staff, picker }: Props) {
   };
   const home = <Hub {...shared} picker={picker} />;
   const plus = data.plus && data.hone;
+  const usual = query.data?.practice.position ?? query.data?.practice.usual;
+  const reviewPositions =
+    page === "findings" &&
+    !staff &&
+    plus &&
+    usual &&
+    query.data &&
+    (data.practice.position !== usual ||
+      hasReview(query.data, usual === "goalie" ? "skater" : "goalie")) ? (
+      <fieldset className="hone-views" aria-label="Review position">
+        {(["skater", "goalie"] as const).map((role) => {
+          const active = role === data.practice.position;
+          return (
+            <Button
+              key={role}
+              aria-pressed={active}
+              variant={active ? "primary" : "secondary"}
+              disabled={busy}
+              onClick={() => {
+                if (!active) select({ page: "findings", detail: role });
+              }}
+            >
+              {role === "skater" ? "Skater reviews" : "Goalie reviews"}
+            </Button>
+          );
+        })}
+      </fieldset>
+    ) : null;
   const review = (
     target: Pick<
       ReviewProps,
@@ -334,6 +357,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
         <Learn
           key={page}
           review={review}
+          reviewPositions={reviewPositions}
           {...shared}
           filters={
             club ? { ...filters, subject: `scout-${club.id}` } : (filters ?? {})
