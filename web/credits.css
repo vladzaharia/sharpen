@@ -84,6 +84,18 @@
       flex: 1 1 auto;
     }
   }
+  @container credits (width < 13rem) {
+    .credit-counts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .credit-counts > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      column-gap: var(--space-sm);
+    }
+  }
   @container extra-usage (width < 20rem) {
     .credit-line > .field {
       inline-size: 100%;
