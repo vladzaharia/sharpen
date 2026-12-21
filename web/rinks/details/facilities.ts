@@ -6,6 +6,7 @@ import {
   type Detail,
   email,
   everett,
+  everettPunch,
   ice,
   kent,
   link,
@@ -376,6 +377,12 @@ const pickup: Detail = [
   "Check the hours on your garage ticket. Event rideshare pickup is at Wall St and Lombard Ave.",
   link("Parking and pickup", everett.parking),
 ];
+const everettPractice: Detail = [
+  "Stick & Puck",
+  `Check in and pay at the front desk. ${everettPunch}`,
+  link("Check-in policy", everett.practice),
+  link("Session prices", everett.adult),
+];
 const everettIce: Facilities = {
   gear: [
     [
@@ -388,11 +395,7 @@ const everettIce: Facilities = {
       "Check with the community skate counter before relying on a game-day sharpening.",
       callRink("everett", "Skate counter"),
     ],
-    [
-      "Stick & Puck",
-      "Pay at the counter. A punch covers up to two hours.",
-      link("Session prices", everett.adult),
-    ],
+    everettPractice,
   ],
   visit: [
     [
@@ -430,7 +433,7 @@ const everettIce: Facilities = {
     ],
     [
       "Morning scrimmage",
-      "Usually Tue and Thu 6–7 am. Check the ice calendar for changes.",
+      "Usually Tue and Thu 6–7 am. Confirm your session is a scrimmage before you play.",
       link("Adult hockey", everett.adult),
     ],
     garageHours,
@@ -444,6 +447,7 @@ const leagueHours: Detail = [
 ];
 const angel: Facilities = {
   gear: [
+    everettPractice,
     [
       "Sharpening",
       "Arrange sharpening before traveling. Check with your organizer before relying on arena services.",
@@ -462,6 +466,11 @@ const angel: Facilities = {
   ],
   help: [
     [
+      "Community skate counter",
+      "For public ice on the Main Rink, call ahead to confirm the player entrance and room access.",
+      callRink("everett", "Call counter"),
+    ],
+    [
       "Arena office",
       "Contact the arena about event access. Your team organizer can confirm league entry.",
       callRink("angel", "Call arena"),
@@ -472,21 +481,26 @@ const angel: Facilities = {
   access: [
     [
       "Step-free access",
-      "Accessible spaces are listed near Wall and Lombard and on Oakes. Confirm the route to the player level with your organizer.",
+      "Accessible spaces are listed near Wall and Lombard and on Oakes. Confirm the route to the player level with staff.",
       link("Arena access", everett.access),
     ],
     [
       "Visitor rooms",
-      "Ask your organizer for the assigned room, keys, shower access and separate changing arrangements.",
+      "Ask staff about your assigned room, keys, shower access and separate changing arrangements.",
     ],
   ],
   hours: [
     leagueHours,
     [
+      "Public ice",
+      "Both sheets share a calendar. Look for Main Rink on your session.",
+      link("Ice calendar", everett.calendar),
+      callRink("everett", "Skate counter"),
+    ],
+    [
       "Ticketed events",
-      "Check public door times for each event. Community ice has a separate schedule.",
+      "Check public door times for each event.",
       link("Arena events", everett.arena),
-      link("Community ice", everett.calendar),
     ],
     garageHours,
   ],

@@ -22,39 +22,46 @@ function OpenIce({ data, now }: { data: PlayerHome; now: number }) {
     <section className="player-board__section">
       <h2>Find ice</h2>
       <ul className="player-rows calendar-list" aria-label="Find ice">
-        {openings.map((s) => (
-          <CalendarRow
-            key={`${s.rinkId}-${s.rinkName}-${s.kind}-${s.startsAt}-${s.group}`}
-            now={now}
-            startsAt={s.startsAt}
-            endsAt={s.endsAt}
-            timeZone={data.timeZone}
-            title={s.kindName}
-            team={s.group}
-            place={s.rinkName}
-            placeAction={
-              <RinkPlace rink={s.rinkName} rinkId={s.rinkId}>
-                {s.rinkName}
-              </RinkPlace>
-            }
-            link={(body) => (
-              <Link
-                to={playerPaths.schedule}
-                search={(search) =>
-                  scopedSearch(search, scope.guild, {
-                    day: calendarDay(s.startsAt, data.timeZone),
-                    view: "agenda",
-                    mode: "all",
-                    types: s.kind,
-                    rinks: s.rinkId,
-                  })
-                }
-              >
-                {body}
-              </Link>
-            )}
-          />
-        ))}
+        {openings.map((s) => {
+          const place = [s.rinkName, s.surface].filter(Boolean).join(" · ");
+          return (
+            <CalendarRow
+              key={`${s.rinkId}-${s.rinkName}-${s.kind}-${s.startsAt}-${s.group}`}
+              now={now}
+              startsAt={s.startsAt}
+              endsAt={s.endsAt}
+              timeZone={data.timeZone}
+              title={s.kindName}
+              team={s.group}
+              place={place}
+              placeAction={
+                <RinkPlace
+                  rink={s.rinkName}
+                  rinkId={s.rinkId}
+                  surface={s.surface}
+                >
+                  {place}
+                </RinkPlace>
+              }
+              link={(body) => (
+                <Link
+                  to={playerPaths.schedule}
+                  search={(search) =>
+                    scopedSearch(search, scope.guild, {
+                      day: calendarDay(s.startsAt, data.timeZone),
+                      view: "agenda",
+                      mode: "all",
+                      types: s.kind,
+                      rinks: s.rinkId,
+                    })
+                  }
+                >
+                  {body}
+                </Link>
+              )}
+            />
+          );
+        })}
       </ul>
     </section>
   );

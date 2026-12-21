@@ -71,6 +71,7 @@ type ClipRow = {
   after_at: number | null;
   score: number;
   angle: Angle;
+  sync_ms?: number | null;
   metric: Metric;
   observed: number | null;
   confidence: number;
@@ -558,7 +559,11 @@ function facts(
         (j.game_id IS NULL AND j.level='own') open_ice,
         c.id clip,c.start,c.end,j.ends_at-j.starts_at seconds,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
         CASE WHEN c.source_only=0 THEN j.inherited ELSE 0 END inherited,
-        c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.confidence,r.at,r.before_at,r.after_at,
+        c.samples,c.angle,c.score,c.expires,
+        CASE WHEN c.angle='goalie' AND json_valid(j.request) THEN
+          CASE WHEN j.request->>'$.goalieCamera' IS NOT NULL THEN j.request->>'$.cameraSyncMs' END
+        END sync_ms,
+        r.side,r.metric,r.observed,r.confidence,r.at,r.before_at,r.after_at,
         r.unit,r.jersey,r.jersey_first,r.jersey_last,n.person_id person,
         CASE WHEN j.replay=1 AND c.source_only=0 AND c.start>=0 AND c.end<=j.ends_at-j.starts_at THEN
           CASE WHEN json_type(j.coverage,'$.replay.mapped')='true' THEN r.jersey_points END
@@ -678,6 +683,15 @@ function jerseyPoints(r: ClipRow) {
   }
 }
 
+function cameraShift(r: ClipRow) {
+  return r.angle === "goalie" &&
+    typeof r.sync_ms === "number" &&
+    Number.isSafeInteger(r.sync_ms) &&
+    Math.abs(r.sync_ms) <= 500
+    ? r.sync_ms / 1000
+    : 0;
+}
+
 function marker(
   r: ClipRow,
   personal: boolean,
@@ -710,9 +724,20 @@ function marker(
     r.before_at !== null &&
     r.after_at !== null &&
     reviewedSequence(r, r.at, { before: r.before_at, after: r.after_at });
+  const net =
+    personal &&
+    !!r.person &&
+    r.angle === "goalie" &&
+    topics[r.metric].kind === "goalie";
+  const shift = net ? cameraShift(r) : 0;
+  if (seenAt && shift) {
+    seenAt[0] += shift;
+    seenAt[1] += shift;
+  }
   return {
     id: r.clip,
-    ...(seenAt && { sourceStart: r.start }),
+    ...(net && { net: { start: r.start + shift, end: r.end + shift } }),
+    ...(seenAt && { sourceStart: r.start + shift }),
     // Apply an observed competitive color only to this moment. Control and
     // eligibility above use the original number or dated session assignment.
     ...(print && {
@@ -725,8 +750,12 @@ function marker(
         ...(r.our_side !== null && { reel: `game-${r.job}` }),
         ...(control && { control }),
       }),
-    at: r.at,
-    ...(sequence && { sequence }),
+    at: r.at + shift,
+    ...(sequence && {
+      sequence: shift
+        ? { before: sequence.before + shift, after: sequence.after + shift }
+        : sequence,
+    }),
     angle: r.angle,
     matched: !!r.observed,
     score: r.score,
@@ -753,7 +782,10 @@ function uniqueAngles(items: ClipRow[]) {
       ![...keep].some(
         (other) =>
           (r.person === null || r.person === other.person) &&
-          nearby(decisionTime(r.at), decisionTime(other.at)),
+          nearby(
+            decisionTime(r.at + cameraShift(r)),
+            decisionTime(other.at + cameraShift(other)),
+          ),
       )
     )
       keep.add(r);
@@ -781,6 +813,16 @@ function summarizeRows(
       if (!first || games.length >= limit) continue;
       const known = items.filter((r) => r.observed !== null);
       const count = known.filter((r) => r.observed === 1).length;
+      // A decision still counts once when the rink read ranks higher.
+      // Keep the player's own net angle available at that clock.
+      const visible =
+        personal && items !== candidates
+          ? candidates.filter(
+              (r) =>
+                r.observed !== null &&
+                (r.angle === "goalie" || items.includes(r)),
+            )
+          : known;
       const unknown = items.length - known.length;
       const session =
         first.kind === "scrimmage" || first.kind === "practice"
@@ -803,7 +845,7 @@ function summarizeRows(
         hits: count,
         seen: known.length,
         unclear: unknown,
-        clips: known
+        clips: visible
           .filter((r) => r.expires > now)
           .sort((a, b) => b.score - a.score || a.at - b.at)
           .map((r) => marker(r, personal, windows)),

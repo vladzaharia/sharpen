@@ -456,8 +456,16 @@ async function publicIce(browser, origin, output) {
         goingAs: [],
       }),
       slot("Rink 2", 7200, {
+        name: "Novice",
+        group: "Skaters in Division 6 or lower",
+        lockerRooms: "5 & 7",
         spots: "1 skater spot left · Goalies full",
         goingAs: ["skater"],
+      }),
+      slot("Rink 1", 8100, {
+        kind: "stick-puck",
+        gear: "Full gear · Bring your own pucks",
+        goingAs: [],
       }),
       slot("Rink A", 9300, {
         name: "Skills & gameplay",
@@ -580,7 +588,27 @@ async function publicIce(browser, origin, output) {
   assert.ok(await button(dialog, "Goalie").isEnabled());
   await shot(page, output, "skills");
   await page.keyboard.press("Escape");
-  await action(row(page, "Rink 2").filter({ hasText: "Drop-In" })).click();
+  await action(
+    row(page, "Rink 1").filter({ hasText: "Stick and Puck" }),
+  ).click();
+  await dialog
+    .getByText("Full gear · Bring your own pucks", { exact: true })
+    .waitFor();
+  await dialog.getByText(/Check the screens/).waitFor();
+  await page.keyboard.press("Escape");
+  const novice = row(page, "Novice drop-in");
+  await novice.getByText(/Skaters in Division 6 or lower/).waitFor();
+  await action(novice).click();
+  await dialog
+    .getByText("Skaters in Division 6 or lower", { exact: true })
+    .waitFor();
+  await dialog
+    .getByText("5 & 7 · Posted by the rink", { exact: true })
+    .waitFor();
+  assert.equal(await dialog.getByText(/Check the screens/).count(), 0);
+  await dialog
+    .locator('.rg-preview-plan [data-place="r2"][data-sheet]')
+    .waitFor();
   assert.ok(await button(dialog, "Goalie").isDisabled());
   assert.ok(await button(dialog, "Skater").isEnabled());
   await shot(page, output, "goalies-full");

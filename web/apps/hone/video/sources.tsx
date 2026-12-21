@@ -45,7 +45,9 @@ export function Files({
                   same.find((s) => s.file === file) ?? {
                     file,
                     angle,
-                    offset: "0",
+                    // A private clip may start on any play in the session.
+                    // Don't assign it to the opening faceoff without a clock.
+                    offset: single ? "" : "0",
                   },
               ),
             ],
@@ -74,7 +76,7 @@ export function Files({
                   <input
                     type="number"
                     min={-1800}
-                    step={1}
+                    step={single ? 0.001 : 1}
                     required
                     value={source.offset}
                     onChange={(e) =>

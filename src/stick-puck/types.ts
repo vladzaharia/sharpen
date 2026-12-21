@@ -77,6 +77,15 @@ export const NAMED_PREFIX = "drop-in:named:";
 export const NAMED_MAX = 50;
 /** `capacity` is absent when the site states none ("N spots left" or full only). */
 export type Spots = { left: number; capacity?: number };
+/** Structured details from the public posting. Keep the source's prose and
+ * contact details out of the feed and the attendance key. */
+export type SessionPosting = {
+  audience?: "invite-only" | "women-nonbinary" | "ltp-family";
+  confirmAge?: number;
+  skaterDivision?: number;
+  fullGear?: true;
+  bringPucks?: true;
+};
 export type Session = {
   rinkId: string;
   ref: string;
@@ -86,6 +95,7 @@ export type Session = {
   surface?: string;
   /** Explicit public assignment for this listing. Never part of a pick's key. */
   lockerRooms?: string;
+  posting?: SessionPosting;
   spots?: Spots; // skaters, for a drop-in
   goalies?: Spots; // drop-in only
   name?: string; // drop-in variant ("Novice", "Lunch hockey", "DBHL"); absent for the plain unnamed one

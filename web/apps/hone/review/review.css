@@ -277,7 +277,7 @@
     padding-inline: var(--space-sm);
     min-inline-size: var(--control-height);
   }
-  .hone-review video,
+  .hone-review .hr-movie video,
   .hone-review .hr-placeholder {
     inline-size: 100%;
     aspect-ratio: 16 / 9;
@@ -286,7 +286,7 @@
     min-inline-size: 0;
     display: block;
   }
-  .hone-review video {
+  .hone-review .hr-movie video {
     cursor: pointer;
   }
   .hone-review .hr-movie {

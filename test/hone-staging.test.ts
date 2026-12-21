@@ -865,7 +865,7 @@ describe("Behind-net reviews", () => {
           clips: [],
         });
         expect(list(other).some((e) => e.goalieCamera)).toBe(false);
-        const id = await staged(who, input(sessionId));
+        const id = await staged(who, { ...input(sessionId), syncMs: 250 });
         await submit(who, finish(id));
         await submit(who, finish(id));
         expect(dispatch).toHaveBeenCalledTimes(1);
@@ -888,6 +888,7 @@ describe("Behind-net reviews", () => {
         if (!job) throw new Error("Missing private review");
         expect(job.request).toMatchObject({
           cameraSession: session,
+          cameraSyncMs: 250,
           goalieCamera: who.staff ? "gameday" : "player",
         });
         expect(job.request).not.toHaveProperty("sessionId");
@@ -901,6 +902,7 @@ describe("Behind-net reviews", () => {
           feeds: [{ angle: "goalie", seconds: 20, offset: 7 }],
         });
         expect(packet).not.toHaveProperty("openIce");
+        expect(packet).not.toHaveProperty("cameraSyncMs");
         expect(JSON.stringify(packet)).not.toContain(sessionId);
         expect(
           storage.transactionSync(() =>
@@ -936,7 +938,13 @@ describe("Behind-net reviews", () => {
         expect(report().personal).toMatchObject([
           {
             key: "postSeal",
-            games: [{ id: `ice-goalie-${sessionId}`, at: event.startsAt }],
+            games: [
+              {
+                id: `ice-goalie-${sessionId}`,
+                at: event.startsAt,
+                clips: [{ at: 16.25, net: { start: 10.25, end: 22.25 } }],
+              },
+            ],
           },
         ]);
         expect(report().team).toEqual([]);
@@ -1173,6 +1181,10 @@ describe("Behind-net reviews", () => {
         { ...clip, personId: "t-b" },
         { ...clip, color: undefined },
         { ...clip, offset: 3600 },
+        { ...clip, syncMs: 501 },
+        { ...clip, syncMs: -501 },
+        { ...clip, syncMs: 0.1 },
+        { ...clip, offset: -1800, seconds: 1802, syncMs: -1 },
       ])
         await expect(
           submit(me, { ...start(), camera: invalid }),

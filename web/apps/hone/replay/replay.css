@@ -89,6 +89,54 @@
     min-block-size: 0;
     background: black;
   }
+  .rp-net {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    background: black;
+    pointer-events: none;
+  }
+  .rp-net[data-small] {
+    inset: var(--space-xs) var(--space-xs) auto auto;
+    inline-size: 38%;
+    block-size: auto;
+    aspect-ratio: 16 / 9;
+    /* The video and its compositor clip both need the radius. Otherwise
+       Chromium can occlude a mirrored rectangle in the WebGL rink. */
+    border-radius: var(--radius-control);
+    clip-path: inset(0 round var(--radius-control));
+  }
+  :where(.rp-image:has(.rp-net:not([hidden], [data-small])))
+    .hone-replay-surface {
+    visibility: hidden;
+  }
+  .rp-net-controls {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: var(--text-sm);
+  }
+  .rp-net-controls > .options {
+    inline-size: auto;
+    max-inline-size: 100%;
+  }
+  .rp-net-marks {
+    position: absolute;
+    inset-inline: 8px;
+    inset-block-start: calc(50% + 0.52rem);
+    block-size: 3px;
+    pointer-events: none;
+  }
+  .rp-net-marks i {
+    position: absolute;
+    min-inline-size: 3px;
+    block-size: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+  }
   .rp-pin-control {
     position: absolute;
     inset-block-start: 100%;

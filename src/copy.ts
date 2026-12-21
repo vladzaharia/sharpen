@@ -644,6 +644,17 @@ export const GROUP_NAMES = {
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** Keep a specific program age over a broader club filter. */
+export function iceRestriction(program: string, group: string) {
+  if (group === GROUP_NAMES["45-plus"] && /\d/.test(program)) return "";
+  const words = (text: string) => text.toLowerCase().replace(/\W/g, "");
+  return words(program).includes(words(group)) ? "" : group;
+}
+export function iceVariant(name?: string | null, group?: string | null) {
+  return [name, iceRestriction(name ?? "", group ?? "")]
+    .filter(Boolean)
+    .join(" · ");
+}
 /** A group of one kind of session, as a choice is named. */
 export const groupLabel = (kind: string, words: string) => `${kind} · ${words}`;
 /** ISO weekdays the post can go out on. */

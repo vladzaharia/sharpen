@@ -1,6 +1,4 @@
 import {
-  mapBytes,
-  movieBytes,
   type ReplayIndex,
   type ReplayPart,
   type ReplaySpot,
@@ -8,8 +6,8 @@ import {
   validReplayMap,
 } from "../../../../src/team/coaching/replay-format";
 import { decoderOffset } from "./clock";
-
 import { type Pose, replayTickAt, seamPose } from "./lens";
+import { readReplayFile } from "./media";
 
 export type DeckState = {
   seconds: number;
@@ -184,45 +182,6 @@ function movieSource(source: URL, index: number) {
   )
     throw new Error("Invalid replay source");
   return url.href;
-}
-
-// request() stops forwarding aborts once headers arrive. Stop the body too,
-// including a stale response that only reached us after a scrub or dismissal.
-async function read(response: Response, map: boolean, signal: AbortSignal) {
-  const limit = map ? mapBytes : movieBytes;
-  const reader = response.body?.getReader();
-  const cancel = () => void reader?.cancel().catch(() => {});
-  if (
-    !reader ||
-    signal.aborted ||
-    response.status !== 200 ||
-    response.redirected ||
-    Number(response.headers.get("content-length")) > limit
-  ) {
-    cancel();
-    throw response;
-  }
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    const chunks: BlobPart[] = [];
-    let size = 0;
-    for (;;) {
-      const { value, done } = await reader.read();
-      signal.throwIfAborted();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        cancel();
-        throw new Error("Oversize replay part");
-      }
-      chunks.push(value);
-    }
-    if (!size) throw new Error("Empty replay part");
-    return new Blob(chunks, { type: map ? "application/json" : "video/mp4" });
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
 }
 
 function cancelFrame(slot: Slot) {
@@ -570,7 +529,11 @@ export class Deck {
       video.load();
     }
     const load = async (map: boolean) =>
-      read(await this.options.load(part.index, map, signal), map, signal);
+      readReplayFile(
+        await this.options.load(part.index, map, signal),
+        map ? "json" : "movie",
+        signal,
+      );
     const [media, map] = await Promise.all([
       source === undefined ? load(false) : undefined,
       this.options.index.lens && !part.plain ? load(true) : undefined,
