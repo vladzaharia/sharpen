@@ -4,6 +4,9 @@ import type {
   ReplaySpot,
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
+import type { SkatingRead } from "../../../../src/team/coaching/study-skating";
+import type { ReplayReturn } from "../data";
+import { reviewedRoute } from "./route-open";
 import { mountSurface } from "./surface";
 
 const { draw } = vi.hoisted(() => ({ draw: vi.fn() }));
@@ -63,12 +66,7 @@ function decoder(src = "blob:replay") {
   }) as HTMLVideoElement;
 }
 
-function start(
-  skateLine?: boolean,
-  first = tick(0),
-  own = false,
-  reduced = true,
-) {
+function setup(skateLine?: boolean, own = false, reduced = true) {
   draw.mockClear();
   vi.stubGlobal("window", {
     devicePixelRatio: 1,
@@ -133,18 +131,29 @@ function start(
     onJerseyPick: own ? vi.fn() : undefined,
   };
   const video = decoder();
-  surface.configure(settings);
-  surface.frame(video, 0, first);
-  surface.key("f");
-  expect(onFollowChange).toHaveBeenCalledWith(true);
   const reset = () => {
     ctx.clearRect.mockClear();
     ctx.keyline.mockClear();
     ctx.ellipse.mockClear();
     ctx.clip.mockClear();
   };
-  reset();
   return { surface, ctx, video, settings, reset };
+}
+
+function start(
+  skateLine?: boolean,
+  first = tick(0),
+  own = false,
+  reduced = true,
+) {
+  const panel = setup(skateLine, own, reduced);
+  const { surface, settings, video, reset } = panel;
+  surface.configure(settings);
+  surface.frame(video, 0, first);
+  surface.key("f");
+  expect(settings.onFollowChange).toHaveBeenCalledWith(true);
+  reset();
+  return panel;
 }
 
 function skater(
@@ -162,6 +171,149 @@ function skater(
   spot[14] = number;
   return t;
 }
+describe("opening a skating example from review", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const opening: SkatingRead = {
+    number: 0,
+    color: 14,
+    shift: 1,
+    move: "inside",
+    at: 0,
+    end: 2,
+    line: Array.from({ length: 11 }, (_, i) => [10 + i, 310 - 20 * i]),
+  };
+  function sample(i: number, color = 14, number = 0) {
+    const row = skater(i, 7, color, number);
+    const spot = row[4]?.[0];
+    if (!spot) throw Error("Missing mark");
+    spot[5] = 10 + i;
+    spot[6] = 310 - 20 * i;
+    return row;
+  }
+  it("requires a fresh coaching link and a current, matching jersey, date and shift", () => {
+    const game = "2030-01-06";
+    const chart = {
+      mode: "line",
+      marks: true,
+      trail: true,
+      selection: 1400,
+      followRoute: true,
+    } as const;
+    const bookmark = { game, at: 0, shift: 0, chart };
+    const read = (
+      change: Partial<ReplayReturn>,
+      routes: SkatingRead[] = [opening],
+    ) =>
+      reviewedRoute(
+        { date: game, routes },
+        "0",
+        { ...bookmark, ...change },
+        0,
+        0,
+        { start: 0, end: 4 },
+      );
+    expect(read({})).toBe(opening);
+    expect(read({}, [])).toBeUndefined();
+    for (const change of [
+      { game: "2030-01-07" },
+      { paused: true },
+      { at: 1 },
+      { shift: 1 },
+      { chart: null },
+      { chart: { ...chart, followRoute: undefined } },
+      { chart: { ...chart, selection: 900 } },
+    ] as const)
+      expect(read(change)).toBeUndefined();
+    for (const change of [
+      { number: 7 },
+      { color: 9 },
+      { shift: 2 },
+      { end: 4 },
+      { at: 1 },
+    ])
+      expect(read({}, [{ ...opening, ...change }])).toBeUndefined();
+  });
+
+  it("starts Follow and Trail, carries them across parts and honors Stop", () => {
+    const { surface, settings, ctx, video } = setup(true, true);
+    surface.configure({ ...settings, opening });
+    surface.frame(video, 0, sample(0));
+    expect(settings.onJerseyPick).toHaveBeenCalledWith(1400, 7);
+    expect(settings.onFollowChange).toHaveBeenCalledWith(true);
+    const next = decoder("blob:next");
+    surface.clear(true);
+    surface.frame(next, 0.2, sample(1), false, true);
+    surface.frame(next, 0.4, sample(2));
+    expect(ctx.keyline).toHaveBeenCalled();
+    expect(settings.onFollowChange).toHaveBeenLastCalledWith(true);
+    surface.reset();
+    surface.frame(next, 0.6, sample(3));
+    expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
+    expect(settings.onFollowChange).toHaveBeenLastCalledWith(false);
+    surface.dispose();
+  });
+
+  it("can wait for a clear mark but never picks by digits or proximity", () => {
+    const { surface, settings, video } = setup(true, true);
+    surface.configure({ ...settings, opening });
+    const first = sample(0);
+    const other = skater(0, 4, 14, 0)[4]?.[0];
+    if (!other) throw Error("Missing duplicate");
+    other[1] += 900;
+    first[4]?.push(other);
+    surface.frame(video, 0, first);
+    surface.frame(video, 0.2, sample(1, 9));
+    surface.frame(video, 0.4, sample(2, 14, 7));
+    const off = sample(3);
+    const spot = off[4]?.[0];
+    if (spot) spot[5] = 80;
+    surface.frame(video, 0.6, off);
+    expect(settings.onJerseyPick).not.toHaveBeenCalled();
+    surface.frame(video, 0.8, sample(4));
+    expect(settings.onJerseyPick).toHaveBeenCalledWith(1400, 7);
+    surface.dispose();
+  });
+
+  it.each([
+    "late",
+    "future",
+    "stale",
+    "unmeasured",
+    "pan",
+    "seek",
+    "pano",
+    "trail",
+    "clip",
+  ])("declines a %s picture without overriding the viewer", (kind) => {
+    const { surface, settings, video } = setup(true, kind !== "clip");
+    const config = { ...settings, opening };
+    surface.configure(config);
+    surface.frame(video, 0, sample(0, 9));
+    if (kind === "pan") surface.zoom(1);
+    if (kind === "seek") surface.clear();
+    if (kind === "pano") surface.configure({ ...config, pano: true });
+    if (kind === "trail") surface.configure({ ...config, skateLine: false });
+    surface.configure(config);
+    const row = sample(kind === "late" ? 6 : 1);
+    if (kind === "unmeasured" && row[4]) times.delete(row[4]);
+    surface.frame(
+      video,
+      kind === "late"
+        ? 1.2
+        : kind === "stale"
+          ? 0.6
+          : kind === "future"
+            ? 0.1
+            : 0.2,
+      row,
+    );
+    if (settings.onJerseyPick)
+      expect(settings.onJerseyPick).not.toHaveBeenCalled();
+    expect(settings.onFollowChange).not.toHaveBeenCalledWith(true);
+    surface.dispose();
+  });
+});
+
 describe("following a sweater beyond one local track", () => {
   afterEach(() => vi.unstubAllGlobals());
   const pose = () => draw.mock.calls.at(-1)?.[0]?.pose;
