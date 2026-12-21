@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import json
 from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
 from time import monotonic
@@ -12,26 +11,41 @@ from vision.screen import MAX_SIZE
 
 from .contract import Record, ReviewError, integer
 from .frames import _jpeg
-from .packet import encode
 from .providers import (
-    ANTHROPIC,
-    HAIKU,
+    LUNA,
     OPENAI,
+    TERRA,
     Transport,
-    _unique,
+    _answer,
+    _meter,
     check_count,
     credentials,
-    economy_cost,
+    generation,
     post,
-    standard_usage,
+    price,
+    request,
 )
 
-LUNA = "gpt-6-luna"
 MAX_IMAGES = 32
 INPUT_LIMIT = 12_000
 OUTPUT_LIMIT = 600
-PROVIDER_LIMIT = economy_cost(INPUT_LIMIT, OUTPUT_LIMIT)
+PROVIDER_LIMIT = price(LUNA, INPUT_LIMIT, OUTPUT_LIMIT)
 PAIR_SECONDS = 135
+
+
+def _models(profile: object) -> tuple[str, str]:
+    if profile == "focused":
+        return LUNA, LUNA
+    if profile == "balanced":
+        return TERRA, LUNA
+    if profile == "detailed":
+        return TERRA, TERRA
+    raise ReviewError("invalid_options")
+
+
+def limits(profile: object) -> tuple[int, int]:
+    action, wide = _models(profile)
+    return price(action, INPUT_LIMIT, OUTPUT_LIMIT), price(wide, INPUT_LIMIT, OUTPUT_LIMIT)
 
 
 class ScreenGate:
@@ -61,7 +75,8 @@ def _requests(
     images: list[bytes],
     prompt: tuple[str, str],
     schema: Record,
-    action: list[bytes] | None = None,
+    action: list[bytes] | None,
+    models: tuple[str, str],
 ) -> tuple[Record, Record]:
     if not isinstance(images, list) or not 1 <= len(images) <= MAX_IMAGES:
         raise ReviewError("frame_limit")
@@ -72,83 +87,21 @@ def _requests(
         or not isinstance(schema, dict)
     ):
         raise ReviewError("invalid_options")
-    first: list[Record] = [{"type": "input_text", "text": prompt[0]}]
-    second: list[Record] = [{"type": "text", "text": prompt[1]}]
     if action is not None and (not isinstance(action, list) or len(action) != len(images)):
         raise ReviewError("frame_limit")
-    for i, image in enumerate(images):
-        data = _encoded(image)
-        main = data if action is None or action[i] is image else _encoded(action[i])
-        first.append(
-            {
-                "type": "input_image",
-                "detail": "high",
-                "image_url": "data:image/jpeg;base64," + main,
-            }
-        )
-        second.append(
-            {
-                "type": "image",
-                "source": {"type": "base64", "media_type": "image/jpeg", "data": data},
-            }
-        )
-    fmt = {"type": "json_schema", "schema": schema}
-    return (
-        {
-            "model": LUNA,
-            "input": [{"role": "user", "content": first}],
-            "reasoning": {"effort": "none"},
-            "text": {"format": dict(fmt, name="screen", strict=True)},
-        },
-        {
-            "model": HAIKU,
-            "messages": [{"role": "user", "content": second}],
-            "thinking": {"type": "disabled"},
-            "output_config": {"format": fmt},
-        },
+    wide = [_encoded(image) for image in images]
+    close = (
+        wide
+        if action is None
+        else [
+            data if action[i] is images[i] else _encoded(action[i])
+            for i, data in enumerate(wide)
+        ]
     )
-
-
-def _meter(response: Record, model: str) -> int:
-    usage = response["usage"]
-    if model not in (LUNA, HAIKU) or response["model"] != model:
-        raise ValueError
-    inputs, outputs = usage["input_tokens"], usage["output_tokens"]
-    if not integer(inputs, INPUT_LIMIT) or not inputs or not integer(outputs, OUTPUT_LIMIT):
-        raise ReviewError("usage_exceeded", uncertain=True)
-    standard_usage(usage, openai=model == LUNA)
-    if model == LUNA and response.get("service_tier", "default") != "default":
-        raise ValueError
-    return economy_cost(inputs, outputs)
-
-
-def _answer(response: Record, model: str) -> Record | None:
-    # A bad answer still cost money. Abstain on that side only.
-    try:
-        if response.get("error") is not None:
-            return None
-        if model == LUNA:
-            if response.get("status") != "completed":
-                return None
-            (message,) = [item for item in response["output"] if item["type"] != "reasoning"]
-            if (
-                message["type"] != "message"
-                or message.get("status", "completed") != "completed"
-            ):
-                return None
-            blocks, expected = message["content"], "output_text"
-        else:
-            if response.get("stop_reason") != "end_turn":
-                return None
-            blocks, expected = response["content"], "text"
-        (block,) = blocks
-        if block["type"] != expected or not isinstance(block["text"], str):
-            return None
-        answer = json.loads(block["text"], object_pairs_hook=_unique)
-        encode(answer)  # Reject NaN, Infinity and floats overflowing to infinity.
-        return answer if isinstance(answer, dict) else None
-    except (IndexError, KeyError, TypeError, ValueError, RecursionError):
-        return None
+    return (
+        request(models[0], prompt[0], close, schema, name="screen", effort="none"),
+        request(models[1], prompt[1], wide, schema, name="screen", effort="none"),
+    )
 
 
 def screening_pair(
@@ -162,23 +115,29 @@ def screening_pair(
     action: list[bytes] | None = None,
 ) -> tuple[Record | None, Record | None, int, int]:
     """Count both inputs before either generation. Return untrusted objects and actual µUSD."""
-    for key in ("openaiMicros", "anthropicMicros"):
-        if not isinstance(options, dict) or not integer(options.get(key), 100_000_000):
-            raise ReviewError("invalid_options")
-        if options[key] < PROVIDER_LIMIT:
-            raise ReviewError("insufficient_budget")
-    first, second = credentials(options)
-    oa, ant = _requests(images, prompt, schema, action)
+    if (
+        not isinstance(options, dict)
+        or not integer(options.get("openaiMicros"), 100_000_000)
+        or "anthropicKey" in options
+        or "anthropicMicros" in options
+        or "pairedReview" in options
+    ):
+        raise ReviewError("invalid_options")
+    profile = options.get("profile", "focused")
+    if options["openaiMicros"] < sum(limits(profile)):
+        raise ReviewError("insufficient_budget")
+    headers = credentials(options)
+    first, second = _requests(images, prompt, schema, action, _models(profile))
     paid: list[Future[tuple[Record, int]]] = []
     failure: ReviewError | None = None
     if gate:
         gate.check(PAIR_SECONDS)
 
-    def count(url: str, headers: dict[str, str], body: Record) -> None:
+    def count(body: Record) -> None:
         # Signal from the worker that observes failure. Waiting for the
         # other count first could let siblings pass their last spend check.
         try:
-            result = transport(url, headers, body)
+            result = transport(OPENAI + "/input_tokens", headers, body)
         except Exception:  # noqa: BLE001 - discard transport details and stop sibling pairs
             if gate:
                 gate.stopped.set()
@@ -190,50 +149,36 @@ def screening_pair(
                 gate.stopped.set()
             raise
 
-    def generate(url: str, headers: dict[str, str], body: Record) -> tuple[Record, int]:
+    def generate(body: Record) -> tuple[Record, int]:
         try:
-            response = transport(url, headers, body)
+            response = transport(OPENAI, headers, generation(body, OUTPUT_LIMIT))
             # Close the other batches' gate immediately, even while the
-            # other provider of this same pair is still in flight.
-            return response, _meter(response, body["model"])
+            # other view of this same batch is still in flight.
+            return response, _meter(response, body["model"], INPUT_LIMIT, OUTPUT_LIMIT)
         except Exception:
             if gate:
                 gate.stopped.set()
             raise
 
     # Count the identical multimodal inputs and strict formats. Generation-only
-    # fields are not supported on the two token-count routes.
+    # fields are not supported on the token-count route.
     with ThreadPoolExecutor(max_workers=2) as pool:
         try:
-            a = pool.submit(count, OPENAI + "/input_tokens", first, oa)
-            b = pool.submit(count, ANTHROPIC + "/count_tokens", second, ant)
+            a = pool.submit(count, first)
+            b = pool.submit(count, second)
         except RuntimeError:
             if gate:
                 gate.stopped.set()
             raise ReviewError("preflight_failed") from None
         a.result()
         b.result()
-        oa = dict(
-            oa,
-            max_output_tokens=OUTPUT_LIMIT,
-            store=False,
-            service_tier="default",
-            prompt_cache_options={"mode": "explicit"},
-        )
-        ant = dict(
-            ant,
-            max_tokens=OUTPUT_LIMIT,
-            service_tier="standard_only",
-            speed="standard",
-            inference_geo="global",
-        )
         if gate:
             # Token preflights are free. Recheck the absolute deadline and
             # all siblings before committing either half of the paid pair.
             gate.check(70)
         try:
-            paid.append(pool.submit(generate, OPENAI, first, oa))
-            paid.append(pool.submit(generate, ANTHROPIC, second, ant))
+            paid.append(pool.submit(generate, first))
+            paid.append(pool.submit(generate, second))
         except RuntimeError:
             if gate:
                 gate.stopped.set()
@@ -244,7 +189,6 @@ def screening_pair(
     answers: list[Record | None] = [None, None]
     charges = [0, 0]
     for i, future in enumerate(paid):
-        model = (LUNA, HAIKU)[i]
         try:
             response, charges[i] = future.result()
         except Exception as exc:  # noqa: BLE001 - never expose provider errors or credentials
@@ -257,8 +201,12 @@ def screening_pair(
             )
             failure = ReviewError(code, uncertain=True)
         else:
-            answers[i] = _answer(response, model)
+            try:
+                answers[i] = _answer(response)
+            except (IndexError, KeyError, TypeError, ValueError, RecursionError):
+                # A bad answer still cost money. Only its own vote is lost.
+                answers[i] = None
     if failure:
-        failure.openaiMicros, failure.anthropicMicros = charges
+        failure.openaiMicros, failure.wideMicros = sum(charges), charges[1]
         raise failure
     return answers[0], answers[1], charges[0], charges[1]

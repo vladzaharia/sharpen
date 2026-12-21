@@ -293,10 +293,11 @@ def rectify(points: list[Floats], dx: float, dy: float) -> list[Matrix] | None:
                 float(right[j]),
             )
         )
-    (_a, _ar, ha, sa, _, l), (_b, _br, hb, sb, u, _) = out
+    (_a, _ar, ha, sa, _, right_a), (_b, _br, hb, sb, left_b, _) = out
     if min(ha, hb) < 0.735 * max(ha, hb) or abs(sa - sb) > 0.47:
         return None
-    if u - l < 0.03 * min(ha, hb) or u - l > 0.47 * max(ha, hb):
+    gap = left_b - right_a
+    if gap < 0.03 * min(ha, hb) or gap > 0.47 * max(ha, hb):
         return None
     return out
 

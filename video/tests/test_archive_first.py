@@ -8,11 +8,6 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import DEFAULT, Mock, patch
 
-from test_panorama import _movie
-from test_processor import FEED, START, Local, Offline, answer, request
-from test_processor_charges import authorize, pending, quoted, recording
-from test_replay_encoder import decode, inspect, synthetic
-
 import vision
 from livebarn import Quote, Recording
 from processor.contract import JobError
@@ -22,7 +17,11 @@ from processor.replay_plan import Part
 from processor.report import publish
 from reviewer import review
 from reviewer.contract import Record, Scope
-from reviewer.providers import ANTHROPIC, OPENAI, Transport
+from reviewer.providers import OPENAI, Transport
+from test_panorama import _movie
+from test_processor import COUNT, FEED, SOL, START, TERRA, Local, Offline, answer, request
+from test_processor_charges import authorize, pending, quoted, recording
+from test_replay_encoder import decode, inspect, synthetic
 from vision.index import coverage
 
 PANO = {**FEED, "panorama": True}
@@ -116,8 +115,7 @@ class ArchiveFirstTests(Offline):
         committed: bool = True,
         uncertain: bool = False,
         downloads: int = 0,
-        first: int = 0,
-        second: int = 0,
+        total: int = 0,
     ) -> None:
         self.assertEqual("replay" in result, archived)
         self.assertEqual(
@@ -128,8 +126,7 @@ class ArchiveFirstTests(Offline):
                 "committed": committed,
                 "uncertain": uncertain,
                 "downloads": downloads,
-                "openaiMicros": first,
-                "anthropicMicros": second,
+                "openaiMicros": total,
                 **({"replay": result["replay"]} if archived else {}),
             },
         )
@@ -193,8 +190,8 @@ class ArchiveFirstTests(Offline):
                 self.assertEqual(result["reviewed"], 1)
                 # A home-side read is out of scope in a skater-only scrimmage.
                 self.assertEqual(
-                    (result["openaiMicros"], result["anthropicMicros"]),
-                    (1900, 0 if kind == "scrimmage" else 190),
+                    (result["openaiMicros"], result["verificationMicros"]),
+                    (3800, 0) if kind == "scrimmage" else (5700, 1900),
                 )
                 self.assertFalse(result["coverage"]["complete"])
                 self.assertEqual(result["coverage"]["intervals"], [{"start": 0, "end": 4}])
@@ -260,12 +257,13 @@ class ArchiveFirstTests(Offline):
 
     def test_known_and_uncertain_model_failures_preserve_only_verified_playback(self) -> None:
         def failure(url: str, headers: dict[str, str], body: Record, *, lost: bool) -> Record:
-            if url == ANTHROPIC and lost:
+            verification = url == OPENAI and body["model"] == TERRA
+            if verification and lost:
                 raise OSError("private response lost")
             reply = answer(url, headers, body)
-            if url == ANTHROPIC:
+            if verification:
                 # Valid usage receipt, malformed answer.
-                reply["content"][0]["text"] = "private invalid JSON"
+                reply["output"][0]["content"][0]["text"] = "private invalid JSON"
             return reply
 
         for uncertain in (False, True):
@@ -278,18 +276,16 @@ class ArchiveFirstTests(Offline):
                     result,
                     "unknown_debit" if uncertain else "invalid_response",
                     downloads=1,
-                    first=1900,
-                    second=0 if uncertain else 190,
+                    total=3800 if uncertain else 5700,
                     uncertain=uncertain,
                 )
                 self.assert_replay(api, result, mapped=True, duration=4)
                 self.assertEqual(api.run(job), 202)
                 self.assertEqual(api.status(), result)
                 self.client.return_value.download.assert_called_once()
-                calls = [call.args[0] for call in transport.call_args_list]
                 self.assertEqual(
-                    calls,
-                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
+                    [(c.args[0], c.args[2]["model"]) for c in transport.call_args_list],
+                    [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)],
                 )
 
     def test_interrupted_map_write_leaves_only_the_silent_master(self) -> None:
@@ -328,7 +324,7 @@ class ArchiveFirstTests(Offline):
         with self.service() as api, patch("processor.job.publish", side_effect=interrupt):
             result = self.upload(api, request(archiveFirst=True), self.film)
             self.assertEqual(staged, [(True, (404, b""))])
-            self.assert_failed(api, result, "processing_failed", first=1900, second=190)
+            self.assert_failed(api, result, "processing_failed", total=5700)
             self.assert_replay(api, result, mapped=False)
 
     def test_first_pair_deadline_reserves_delivery_before_even_token_preflight(self) -> None:
@@ -360,8 +356,7 @@ class ArchiveFirstTests(Offline):
             windowSeconds=400,
             feeds=[FEED, {**PANO, "offset": 15}],
             maxClips=2,
-            openaiMicros=36000,
-            anthropicMicros=3600,
+            openaiMicros=2 * 69_000,
         )
         with (
             self.service() as api,
@@ -376,7 +371,9 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(clock.call_count, 5)
             self.assertEqual(transport.call_count, 4)
             self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
-            self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (1900, 190))
+            self.assertEqual(
+                (result["openaiMicros"], result["verificationMicros"]), (5700, 1900)
+            )
             self.assertEqual(
                 result["replay"]["parts"],
                 [{"start": 0, "seconds": 4, "plain": True}, {"start": 15, "seconds": 4}],

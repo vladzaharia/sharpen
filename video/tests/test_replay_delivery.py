@@ -10,14 +10,13 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from livebarn import Quote, Recording
+from processor.director import Observation, direct_replay
+from reviewer.contract import Record
 from test_panorama import _movie
 from test_processor import AUTH, FEED, START, Local, Offline, request
 from test_processor_charges import authorize, pending, quoted, recording
 from test_replay_encoder import decode, inspect, synthetic
-
-from livebarn import Quote, Recording
-from processor.director import Observation, direct_replay
-from reviewer.contract import Record
 from vision import media
 from vision.tracking import Observer
 
@@ -395,14 +394,18 @@ class ReplayDeliveryTests(Offline):
             feeds=[{**PANO, "seconds": 201}],
             footageMinutes=4,
             maxClips=4,
-            openaiMicros=72000,
-            anthropicMicros=7200,
+            openaiMicros=4 * 69_000,
         )
         with tempfile.TemporaryDirectory() as directory:
             film = synthetic(Path(directory) / "scout.mp4", 1005, "5").read_bytes()
         with self.service() as api, patch("vision.process", side_effect=scouting_scan):
             result = self.upload(api, job, film)
             files = self.archive(api, result, 200)
+            self.assertEqual(result["reviewed"], 3)
+            self.assertNotIn("crossChecks", result)
+            self.assertEqual(
+                (result["openaiMicros"], result["verificationMicros"]), (3 * 5700, 3 * 1900)
+            )
             self.assertEqual({c["start"] for c in result["clips"]}, {0, 65, 196})
             self.assertEqual(api.call("GET", "/clip/cut-130"), (404, b""))
             # These grants overlap, but [129,136) and [200,201) are never visible.
@@ -471,7 +474,7 @@ class ReplayDeliveryTests(Offline):
             self.assertNotIn("replay", result)
             self.assertTrue(result["committed"])
             self.assertFalse(result["uncertain"])
-            self.assertGreater(result["openaiMicros"], 0)
-            self.assertGreater(result["anthropicMicros"], 0)
+            self.assertEqual(result["openaiMicros"], 5700)
+            self.assertNotIn("verificationMicros", result)
             self.absent(api)
             self.assertEqual(list(api.server.root.iterdir()), [])

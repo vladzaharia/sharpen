@@ -6,16 +6,15 @@ import base64
 import unittest
 from copy import deepcopy
 
-from test_anonymous_anchors import shirt
-from test_control import calls, fixture
-from test_reviewer import read, vote
-
 from reviewer import review
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, packet
-from reviewer.providers import ANTHROPIC, ANTHROPIC_LIMIT, OPENAI, OPENAI_LIMIT
+from reviewer.providers import OPENAI_LIMIT, SOL, TERRA, VERIFICATION_LIMIT
+from test_anonymous_anchors import shirt
+from test_control import calls, fixture
+from test_reviewer import CHECK_MICROS, PAIR_LIMIT, PAIR_MICROS, PRIMARY_MICROS, read, vote
 
 KINDS = (
     "pass",
@@ -69,14 +68,11 @@ class Highlights(unittest.TestCase):
                         "clips": [],
                         "highlights": [dict(self.expected, kind=kind)],
                         "reviewed": 1,
-                        "openaiMicros": 3931,
-                        "anthropicMicros": 354,
+                        "openaiMicros": PAIR_MICROS,
+                        "verificationMicros": CHECK_MICROS,
                     },
                 )
-                self.assertEqual(
-                    [row[0] for row in v.calls],
-                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
-                )
+                v.assert_passes(SOL, TERRA)
 
     def test_no_mutation_or_link_to_coaching_decision(self) -> None:
         v = self.v
@@ -145,16 +141,16 @@ class Highlights(unittest.TestCase):
                     result = self.v.run_review()
                     self.assertNotIn("highlights", result)
                     self.assertEqual(result["reviewed"], 1)
-                    self.assertEqual(result["openaiMicros"], 3931)
-                    expected = [OPENAI + "/input_tokens", OPENAI]
                     if a == good:
-                        expected.extend([ANTHROPIC + "/count_tokens", ANTHROPIC])
+                        self.v.assert_passes(SOL, TERRA)
                         self.assertNotIn("crossChecks", result)
-                        self.assertEqual(result["anthropicMicros"], 354)
+                        self.assertEqual(result["openaiMicros"], PAIR_MICROS)
+                        self.assertEqual(result["verificationMicros"], CHECK_MICROS)
                     else:
+                        self.v.assert_passes(SOL)
                         self.assertEqual(result["crossChecks"], 0)
-                        self.assertEqual(result["anthropicMicros"], 0)
-                    self.assertEqual([c[0] for c in self.v.calls], expected)
+                        self.assertEqual(result["openaiMicros"], PRIMARY_MICROS)
+                        self.assertEqual(result["verificationMicros"], 0)
         self.v.answers(vote(quality=65, relevance=75, event=event(confidence=95)))
         self.assertEqual(self.v.run_review()["highlights"], [self.expected])
 
@@ -198,20 +194,21 @@ class Highlights(unittest.TestCase):
                 result = self.v.run_review()
                 self.assertNotIn("highlights", result)
                 self.assertEqual(result["crossChecks"], 0)
-                self.assertEqual(
-                    [c[0] for c in self.v.calls], [OPENAI + "/input_tokens", OPENAI]
-                )
+                self.v.assert_passes(SOL)
         self.v.answers(vote(event=event(), events=[event(kind="shot")]))
         self.assertNotIn("highlights", self.v.run_review())
 
     def test_only_completed_paid_pairs_once_per_clip_in_funded_prefix(self) -> None:
         v = self.v
         v.answers(vote(event=event()))
-        v.responses[ANTHROPIC]["stop_reason"] = "max_tokens"
+        v.responses[TERRA]["status"] = "incomplete"
         result = v.run_review()
         self.assertNotIn("highlights", result)
         self.assertEqual(result["reviewed"], 1)
-        v.responses[ANTHROPIC]["stop_reason"] = "end_turn"
+        self.assertEqual(result["openaiMicros"], PAIR_MICROS)
+        self.assertEqual(result["verificationMicros"], CHECK_MICROS)
+        v.assert_passes(SOL, TERRA)
+        v.responses[TERRA]["status"] = "completed"
         v.calls.clear()
         clips = [
             dict(v.clip, id="dark", quality=64),
@@ -220,15 +217,16 @@ class Highlights(unittest.TestCase):
             dict(v.clip, id="next"),
             dict(v.clip, id="unfunded"),
         ]
-        # Each Haiku call costs 354.1 microdollars before rounding.
-        v.responses[ANTHROPIC + "/count_tokens"]["input_tokens"] = 2341
-        v.responses[ANTHROPIC]["usage"] = {"input_tokens": 2341, "output_tokens": 240}
-        options = dict(v.options, maxClips=4, openaiMicros=72000, anthropicMicros=7200)
+        # One extra input token on each verification affects both meters.
+        v.counts[TERRA]["input_tokens"] = 2341
+        v.responses[TERRA]["usage"] = {"input_tokens": 2341, "output_tokens": 240}
+        options = dict(v.options, maxClips=4, openaiMicros=4 * PAIR_LIMIT)
         result = review(clips, v.root, options, transport=v.send)
         self.assertEqual(result["highlights"], [self.expected, dict(self.expected, id="next")])
         self.assertEqual(result["reviewed"], 2)
-        self.assertEqual(len(v.calls), 8)
-        self.assertEqual(result["anthropicMicros"], 2 * 355)
+        v.assert_passes(SOL, TERRA, SOL, TERRA)
+        self.assertEqual(result["openaiMicros"], 2 * (PAIR_MICROS + 1))
+        self.assertEqual(result["verificationMicros"], 2 * (CHECK_MICROS + 1))
 
     def test_scope_cannot_be_overridden_by_clip_or_response(self) -> None:
         v = self.v
@@ -248,7 +246,7 @@ class Highlights(unittest.TestCase):
                 self.assertEqual(result["reviewed"], 1)
                 self.assertNotIn("highlights", result)
                 self.assertEqual(result["crossChecks"], 0)
-                self.assertEqual([c[0] for c in v.calls], [OPENAI + "/input_tokens", OPENAI])
+                v.assert_passes(SOL)
                 # A valid coaching read can trigger verification, never unlock an event.
                 v.calls.clear()
                 phase = "drill" if kind == "practice" else "live"
@@ -259,9 +257,7 @@ class Highlights(unittest.TestCase):
                 self.assertEqual(checked["clips"][0]["reads"][0]["metric"], row["metric"])
                 _, first, _, second = [call[2] for call in v.calls]
                 self.assertNotIn("event", first["text"]["format"]["schema"]["properties"])
-                self.assertNotIn(
-                    "event", second["output_config"]["format"]["schema"]["properties"]
-                )
+                self.assertNotIn("event", second["text"]["format"]["schema"]["properties"])
                 self.assertNotIn("event:", first["input"][0]["content"][0]["text"])
 
     def test_half_open_nonnegative_clock(self) -> None:
@@ -292,13 +288,13 @@ class Highlights(unittest.TestCase):
         )
         _, a, _, b = [c[2] for c in v.calls]
         left = a["input"][0]["content"][1:]
-        right = b["messages"][0]["content"][1:]
+        right = b["input"][0]["content"][1:]
         self.assertEqual(
             [base64.b64decode(f["image_url"].split(",")[1]) for f in left],
             [f.jpeg for f in question.frames],
         )
         self.assertEqual(
-            [base64.b64decode(f["source"]["data"]) for f in right],
+            [base64.b64decode(f["image_url"].split(",")[1]) for f in right],
             [f.jpeg for f in question.frames],
         )
         v.answers(vote(event=event(frames=[1, 2, len(source)])))
@@ -326,7 +322,7 @@ class Highlights(unittest.TestCase):
             self.assertNotIn(label, q.prompt)
             self.assertIn(label, q.checks)
 
-    def test_strict_schema_with_five_required_hd_views_and_original_caps(self) -> None:
+    def test_strict_schema_with_five_required_hd_views_and_full_charges(self) -> None:
         v = self.v
         v.options.update(kind="playoff")
         times = [0, 11.1, 26.888899, 43.5, 59.966666]
@@ -343,25 +339,18 @@ class Highlights(unittest.TestCase):
         q = packet(scope, v.clip, images, topics(), tracks(v.clip, scope))
         self.assertEqual(q.frames, images)
         self.assertLessEqual(q.input_bound(), INPUT_LIMIT)
-        v.responses[OPENAI + "/input_tokens"]["input_tokens"] = INPUT_LIMIT
-        v.responses[ANTHROPIC + "/count_tokens"]["input_tokens"] = INPUT_LIMIT
-        for url in (OPENAI, ANTHROPIC):
-            v.responses[url]["usage"] = {
-                "input_tokens": INPUT_LIMIT,
-                "output_tokens": OUTPUT_LIMIT,
-            }
+        v.full_usage()
         v.answers(vote(event=event(kind="goal")))
         result = v.run_review()
         self.assertEqual(result["highlights"][0]["kind"], "goal")
-        self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15000, 600))
-        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18000, 1800))
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (18000, 1800))
-        count, a, check, b = [row[2] for row in v.calls]
-        self.assertEqual(check["output_config"], b["output_config"])
-        self.assertEqual((a["max_output_tokens"], b["max_tokens"]), (600, 600))
-        self.assertEqual(count["text"], a["text"])
-        self.assertTrue(a["text"]["format"]["strict"])
-        self.assertEqual(a["text"]["format"]["schema"], b["output_config"]["format"]["schema"])
+        self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
+        self.assertEqual(
+            (result["openaiMicros"], result["verificationMicros"]), (69_000, 23_000)
+        )
+        v.assert_passes(SOL, TERRA)
+        for _, _, body in v.calls:
+            self.assertEqual(body["text"]["format"]["schema"], q.schema)
         self.assertIn("event", q.schema["required"])
         annotation = q.schema["properties"]["event"]
         self.assertFalse(annotation["additionalProperties"])

@@ -309,6 +309,14 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
                 ? title(page, staff)
                 : "Game review"}
           </h1>
+          {staff && page.name === "scouting" && visit && (
+            <Button
+              variant="quiet"
+              onClick={() => visit({ page: "video", detail: "scouting" })}
+            >
+              Scout games
+            </Button>
+          )}
           {reports?.goalies && page.name === "review" && visit && (
             <Button
               className="hr-team-link"

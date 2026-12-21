@@ -6,10 +6,6 @@ import unittest
 from copy import deepcopy
 from unittest.mock import patch
 
-from test_control import fixture, session
-from test_reviewer import read, vote
-from test_vision_evidence import proposal
-
 from processor.contract import JobError
 from processor.report import publish
 from reviewer import review
@@ -17,6 +13,10 @@ from reviewer.contract import Record, settings, topics
 from reviewer.evidence import batch_scope, tracks
 from reviewer.frames import frames
 from reviewer.packet import INPUT_LIMIT, packet
+from reviewer.providers import SOL, TERRA
+from test_control import fixture, session
+from test_reviewer import PAIR_LIMIT, read, vote
+from test_vision_evidence import proposal
 from vision.continuity import Hint
 from vision.selection import select
 
@@ -55,11 +55,14 @@ class Handoff(unittest.TestCase):
         v = self.v
         v.calls.clear()
         result = v.run_review()
-        pre, first, count, second = [x[2] for x in v.calls]
-        self.assertEqual(count["messages"], second["messages"])
-        self.assertEqual(pre["input"], first["input"])
-        blind = first["input"][0]["content"][0]["text"]
-        hinted = second["messages"][0]["content"][0]["text"]
+        v.assert_passes(SOL, TERRA)
+        _, first, _, second = [x[2] for x in v.calls]
+        self.assertEqual(first["text"], second["text"])
+        primary = first["input"][0]["content"]
+        verification = second["input"][0]["content"]
+        self.assertEqual(primary[1:], verification[1:])
+        blind = primary[0]["text"]
+        hinted = verification[0]["text"]
         self.assertNotIn("#0", blind)
         self.assertNotIn("private", hinted)
         self.assertTrue(hinted.startswith(blind))
@@ -139,7 +142,7 @@ class Handoff(unittest.TestCase):
         other = deepcopy(v.clip)
         other["id"] = "other"
         other["tracks"].append(deepcopy(self.left))
-        opts = dict(v.options, maxClips=2, openaiMicros=36000, anthropicMicros=3600)
+        opts = dict(v.options, maxClips=2, openaiMicros=2 * PAIR_LIMIT)
         for items in ([v.clip, other], [other, v.clip]):
             scope = batch_scope(settings(opts), items)
             self.assertFalse(scope.assigned(0, False, 9))

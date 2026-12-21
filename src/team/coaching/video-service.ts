@@ -206,14 +206,13 @@ export async function videoOperation(
       typeof body.confirmation === "string",
       "Check the video first.",
     );
-  for (const request of requests as RunRequest[]) {
+  const fixtures = (requests as RunRequest[]).map((request) => {
     const fixture = request?.fixture;
-    if (fixture?.key !== undefined)
-      expectVideo(
-        scheduledScout(core, teamId, fixture, who.now),
-        "Schedule changed. Choose the games again.",
-      );
-  }
+    if (fixture?.key === undefined) return undefined;
+    const game = scheduledScout(core, teamId, fixture, who.now);
+    expectVideo(game, "Schedule changed. Choose the games again.");
+    return game;
+  });
   const { dispatch, result } = storage.transactionSync(() =>
     reviewOrder(
       storage,
@@ -222,6 +221,7 @@ export async function videoOperation(
       scoutTeams(sql, teamId, env),
       requests,
       body.action === "run" ? body.confirmation : undefined,
+      fixtures,
     ),
   );
   await launch({ ctx, schedule, access }, env, dispatch);

@@ -47,7 +47,6 @@ const runtime: Runtime = {
   HONE_LIVEBARN_EMAIL: "",
   HONE_LIVEBARN_PASSWORD: "",
   HONE_OPENAI_API_KEY: "test-only",
-  HONE_ANTHROPIC_API_KEY: "test-only",
 };
 const run = <T>(fn: (sql: SqlStorage, storage: DurableObjectStorage) => T) =>
   runInDurableObject(workshop(), (_, { storage }) => fn(storage.sql, storage));

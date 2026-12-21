@@ -41,6 +41,7 @@ export async function readOptions(
 }
 
 export type Desk = {
+  openReport?: (id: string) => void;
   guild: string;
   data: HubData;
   options: VideoOptions;

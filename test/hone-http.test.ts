@@ -144,7 +144,6 @@ describe("Coaching on the authenticated team routes", () => {
         ...target.env,
         HONE_PROCESSING: "on",
         HONE_OPENAI_API_KEY: "test-only",
-        HONE_ANTHROPIC_API_KEY: "test-only",
         HONE_VIDEO_POLICY: JSON.stringify([
           {
             guildId,

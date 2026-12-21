@@ -5,13 +5,12 @@ from __future__ import annotations
 import unittest
 from copy import deepcopy
 
-from test_control import calls, fixture, session
-from test_reviewer import read, vote
-
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
 from reviewer.packet import INPUT_LIMIT, packet
+from test_control import calls, fixture, session
+from test_reviewer import read, vote
 
 
 class SweaterTests(unittest.TestCase):
@@ -363,7 +362,7 @@ class SweaterTests(unittest.TestCase):
         self.assertEqual(v.reads()[0]["number"], 23)
         self.assertEqual(len(v.calls), 4)
         self.assertEqual(v.calls[1][2]["input"][0]["content"][0]["text"], q.prompt)
-        self.assertEqual(v.calls[3][2]["messages"][0]["content"][0]["text"], q.prompt)
+        self.assertEqual(v.calls[3][2]["input"][0]["content"][0]["text"], q.prompt)
 
 
 class CompetitionTests(unittest.TestCase):

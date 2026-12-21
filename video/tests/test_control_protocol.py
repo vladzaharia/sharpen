@@ -1,50 +1,37 @@
-"""Bound the shared protocol without calling either provider."""
+"""Bound the shared protocol with generated frames and mocked Responses."""
 
 from __future__ import annotations
 
 import unittest
 
-from test_control import calls, fixture
-from test_reviewer import read, vote
-
 from reviewer.contract import SWEATERS, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, packet
-from reviewer.providers import ANTHROPIC, ANTHROPIC_LIMIT, OPENAI, OPENAI_LIMIT
+from reviewer.providers import OPENAI_LIMIT, SOL, TERRA, VERIFICATION_LIMIT
+from test_control import calls, fixture
+from test_reviewer import read, vote
 from vision.sweater import Color
 
 
 class ProtocolTests(unittest.TestCase):
-    def test_single_paid_pair_strict_schema_and_unchanged_caps(self) -> None:
+    def test_single_paid_pair_strict_schema_and_combined_cap(self) -> None:
         video = fixture(self)
         video.answers(vote(read(), control=calls()))
-        video.responses[OPENAI + "/input_tokens"]["input_tokens"] = INPUT_LIMIT
-        video.responses[ANTHROPIC + "/count_tokens"]["input_tokens"] = INPUT_LIMIT
-        for url in (OPENAI, ANTHROPIC):
-            video.responses[url]["usage"] = {
-                "input_tokens": INPUT_LIMIT,
-                "output_tokens": OUTPUT_LIMIT,
-            }
+        video.full_usage()
         report = video.run_review()
         self.assertEqual(report["reviewed"], 1)
         self.assertEqual(len(report["clips"][0]["samples"]), 2)
-        self.assertEqual((report["openaiMicros"], report["anthropicMicros"]), (18000, 1800))
-        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18000, 1800))
         self.assertEqual(
-            [c[0] for c in video.calls],
-            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
+            (report["openaiMicros"], report["verificationMicros"]), (69_000, 23_000)
         )
-        count, oa, check, ant = [c[2] for c in video.calls]
-        self.assertEqual(check["thinking"], {"type": "disabled"})
-        self.assertEqual(set(check["output_config"]), {"format"})
-        self.assertEqual(set(check), {"model", "messages", "thinking", "output_config"})
-        self.assertEqual(check, {key: ant[key] for key in check})
-        self.assertEqual((oa["max_output_tokens"], ant["max_tokens"]), (600, 600))
-        self.assertEqual(oa["input"], count["input"])
-        self.assertEqual(oa["text"], count["text"])
-        schema = oa["text"]["format"]["schema"]
-        self.assertEqual(schema, ant["output_config"]["format"]["schema"])
+        self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
+        video.assert_passes(SOL, TERRA)
+        _, primary, _, check = [c[2] for c in video.calls]
+        self.assertEqual(primary["input"], check["input"])
+        self.assertEqual(primary["text"], check["text"])
+        schema = primary["text"]["format"]["schema"]
         self.assertIn("control", schema["required"])
         control = schema["properties"]["control"]
         self.assertFalse(control["additionalProperties"])
@@ -123,20 +110,17 @@ class ProtocolTests(unittest.TestCase):
                 (row,) = v.reads()
                 self.assertEqual("number" in row, color == 9)
                 self.assertEqual(row.get("sweater"), 9 if color == 9 else None)
-                count, oa, check, ant = [call[2] for call in v.calls]
-                self.assertEqual((oa["max_output_tokens"], ant["max_tokens"]), (600, 600))
-                self.assertEqual(count["input"], oa["input"])
-                self.assertEqual(
-                    count["text"]["format"]["schema"], ant["output_config"]["format"]["schema"]
-                )
-                prompt = oa["input"][0]["content"][0]["text"]
-                self.assertEqual(prompt, ant["messages"][0]["content"][0]["text"])
+                v.assert_passes(SOL, TERRA)
+                count, primary, preflight, check = [call[2] for call in v.calls]
+                self.assertEqual(primary["text"], check["text"])
+                self.assertEqual(primary["input"], check["input"])
+                prompt = primary["input"][0]["content"][0]["text"]
                 for i, name in enumerate(SWEATERS):
                     self.assertIn(f"{i} {name}", prompt)
                 self.assertNotIn("23", prompt)
                 self.assertNotIn("home", prompt)
                 self.assertNotIn("away", prompt)
-                requests.append((count, oa, check, ant))
+                requests.append((count, primary, preflight, check))
             self.assertEqual(requests[0], requests[1])
 
     def test_eight_images_three_reads_five_visible_numbers_and_no_extra_requests(self) -> None:
@@ -162,7 +146,7 @@ class ProtocolTests(unittest.TestCase):
         ]
         video.answers(vote(*rows, control=calls("home", 98, 8, visible=[unit] * 8)))
         (clip,) = video.run_review()["clips"]
-        self.assertEqual(len(video.calls), 4)
+        video.assert_passes(SOL, TERRA)
         self.assertEqual(len(video.calls[1][2]["input"][0]["content"]), 9)
         self.assertEqual(len(clip["reads"]), 3)
         self.assertEqual(len(clip["samples"]), 7)

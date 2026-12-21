@@ -2077,8 +2077,8 @@ describe("Replay highlights", () => {
   describe("validHighlights", () => {
     const continuous: ReplayManifest = {
       version: 1,
-      seconds: 600,
-      parts: Array.from({ length: 30 }, (_, i) => ({
+      seconds: 1200,
+      parts: Array.from({ length: 60 }, (_, i) => ({
         start: i * 20,
         seconds: 20,
       })),
@@ -2102,15 +2102,15 @@ describe("Replay highlights", () => {
         );
       expect(validHighlights([], manifest, 0)).toBe(true);
       expect(validHighlights([save, pass], manifest, 2)).toBe(true);
-      for (const count of [-1, 0, 1, 2.5, 193, NaN, Infinity])
+      for (const count of [-1, 0, 1, 2.5, 385, NaN, Infinity])
         expect(validHighlights([save, pass], manifest, count)).toBe(false);
-      const rows = Array.from({ length: 193 }, (_, i) => ({
+      const rows = Array.from({ length: 385 }, (_, i) => ({
         kind: "shot",
         before: i * 3,
         at: i * 3 + 1,
         after: i * 3 + 2,
       }));
-      expect(validHighlights(rows.slice(0, 192), continuous)).toBe(true);
+      expect(validHighlights(rows.slice(0, 384), continuous)).toBe(true);
       expect(validHighlights(rows, continuous)).toBe(false);
     });
 

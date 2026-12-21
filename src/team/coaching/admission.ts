@@ -13,13 +13,9 @@ import {
   quoteBudget,
 } from "./budget";
 import { expectVideo } from "./evidence";
+import { filmPlans } from "./film-limits";
 import { visiblePlayers } from "./game-jerseys";
-import {
-  type Camera,
-  cameraBudget,
-  cameraRequest,
-  remainingGames,
-} from "./goalie-camera";
+import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
 import { printKey, validColor } from "./replay-print";
@@ -399,6 +395,22 @@ function consider(
   const config = allocation(env, a.guildId, a.teamId, a.now);
   expectVideo(config, "Video processing is unavailable.");
   const game = event(sql, a, input, teams);
+  expectVideo(
+    input.skills === undefined ||
+      (input.skills === true &&
+        input.level === "own" &&
+        game.kind === "practice"),
+  );
+  const plan =
+    filmPlans[
+      input.level !== "own"
+        ? input.level
+        : input.skills
+          ? "skills"
+          : game.kind === "scrimmage" || game.kind === "practice"
+            ? game.kind
+            : "game"
+    ];
   const seconds = game.endsAt - game.startsAt;
   expectVideo(
     int(seconds, 1, 180 * 60) &&
@@ -514,6 +526,7 @@ function consider(
   const request: VideoDispatch["request"] = {
     id: input.id,
     level,
+    ...(input.skills && { skills: true }),
     ...(camera && { goalieCamera: camera.staff ? "gameday" : "player" }),
     feeds,
     recording,
@@ -547,10 +560,13 @@ function consider(
     downloads,
     minutes: Math.max(1, Math.ceil(duration / 60)),
     feeds: 1,
-    gamesRemaining: remainingGames(a.now, level === "own"),
     // One shared clock, even when camera feeds overlap. A cached upgrade
     // can examine only the retained cuts from the previous pass.
-    ...(!old && { screenWindows: Math.ceil(seconds / 8) }),
+    ...(!old && {
+      screenWindows: Math.ceil(seconds / 8),
+      profile: plan.profile,
+      rankedClips: plan.clips,
+    }),
     // The ledger subtracts already reviewed clips from this fixture total.
     // Only count extras the processor actually saved in the private packet.
     ...(old && {

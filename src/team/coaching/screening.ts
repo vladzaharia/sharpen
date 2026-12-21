@@ -1,17 +1,24 @@
 import type { BudgetQuote, BudgetUsage } from "./budget";
 import {
   anthropicPacket,
+  filmProtocol,
   legacyFilmHold,
   openaiPacket,
+  originalBatch,
+  originalPacket,
   previousPacket,
-  screeningBatch,
+  screenRates,
+  verificationPacket,
 } from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import type { AnalysisResult, Coverage, VideoDispatch } from "./video-api";
 
 const us = 1_000_000;
-const count = (value: number, min: number, max: number) =>
-  Number.isSafeInteger(value) && value >= min && value <= max;
+const count = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" &&
+  Number.isSafeInteger(value) &&
+  value >= min &&
+  value <= max;
 
 // A dedicated net camera has one source. Charge the eight-second windows
 // it intersects on the game clock, including both partial edges.
@@ -183,6 +190,34 @@ export function checkedScreening(
 ): Coverage["screening"] {
   const { screening: s, reviewed, crossChecks = reviewed, coverage } = result;
   const limit = quote.screenWindows;
+  const current = quote.protocol === filmProtocol;
+  if (current) {
+    // Both models draw from a single balance. Validate the split before
+    // using the clips or markers, including a zero-check abstention.
+    const check = result.verificationMicros;
+    const screen = s === undefined ? 0 : s?.openaiMicros;
+    expectVideo(
+      (limit !== undefined || quote.upgrade) &&
+        quote.anthropicMicros === 0 &&
+        total.anthropicMicros === 0 &&
+        count(total.openaiMicros, 0, quote.openaiMicros) &&
+        count(screen, 0, total.openaiMicros) &&
+        count(reviewed, 0, quote.clips) &&
+        count(crossChecks, 0, reviewed) &&
+        Array.isArray(result.clips) &&
+        result.clips.length <= crossChecks &&
+        count(check, crossChecks, verificationPacket * crossChecks) &&
+        count(
+          total.openaiMicros - screen - check,
+          reviewed,
+          openaiPacket * reviewed,
+        ),
+    );
+  } else {
+    expectVideo(
+      quote.protocol === undefined && result.verificationMicros === undefined,
+    );
+  }
   if (result.crossChecks !== undefined) {
     expectVideo(
       (limit !== undefined || quote.upgrade) &&
@@ -194,7 +229,7 @@ export function checkedScreening(
   }
   if (limit === undefined) {
     expectVideo(s === undefined);
-    if (quote.upgrade) {
+    if (!current && quote.upgrade) {
       // Cached work has no new routing calls or synthesis. Its total is
       // bounded by the number actually reviewed, even on a partial delivery.
       const rate = legacyFilmHold(quote) ? previousPacket : anthropicPacket;
@@ -202,7 +237,7 @@ export function checkedScreening(
         count(reviewed, 0, quote.clips) &&
           Array.isArray(result.clips) &&
           result.clips.length <= crossChecks &&
-          count(total.openaiMicros, reviewed, reviewed * openaiPacket) &&
+          count(total.openaiMicros, reviewed, reviewed * originalPacket) &&
           count(total.anthropicMicros, crossChecks, crossChecks * rate),
       );
     }
@@ -230,17 +265,26 @@ export function checkedScreening(
   );
   reviewedTime(result, s.reviewedSeconds);
   const batches = Math.ceil(s.windows / 4);
-  for (const key of ["openaiMicros", "anthropicMicros"] as const) {
-    const packet = key === "openaiMicros" ? openaiPacket : anthropicPacket;
-    const calls = key === "openaiMicros" ? reviewed : crossChecks;
+  if (current) {
+    const rates = screenRates(quote.profile);
     expectVideo(
-      count(s[key], batches, batches * screeningBatch) &&
-        count(
-          total[key],
-          s[key] + calls,
-          Math.min(quote[key], s[key] + calls * packet),
-        ),
+      count(s.wideMicros, batches, batches * rates.wide) &&
+        count(s.openaiMicros - s.wideMicros, batches, batches * rates.action),
     );
+  } else {
+    for (const key of ["openaiMicros", "anthropicMicros"] as const) {
+      const packet = key === "openaiMicros" ? originalPacket : anthropicPacket;
+      const calls = key === "openaiMicros" ? reviewed : crossChecks;
+      const routed = s[key];
+      expectVideo(
+        count(routed, batches, batches * originalBatch) &&
+          count(
+            total[key],
+            routed + calls,
+            Math.min(quote[key], routed + calls * packet),
+          ),
+      );
+    }
   }
   return {
     windows: s.windows,

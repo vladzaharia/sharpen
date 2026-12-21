@@ -11,12 +11,12 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-from test_processor import Offline, request
-from test_vision_evidence import proposal
-
 import vision
+from processor import cache
 from processor.contract import JobError
 from reviewer.contract import Record, settings
+from test_processor import Offline, request
+from test_vision_evidence import proposal
 from vision.index import coverage
 from vision.selection import select
 
@@ -40,7 +40,7 @@ class PacketTests(Offline):
             patch("vision._export", return_value=[]) as encode,
         ):
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
-            job = request(level="medium", maxClips=3, openaiMicros=54000, anthropicMicros=5400)
+            job = request(level="medium", maxClips=3, openaiMicros=3 * 69_000)
             self.assertEqual(api.run(job), 202)
             state = api.finish()
             self.assertEqual(state["state"], "complete", state)
@@ -48,7 +48,7 @@ class PacketTests(Offline):
             self.assertEqual([p.route for p in picks[:3]], ["ranked"] * 3)
             self.assertEqual(picks[:3], select(pool, 3, "home", set()))
             self.assertGreater(len(picks), 3)
-            self.assertLessEqual(len(picks), 23)
+            self.assertLessEqual(len(picks), 43)
             self.assertEqual(self.review.call_args.args[2]["maxClips"], 3)
             self.assertFalse(state["cache"])
 
@@ -63,7 +63,8 @@ class PacketTests(Offline):
         process = vision.process
 
         def scan(inputs: list[Record], root: Path, options: Record) -> Record:
-            self.assertEqual(options["maxClips"], 21)
+            self.assertEqual(options["maxClips"], 41)
+            self.assertEqual(options["reviewClips"], 1)
             self.assertNotIn("openaiKey", options)
             data = process(inputs, root, options)
             first = data["clips"][0]
@@ -108,7 +109,7 @@ class PacketTests(Offline):
                 ):
                     self.assertNotIn(secret, manifest)
                 stored = len(json.loads(manifest)["clips"])
-                self.assertEqual(stored, min(20, count - 1) if expected is None else expected)
+                self.assertEqual(stored, min(40, count - 1) if expected is None else expected)
                 self.assertEqual(state.get("cachedClips"), stored)
                 self.assertIs(type(state["cachedClips"]), int)
                 for name in archive.namelist():
@@ -128,8 +129,8 @@ class PacketTests(Offline):
         self.review.return_value = {
             "clips": [],
             "reviewed": 1,
-            "openaiMicros": 1900,
-            "anthropicMicros": 190,
+            "openaiMicros": 5700,
+            "verificationMicros": 1900,
         }
         self.medium(cached=False)
 
@@ -142,7 +143,7 @@ class PacketTests(Offline):
         self.medium(cached=False, end=3.9)
 
     def test_round_trip_only_unreviewed_candidates_and_no_scan_on_deep(self) -> None:
-        packet = self.medium(22)
+        packet = self.medium(3)
         with (
             self.service() as api,
             patch("vision.process", side_effect=AssertionError("rescan")) as scan,
@@ -154,16 +155,61 @@ class PacketTests(Offline):
             self.assertEqual(state["state"], "complete", state)
             self.assertEqual(state["downloads"], 0)
             self.assertEqual(state["reviewed"], 1)
-            self.assertEqual((state["openaiMicros"], state["anthropicMicros"]), (1900, 190))
+            self.assertEqual((state["openaiMicros"], state["verificationMicros"]), (5700, 1900))
+            self.assertNotIn("screening", state)
+            self.assertNotIn("crossChecks", state)
             self.assertEqual(state["clips"][0]["id"], "extra-1")
             self.assertFalse(state["cache"])
             self.assertNotIn("replay", state)
             self.assertEqual(api.call("GET", "/clip/extra-1")[0], 200)
             self.assertEqual(api.call("GET", "/clip/extra-2")[0], 404)
             self.assertEqual(api.call("GET", "/cache")[0], 404)
+            self.assertEqual(api.run(deep()), 202)
+            self.assertEqual(api.status(), state)
             self.client.assert_not_called()
             scan.assert_not_called()
         self.assertEqual([len(c.args[0]) for c in self.review.call_args_list], [1, 1])
+
+    def test_cached_deep_is_limited_to_forty_funded_extras_without_rescreening(self) -> None:
+        packet = self.medium(42)
+        for count, budget in ((41, 41 * 69_000), (40, 40 * 69_000 - 1), (40, 40 * 69_000)):
+            with (
+                self.subTest(count=count, budget=budget),
+                self.service() as api,
+                patch("vision.process") as scan,
+                patch("processor.cache.unpack", wraps=cache.unpack) as unpack,
+            ):
+                self.review.reset_mock()
+                job = deep(maxClips=count, openaiMicros=budget)
+                self.assertEqual(api.call("PUT", "/cache", packet)[0], 204)
+                self.assertEqual(api.run(job), 202)
+                state = api.finish()
+                self.assertEqual(api.run(job), 202)
+                self.assertEqual(api.status(), state)
+                self.assertNotIn("screening", state)
+                self.assertEqual(state["downloads"], 0)
+                scan.assert_not_called()
+                self.client.assert_not_called()
+                if count > 40 or budget < count * 69_000:
+                    self.assertEqual(state["state"], "failed", state)
+                    self.assertFalse(state["committed"])
+                    self.assertFalse(state["uncertain"])
+                    self.assertEqual(state["openaiMicros"], 0)
+                    unpack.assert_not_called()
+                    self.review.assert_not_called()
+                    continue
+                unpack.assert_called_once()
+                self.review.assert_called_once()
+                self.assertEqual(state["state"], "complete", state)
+                self.assertEqual(state["reviewed"], 40)
+                self.assertNotIn("crossChecks", state)
+                self.assertEqual(state["openaiMicros"], 40 * 5700)
+                self.assertEqual(state["verificationMicros"], 40 * 1900)
+                self.assertEqual(
+                    [c["id"] for c in state["clips"]], [f"extra-{i}" for i in range(1, 41)]
+                )
+                self.assertFalse(state["cache"])
+                self.assertEqual(api.call("GET", "/clip/extra-41")[0], 404)
 
     def test_upgrade_preserves_packet_when_nothing_qualified(self) -> None:
         packet = self.medium()
@@ -171,7 +217,7 @@ class PacketTests(Offline):
             "clips": [],
             "reviewed": 0,
             "openaiMicros": 0,
-            "anthropicMicros": 0,
+            "verificationMicros": 0,
         }
         with self.service() as api:
             self.assertEqual(api.call("PUT", "/cache", packet)[0], 204)
@@ -179,6 +225,7 @@ class PacketTests(Offline):
             state = api.finish()
             self.assertTrue(state["cache"])
             self.assertEqual(state["reviewed"], 0)
+            self.assertEqual((state["openaiMicros"], state["verificationMicros"]), (0, 0))
             self.assertNotIn("replay", state)
             code, kept = api.call("GET", "/cache")
             self.assertEqual(code, 200)

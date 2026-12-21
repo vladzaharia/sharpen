@@ -240,6 +240,22 @@ describe("Fixture identity", () => {
       ).toThrow(FilmError);
     },
   );
+  it("selects the skills profile only for an explicit practice choice", () => {
+    for (const kind of ["game", "playoff", "scrimmage", "practice"]) {
+      for (const skills of [true, false]) {
+        const { request } = prepare(
+          { ...draft, skills },
+          { game: { ...game, kind } },
+          roster,
+          options,
+          now,
+        );
+        expect(request.skills).toBe(
+          kind === "practice" && skills ? true : undefined,
+        );
+      }
+    }
+  });
   it("uses exact schedule IDs and never sends player links while scouting", () => {
     const recent = {
       key: "fixture",
@@ -253,6 +269,9 @@ describe("Fixture identity", () => {
       ...recording,
     };
     const selected = initial({ recent }, options);
+    expect(selected.level).toBe("medium");
+    expect(initial({ recent, depth: "deep" }, options).level).toBe("deep");
+    expect(initial({ depth: "deep" }, options).level).toBe("deep");
     expect(selected.recording).toEqual(recording);
     expect(selected.colors.home.primary).toBe("");
     const { request } = prepare(

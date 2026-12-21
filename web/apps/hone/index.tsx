@@ -465,6 +465,8 @@ function Workspace({ guild, team, staff, picker }: Props) {
     if (plus && staff && page === "video")
       return (
         <Film
+          scouting={detail === "scouting"}
+          openReport={(id) => go("scouting", keyOf(id))}
           guild={guild}
           data={data}
           gameId={game}

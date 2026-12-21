@@ -49,6 +49,114 @@
   .hone-video .hv-fixtures .hv-stack {
     gap: calc(var(--space-sm) + var(--space-xs));
   }
+  .hone-video :is(.hv-compare, .hv-games) .ui-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border-block: 1px solid var(--line);
+  }
+  .hone-video :is(.hv-compare, .hv-games) .ui-choice {
+    cursor: pointer;
+    align-items: start;
+    gap: var(--space-sm);
+    padding: calc(var(--space-sm) + var(--space-xs)) var(--space-sm);
+    min-block-size: max(44px, var(--control-height));
+    border-inline-start: 3px solid transparent;
+    color: var(--ink);
+  }
+  .hone-video :is(.hv-compare, .hv-games) .ui-choice + .ui-choice {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-video :where(.hv-compare, .hv-games) .ui-choice > span {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .hone-video :is(.hv-compare, .hv-games) .ui-choice > input {
+    margin-block-start: 0.125em;
+  }
+  .hone-video :is(.hv-compare, .hv-games) .ui-choice:has(:disabled) {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .hone-video :is(.hv-compare, .hv-games) .ui-choice:has(:checked) {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border-inline-start-color: var(--accent);
+  }
+  @media (hover: hover) {
+    .hone-video
+      :is(.hv-compare, .hv-games)
+      .ui-choice:hover:not(:has(:checked, :disabled)) {
+      background: color-mix(in srgb, var(--ink) 5%, transparent);
+    }
+  }
+  .hone-video .hv-plan,
+  .hone-video .hv-points,
+  .hone-video .hv-game {
+    display: grid;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+    font-weight: var(--weight-regular);
+  }
+  .hone-video .hv-plan-title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: var(--space-sm);
+  }
+  .hone-video :is(.hv-plan-title, .hv-game) > span,
+  .hone-video .hv-points {
+    font-size: var(--text-sm);
+    color: var(--dim);
+    line-height: 1.4;
+  }
+  .hone-video .hv-plan-title > span {
+    font-weight: var(--weight-strong);
+  }
+  .hone-video .hv-points > span {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .hone-video .ui-choice:has(:checked) .hv-plan-title > span {
+    color: var(--ink);
+  }
+  .hone-video .hv-points > span::before {
+    content: "";
+    display: block;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    align-self: start;
+    margin-block-start: calc(0.7em - 2px);
+  }
+  .hone-video .hv-opponent {
+    display: grid;
+    align-items: end;
+    gap: var(--space-xs) var(--space-sm);
+  }
+  @container hv-fixtures (min-width: 24rem) {
+    .hone-video .hv-opponent {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .hone-video .hv-opponent > :only-child {
+      grid-column: span 2;
+      justify-self: start;
+    }
+  }
+  @container hv-fixtures (min-width: 35rem) {
+    .hone-video .hv-compare .ui-choice {
+      padding: var(--space);
+      gap: var(--space);
+    }
+    .hone-video .hv-game {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--space-sm);
+      align-items: baseline;
+    }
+    .hone-video .hv-game > :last-child:not(:nth-child(2)) {
+      grid-column: 1 / -1;
+    }
+  }
   .hone-video .hv-kits {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -203,31 +311,8 @@
   .hone-video .hv-line > .icon-button:first-child {
     margin-inline-start: calc(-1 * var(--space-sm));
   }
-  .hone-video .hv-usage,
   .hone-video .hv-history > section {
     gap: var(--space-sm);
-  }
-  .hone-video .hv-usage .ui-pair dt {
-    font-size: var(--text-sm);
-  }
-  @container descriptions (min-width: 14rem) {
-    .hone-video .hv-usage .ui-pair {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: baseline;
-    }
-  }
-  @container hone-video (min-width: 21.5rem) {
-    .hv-usage .ui-descriptions {
-      grid-template-columns: auto auto auto;
-      justify-content: space-between;
-      gap: var(--space-xs) var(--space-sm);
-    }
-    .hone-video .hv-usage .ui-pair:not(:only-child) {
-      grid-column: auto;
-      grid-row: span 2;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: subgrid;
-    }
   }
   .hone-video .hv-rule {
     border-block-start: 1px solid var(--line);
@@ -294,17 +379,9 @@
   @container hone-video (min-width: 48rem) {
     .hone-video .hv-grid {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      grid-template-areas: "fixtures usage" "fixtures history";
-      grid-template-rows: max-content 1fr;
+      grid-template-areas: "fixtures history";
       align-items: start;
       column-gap: clamp(calc(1.5 * var(--space)), 4cqi, 3.25rem);
-    }
-    .hone-video .hv-grid:not(:has(.hv-usage)) {
-      grid-template-areas: "fixtures history";
-      grid-template-rows: auto;
-    }
-    .hone-video .hv-usage {
-      grid-area: usage;
     }
     .hone-video .hv-fixtures {
       grid-area: fixtures;

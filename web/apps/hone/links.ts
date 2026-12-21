@@ -127,7 +127,6 @@ export function honeEntry(
       ? ({ move } as const)
       : {};
   switch (section) {
-    case "video":
     case "camera":
       return { page: section, game };
     case "example":
@@ -218,6 +217,10 @@ export function honeEntry(
     case "shared":
     case "development":
       return { page: section };
+    case "video":
+      return detail === "scouting"
+        ? { page: section, detail }
+        : { page: section, game };
     default:
       return section && /^\d{1,3}$/.test(section)
         ? { page: Number(section), detail }

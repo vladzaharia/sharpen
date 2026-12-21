@@ -4,7 +4,7 @@ import type { VideoJob } from "../../../../src/team/coaching/video-api";
 
 export const levels = {
   own: "Team film",
-  medium: "Medium scouting",
+  medium: "Basic scouting",
   deep: "Deep scouting",
   quick: "Quick scouting",
 };

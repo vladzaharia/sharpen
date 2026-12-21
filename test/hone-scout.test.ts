@@ -333,7 +333,7 @@ describe("Hone+ opponent discovery", () => {
       expect((await schedule(1)).games).toEqual(result.games.slice(0, 1));
       const approved = result.games[0];
       if (!approved) throw new Error("Missing result");
-      expect(scheduledScout(core, team, approved, now)).toBe(true);
+      expect(scheduledScout(core, team, approved, now)).toEqual(approved);
       expect(
         scheduledScout(
           core,

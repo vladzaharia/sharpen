@@ -14,7 +14,7 @@ from .frames import Frame, numeric
 from .highlights import KINDS, highlights_enabled
 
 INPUT_LIMIT = 15_000
-OUTPUT_LIMIT = 600
+OUTPUT_LIMIT = 1600
 
 
 def encode(value: object) -> bytes:

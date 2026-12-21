@@ -52,17 +52,15 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
       >
         <fieldset className="hv-stack" disabled={busy}>
           <legend className="sr-only">Review settings</legend>
-          {!first.target.game && (
+          {first.target.game?.kind === "practice" && (
             <Segmented
-              label="Scouting depth"
-              value={first.draft.level}
+              label="Practice review"
+              value={first.draft.skills ? "skills" : "practice"}
               options={[
-                { value: "medium", label: "Medium" },
-                { value: "deep", label: "Deep" },
+                { value: "practice", label: "Team practice" },
+                { value: "skills", label: "Skill reps" },
               ]}
-              onValueChange={(level) =>
-                edit({ level: level === "deep" ? "deep" : "medium" })
-              }
+              onValueChange={(level) => edit({ skills: level === "skills" })}
             />
           )}
           {reviews.map((r) => {

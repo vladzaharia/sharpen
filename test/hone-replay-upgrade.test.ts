@@ -11,9 +11,11 @@ import {
 import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
 import { admit } from "../src/team/coaching/admission";
-import type { BudgetQuote } from "../src/team/coaching/budget";
+import { type BudgetQuote, getBudget } from "../src/team/coaching/budget";
+import { totalCost } from "../src/team/coaching/budget-pricing";
 import { clipLocation, evidence } from "../src/team/coaching/evidence";
 import {
+  commitReceipt,
   lifecycle,
   type Update,
   videoJobs,
@@ -65,7 +67,6 @@ const runtime: Runtime = {
       perIngestMicros: 5000,
       perAttemptMicros: 75000,
       openaiMicros: 100000000,
-      anthropicMicros: 100000000,
       footageMinutes: 240,
       downloads: 4,
       downloadMinutes: 120,
@@ -73,7 +74,6 @@ const runtime: Runtime = {
   ]),
   HONE_PROCESSING: "on",
   HONE_OPENAI_API_KEY: "test-only",
-  HONE_ANTHROPIC_API_KEY: "test-only",
   HONE_LIVEBARN_TOKEN: "test-only",
   HONE_LIVEBARN_EMAIL: "",
   HONE_LIVEBARN_PASSWORD: "",
@@ -149,7 +149,10 @@ function update(sql: SqlStorage, id: string, action: Update, time: number) {
 }
 function start(sql: SqlStorage, level: "medium" | "deep", time: number) {
   const request: RunRequest = {
-    id: crypto.randomUUID(),
+    id:
+      level === "medium"
+        ? "10000000-0000-4000-8000-000000000001"
+        : "10000000-0000-4000-8000-000000000002",
     level,
     feeds: [],
     recording: { venue: "Rink", surface: "East", view: "pano" },
@@ -178,22 +181,40 @@ function start(sql: SqlStorage, level: "medium" | "deep", time: number) {
     true,
     100000000,
   );
+  expect(quote).toMatchObject({
+    protocol: 3,
+    state: "held",
+    summary: false,
+    anthropicMicros: 0,
+  });
+  if (quote.upgrade) {
+    expect(quote).not.toHaveProperty("profile");
+    expect(quote).not.toHaveProperty("screenWindows");
+    expect(quote.openaiMicros).toBe(quote.clips * 69_000);
+  } else {
+    const medium = level === "medium";
+    expect(quote).toMatchObject({
+      profile: medium ? "balanced" : "detailed",
+      screenWindows: 450,
+      openaiMicros: 113 * (medium ? 16_500 : 30_000) + quote.clips * 69_000,
+    });
+  }
   const first = update(sql, quote.jobId, { action: "begin" }, time).dispatch;
+  expect(first?.quote).toEqual(quote);
   expect(first?.previous).toEqual(dispatch?.previous);
   return quote;
 }
-function settle(
-  sql: SqlStorage,
+function receipt(
   q: BudgetQuote,
-  time: number,
   clips: ReviewedClip[],
   replay?: typeof mapped,
 ) {
   const reviewed = q.level === "medium" ? q.clips : clips.length;
+  const verificationMicros = 1_000 * reviewed;
   const done: Update = {
     action: "complete",
     cache: q.level === "medium",
-    ...(q.level === "medium" && { cachedClips: 20 }),
+    ...(q.level === "medium" && { cachedClips: 40 }),
     replay,
     result: {
       coverage: {
@@ -204,6 +225,7 @@ function settle(
         intervals: [{ start: 0, end: 3600 }],
       },
       reviewed,
+      verificationMicros,
       ...(!q.upgrade && {
         screening: {
           windows: 450,
@@ -211,8 +233,8 @@ function settle(
           audited: 0,
           reviewedFrames: 5 * reviewed,
           reviewedSeconds: 10 * reviewed,
-          openaiMicros: 10000,
-          anthropicMicros: 10000,
+          openaiMicros: 20_000,
+          wideMicros: 10_000,
         },
       }),
       clips,
@@ -223,8 +245,9 @@ function settle(
         processingMicros: q.processingMicros,
         attemptMicros: q.attemptMicros,
         recordingMicros: q.recordingMicros,
-        openaiMicros: (q.upgrade ? 0 : 10000) + 8000 * reviewed,
-        anthropicMicros: (q.upgrade ? 0 : 10000) + 1000 * reviewed,
+        openaiMicros:
+          (q.upgrade ? 0 : 20_000) + 8_000 * reviewed + verificationMicros,
+        anthropicMicros: 0,
       },
     },
   };
@@ -234,6 +257,16 @@ function settle(
     previous: "forged",
     replay: mapped,
   });
+  return done;
+}
+function settle(
+  sql: SqlStorage,
+  q: BudgetQuote,
+  time: number,
+  clips: ReviewedClip[],
+  replay?: typeof mapped,
+) {
+  const done = receipt(q, clips, replay);
   expect(update(sql, q.jobId, done, time).state).toBe("complete");
   return sql
     .exec<{ id: string }>(
@@ -245,6 +278,7 @@ function settle(
 }
 function reserve(sql: SqlStorage, archive = mapped, parent = cut(160, 170)) {
   const medium = start(sql, "medium", now - day);
+  expect(medium.clips).toBe(48);
   const [original] = settle(
     sql,
     medium,
@@ -253,7 +287,12 @@ function reserve(sql: SqlStorage, archive = mapped, parent = cut(160, 170)) {
     archive,
   );
   const deep = start(sql, "deep", now);
-  expect(deep.upgrade).toBe(true);
+  expect(deep).toMatchObject({
+    upgrade: true,
+    clips: 40,
+    downloads: 0,
+    footageMinutes: 0,
+  });
   return { medium: medium.jobId, original, deep };
 }
 function upgrade(
@@ -293,10 +332,15 @@ describe("Mapped scouting upgrades", () => {
     const id = await db((sql) => {
       const resumed = update(sql, deep.jobId, { action: "begin" }, now);
       expect(resumed.dispatch?.previous).toBe(medium);
+      expect(resumed.dispatch?.quote).toEqual(deep);
       expect(resumed.dispatch?.request).not.toHaveProperty("previous");
+      expect(resumed.dispatch?.request).not.toHaveProperty("profile");
       const [clip] = settle(sql, deep, now, [cut(190, 200)], mapped);
       if (!clip) throw Error("Missing reviewed clip");
       const history = videoJobs(sql, teamId);
+      expect(JSON.stringify(history)).not.toMatch(
+        /Micros|protocol|profile|skills|crossChecks/,
+      );
       expect(history.find((j) => j.id === deep.jobId)?.additionalReviews).toBe(
         1,
       );
@@ -365,6 +409,55 @@ describe("Mapped scouting upgrades", () => {
     ).toBe(false);
     expect((await read(id, "part=5")).status).toBe(404);
   });
+  it("keeps the original grant and settles only the known charge on an unverified cached receipt", async () => {
+    const { deep, medium, original, spent } = await db((sql) => ({
+      ...reserve(sql),
+      spent: getBudget(sql, teamId, now).spentMicros,
+    }));
+    if (!original) throw Error("Missing original clip");
+    const accepted = receipt(deep, [cut(190, 200)], mapped);
+    const incomplete = structuredClone(accepted);
+    delete incomplete.result.verificationMicros;
+    // Even after a restart, resending the corrected receipt cannot turn
+    // the failed delivery into a second charge or a new clip grant.
+    for (const done of [incomplete, accepted]) {
+      await evictDurableObject(workshop());
+      await runInDurableObject(workshop(), (_, state) => {
+        const { storage } = state;
+        const ticket = { guildId, teamId, id: deep.jobId };
+        expect(
+          commitReceipt(storage, ticket, runtime, now, true, done),
+        ).toEqual({ state: "failed" });
+        const { sql } = storage;
+        expect(getBudget(sql, teamId, now)).toMatchObject({
+          heldMicros: 0,
+          spentMicros: spent + totalCost(done.result.usage),
+          spent: { anthropicMicros: 0 },
+        });
+        expect(
+          videoJobs(sql, teamId).find((j) => j.id === deep.jobId),
+        ).toMatchObject({
+          state: "failed",
+          coverage: null,
+          clips: 0,
+          seen: 0,
+        });
+        expect(locate(sql, original)?.prefix).toBe(
+          archivePrefix(guildId, teamId, medium, false),
+        );
+        expect(locate(sql, deep.jobId)).toBeUndefined();
+        expect(
+          sql
+            .exec("SELECT active,cache FROM hone_jobs WHERE id=?", medium)
+            .one(),
+        ).toEqual({
+          active: 1,
+          cache: 40,
+        });
+      });
+    }
+  });
+
   it("denies a gap inside the required cut even on a direct map or movie request", async () => {
     const { medium, id } = await db((sql) => upgrade(sql));
     const prefix = archivePrefix(guildId, teamId, medium, false);

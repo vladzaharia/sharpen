@@ -58,6 +58,7 @@ describe("Hone navigation", () => {
       { page: "scrimmages", game: "2026-12-05", detail: "" },
       { page: "replays", game: "game-one", playerView: true, at: 49.25 },
       { page: "video", game: "game-two" },
+      { page: "video", detail: "scouting" },
       { page: "camera", game: "practice-three" },
       { page: "video" },
       { page: "camera" },

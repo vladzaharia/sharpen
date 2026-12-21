@@ -7,14 +7,13 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
-from test_reviewer import jpeg
-
 from reviewer import ReviewError, review
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import Track
 from reviewer.frames import _jpeg
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, packet
-from reviewer.providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, _requests
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, _requests
+from test_reviewer import jpeg
 
 DETAIL = 4 + 1 / 30
 TIMES = (0, 1, 2, 3.6, 4, DETAIL, 6, 7.8)
@@ -36,8 +35,7 @@ class DetailPacketTests(unittest.TestCase):
             "kind": "scrimmage",
             "expectedSide": "away",
             "maxClips": 1,
-            "openaiMicros": OPENAI_LIMIT,
-            "anthropicMicros": ANTHROPIC_LIMIT,
+            "openaiMicros": OPENAI_LIMIT + VERIFICATION_LIMIT,
             "numbers": [{"number": 23, "goalie": False}],
             "jerseyColors": {
                 "home": {"primary": "#880000", "secondary": "#ffffff"},
@@ -49,8 +47,8 @@ class DetailPacketTests(unittest.TestCase):
         self.actors = [Track(set(TIMES), {1, 6}, 23, {1, 3.6})]
 
     def test_each_interior_hd_frame_survives_without_marking_either_request(self) -> None:
-        self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 600))
-        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18_000, 1_800))
+        self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
         for t in TIMES[1:-1]:
             with self.subTest(detail=t):
                 clip = dict(self.clip, detailAt=t)
@@ -115,7 +113,7 @@ class DetailPacketTests(unittest.TestCase):
             ask.assert_not_called()
         self.assertFalse(caught.exception.uncertain)
         self.assertEqual(
-            (caught.exception.openaiMicros, caught.exception.anthropicMicros), (0, 0)
+            (caught.exception.openaiMicros, caught.exception.verificationMicros), (0, 0)
         )
 
     def test_detail_cannot_enable_scout_or_goalie_scrimmage_review(self) -> None:

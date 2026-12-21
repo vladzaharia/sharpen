@@ -8,28 +8,27 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from test_processor import FEED, START, answer, request
-from test_replay_encoder import clip
-from test_reviewer import jpeg
-
 import reviewer
 from processor import job
 from processor.contract import JobError
 from processor.replay_delivery import OwnArchive
 from processor.screening import Screening
 from reviewer.contract import Record, ReviewError
-from reviewer.providers import ANTHROPIC, OPENAI
+from reviewer.providers import OPENAI, SOL, TERRA
+from test_processor import FEED, START, answer, request
+from test_replay_encoder import clip
+from test_reviewer import jpeg
 from vision.screen import Still, Window
 
 ORIGIN = 1_000
 DEADLINE = ORIGIN + 10_800
-SCOUTS = (("medium", 40), ("deep", 60))
-PAIR = [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC]
+SCOUTS = (("medium", 80), ("deep", 120))
+PAIR = [(url, model) for model in (SOL, TERRA) for url in (OPENAI + "/input_tokens", OPENAI)]
 
 
 def screened(level: str, count: int, seconds: int = 5400) -> Record:
     windows = (seconds + 7) // 8
-    screening = ((windows + 3) // 4) * 1500
+    screening = ((windows + 3) // 4) * 3000
     return request(
         level=level,
         endsAt=START + seconds,
@@ -38,8 +37,7 @@ def screened(level: str, count: int, seconds: int = 5400) -> Record:
         windowSeconds=10800,
         maxClips=count,
         screenWindows=windows,
-        openaiMicros=count * 18000 + screening,
-        anthropicMicros=count * 1800 + screening,
+        openaiMicros=count * 69_000 + screening,
     )
 
 
@@ -99,8 +97,8 @@ class ScreenClockTests(TestCase):
     def test_short_window_declined_before_acquisition_but_exact_fit_admitted(self) -> None:
         # One 135 s routing wave, one 195 s pair, delivery and any first scout context.
         for order, minimum in (
-            (screened("medium", 40), 840),
-            (screened("deep", 60, 60), 600),
+            (screened("medium", 80), 840),
+            (screened("deep", 120, 60), 600),
             (screened("own", 1) | {"kind": "practice"}, 480),
         ):
             with (
@@ -137,7 +135,7 @@ class ScreenClockTests(TestCase):
                 self.assertEqual(until(rows, clip(450.25, 460.5)), DEADLINE - 150 - 2 * 520.25)
 
     def test_first_pair_checks_current_context_before_token_preflight(self) -> None:
-        order = screened("deep", 60)
+        order = screened("deep", 120)
         options = {**order, "scoutUntil": partial(job._scout_until, order, DEADLINE)}
         # This ten-second clip at the buzzer can retain exactly 70 seconds.
         last = DEADLINE - 150 - 2 * 70 - 195
@@ -157,7 +155,10 @@ class ScreenClockTests(TestCase):
                 [skipped, proposal], self.root, options, transport=transport
             )
         self.assertEqual(result["reviewed"], 1)
-        self.assertEqual([c.args[0] for c in transport.call_args_list], PAIR)
+        self.assertEqual(
+            [(c.args[0], c.args[2]["model"]) for c in transport.call_args_list], PAIR
+        )
+        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (5700, 1900))
 
     def test_ninety_minute_scan_and_strong_pairs_share_one_deadline(self) -> None:
         times = tuple(i * 1_000_000 + 500_000 for i in range(5400))
@@ -183,13 +184,13 @@ class ScreenClockTests(TestCase):
             starts = [10, 300, 130, 5390, *range(500, 500 + (count - 4) * 10, 10)]
             return {"coverage": coverage, "clips": [candidate(root, t) for t in starts]}
 
-        calls: list[str] = []
+        calls: list[tuple[str, str]] = []
 
         def send(url: str, headers: dict[str, str], body: Record) -> Record:
-            calls.append(url)
+            calls.append((url, body["model"]))
             reply = answer(url, headers, body)
-            if url == ANTHROPIC and calls.count(ANTHROPIC) == 2:
-                reply["stop_reason"] = "max_tokens"  # paid abstention at 300
+            if calls[-1] == (OPENAI, TERRA) and calls.count((OPENAI, TERRA)) == 2:
+                reply["status"] = "incomplete"  # paid abstention at 300
             return reply
 
         # [0,80) and [70,200) share ten seconds. The third pair fits exactly
@@ -231,5 +232,7 @@ class ScreenClockTests(TestCase):
                 receipt = result["screening"]
                 self.assertEqual((receipt["frames"], receipt["windows"]), (5400, 675))
                 self.assertEqual(receipt["reviewedSeconds"], 30)
-                self.assertEqual(result["openaiMicros"], 169 + 3 * 1900)
-                self.assertEqual(result["anthropicMicros"], 169 + 3 * 190)
+                self.assertEqual(receipt["openaiMicros"], 2 * 169)
+                self.assertEqual(receipt["wideMicros"], 169)
+                self.assertEqual(result["openaiMicros"], 2 * 169 + 3 * 5700)
+                self.assertEqual(result["verificationMicros"], 3 * 1900)
