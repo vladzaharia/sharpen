@@ -120,7 +120,7 @@ describe("Rally analysis history", () => {
     );
     expect(html).toContain("1 additional clip reviewed · 0 observations");
     expect(html).toContain("3 additional clips reviewed · 3 observations");
-    expect(html).not.toMatch(/screened|sampled|1:23|\$|USD/);
+    expect(html).not.toMatch(/screened|sampled|1:23|\$|USD|>Reviewed</);
   });
 
   it("preserves the original labels for older jobs in the same list", () => {

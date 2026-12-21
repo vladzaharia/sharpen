@@ -200,7 +200,8 @@ export function History({ desk }: { desk: Desk }) {
                 className="hv-job"
                 meta={<Summary job={j} />}
                 badge={
-                  j.state === "complete" && j.coverage?.screening
+                  j.state === "complete" &&
+                  (j.coverage?.screening || j.additionalReviews !== undefined)
                     ? undefined
                     : outcome(j.state, <Relay />)
                 }
