@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { ICE_ARENA_CHOICE, ICE_DATE_RANGE, ICE_KIND_CHOICE } from "../copy";
 import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
+import { rinkGuide } from "../core/rink-guides";
 import { InputError } from "../errors";
 import {
   type ArenaWeek,
@@ -48,6 +49,7 @@ export type IceTimesSession = {
   startsAt: number; // epoch s
   endsAt: number;
   surface: string | null;
+  lockerRooms?: string;
   name: string | null;
   group: SessionGroup | null; // only groups the server posts appear
   spots: Spots | null; // skaters for a drop-in
@@ -260,6 +262,7 @@ export function iceTimes(
               startsAt: s.startsAt,
               endsAt: s.endsAt,
               surface: s.surface ?? null,
+              ...(s.lockerRooms && { lockerRooms: s.lockerRooms }),
               name: s.name ?? null,
               group: s.group ?? null,
               spots: state === "started" ? null : (s.spots ?? null),
@@ -282,7 +285,11 @@ export function iceTimes(
       sessions.sort(compareSessions);
       return {
         rinkId: rink.id,
-        name: rink.name,
+        // One selection covers both Everett venues, even on a one-sheet day.
+        name:
+          rink.id === "everett"
+            ? `${rink.name} / ${rinkGuide("angel").name}`
+            : rink.name,
         ...(rink.region ? { region: rink.region } : {}),
         urls: Object.fromEntries(listings.map(({ kind, url }) => [kind, url])),
         listings,

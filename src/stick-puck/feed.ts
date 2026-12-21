@@ -118,6 +118,7 @@ type SessionRow = {
   starts_at: number;
   ends_at: number;
   surface: string | null;
+  locker_rooms: string | null;
   spots_left: number | null;
   spots_capacity: number | null;
   kind: SessionKind;
@@ -181,7 +182,7 @@ export class RinkFeed extends DurableObject<Env> {
       ctx.storage.sql.exec(
         "ALTER TABLE interest_servers ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
       );
-    // Tables made before spots or drop-ins lack the columns.
+    // Older feeds can lack availability, drop-in or room information.
     const columns = ctx.storage.sql
       .exec<{ name: string }>("PRAGMA table_info(sessions)")
       .toArray()
@@ -194,6 +195,7 @@ export class RinkFeed extends DurableObject<Env> {
       ["session_group", "TEXT"],
       ["goalies_left", "INTEGER"],
       ["goalies_capacity", "INTEGER"],
+      ["locker_rooms", "TEXT"],
     ] as const)
       if (!columns.includes(column))
         ctx.storage.sql.exec(
@@ -447,6 +449,7 @@ export class RinkFeed extends DurableObject<Env> {
         startsAt: row.starts_at,
         endsAt: row.ends_at,
         ...(row.surface === null ? {} : { surface: row.surface }),
+        ...(row.locker_rooms && { lockerRooms: row.locker_rooms }),
         ...(row.spots_left === null
           ? {}
           : {
@@ -513,6 +516,7 @@ export class RinkFeed extends DurableObject<Env> {
             s.name ?? null,
             s.group ?? null,
             s.goalies ? [s.goalies.left, s.goalies.capacity ?? null] : null,
+            ...(s.lockerRooms ? [s.lockerRooms] : []),
           ]),
           rinks.map((r) => [
             r.id,
@@ -1326,7 +1330,7 @@ export class RinkFeed extends DurableObject<Env> {
       for (const s of sessions)
         if (s.startsAt >= lo && s.startsAt < hi)
           this.sql.exec(
-            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface, spots_left, spots_capacity, kind, name, session_group, goalies_left, goalies_capacity) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface, spots_left, spots_capacity, kind, name, session_group, goalies_left, goalies_capacity, locker_rooms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             s.rinkId,
             s.ref,
             s.startsAt,
@@ -1339,6 +1343,7 @@ export class RinkFeed extends DurableObject<Env> {
             s.group ?? null,
             s.goalies?.left ?? null,
             s.goalies?.capacity ?? null,
+            s.lockerRooms ?? null,
           );
       this.dropCursor(cursor.request.key);
     });

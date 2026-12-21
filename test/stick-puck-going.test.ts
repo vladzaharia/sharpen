@@ -476,6 +476,7 @@ describe("the private Going message", () => {
             ...s,
             surface:
               s.startsAt * 1000 <= Date.now() ? "Community Rink" : "Main Rink",
+            lockerRooms: "1 & 3",
           }
         : s,
     );
@@ -488,6 +489,7 @@ describe("the private Going message", () => {
     expect(options.length).toBeGreaterThan(0);
     for (const option of options) {
       expect(option.label).toContain(" · Main Rink");
+      expect(option.description).toBe("Locker rooms 1 & 3");
       expect(option.label.length).toBeLessThanOrEqual(100);
     }
   });

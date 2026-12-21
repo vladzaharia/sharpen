@@ -828,6 +828,10 @@ export const jerseyName = (value: string) =>
     : value;
 
 export const ROOM_MAX = 32;
+export const POSTED_BY_RINK = "Posted by the rink";
+export const iceRoomHeading = (rooms?: string) =>
+  rooms?.includes("&") ? "Locker rooms" : "Locker room";
+
 /** A locker room as people say it: "LR5", "Locker Room 6" and "5" read "Locker room N"; anything else stays as typed. */
 export const lockerRoomName = (raw: string) => {
   const value = raw.trim();
