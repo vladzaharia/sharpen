@@ -47,6 +47,39 @@
     color: var(--hone-accent);
     font-size: var(--text-md);
   }
+  .hone-skate-film {
+    display: grid;
+    gap: var(--space-sm);
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-sm);
+  }
+  .hone-skate-line {
+    display: block;
+    inline-size: min(100%, 27rem);
+    justify-self: center;
+  }
+  .hone-skate-caption {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+    align-items: center;
+    font-weight: var(--weight-strong);
+  }
+  .hone-review-home .game-figures {
+    margin-block-end: var(--space-sm);
+  }
+  .hone-review-home .hone-heading {
+    min-block-size: var(--control-height);
+  }
+  @container hone-screen (inline-size < 46rem) {
+    .hone-review-home .hone-column {
+      display: contents;
+    }
+    .hone-review-home .hone-column:last-child > :first-child {
+      grid-row: 2;
+    }
+  }
   .hone-hub:focus {
     outline: none;
   }
@@ -247,6 +280,13 @@
   }
   .hone-today :is(h2, p) {
     margin: 0;
+  }
+  .hone-review-home .hone-today {
+    gap: calc(var(--space-sm) + var(--space-xs));
+  }
+  .hone-review-home .hone-today p {
+    line-height: var(--leading);
+    font-weight: 400;
   }
   .hone-today .hone-read {
     display: flex;

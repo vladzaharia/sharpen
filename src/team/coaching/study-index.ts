@@ -22,7 +22,7 @@ import {
   type MotionAccumulator,
   newMotion,
 } from "./study-motion";
-import { chartCoverage, type PairCoverage } from "./study-shifts";
+import { chartCoverage } from "./study-shifts";
 import { activeStudy, hasStudies, studyWake } from "./study-store";
 import {
   type StudyBucket as Bucket,
@@ -49,7 +49,12 @@ type Work = {
 export type StudyPlay = Pick<
   ReplayPlay,
   "title" | "cue" | "rep" | "drill" | "count" | "start" | "end"
-> & { at: number; index: number; step: number };
+> & {
+  at: number;
+  index: number;
+  step: number;
+  scene?: { focus: string; read: string; limit: string };
+};
 export type StudyLessons = {
   plays: StudyPlay[];
   highlights: ReplayHighlight[];
@@ -134,6 +139,7 @@ async function lessons(
         plays.push({
           index: i,
           step: Math.floor(p.steps.length / 2),
+          scene: { focus: p.focus, read: step.read, limit: p.limit },
           title,
           rep,
           cue,
@@ -149,11 +155,11 @@ async function lessons(
 
 async function examine(
   bucket: Bucket,
-  work: Work,
+  work: Pick<Work, "cursor" | "manifest" | "progress">,
   loc: ReplayLocation,
   live: () => boolean,
   yieldBatch: () => boolean,
-  coverage?: PairCoverage,
+  coverage?: ReturnType<typeof chartCoverage>,
 ) {
   const raw = await read(bucket, `${loc.prefix}index.json`, manifestBytes);
   if (!live()) return;
@@ -204,7 +210,8 @@ async function examine(
           index,
           p,
           p.plain ? [] : (ticks as Parameters<typeof addMotion>[3]),
-          coverage,
+          coverage?.pairs,
+          coverage?.window,
         );
       }
     }
@@ -212,7 +219,7 @@ async function examine(
   if (end < index.parts.length)
     return { manifest, progress: JSON.stringify(motion), end };
   const guide = await lessons(bucket, loc, index);
-  const totals = finishMotion(motion, coverage);
+  const totals = finishMotion(motion, coverage?.pairs);
   return {
     manifest,
     progress: null,
@@ -257,9 +264,57 @@ export async function drainStudies(
           restartStudy(storage, check, clock(), current);
           return;
         }
+        if (
+          current &&
+          loc.history &&
+          check.status === "ready" &&
+          check.progress &&
+          live()
+        ) {
+          const result = await examine(
+            bucket,
+            check,
+            loc,
+            live,
+            () => clock() >= nowMs + 5000,
+            chartCoverage(sql, check.team_id, check.source),
+          );
+          if (!result || !live()) return;
+          if (result.progress !== null) {
+            sql.exec(
+              `UPDATE hone_studies SET cursor=?,progress=?,check_at=? WHERE id=? AND lease=?`,
+              result.end,
+              result.progress,
+              clock() + 250,
+              check.id,
+              check.lease,
+            );
+            return;
+          }
+          const final = await inventory(bucket, loc.prefix, live);
+          if (!final || !live()) return;
+          if (final !== current) {
+            restartStudy(storage, check, clock(), final);
+            return;
+          }
+          // The extra route examples are for review only. Never recalculate
+          // draft weights or replace confirmed pairs during a review upgrade.
+          sql.exec(
+            `UPDATE hone_studies SET cursor=?,progress=NULL,lessons=?,
+            motion=json_patch(motion,json_object('routes',json(?)->'$.routes')),check_at=?
+            WHERE id=? AND lease=?`,
+            result.end,
+            result.lessons,
+            result.motion,
+            clock() + checkAfter,
+            check.id,
+            check.lease,
+          );
+          return;
+        }
       }
     } catch {
-      // No evidence changes on a failed listing.
+      // Leave the published edition intact on a failed read.
       delay = 3600000;
     }
     if (active())

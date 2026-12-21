@@ -5,6 +5,7 @@ import { teamMembership } from "../league/matching";
 import { lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
 import { chartColors } from "./chart-colors";
+import { onSheet } from "./replay-motion";
 import { validColor } from "./replay-print";
 import {
   sameSession,
@@ -19,6 +20,7 @@ import {
   type ScrimmageReport,
   scrimmageKey,
 } from "./scrimmage-types";
+import { type SkatingRead, shiftWindow } from "./study-skating";
 import { teamNumbers } from "./team-numbers";
 import type { CoachingActor } from "./view";
 
@@ -75,11 +77,13 @@ export function scrimmageHistory(
       report: string;
       revision: number;
       jerseys: string | null;
+      routes: string | null;
       plays: number | null;
       highlights: number | null;
     }>(
       `SELECT s.local_date date, s.report, s.revision,
         CASE WHEN json_valid(d.motion) THEN d.motion->'$.jerseys' END jerseys,
+        CASE WHEN json_valid(d.motion) THEN d.motion->'$.routes' END routes,
         CASE WHEN json_valid(d.lessons) THEN json_array_length(d.lessons,'$.plays') END plays,
         CASE WHEN json_valid(d.lessons) THEN json_array_length(d.lessons,'$.highlights') END highlights
       FROM hone_scrimmages s
@@ -152,6 +156,13 @@ export function scrimmageHistory(
     if (row.plays !== null && row.highlights !== null)
       session.study = { plays: row.plays, highlights: row.highlights };
     const matched = links.filter((l) => l.date === date);
+    const readings: SkatingRead[] | null = row.routes
+      ? JSON.parse(row.routes)
+      : null;
+    const window =
+      Array.isArray(readings) && readings.length
+        ? shiftWindow(session.skaters)
+        : undefined;
     const measured =
       row.jerseys &&
       matched.some((l) => l.automatic && l.confirmed && !l.hidden)
@@ -204,6 +215,54 @@ export function scrimmageHistory(
           !a.readOnly &&
           eligible.has(personId) &&
           (options.length || selected !== undefined);
+        if (
+          confirmed &&
+          ready &&
+          !hidden &&
+          validColor(selected) &&
+          readings &&
+          window &&
+          options.includes(selected) &&
+          (a.staff ? eligible.has(personId) : personId === a.personId)
+        ) {
+          for (const r of readings)
+            if (
+              r?.number === number &&
+              r.color === selected &&
+              Number.isSafeInteger(r.shift) &&
+              r.shift > 0 &&
+              ["inside", "wide", "through"].includes(r.move) &&
+              Number.isFinite(r.at) &&
+              r.at >= 0 &&
+              Number.isFinite(r.end) &&
+              r.end > r.at &&
+              r.end < endsAt - startsAt &&
+              Array.isArray(r.line) &&
+              r.line.length >= 2 &&
+              r.line.length <= 101 &&
+              r.line.every(
+                (p) =>
+                  Array.isArray(p) && p.length === 2 && onSheet(p[0], p[1]),
+              ) &&
+              window(
+                number,
+                Math.round(r.at * 1e6),
+                Math.round(r.end * 1e6),
+              ) === r.shift
+            ) {
+              session.routes ??= [];
+              const { number, color, shift, move, at, end, line } = r;
+              session.routes.push({
+                number,
+                color,
+                shift,
+                move,
+                at,
+                end,
+                line,
+              });
+            }
+        }
         return {
           number,
           personId,

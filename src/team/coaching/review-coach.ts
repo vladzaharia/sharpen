@@ -2,6 +2,7 @@ import { filmClock } from "../film-facts";
 import { timedShifts, zoneLean } from "../film-plan";
 import { comparisonGames, count, roleOf } from "./reads";
 import { reviewTotals } from "./review-summary";
+import { skatingReview } from "./skating-review";
 import {
   type EvidenceGame,
   type Finding,
@@ -9,7 +10,7 @@ import {
   type Metric,
   topics,
 } from "./topics";
-import type { Recap } from "./view";
+import type { HoneData, Recap } from "./view";
 
 type Note = { heading: string; text: string };
 type Advice = {
@@ -304,8 +305,30 @@ function fromFilm({
   return { notes, next: plan.during, drill, goalie };
 }
 
-export function overallReview(findings: Finding[], reviews: Recap[]) {
+export function overallReview(
+  findings: Finding[],
+  reviews: Recap[],
+  viewer?: { data: HoneData; staff: boolean },
+) {
   const groups = reviewTotals(reviews);
-  const advice = decisions(findings) ?? (groups[0] && fromFilm(groups[0]));
-  return { advice, groups };
+  const recent = groups[0];
+  const graded = decisions(findings);
+  const skating =
+    !graded && viewer && recent?.unit === "scrimmage" && !recent.goalie
+      ? skatingReview(viewer, recent.rows)
+      : undefined;
+  const advice: Advice | undefined =
+    graded ??
+    (skating
+      ? {
+          notes: [
+            { heading: skating.cue.title, text: skating.summary },
+            { heading: "What to watch", text: skating.cue.question },
+          ],
+          goalie: false,
+          next: skating.cue.next,
+          drill: skating.cue.drill,
+        }
+      : recent && fromFilm(recent));
+  return { advice, groups, skating };
 }

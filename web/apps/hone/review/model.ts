@@ -12,7 +12,8 @@ import {
   shirtColors,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
-import { personalSession } from "../../../../src/team/coaching/review-summary";
+import { linkedSession } from "../../../../src/team/coaching/skating-review";
+import type { RouteKind } from "../../../../src/team/coaching/study-skating";
 import type {
   Finding,
   Metric,
@@ -56,13 +57,13 @@ export function playerReplay(
   if (available?.length === 1 && available[0])
     return { page: "replays", game: available[0].id, at: 0, playerView: true };
   if (!recap || recap.gameId !== game) return;
-  const session = personalSession({ data, staff }, recap);
+  const session = linkedSession({ data, staff }, recap);
   if (session)
     return {
       page: "scrimmages",
       game: session.date,
       at: 0,
-      detail: String(session.myNumber),
+      detail: String(recap.number),
       playerView: true,
     };
 }
@@ -109,7 +110,7 @@ export type Subject =
 
 export type Page =
   | { name: "prep"; phase?: number; key?: Metric | null }
-  | { name: "review"; player?: string; game?: string }
+  | { name: "review"; player?: string; game?: string; move?: RouteKind }
   | { name: "team" | "players" | "scouting" | "matchups"; game?: string }
   | {
       name: "opponent";
@@ -147,6 +148,7 @@ export type ReviewReturn = {
 export type Surface = Pick<ReviewProps, "data" | "staff"> & {
   busy?: boolean;
   reports?: ReviewProps["reports"];
+  skating?: { move?: RouteKind; choose: (move: RouteKind) => void };
   visit?: (target: Visit) => void;
   replay?: (visit: PlayerReplay) => void;
   learn?: (detail: string) => void;

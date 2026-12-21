@@ -5,23 +5,38 @@ import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../src/copy";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
-import { clipSources } from "../../../src/team/coaching/practice-reads";
+import {
+  clipSources,
+  trainingPosition,
+} from "../../../src/team/coaching/practice-reads";
 import { count, gameDates } from "../../../src/team/coaching/reads";
 import {
   reviewHistory,
   reviewRange,
 } from "../../../src/team/coaching/review-summary";
-import { sessionJersey } from "../../../src/team/coaching/scrimmage-types";
+import {
+  scrimmageKey,
+  sessionJersey,
+} from "../../../src/team/coaching/scrimmage-types";
+import { skatingReview } from "../../../src/team/coaching/skating-review";
 import { topics } from "../../../src/team/coaching/topics";
 import { draftSummary } from "../../../src/team/smartmatch/reasons";
 import { workouts } from "../../../src/training/away/presets";
 import { quickSessions } from "../../../src/training/sessions";
 import { goaliePace } from "../../../src/training/summary";
+import { GameFigures } from "../../brand/game-figures";
 import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch } from "../../workspace";
 import { reviewedUnit, sampleScope } from "./card";
-import { clock, type HubData, iceTime, type Screen, when } from "./data";
+import {
+  clock,
+  type HubData,
+  iceTime,
+  type Screen,
+  type Visit,
+  when,
+} from "./data";
 import { DraftSheet } from "./draft";
 import { sources } from "./focus/model";
 import { DrillPreview } from "./lesson/preview";
@@ -30,6 +45,7 @@ import { type Origin, useOrigin } from "./return";
 import type { FilmExample } from "./review/model";
 import { ReviewMatch } from "./scrimmages/match";
 import { scoring } from "./scrimmages/score";
+import { SkateFilm } from "./skating";
 import { choices, setupCode } from "./training-choice";
 
 export type HomeProps = {
@@ -38,6 +54,7 @@ export type HomeProps = {
   go: (page: Screen, detail?: string, player?: string) => void;
   examples: (example: FilmExample) => void;
   jump?: (jump: LearningJump, study?: string) => void;
+  visit?: (target: Visit) => void;
   send: (change: PracticeChange) => Promise<boolean>;
   busy: boolean;
   picker?: ReactNode;
@@ -202,7 +219,8 @@ export function ScrimmageList({
   go,
   staff,
   extended,
-}: HomeProps & { extended?: boolean }) {
+  featured,
+}: HomeProps & { extended?: boolean; featured?: boolean }) {
   const sessions = data.scrimmages?.sessions;
   if (!sessions?.length) return null;
   const mine = staff
@@ -215,6 +233,8 @@ export function ScrimmageList({
       });
   const linked = mine.length > 0;
   const visible = linked ? mine.map(({ session }) => session) : sessions;
+  const seconds = mine.reduce((n, m) => n + m.skater.seconds, 0);
+  const shifts = mine.reduce((n, m) => n + m.skater.shifts, 0);
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -231,19 +251,23 @@ export function ScrimmageList({
       {!staff && data.scrimmages?.reviewRoster && (
         <ReviewMatch guild={data.guildId} />
       )}
-      {mine.length >= 2 && (
-        <div className="hone-ice-time">
-          <strong>
-            {clock(mine.reduce((n, m) => n + m.skater.seconds, 0))} on ice
-          </strong>
-          <span>
-            {plural(
-              mine.reduce((n, m) => n + m.skater.shifts, 0),
-              "shift",
-            )}{" "}
-            · {plural(mine.length, "scrimmage")}
-          </span>
-        </div>
+      {featured && shifts > 0 ? (
+        <GameFigures
+          items={[
+            { value: clock(seconds), label: "Total ice" },
+            { value: shifts, label: shifts === 1 ? "Shift" : "Shifts" },
+            { value: clock(Math.round(seconds / shifts)), label: "Avg shift" },
+          ]}
+        />
+      ) : (
+        mine.length >= 2 && (
+          <div className="hone-ice-time">
+            <strong>{clock(seconds)} on ice</strong>
+            <span>
+              {plural(shifts, "shift")} · {plural(mine.length, "scrimmage")}
+            </span>
+          </div>
+        )
       )}
       <RowList
         className={linked ? undefined : "hone-scrimmage-list"}
@@ -252,6 +276,12 @@ export function ScrimmageList({
       >
         {visible.slice(0, linked ? 3 : extended ? 6 : 2).map((s) => {
           const me = !staff && s.skaters.find((p) => p.number === s.myNumber);
+          const review =
+            featured &&
+            me &&
+            reviewHistory(data, false)?.find(
+              (r) => r.gameId === scrimmageKey(s.date),
+            );
           return (
             <ListRow
               key={s.date}
@@ -265,7 +295,11 @@ export function ScrimmageList({
               open={
                 <button
                   type="button"
-                  onClick={() => go("scrimmages", s.date)}
+                  onClick={() =>
+                    review
+                      ? go("review", review.gameId)
+                      : go("scrimmages", s.date)
+                  }
                 />
               }
             />
@@ -276,7 +310,14 @@ export function ScrimmageList({
   );
 }
 
-function ReviewLinks({ data, staff, go, selection }: Selected) {
+function ReviewLinks({
+  data,
+  staff,
+  go,
+  visit,
+  selection,
+  featured,
+}: Selected & { featured?: boolean }) {
   const { evidence: e } = data;
   const reviews = reviewHistory(data, staff);
   const games = gameDates(
@@ -302,8 +343,12 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
       data.next.spot ||
       staff);
   const personal =
-    recent && (staff || !(shown === "review" && data.last?.id === recent.id));
+    !featured &&
+    recent &&
+    (staff || !(shown === "review" && data.last?.id === recent.id));
   const reviewed = clipSources(data, staff).length > 0;
+  const archive = data.scrimmages?.sessions;
+  const summary = !!archive?.length && visit;
   const available = data.learning;
   const mine = staff ? undefined : available?.personal;
   const cue = available?.team;
@@ -325,6 +370,7 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
     !prep &&
     !personal &&
     !reviewed &&
+    !summary &&
     !data.replays?.length &&
     !more &&
     !team &&
@@ -413,6 +459,29 @@ function ReviewLinks({ data, staff, go, selection }: Selected) {
           <ListRow
             name="Reviewed clips"
             open={<button type="button" onClick={() => go("watch")} />}
+          />
+        )}
+        {summary && (
+          <ListRow
+            name="Scrimmage reviews"
+            meta={reviewRange(
+              archive.map((s) => ({
+                id: scrimmageKey(s.date),
+                at: s.startsAt,
+                title: s.opponent,
+              })),
+            )}
+            open={
+              <button
+                type="button"
+                onClick={() =>
+                  visit({
+                    page: "findings",
+                    filters: { subject: "recordings" },
+                  })
+                }
+              />
+            }
           />
         )}
         {data.replays?.[0] && (
@@ -655,6 +724,14 @@ export function Hub(props: HomeProps) {
   const archive = !!data.scrimmages?.sessions.length;
   const feature = plan || !plus || (!focus && !archive);
   const archiveFirst = archive && !feature && !focus;
+  const skating =
+    plus &&
+    !staff &&
+    archive &&
+    !plan &&
+    (!focus || selection.coach?.suggested) &&
+    trainingPosition(data, staff) === "skater" &&
+    skatingReview(props, reviewHistory(data, false) ?? []);
   const practice = (
     <Practice {...props} withPlan={!feature} shortcuts={archiveFirst} />
   );
@@ -686,7 +763,31 @@ export function Hub(props: HomeProps) {
           <Button onClick={() => go("goalies")}>Goalies</Button>
         </div>
       )}
-      {plus ? (
+      {skating ? (
+        <div className="hone-grid hone-dashboard hone-review-home">
+          <div className="hone-column">
+            <Panel className="hone-today">
+              <h2>{skating.cue.title}</h2>
+              <p>{skating.summary}</p>
+              <SkateFilm
+                example={skating.first}
+                visit={props.visit}
+                busy={props.busy}
+              />
+              <p>{skating.cue.next}</p>
+              <Button variant="primary" onClick={() => go("findings")}>
+                My review
+              </Button>
+            </Panel>
+            <ReviewLinks {...props} selection={selection} featured />
+            <Games {...props} />
+          </div>
+          <div className="hone-column">
+            <ScrimmageList {...props} featured />
+            <Practice {...props} withPlan shortcuts />
+          </div>
+        </div>
+      ) : plus ? (
         <div className="hone-grid hone-dashboard">
           <div className="hone-column">
             {feature ? (

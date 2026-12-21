@@ -62,6 +62,49 @@
     margin-block-start: var(--space-sm);
     padding-block-start: var(--space-sm);
   }
+  .hr-personal .hr-read-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--control-gap);
+  }
+  .hr-personal .hr-read-heading .icon-button {
+    color: var(--accent);
+  }
+  .hr-personal .hr-shift-row,
+  .hr-personal .hr-shift-actions,
+  .hr-personal .hr-shift-moves {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+  }
+  .hr-personal .hr-shift-row {
+    justify-content: space-between;
+    padding-block: var(--space-sm);
+    row-gap: var(--space-xs);
+  }
+  .hr-personal .hr-shift-row + .hr-shift-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .hr-personal .hr-shift-moves {
+    flex: 1 0 100%;
+    row-gap: 0;
+    margin-inline-start: calc(-1 * var(--space-sm));
+  }
+  .hr-shift-moves .button {
+    padding-inline: var(--space-sm);
+    color: var(--accent);
+  }
+  .hr-personal .hr-skating .game-figures > div {
+    flex: 1 1 0;
+    min-inline-size: min-content;
+  }
+  @container figures (inline-size < 21rem) {
+    .hr-personal .hr-skating .game-figures:has(> :nth-child(4)) > div {
+      flex-basis: 50%;
+    }
+  }
   .hone-review .hr-bio {
     align-items: center;
   }

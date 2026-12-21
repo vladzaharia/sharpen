@@ -209,6 +209,65 @@ describe("Dated roster matches with measured sweaters", () => {
     await db((sql) => insert(sql));
   });
 
+  it("only releases routes inside the linked shift with its currently confirmed color and number", async () => {
+    await indexChart();
+    const route = {
+      number: 0,
+      color: 9,
+      shift: 1,
+      move: "inside",
+      at: 4,
+      end: 9,
+      line: [
+        [100, 320],
+        [160, 180],
+        [205, 100],
+      ],
+    };
+    const other = { ...route, number: 8 };
+    const samples = [
+      { ...route, ignore: "unprojected" },
+      other,
+      { ...route, line: [[100, 320], null] },
+      {
+        ...route,
+        line: [
+          [100, 320],
+          [999, 999],
+        ],
+      },
+      {
+        ...route,
+        line: [
+          [100, 320],
+          [205, 100, 6],
+        ],
+      },
+      { ...route, line: [] },
+      { ...route, color: 4 },
+      { ...route, shift: 2 },
+      { ...route, end: 119 },
+    ];
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET motion=json_set(motion,'$.routes', json(?))",
+        JSON.stringify(samples),
+      ),
+    );
+    expect((await session()).routes).toEqual([route]);
+    expect((await session("b")).routes).toEqual([other]);
+    expect((await session("d", date, true)).routes).toEqual([route, other]);
+    const version = (await read()).reviewVersions?.[scrimmageKey(date)];
+    await read("a", false, {
+      requestId: crypto.randomUUID(),
+      action: "dispute",
+      game: scrimmageKey(date),
+      version,
+    });
+    expect((await session()).routes).toBeUndefined();
+    expect((await session("d", date, true)).routes).toEqual([other]);
+  });
+
   it("uses the four team prints even when the opposing #0 has the longest track", async () => {
     expect(await session()).not.toHaveProperty("myColor");
     const motion = await indexChart();

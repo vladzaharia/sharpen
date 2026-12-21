@@ -40,7 +40,10 @@ export function suggestedMoment(data: HoneData, staff: boolean) {
   )
     return;
   const role = trainingPosition(data, staff);
-  const example = data.learning.cards.find((c) => c.role === role);
+  // A shift chart can precede the film. It has no replay of its own.
+  const example = data.learning.cards.find(
+    (c) => c.role === role && c.source !== "report",
+  );
   if (
     example &&
     (example.source === "play" || example.source === "highlight") &&

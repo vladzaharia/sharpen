@@ -19,10 +19,14 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import {
-  personalSession,
   reviewHistory,
   reviewRange,
 } from "../../../../src/team/coaching/review-summary";
+import {
+  linkedSession,
+  reviewColor,
+  skatingReview,
+} from "../../../../src/team/coaching/skating-review";
 import {
   type Finding,
   isRisk,
@@ -39,8 +43,7 @@ import {
   skaterLine,
 } from "../../../brand/game-figures";
 import { dayLabel, plural, stamp } from "../../../team/format";
-import { Example, suggested } from "../learn/team-film";
-import { learningVisit, opportunityFor } from "../learning";
+import { opportunityFor } from "../learning";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
@@ -64,6 +67,8 @@ import {
 import { Overall } from "./overall";
 import styles from "./personal.css?url";
 import { opponentCues } from "./preparation";
+import { ScrimmageFilm } from "./scrimmage-film";
+import { ReviewShifts, SkatingAdvice, skatingChoice } from "./skating";
 
 function PersonalStyles() {
   return styles ? (
@@ -531,12 +536,11 @@ export function PlayerReview({
       self?.number,
     );
     const recap = date && reviews.find((r) => r.gameId === date.id);
-    const session = recap && personalSession(surface, recap);
+    const session = recap && linkedSession(surface, recap);
+    const sweater = session && recap && reviewColor(surface, session, recap);
     const color =
       jersey?.color ??
-      (session && jersey && validColor(session.myColor)
-        ? shirtColors[session.myColor]
-        : undefined);
+      (jersey && validColor(sweater) ? shirtColors[sweater] : undefined);
     return (
       <header className="hr-grid hr-bio">
         {reports?.picker || (
@@ -605,8 +609,19 @@ export function PlayerReview({
   const improve = (f: Finding) =>
     isRisk(f.key) ? f.hits > 0 : f.hits < f.seen;
   const official = review ? review.official : recent?.official;
-  const session = review && personalSession(surface, review);
-  const example = session && suggested(surface, [session], true);
+  const session = review && linkedSession(surface, review);
+  const skating =
+    session && review && !focus
+      ? skatingChoice(skatingReview(surface, [review]), surface)
+      : undefined;
+  const chart =
+    session &&
+    review &&
+    !focus &&
+    surface.visit &&
+    session.skaters.some(
+      (p) => p.number === review.number && p.shiftStarts.length,
+    );
   const onReport =
     !staff && (!!review || findings.length > 0) && report(date.id);
 
@@ -614,7 +629,7 @@ export function PlayerReview({
     <div className="hr-grid hr-personal">
       <PersonalStyles />
       {header(review?.name ?? self?.name ?? "Player", role, date)}
-      {(review || official) && (
+      {!chart && (review || official) && (
         <div className="hr-grid hr-overview">
           {review && facts && (
             <Measured key={review.gameId} review={review} facts={facts} />
@@ -624,6 +639,7 @@ export function PlayerReview({
       )}
       <div className="hr-stack">
         {!staff && <GameCues surface={surface} game={date.id} />}
+        {skating && <SkatingAdvice dated skating={skating} surface={surface} />}
         {surface.replay && destination && (
           <div className="hr-lesson-actions">
             <Button onClick={() => surface.replay?.(destination)}>
@@ -635,8 +651,8 @@ export function PlayerReview({
                   surface.visit?.({
                     page: "scrimmages",
                     game: session.date,
-                    detail: String(session.myNumber),
-                    followMine: true,
+                    detail: String(review?.number),
+                    followMine: !staff,
                   })
                 }
               >
@@ -645,35 +661,43 @@ export function PlayerReview({
             )}
           </div>
         )}
-        <Coaching
-          surface={surface}
-          subject={subject}
-          focus={focus}
-          review={review}
-          game={date.id}
-        />
+        {!skating && (
+          <Coaching
+            surface={surface}
+            subject={subject}
+            focus={focus}
+            review={review}
+            game={date.id}
+          />
+        )}
+        {session && (
+          <ScrimmageFilm
+            key={date.id}
+            session={session}
+            surface={surface}
+            linkedNumber={review?.number}
+          />
+        )}
         {onReport && (
           <Button variant="quiet" onClick={onReport}>
             Report a wrong jersey
           </Button>
         )}
       </div>
-      <div className="hr-stack">
+      <div className="hr-stack hr-skating">
+        {chart && review && facts && session && (
+          <>
+            <Measured review={review} facts={facts} chart />
+            <ReviewShifts
+              session={session}
+              number={review.number}
+              examples={skating?.examples ?? []}
+              surface={surface}
+            />
+          </>
+        )}
         {review && facts && (
           <IceDetails key={review.gameId} review={review} facts={facts} />
-        )}
-        {example && surface.learn && (
-          <Example
-            item={example.item}
-            staff={staff}
-            practice={surface.learn}
-            jump={
-              surface.visit
-                ? (source, study) =>
-                    surface.visit?.(learningVisit(source, study))
-                : undefined
-            }
-          />
         )}
         {id && (
           <Control times={data.evidence?.times} game={date.id} player={id} />
