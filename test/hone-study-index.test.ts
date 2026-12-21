@@ -32,7 +32,11 @@ import {
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { coachingPanel } from "../src/team/coaching/service";
 import { drainStudies } from "../src/team/coaching/study-index";
-import { studyAlarm, studyWake } from "../src/team/coaching/study-store";
+import {
+  refreshScrimmageReviews,
+  studyAlarm,
+  studyWake,
+} from "../src/team/coaching/study-store";
 import { honeView } from "../src/team/coaching/view";
 import { editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -965,6 +969,11 @@ describe("Historical clocks and teaching metadata", () => {
           start: 0,
           end: 6,
           title: "First pass",
+          scene: {
+            focus: "Look up",
+            read: "Check pressure",
+            limit: "Sampled play",
+          },
           cue: "Scan early",
           rep: "Find an outlet",
           drill: 1,
@@ -1134,6 +1143,114 @@ describe("Replay study rechecks", () => {
     expect.assert(at !== undefined);
     return at;
   }
+
+  it("upgrades existing scrimmage film in place across leases, without losing a pinned example or changing shared ice", async () => {
+    await db(({ sql }) => insertHistory(sql));
+    await store(history, manifest(9, seconds));
+    await put(`${history}plays.json`, [teachingPlay(3)]);
+    for (let part = 0; part < 2; part++) {
+      const ticks = readings(2);
+      for (const [j, tick] of ticks.entries()) {
+        const spot = tick[4]?.[0];
+        if (spot) spot[6] = Math.min(315, (part * 10 + j) * 19);
+      }
+      await put(`${history}${part}.json`, ticks);
+    }
+    const ready = await step((await step(now)).due);
+    const motion = JSON.parse(ready.motion ?? "null");
+    expect(motion.routes).toEqual([
+      expect.objectContaining({ number: 0, color: 9, move: "wide", shift: 1 }),
+    ]);
+    const upgrade = "team-0063-scrimmage-reviews";
+    await db(async (storage) => {
+      const { sql } = storage;
+      sql.exec(
+        "UPDATE hone_studies SET motion=json_remove(motion,'$.routes'), lessons=json_remove(lessons,'$.plays[0].scene')",
+      );
+      sql.exec("DELETE FROM _migrations WHERE name=?", upgrade);
+      await storage.deleteAlarm();
+    });
+    await evictDurableObject(workshop());
+    expect(await next()).toBe(1);
+    expect(await alarm()).toBe(now + 250);
+    expect(
+      await db(({ sql }) =>
+        sql.exec("SELECT module FROM _migrations WHERE name=?", upgrade).one(),
+      ),
+    ).toEqual({ module: "team" });
+    vi.setSystemTime(now + 250);
+    expect(await runDurableObjectAlarm(workshop())).toBe(true);
+    const during = await current();
+    expect(during).toMatchObject({ status: "ready", cursor: 8, id: ready.id });
+    expect(during.progress).not.toBeNull();
+    expect(during.lessons).toContain("Scan early");
+    expect(during.motion).not.toContain("routes");
+    await evictDurableObject(workshop());
+    const resume = await next();
+    expect.assert(resume !== undefined);
+    const complete = await step(resume);
+    expect(complete).toMatchObject({
+      status: "ready",
+      cursor: 9,
+      id: ready.id,
+      progress: null,
+    });
+    expect(JSON.parse(complete.motion ?? "null")).toEqual(motion);
+    expect(complete.lessons).toEqual(ready.lessons);
+    await daily(resume);
+  });
+
+  it.each(["grant", "lease", "inventory"])(
+    "discards a pending review update if the %s changes before the final read",
+    async (change) => {
+      await db(({ sql }) => insertHistory(sql));
+      await store(history, manifest(1, seconds));
+      await put(`${history}plays.json`, [teachingPlay(1)]);
+      await step(now);
+      await db(({ sql }) => {
+        sql.exec(
+          "UPDATE hone_studies SET lessons=json_remove(lessons,'$.plays[0].scene')",
+        );
+        refreshScrimmageReviews(sql);
+      });
+      const before = await current();
+      const bucket = film();
+      await db(async (storage) => {
+        const files = observe(async (key) => {
+          if (key !== `${history}plays.json`) return;
+          if (change === "inventory")
+            await put(key, [{ ...teachingPlay(1), title: "Corrected play" }]);
+          else
+            storage.sql.exec(
+              change === "grant"
+                ? "UPDATE team_hone SET plus_granted=0"
+                : "UPDATE hone_studies SET lease=lease+1",
+            );
+        });
+        await drainStudies(
+          storage,
+          { ...files, list: bucket.list.bind(bucket) },
+          guildId,
+          allowed,
+          now + 500,
+        );
+        expect(files.keys).toContain(`${history}plays.json`);
+      });
+      const after = await current();
+      if (change === "inventory") {
+        expect(after).toMatchObject(reset);
+        expect(after.id).not.toBe(before.id);
+      } else {
+        expect(after).toMatchObject({
+          id: before.id,
+          lessons: before.lessons,
+          progress: before.progress,
+          motion: before.motion,
+        });
+        if (change === "grant") expect(await next()).toBeUndefined();
+      }
+    },
+  );
 
   async function rebuildNine(previousId: number, at: number) {
     const fresh = await step(at);

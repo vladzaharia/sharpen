@@ -240,7 +240,10 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
         id,
         list.map((r) => r.gameId),
       );
-      return list.slice(0, a.staff ? 3 : 20).map((r, i) => {
+      // Include every linked archive date in the player's current history.
+      // Use the unfiltered index for the plan as of each recording.
+      return list.flatMap((r, i) => {
+        if (a.staff && i >= 3 && !r.gameId.startsWith("scrimmage-")) return [];
         const game = games.find((g) => g.id === r.gameId);
         const known = a.staff
           ? report.players.find((p) => p.id === id)?.findings

@@ -28,7 +28,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, scouting?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -300,6 +300,7 @@ function save(data, body, staff) {
       delete data.reviewVersions[body.game];
       delete session.myNumber;
       delete session.myColor;
+      delete session.routes;
       data.reviews = data.reviews?.filter((r) => r.gameId !== body.game);
       for (const card of data.learning?.cards ?? [])
         for (const sample of card.samples)
@@ -422,6 +423,7 @@ export async function mockHone(
     staff = false,
     tier,
     archive,
+    skating,
     scouting,
     legacyLogs,
     learning,
@@ -755,6 +757,77 @@ export async function mockHone(
         },
       ],
     };
+    if (!staff && data.reviews) {
+      // The real guide puts dated reports first. These have no replay jump.
+      const report = data.reviews[0];
+      assert.ok(report);
+      const item = catalog[report.drill]?.summary;
+      assert.ok(item);
+      data.learning.cards.unshift({
+        id: "e".repeat(16),
+        role: "skater",
+        source: "report",
+        title: item.title,
+        lesson: {
+          cue: report.plan.during,
+          check: report.plan.measure,
+          ice: { i: report.drill, count: 2, net: false, detail: "2s" },
+          away: 4,
+          awayFocus: report.plan.before,
+        },
+        samples: [
+          {
+            game: source,
+            title: "Scrimmage",
+            startsAt: s.startsAt,
+            session: "scrimmage",
+            jump: { kind: "report", game: source },
+          },
+        ],
+      });
+      if (skating) {
+        const play = data.learning.cards.find((c) => c.source === "play");
+        const sample = play?.samples[0];
+        const read = outlet.steps[1]?.read;
+        assert.ok(play && sample && read);
+        play.scene = { focus: outlet.focus, read, limit: outlet.limit };
+        sample.shift = 1;
+        const skater = s.skaters.find((p) => p.number === s.myNumber);
+        assert.ok(skater);
+        report.number = 85;
+        skater.number = 85;
+        s.myNumber = 85;
+        for (const session of data.scrimmages?.sessions ?? []) {
+          if (session.myNumber === undefined) continue;
+          session.routes = [
+            {
+              number: session.myNumber,
+              color: 14,
+              shift: 1,
+              move: "inside",
+              at: 2.2,
+              end: 4.4,
+              line: Array.from({ length: 12 }, (_, i) => [
+                100 + i * 10,
+                Math.max(70, 390 - 33 * i),
+              ]),
+            },
+            {
+              number: session.myNumber,
+              color: 14,
+              shift: 1,
+              move: "wide",
+              at: 5.2,
+              end: 7.4,
+              line: Array.from({ length: 12 }, (_, i) => [
+                210 + i * 12,
+                Math.min(370, 70 + 30 * i),
+              ]),
+            },
+          ];
+        }
+      }
+    }
   } else if (learning) filmPractice(data, staff);
   if (staff && learning && !archive) {
     const captain = roster[1];

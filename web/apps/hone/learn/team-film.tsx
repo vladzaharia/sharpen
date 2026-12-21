@@ -68,7 +68,11 @@ export function Example({
   busy,
   practice,
   date,
+  title = "Team film",
+  playerNumber,
 }: {
+  playerNumber?: number;
+  title?: string;
   date?: number;
   item: ScrimmageResource;
   jump?: Props["jump"];
@@ -80,9 +84,11 @@ export function Example({
   return (
     <section className="hp-stack hp-sessions hr-tight">
       <div className="hl-heading hr-spread">
-        <h2>Team film</h2>
-        {!staff && shift !== undefined && (
-          <span className="hp-meta hr-meta">During your shift {shift}</span>
+        <h2>{title}</h2>
+        {(!staff || playerNumber !== undefined) && shift !== undefined && (
+          <span className="hp-meta hr-meta">
+            During {staff ? `#${playerNumber}’s` : "your"} shift {shift}
+          </span>
         )}
       </div>
       <Panel className="hl-session">
@@ -90,7 +96,14 @@ export function Example({
           {date !== undefined && <>{dayLabel(date)} · </>}
           {card.title}
         </h3>
-        <p>{card.lesson.cue}</p>
+        {card.scene && <p>{card.scene.read}</p>}
+        <p>
+          {card.scene && <strong>Next time · </strong>}
+          {card.lesson.cue}
+        </p>
+        {card.scene?.limit && (
+          <p className="hp-meta hr-meta">{card.scene.limit}</p>
+        )}
         <div className="hp-actions hr-lesson-actions">
           {jump && (
             <Button

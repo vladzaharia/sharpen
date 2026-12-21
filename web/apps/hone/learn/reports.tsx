@@ -425,7 +425,7 @@ export function reportScope(props: Props) {
   const all = profiles({ ...data, reviews }, staff, goalies);
   // Archive recaps create player profiles before there are any reviewed
   // decisions. Keep a team view for Rally and all dates accessible in Stride.
-  const archive =
+  const onlyFilm =
     !goalies &&
     !!(data.scrimmages?.sessions.length || data.replays?.length) &&
     all.every(
@@ -434,9 +434,16 @@ export function reportScope(props: Props) {
         p.reviews.every((r) => r.gameId.startsWith("scrimmage-")),
     );
   const options = all.map((p) => ({ id: profileKey(p), name: p.label }));
-  if (archive) options.push({ id: "recordings", name: data.name });
+  const archive =
+    onlyFilm ||
+    (!goalies && page === "findings" && !!data.scrimmages?.sessions.length);
+  if (archive)
+    options.push({
+      id: "recordings",
+      name: onlyFilm ? data.name : "Scrimmage reviews",
+    });
   const key =
-    filters.subject ?? (archive && staff ? "recordings" : options[0]?.id);
+    filters.subject ?? (onlyFilm && staff ? "recordings" : options[0]?.id);
   const subject = all.find((p) => profileKey(p) === key);
   const personal = !staff && !goalies && page === "findings";
   const team = personal

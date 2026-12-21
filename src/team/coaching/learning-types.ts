@@ -1,5 +1,6 @@
 import type { Lesson } from "./lessons";
 import type { HighlightKind } from "./replay-highlights";
+import type { StudyPlay } from "./study-index";
 import type { Metric } from "./topics";
 
 export type LearningJump =
@@ -41,6 +42,7 @@ export type LearningSample = {
   fact?: string;
 };
 export type Opportunity = {
+  scene?: StudyPlay["scene"];
   id: string;
   source: "personal" | "team" | "opponent" | "report" | "play" | "highlight";
   title: string;

@@ -1,4 +1,5 @@
 import { printNumber } from "./replay-print";
+import { shiftWindow } from "./study-skating";
 
 type Span = [number, number];
 type Shifts = Map<number, Span[]>;
@@ -84,7 +85,9 @@ export function chartCoverage(
     .toArray()[0];
   if (!charts) return;
   const skaters = JSON.parse(charts.report).skaters as Chart[];
-  return Array.isArray(skaters) ? shiftCoverage(skaters) : undefined;
+  return Array.isArray(skaters)
+    ? { pairs: shiftCoverage(skaters), window: shiftWindow(skaters) }
+    : undefined;
 }
 
 // Also validate a stored example against today's report at draft time.

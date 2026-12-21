@@ -81,10 +81,17 @@ export function restartStudy(
 
 export function claimCheck(sql: Sql, now: number) {
   return sql
-    .exec<Versioned & { status: string }>(
+    .exec<
+      Versioned & {
+        status: string;
+        cursor: number;
+        progress: string | null;
+        manifest: string | null;
+      }
+    >(
       `UPDATE hone_studies SET check_at=?1,lease=lease+1 WHERE id=(
     SELECT s.id ${checkStudy} AND s.check_at<=?2 ORDER BY s.check_at,s.id LIMIT 1)
-    RETURNING id,team_id,source,inventory,lease,status`,
+    RETURNING id,team_id,source,inventory,lease,status,cursor,progress,manifest`,
       now + 90000,
       now,
     )
