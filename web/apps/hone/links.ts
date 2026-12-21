@@ -86,7 +86,12 @@ export function reviewLink(page: Page): Visit {
     case "prep":
       return { page: "prep", phase: page.phase, detail: page.key ?? undefined };
     case "review":
-      return { page: "review", player: page.player, game: page.game };
+      return {
+        page: "review",
+        player: page.player,
+        game: page.game,
+        move: page.move,
+      };
     default:
       return { page: page.name, game: page.game };
   }
@@ -103,11 +108,16 @@ export function honeEntry(
     subject,
     topic,
     phase,
+    move,
     role,
     lesson,
   }: Search,
   hash = "",
 ): Visit {
+  const skating =
+    move === "wide" || move === "through" || move === "inside"
+      ? ({ move } as const)
+      : {};
   switch (section) {
     case "example":
       return { page: section, game, detail };
@@ -137,7 +147,7 @@ export function honeEntry(
       };
     case "review":
     case "players":
-      return { page: section, game, player };
+      return { page: section, game, player, ...skating };
     case "team":
       return { page: section, game };
     case "scouting":
@@ -153,6 +163,7 @@ export function honeEntry(
       return {
         page: section,
         detail,
+        ...skating,
         ...((subject || game || topic) && {
           filters: { subject, game, topic },
         }),
@@ -212,6 +223,7 @@ export function honeSearch(visit: Visit): Search {
     detail,
     game: visit.game ?? filters?.game,
     player: visit.player,
+    move: visit.move,
     replay: at === undefined ? undefined : String(Number(at.toFixed(6))),
     perspective: visit.playerView ? "player" : undefined,
     subject: subject?.startsWith("scout-")

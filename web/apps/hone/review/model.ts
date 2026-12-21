@@ -73,6 +73,7 @@ export type ReviewProps = {
   start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
   opponentRef?: string;
   prep?: { phase?: number; key?: Metric };
+  move?: RouteKind;
   game?: string;
   player?: string;
   example?: FilmExample;
@@ -169,6 +170,7 @@ export function reviewScope({
   example,
   reports,
   prep,
+  move,
 }: ReviewProps) {
   return JSON.stringify([
     data.team,
@@ -182,6 +184,7 @@ export function reviewScope({
     example,
     prep?.phase,
     prep?.key,
+    move,
     reports?.goalies,
   ]);
 }

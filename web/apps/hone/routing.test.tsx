@@ -62,6 +62,7 @@ describe("Hone navigation", () => {
         filters: { subject: "team", game: "g2", topic: "touch" },
       },
       { page: "review", player: "p1", game: "g3" },
+      { page: "review", game: "scrimmage-2026-12-05", move: "wide" },
     ];
     for (const visit of visits) {
       const params = new URLSearchParams();

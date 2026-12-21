@@ -226,14 +226,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
     },
   };
   const home = (
-    <Hub
-      {...shared}
-      picker={picker}
-      visit={(target) => {
-        leave();
-        navigate(target);
-      }}
-    />
+    <Hub {...shared} picker={picker} visit={(target) => navigate(target)} />
   );
   const plus = data.plus && data.hone;
   const review = (
@@ -247,6 +240,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
       {...target}
       staff={staff}
       start={start}
+      move={visit.move}
       prep={
         page === "prep"
           ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }

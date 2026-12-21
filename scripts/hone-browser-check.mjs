@@ -1522,6 +1522,7 @@ async function skatingReview(t, traffic) {
   await capture(t, "skating-home");
   await button(page, "My review").click();
   await heading(page, "Compare shifts");
+  const overview = page.url();
   await capture(t, "skating-overall");
   const reads = button(page, "Choose a skating read");
   await reads.click();
@@ -1529,6 +1530,14 @@ async function skatingReview(t, traffic) {
     .getByRole("menuitem", { name: "Creating width · 3 shifts" })
     .click();
   await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  const wide = page.url();
+  assert.equal(new URL(wide).searchParams.get("move"), "wide");
+  await page.goBack();
+  await page.getByRole("img", { name: /#85 · Cut inside/ }).waitFor();
+  assert.equal(page.url(), overview);
+  await page.goForward();
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  assert.equal(page.url(), wide);
   await button(page, "Watch 0:05").waitFor();
   await page.getByText(/out toward the boards on 3 shifts across/).waitFor();
   const gallery = page.getByRole("list", { name: "Recent scrimmages" });
@@ -1540,6 +1549,14 @@ async function skatingReview(t, traffic) {
   await page
     .getByRole("menuitem", { name: "Creating width · 1 shift", exact: true })
     .click();
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  const selected = new URL(page.url());
+  assert.equal(selected.searchParams.get("game"), `scrimmage-${dates[0]}`);
+  assert.equal(selected.searchParams.get("move"), "wide");
+  await page.reload();
+  await heading(page, "Shifts");
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  assert.equal(page.url(), selected.href);
   assert.deepEqual(traffic.replays, []);
   await button(page, "Watch 0:05").click();
   await checkAutoplay(page, 5.2);

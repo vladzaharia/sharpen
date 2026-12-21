@@ -30,6 +30,7 @@ function first({
   player,
   opponentRef,
   prep,
+  move,
   data,
   example,
 }: ReviewProps): Page {
@@ -42,10 +43,10 @@ function first({
     case "review":
       if (staff && !player)
         return { name: "team", game: game ?? data.last?.id };
-      return { name: "review", player: staff ? player : undefined, game };
+      return { name: "review", player: staff ? player : undefined, game, move };
     case "players":
       return player
-        ? { name: "review", player, game }
+        ? { name: "review", player, game, move }
         : { name: "players", game };
     case "scouting":
       return game ? { name: "meeting", game } : { name: "scouting" };
@@ -242,7 +243,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       page.name === "review"
         ? {
             move: page.move,
-            choose: (move) => show({ page: { ...page, move }, top: -1 }),
+            choose: (move) => surface.select({ ...page, move }),
           }
         : undefined,
     busy: props.busy,
@@ -258,6 +259,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       const prior = pages?.previous?.review?.page;
       if (
         next.name === "review" &&
+        !next.move &&
         prior?.name === "review" &&
         prior.player === next.player &&
         prior.game === next.game
@@ -270,6 +272,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
                 ? ("goalies" as const)
                 : ("findings" as const),
               detail: reports.goalies ? "findings" : undefined,
+              move: next.move,
               filters: {
                 subject: next.player ? `player-${next.player}` : "personal",
                 game: next.game,

@@ -36,6 +36,7 @@ const selectors = new Set([
   "subject",
   "topic",
   "phase",
+  "move",
   "role",
   "lesson",
   "replay",

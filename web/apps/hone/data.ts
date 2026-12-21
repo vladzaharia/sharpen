@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { RouteKind } from "../../../src/team/coaching/study-skating";
 import type { HoneData, Recap } from "../../../src/team/coaching/view";
 import { filmClock as clock } from "../../../src/team/film-facts";
 import { get, workspaceKey } from "../../client";
@@ -62,6 +63,7 @@ export type Visit = {
   example?: FilmExample;
   film?: string;
   phase?: number;
+  move?: RouteKind;
   role?: "goalie" | "skater";
   resume?: ReviewReturn;
   filters?: Filters;
