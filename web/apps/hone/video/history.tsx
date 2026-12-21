@@ -47,13 +47,14 @@ function coverageSummary({
       </span>
     );
   const { frames, reviewed, reviewedSeconds } = coverage.screening;
+  const span = coverage.seconds;
+  const duration =
+    span >= 60 && span % 60 === 0
+      ? `${span / 60} min`
+      : sampleTime(span * 1000);
   return (
     <>
-      <span>
-        {frames.toLocaleString("en-US")} {frames === 1 ? "frame" : "frames"}{" "}
-        screened
-        {frames > 0 && ` across ${sampleTime(coverage.seconds * 1000)}`}
-      </span>
+      <span>{frames > 0 ? `${duration} screened` : "No video screened"}</span>
       <span>
         {plural(reviewed, "clip")} reviewed
         {reviewed > 0 && ` (${sampleTime(reviewedSeconds * 1000)})`} ·{" "}

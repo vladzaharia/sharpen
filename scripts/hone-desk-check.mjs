@@ -214,7 +214,7 @@ async function openDesk(ctx, desk) {
   const screened = video
     .getByRole("listitem")
     .filter({ hasText: "West Coast" });
-  await screened.getByText("4,500 frames screened across 75:00").waitFor();
+  await screened.getByText("75 min screened").waitFor();
   await screened
     .getByText("60 clips reviewed (7:19) · 17 observations")
     .waitFor();
