@@ -29,6 +29,7 @@ export function skatingVisit({ session, route }: SkatingExample): Visit {
         selection: printKey(number, color),
         marks: true,
         trail: true,
+        followRoute: true,
       },
     },
   };

@@ -21,6 +21,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
+import type { SkatingRead } from "../../../../src/team/coaching/study-skating";
 import { type PlayCamera, type PlayCrop, playCamera } from "./action-camera";
 import { sameExposure } from "./clock";
 import {
@@ -58,6 +59,7 @@ import {
   videoMesh,
 } from "./lens";
 import { measuredPuck, paintPuck, puckDots } from "./puck-layer";
+import { routeTarget } from "./route-open";
 import { paintShirts } from "./shirts";
 import styles from "./surface.css?url";
 import { extendTrail, paintTrail, type SkateTrail } from "./trail";
@@ -95,6 +97,7 @@ type Settings = {
   pano?: boolean;
   overlay?: boolean;
   skateLine?: boolean;
+  opening?: SkatingRead;
   puckPaths?: ReplayPuckPath[];
   showPuck?: boolean;
   puckFocus?: number;
@@ -489,6 +492,7 @@ export function mountSurface(
   let view: Camera | null = null;
   let manual: Pose | undefined;
   let following: Selection | undefined;
+  let opening = true;
   let pendingCrop: PlayCrop | undefined;
   // A late chapter can carry one pending selection, never a video, decoded
   // picture or unvalidated overlay. A cancellation invalidates it immediately.
@@ -569,6 +573,7 @@ export function mountSurface(
     present?.();
   };
   const clear = (join = false) => {
+    if (current && !join) opening = false;
     const crop = join && current?.tick?.[4]?.length && current.play;
     pendingCrop = crop
       ? {
@@ -977,6 +982,44 @@ export function mountSurface(
         } else follow(undefined, !!held);
       }
     }
+    // Only the first playback of an explicit skating example may start
+    // Follow. A seek, camera choice or Stop must always win.
+    if (opening) {
+      const route = settings.opening;
+      const spots = tick?.[4];
+      if (
+        !route ||
+        active ||
+        gesture ||
+        manual ||
+        plain ||
+        settings.pano ||
+        !settings.overlay ||
+        !settings.skateLine ||
+        !settings.onJerseyPick ||
+        !settings.lens ||
+        settings.focus ||
+        seconds < route.at ||
+        seconds > Math.min(route.end, route.at + 1 + maxObservationSeconds) ||
+        !replayFrameAllowed(video, seconds, settings.lens, tick)
+      )
+        opening = false;
+      else if (spots) {
+        const target = routeTarget(
+          route,
+          settings.lens,
+          spots,
+          observationUs(spots),
+          seconds,
+        );
+        resumed = trace(target, spots, seconds);
+        if (resumed) {
+          opening = false;
+          resumed.pinned = resumed.print;
+          follow(resumed, true);
+        }
+      }
+    }
     if (current?.video !== video) {
       current?.video.removeEventListener("play", playback);
       current?.video.removeEventListener("pause", playback);
@@ -1067,6 +1110,7 @@ export function mountSurface(
   const choose = (pose?: Pose) => {
     const wasManual = !!manual;
     if (pose && (!view || !settings.lens)) return;
+    opening = false;
     follow();
     manual =
       pose && settings.lens ? camera(settings.lens, pose)?.pose : undefined;
@@ -1276,6 +1320,8 @@ export function mountSurface(
         settings.lens?.some((v, i) => v !== next.lens?.[i]) ||
         !!next.lens !== !!settings.lens;
       if (changed || selectionChanged || newLens) withdrawNumbers();
+      if (current && (changed || newLens || !next.skateLine || !next.opening))
+        opening = false;
       settings = next;
       if (changed) {
         cancel();
@@ -1402,6 +1448,7 @@ export function ReplaySurface({
   pano,
   overlay,
   skateLine,
+  opening,
   puckPaths,
   showPuck,
   puckFocus,
@@ -1440,6 +1487,7 @@ export function ReplaySurface({
       pano,
       overlay,
       skateLine,
+      opening,
       puckPaths,
       showPuck,
       puckFocus,
@@ -1458,6 +1506,7 @@ export function ReplaySurface({
     pano,
     overlay,
     skateLine,
+    opening,
     puckPaths,
     showPuck,
     puckFocus,

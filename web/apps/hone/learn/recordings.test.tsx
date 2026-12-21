@@ -13,7 +13,9 @@ import {
 import { skatingReview } from "../../../../src/team/coaching/skating-review";
 import type { Finding } from "../../../../src/team/coaching/topics";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import { reviewedRoute } from "../replay/route-open";
 import { ReviewSurface } from "../review";
+import { skatingVisit } from "../skating";
 import { Learn } from "./index";
 import type { Props } from "./types";
 
@@ -296,6 +298,18 @@ describe("Findings and coaching from team film", () => {
     expect(result?.matches.map((x) => x.route.number)).toEqual([85, 85, 0, 0]);
     expect(result?.summary).toContain("4 shifts across 2 scrimmages");
     expect(result?.summary).toContain("both shifts");
+    expect.assert(result);
+    for (const example of result.matches) {
+      const { session, route } = example;
+      const { detail, bookmark, at, playerView } = skatingVisit(example);
+      expect(playerView).toBe(true);
+      expect.assert(at !== undefined);
+      const scope =
+        route.shift === 1 ? { start: 5, end: 35 } : { start: 400, end: 450 };
+      expect(
+        reviewedRoute(session, detail, bookmark, at, route.shift - 1, scope),
+      ).toBe(route);
+    }
     expect(html(p)).toContain("Compare shifts");
     b.myNumber = undefined;
     expect(skatingReview(p, rows)?.matches).toHaveLength(2);

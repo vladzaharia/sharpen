@@ -1339,6 +1339,36 @@ describe("skipped replay samples", () => {
   const measuredAt = (tick?: ReplayTick | null) =>
     tick?.[4] && observationUs(tick[4]);
 
+  it("keeps a late presentation of the opening sample from looking like a rewind", async () => {
+    const { deck, video, frame, last, clear } = mapped();
+    deck.seek(10.65);
+    deck.play();
+    await flush();
+    const a = video(0);
+    a.metadata();
+    a.playhead = 0.42;
+    a.present(0.415);
+    const opening = frame.mock.lastCall?.[2]?.[4];
+    expect(last()?.seconds).toBeCloseTo(10.665);
+    a.playhead = 0.443;
+    a.present(0.4);
+    expect(frame.mock.lastCall?.[2]?.[4]).toBe(opening);
+    expect(frame.mock.lastCall?.[1]).toBeCloseTo(10.665);
+    expect(last()?.seconds).toBeCloseTo(10.665);
+    a.present(0.433);
+    expect(last()?.seconds).toBeCloseTo(10.683);
+    // A different observation is still a break even with the head ahead.
+    a.present(0.399);
+    expect(frame.mock.lastCall?.[4]?.[0]?.[4]).toBeNull();
+    expect(last()?.seconds).toBeCloseTo(10.649);
+    clear.mockClear();
+    deck.seek(10.6);
+    a.present(0.35);
+    expect(clear).toHaveBeenCalled();
+    expect(last()?.seconds).toBeCloseTo(10.6);
+    deck.dispose();
+  });
+
   function endpoint(row: ReplayTick | undefined, edge: "start" | "end") {
     const spot = row?.[4]?.[0];
     if (spot?.length !== 15) throw new Error("Expected a tracked mark");

@@ -56,6 +56,7 @@ import {
 } from "./plays";
 import { closestSample } from "./route-data";
 import { useMotion } from "./route-load";
+import { reviewedRoute } from "./route-open";
 import { canUseShifts, mapReview, pathsInView } from "./scope";
 import { jerseyOptions, Sightings, useSightings } from "./sightings";
 import { ReviewStops, reviewStops } from "./stops";
@@ -389,6 +390,10 @@ export function Player({
     [shift, log, index],
   );
   const studying = !!(study || moment || highlight);
+  const opening =
+    playerView && startMap && !studying && map && selection === undefined
+      ? reviewedRoute(session, number, bookmark, at, shift, scope)
+      : undefined;
   const sequenceKey = useMemo(() => {
     const spans = shiftSeries(log.shifts, windows);
     return spans && JSON.stringify([number, spans]);
@@ -1126,6 +1131,7 @@ export function Player({
               pano={fixed || view === "pano"}
               overlay={overlay}
               skateLine={line && overlay}
+              opening={opening}
               puckPaths={paths}
               showPuck={showTrail}
               puckFocus={puck ? puckFocus : undefined}

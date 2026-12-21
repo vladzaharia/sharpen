@@ -874,13 +874,12 @@ export class Deck {
     const { video, part } = slot;
     if (slot !== this.current || video.seeking || video.readyState < 2) return;
     if (video.error) return this.fail(video.error);
-    const seconds = part.start + local;
+    let seconds = part.start + local;
     if (!Number.isFinite(local) || local < 0 || seconds < this.start) return;
     if (seconds >= this.end || seconds >= endOf(part)) {
       if (this.playing) this.advance(slot);
       return;
     }
-    this.seconds = seconds;
     const exposure = slot.exposure ?? local;
     let tick: ReplayTick | null = null;
     if (slot.ticks) {
@@ -892,6 +891,20 @@ export class Deck {
         leading: slot.leading,
       });
     }
+    // WebKit can draw the playhead first, then report an earlier presentation
+    // time for that same measurement. Keep the clock steady on this duplicate
+    // so it cannot cancel Follow. A seek clears previous and a different
+    // observation still has to pass the normal continuity checks.
+    if (
+      this.playing &&
+      seconds < this.seconds &&
+      part.start + video.currentTime >= this.seconds &&
+      typeof slot.previous === "number" &&
+      tick?.[4] &&
+      slot.ticks?.[slot.previous]?.[4] === tick[4]
+    )
+      seconds = this.seconds;
+    this.seconds = seconds;
     const join = slot.handoff === "pending" && this.playing && tick !== null;
     const first = slot.ticks?.[0];
     const waiting =
