@@ -14,6 +14,7 @@ import {
   iceJumps,
 } from "./ice-api";
 import { type IceInk, printed } from "./ice-prints";
+import { iceRink } from "./ice-rinks";
 import { iceAccess, iceRequest } from "./ice-source";
 import { iceFixtureSql } from "./ice-sql";
 import { releaseIceJersey } from "./people";
@@ -232,7 +233,8 @@ export function iceCatalog(core: Core, a: CoachingActor): IceCatalog {
   const ready = !!core.env && allowances(sql, a, core.env).livebarn;
   for (const item of iceEvents(core, a.userId, a.now)) {
     const found = items.get(item.id);
-    if (!found) items.set(item.id, { ...item, requestable: ready });
+    const requestable = ready && !!iceRink(item);
+    if (!found) items.set(item.id, { ...item, requestable });
     else {
       found.going = item.going;
       if (
@@ -245,7 +247,7 @@ export function iceCatalog(core: Core, a: CoachingActor): IceCatalog {
       )
         found.calendarKey = item.calendarKey;
       found.requestable =
-        ready &&
+        requestable &&
         (found.status === "failed" || found.status === "cancelled") &&
         !found.replay;
     }

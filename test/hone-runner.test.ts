@@ -5407,6 +5407,49 @@ describe("Open ice runner", () => {
     return { h, event, seconds, session, confirmed, requester };
   }
 
+  it.each([
+    ["1227", "2270"],
+    ["1227", "2272"],
+    ["1228", "2271"],
+  ])(
+    "denies a different open ice recording %s/%s before any transfer",
+    async (venue, surface) => {
+      const { h, event } = await reserve("stick-puck");
+      await launch(h);
+      await evictDurableObject(h.stub);
+      const key = "x".repeat(43);
+      h.host.status = {
+        state: "recording",
+        key,
+        venue,
+        surface,
+        view: "pano",
+        blocks: [event.startsAt, event.startsAt + 1800],
+      };
+      await h.step();
+      expect(h.posts().at(-1)).toEqual({ key, allow: false });
+      h.host.status = {
+        state: "failed",
+        error: "recording_conflict",
+        uncertain: false,
+        downloads: 0,
+        openaiMicros: 0,
+      };
+      await h.step();
+      expect((await budget()).spent).toMatchObject({
+        downloads: 0,
+        downloadMinutes: 0,
+      });
+      expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+      expect(await replayKeys(ownPrefix(h))).toEqual([]);
+      expect(await h.snapshot()).toEqual({
+        alarm: null,
+        run: undefined,
+        closed: true,
+      });
+    },
+  );
+
   it.each(["stick-puck", "drop-in"] as const)(
     "sends the scheduled %s Pano without roster hints and keeps its private master on analysis failure",
     async (kind) => {
@@ -5433,7 +5476,7 @@ describe("Open ice runner", () => {
           feeds: [],
           recording: {
             venue: event.venue,
-            surface: event.surface,
+            surface: "Smartsheet Rink",
             view: "pano",
           },
           maxClips,
@@ -5451,8 +5494,8 @@ describe("Open ice runner", () => {
       h.host.status = {
         state: "recording",
         key,
-        venue: "7",
-        surface: "2",
+        venue: "1227",
+        surface: "2271",
         view: "pano",
         blocks: Array.from(
           { length: downloads },
