@@ -79,6 +79,8 @@ export type ControlWindow = {
   control: "ours" | "theirs" | "loose" | "contested" | "player";
 };
 export type ClipMarker = {
+  /** Private goalie angle on the session clock. Never a team replay grant. */
+  net?: { start: number; end: number };
   sourceStart?: number;
   print?: JerseyPrint & { seenAt?: [number, number]; points?: JerseyPoints };
   reel?: string;

@@ -382,6 +382,7 @@ export function admit(
           "sessionEnd",
           "goalieCamera",
           "cameraSession",
+          "cameraSyncMs",
         ].some((key) => Object.hasOwn(input, key)),
     );
   }
@@ -584,6 +585,7 @@ function consider(
     level,
     ...(input.skills && { skills: true }),
     ...(camera && { goalieCamera: camera.staff ? "gameday" : "player" }),
+    ...(camera?.syncMs && { cameraSyncMs: camera.syncMs }),
     feeds,
     recording,
     assignment: {

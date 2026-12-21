@@ -20,6 +20,10 @@ import {
   creditWords,
   goalieVideoCredits,
 } from "../../../../src/credits/catalog";
+import {
+  inSession,
+  splitOffset,
+} from "../../../../src/team/coaching/camera-clock";
 import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions";
 import { teachingSetup } from "../../../../src/team/coaching/reads";
 import { topics } from "../../../../src/team/coaching/topics";
@@ -28,6 +32,7 @@ import { get, workspaceKey } from "../../../client";
 import { stamp } from "../../../team/format";
 import { Failure, Pending } from "../../../ui";
 import { clock, type HubData, type Screen, type Visit } from "../data";
+import { fixtureOf } from "../replay/paired";
 import { cameraPath, uploadVideo } from "../upload";
 import { failure } from "./api";
 import { inProgress } from "./history";
@@ -48,6 +53,7 @@ import {
 import { Files } from "./sources";
 import { outcome } from "./status";
 import { sweaters, Uniforms } from "./uniforms";
+import { useAlignment } from "./use-alignment";
 import { FixtureVenue } from "./venue";
 import styles from "./video.css?url";
 
@@ -165,6 +171,19 @@ function Upload({
   const current = measured?.file === file ? measured : undefined;
   const seconds = current?.seconds;
   const error = submitError ?? current?.error;
+  const sync = useAlignment(
+    game,
+    draft.sources[0],
+    seconds,
+    options.session?.id,
+  );
+  const timed = {
+    ...draft,
+    sources: draft.sources.map((s) => ({
+      ...s,
+      offset: sync.offset ?? s.offset,
+    })),
+  };
   useEffect(() => {
     if (!file) return;
     const controller = new AbortController();
@@ -189,6 +208,7 @@ function Upload({
   const edit: Edit = (patch) => {
     if (pending.current) return;
     fail(undefined);
+    if (patch.sources) sync.manual(patch.sources[0]?.file);
     if (patch.sources && patch.sources[0]?.file !== file) measure(undefined);
     set((d) => ({ ...d, ...patch }));
   };
@@ -198,7 +218,13 @@ function Upload({
     edit({ playersConfirmed: false });
   }
   async function submit() {
-    if (pending.current || !seconds || draft.sources.length !== 1) return;
+    if (
+      pending.current ||
+      sync.pending ||
+      !seconds ||
+      draft.sources.length !== 1
+    )
+      return;
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
@@ -215,8 +241,14 @@ function Upload({
       const goalie = numbers[0];
       if (!goalie?.goalie) throw new FilmError("player", "Choose a goalie.");
       const length = game.endsAt - game.startsAt;
+      if (
+        !sync.offset?.trim() ||
+        !inSession(Number(sync.offset), seconds, length)
+      )
+        throw new FilmError("duration", "Choose a clip during this session.");
+      const timing = splitOffset(Number(sync.offset));
       const [source] = await inspectSources(
-        draft.sources,
+        draft.sources.map((s) => ({ ...s, offset: String(timing.offset) })),
         length,
         0,
         undefined,
@@ -248,7 +280,7 @@ function Upload({
             personId: goalie.personId,
             number: goalie.number,
             color: goalie.color,
-            offset,
+            ...timing,
             seconds,
           },
         },
@@ -322,7 +354,8 @@ function Upload({
             </Field>
           )}
         </div>
-        <Files draft={draft} edit={edit} angle="goalie" single />
+        <Files draft={timed} edit={edit} angle="goalie" single />
+        {sync.controls}
         <Uniforms
           draft={draft}
           edit={edit}
@@ -345,7 +378,11 @@ function Upload({
             ? creditWords(goalieVideoCredits(seconds), "team")
             : creditRate("goalie", "team")}
         </strong>
-        <Button type="submit" variant="primary" disabled={busy || !seconds}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || !seconds || sync.pending}
+        >
           Upload and analyze
         </Button>
       </fieldset>
@@ -428,7 +465,8 @@ export function Camera({
     const game = cameraTarget(options, gameId, sessionId);
     const clips = game
       ? options.clips.filter(
-          (c) => c.gameId === (session ? `ice-goalie-${session.id}` : game.id),
+          (c) =>
+            c.gameId === fixtureOf({ game: game.id, sessionId: session?.id }),
         )
       : [];
     const visible =

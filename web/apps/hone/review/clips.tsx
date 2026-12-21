@@ -7,6 +7,7 @@ import {
 import {
   type KeyboardEvent,
   lazy,
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -32,7 +33,9 @@ import {
 import { dayLabel } from "../../../team/format";
 import { SpeedButton, stopPlayback } from "../lesson";
 import { decoderOffset } from "../replay/clock";
+import { AngleContext } from "../replay/context";
 import { JerseyFrames, jerseyFrames } from "../replay/jersey-frames";
+import { rinkFor } from "../replay/paired";
 import {
   count,
   observationTime,
@@ -236,6 +239,7 @@ function Player({
   finding: Finding;
   clip: FetchClip;
 }) {
+  const angles = useContext(AngleContext);
   const [chosen, select] = useState(initial ?? game.clips[0]?.id);
   const [attempt, retry] = useState(0);
   const list = game.clips;
@@ -254,6 +258,15 @@ function Player({
         )}
       </div>
     );
+  const rink =
+    item.angle === "goalie" &&
+    item.net &&
+    rinkFor(angles?.replays, game.id, game.at);
+  const paired =
+    rink && angles?.tracks.get(rink.id)?.some((c) => c.id === item.id)
+      ? rink
+      : undefined;
+  const window = paired ? item.net : item.replay;
   const title = teaching(finding.key, item.matched);
   const label = `${topics[finding.key].name} · ${title} · ${dayLabel(game.at)} · ${game.title} · ${markerLabel(item)}`;
   const pick = (at: number) => select(list[at]?.id);
@@ -300,12 +313,13 @@ function Player({
           </IconButton>
         </div>
       )}
-      {item.replay ? (
+      {window ? (
         <Replay
           key={item.id}
-          id={item.id}
-          at={item.replay.start}
-          clip={item.replay}
+          id={paired?.id ?? item.id}
+          netId={paired && item.id}
+          at={window.start}
+          clip={window}
           review={{
             key: finding.key,
             decision: item.at,

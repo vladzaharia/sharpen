@@ -1,36 +1,30 @@
-import { createContext, type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { nativeClient } from "../../../../src/core/native-client";
+import type { HoneData } from "../../../../src/team/coaching/view";
 import { embedded, endpoint, request } from "../../../client";
+import {
+  AngleContext,
+  type Asset,
+  ReadContext,
+  type ReadReplay,
+} from "./context";
+import { type LoadNet, privateAngles } from "./paired";
 
-export type Asset = {
-  part?: number;
-  map?: 1;
-  plays?: 1;
-  sightings?: 1;
-  highlights?: 1;
-  puck?: 1;
-  motion?: 1;
-  jersey?: number;
-  color?: number;
-};
-export type ReadReplay = ((
-  id: string,
-  asset: Asset,
-  signal: AbortSignal,
-) => Promise<Response>) & {
-  movieUrl?: (id: string, part: number) => URL;
-};
-export const ReadContext = createContext<ReadReplay | undefined>(undefined);
+export type { Asset, ReadReplay } from "./context";
 
 export function ReplayAccess({
   guild,
   team,
   staff,
+  data,
+  clip,
   children,
 }: {
   guild: string;
   team: string;
   staff: boolean;
+  data?: HoneData;
+  clip?: LoadNet;
   children: ReactNode;
 }) {
   const load = useMemo<ReadReplay>(() => {
@@ -58,5 +52,16 @@ export function ReplayAccess({
     }
     return read;
   }, [guild, team, staff]);
-  return <ReadContext value={load}>{children}</ReadContext>;
+  const angles = useMemo(
+    () =>
+      data?.plus && data.hone && data.team === team && clip
+        ? { replays: data.replays, tracks: privateAngles(data, staff), clip }
+        : undefined,
+    [data, team, staff, clip],
+  );
+  return (
+    <ReadContext value={load}>
+      <AngleContext value={angles}>{children}</AngleContext>
+    </ReadContext>
+  );
 }

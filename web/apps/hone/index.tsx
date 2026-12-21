@@ -32,6 +32,7 @@ import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
 import { ReplayAccess } from "./replay/access";
+import { readReplayFile } from "./replay/media";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { WatchTraining } from "./watch";
 
@@ -164,7 +165,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
         { signal },
         guild,
       );
-      return media.blob();
+      return readReplayFile(media, "clip", signal);
     },
     [guild, url, team],
   );
@@ -572,7 +573,13 @@ function Workspace({ guild, team, staff, picker }: Props) {
   };
   return (
     <div ref={pane} className="hone-root">
-      <ReplayAccess guild={guild} team={team} staff={staff}>
+      <ReplayAccess
+        guild={guild}
+        team={team}
+        staff={staff}
+        data={query.data}
+        clip={clip}
+      >
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
           <HonePages.Provider value={nested}>
             <Suspense fallback={<Pending />}>{screen()}</Suspense>

@@ -160,9 +160,15 @@ export function checkGoalie(capture) {
           new URL("../public/sharpen-ui-media/breakout.mp4", import.meta.url),
         ),
       );
-    await page
-      .getByRole("spinbutton", { name: /Seconds from scheduled start/ })
-      .fill("33");
+    const offset = page.getByRole("spinbutton", {
+      name: /Seconds from scheduled start/,
+    });
+    assert.equal(
+      await offset.inputValue(),
+      "",
+      "No recording clock on this clip",
+    );
+    await offset.fill("33.25");
     await page.getByRole("checkbox", { name: /Share/ }).check();
     await page.getByText("1 team credit", { exact: true }).waitFor();
     assert.doesNotMatch(
@@ -193,6 +199,114 @@ export function checkGoalie(capture) {
         ? cameraUrl.searchParams.get("game")
         : `ice-goalie-${"b".repeat(32)}`,
     );
+    assert.deepEqual(traffic.clips, []);
+    await button("Watch 0:37").first().click();
+    const angle = page.getByRole("combobox", { name: "Camera angle" });
+    await angle.waitFor();
+    const movie = page.locator("video.rp-net");
+    await movie.waitFor();
+    assert.equal(await angle.inputValue(), "net");
+    const slider = page.getByRole("slider", { name: "Game clock" });
+    await slider.fill("35.25");
+    await page.waitForFunction(() => {
+      const v = document.querySelector("video.rp-net");
+      return (
+        v instanceof HTMLVideoElement &&
+        !v.seeking &&
+        v.paused &&
+        Math.abs(v.currentTime - 2) < 0.025
+      );
+    });
+    await angle.selectOption("both");
+    await capture(t, `${id}-angles`);
+    await angle.selectOption("rink");
+    await movie.waitFor({ state: "detached" });
+    assert.equal(Number(await slider.inputValue()), 35.25);
+    await angle.selectOption("net");
+    await movie.waitFor();
+    await page.waitForFunction(() => {
+      const v = document.querySelector("video.rp-net");
+      return (
+        v instanceof HTMLVideoElement &&
+        !v.seeking &&
+        Math.abs(v.currentTime - 2) < 0.025
+      );
+    });
+    assert.equal(Number(await slider.inputValue()), 35.25);
+    assert.deepEqual(traffic.clips, ["first", "first"]);
+    // Check the picture while the pointer is still down, not just the text
+    // of the draft clock. Moving within one part shouldn't refetch either film.
+    if (t.size[0] === "desktop") {
+      await slider.scrollIntoViewIfNeeded();
+      const box = await slider.boundingBox();
+      assert.ok(box);
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 4, y, { steps: 4 });
+      await page.waitForFunction(() => {
+        const value = document.querySelector(".rp-clock input");
+        const v = document.querySelector("video.rp-net");
+        return (
+          value instanceof HTMLInputElement &&
+          value.valueAsNumber < 35 &&
+          v instanceof HTMLVideoElement &&
+          !v.seeking &&
+          v.paused &&
+          Math.abs(v.currentTime + 33.25 - value.valueAsNumber) < 0.04
+        );
+      });
+      await page.mouse.up();
+      assert.deepEqual(traffic.clips, ["first", "first"]);
+      const settings = button("Replay settings");
+      await settings.click();
+      await page
+        .getByRole("combobox", { name: "Playback speed" })
+        .selectOption("0.25");
+      await settings.click();
+      const playback = page.getByRole("group", {
+        name: "Playback",
+        exact: true,
+      });
+      await playback.getByRole("button", { name: "Play", exact: true }).click();
+      await page.waitForFunction(() => {
+        const v = document.querySelector("video.rp-net");
+        return (
+          v instanceof HTMLVideoElement && !v.paused && v.playbackRate === 0.25
+        );
+      });
+      await playback
+        .getByRole("button", { name: "Pause", exact: true })
+        .click();
+      await page.waitForFunction(() => {
+        const value = document.querySelector(".rp-clock input");
+        const v = document.querySelector("video.rp-net");
+        return (
+          value instanceof HTMLInputElement &&
+          v instanceof HTMLVideoElement &&
+          !v.seeking &&
+          v.paused &&
+          Math.abs(v.currentTime + 33.25 - value.valueAsNumber) < 0.04
+        );
+      });
+    }
+    await button("Watch in context").click();
+    await slider.fill("38");
+    await movie.waitFor({ state: "detached" });
+    assert.equal(await angle.inputValue(), "rink");
+    assert.equal(await page.locator(".rp-net-marks i").count(), 1);
+    // A revoked private angle can never leave the previous frame in view.
+    await page.route(
+      "**/hone/clip?**",
+      (route) =>
+        route.fulfill({ status: 404, json: { error: "Unavailable." } }),
+      { times: 1 },
+    );
+    await slider.fill("35.25");
+    await page.getByText("Goalie clip unavailable", { exact: true }).waitFor();
+    await movie.waitFor({ state: "detached" });
+    assert.equal(await angle.inputValue(), "rink");
+    assert.equal(Number(await slider.inputValue()), 35.25);
     assert.deepEqual(t.errors, []);
   };
 }

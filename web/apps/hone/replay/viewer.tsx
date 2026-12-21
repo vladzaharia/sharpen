@@ -22,7 +22,7 @@ import {
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Film } from "../../../../src/team/film-types";
 import type { ReplayReturn } from "../data";
-import { ReadContext } from "./access";
+import { ReadContext } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
@@ -48,13 +48,14 @@ export type ViewProps = {
     position: Omit<ReplayReturn, "game">,
   ) => void;
   clip?: Window;
+  netId?: string;
   review?: ReviewFrame;
   fallback?: ReactNode;
 };
 
 export function Viewer(props: ViewProps) {
   const load = useContext(ReadContext);
-  const { id, session } = props;
+  const { id, session, netId } = props;
   const start = props.clip?.start,
     end = props.clip?.end;
   const clip = useMemo(
@@ -84,8 +85,20 @@ export function Viewer(props: ViewProps) {
       if (!load) throw Error();
       const initial = await load(id, {}, signal);
       const index: unknown = await initial.json();
-      if (!validIndex(index) || !ranges(index, clip).length) throw Error();
+      if (!validIndex(index)) throw Error();
       if (signal.aborted) return;
+      const spans = ranges(index, clip);
+      // Never trim a private cut to fit a rink gap. Its original media
+      // still has its own independent access check.
+      if (
+        netId &&
+        clip &&
+        !spans.some((s) => s.start <= clip.start && s.end >= clip.end)
+      ) {
+        legacy(id);
+        return;
+      }
+      if (!spans.length) throw Error();
       if (!clip && initial.headers.get("X-Replay-Highlights") === "1") {
         // Only a final, full archive can advertise play landmarks.
         const puck = index.lens && initial.headers.get("X-Replay-Puck") === "1";
@@ -146,7 +159,7 @@ export function Viewer(props: ViewProps) {
       else fail(true);
     });
     return () => controller.abort();
-  }, [load, id, history, clip, error, resumeHighlight]);
+  }, [load, id, history, clip, error, resumeHighlight, netId]);
   if (missing === id && props.fallback) return props.fallback;
   return (
     <div className="replay">
