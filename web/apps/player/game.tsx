@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -18,12 +18,14 @@ import {
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
-import { Badge, Button, Empty, Failure, Sheet, toast } from "../../ui";
+import { Badge, Button, Empty, Failure, toast } from "../../ui";
+import { usePageChange, usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
 import { PhoneButton } from "../device/phone";
 import { AlertReply } from "../device/reply";
 import { PlayerCoach } from "../hone/entry";
+import { PageSheet } from "../page-actions";
 import { RulebookLink } from "../rulebook-link";
 import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
@@ -331,7 +333,9 @@ type ReplyListProps = {
 
 /** After the scheduled end, show published positions without claiming anyone attended. */
 function GameLineup({ lineup, who }: { lineup: LineupData; who?: WhosIn }) {
-  const [open, setOpen] = useState(false);
+  const detail = usePageDetail("detail");
+  const search = useSearch({ strict: false });
+  const change = usePageChange();
   const people = who && new Map(allRows(who).map((row) => [row.personId, row]));
   const title = who ? "Lineup" : "Published lineup";
   const players = [
@@ -362,21 +366,28 @@ function GameLineup({ lineup, who }: { lineup: LineupData; who?: WhosIn }) {
       </div>
       {slots.length === players.length ? (
         <>
-          <PublishedRink slots={slots} openGoal={!!who?.gap} />
+          <PublishedRink
+            slots={slots}
+            openGoal={!!who?.gap}
+            selection={{
+              line: search.line ? Number(search.line) : undefined,
+              choose: (line) => change({ line: String(line) }),
+            }}
+          />
           <div className="pgame-head">
             {who && <span>{plural(who.header.skaters.in, "skater")}</span>}
             <Button
               variant="quiet"
               aria-haspopup="dialog"
-              onClick={() => setOpen(true)}
+              onClick={() => detail.open("lineup")}
             >
               Full lineup <ArrowUpRight aria-hidden />
             </Button>
           </div>
-          {open && (
-            <Sheet title="Full lineup" onClose={() => setOpen(false)}>
+          {detail.value === "lineup" && (
+            <PageSheet title="Full lineup" onClose={detail.close}>
               <Lineup lineup={lineup} />
-            </Sheet>
+            </PageSheet>
           )}
         </>
       ) : (
@@ -422,7 +433,7 @@ function Replies({
   fresh,
   team,
 }: ReplyListProps & { team: boolean }) {
-  const [open, setOpen] = useState(false);
+  const detail = usePageDetail("detail");
   const who = data.whoIsIn;
   const counts = data.hero.counts;
   const skaters = counts?.skaters ?? who.header.skaters;
@@ -460,7 +471,7 @@ function Replies({
           <Button
             variant="quiet"
             aria-haspopup="dialog"
-            onClick={() => setOpen(true)}
+            onClick={() => detail.open("replies")}
           >
             All replies <ArrowUpRight aria-hidden />
           </Button>
@@ -485,10 +496,10 @@ function Replies({
         (who.gap || goalies > 0) && (
           <Goalies summary data={data} meId={meId} fresh={fresh} />
         )}
-      {names && open && (
-        <Sheet title="All replies" onClose={() => setOpen(false)}>
+      {names && detail.value === "replies" && (
+        <PageSheet title="All replies" onClose={detail.close}>
           <ReplyList data={data} meId={meId} fresh={fresh} />
-        </Sheet>
+        </PageSheet>
       )}
     </section>
   );

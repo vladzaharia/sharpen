@@ -71,6 +71,7 @@ export type ReviewProps = {
   staff: boolean;
   start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
   opponentRef?: string;
+  prep?: { phase?: number; key?: Metric };
   game?: string;
   player?: string;
   example?: FilmExample;
@@ -165,6 +166,7 @@ export function reviewScope({
   player,
   example,
   reports,
+  prep,
 }: ReviewProps) {
   return JSON.stringify([
     data.team,
@@ -176,6 +178,8 @@ export function reviewScope({
     player,
     data.hone && data.plus,
     example,
+    prep?.phase,
+    prep?.key,
     reports?.goalies,
   ]);
 }

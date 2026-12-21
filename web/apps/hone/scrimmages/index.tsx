@@ -13,6 +13,8 @@ import {
   printKey,
   printLabel,
 } from "../../../../src/team/coaching/replay-print";
+import { keyOf } from "../../../../src/team/coaching/report-key";
+import { scrimmageResources } from "../../../../src/team/coaching/scrimmage-resources";
 import type {
   Scrimmage,
   ScrimmageChange,
@@ -23,6 +25,7 @@ import {
   skaterChoices,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { dateLabel } from "../../../team/format";
+import { useHonePages } from "../pages";
 import { type Origin, useOrigin } from "../return";
 import { JerseyDispute } from "../review/jersey-dispute";
 import type { PersonalGame, ReviewProps } from "../review/model";
@@ -50,6 +53,7 @@ type Props = Pick<ResourceProps, "guide" | "resource"> & {
   origin?: Origin;
   initialDate?: string;
   initialNumber?: string;
+  lesson?: string;
   staff: boolean;
   busy: boolean;
   write: (body: ScrimmageChange) => Promise<boolean>;
@@ -108,6 +112,7 @@ export function Scrimmages(props: Props) {
         props.initialDate,
         props.initialNumber,
         props.initialFollow,
+        props.lesson,
       ])}
       {...props}
     />
@@ -129,11 +134,13 @@ function Workspace({
   dispute,
   initialDate,
   initialNumber,
+  lesson,
   onBack,
 }: Props) {
   const { sessions } = history;
   const [pending, ask] = useState<PersonalGame>();
-  const [selected, select] = useState(() => {
+  const pages = useHonePages();
+  const [initial] = useState(() => {
     const session = initialDate
       ? sessions.find((s) => s.date === initialDate)
       : initialNumber
@@ -147,9 +154,40 @@ function Workspace({
         (initialNumber === undefined ||
           (session?.myNumber !== undefined &&
             String(session.myNumber) === initialNumber)),
-      resource,
+      resource:
+        session && lesson
+          ? scrimmageResources(session, guide).find(
+              (r) => keyOf(r.card.id) === lesson,
+            )?.card.id
+          : resource,
     };
   });
+  const saved = pages?.current?.scrimmage;
+  const selected = saved
+    ? {
+        date: saved.game,
+        number: saved.detail,
+        followMine: saved.followMine,
+        resource: saved.resource,
+      }
+    : initial;
+  function select(next: typeof selected) {
+    const snapshot = (state: typeof selected) => ({
+      game: state.date ?? "",
+      detail: state.followMine
+        ? String(sessions.find((s) => s.date === state.date)?.myNumber ?? "")
+        : state.number,
+      followMine: state.followMine,
+      resource: state.resource,
+    });
+    const target = snapshot(next);
+    pages?.open(
+      { page: "scrimmages", ...target },
+      { scrimmage: target },
+      { scrimmage: snapshot(selected) },
+      "tab",
+    );
+  }
   const root = useOrigin(origin);
   const goalHeading = useRef<HTMLHeadingElement>(null);
   const datePicker = useRef<HTMLSelectElement>(null);

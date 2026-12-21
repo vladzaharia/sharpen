@@ -28,6 +28,7 @@ describe("app manifests", () => {
       start_url: "/apps/gameday",
       scope: "/apps/gameday",
       display: "fullscreen",
+      launch_handler: { client_mode: "navigate-existing" },
       theme_color: "#101214",
       background_color: "#101214",
       icons: [
@@ -84,6 +85,7 @@ describe("app manifests", () => {
         start_url,
         scope,
         display: "fullscreen",
+        launch_handler: { client_mode: "navigate-existing" },
       });
       const deep = await get(
         `/apps/${id}/manifest.webmanifest?guild=123&next=%2Fsettings&code=abc`,

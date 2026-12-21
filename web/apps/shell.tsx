@@ -64,6 +64,7 @@ import {
   useAppDirectory,
 } from "./directory";
 import { IconUnlock } from "./icon-unlock";
+import { OpenInApp, SharePage } from "./page-actions";
 import { BlockedPeopleRow } from "./people-blocks";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
@@ -380,6 +381,7 @@ function AppChooser({
       <div className="choice-utilities">
         <MyAppsLink guild={selected} chooser />
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
+        {!embedded && selected === guild && club && <OpenInApp />}
       </div>
       {toursOpen && canTour && tours && (
         <Suspense fallback={null}>
@@ -402,11 +404,11 @@ function AppChooser({
 function AppSwitcher({
   app,
   theme,
-  allowIconOffer,
+  granted,
 }: {
   app: AppId;
   theme: ProductTheme;
-  allowIconOffer: boolean;
+  granted: boolean;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -457,7 +459,8 @@ function AppSwitcher({
         >
           <AppMark app={app} />
         </Link>
-        {!embedded && allowIconOffer && theme.canChangeIcon && (
+        {!embedded && granted && <SharePage />}
+        {!embedded && granted && theme.canChangeIcon && (
           <IconUnlock
             key={app}
             anchor={anchor}
@@ -488,6 +491,7 @@ function AppSwitcher({
         <AppMark app={app} />
         <ChevronDown size={15} aria-hidden />
       </Link>
+      {!embedded && appWindow() && <SharePage />}
       {layer && (
         <AppChooser
           key={guild}
@@ -696,7 +700,7 @@ export function AppHeader({
           <ChevronLeft size={20} aria-hidden />
         </Link>
       )}
-      <AppSwitcher app={app} theme={theme} allowIconOffer={!!grant} />
+      <AppSwitcher app={app} theme={theme} granted={!!grant} />
       {target?.slot && !chooser && (
         <Portal container={target.slot}>
           <GeneralTools app={app} theme={theme} />

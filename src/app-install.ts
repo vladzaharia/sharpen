@@ -49,6 +49,8 @@ export function appManifest(
     short_name: install.shortName,
     start_url: id === "launcher" ? `${root}?from=app` : root,
     scope: root,
+    // An incoming link must navigate even when the window is already open.
+    launch_handler: { client_mode: "navigate-existing" },
     // The standard fallback for fullscreen is standalone.
     display: "fullscreen",
     theme_color: install.themeColor,

@@ -22,6 +22,7 @@ import {
 import type { disciplineView } from "../../src/team/discipline";
 import { SUSPENSION_NOTE_MAX } from "../../src/team/limits";
 import { AppealDeadline } from "../appeal-deadline";
+import { PageSheet } from "../apps/page-actions";
 import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
@@ -43,10 +44,10 @@ import {
   Modal,
   Notice,
   SelectField,
-  Sheet,
   StatusBadge,
   toast,
 } from "../ui";
+import { usePageDetail } from "../use-page-search";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import { dateLabel as day } from "./format";
@@ -399,7 +400,8 @@ function DisciplineContent({
   members: Member[];
 }) {
   const { guild } = useWorkspace();
-  const [open, setOpen] = useState<string>();
+  const detail = usePageDetail("player");
+  const open = detail.value;
   const [adding, setAdding] = useState(false);
   const today = useRinkDay(data.timeZone, data.serverClock);
   const write = useWrite(guild, data.csrf, "team");
@@ -479,7 +481,7 @@ function DisciplineContent({
             type="button"
             onClick={() => {
               write.reset();
-              setOpen(personId);
+              detail.open(personId);
             }}
           />
         }
@@ -552,7 +554,7 @@ function DisciplineContent({
           name={person.name}
           members={members}
           action={action}
-          onClose={() => setOpen(undefined)}
+          onClose={detail.close}
         />
       )}
       {data.manager && adding && (
@@ -619,7 +621,7 @@ function PersonSheet({
     return found ? `${day(found.localDate)} · ${found.opponent}` : "Game";
   };
   return (
-    <Sheet
+    <PageSheet
       title={name}
       titleContent={
         <div className="team-person">
@@ -867,7 +869,7 @@ function PersonSheet({
           onClose={() => setAdding(false)}
         />
       )}
-    </Sheet>
+    </PageSheet>
   );
 }
 

@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { isSkaterSlot, onIce, slotKind } from "../../../src/team/lineup-slots";
 import { type RinkSlot, rinkLines, TacticalRink } from "../../brand";
 import {
@@ -9,6 +9,7 @@ import {
 } from "../../brand/published-lineup";
 import { plural } from "../../team/format";
 import { Button } from "../../ui";
+import { usePageChange, usePageDetail } from "../../use-page-search";
 import type { ScreenProps } from "./frame";
 import { gameLink } from "./game-links";
 import { FillSlot, PlayerSheet } from "./lineup";
@@ -33,7 +34,8 @@ export function Tactics({
 }) {
   const { game, guild } = props;
   const search = useSearch({ strict: false });
-  const [choice, setChoice] = useState<number>();
+  const update = usePageChange();
+  const choice = search.line ? Number(search.line) : undefined;
   const rows = lineup.flatMap((group) => group.rows);
   const skaters = rows.filter((row) =>
     ["line", "pair"].includes(slotKind(row.slot)),
@@ -115,7 +117,9 @@ export function Tactics({
               <Button
                 key={number}
                 aria-pressed={line === number}
-                onClick={() => setChoice(number)}
+                onClick={() => {
+                  if (number !== line) update({ line: String(number) });
+                }}
               >
                 {label}
               </Button>
@@ -149,10 +153,23 @@ export function Tactics({
   );
 }
 
+/** A player follows their current row. A vacant spot must still be vacant. */
+export function useGamePlace() {
+  const detail = usePageDetail("place");
+  const id = detail.value;
+  return {
+    player: id?.startsWith("player-") ? id.slice(7) : undefined,
+    fill: id?.startsWith("slot-") ? id.slice(5) : undefined,
+    selectPlayer: (person: string) => detail.open(`player-${person}`),
+    selectSlot: (slot: string) => detail.open(`slot-${slot}`),
+    close: detail.close,
+  };
+}
+
 /** From Roll call or Home a place opens the same player or vacant seat as in Lineup. */
 export function RinkPanel({ props }: { props: ScreenProps }) {
   const { game, ops, send, online } = props;
-  const [picked, setPicked] = useState<LineupRow | null>(null);
+  const { player, fill, selectPlayer, selectSlot, close } = useGamePlace();
   const lineup = useMemo(() => effectiveLineup(game, ops).groups, [game, ops]);
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
   const people = useMemo(
@@ -162,21 +179,26 @@ export function RinkPanel({ props }: { props: ScreenProps }) {
   const { beforeStart, lineupOpen } = props.time;
   const all = lineup.flatMap((group) => group.rows);
   const place =
-    picked &&
-    all.find((row) =>
-      picked.personId
-        ? row.personId === picked.personId
-        : row.slot === picked.slot && !row.personId,
-    );
+    player || fill
+      ? all.find((row) =>
+          player ? row.personId === player : row.slot === fill && !row.personId,
+        )
+      : undefined;
   const person = place?.personId && people.get(place.personId);
-  const close = () => setPicked(null);
+
   const move = (from: string, to: string) => {
     if (lineupOpen) void send(moveOp(game, from, to));
     close();
   };
   return (
     <>
-      <Tactics props={props} lineup={lineup} onSelect={setPicked} />
+      <Tactics
+        props={props}
+        lineup={lineup}
+        onSelect={(row) =>
+          row.personId ? selectPlayer(row.personId) : selectSlot(row.slot)
+        }
+      />
       {place &&
         (person ? (
           <PlayerSheet

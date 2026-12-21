@@ -425,6 +425,11 @@ try {
     await version.click();
     await page.getByRole("option", { name: /2026 .*draft/ }).click();
     await page.getByText("Teams name one Captain.").waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("set"), "draft-2");
+    await page.reload();
+    await page.getByText("Teams name one Captain.").waitFor();
+    assert.equal(await search.inputValue(), "captain");
+    assert.equal(await page.getByRole("dialog").count(), 0);
     // Non-editors may read and search the bound version.
     published = undefined;
     Object.assign(state, structuredClone(view), {
@@ -433,6 +438,9 @@ try {
     });
     state.league.state = state.sets[0].state = "published";
     await page.reload();
+    await page.getByText("Rules unavailable.").waitFor();
+    assert.equal(await page.locator(".rule-library").count(), 0);
+    await page.goto(`${origin}/rules?guild=${guild}`);
     await page
       .getByRole("heading", { name: "USA Hockey", level: 2, exact: true })
       .waitFor();

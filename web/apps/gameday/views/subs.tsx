@@ -17,6 +17,7 @@ import {
 } from "../../../../src/copy";
 import { Segmented } from "../../../team/segmented";
 import { Button, Empty, Failure, InFlight, Pending, Sheet } from "../../../ui";
+import { usePageDetail } from "../../../use-page-search";
 import { readFailure } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
@@ -42,7 +43,7 @@ export default function Subs({ team, guild }: ViewProps) {
   const read = useSubsRead(guild, team.id, null);
   const { subs: queue } = useRallyQueues();
   const [moved, setMoved] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const selected = usePageDetail("player");
   const [heard, setHeard] = useState("");
   const [adding, setAdding] = useState(false);
   const mine = useMemo(
@@ -79,7 +80,7 @@ export default function Subs({ team, guild }: ViewProps) {
     });
   };
   const remove = (sub: ListedSub) => {
-    setSelected(null);
+    selected.close();
     void queue.run({
       action: "remove",
       personId: sub.personId,
@@ -142,8 +143,8 @@ export default function Subs({ team, guild }: ViewProps) {
               position={group.position}
               subs={group.subs}
               moved={moved}
-              selected={selected}
-              onSelect={setSelected}
+              selected={selected.value ?? null}
+              onSelect={(id) => (id ? selected.open(id) : selected.close())}
               onMove={move}
               onRemove={remove}
             />

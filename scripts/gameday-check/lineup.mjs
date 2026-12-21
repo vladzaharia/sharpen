@@ -81,8 +81,21 @@ export async function run(h, size) {
     await t.page.getByText("Game sheet differs").waitFor({ state: "detached" });
     await shot(t, "lineup");
     // A move from the player sheet goes out on the revision the apply saved.
+    const lineupUrl = t.page.url();
     await row(t, "Alex Wu").click();
-    await t.page.getByRole("dialog", { name: "Alex Wu" }).waitFor();
+    const alex = t.page.getByRole("dialog", { name: "Alex Wu" });
+    await alex.waitFor();
+    const alexUrl = t.page.url();
+    assert.match(
+      new URL(alexUrl).searchParams.get("place") ?? "",
+      /^player-p\d+$/,
+    );
+    await t.page.goBack();
+    await alex.waitFor({ state: "hidden" });
+    assert.equal(t.page.url(), lineupUrl);
+    await t.page.goForward();
+    await alex.waitFor();
+    assert.equal(t.page.url(), alexUrl);
     await noOverflow(t, "lineup sheet");
     await shot(t, "lineup-sheet");
     const moved = t.answered((p) => p.action === "roster-move");

@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useSearch } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import {
   lazy,
   type ReactNode,
   Suspense,
   useCallback,
+  useEffect,
   useLayoutEffect,
-  useReducer,
   useRef,
   useState,
 } from "react";
@@ -17,20 +17,18 @@ import {
   clipSources,
   profiles,
 } from "../../../src/team/coaching/practice-reads";
+import { keyOf } from "../../../src/team/coaching/report-key";
+import { isMetric } from "../../../src/team/coaching/topics";
 import { endpoint, post, request } from "../../client";
 import { Failure, Pending } from "../../ui";
 import { usePhone } from "../device/context";
-import {
-  type HubData,
-  honeEntry,
-  honeHistory,
-  honeQuery,
-  type Screen,
-} from "./data";
+import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
 import { draftExample, learningVisit } from "./learning";
+import { filmLink } from "./links";
+import { useHoneHistory } from "./navigation";
+import { HonePages } from "./pages";
 import { ReplayAccess } from "./replay/access";
-import { type Origin, saveOrigin } from "./return";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { WatchTraining } from "./watch";
 
@@ -67,52 +65,26 @@ type Props = {
 };
 
 export function Hone(props: Props) {
-  const {
-    hash,
-    state: { honeVisit },
-  } = useLocation();
-  const entry = honeEntry(useSearch({ strict: false }), hash);
+  const root = useLocation({ select: (location) => location.state.honeVisit });
   return (
     <Workspace
-      key={JSON.stringify([
-        props.team,
-        props.guild,
-        props.staff,
-        entry,
-        honeVisit,
-      ])}
+      key={JSON.stringify([props.team, props.guild, props.staff, root])}
       {...props}
-      entry={entry}
     />
   );
 }
 
-function Workspace({
-  guild,
-  team,
-  staff,
-  picker,
-  entry,
-}: Props & { entry: ReturnType<typeof honeEntry> }) {
+function Workspace({ guild, team, staff, picker }: Props) {
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
   const phone = usePhone();
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [stack, navigate] = useReducer(
-    honeHistory,
-    entry.page === "hub"
-      ? []
-      : entry.page === "scrimmages" && entry.at !== undefined
-        ? [
-            { page: "scrimmages", game: entry.game, detail: entry.detail },
-            entry,
-          ]
-        : [entry],
-  );
+  const { visit, navigate, select, back, pane, origin, nested } =
+    useHoneHistory(guild, team);
   const {
-    page = "hub",
+    page,
     at,
     game,
     player,
@@ -123,21 +95,9 @@ function Workspace({
     bookmark,
     resource,
     followMine,
-  } = stack.at(-1) ?? {};
-  const pane = useRef<HTMLDivElement>(null);
-  const [origins, remember] = useState<Origin[]>([]);
-  function leave() {
-    const current = saveOrigin(pane.current);
-    // A menu or incoming link can start more than one level deep without
-    // visiting the hub. Store the return point at the actual visit depth.
-    remember((previous) => {
-      const points = previous.slice(0, stack.length);
-      points[stack.length] = current;
-      return points;
-    });
-  }
+    filters,
+  } = visit;
   const go = (page: Screen, detail?: string, player?: string) => {
-    leave();
     navigate(
       page === "hub"
         ? "hub"
@@ -150,8 +110,39 @@ function Workspace({
           : { page, detail },
     );
   };
-  const back = () => navigate("back");
   const data = query.data;
+  useEffect(() => {
+    if (
+      !query.isFetchedAfterMount ||
+      !data?.hone ||
+      !data.plus ||
+      data.guildId !== guild ||
+      data.team !== team ||
+      game ||
+      detail !== undefined ||
+      nested.current
+    )
+      return;
+    // The first result can change between opening a page and sharing it.
+    const first =
+      page === "replays"
+        ? data.replays?.[0]?.id
+        : page === "scrimmages"
+          ? data.scrimmages?.sessions[0]?.date
+          : undefined;
+    if (first) select({ ...visit, game: first }, "replace");
+  }, [
+    query.isFetchedAfterMount,
+    data,
+    guild,
+    team,
+    game,
+    detail,
+    nested.current,
+    page,
+    select,
+    visit,
+  ]);
   const url = staff ? "/api/gameday/hone" : "/api/player/hone";
   const clip = useCallback(
     async (id: string, signal: AbortSignal) => {
@@ -169,7 +160,7 @@ function Workspace({
     // Practice and Review restore their own scroll positions.
     if (surface === "focus" || surface === "video" || surface === "replays")
       pane.current?.closest(".app-page")?.scrollTo(0, 0);
-  }, [surface]);
+  }, [surface, pane]);
   if (query.error)
     return <Failure error={query.error} retry={() => void query.refetch()} />;
   if (
@@ -220,7 +211,6 @@ function Workspace({
     return saved;
   };
   const jump = (e: LearningJump, study?: string) => {
-    leave();
     navigate(learningVisit(e, study));
   };
   const shared = {
@@ -230,9 +220,8 @@ function Workspace({
     go,
     busy,
     send,
-    origin: origins[stack.length],
+    origin,
     examples: (example: FilmExample) => {
-      leave();
       navigate({ page: "review", example });
     },
   };
@@ -249,6 +238,11 @@ function Workspace({
       {...target}
       staff={staff}
       start={start}
+      prep={
+        page === "prep"
+          ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
+          : undefined
+      }
       busy={busy}
       clip={clip}
       onBack={back}
@@ -260,6 +254,12 @@ function Workspace({
       dispute={write}
     />
   );
+  const club =
+    filters?.subject?.startsWith("club-") && staff && page === "watch"
+      ? data.evidence?.scouts.find(
+          (s) => keyOf(s.id) === filters.subject?.slice(5),
+        )
+      : undefined;
   const screen = () => {
     // Old bookmarks and widget links must follow the current app’s role.
     if (staff && (page === "log" || page === "away")) return home;
@@ -281,6 +281,7 @@ function Workspace({
       );
     }
     const goalie =
+      visit.role === "goalie" ||
       page === "goalies" ||
       ((page === "library" || page === "onice") && detail === "goalie");
     const netReview = plus && profiles(data, staff, true).length > 0;
@@ -302,7 +303,9 @@ function Workspace({
           key={page}
           review={review}
           {...shared}
-          filters={stack.at(-1)?.filters ?? {}}
+          filters={
+            club ? { ...filters, subject: `scout-${club.id}` } : (filters ?? {})
+          }
           change={(filter) => navigate({ filter })}
           page={page}
           detail={detail}
@@ -337,10 +340,9 @@ function Workspace({
           offIce={plus && !staff ? () => go("away", "goalie") : undefined}
           detail={detail}
           origin={shared.origin}
-          skills={stack.at(-1)?.filters?.skills}
+          skills={filters?.skills}
           explore={(skills, next, detail) => {
-            navigate({ filter: { skills } });
-            go(next, detail);
+            navigate({ page: next, detail }, { skills });
           }}
           state={data.practice}
           staff={staff}
@@ -352,12 +354,13 @@ function Workspace({
     if (page === "away" && plus)
       return (
         <Away
+          key={JSON.stringify([detail, visit.role])}
           data={data}
           receivedAt={query.dataUpdatedAt}
-          resume={stack.at(-1)?.filters?.away}
+          role={visit.role}
+          resume={filters?.away}
           ice={(id, away) => {
-            navigate({ filter: { away } });
-            go("path", id);
+            navigate({ page: "path", detail: id }, { away });
           }}
           detail={detail}
           busy={busy}
@@ -375,6 +378,7 @@ function Workspace({
           staff={staff}
           scrimmage={page === "scrimmages"}
           initialGame={game}
+          select={(game) => select({ page: "replays", game })}
           at={at ?? 0}
           number={detail}
           playerView={playerView}
@@ -394,14 +398,14 @@ function Workspace({
         <Scrimmages
           history={data.scrimmages}
           guild={data.guildId}
-          origin={origins[stack.length]}
+          origin={origin}
           initialFollow={followMine}
           versions={data.reviewVersions}
           dispute={write}
           guide={data.learning}
           resource={resource}
+          lesson={visit.lesson}
           openResource={(fromScrimmage, destination) => {
-            leave();
             navigate({ fromScrimmage, destination });
           }}
           staff={staff}
@@ -433,8 +437,12 @@ function Workspace({
       (staff || page === "prep" || page === "review" || page === "team")
     ) {
       const selected =
-        page === "example" ? draftExample(data, staff, game, detail) : example;
-      if (page === "example" && !selected)
+        visit.film !== undefined
+          ? filmLink(data, staff, visit)
+          : page === "example"
+            ? draftExample(data, staff, game, detail)
+            : example;
+      if ((page === "example" || visit.film !== undefined) && !selected)
         return (
           <div className="app-content">
             <Empty>Clip unavailable</Empty>
@@ -459,7 +467,9 @@ function Workspace({
     <div ref={pane} className="hone-root">
       <ReplayAccess guild={guild} team={team} staff={staff}>
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
-          <Suspense fallback={<Pending />}>{screen()}</Suspense>
+          <HonePages.Provider value={nested}>
+            <Suspense fallback={<Pending />}>{screen()}</Suspense>
+          </HonePages.Provider>
         </WatchTraining>
       </ReplayAccess>
     </div>

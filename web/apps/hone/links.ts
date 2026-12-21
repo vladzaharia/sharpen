@@ -1,0 +1,226 @@
+import { keyOf } from "../../../src/team/coaching/report-key";
+import { isMetric } from "../../../src/team/coaching/topics";
+import type { HoneData } from "../../../src/team/coaching/view";
+import type { Search } from "../../router";
+import { drillBookmark } from "./bookmark";
+import type { Visit } from "./data";
+import type { FilmExample, Page, Subject } from "./review/model";
+
+/** A film link identifies an observation in the reader's own response.
+ * Never put names, a roster, a clip URL or a playback request in history. */
+function filmSubject(subject: Subject) {
+  switch (subject.kind) {
+    case "personal":
+      return "personal";
+    case "team":
+      return subject.group ? "group" : "team";
+    case "player":
+      return `player-${keyOf(subject.id)}`;
+    case "scout":
+      return [
+        "scout",
+        keyOf(subject.id),
+        subject.group ? "group" : subject.direct ? "direct" : "all",
+        subject.goalie ? "goalie" : "skater",
+      ].join("-");
+    case "matchup":
+      return `match-${keyOf([subject.id, subject.unit])}`;
+  }
+}
+
+function filmSubjects(data: HoneData, staff: boolean): Subject[] {
+  const evidence = data.evidence;
+  const subjects: Subject[] = [{ kind: "team" }, { kind: "team", group: true }];
+  if (!staff) subjects.push({ kind: "personal" });
+  if (!evidence) return subjects;
+  for (const { id } of evidence.scouts) {
+    for (const goalie of [true, undefined] as const) {
+      subjects.push({ kind: "scout", id, group: true, goalie });
+      if (staff)
+        subjects.push(
+          { kind: "scout", id, goalie },
+          { kind: "scout", id, direct: true, goalie },
+        );
+    }
+  }
+  if (staff) {
+    for (const { id } of evidence.players)
+      subjects.push({ kind: "player", id });
+    for (const { id, units } of evidence.matchups) {
+      subjects.push({ kind: "matchup", id });
+      for (const { players } of units)
+        subjects.push({ kind: "matchup", id, unit: players });
+    }
+  }
+  return subjects;
+}
+
+export function filmLink(
+  data: HoneData,
+  staff: boolean,
+  visit: Visit,
+): FilmExample | undefined {
+  if (!data.hone || !data.plus || !visit.film || !isMetric(visit.detail))
+    return;
+  const matches = filmSubjects(data, staff).filter(
+    (s) => filmSubject(s) === visit.film,
+  );
+  const subject = matches.length === 1 && matches[0];
+  if (subject)
+    return { name: "film", subject, game: visit.game, key: visit.detail };
+}
+
+export function reviewLink(page: Page): Visit {
+  switch (page.name) {
+    case "film":
+      return { page: "review", example: page };
+    case "meeting":
+      return { page: "scouting", game: page.game };
+    case "match":
+    case "opponent":
+      return {
+        page: page.name === "match" ? "matchups" : "scouting",
+        detail: keyOf(page.id) + (page.key ? `.${page.key}` : ""),
+        game: page.game,
+      };
+    case "prep":
+      return { page: "prep", phase: page.phase, detail: page.key ?? undefined };
+    case "review":
+      return { page: "review", player: page.player, game: page.game };
+    default:
+      return { page: page.name, game: page.game };
+  }
+}
+
+export function honeEntry(
+  {
+    section,
+    game,
+    player,
+    detail,
+    replay,
+    perspective,
+    subject,
+    topic,
+    phase,
+    role,
+    lesson,
+  }: Search,
+  hash = "",
+): Visit {
+  switch (section) {
+    case "example":
+      return { page: section, game, detail };
+    case "film":
+      return { page: "review", game, detail, film: subject ?? "" };
+    case "focus": {
+      // Only a plain, dated example carries a recording. A team cue, recap,
+      // player page or playback cursor has its own independent game context.
+      const dated =
+        detail && detail !== "team" && detail !== "recap" && !player && !replay;
+      return { page: section, detail, ...(dated && game && { game }) };
+    }
+    case "scrimmages":
+    case "replays":
+      return {
+        page: section,
+        game,
+        detail,
+        ...(section === "scrimmages" && lesson && { lesson }),
+        ...(perspective === "player" && { playerView: true }),
+        ...(game &&
+        replay &&
+        /^\d{1,5}(?:\.\d{1,9})?$/.test(replay) &&
+        Number(replay) <= 14400
+          ? { at: Number(replay) }
+          : {}),
+      };
+    case "review":
+    case "players":
+      return { page: section, game, player };
+    case "team":
+      return { page: section, game };
+    case "scouting":
+    case "matchups":
+      // A saved report has its own club selector. Drop unrelated drill setups.
+      return detail && /^[a-f0-9]{16}(?:\.|$)/.test(detail)
+        ? { page: section, game, detail }
+        : { page: section, game };
+    case "goalies":
+    case "findings":
+    case "coaching":
+    case "watch":
+      return {
+        page: section,
+        detail,
+        ...((subject || game || topic) && {
+          filters: { subject, game, topic },
+        }),
+      };
+    case "onice":
+    case "path":
+    case "away":
+    case "sessions":
+      return {
+        page: section,
+        detail,
+        ...((role === "goalie" || role === "skater") && { role }),
+      };
+    case "library":
+      return (
+        drillBookmark(hash) ??
+        (detail === "goalie" ? { page: section, detail } : { page: section })
+      );
+    case "prep": {
+      const index = ["before", "bench", "after"].indexOf(phase ?? "");
+      return {
+        page: section,
+        ...(index >= 0 && { phase: index }),
+        ...(isMetric(detail) && { detail }),
+      };
+    }
+    case "plan":
+      return { page: section, ...(role === "goalie" && { role }) };
+    case "basics":
+    case "log":
+    case "shared":
+    case "video":
+      return { page: section };
+    default:
+      return section && /^\d{1,3}$/.test(section)
+        ? { page: Number(section), detail }
+        : { page: "hub" };
+  }
+}
+
+/** Only page selectors travel between browsers. The router adds the
+ * authorized server and team and rewrites the path for the current host. */
+export function honeSearch(visit: Visit): Search {
+  const { page, example, filters, detail, at, phase } = visit;
+  // Sharing a timed skate opens the plan. Only Start can run the timer.
+  if (page === "skate") return { section: "plan" };
+  if (example || visit.film)
+    return {
+      section: "film",
+      subject: example ? filmSubject(example.subject) : visit.film,
+      detail: example?.key ?? detail,
+      game: example?.game ?? visit.game,
+    };
+  const subject = filters?.subject;
+  return {
+    section: page === "hub" ? undefined : String(page),
+    detail,
+    game: visit.game ?? filters?.game,
+    player: visit.player,
+    replay: at === undefined ? undefined : String(Number(at.toFixed(6))),
+    perspective: visit.playerView ? "player" : undefined,
+    subject: subject?.startsWith("scout-")
+      ? `club-${keyOf(subject.slice(6))}`
+      : subject,
+    topic: filters?.topic,
+    phase:
+      phase === undefined ? undefined : ["before", "bench", "after"][phase],
+    role: visit.role,
+    lesson: visit.resource ? keyOf(visit.resource) : visit.lesson,
+  };
+}

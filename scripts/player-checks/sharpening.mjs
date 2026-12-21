@@ -186,6 +186,14 @@ export async function skateLog({ browser, origin, output }) {
     await shot("log", true);
     await button("View log").click();
     await dialog.getByRole("heading", { name: "Skate log" }).waitFor();
+    const historyUrl = new URL(page.url());
+    assert.equal(historyUrl.searchParams.get("skates"), "history");
+    assert.equal(historyUrl.searchParams.has("pair"), false);
+    await page.goBack();
+    await dialog.waitFor({ state: "hidden" });
+    await page.goForward();
+    await dialog.getByRole("heading", { name: "Skate log" }).waitFor();
+    assert.equal(page.url(), historyUrl.href);
     await shot("entries");
     await inside("Edit").first().click();
     await select("Pair", "Backup");

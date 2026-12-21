@@ -98,6 +98,14 @@ export async function run(h, size) {
   for (const word of ["L1", /\d{3}.\d{4}/])
     assert.equal(await sheet.getByText(word).count(), 0, `sheet shows ${word}`);
   await shot(t, "players-suspended");
+  const detail = new URL(t.page.url());
+  assert.equal(detail.searchParams.get("player"), "a7");
+  assert.equal(detail.searchParams.get("team"), "t1");
+  await t.page.goBack();
+  await sheet.waitFor({ state: "detached" });
+  await t.page.goForward();
+  await sheet.waitFor();
+  assert.equal(t.page.url(), detail.href);
   await t.page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
 
@@ -105,6 +113,25 @@ export async function run(h, size) {
   const quiet = t.page.getByRole("dialog", { name: "Wes" });
   await quiet.getByText("No contact").waitFor();
   await shot(t, "players-no-contact");
+  // A standalone window has no address bar, and the sheet covers the app header.
+  await t.page.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      standalone: { value: true },
+      share: { value: undefined },
+      clipboard: { value: undefined },
+    });
+  });
+  await t.page.goto(detail.href);
+  await sheet.getByText("Defense").waitFor();
+  await shot(t, "players-shared");
+  await sheet.getByRole("button", { name: "Share link" }).click();
+  const copy = t.page.getByRole("dialog", { name: "Copy link" });
+  assert.equal(await copy.getByLabel("Page link").inputValue(), detail.href);
+  await copy.getByRole("button", { name: "Close" }).click();
+  await copy.waitFor({ state: "detached" });
+  await t.page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  assert.equal(new URL(t.page.url()).searchParams.has("player"), false);
   await t.context.close();
 
   const empty = await open(size);

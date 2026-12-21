@@ -1144,6 +1144,12 @@
     padding-block-start: var(--space-sm);
     text-align: center;
   }
+  .choice-utilities .open-in-app {
+    grid-column: 1 / -1;
+  }
+  .choice-utilities > a.open-in-app::before {
+    content: none;
+  }
   :where(.failure, .empty) + .choice-utilities a {
     grid-column: 1 / -1;
   }
@@ -1221,6 +1227,13 @@
     .choice-dialog[open]::backdrop {
       animation: sharpen-open-shade var(--motion-veil);
     }
+  }
+  .page-sheet-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-inline-size: 0;
+    gap: var(--space-sm);
   }
   .sheet-back-title {
     display: flex;

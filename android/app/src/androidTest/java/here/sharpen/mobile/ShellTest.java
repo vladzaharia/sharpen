@@ -3,6 +3,7 @@ package here.sharpen.mobile;
 import static org.junit.Assert.*;
 
 import android.Manifest;
+import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -19,6 +20,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
 import here.sharpen.mobile.OfflineRunner.Shell;
 import java.util.Arrays;
 import java.util.Map;
@@ -158,6 +160,38 @@ public class ShellTest {
                 assertEquals(fold, child.getBottom());
             }
         });
+    }
+
+    @Test public void incomingAppLinksOpenTheirSubpagesOnColdAndWarmLaunch() throws Exception {
+        boolean player = routes.product.equals("stride");
+        String scope = "?guild=100000000000000002&team=owls";
+        String first = Routes.publicUrl(routes.host, routes.root + (player ? "/hone" : "/team/hone")
+                + scope + "&section=0&detail=2s");
+        String game = (player ? "/games/g1" : "/512ac50d-ab20-451e-b6cb-773256cd4ff7")
+                + scope + (player ? "&detail=lineup&line=1" : "&tab=lineup&place=player-p1");
+        String second = Routes.publicUrl(routes.host, player ? routes.root + game : game);
+        assertEquals(routes.root + game, routes.destination(routes.root + game));
+        // MainActivity consumes the initial intent before onStart. ActivityScenario
+        // would ignore the later lifecycle events because the intent has changed.
+        Instrumentation runner = InstrumentationRegistry.getInstrumentation();
+        Intent cold = new Intent(shell, MainActivity.class).setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse(first)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        scenario.close();
+        scenario = null;
+        shell = (Shell) runner.startActivitySync(cold);
+        try {
+            received(first);
+            runner.runOnMainSync(() -> {
+                assertNull(shell.getIntent().getData());
+                shell.onNewIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(second)));
+            });
+            received(second);
+            runner.runOnMainSync(() -> shell.getOnBackPressedDispatcher().onBackPressed());
+            received(first);
+        } finally {
+            runner.runOnMainSync(shell::finish);
+            runner.waitForIdleSync();
+        }
     }
 
     @Test public void backClosesTheTopLayerBeforeNavigating() throws Exception {

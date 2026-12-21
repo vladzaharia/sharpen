@@ -8,6 +8,7 @@ import {
 } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
 import { Button, Modal, Notice, Pending, Sheet } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
 import { tabletMedia } from "../../use-tablet-up";
 import type { Game } from "../gameday/ops";
 import { type Feature, failureText, type Reply } from "./bridge";
@@ -68,7 +69,7 @@ export function PreferenceSheet({
 
 export function FindIceButton({ search }: { search: IceSearch }) {
   const phone = usePhone();
-  const [open, setOpen] = useState(false);
+  const detail = usePageDetail("preference");
   if (!phone || phone.unavailable) return null;
   return (
     <>
@@ -76,18 +77,18 @@ export function FindIceButton({ search }: { search: IceSearch }) {
         aria-haspopup="dialog"
         onClick={() => {
           phone.refresh();
-          setOpen(true);
+          detail.open("ice");
         }}
       >
         <Search size={17} aria-hidden />
         {menu.ice}
       </Button>
-      {open && (
+      {detail.value?.split(".")[0] === "ice" && (
         <PreferenceSheet
           phone={phone}
           page="ice"
           search={search}
-          close={() => setOpen(false)}
+          close={detail.close}
         />
       )}
     </>
@@ -211,12 +212,13 @@ export function PhoneButton({
   ...match
 }: Match & { returning?: boolean }) {
   const phone = usePhone();
-  const [open, setOpen] = useState(false);
+  const detail = usePageDetail("preference", ["trip"]);
   if (!phone?.native) return null;
   const { snapshot } = phone;
   const plan = gamePlan(phone, match);
   if (!snapshot || !plan) return null;
   const player = phone.agenda?.app === "player";
+  const page = player ? "trips" : "schedule";
   const follow =
     phone.supports("gameDay") &&
     (!phone.failed || phone.status?.following === plan.id) &&
@@ -229,7 +231,7 @@ export function PhoneButton({
       aria-haspopup="dialog"
       onClick={() => {
         phone.refresh();
-        setOpen(true);
+        detail.open(page, { trip: plan.id });
       }}
     >
       <MapPin size={16} aria-hidden /> {player ? "Trip" : "Team schedule"}
@@ -248,12 +250,12 @@ export function PhoneButton({
       ) : (
         details
       )}
-      {open && (
+      {detail.value?.split(".")[0] === page && (
         <PreferenceSheet
           phone={phone}
-          page={player ? "trips" : "schedule"}
+          page={page}
           chosen={plan.id}
-          close={() => setOpen(false)}
+          close={detail.close}
         />
       )}
     </>

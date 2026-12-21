@@ -39,6 +39,7 @@ import {
   Pending,
   toast,
 } from "../../ui";
+import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
@@ -176,6 +177,7 @@ function TeamView({ view }: { view: string }) {
     !list.isPaused;
   const today = list.error || waiting ? undefined : list.data;
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
+  usePageDefaults({ guild, team: team?.id });
   const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
@@ -352,18 +354,15 @@ export function OpenGame({
   const [opened] = useState(() => serverNowMs(game.serverClock));
   const time = useGameTime(game);
   const step: GameStep = isGameStep(asked) ? asked : defaultStep(game, opened);
+  usePageDefaults(renderHome ? {} : { guild, team: game.teamId, tab: step });
   const setStep = useCallback(
     (next: GameStep) => {
+      if (!renderHome && next === asked) return;
       // A receipt from one step never covers the next step's dock.
       clearToasts();
-      void navigate({
-        to: ".",
-        search: (before: typeof search) =>
-          gameLink(before, guild, { id, teamId: game.teamId }, next).search,
-        replace: true,
-      } as never);
+      void navigate(gameLink(search, guild, { id, teamId: game.teamId }, next));
     },
-    [navigate, guild, id, game.teamId],
+    [navigate, guild, id, game.teamId, search, renderHome, asked],
   );
   const {
     game: {

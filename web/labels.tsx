@@ -174,12 +174,12 @@ function LabelList({
   const pushed = useRef(search.q || undefined);
   const filtering = Boolean(query || search.state || batch);
   const reading = pending || query !== (search.q || undefined);
-  function filter(values: Record<string, string | undefined>) {
+  function filter(values: Record<string, string | undefined>, replace = false) {
     pushed.current = "q" in values ? values.q : query;
     void navigate({
       to: path,
       search: labelSearch({ offset: undefined, q: query, ...values }),
-      replace: true,
+      replace,
     });
   }
   function clear() {
@@ -196,7 +196,7 @@ function LabelList({
   useEffect(() => {
     if (creating || code || query === (search.q || undefined)) return;
     const timer = setTimeout(() => {
-      if (isDraftCurrent()) filter({ q: query });
+      if (isDraftCurrent()) filter({ q: query }, true);
     }, 250);
     return () => clearTimeout(timer);
   }, [query, search.q, creating, code, isDraftCurrent]);

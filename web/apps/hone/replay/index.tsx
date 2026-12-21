@@ -1,5 +1,4 @@
 import { ChevronLeft } from "lucide-react";
-import { useState } from "react";
 import { Empty, Field, IconButton, Options } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { dayLabel } from "../../../team/format";
@@ -14,6 +13,7 @@ type Props = {
   staff: boolean;
   scrimmage: boolean;
   initialGame?: string;
+  select?: (game: string) => void;
   number?: string;
   playerView?: boolean;
   at: number;
@@ -27,7 +27,8 @@ export function Replays({
   data,
   staff,
   scrimmage,
-  initialGame,
+  initialGame: choice,
+  select,
   playerView,
   number,
   at,
@@ -36,11 +37,10 @@ export function Replays({
   learn,
   bookmark,
 }: Props) {
-  const [choice, select] = useState(initialGame);
   const allowed = data.hone && data.plus;
   const session =
     allowed && scrimmage
-      ? data.scrimmages?.sessions.find((s) => s.date === initialGame)
+      ? data.scrimmages?.sessions.find((s) => s.date === choice)
       : undefined;
   const games = allowed ? (data.replays ?? []) : [];
   const game = scrimmage
@@ -79,7 +79,7 @@ export function Replays({
             <Options
               value={game?.id ?? ""}
               empty={game ? undefined : "Choose game"}
-              onChange={(e) => select(e.currentTarget.value)}
+              onChange={(e) => select?.(e.currentTarget.value)}
               options={games.map((g) => ({
                 id: g.id,
                 name: `${dayLabel(g.startsAt)} · ${g.kind === "scrimmage" ? "Scrimmage" : g.opponent}`,
@@ -94,11 +94,11 @@ export function Replays({
         <Viewer
           key={id}
           id={id}
-          at={choice === initialGame ? at : 0}
+          at={at}
           session={session}
           number={number}
           recap={recap}
-          playerView={playerView && choice === initialGame}
+          playerView={playerView}
           jumps={game ? moments(data, game, staff) : []}
           bookmark={bookmark?.game === choice ? bookmark : undefined}
           lessons={replayLessons(

@@ -35,6 +35,7 @@ import {
   Failure,
   toast,
 } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
 import { calendarDay, calendarTime } from "../calendar/dates";
 import { useOfflineQueue } from "../queue";
 import { retryRead, todayKey } from "./data";
@@ -84,7 +85,7 @@ type Answer =
 type Layer =
   | { kind: "add" | "link" }
   | { kind: "edit"; event: TeamEvent }
-  | { kind: "replies" | "cancel"; event: TeamEvent };
+  | { kind: "cancel"; event: TeamEvent };
 
 const HORIZON_DAYS = 740;
 
@@ -357,17 +358,17 @@ export function useTeamEvents({
     team: activeTeam,
   } = useRallyQueues();
   const [chosen, setChosen] = useState<Layer | null>(null);
-  const replies = chosen?.kind === "replies" ? chosen.event : undefined;
+  const detail = usePageDetail("replies");
   const when =
-    game && replies
+    game && detail.value
       ? game.events?.find(
           (event) =>
-            event.id === replies.id &&
+            event.id === detail.value &&
             event.teamId === team &&
             event.gameId === game.id &&
             !event.cancelled,
         )
-      : replies;
+      : undefined;
   const read = useQuery({
     queryKey: [
       ...viewerKey(guild, team, viewer),
@@ -446,11 +447,13 @@ export function useTeamEvents({
     rows.find(
       (row) => row.event.id === id && !row.pending && !row.event.cancelled,
     )?.event;
-  const review = chosen
-    ? undefined
-    : drafts.records.find(
-        ({ payload }) => payload.team === team && target(payload.id),
-      );
+  const replies = detail.value ? target(detail.value) : undefined;
+  const review =
+    chosen || replies
+      ? undefined
+      : drafts.records.find(
+          ({ payload }) => payload.team === team && target(payload.id),
+        );
   const draft = review?.payload;
   const event =
     chosen?.kind === "edit"
@@ -562,22 +565,20 @@ export function useTeamEvents({
       />
     );
   } else if (replies) {
-    const listing =
-      when &&
-      available?.events.find(
-        (e) =>
-          e.teamId === team &&
-          e.id === when.id &&
-          e.gameId === when.gameId &&
-          !e.cancelled,
-      );
+    const listing = available?.events.find(
+      (e) =>
+        e.teamId === team &&
+        e.id === replies.id &&
+        e.gameId === replies.gameId &&
+        !e.cancelled,
+    );
     layers = (
       <EventReplies
-        event={when ?? replies}
+        event={replies}
         listing={listing}
         busy={busy || read.isFetching}
         failure={failure}
-        onClose={close}
+        onClose={detail.close}
         zone={timeZone}
       />
     );
@@ -612,7 +613,7 @@ export function useTeamEvents({
       const event = target(id);
       if (event) {
         if (!game) void read.refetch();
-        setLayer({ kind: "replies", event });
+        detail.open(event.id);
       }
     },
     layers: denied ? null : layers,

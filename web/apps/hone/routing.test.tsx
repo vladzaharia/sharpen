@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { PracticeState } from "../../../src/team/coaching/practice-api";
 import { drills, groupFit, groupLabel } from "../../../src/training/practice";
 import { drillDestination } from "./bookmark";
-import { honeEntry, honeHistory } from "./data";
+import { honeEntry, honeHistory, type Visit } from "./data";
+import { honeSearch } from "./links";
 import { Practice } from "./practice";
 import { ReviewSurface } from "./review";
 import {
@@ -34,6 +35,45 @@ vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 describe("Hone navigation", () => {
+  it("shares a skate plan without starting a timer for the recipient", () => {
+    expect(honeEntry(honeSearch({ page: "skate" }))).toEqual({ page: "plan" });
+  });
+
+  it("restores nested visits with only the URL in a fresh browser", () => {
+    const visits: Visit[] = [
+      { page: "hub" },
+      { page: "onice", detail: "skills" },
+      { page: "sessions", detail: "0" },
+      { page: "library", detail: "goalie" },
+      { page: 0, detail: "2s" },
+      { page: "away", detail: "exercises", role: "skater" },
+      {
+        page: "goalies",
+        detail: "findings",
+        filters: { subject: "player-one", game: "g1" },
+      },
+      { page: "prep", phase: 0, detail: "onTime" },
+      { page: "prep", phase: 2 },
+      { page: "scrimmages", game: "2026-12-05", detail: "0", at: 0 },
+      { page: "scrimmages", game: "2026-12-05", detail: "" },
+      { page: "replays", game: "game-one", playerView: true, at: 49.25 },
+      {
+        page: "watch",
+        filters: { subject: "team", game: "g2", topic: "touch" },
+      },
+      { page: "review", player: "p1", game: "g3" },
+    ];
+    for (const visit of visits) {
+      const params = new URLSearchParams();
+      for (const [name, value] of Object.entries(honeSearch(visit))) {
+        if (value !== undefined) params.set(name, value);
+      }
+      expect(honeEntry(Object.fromEntries(params)), params.toString()).toEqual(
+        visit,
+      );
+    }
+  });
+
   it("sends only catalog positions and valid groups through sign-in", () => {
     expect(drillDestination("#catch-release/2s")).toBe(
       "/apps/player/hone?section=6&detail=2s",

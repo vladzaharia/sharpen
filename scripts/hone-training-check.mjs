@@ -702,8 +702,10 @@ export function checkAway(capture) {
     await t.context.clock.fastForward("02:00");
     await button("Resume Bodyweight squat").click();
     await page.getByText("Rest complete", { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("detail"), "active");
     await page.reload();
-    await heading(workouts);
+    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await back("Bodyweight squat");
     await visitHone(page, "Overview");
     await heading(home);
     assert.ok(
@@ -810,6 +812,9 @@ export function checkWorkout(capture) {
       true,
     );
     await page.reload();
+    await button("Resume").waitFor();
+    assert.equal(await field(`${row}kg`).inputValue(), "14.5");
+    await back("TrainAway Training");
     await button("Workout guide").click();
     await heading("Workout guide");
     await button("Resume workout").click();

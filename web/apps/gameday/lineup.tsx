@@ -19,19 +19,13 @@ import { rinkPositionForSlot } from "../../brand";
 import { clock, stamp } from "../../team/format";
 import { LineupOptions } from "../../team/lineup-options";
 import { useTourPlan } from "../../tour/context";
-import {
-  Badge,
-  Button,
-  Empty,
-  IconButton,
-  Pending,
-  Sheet,
-  toast,
-} from "../../ui";
+import { Badge, Button, Empty, IconButton, Pending, toast } from "../../ui";
+import { usePageChange } from "../../use-page-search";
 import { scopedSearch } from "../../workspace";
 import { RallyActions } from "../device/phone";
 import { DraftCheck } from "../hone/draft";
 import { HoneLink } from "../hone/entry";
+import { PageSheet } from "../page-actions";
 import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import { ApprovedControl } from "./approval";
 import { DisciplineLine } from "./discipline-line";
@@ -67,7 +61,7 @@ import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { PlayoffLine } from "./playoff-line";
 import { FindPlayer, samePosition } from "./roll-call";
-import { Tactics } from "./tactics";
+import { Tactics, useGamePlace } from "./tactics";
 
 const FindSubPanel = lazy(() =>
   import("./views/find-sub").then(({ FindSubPanel }) => ({
@@ -144,12 +138,8 @@ const writeDismissed = (game: Game, ids: Set<string>) => {
 export function Lineup(props: ScreenProps) {
   const { game, online, ops, send, sendInOrder, conflicts } = props;
   const scope = useSearch({ strict: false });
-  const [selected, setChip] = useState<Chip | null>(null);
-  const [sheet, setSheet] = useState<{
-    person: Person;
-    slot: string | null;
-  } | null>(null);
-  const [fill, setFill] = useState<string | null>(null);
+  const update = usePageChange();
+  const { player, fill, selectPlayer, selectSlot, close } = useGamePlace();
   const [find, setFind] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState(() => readDismissed(game));
@@ -171,6 +161,17 @@ export function Lineup(props: ScreenProps) {
   const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
   const enabled = method?.lineupEnabled !== false;
   const showMethod = enabled && game.honeEnabled !== false && !!method;
+  const CHIPS: [Chip, string][] = [
+    ["in", "In"],
+    enabled ? ["short", "Short"] : ["maybe", "Maybe"],
+    ["none", "No reply"],
+    ["out", "Out"],
+    ["waitlist", "Waitlist"],
+    ["issues", ISSUES_LABEL],
+  ];
+
+  const selected = CHIPS.find(([id]) => id === scope.show)?.[0] ?? null;
+  const sheet = player ? people.get(player) : undefined;
   const chip =
     !enabled && (!selected || selected === "short")
       ? "in"
@@ -229,15 +230,6 @@ export function Lineup(props: ScreenProps) {
         : value === "waitlist"
           ? waiting
           : game.people.filter((person) => groupOf(person) === value).length;
-  const CHIPS: [Chip, string][] = [
-    ["in", "In"],
-    enabled ? ["short", "Short"] : ["maybe", "Maybe"],
-    ["none", "No reply"],
-    ["out", "Out"],
-    ["waitlist", "Waitlist"],
-    ["issues", ISSUES_LABEL],
-  ];
-
   const answer = (person: Person, status: AnswerStatus) => {
     const before = answers.get(person.id)?.status;
     setReceipt({
@@ -352,7 +344,7 @@ export function Lineup(props: ScreenProps) {
           className="player-row-label"
           disabled={!beforeStart && !person}
           onClick={() =>
-            person ? setSheet({ person, slot: row.slot }) : setFill(row.slot)
+            person ? selectPlayer(person.id) : selectSlot(row.slot)
           }
         >
           <Jersey number={person?.number} />
@@ -498,8 +490,8 @@ export function Lineup(props: ScreenProps) {
             lineup={lineup.groups}
             onSelect={(row) => {
               const person = row.personId && people.get(row.personId);
-              if (person) setSheet({ person, slot: row.slot });
-              else if (beforeStart) setFill(row.slot);
+              if (person) selectPlayer(person.id);
+              else if (beforeStart) selectSlot(row.slot);
             }}
           />
         )
@@ -547,21 +539,17 @@ export function Lineup(props: ScreenProps) {
               lineup={lineup.groups}
               people={people}
               answers={answers}
-              person={sheet.person}
-              slot={
-                roster
-                  ? (placed.get(sheet.person.id)?.slot ?? sheet.slot)
-                  : null
-              }
+              person={sheet}
+              slot={roster ? (placed.get(sheet.id)?.slot ?? null) : null}
               frozen={!lineupOpen}
               send={send}
               online={online}
-              onAnswer={(status) => answer(sheet.person, status)}
+              onAnswer={(status) => answer(sheet, status)}
               onMove={(from, to) => {
                 move(from, to);
-                setSheet(null);
+                close();
               }}
-              onClose={() => setSheet(null)}
+              onClose={close}
             />
           )}
           {fill && beforeStart && open.some((row) => row.slot === fill) && (
@@ -571,7 +559,7 @@ export function Lineup(props: ScreenProps) {
               lineup={lineup.groups}
               fill={fill}
               move={lineupOpen ? move : undefined}
-              onClose={() => setFill(null)}
+              onClose={close}
             />
           )}
           {find && (
@@ -581,7 +569,7 @@ export function Lineup(props: ScreenProps) {
               onClose={() => setFind(false)}
               onPick={(row) => {
                 setFind(false);
-                setSheet({ person: row.person, slot: null });
+                selectPlayer(row.person.id);
               }}
             />
           )}
@@ -664,7 +652,9 @@ export function Lineup(props: ScreenProps) {
               }
               aria-pressed={chip === value}
               disabled={value === "issues" && !flagged.length}
-              onClick={() => setChip(chip === value ? null : value)}
+              onClick={() =>
+                update({ show: chip === value ? undefined : value })
+              }
             >
               {label} <b>{count(value) ?? "\u00a0"}</b>
             </Button>
@@ -696,7 +686,7 @@ export function Lineup(props: ScreenProps) {
                   <button
                     type="button"
                     className="player-row-label"
-                    onClick={() => setSheet({ person, slot: null })}
+                    onClick={() => selectPlayer(person.id)}
                   >
                     <Jersey number={person.number} />
                     <span className="player-name">
@@ -780,7 +770,7 @@ export function Lineup(props: ScreenProps) {
                           <button
                             type="button"
                             className="player-row-label"
-                            onClick={() => setSheet({ person, slot: null })}
+                            onClick={() => selectPlayer(person.id)}
                           >
                             <Jersey number={person.number} />
                             <span className="player-name">
@@ -877,7 +867,7 @@ export function FillSlot({
 }) {
   const scope = useSearch({ strict: false });
   return (
-    <Sheet title={slotTitle(fill)} onClose={onClose}>
+    <PageSheet title={slotTitle(fill)} onClose={onClose}>
       <Link
         className="button button--secondary"
         to="/apps/gameday/team/$view"
@@ -927,7 +917,7 @@ export function FillSlot({
           </ul>
         );
       })()}
-    </Sheet>
+    </PageSheet>
   );
 }
 
@@ -977,7 +967,7 @@ export function PlayerSheet({
       : place;
   };
   return (
-    <Sheet title={person.name} onClose={onClose}>
+    <PageSheet title={person.name} onClose={onClose}>
       {person.number && (
         <div className="gd-sheet-jersey">
           <Jersey number={person.number} size={48} />
@@ -1052,6 +1042,6 @@ export function PlayerSheet({
           </select>
         </label>
       )}
-    </Sheet>
+    </PageSheet>
   );
 }

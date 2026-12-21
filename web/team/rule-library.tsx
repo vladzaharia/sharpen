@@ -1,3 +1,4 @@
+import { Link, useSearch } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
 import {
   GAME_LEAGUE_DECIDES,
@@ -7,6 +8,7 @@ import {
   RULES_TOPIC,
   ruleTopicName,
 } from "../../src/copy";
+import { ruleKey } from "../../src/mobile/model";
 import type { PlayerRule } from "../../src/player/views";
 import { groupRules, type RuleGroup } from "../../src/team/rules/catalogue";
 import type { RuleTopic } from "../../src/team/rules/seed/types";
@@ -83,17 +85,27 @@ function RuleText({
   className?: string;
   action?: ReactNode;
 }) {
+  const search = useSearch({ strict: false });
+  const key = ruleKey(rule);
+  const duplicate = rule.title === ruleTopicName(rule.topic);
   const decides =
     "leagueDecides" in rule ? rule.leagueDecides : rule.league_decides === 1;
   return (
     <article className={`rule-entry ${className ?? ""}`}>
       <div className="rule-text">
-        <Heading
-          className={
-            rule.title === ruleTopicName(rule.topic) ? "sr-only" : "rule-title"
-          }
-        >
-          {rule.title}
+        <Heading className={duplicate ? "sr-only" : "rule-title"}>
+          {duplicate || search.rule === key ? (
+            rule.title
+          ) : (
+            <Link
+              to="."
+              search={{ ...search, topic: undefined, q: undefined, rule: key }}
+              state={true}
+              preload={false}
+            >
+              {rule.title}
+            </Link>
+          )}
         </Heading>
         <p>{rule.body}</p>
         <div className="rule-source">

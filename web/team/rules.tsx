@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   GAME_LEAGUE_DECIDES,
   RULES_CLEAR,
@@ -48,6 +48,7 @@ import {
 } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { RuleLibrary, RuleLookup } from "./rule-library";
+import { AllRules, useLinkedEntries, useRuleLink } from "./rule-link";
 import { useScheduleWrite } from "./schedule";
 
 type View = ReturnType<typeof rulesView> & { csrf: string; guildId: string };
@@ -55,7 +56,13 @@ type View = ReturnType<typeof rulesView> & { csrf: string; guildId: string };
 const message = (error: unknown) =>
   error instanceof Error ? error.message : RULES_FAILED;
 
-type Selection = { set: string; opening?: string; text: string; topic: string };
+type Selection = {
+  target?: string;
+  set: string;
+  opening?: string;
+  text: string;
+  topic: string;
+};
 
 export function RulesPage() {
   const { guild, manager, administrator } = useWorkspace();
@@ -65,16 +72,19 @@ export function RulesPage() {
 
 function RulesDirectory({ guild }: { guild: string }) {
   const { administrator } = useWorkspace();
-  // Retain the lookup and copied rule across a revision's initial load.
-  const [selection, setSelection] = useState<Selection>({
-    set: "",
-    text: "",
-    topic: "",
-  });
-  const select = useCallback((update: Partial<Selection>) => {
-    setSelection((current) => ({ ...current, ...update }));
-  }, []);
-  const { set } = selection;
+  const { text, topic, target, set, select: choose } = useRuleLink();
+  // Only the action that created a draft can open its editor.
+  const [opening, setOpening] = useState<string>();
+  function select(update: Partial<Selection>) {
+    if ("opening" in update) setOpening(update.opening);
+    if (
+      update.text !== undefined ||
+      update.set !== undefined ||
+      update.topic !== undefined
+    )
+      choose(update);
+  }
+  const selection = { text, topic, target, set, opening };
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-rules", set, administrator],
     queryFn: ({ signal }) =>
@@ -130,17 +140,18 @@ function Rules({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const write = useScheduleWrite(guild, data.csrf, "team-rules");
-  const { set, text, topic, opening } = selection;
+  const { set, text, topic, opening, target } = selection;
+  const linked = useLinkedEntries(data.entries, target);
   const [editing, setEditing] = useState<RuleView | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [publishing, setPublishing] = useState<View["league"]>(null);
   const found = useMemo(
     () =>
       searchRules(
-        topic ? data.entries.filter((e) => e.topic === topic) : data.entries,
+        topic ? data.entries.filter((e) => e.topic === topic) : (linked ?? []),
         text,
       ),
-    [data.entries, text, topic],
+    [data.entries, linked, text, topic],
   );
   const draft =
     data.canEdit && data.league?.state === "draft" ? data.league : null;
@@ -279,6 +290,9 @@ function Rules({
               )
             }
           >
+            {target && (
+              <AllRules clear={() => select({ text: "", topic: "" })} />
+            )}
             {data.groups.length === 0 ? (
               <Empty>{RULES_NONE}</Empty>
             ) : found.length === 0 ? (
@@ -308,7 +322,7 @@ function Rules({
                     </span>
                   )
                 }
-                expanded={!!(text.trim() || topic)}
+                expanded={!!(target || text.trim() || topic)}
                 renderAction={(rule) =>
                   (draft || published) &&
                   rule.rule_set_id === data.league?.id && (
