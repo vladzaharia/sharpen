@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { Temporal } from "@js-temporal/polyfill";
 import { serverIcon } from "../browser-media.mjs";
+import { creditFixture } from "../credit-checks.mjs";
 import { mockAccount } from "../my-sign-in-check.mjs";
 
 // The seeded member for every Player check: a fixture-mocked API, since the preview signs nobody in.
@@ -1545,6 +1546,8 @@ export async function mockPlayer(page, origin, initial = {}) {
           ],
         },
       });
+    if (path === "/api/player/credits")
+      return route.fulfill({ json: creditFixture(url, true) });
     if (path === "/api/player/me")
       return route.fulfill({
         json: {

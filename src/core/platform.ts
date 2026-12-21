@@ -15,6 +15,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "hone-on",
   "hone-off",
   "film-reconcile",
+  "credit-grant",
   "retry-posts",
   "retry-notices",
   "forget",

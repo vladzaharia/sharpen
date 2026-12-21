@@ -56,6 +56,10 @@ export function checkedConfig(
 ): BudgetConfig {
   if (c?.verified !== true || c.month !== month || c.teamId !== teamId)
     throw new BudgetError("configuration");
+  const ceiling =
+    c.monthlyLimitMicros === undefined ? limitMicros : c.monthlyLimitMicros;
+  if (!whole(ceiling, Number.MAX_SAFE_INTEGER) || ceiling < reserveMicros)
+    throw new BudgetError("configuration");
   const rates = {
     fixedMicros: c.fixedMicros,
     subscriptionMicros: c.subscriptionMicros,
@@ -85,10 +89,17 @@ export function checkedConfig(
     !rates.perFeedHourMicros ||
     !rates.perIngestMicros ||
     !rates.perAttemptMicros ||
-    rates.fixedMicros + rates.subscriptionMicros > limitMicros - reserveMicros
+    rates.fixedMicros + rates.subscriptionMicros > ceiling - reserveMicros
   )
     throw new BudgetError("configuration");
-  return { teamId, month, verified: true, ...rates };
+  // Keep the serialized pre-credit policy stable across deploys.
+  return {
+    teamId,
+    month,
+    verified: true,
+    ...rates,
+    ...(ceiling !== limitMicros && { monthlyLimitMicros: ceiling }),
+  };
 }
 
 const ceilings = { quick: 0, medium: 40, deep: 60, own: 192 } as const;

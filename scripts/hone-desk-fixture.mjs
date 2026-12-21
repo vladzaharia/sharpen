@@ -291,6 +291,7 @@ export async function mockDesk(page, origin) {
       assert.equal(new Set(requests.map(key)).size, requests.length);
       preview = {
         teamId: team,
+        payer: "team",
         confirmation: randomUUID(),
         games: requests.map((r) => {
           assert.match(r.id, uuid);
@@ -304,6 +305,13 @@ export async function mockDesk(page, origin) {
           return {
             id: r.id,
             level: r.level,
+            credits: duplicate
+              ? 0
+              : r.level === "own"
+                ? 15
+                : r.level === "medium"
+                  ? 3
+                  : 7,
             duplicate,
             upgrade: false,
             clips: duplicate ? 0 : clips,

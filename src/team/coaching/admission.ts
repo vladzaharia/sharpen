@@ -1,6 +1,8 @@
 import { gameDateTime } from "../../core/game-clock";
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
+import { checkFilmCredits, filmCharge } from "../../credits/film";
+import type { CreditCharge } from "../../credits/ledger";
 import { InputError } from "../../errors";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { filmPeople } from "../film";
@@ -303,6 +305,7 @@ function fixtureId(sql: Sql, a: CoachingActor, g: Fixture) {
 
 type Decision = {
   quote: BudgetQuote;
+  charge?: CreditCharge;
   dispatch?: VideoDispatch;
   game?: Fixture;
 };
@@ -501,14 +504,17 @@ export function admit(
   );
   expectVideo(quote.clips > 0, "Not enough analysis capacity this month.");
   expectVideo(!old || (quote.upgrade && quote.clips <= old.cache));
-  if (!commit) return { quote, game };
-  if (quote.duplicate || quote.state !== "held") return { quote };
+  if (quote.duplicate) return { quote };
+  const charge = filmCharge(a, quote, { kind: game.kind });
+  if (!commit) return { quote, game, charge };
+  expectVideo(quote.state === "held");
   expectVideo(
     typeof ceiling === "number" &&
       Number.isSafeInteger(ceiling) &&
       quote.totalMicros <= ceiling,
     "Availability changed. Check the video again.",
   );
+  checkFilmCredits(sql, a, charge, true);
   const { teamId, guildId } = a;
   const dispatch: VideoDispatch = {
     teamId,
@@ -560,5 +566,5 @@ export function admit(
     );
   for (const f of feeds)
     sql.exec("UPDATE hone_uploads SET job=? WHERE id=?", input.id, f.id);
-  return { dispatch, quote };
+  return { dispatch, quote, charge };
 }

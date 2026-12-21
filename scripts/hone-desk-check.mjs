@@ -45,7 +45,7 @@ async function noPrices(page) {
   assert.ok(copy.trim());
   assert.doesNotMatch(
     copy,
-    /[$€£¢]|\b(?:usd|dollars?|costs?|budgets?|charges?|charged|charging|credits?|prices?|pricing|paid|payments?|billing|billed|spend|spending|spent|fees?|openai|anthropic)\b/i,
+    /[$€£¢]|\b(?:usd|dollars?|costs?|budgets?|charges?|charged|charging|prices?|pricing|paid|payments?|billing|billed|spend|spending|spent|fees?|openai|anthropic)\b/i,
   );
 }
 
@@ -343,6 +343,7 @@ async function own(ctx, desk) {
       ],
     },
   });
+  await dialog.getByText("15 team credits", { exact: true }).waitFor();
   await capture(ctx, "review");
   await button(dialog, "Cancel").click();
   await dialog.waitFor({ state: "hidden" });

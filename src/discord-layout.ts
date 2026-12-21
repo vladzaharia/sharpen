@@ -291,6 +291,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "group-away-log",
     "train-log",
     "group-log",
+    "train-usage",
+    "group-usage",
     "train-scrimmages",
     "group-scrimmages",
     "train-focus-recap",

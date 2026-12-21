@@ -1,0 +1,155 @@
+import { teamMemberIds } from "../team/whos-in";
+import type { CreditEntry } from "./catalog";
+import {
+  balances,
+  type CreditPage,
+  type CreditSql,
+  creditMonth,
+  pageSize,
+} from "./ledger";
+
+// This is the only credit projection containing USD, operators or other
+// accounts. Include archived teams and historical provider-only receipts.
+function teamsForReport(sql: CreditSql) {
+  return sql
+    .exec<{ id: string; name: string; archived: number }>(
+      `WITH known AS (
+       SELECT id FROM teams UNION SELECT team_id FROM credit_entries UNION SELECT team_id FROM hone_budget_months
+     )
+     SELECT k.id,coalesce(t.name,k.id) name,(t.id IS NULL OR t.archived_at IS NOT NULL) archived
+     FROM known k LEFT JOIN teams t ON t.id=k.id
+     ORDER BY archived,name COLLATE NOCASE,k.id`,
+    )
+    .toArray();
+}
+
+function roster(sql: CreditSql, teamId: string) {
+  return sql
+    .exec<{ userId: string; name: string; number: string }>(
+      `SELECT f.discord_id userId,coalesce(nullif(p.name,''),nullif(m.name,''),f.discord_id) name,p.number
+     FROM profiles f JOIN people p ON p.id=f.person_id LEFT JOIN members m ON m.id=f.discord_id
+     WHERE p.id IN (SELECT value FROM json_each(?)) AND p.merged_into IS NULL AND m.left_at IS NULL
+     ORDER BY name COLLATE NOCASE,userId`,
+      JSON.stringify(teamMemberIds(sql, teamId)),
+    )
+    .toArray();
+}
+
+function costs(sql: CreditSql, teamId: string, month: string) {
+  const base = sql
+    .exec<{ fixed: number; staging: number }>(
+      `SELECT coalesce((SELECT (config->>'$.fixedMicros')+(config->>'$.subscriptionMicros') FROM hone_budget_months
+       WHERE team_id=?1 AND month=?2),0) fixed,
+       coalesce((SELECT sum(micros) FROM hone_budget_staging WHERE team_id=?1 AND month=?2),0) staging`,
+      teamId,
+      month,
+    )
+    .one();
+  const jobs = sql
+    .exec<{
+      openai: number;
+      anthropic: number;
+      recording: number;
+      processing: number;
+      attempts: number;
+      held: number;
+    }>(
+      `SELECT coalesce(sum(actual->>'$.openaiMicros'),0) openai,
+       coalesce(sum(actual->>'$.anthropicMicros'),0) anthropic,
+       coalesce(sum(actual->>'$.recordingMicros'),0) recording,
+       coalesce(sum(actual->>'$.processingMicros'),0) processing,
+       coalesce(sum(actual->>'$.attemptMicros'),0) attempts,
+       coalesce(sum(held->>'$.totalMicros') FILTER (WHERE actual IS NULL),0) held
+     FROM hone_budget_jobs WHERE team_id=? AND month=?`,
+      teamId,
+      month,
+    )
+    .one();
+  return {
+    ...base,
+    ...jobs,
+    total:
+      base.fixed +
+      base.staging +
+      jobs.openai +
+      jobs.anthropic +
+      jobs.recording +
+      jobs.processing +
+      jobs.attempts,
+  };
+}
+
+export type ReportPage = CreditPage & { teamId?: string };
+export function platformCredits(
+  sql: CreditSql,
+  now: number,
+  page: ReportPage = {},
+) {
+  const teams = teamsForReport(sql);
+  const teamId = page.teamId ?? teams[0]?.id;
+  const team = teams.find((t) => t.id === teamId);
+  if (!team || !teamId) return { teams, report: null };
+  const current = creditMonth(now);
+  const months = [
+    current,
+    ...sql
+      .exec<{ month: string }>(
+        `SELECT month FROM credit_entries WHERE team_id=?1 AND month<?2
+      UNION SELECT month FROM hone_budget_months WHERE team_id=?1 AND month<?2 ORDER BY month DESC`,
+        teamId,
+        current,
+      )
+      .toArray()
+      .map((row) => row.month),
+  ];
+  const month = page.month ?? current;
+  if (!months.includes(month)) return { teams, report: null };
+  const balance = balances(sql, teamId, now);
+  const players = team.archived
+    ? []
+    : roster(sql, teamId).map((p) => ({ ...p, balance: balance(p.userId) }));
+  const summary = sql
+    .exec<{ used: number; reserved: number; granted: number }>(
+      `SELECT coalesce(sum(amount) FILTER (WHERE state='used'),0) used,
+       coalesce(sum(amount) FILTER (WHERE state='reserved'),0) reserved,
+       coalesce(sum(amount) FILTER (WHERE state='granted'),0) granted
+     FROM credit_entries WHERE team_id=? AND month=?`,
+      teamId,
+      month,
+    )
+    .one();
+  const entries = sql
+    .exec<
+      CreditEntry & {
+        userId: string | null;
+        operatorId: string | null;
+        cost: number | null;
+        held: number | null;
+      }
+    >(
+      `SELECT e.id,e.created_at AS at,e.amount,e.feature,e.state,nullif(e.account,'') userId,e.operator_id operatorId,
+      b.actual->>'$.totalMicros' cost,CASE WHEN b.actual IS NULL THEN b.held->>'$.totalMicros' END held
+     FROM credit_entries e LEFT JOIN hone_budget_jobs b ON b.team_id=e.team_id AND b.job_id=substr(e.reference,6) AND e.reference LIKE 'hone:%'
+     WHERE e.team_id=? AND e.month=? AND e.id<? ORDER BY e.id DESC LIMIT ?`,
+      teamId,
+      month,
+      page.before ?? Number.MAX_SAFE_INTEGER,
+      pageSize + 1,
+    )
+    .toArray();
+  return {
+    teams,
+    report: {
+      teamId,
+      month,
+      months,
+      balance: balance(null),
+      players,
+      summary,
+      costs: costs(sql, teamId, month),
+      entries: entries.slice(0, pageSize),
+      more: entries.length > pageSize,
+    },
+  };
+}
+export type PlatformCredits = ReturnType<typeof platformCredits>;

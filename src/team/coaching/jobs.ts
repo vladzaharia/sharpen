@@ -1,5 +1,7 @@
 import { fixtureSide } from "../../core/jerseys";
 import type { Core } from "../../core/module";
+import { filmReference } from "../../credits/film";
+import { settleCredits } from "../../credits/ledger";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
 import type { GameRow } from "../games";
@@ -490,6 +492,7 @@ export function lifecycle(
         { ...key, completed: false, actual: emptyUsage() },
         now,
       );
+      settleCredits(sql, t.teamId, filmReference(j.id), false, now);
       sql.exec(
         "UPDATE hone_jobs SET state='cancelled',updated=? WHERE id=?",
         now,
@@ -521,6 +524,9 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
+    // The review failed definitively, even if provider charges still need
+    // reconciliation. The member can use their credits again immediately.
+    settleCredits(sql, t.teamId, filmReference(j.id), false, now);
     const state = uncertain ? "uncertain" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
@@ -586,6 +592,7 @@ export function lifecycle(
     },
     now,
   );
+  settleCredits(sql, t.teamId, filmReference(j.id), usable, now);
   sql.exec(
     `UPDATE hone_jobs SET state=?,active=?,updated=?,cache=?,coverage=?,error=? WHERE id=?`,
     state,

@@ -9,6 +9,8 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { giveCredits } from "../src/credits/grants";
+import { creditBalance, reserveCredits } from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
 import { getBudget } from "../src/team/coaching/budget";
@@ -114,6 +116,7 @@ function harness(storage: DurableObjectStorage) {
     // A strict allowlist checks both fresh reviews and replayed receipts.
     expect(order.result).toStrictEqual({
       teamId: who.teamId,
+      payer: who.staff ? "team" : "player",
       confirmation: expect.stringMatching(
         /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i,
       ),
@@ -123,12 +126,16 @@ function harness(storage: DurableObjectStorage) {
         duplicate: expect.any(Boolean),
         upgrade: expect.any(Boolean),
         clips: expect.any(Number),
+        credits: expect.any(Number),
         downloads: expect.any(Number),
         downloadMinutes: expect.any(Number),
         footageMinutes: expect.any(Number),
       })),
     });
     if (confirmation === undefined) expect(order.dispatch).toEqual([]);
+    expect(JSON.stringify(order.dispatch)).not.toMatch(
+      /"credits"|"charge"|"payer"|"account"/,
+    );
     return order;
   }
   function receipts(...ids: string[]) {
@@ -274,6 +281,49 @@ it("funds one detailed pair in each pool right up to the protected monthly reser
     receipts(team.id, opponent.id);
   }));
 
+it("checks the complete batch twice and can use a team grant without changing a player balance", () =>
+  run(({ sql, submit, receipts }) => {
+    const team = { teamId: captain.teamId, userId: null };
+    const batch = [scout(1), scout(2)];
+    const preview = submit(batch).result;
+    expect(preview.games.map((g) => g.credits)).toEqual([3, 3]);
+    expect(creditBalance(sql, team, now).reserved).toBe(0);
+    reserveCredits(
+      sql,
+      { ...team, amount: 297, feature: "game", reference: "earlier" },
+      now,
+    );
+    expect(() => submit(batch)).toThrow(/6 credits.*3 credits left/);
+    expect(() => submit(batch, preview.confirmation)).toThrow(
+      /6 credits.*3 credits left/,
+    );
+    receipts();
+    expect(creditBalance(sql, team, now).reserved).toBe(297);
+    expect(
+      giveCredits(
+        sql,
+        { ...team, amount: 3, requestId: crypto.randomUUID() },
+        captain.userId,
+        now,
+      ),
+    ).toBe("granted");
+    const approved = submit(batch, preview.confirmation);
+    expect(approved.dispatch).toHaveLength(2);
+    expect(creditBalance(sql, team, now)).toMatchObject({
+      available: 0,
+      reserved: 303,
+      grantBalance: 0,
+    });
+    expect(creditBalance(sql, captain, now)).toMatchObject({
+      available: 30,
+      reserved: 0,
+    });
+    const replay = submit(batch, preview.confirmation);
+    expect(replay.result.games.map((g) => g.credits)).toEqual([0, 0]);
+    expect(replay.dispatch).toEqual([]);
+    expect(submit([scout(1)]).result.games[0]?.credits).toBe(0);
+  }));
+
 it("previews one team game without a hold and dispatches once across Workshop restarts", async () => {
   const request = own();
   const preview = await run(({ submit, receipts }) => {
@@ -281,6 +331,7 @@ it("previews one team game without a hold and dispatches once across Workshop re
     expect(result.games[0]).toMatchObject({
       duplicate: false,
       upgrade: false,
+      credits: 15,
       downloads: 2,
       downloadMinutes: 60,
       footageMinutes: 60,
@@ -617,6 +668,7 @@ it("keeps the submitted IDs on duplicate fixtures and reserves only new work on 
     const batch = [alias, fresh];
     const preview = submit(batch).result;
     expect(preview.games.map((g) => g.duplicate)).toEqual([true, false]);
+    expect(preview.games.map((g) => g.credits)).toEqual([0, 3]);
     receipts(prior.id);
     const committed = submit(batch, preview.confirmation);
     expect(committed.dispatch.map((d) => d.id)).toEqual([fresh.id]);

@@ -44,6 +44,8 @@ export type BudgetConfig = {
   teamId: string;
   month: string;
   verified: true;
+  /** Explicit operator funding. Never derive this from plan or grant credits. */
+  monthlyLimitMicros?: number;
   fixedMicros: number;
   subscriptionMicros: number;
   perGameMicros: number;
@@ -222,7 +224,8 @@ export function getBudget(
   const fixedMicros = rates?.fixedMicros ?? 0;
   const subscriptionMicros = rates?.subscriptionMicros ?? 0;
   const fixed = fixedMicros + subscriptionMicros;
-  const regular = rates ? limitMicros - reserveMicros - fixed : 0;
+  const ceiling = rates?.monthlyLimitMicros ?? limitMicros;
+  const regular = rates ? ceiling - reserveMicros - fixed : 0;
   const own = pool(Math.floor(regular / 2));
   const scout = pool(regular - own.limitMicros);
   const held = emptyUsage(),
@@ -276,7 +279,7 @@ export function getBudget(
     month,
     configured: !!current,
     ...(current && { perIngestMicros: current.perIngestMicros }),
-    limitMicros,
+    limitMicros: ceiling,
     reserveMicros,
     fixedMicros,
     subscriptionMicros,

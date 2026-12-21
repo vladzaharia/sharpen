@@ -1,0 +1,101 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  @container platform-page (width >= 44rem) {
+    .credit-report {
+      grid-template-rows: auto 1fr;
+    }
+    .credit-report > .credit-history {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+  .credit-grant,
+  .credit-costs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    overflow-wrap: anywhere;
+  }
+  .credit-costs {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    align-items: start;
+    font-variant-numeric: tabular-nums;
+  }
+  .extra-usage {
+    container: extra-usage / inline-size;
+  }
+  .credit-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    container: credits / inline-size;
+    padding: var(--preference-inset, var(--space));
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    overflow-wrap: anywhere;
+  }
+  .credit-line,
+  .credit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .credit-line {
+    justify-content: space-between;
+  }
+  .credit-line > .field {
+    inline-size: min(100%, 13rem);
+  }
+  .credit-line > span,
+  .credit-counts dt {
+    color: var(--dim);
+    font-size: var(--text-sm);
+  }
+  .credit-counts {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-sm);
+    margin: 0;
+  }
+  .credit-counts dd {
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .credit-counts > :first-child dd {
+    color: var(--accent);
+  }
+  @container credits (width < 29rem) {
+    .credit-counts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .credit-counts > :first-child {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      grid-column: 1 / -1;
+    }
+    .credit-actions > .button {
+      flex: 1 1 auto;
+    }
+  }
+  @container extra-usage (width < 20rem) {
+    .credit-line > .field {
+      inline-size: 100%;
+    }
+  }
+  .credit-report .credit-line > .field {
+    flex: 1 1 12rem;
+  }
+  .credit-report .credit-line > .button {
+    flex: 1 1 auto;
+  }
+  .credit-report .credit-costs .ui-pair > dd {
+    justify-self: end;
+  }
+}

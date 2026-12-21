@@ -18,6 +18,7 @@ import {
   Training,
   trainingButton,
 } from "./discord-controls";
+import { usagePage } from "./discord-credits";
 import { focusAction, focusButton, focusOptions } from "./discord-focus";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
@@ -97,6 +98,7 @@ function hub(c: Training, picker: MessageRows) {
       c.button("library", "Drill library"),
       c.button("saved", "Saved drills"),
       c.plan,
+      ...(!c.actor.review ? [c.button("usage", "Extra usage")] : []),
     ),
     row(
       c.button("shared", "Shared plans"),
@@ -214,6 +216,8 @@ export function training(
         ].includes(action),
     );
     if (!action) return hub(c, picker);
+    if (action === "usage" || action === "usage-month")
+      return usagePage(c, action === "usage-month");
     const response =
       focusAction(c, action) ??
       awayAction(c, action) ??

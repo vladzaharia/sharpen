@@ -33,7 +33,7 @@ const MySignInMethods = lazy(() =>
 export function AppPreferences(
   props:
     | { app: "player"; children?: ReactNode }
-    | { app: "gameday"; canPlanTrips: boolean },
+    | { app: "gameday"; canPlanTrips: boolean; children?: ReactNode },
 ) {
   const phone = usePhone();
   const player = props.app === "player";
@@ -43,7 +43,7 @@ export function AppPreferences(
       {phone && (player || (props.canPlanTrips && phone.native)) && (
         <PlanPreferences phone={phone} player={player} />
       )}
-      {player && props.children}
+      {props.children}
       <AccountSettings />
       {!embedded && (
         <Suspense fallback={null}>

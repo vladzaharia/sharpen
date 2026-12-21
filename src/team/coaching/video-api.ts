@@ -152,6 +152,7 @@ export type VideoUsage = {
 };
 export type VideoCheck = VideoMeters & {
   id: string;
+  credits: number;
   level: RunRequest["level"];
   duplicate: boolean;
   upgrade: boolean;
@@ -159,6 +160,7 @@ export type VideoCheck = VideoMeters & {
 };
 export type VideoReview = {
   teamId: string;
+  payer: "team" | "player";
   confirmation: string;
   games: VideoCheck[];
 };

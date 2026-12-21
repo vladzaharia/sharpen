@@ -8,6 +8,7 @@ import {
   expect,
   it,
 } from "vitest";
+import { creditBalance, creditStatement } from "../src/credits/ledger";
 import { InputError } from "../src/errors";
 import { admit, blocks } from "../src/team/coaching/admission";
 import {
@@ -294,6 +295,63 @@ function screen(result: AnalysisResult) {
 }
 
 describe("Hone+ video admission", () => {
+  it("holds once, charges completed analysis once and does not refund a later withdrawal", async () => {
+    const team = { teamId: captain.teamId, userId: null };
+    const r = own();
+    const q = await run(({ sql, reserve, begin }) => {
+      const review = reserve(r);
+      expect(review.charge).toMatchObject({
+        ...team,
+        amount: 15,
+        feature: "game",
+      });
+      expect(reserve(own()).quote.duplicate).toBe(true);
+      expect(creditBalance(sql, team, now)).toMatchObject({
+        reserved: 15,
+        used: 0,
+        available: 285,
+      });
+      expect(creditBalance(sql, captain, now).available).toBe(30);
+      begin(r.id);
+      return review.quote;
+    });
+    await evictDurableObject(workshop());
+    await run(({ sql, tx, update }) => {
+      const done = complete(q);
+      expect(update(r.id, done).state).toBe("complete");
+      expect(update(r.id, done).state).toBe("complete");
+      expect(creditBalance(sql, team, now)).toMatchObject({
+        reserved: 0,
+        used: 15,
+        available: 285,
+      });
+      tx(() => withdraw(sql, captain, r.id));
+      expect(creditStatement(sql, team, now).entries).toMatchObject([
+        { state: "used", amount: 15 },
+      ]);
+    });
+  });
+
+  it("returns the full amount for a failed review while retaining real provider costs", () =>
+    run(({ sql, reserve, begin, update, budget }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      const usage = { ...emptyUsage(), attemptMicros: q.attemptMicros };
+      expect(
+        update(q.jobId, { action: "failed", uncertain: false, usage }).state,
+      ).toBe("failed");
+      const team = { teamId: captain.teamId, userId: null };
+      expect(creditBalance(sql, team, now)).toMatchObject({
+        available: 300,
+        used: 0,
+        reserved: 0,
+      });
+      expect(creditStatement(sql, team, now).entries).toMatchObject([
+        { state: "released", amount: 15 },
+      ]);
+      expect(budget().spentMicros).toBe(q.attemptMicros);
+    }));
+
   it("rolls back invalid analysis once and preserves separately confirmed team playback", () =>
     run(({ storage, sql, reserve, begin, budget }) => {
       const r = own();
@@ -1041,6 +1099,9 @@ describe("Scouting one fixture", () => {
         anthropicMicros: 6 * 1_800,
       });
       const paid = reserve(next).quote;
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ used: 3, reserved: 4, available: 293 });
       expect(paid).toEqual({ ...q, state: "held" });
       expect(budget().heldMicros).toBe(q.totalMicros);
       expect(begin(next.id)).toMatchObject({
@@ -1633,6 +1694,9 @@ describe("Scouting one fixture", () => {
         state: "uncertain",
       });
       expect(update(req.id, complete(q))).toEqual({ state: "uncertain" });
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ used: 0, reserved: 0, available: 300 });
       expect(jobs(sql, "t")).toMatchObject([
         { state: "uncertain", paidMicros: null, heldMicros: q.totalMicros },
       ]);
@@ -2001,6 +2065,9 @@ describe("Team film lifecycle", () => {
         update(second.jobId, { action: "begin" }, true, now + 1801),
       ).toEqual({ state: "cancelled" });
       expect(reservedWake(sql)).toEqual([]);
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ used: 0, reserved: 0, available: 300 });
       expect(budget()).toMatchObject({
         spentMicros: 0,
         heldMicros: 0,
