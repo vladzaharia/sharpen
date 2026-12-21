@@ -134,6 +134,104 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("offers only a requested, authorized calendar handoff without starting film work", async () => {
+    vi.setSystemTime(Date.UTC(2030, 0, 15, 20));
+    const { call, as } = await setup();
+    await enable();
+    await runInDurableObject(workshop(), (instance, { storage: { sql } }) => {
+      const target = instance as unknown as { env: Env };
+      target.env = {
+        ...target.env,
+        HONE_PROCESSING: "on",
+        HONE_OPENAI_API_KEY: "test-only",
+        HONE_ANTHROPIC_API_KEY: "test-only",
+        HONE_VIDEO_POLICY: JSON.stringify([
+          {
+            guildId,
+            teamId: "t",
+            month: "2030-01",
+            verified: true,
+            fixedMicros: 0,
+            subscriptionMicros: 0,
+            perGameMicros: 0,
+            perDownloadMicros: 0,
+            perFeedHourMicros: 400000,
+            perIngestMicros: 5000,
+            perAttemptMicros: 75000,
+            openaiMicros: 50000000,
+            anthropicMicros: 50000000,
+            footageMinutes: 240,
+            downloads: 3,
+            downloadMinutes: 90,
+          },
+        ]),
+      };
+      const end = Date.now() / 1000 - 3600;
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES('here','t',?1,?2,'America/Los_Angeles','2030-01-15','10:00','Wolves','manual','final',0,0),
+              ('other','u',?1,?2,'America/Los_Angeles','2030-01-15','10:00','Wolves','manual','final',0,0)`,
+        end - 3600,
+        end,
+      );
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+      );
+    });
+    const read = async (route: string, query = "?game=here") => {
+      const response = await call(route + query);
+      expect(response.status).toBe(200);
+      return response.json<Record<string, unknown>>();
+    };
+    const ordinary = await read(player, "");
+    expect(ordinary).not.toHaveProperty("eventAction");
+    expect(await read(player)).toEqual({
+      ...ordinary,
+      eventAction: { game: "here", section: "camera" },
+    });
+    for (const query of [
+      "?game=other",
+      "?game=missing",
+      "?game=here&game=other",
+    ])
+      expect(await read(player, query)).not.toHaveProperty("eventAction");
+    expect((await call(`${rally}?game=here`)).status).toBe(403);
+    as(member, alternate);
+    expect(await read(rally)).toHaveProperty("eventAction", {
+      game: "here",
+      section: "video",
+    });
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO rosters(game_id,state,published_slots,updated_at) VALUES('here','published',?,1)",
+        JSON.stringify([{ personId: "p", slot: "L1C" }]),
+      );
+    });
+    expect(await read(player)).not.toHaveProperty("eventAction");
+    expect(await read(rally, "?game=other")).not.toHaveProperty("eventAction");
+    await db((sql) => {
+      for (const table of [
+        "hone_jobs",
+        "hone_uploads",
+        "hone_budget_jobs",
+        "hone_budget_months",
+      ])
+        expect(sql.exec(`SELECT 1 FROM ${table}`).toArray()).toEqual([]);
+      sql.exec("INSERT INTO film_notes VALUES('here','Switch sides')");
+      sql.exec("INSERT INTO hone_budget_months VALUES('t','2030-01','{}')");
+    });
+    const unavailable = await read(rally);
+    expect(unavailable).not.toHaveProperty("eventAction");
+    expect(unavailable).toMatchObject({
+      notes: [{ game: "here", note: "Switch sides" }],
+    });
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_budget_months WHERE team_id='t'");
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    expect(await read(rally)).not.toHaveProperty("eventAction");
+  });
+
   it("limits net camera access to the active team and keeps player uploads separate from film management", async () => {
     const { call, as, session } = await setup();
     await enable();

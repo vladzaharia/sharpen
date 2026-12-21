@@ -9,6 +9,7 @@ import {
   Progress,
   Segmented,
 } from "../../../../packages/ui/src";
+import { RinkPlace } from "../../../rinks/place";
 import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
 import { ReviewAnalysis } from "./analysis";
@@ -80,7 +81,7 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
                     </h2>
                     <p className="hv-meta">
                       {stamp(recent.startsAt)} PT · {recent.minutes} min ·{" "}
-                      {recent.rink}
+                      <RinkPlace rink={recent.rink} />
                     </p>
                   </div>
                 ) : (

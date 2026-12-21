@@ -127,6 +127,9 @@ export function honeEntry(
       ? ({ move } as const)
       : {};
   switch (section) {
+    case "video":
+    case "camera":
+      return { page: section, game };
     case "example":
       return { page: section, game, detail };
     case "film":
@@ -213,8 +216,6 @@ export function honeEntry(
     case "basics":
     case "log":
     case "shared":
-    case "video":
-    case "camera":
     case "development":
       return { page: section };
     default:

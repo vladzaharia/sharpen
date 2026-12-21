@@ -14,7 +14,7 @@ import { type Origin, saveOrigin } from "./return";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    honeStep?: { key: string; up: number };
+    honeStep?: { key?: string; up: number };
   }
 }
 

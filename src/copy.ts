@@ -1289,6 +1289,7 @@ export const TEAM_LINEUPS = "Team lineups";
 export const ALLOW_HONE = "Allow Hone";
 export const HONE_PLUS = "Hone+";
 export const MANAGE_FILM = "Manage film";
+export const UPLOAD_GOALIE_CLIP = "Upload goalie clip";
 export const GOALIE_TRAINING = "Goalie training";
 export const TRAINING_TITLES = {
   onice: "OnIce Training",

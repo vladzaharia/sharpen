@@ -57,6 +57,10 @@ describe("Hone navigation", () => {
       { page: "scrimmages", game: "2026-12-05", detail: "0", at: 0 },
       { page: "scrimmages", game: "2026-12-05", detail: "" },
       { page: "replays", game: "game-one", playerView: true, at: 49.25 },
+      { page: "video", game: "game-two" },
+      { page: "camera", game: "practice-three" },
+      { page: "video" },
+      { page: "camera" },
       {
         page: "watch",
         filters: { subject: "team", game: "g2", topic: "touch" },
@@ -146,6 +150,24 @@ describe("Hone navigation", () => {
       page: "plan",
     });
   });
+  it("shares only the game selector for film and goalie camera and preserves it on Back", () => {
+    const film = honeEntry({
+      section: "video",
+      game: "chosen",
+      detail: "old",
+      player: "someone",
+      replay: "60",
+    });
+    const camera = honeEntry({
+      section: "camera",
+      game: "chosen",
+      subject: "private",
+      role: "skater",
+    });
+    expect(film).toEqual({ page: "video", game: "chosen" });
+    expect(camera).toEqual({ page: "camera", game: "chosen" });
+    expect(honeHistory(honeHistory([film], camera), "back")).toEqual([film]);
+  });
   it("opens the selected game's information for imports even when video analysis is off", () => {
     const desk = {
       guild: "server",
@@ -153,7 +175,16 @@ describe("Hone navigation", () => {
       busy: false,
       options: {
         enabled: false,
+        upload: true,
         games: [
+          {
+            id: "latest",
+            opponent: "New club",
+            kind: "game",
+            rink: "Other rink",
+            startsAt: 10000,
+            endsAt: 13000,
+          },
           {
             id: "selected",
             opponent: "Club",
@@ -165,7 +196,21 @@ describe("Hone navigation", () => {
         ],
       },
     } as Desk;
-    renderToStaticMarkup(<Fixtures desk={desk} />);
+    const render = (gameId?: string) => {
+      linked.mockClear();
+      return renderToStaticMarkup(
+        <Fixtures
+          desk={desk}
+          select={vi.fn()}
+          camera={vi.fn()}
+          gameId={gameId}
+        />,
+      );
+    };
+    expect(render()).toContain("New club");
+    const selected = render("selected");
+    expect(selected).toContain("Upload goalie clip");
+    expect(selected).not.toContain("Other rink");
     expect(linked).toHaveBeenCalledWith(
       expect.objectContaining({
         children: "Import reports",
@@ -174,6 +219,21 @@ describe("Hone navigation", () => {
         search: { guild: "server", team: "team", tab: "game" },
       }),
     );
+    expect(render("removed")).toContain("Game unavailable");
+    expect(linked).not.toHaveBeenCalled();
+    desk.options.games = desk.options.games.map((game) => ({
+      ...game,
+      kind: "scrimmage",
+    }));
+    expect(render("selected")).not.toContain("Upload goalie clip");
+    desk.options.games = desk.options.games.slice(0, 1);
+    expect(render("selected")).toContain("Game unavailable");
+    expect(linked).not.toHaveBeenCalled();
+    desk.options.games = [];
+    desk.options.enabled = true;
+    const missing = render("selected");
+    expect(missing).toContain("Game unavailable");
+    expect(missing).not.toContain("Scouting depth");
   });
 
   it("keeps the reviewed date when a drill opens from a past game", () => {

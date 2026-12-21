@@ -110,7 +110,12 @@ export function CalendarGameSummary({
               </Link>
             )}
             {team.coaching !== false && team.hone === "plus" && online && (
-              <HoneFooter staff team={team.id} game={id} />
+              <HoneFooter
+                staff
+                team={team.id}
+                game={id}
+                ended={now >= endsAt}
+              />
             )}
             {practice && online && team.coaching !== false && (
               <TrainingLink teamId={team.id} />

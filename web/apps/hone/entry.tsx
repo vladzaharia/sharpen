@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowUpRight, Play } from "lucide-react";
+import { ArrowUpRight, Film, Play, Upload } from "lucide-react";
 import type { ReactNode } from "react";
+import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../../src/copy";
 import type { PlayerGameRow } from "../../../src/player/views";
 import { positionView } from "../../../src/team/coaching/practice-reads";
 import {
@@ -43,7 +44,15 @@ export function HoneLink({
   className?: string;
 }) {
   const { guild } = useWorkspace();
-  const search = scopedSearch(useSearch({ strict: false }), guild, {
+  const current = useSearch({ strict: false });
+  // Only an in-app visit can return to its event. Opening a pasted URL
+  // starts with a fresh history entry and keeps Back inside Hone.
+  const fromEvent =
+    current.replyGame ||
+    current.iceTime ||
+    (game && (section === "video" || section === "camera"));
+  const state = fromEvent ? { honeStep: { up: 1 } } : undefined;
+  const search = scopedSearch(current, guild, {
     team,
     section: String(section),
     detail,
@@ -57,27 +66,50 @@ export function HoneLink({
       to="/apps/gameday/team/$view"
       params={{ view: "hone" }}
       search={search}
+      state={state}
     >
       {children}
     </Link>
   ) : (
-    <Link className={className} to={playerPaths.hone} search={search}>
+    <Link
+      className={className}
+      to={playerPaths.hone}
+      search={search}
+      state={state}
+    >
       {children}
     </Link>
   );
 }
 
-export function PlayerCoach({ row }: { row: PlayerGameRow }) {
+export function PlayerCoach({
+  row,
+  ended,
+}: {
+  row: PlayerGameRow;
+  ended?: boolean;
+}) {
   const me = usePlayerIdentity();
   const enabled =
     me.data?.teams.find((t) => t.id === row.teamId)?.hone === "plus";
   if (row.guest || !enabled) return null;
-  return <HoneFooter team={row.teamId} game={row.id} staff={false} />;
+  return (
+    <HoneFooter
+      team={row.teamId}
+      game={row.id}
+      staff={false}
+      ended={ended && row.kind !== "scrimmage"}
+    />
+  );
 }
 
-export function useCurrentFilmAccess(team: string, staff: boolean) {
+export function useCurrentFilmAccess(
+  team: string,
+  staff: boolean,
+  game?: string,
+) {
   const { guild } = useWorkspace();
-  const q = useQuery(honeQuery(guild, team, staff));
+  const q = useQuery(honeQuery(guild, team, staff, game));
   const data = q.data;
   // A pending access check is distinct from an unavailable report. Never
   // expose a cached report while the current viewer is being checked.
@@ -98,12 +130,14 @@ export function HoneFooter({
   team,
   game,
   staff,
+  ended,
 }: {
   team: string;
   game: string;
   staff: boolean;
+  ended?: boolean;
 }) {
-  const data = useCurrentFilmAccess(team, staff);
+  const data = useCurrentFilmAccess(team, staff, ended ? game : undefined);
   if (!data) return null;
   const next = data.next?.id === game ? data.next : null;
   const report = data.evidence;
@@ -139,7 +173,15 @@ export function HoneFooter({
     !hasReport &&
     forGame(report?.team ?? [], game).length > 0;
   const focus = gameFocus(data, staff, game)[0];
-  if (!hasReport && !teamOnly && !replay && !focus) return null;
+  // A replay or review alone never grants an upload. The current team
+  // response must explicitly offer this action for this particular game.
+  const action =
+    ended &&
+    data.eventAction?.game === game &&
+    data.eventAction.section === (staff ? "video" : "camera")
+      ? data.eventAction.section
+      : undefined;
+  if (!hasReport && !teamOnly && !replay && !focus && !action) return null;
   const times = report?.times?.find((t) => t.id === game);
   const mine =
     !staff && times?.players.find((p) => p.id === data.practice.self?.id);
@@ -243,7 +285,7 @@ export function HoneFooter({
       )}
       {replay && (
         <HoneLink
-          className="hone-footer-replay"
+          className="hone-footer-action"
           staff={staff}
           team={team}
           section="replays"
@@ -252,6 +294,22 @@ export function HoneFooter({
           <Play size={17} aria-hidden />
           Watch replay
           <span className="hone-footer-context">{clock(replay.seconds)}</span>
+        </HoneLink>
+      )}
+      {action && (
+        <HoneLink
+          className="hone-footer-action"
+          staff={staff}
+          team={team}
+          section={action}
+          game={game}
+        >
+          {staff ? (
+            <Film size={17} aria-hidden />
+          ) : (
+            <Upload size={17} aria-hidden />
+          )}
+          {staff ? MANAGE_FILM : UPLOAD_GOALIE_CLIP}
         </HoneLink>
       )}
     </div>

@@ -28,6 +28,7 @@ import { inProgress } from "./history";
 import { inspectSources } from "./media";
 import {
   assignment,
+  cameraGame,
   type Draft,
   type Edit,
   FilmError,
@@ -35,17 +36,21 @@ import {
   gameTitle,
   internal,
   type Player,
+  selectedGame,
   teamDraft,
 } from "./model";
 import { Files } from "./sources";
 import { outcome } from "./status";
 import { sweaters, Uniforms } from "./uniforms";
+import { FixtureVenue } from "./venue";
 import styles from "./video.css?url";
 
 type Props = {
   guild: string;
   data: HubData;
   staff: boolean;
+  gameId?: string;
+  select: (id: string) => void;
   go: (page: Screen, detail?: string) => void;
   visit: (to: Visit) => void;
   onBack: () => void;
@@ -296,15 +301,16 @@ export function Camera({
   guild,
   data,
   staff,
+  gameId,
+  select,
   go,
   visit,
   onBack,
   refresh,
 }: Props) {
   const { team } = data;
-  const [selection, choose] = useState<string>();
   const [busy, lock] = useState(false);
-  const [sent, submitted] = useState(false);
+  const [sent, submitted] = useState<string>();
   const key = [
     ...workspaceKey(guild),
     staff ? "gameday" : "player",
@@ -347,13 +353,20 @@ export function Camera({
         />
       );
     if (!query.isFetchedAfterMount || !options) return <Pending />;
-    const game =
-      options.games.find((g) => g.id === selection) ?? options.games[0];
-    const clips = options.clips;
+    const games = options.games.filter(cameraGame);
+    const game = selectedGame(games, gameId);
+    const clips =
+      gameId === undefined
+        ? options.clips
+        : options.clips.filter((clip) => clip.gameId === game?.id);
     const visible =
-      game && options.upload && (!staff || data.practice.roster.length > 0);
+      games.length > 0 &&
+      options.upload &&
+      (!staff || data.practice.roster.length > 0);
     const empty = !game
-      ? "No completed goalie games or practices yet."
+      ? gameId === undefined
+        ? "No completed goalie games or practices yet."
+        : "Game unavailable."
       : !options.upload
         ? "Video analysis is unavailable."
         : "No players on this team.";
@@ -361,42 +374,47 @@ export function Camera({
       <div className="hv-grid">
         <section className="hv-fixtures">
           <div className="hv-stack">
-            {visible && game ? (
+            {visible ? (
               <>
                 <SelectField
                   label="Game or practice"
-                  value={game.id}
+                  required
+                  empty="Game unavailable"
+                  value={game?.id ?? ""}
                   disabled={busy}
                   onValueChange={(id) => {
-                    choose(id);
-                    submitted(false);
+                    select(id);
+                    submitted(undefined);
                   }}
-                  options={options.games.map((g) => ({
+                  options={games.map((g) => ({
                     value: g.id,
                     label: `${gameTitle(g)} · ${stamp(g.startsAt)} PT`,
                   }))}
                 />
-                <Upload
-                  key={JSON.stringify([
-                    game.id,
-                    game.startsAt,
-                    game.endsAt,
-                    game.side,
-                    game.kind,
-                    options.self,
-                  ])}
-                  guild={guild}
-                  data={data}
-                  staff={staff}
-                  lock={lock}
-                  game={game}
-                  options={options}
-                  sent={sent}
-                  done={() => {
-                    submitted(true);
-                    reload();
-                  }}
-                />
+                {game && <FixtureVenue game={game} />}
+                {game && (
+                  <Upload
+                    key={JSON.stringify([
+                      game.id,
+                      game.startsAt,
+                      game.endsAt,
+                      game.side,
+                      game.kind,
+                      options.self,
+                    ])}
+                    guild={guild}
+                    data={data}
+                    staff={staff}
+                    lock={lock}
+                    game={game}
+                    options={options}
+                    sent={sent === game.id}
+                    done={() => {
+                      submitted(game.id);
+                      reload();
+                    }}
+                  />
+                )}
               </>
             ) : (
               <>
@@ -415,7 +433,7 @@ export function Camera({
                 cells={{ action: true, badge: true }}
               >
                 {clips.map((c) => {
-                  const source = options.games.find((g) => g.id === c.gameId);
+                  const source = games.find((g) => g.id === c.gameId);
                   if (!source) return null;
                   const player =
                     staff &&

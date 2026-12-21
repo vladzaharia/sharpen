@@ -1,0 +1,110 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
+import type { HubData } from "../data";
+import { Camera } from "./camera";
+import { cameraGame, type Game } from "./model";
+
+const query = vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+  return vi.fn();
+});
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-query")>()),
+  useQuery: query,
+}));
+vi.mock("./video.css?url", () => ({ default: "/video.css" }));
+
+const latest: Game = {
+  id: "current",
+  kind: "game",
+  startsAt: 11000,
+  endsAt: 14600,
+  rink: "Center",
+  opponent: "Newest game",
+};
+const picked: Game = {
+  id: "requested",
+  kind: "practice",
+  startsAt: 1000,
+  endsAt: 4600,
+  rink: "South",
+  opponent: "Thursday practice",
+};
+const data = {
+  guildId: "server",
+  team: "club",
+  name: "Club",
+  practice: { roster: [{ id: "one", name: "First" }] },
+} as HubData;
+function camera(
+  gameId?: string,
+  games = [latest, picked],
+  staff = false,
+  fresh = true,
+) {
+  const options: GoalieOptions = {
+    teamId: "club",
+    upload: true,
+    games,
+    clips: [],
+    ...(!staff && { self: "one" }),
+  };
+  query.mockReturnValue({ data: options, isFetchedAfterMount: fresh });
+  return renderToStaticMarkup(
+    <Camera
+      guild="server"
+      data={data}
+      gameId={gameId}
+      staff={staff}
+      select={vi.fn()}
+      visit={vi.fn()}
+      go={vi.fn()}
+      onBack={vi.fn()}
+      refresh={vi.fn()}
+    />,
+  );
+}
+
+describe("Goalie camera game links", () => {
+  it.each([false, true])(
+    "resolves the exact current option only after authorization (staff %s)",
+    (staff) => {
+      expect(camera(undefined, [latest, picked], staff)).toContain(
+        "Newest game",
+      );
+      const loading = camera(picked.id, [latest, picked], staff, false);
+      expect(loading).not.toMatch(
+        /Newest game|Thursday practice|Upload and analyze/,
+      );
+      const html = camera(picked.id, [latest, picked], staff);
+      expect(html).toContain("Thursday practice");
+      expect(html).toContain("Upload and analyze");
+      expect(html).not.toContain("Newest game");
+      expect(html).toContain(
+        staff ? "Share with this goalie" : "Share my clip",
+      );
+      for (const games of [
+        [latest],
+        [],
+        [latest, { ...picked, kind: "scrimmage" }],
+        [picked, picked],
+      ]) {
+        const stale = camera(picked.id, games, staff);
+        expect(stale).toContain("Game unavailable");
+        expect(stale).not.toMatch(/Newest game|Upload and analyze|type="file"/);
+      }
+    },
+  );
+  it("limits the film shortcut to the goalie camera's event types and lengths", () => {
+    expect(cameraGame({ ...latest, kind: "playoff" })).toBe(true);
+    expect(cameraGame({ ...picked, endsAt: picked.startsAt + 10800 })).toBe(
+      true,
+    );
+    expect(cameraGame({ ...picked, endsAt: picked.startsAt + 10801 })).toBe(
+      false,
+    );
+    expect(cameraGame({ ...picked, kind: "scrimmage" })).toBe(false);
+    expect(cameraGame({ ...picked, kind: "other" })).toBe(false);
+  });
+});

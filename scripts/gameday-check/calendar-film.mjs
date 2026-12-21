@@ -1,0 +1,249 @@
+import assert from "node:assert/strict";
+import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../src/copy.ts";
+import { mockHone, teamKits } from "../hone-browser-fixture.mjs";
+import { awayGame } from "../hone-desk-fixture.mjs";
+import {
+  guildId,
+  hero,
+  PINNED_NOW,
+  person,
+  playerUrl,
+  zone,
+} from "../player-checks/fixture.mjs";
+
+// Put a newer game first. A dated entry must never silently select it,
+// including if the previously offered fixture disappears.
+export async function run(h, size) {
+  for (const staff of [false, true]) {
+    const t = await h.open(size, undefined, { timezoneId: zone });
+    try {
+      await checkEntry(h, t, staff);
+    } finally {
+      await t.context.close();
+    }
+  }
+}
+
+async function checkEntry(h, t, staff) {
+  const { page, server } = t;
+  const traffic = await mockHone(t, h.origin, {
+    staff,
+    tier: "plus",
+    scenario: "final",
+    goalie: !staff,
+  });
+  const team = server.teams[0];
+  const item = { ...awayGame, rink: "KCI Smrt" };
+  const other = {
+    ...item,
+    id: "newer",
+    opponent: "Orcas",
+    startsAt: item.startsAt + 86400,
+    endsAt: item.endsAt + 86400,
+  };
+  const { id, startsAt } = item;
+  const date = h.clubDate(startsAt);
+  const base = staff ? "/api/gameday/hone" : "/api/player/hone";
+  const section = staff ? "video" : "camera";
+  const title = staff ? MANAGE_FILM : UPLOAD_GOALIE_CLIP;
+  const options = staff ? "video" : "goalie";
+  let grant = { section, game: id };
+  let games = [other, item];
+  const reads = [];
+  await page.route(`${h.origin}${base}?*`, (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    if (!q.has("game")) return route.fallback();
+    assert.equal(route.request().method(), "GET");
+    assert.equal(q.get("team"), team.id);
+    assert.equal(q.get("game"), id);
+    return route.fulfill({
+      json: {
+        guildId,
+        team: team.id,
+        hone: true,
+        plus: true,
+        practice: { self: { id: person.personId } },
+        replays: [{ game: id, id: "recording", seconds: 3600 }],
+        eventAction: grant,
+      },
+    });
+  });
+  if (staff)
+    await page.route(`${h.origin}${base}/goalie?*`, (route) => {
+      assert.equal(route.request().method(), "GET");
+      const q = new URL(route.request().url()).searchParams;
+      assert.equal(q.get("team"), team.id);
+      return route.fulfill({
+        json: {
+          teamId: team.id,
+          games,
+          upload: true,
+          colors: teamKits,
+          clips: [],
+        },
+      });
+    });
+  await page.route(`${h.origin}${base}/${options}?*`, (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    assert.equal(route.request().method(), "GET");
+    assert.equal(q.get("team"), team.id);
+    reads.push(options);
+    return route.fulfill({
+      json: {
+        teamId: team.id,
+        games,
+        upload: true,
+        colors: teamKits,
+        ...(staff
+          ? {
+              month: "2026-12",
+              enabled: true,
+              livebarn: false,
+              teams: [],
+              jobs: [],
+              used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
+              remaining: {
+                downloads: 0,
+                downloadMinutes: 0,
+                footageMinutes: 60,
+              },
+            }
+          : { self: person.personId, clips: [] }),
+      },
+    });
+  });
+  if (staff)
+    server.games = [
+      h.game(id, {
+        ...item,
+        team,
+        teamId: team.id,
+        now: PINNED_NOW,
+        date,
+        result: hero("final", PINNED_NOW).game.result,
+        method: "smart",
+        honeEnabled: true,
+        status: "final",
+      }),
+    ];
+  else {
+    const game = {
+      ...hero("final", PINNED_NOW).game,
+      ...item,
+      place: item.rink,
+    };
+    await page.route(`${h.origin}/api/player/schedule**`, (route) => {
+      const q = new URL(route.request().url()).searchParams;
+      return route.fulfill({
+        json: {
+          guildId,
+          csrf: "csrf",
+          teams: [team],
+          now: PINNED_NOW,
+          timeZone: zone,
+          from: q.get("from"),
+          to: q.get("to"),
+          items: [{ type: "game", startsAt, game }],
+          arenas: [],
+        },
+      });
+    });
+  }
+  const target = staff
+    ? `${h.url("/team/calendar")}&team=${team.id}`
+    : playerUrl(h.origin, "/schedule");
+  await page.goto(`${target}&day=${date}&mode=all&view=agenda&types=team`);
+  const open = page
+    .locator(`[data-calendar-key="game-${id}"]`)
+    .locator(staff ? ".calendar-overview" : ".calendar-action > button");
+  const sheet = page.locator(".calendar-details");
+  const link = sheet.getByRole("link", { name: title, exact: true });
+  const replay = sheet.locator('[href*="section=replays"]');
+  if (t.size[0] === "phone") {
+    for (grant of [
+      { section, game: other.id },
+      { section: staff ? "camera" : "video", game: id },
+    ]) {
+      await open.click();
+      await replay.waitFor();
+      assert.equal(
+        await sheet
+          .locator('[href*="section=video"], [href*="section=camera"]')
+          .count(),
+        0,
+      );
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden" });
+    }
+    grant = { section, game: id };
+  }
+  await open.click();
+  await link.waitFor();
+  const path = new URL(await link.getAttribute("href"), h.origin);
+  assert.equal(path.searchParams.get("game"), id);
+  assert.equal(path.searchParams.get("section"), section);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(traffic.replays, []);
+  await sheet.locator(".rg-preview-plan [data-sheet]").waitFor();
+  await h.shot(t, `calendar-${section}`);
+  await link.click();
+  const picker = page.getByRole("combobox", {
+    name: staff ? "Game" : "Game or practice",
+    exact: true,
+  });
+  await picker.filter({ hasText: item.opponent }).waitFor();
+  assert.ok(reads.length);
+  assert.equal(new URL(page.url()).searchParams.get("game"), id);
+  const venue = page.locator(".hv-meta .rink-place-link");
+  const location = await venue.textContent();
+  assert.match(location, /Kraken Community Iceplex/);
+  assert.match(location, /Rink 2 · Smartsheet/);
+  await page.mouse.move(0, 0);
+  await h.shot(t, `calendar-${section}-selected`);
+  await h.noOverflow(t, title);
+  if (t.size[0] === "phone") {
+    const number = page.getByRole("textbox", { name: "My goalie number" });
+    if (!staff) await number.fill("35");
+    await venue.click();
+    const guide = page.locator(".rg-browser");
+    await guide.locator('[data-place="r2"][data-sheet]').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("game"), id);
+    await page.goBack();
+    await guide.waitFor({ state: "hidden" });
+    await picker.filter({ hasText: item.opponent }).waitFor();
+    if (staff) {
+      const camera = page.getByRole("button", { name: UPLOAD_GOALIE_CLIP });
+      await page.getByRole("radio", { name: "Scouting", exact: true }).check();
+      await picker.waitFor({ state: "hidden" });
+      assert.equal(await camera.count(), 0);
+      await page.getByRole("radio", { name: "Team film", exact: true }).check();
+      await picker.filter({ hasText: item.opponent }).waitFor();
+      await camera.click();
+      await page.waitForURL((u) => u.searchParams.get("section") === "camera");
+      assert.equal(new URL(page.url()).searchParams.get("game"), id);
+      await page
+        .getByRole("combobox", { name: "Game or practice", exact: true })
+        .filter({ hasText: item.opponent })
+        .waitFor();
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await picker.filter({ hasText: item.opponent }).waitFor();
+    } else assert.equal(await number.inputValue(), "35");
+    await picker.click();
+    await page.getByRole("option", { name: /Orcas/ }).click();
+    await page.waitForURL((u) => u.searchParams.get("game") === other.id);
+    await picker.filter({ hasText: other.opponent }).waitFor();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await link.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("replyGame"), id);
+    games = [other];
+    await page.goto(path.href);
+    await picker.filter({ hasText: "Game unavailable" }).waitFor();
+    assert.equal(await page.locator('input[type="file"]').count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: UPLOAD_GOALIE_CLIP }).count(),
+      0,
+    );
+  }
+  assert.deepEqual(traffic.writes, []);
+  assert.deepEqual(t.errors, []);
+}

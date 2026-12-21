@@ -7,12 +7,17 @@ import type {
 import type { Desk } from "./api";
 import { History } from "./history";
 
-vi.hoisted(() => {
+const link = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
+  return vi.fn();
 });
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useSearch: () => ({}),
+  Link: ({ search }: { search: object }) => {
+    link(search);
+    return null;
+  },
 }));
 
 const coverage: Coverage = {
@@ -54,6 +59,19 @@ function history(...jobs: VideoJob[]) {
 }
 
 describe("Rally analysis history", () => {
+  it("opens a reviewed goalie clip's game and never links to the latest game by accident", () => {
+    link.mockClear();
+    history({ ...job, goalieCamera: true, gameId: "older" });
+    expect(link).toHaveBeenCalledWith({
+      guild: "server",
+      team: "team",
+      section: "camera",
+      game: "older",
+    });
+    link.mockClear();
+    history({ ...job, goalieCamera: true, gameId: null });
+    expect(link).not.toHaveBeenCalled();
+  });
   it("separates footage samples from reviewed clips, including reviews with no retained clip", () => {
     const html = history({ ...job, coverage: { ...coverage, screening } });
     expect(html).toContain("83 frames screened across 1:23");

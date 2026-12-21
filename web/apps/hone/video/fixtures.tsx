@@ -10,6 +10,7 @@ import {
   Segmented,
   SelectField,
 } from "../../../../packages/ui/src";
+import { UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
 import type {
   ScoutGame,
   ScoutSchedule,
@@ -20,7 +21,8 @@ import { Failure } from "../../../ui";
 import { gameLink } from "../../gameday/game-links";
 import { type Desk, failure, path, videoKey } from "./api";
 import { Editor } from "./editor";
-import { available, gameTitle } from "./model";
+import { available, cameraGame, gameTitle, selectedGame } from "./model";
+import { FixtureVenue } from "./venue";
 
 const polls = 8;
 function Recent({
@@ -178,13 +180,27 @@ function Scout({ desk }: { desk: Desk }) {
   );
 }
 
-export function Fixtures({ desk }: { desk: Desk }) {
+export function Fixtures({
+  desk,
+  gameId,
+  select,
+  camera,
+}: {
+  desk: Desk;
+  gameId?: string;
+  select: (id: string) => void;
+  camera: (id: string) => void;
+}) {
   const { options, data, guild, busy } = desk;
   const search = useSearch({ strict: false });
   const ready = available(options);
-  const [scouting, scout] = useState(!options.games.length);
-  const [id, choose] = useState(options.games[0]?.id);
-  const game = options.games.find((g) => g.id === id);
+  const [first] = useState(options.games[0]?.id);
+  // Back can change the requested game while this panel is still mounted.
+  const [scoutFor, scout] = useState<{ gameId?: string } | null>(
+    gameId === undefined && !options.games.length ? {} : null,
+  );
+  const scouting = scoutFor !== null && scoutFor.gameId === gameId;
+  const game = selectedGame(options.games, gameId ?? first);
   return (
     <section className="hv-stack">
       {ready && (
@@ -197,39 +213,43 @@ export function Fixtures({ desk }: { desk: Desk }) {
             { label: "Team film", value: "own" },
             { label: "Scouting", value: "scout" },
           ]}
-          onValueChange={(v) => scout(v === "scout")}
+          onValueChange={(v) => scout(v === "scout" ? { gameId } : null)}
         />
       )}
       {ready && scouting ? (
         <Scout desk={desk} />
       ) : (
         <>
+          {options.upload && game && cameraGame(game) && (
+            <Button disabled={busy} onClick={() => camera(game.id)}>
+              {UPLOAD_GOALIE_CLIP}
+            </Button>
+          )}
           {!ready && <Empty>Video analysis is unavailable.</Empty>}
           {options.games.length ? (
             <SelectField
               label="Game"
               value={game?.id ?? ""}
+              required
+              empty="Game unavailable"
               disabled={busy}
-              onValueChange={choose}
+              onValueChange={select}
               options={options.games.map((g) => ({
                 value: g.id,
                 label: `${gameTitle(g)} · ${stamp(g.startsAt)} PT`,
               }))}
             />
           ) : (
-            <Empty>No games to review.</Empty>
+            <Empty>
+              {gameId === undefined
+                ? "No games to review."
+                : "Game unavailable."}
+            </Empty>
           )}
           {game && (
             <>
               <div className="hv-line">
-                <span className="hv-meta">
-                  {[
-                    game.rink,
-                    `${Math.ceil((game.endsAt - game.startsAt) / 60)} min`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
+                <FixtureVenue game={game} />
                 <Link
                   className="button button--quiet"
                   {...gameLink(

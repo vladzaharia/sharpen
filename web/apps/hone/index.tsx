@@ -450,6 +450,8 @@ function Workspace({ guild, team, staff, picker }: Props) {
       return plus ? (
         <Camera
           guild={guild}
+          gameId={game}
+          select={(game) => select({ page: "camera", game })}
           visit={navigate}
           data={data}
           staff={staff}
@@ -465,9 +467,11 @@ function Workspace({ guild, team, staff, picker }: Props) {
         <Film
           guild={guild}
           data={data}
+          gameId={game}
+          select={(game) => select({ page: "video", game })}
           onBack={back}
           refresh={() => void query.refetch()}
-          camera={() => go("camera")}
+          camera={(game) => navigate({ page: "camera", game })}
           save={write}
           busy={busy}
         />

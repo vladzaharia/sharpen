@@ -3,16 +3,59 @@ import type { Env } from "../../env";
 import { InputError } from "../../errors";
 import { admitCamera } from "./admission";
 import { clipLocation, expectVideo, jobKey } from "./evidence";
-import { cameraOptions, cameraPermission } from "./goalie-camera";
-import { runner, videoOptions, withdraw } from "./jobs";
+import {
+  cameraOptions,
+  cameraPermission,
+  playerCameraGame,
+} from "./goalie-camera";
+import { resolvedOpponent } from "./identity";
+import {
+  privateSession,
+  runner,
+  videoGames,
+  videoOptions,
+  withdraw,
+} from "./jobs";
 import { drainReplayCleanup, retryWithdrawal } from "./replay-cleanup";
 import { replayLocation } from "./replays";
-import { clipPath, mediaPermission } from "./resources";
+import {
+  allowances,
+  clipPath,
+  mediaPermission,
+  type Runtime,
+} from "./resources";
 import { reviewOrder } from "./review-order";
 import { scheduledScout, scoutSchedule, scoutTeams } from "./scout";
 import { receivedPart, uploadOperation } from "./uploads";
 import type { RunRequest, VideoDispatch } from "./video-api";
-import { type CoachingActor, opponentFor } from "./view";
+import { type CoachingActor, type HoneData, opponentFor } from "./view";
+
+/** A read-only calendar shortcut. The destination still checks the current
+ * viewer and resolves the requested game from its own refreshed options. */
+export function eventAction(
+  sql: SqlStorage,
+  who: CoachingActor,
+  env: Runtime,
+  game: string,
+): HoneData["eventAction"] {
+  if (who.admin || who.review || who.readOnly || !game) return;
+  try {
+    const { billed, upload, livebarn } = allowances(sql, who, env);
+    if (!billed || !(upload || (who.staff && livebarn))) return;
+    const row = who.staff
+      ? videoGames(sql, who).find((g) => g.id === game)
+      : playerCameraGame(sql, who, game);
+    if (!row) return;
+    const seconds = row.ends_at - row.starts_at;
+    if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 180 * 60)
+      return;
+    if (!privateSession(row.kind) && !resolvedOpponent(sql, row)) return;
+    return { game: row.id, section: who.staff ? "video" : "camera" };
+  } catch {
+    // An unavailable media service must not block existing reports.
+    return;
+  }
+}
 
 type Access = () => CoachingActor;
 type Task = {

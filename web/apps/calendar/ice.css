@@ -138,7 +138,7 @@
     background: transparent;
     border-radius: 0;
   }
-  .calendar-options :is(.hone-footer-report, .hone-footer-replay) {
+  .calendar-options :is(.hone-footer-report, .hone-footer-action) {
     padding-inline: 0;
   }
   .calendar-overview {
