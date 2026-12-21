@@ -12,17 +12,23 @@ import { Button } from "../ui";
 import { media } from "./maps/model";
 
 const region: [RinkGuideId, string, number, number, number][] = [
-  ["angel", "Main arena", 28, 117, 265],
-  ["everett", "Community", 435, 117, 286],
+  ["angel", "Angel of the Winds", 14, 117, 298],
+  ["everett", "Everett Community", 412, 117, 312],
   ["lynnwood", "Lynnwood", 357, 276, 267],
   ["olympicview", "Olympicview", 12, 361, 211],
   ["kirkland", "Kirkland", 482, 438, 227],
-  ["iceplex", "Iceplex", 17, 500, 187],
+  ["iceplex", "Kraken Iceplex", 12, 530, 240],
   ["snoqualmie", "Snoqualmie", 477, 608, 271],
   ["renton", "Renton", 176, 755, 195],
   ["kent-valley", "Kent Valley", 16, 907, 238],
   ["showare", "ShoWare", 437, 912, 230],
 ];
+const mapNames = new Map(
+  region.map(([id, name]) => [
+    id,
+    id === "iceplex" ? `${name} (KCI)` : rinkGuide(id).name,
+  ]),
+);
 const rinkLink = (id: RinkGuideId) =>
   publicUrl(publicRinkPath(id), location.origin);
 function Region({ active }: { active?: RinkGuideId }) {
@@ -34,7 +40,7 @@ function Region({ active }: { active?: RinkGuideId }) {
           <a
             key={id}
             href={rinkLink(id)}
-            aria-label={`${name} · ${rinkGuide(id).name}`}
+            aria-label={mapNames.get(id)}
             aria-current={active === id ? "page" : undefined}
             style={{
               left: `${x / 8}%`,
@@ -62,6 +68,7 @@ export function Directory({ active }: { active?: RinkGuideId }) {
   const items = RINK_GUIDES.filter((g) =>
     [
       g.name,
+      mapNames.get(g.id),
       g.id,
       g.address,
       ...g.sheets,

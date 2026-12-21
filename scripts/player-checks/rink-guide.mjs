@@ -46,6 +46,34 @@ async function publicPages({ browser, origin, output }) {
     assert.equal(await links.count(), 10);
     await capture(page, output, "directory", 1366);
     const urls = await links.evaluateAll((els) => els.map((a) => a.href));
+    const search = page.getByRole("searchbox");
+    await search.fill("KCI");
+    assert.equal(await links.count(), 1);
+    assert.equal(
+      new URL(await links.first().evaluate((a) => a.href)).pathname,
+      "/rinks/iceplex",
+    );
+    await search.clear();
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.getByRole("radio", { name: "Map", exact: true }).check();
+    await capture(page, output, "region", 768);
+    const region = page.locator(".rg-city-map");
+    for (const [slug, label] of [
+      ["angel", "Angel of the Winds"],
+      ["everett", "Everett Community"],
+      ["iceplex", "Kraken Iceplex"],
+    ]) {
+      const pin = region.getByText(label, { exact: true });
+      const details = await pin.evaluate((a) => {
+        const text = document.createRange();
+        text.selectNodeContents(a);
+        return {
+          path: new URL(a.href).pathname,
+          lines: text.getClientRects().length,
+        };
+      });
+      assert.deepEqual(details, { path: `/rinks/${slug}`, lines: 1 }, label);
+    }
     for (const href of urls) {
       await page.goto(href);
       const slug = new URL(href).pathname.split("/").at(-1);
