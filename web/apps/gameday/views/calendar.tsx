@@ -204,7 +204,13 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
   const reveal = (day: string, id?: string) => {
     if (isCurrent()) change({ ...rallySelection(search), day }, id);
   };
-  const games = useCalendarGames(guild, team.id, today.viewer, range);
+  const games = useCalendarGames(
+    guild,
+    team.id,
+    today.viewer,
+    range,
+    search.replyGame,
+  );
   const ice = useCalendarIce(guild, range);
   const events = useTeamEvents({
     guild,

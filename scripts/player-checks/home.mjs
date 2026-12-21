@@ -994,7 +994,7 @@ export default async function ({ browser, origin, output }) {
   const iceSheet = page.getByRole("dialog", { name: "Drop-In" });
   assert.equal(
     await iceSheet
-      .getByRole("button", { name: "Goalie" })
+      .getByRole("button", { name: "Goalie", exact: true })
       .getAttribute("aria-pressed"),
     "true",
   );
@@ -1005,7 +1005,7 @@ export default async function ({ browser, origin, output }) {
     "https://iceplex.example/drop",
   );
   const picked = actionDone(page, (a) => a.action === "ice-pick");
-  await iceSheet.getByRole("button", { name: "Skater" }).click();
+  await iceSheet.getByRole("button", { name: "Skater", exact: true }).click();
   await picked;
   const ice = state.actions.find((a) => a.action === "ice-pick");
   assert.equal(ice.going, true);

@@ -13,7 +13,7 @@ import {
   Shirt,
   ShoppingBag,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ActionLink, Segmented } from "../../packages/ui/src";
 import {
   type RinkGuide as Facility,
@@ -298,19 +298,80 @@ export function Guide({
     ([key]) => travelMode(key) === mode,
   );
   const front = stopAt(survey.places, stop.entrance);
+  const embedded = !!browse && !game;
+  // A narrow phone can put the selected sheet below the fold even with
+  // the contacts below the map. Reveal it once on entry, before exploring.
+  useLayoutEffect(() => {
+    if (!embedded || !sheetId || page !== "map") return;
+    const frame = requestAnimationFrame(() => {
+      const pin = map.current?.querySelector<HTMLElement>(
+        ".rg-map-pin[data-sheet]",
+      );
+      const dialog = pin?.closest(".rg-browser");
+      if (!pin || !dialog) return;
+      const below =
+        pin.getBoundingClientRect().bottom -
+        dialog.getBoundingClientRect().bottom;
+      if (below <= 0) return;
+      pin.focus({ preventScroll: true });
+      dialog.scrollTop += below + 12;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [embedded, sheetId, page]);
+  const directions = (
+    <Button
+      variant="primary"
+      aria-haspopup="dialog"
+      onClick={() => open("directions")}
+    >
+      <Navigation size={18} />
+      Directions
+    </Button>
+  );
+  const banner = (
+    <div className="rg-banner">
+      <div className="rg-name">
+        {!embedded && <h1>{guide.name}</h1>}
+        <p>
+          <MapPin size={16} aria-hidden="true" />
+          {guide.address}
+        </p>
+        <div className="rg-actions rg-contact">
+          {!embedded && directions}
+          <ActionLink href={`tel:${guide.phone}`} variant="secondary">
+            <Phone size={18} />
+            Call rink
+          </ActionLink>
+          <Button
+            variant="quiet"
+            aria-haspopup="dialog"
+            onClick={() => open("hours")}
+          >
+            <Clock size={18} />
+            Hours
+          </Button>
+        </div>
+      </div>
+      {images()}
+    </div>
+  );
   return (
     <div className="rg">
       <GuideStyles />
       <header className="rg-top">
         {brand}
-        <Button
-          variant="quiet"
-          onClick={() => (browse ? browse() : open("directory"))}
-          aria-haspopup="dialog"
-        >
-          <span>Seattle rinks</span>
-          <ChevronDown size={17} />
-        </Button>
+        {embedded ? (
+          directions
+        ) : (
+          <Button
+            variant="quiet"
+            onClick={() => (browse ? browse() : open("directory"))}
+            aria-haspopup="dialog"
+          >
+            <span>Seattle rinks</span>
+            <ChevronDown size={17} />
+          </Button>
+        )}
         <div className="rg-right">
           <Button
             variant="quiet"
@@ -332,38 +393,7 @@ export function Guide({
           </Button>
         </div>
       </header>
-      <div className="rg-banner">
-        <div className="rg-name">
-          <h1>{guide.name}</h1>
-          <p>
-            <MapPin size={16} aria-hidden="true" />
-            {guide.address}
-          </p>
-          <div className="rg-actions rg-contact">
-            <Button
-              variant="primary"
-              aria-haspopup="dialog"
-              onClick={() => open("directions")}
-            >
-              <Navigation size={18} />
-              Directions
-            </Button>
-            <ActionLink href={`tel:${guide.phone}`} variant="secondary">
-              <Phone size={18} />
-              Call rink
-            </ActionLink>
-            <Button
-              variant="quiet"
-              aria-haspopup="dialog"
-              onClick={() => open("hours")}
-            >
-              <Clock size={18} />
-              Hours
-            </Button>
-          </div>
-        </div>
-        {images()}
-      </div>
+      {!embedded && banner}
       <nav className="rg-tabs" aria-label="Rink guide">
         {tabs.map(([key, name, Icon]) => (
           <button
@@ -557,6 +587,7 @@ export function Guide({
           </div>
         </div>
       )}
+      {embedded && banner}
       <footer className="rg-foot">
         {browse ? (
           <button type="button" onClick={() => browse()}>

@@ -11,6 +11,7 @@ import {
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { profileQuery } from "../../client";
+import { roomRefresh } from "../../rinks/room";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Empty, Failure, focusAfterDialog } from "../../ui";
@@ -139,6 +140,16 @@ function StrideCalendar({ home }: { home: boolean }) {
     enabled: !!types,
     retry: false,
     refetchOnMount: "always",
+    refetchInterval: ({ state }) => {
+      const id = search.replyGame;
+      if (!id || state.error) return false;
+      const item = state.data?.items.find(
+        (row) => row.type === "game" && row.game.id === id,
+      );
+      return item?.type === "game" && !item.game.guest
+        ? roomRefresh(item.game.room)
+        : false;
+    },
   });
   const read =
     types &&

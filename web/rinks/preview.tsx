@@ -23,6 +23,13 @@ function rinkLabel(guide: RinkGuide, pin: Pin) {
         Comm<span className="rg-preview-prefix">unity</span>
       </span>
     );
+  if (guide.id === "renton")
+    return (
+      <span>
+        {pin.id === "r2" ? "Small" : "Large"}
+        <span className="rg-preview-prefix"> Ice</span>
+      </span>
+    );
   if (guide.sheets.length === 1)
     return (
       <span>

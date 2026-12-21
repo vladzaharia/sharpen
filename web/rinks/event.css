@@ -88,6 +88,15 @@
     color: #102631;
     border-radius: 5cqi;
   }
+  /* Widen the touch target without changing the surveyed outlines. */
+  .rg-preview-plan button[data-ice]::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    inline-size: max(100%, 24px);
+    block-size: max(100%, 24px);
+  }
   @container plan (max-width: 215px) {
     .rg-preview-prefix {
       display: none;
@@ -144,7 +153,7 @@
     color: #f5fcff;
   }
   .rg-event[data-game] .rg-event-layout {
-    grid-template-columns: minmax(0, 41%) minmax(0, 1fr);
+    grid-template-columns: minmax(134px, 41%) minmax(0, 1fr);
     column-gap: var(--space-sm);
   }
   .rg-event[data-game] .rg-preview {
@@ -205,7 +214,7 @@
     border-block: 1px solid var(--line);
   }
   .rg-event[data-compact] .rg-event-layout {
-    grid-template-columns: minmax(0, 41%) minmax(0, 1fr);
+    grid-template-columns: minmax(134px, 41%) minmax(0, 1fr);
     grid-template-rows: auto;
     align-items: center;
     gap: var(--space-sm) var(--space);

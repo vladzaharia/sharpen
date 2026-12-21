@@ -35,7 +35,7 @@ export const everett: Survey = {
         pin("r1", "rink", 666, 300, 263, 110, "Community Rink"),
         pin("main", "door", 716, 136, 207, 52, "Broadway doors", "DoorOpen"),
         pin("desk", "service", 651, 206, 190, 52, "Skate counter", "Info"),
-        pin("arena", "door", 221, 129, 218, 52, "Main arena lobby", "DoorOpen"),
+        pin("arena", "door", 221, 129, 218, 52, "Oakes lobby", "DoorOpen"),
         pin("pickup", "service", 552, 487, 177, 52, "Event pickup", "Car"),
       ],
       image: "everett-floor.svg",
@@ -140,7 +140,7 @@ export const everett: Survey = {
       },
     },
     arena: {
-      name: "Main arena entrance",
+      name: "Oakes lobby",
       hint: "Hewitt and Oakes · Public lobby",
       terms: "main arena spectator northwest Silvertips Oakes",
       way: {

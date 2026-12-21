@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { GuideLabel } from "../../rinks/report";
+import { calendarRoom } from "../../rinks/room";
 import { Button } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { GameOverview } from "../calendar/game-overview";
@@ -63,8 +64,10 @@ export function CalendarGameSummary({
             gameId: id,
             team: team.name,
             csrf,
-            room: game.room,
-            scheduleRoom: game.lockerRoom || (active ? null : undefined),
+            room: calendarRoom(game.room, online && now < endsAt),
+            scheduleRoom: game.room
+              ? undefined
+              : game.lockerRoom || (active ? null : undefined),
             refresh: [gameKey(guild, id), todayKey(guild)],
           }}
           guide={

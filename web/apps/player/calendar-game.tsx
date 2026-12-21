@@ -8,6 +8,7 @@ import { gameDateTime } from "../../../src/core/game-clock";
 import { HERO_FROM_HOUR } from "../../../src/player/timing";
 import { gameMatchup } from "../../brand";
 import { GuideLabel } from "../../rinks/report";
+import { calendarRoom } from "../../rinks/room";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { GameOverview } from "../calendar/game-overview";
@@ -51,7 +52,8 @@ function CalendarGameReply({
   const { close } = reply;
   const { guild } = useWorkspace();
   const scheduled = row.state === "scheduled" && row.startsAt > now;
-  const active = scheduled || row.state === "started";
+  const active =
+    (row.state === "scheduled" || row.state === "started") && now < row.endsAt;
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const { value, busy, answer, stillIn, runningLate, onTime, dialog } =
     useAnswerer(row, "toast", close);
@@ -106,7 +108,7 @@ function CalendarGameReply({
             gameId: row.id,
             team: row.teamName,
             csrf,
-            room: row.room,
+            room: calendarRoom(row.room, active),
             scheduleRoom: active ? null : undefined,
             refresh: [playerKey(guild)],
           }}
@@ -194,7 +196,9 @@ export function CalendarGame({
 }) {
   const practice = row.kind === "practice";
   const scheduled = row.state === "scheduled" && row.startsAt > now;
-  const available = scheduled || row.state === "started";
+  const available = scheduled || (row.state === "started" && now < row.endsAt);
+  const place =
+    row.room?.source === "team" && now >= row.endsAt ? row.rink : row.place;
   return (
     <CalendarRow
       startsAt={row.startsAt}
@@ -203,8 +207,8 @@ export function CalendarGame({
       title={practice ? "Practice" : row.opponent.trim() || OPPONENT_FALLBACK}
       team={row.teamName}
       marker={gameMarker(row)}
-      place={row.place}
-      placeAction={gamePlaceLink(row, origin)}
+      place={place}
+      placeAction={gamePlaceLink(row, origin, place)}
       now={now}
       link={(contents) => (
         <GameDetailsLink gameId={row.id} origin={origin}>

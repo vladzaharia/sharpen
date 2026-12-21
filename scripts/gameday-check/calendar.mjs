@@ -130,6 +130,14 @@ export async function run(h, size) {
   const { shot, noOverflow, url, guildId, origin } = h;
   const t = await openCalendar(h, size);
   const { page, server, personal } = t;
+  await page.clock.install({ time: server.now * 1000 });
+  const room = {
+    source: null,
+    label: null,
+    canReport: true,
+    revision: "pending",
+  };
+  server.games[0].room = room;
   const game = row(page, "game-g1");
   const link = game.locator(".calendar-link a");
   const gathering = row(page, "event-e1");
@@ -260,6 +268,16 @@ export async function run(h, size) {
   await details.getByRole("link", { name: "Roll call" }).waitFor();
   await noOverflow(t, "Game overview");
   await shot(t, "calendar-overview");
+  await details.getByText("Check the screens").waitFor();
+  Object.assign(room, {
+    source: "team",
+    label: "3",
+    reportedBy: "Kim Lee",
+    revision: "1",
+  });
+  await t.advance(21_000);
+  await details.getByText("Shared by Kim Lee").waitFor();
+  await details.locator('[data-place="l3"][aria-pressed="true"]').waitFor();
   await details.getByRole("link", { name: "Rink guide" }).click();
   await page.locator(".rg-map").waitFor();
   assert.deepEqual(params(page), {

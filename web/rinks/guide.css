@@ -4,6 +4,34 @@
   .rg-browser.modal {
     inline-size: min(100%, 74rem);
   }
+  .rg-choose-venue {
+    display: flex;
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    align-items: center;
+    gap: var(--space-sm);
+    font:
+      var(--display-weight) var(--text-xl) / var(--leading-tight) var(--heading);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+    text-align: start;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .rg-choose-venue svg {
+    flex: none;
+    color: var(--accent-ink);
+  }
+  .rg-choose-venue:hover {
+    color: var(--accent-ink);
+  }
+  :where(.rg-browser) .rg-banner {
+    margin-block-start: var(--space);
+  }
   .rg-public {
     --rg-gutter: clamp(12px, 4vw, 60px);
     inline-size: min(100%, calc(1220px + 2 * var(--rg-gutter)));

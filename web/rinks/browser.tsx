@@ -1,4 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
 import { guideId, rinkGuide } from "../../src/core/rink-guides";
 import { Modal } from "../ui";
 import { useRinkBrowser } from "./browse";
@@ -19,6 +20,20 @@ export default function RinkBrowser() {
     <Modal
       key={id ?? "seattle"}
       title={guide ? "Rink guide" : "Seattle rinks"}
+      titleContent={
+        guide && (
+          <button
+            type="button"
+            className="rg-choose-venue"
+            onClick={() => show()}
+            aria-haspopup="dialog"
+          >
+            <span>{guide.name}</span>
+            <ChevronDown size={18} aria-hidden />
+            <span className="sr-only"> · Seattle rinks</span>
+          </button>
+        )
+      }
       onClose={close}
       wide
       className="rg-browser"

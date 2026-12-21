@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { createContext, useContext, useState } from "react";
-import { TRAINING_TITLES } from "../../../src/copy";
+import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
 import type { IceSession, MyTeam } from "../../../src/player/views";
 import { Sheet } from "../../ui";
 import { HoneLink } from "../hone/entry";
@@ -43,7 +43,7 @@ export function TrainingLink({
     : ended
       ? "Training log"
       : goalie
-        ? "Goalie drills"
+        ? GOALIE_TRAINING
         : TRAINING_TITLES.onice;
   const entry = (name: string, team?: Team) => (
     <>

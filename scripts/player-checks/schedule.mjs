@@ -497,6 +497,14 @@ async function publicIce(browser, origin, output) {
   assert.equal(new URL(page.url()).pathname, "/apps/player/schedule");
   assert.equal(query(page).get("venue"), "renton");
   assert.equal(query(page).get("pad"), "2");
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector(".rg-browser");
+    const pin = dialog?.querySelector(".rg-map-pin[data-sheet]");
+    if (!pin) return false;
+    const bounds = pin.getBoundingClientRect();
+    const view = dialog.getBoundingClientRect();
+    return bounds.top >= view.top && bounds.bottom <= view.bottom;
+  });
   await button(browserGuide, "Getting here").click();
   await browserGuide.locator(".rg-route").waitFor();
   assert.equal(query(page).get("venuePage"), "arrival");
@@ -647,6 +655,28 @@ async function gameOverview(browser, origin, output) {
     await page.getByRole("link", { name: "Back to Calendar" }).click();
     await dialog.waitFor();
     assert.equal(await dialog.getByText("Watch replay").count(), 0);
+    // A second player enters the room, then the rink posts an assignment
+    // while the first player is still editing the previous report.
+    Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
+    await page.clock.fastForward(21_000);
+    await dialog.locator('[data-place="l9"][aria-pressed="true"]').waitFor();
+    await dialog.getByText("Shared by Alex Kim").waitFor();
+    await button(dialog, "Update room").click();
+    const form = page.getByRole("dialog", { name: "Update room" });
+    await form.waitFor();
+    Object.assign(room, {
+      label: "11",
+      source: "official",
+      reportedBy: null,
+      revision: "r3",
+      canReport: false,
+    });
+    await page.clock.fastForward(21_000);
+    await form.getByText("Posted by the rink · Locker room 11").waitFor();
+    assert.ok(await button(form, "Update room").isDisabled());
+    await page.keyboard.press("Escape");
+    await dialog.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
+    assert.equal(await button(dialog, "Update room").count(), 0);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await action(row(page, "Wolves")).click();
