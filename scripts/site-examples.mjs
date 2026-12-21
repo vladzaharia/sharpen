@@ -185,6 +185,18 @@ export async function checkPhotos(page) {
   for (const gallery of await galleries.all()) {
     const photo = gallery.locator("picture img");
     await loaded(photo);
+    // A cropped sheet has no phone frame reserving its height before load.
+    if (await gallery.evaluate((el) => el.classList.contains("short"))) {
+      const proportions = await photo.evaluate((img) => [
+        img.naturalWidth * Number(img.getAttribute("height")),
+        img.naturalHeight * Number(img.getAttribute("width")),
+      ]);
+      assert.equal(
+        proportions[0],
+        proportions[1],
+        "Reserve the sheet’s actual height",
+      );
+    }
     const initial = await footprint(gallery.locator(".screen"));
     const opener = gallery.getByRole("button", { name: /^Enlarge / });
     const tabs = gallery.locator(".shot-tabs button");
@@ -205,8 +217,12 @@ export async function checkPhotos(page) {
       assert.deepEqual(await footprint(gallery.locator(".screen")), initial);
     }
     assert.equal(views.size, Math.max(1, alternatives));
-    await opener.focus();
-    await opener.press("Enter");
+    if (alternatives) {
+      await opener.focus();
+      await opener.press("Enter");
+    } else {
+      await opener.click();
+    }
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     const enlarged = dialog.getByRole("img");

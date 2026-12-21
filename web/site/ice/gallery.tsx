@@ -186,7 +186,7 @@ export function Gallery({ app }: { app: keyof typeof photos }) {
         src={image(phone)}
         alt={alt}
         width={390}
-        height={app === "ice" ? 355 : confirming ? 391 : 844}
+        height={app === "ice" ? 633 : confirming ? 391 : 844}
         onLoad={
           choice === undefined
             ? undefined
@@ -245,7 +245,12 @@ export function Gallery({ app }: { app: keyof typeof photos }) {
       <Button
         className="expand interactive"
         variant="quiet"
-        onClick={() => expand(true)}
+        onClick={(event) => {
+          // WebKit can leave focus on a previous control. The dialog provider
+          // mounts on demand, too late to observe this pointer activation.
+          event.currentTarget.focus({ preventScroll: true });
+          expand(true);
+        }}
         aria-haspopup="dialog"
       >
         <Expand size={17} aria-hidden />

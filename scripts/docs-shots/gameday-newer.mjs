@@ -1,7 +1,7 @@
 // Calendar, game details, team announcements, linked gatherings, score and tour.
 import { calendarIcePayload } from "../player-checks/fixture.mjs";
 import { chooseTour, mockTours } from "../tours/harness.mjs";
-import { guildId, origin, pinned, wanted } from "./common.mjs";
+import { agendaShot, guildId, origin, pinned, wanted } from "./common.mjs";
 import {
   announcementText,
   button,
@@ -33,8 +33,19 @@ export async function run(kinds) {
   const phone = kinds.filter((kind) => kind === "phone");
   await scene(
     kinds,
-    ["calendar", "add-game", "sync-now"],
+    ["calendar", "add-game", "sync-now", "game-map"],
     (s, g) => {
+      g.home = true;
+      g.rink = "Iceplex Rink 2";
+      g.lockerRoom = "11";
+      g.room = {
+        label: "11",
+        source: "official",
+        canReport: false,
+        reportedBy: null,
+        reportedAt: null,
+        revision: "",
+      };
       const startsAt = g.startsAt + 3 * 86400 - 2 * 3600;
       s.games.push({
         ...s.games[1],
@@ -50,7 +61,16 @@ export async function run(kinds) {
     },
     async ({ page, go, api, shot, kind, server }) => {
       await calendar({ api, server, go, page });
-      await shot("calendar");
+      await agendaShot(page, kind, shot);
+      if (kind === "phone" && wanted("captain-game-map-phone")) {
+        await page
+          .locator('[data-calendar-key="game-g1"] .calendar-overview')
+          .click();
+        await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
+        await shot("game-map", sheet);
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+      }
       await button(page, "Add").click();
       const add = dialog(page, "Add");
       await button(add, "Sync now").waitFor();
