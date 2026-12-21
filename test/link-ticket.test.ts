@@ -498,24 +498,24 @@ describe("a link ticket", () => {
     expect(locationOf(finish)).not.toContain("code=");
   });
 
-  it("a link approval is redeemed only in the web view that asked, and mints no session", async () => {
-    // No web view session: nothing to hand over.
-    const first = await person();
-    const bare = await linked(first);
+  it("spends a link approval refused without the requesting web view session", async () => {
+    const who = await person();
+    const bare = await linked(who);
     expect(bare.code).not.toBe("");
     expect((await exchange(bare.sheet, bare.code)).status).toBe(400);
     // The same code is spent by that refusal.
-    expect((await exchange(bare.sheet, bare.code, first.cookie)).status).toBe(
+    expect((await exchange(bare.sheet, bare.code, who.cookie)).status).toBe(
       400,
     );
+  });
 
-    // Another session of the same account is not the one that asked.
-    const second = await person();
-    const other = await linked(second);
+  it("refuses a link approval in a second session of the same account", async () => {
+    const who = await person();
+    const other = await linked(who);
     const issued = await issueSession(
       base,
       "https://sharpen.example",
-      second.accountId,
+      who.accountId,
       undefined,
       "discord",
     );
@@ -525,35 +525,37 @@ describe("a link ticket", () => {
       `${SECURE_COOKIE}=${issued.signed}`,
     );
     expect(elsewhere.status).toBe(400);
+  });
 
-    // The asking session is signed out before the app returns.
-    const third = await person();
-    const gone = await linked(third);
+  it("refuses a link approval when the requesting session has signed out", async () => {
+    const who = await person();
+    const gone = await linked(who);
     await endSession(
       new Request(`${AUTH}/auth/logout`, {
         method: "POST",
-        headers: { Cookie: third.cookie },
+        headers: { Cookie: who.cookie },
       }),
       base,
     );
-    expect((await exchange(gone.sheet, gone.code, third.cookie)).status).toBe(
+    expect((await exchange(gone.sheet, gone.code, who.cookie)).status).toBe(
       400,
     );
+  });
 
-    // The asking session in the web view: accepted, and no other session is made.
-    const fourth = await person();
+  it("redeems a link approval in the requesting session without minting another", async () => {
+    const who = await person();
     const before = await env.ACCOUNTS.prepare(
       `SELECT count(*) AS n FROM "session" WHERE "userId" = ?`,
     )
-      .bind(fourth.accountId)
+      .bind(who.accountId)
       .first<{ n: number }>();
-    const own = await linked(fourth);
-    const done = await exchange(own.sheet, own.code, fourth.cookie);
+    const own = await linked(who);
+    const done = await exchange(own.sheet, own.code, who.cookie);
     expect(done.status).toBe(303);
     const after = await env.ACCOUNTS.prepare(
       `SELECT count(*) AS n FROM "session" WHERE "userId" = ?`,
     )
-      .bind(fourth.accountId)
+      .bind(who.accountId)
       .first<{ n: number }>();
     expect(after?.n).toBe(before?.n);
   });
