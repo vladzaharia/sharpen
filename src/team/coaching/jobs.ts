@@ -579,6 +579,10 @@ export function lifecycle(
       actual: result.usage,
       completed: usable,
       clips: usable ? result.reviewed : 0,
+      ...(usable &&
+        result.crossChecks !== undefined && {
+          crossChecks: result.crossChecks,
+        }),
     },
     now,
   );

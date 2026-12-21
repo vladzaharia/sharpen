@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
 import type { BudgetQuote, BudgetUsage } from "./budget";
-import { emptyUsage } from "./budget-pricing";
+import { emptyUsage, legacyFilmHold } from "./budget-pricing";
 import { canonicalBlocks, type RecordingQuote } from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
 import {
@@ -43,6 +43,7 @@ type Complete = Debits & {
   state: "complete";
   screening?: ScreenReceipt;
   reviewed: number;
+  crossChecks?: number;
   clips: ReviewedClip[];
   highlights?: ReplayHighlight[];
   puckPaths?: ReplayPuckPath[];
@@ -52,7 +53,8 @@ type Complete = Debits & {
   replay?: ReplayManifest;
 };
 type Status =
-  | { state: "empty" | "running"; downloads?: number; master?: ReplayManifest }
+  | { state: "empty"; protocol?: number }
+  | { state: "running"; downloads?: number; master?: ReplayManifest }
   | RecordingQuote
   | Complete
   | (Debits & {
@@ -336,6 +338,10 @@ export class HoneRunner extends DurableObject<Env> {
     const result = await status.json<Status>();
     if (result.state === "empty") {
       if (run.launched) return this.finish(run, unconfirmed);
+      // A rolling release can briefly serve the previous image. Never stage
+      // private film or a cache for a job that image cannot process.
+      if (result.protocol !== 2 && !legacyFilmHold(job.quote))
+        return this.finish(run, preflight(run, "incompatible"));
       const paths = job.previous
         ? [cachePath(job.guildId, job.teamId, job.previous)]
         : sources(job);
@@ -560,6 +566,9 @@ export class HoneRunner extends DurableObject<Env> {
           result.coverage,
           result.clips,
           result.reviewed,
+          ...(result.crossChecks === undefined
+            ? []
+            : [{ crossChecks: result.crossChecks }]),
           result.cache,
           ...(result.screening === undefined
             ? []
@@ -665,7 +674,11 @@ export class HoneRunner extends DurableObject<Env> {
             result.clips.length <= result.reviewed &&
             usage.openaiMicros > 0 &&
             usage.anthropicMicros > 0 &&
-            validHighlights(result.highlights, keep.replay, result.reviewed)
+            validHighlights(
+              result.highlights,
+              keep.replay,
+              result.crossChecks ?? result.reviewed,
+            )
             ? result.highlights
             : undefined,
           result.puckPaths,
@@ -695,6 +708,9 @@ export class HoneRunner extends DurableObject<Env> {
         coverage: result.coverage,
         clips: result.clips,
         reviewed: result.reviewed,
+        ...(result.crossChecks !== undefined && {
+          crossChecks: result.crossChecks,
+        }),
         ...(result.screening && { screening: result.screening }),
         usage,
       },

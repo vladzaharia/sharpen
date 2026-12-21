@@ -223,8 +223,8 @@ describe("Prepaid video staging", () => {
         { month: "2030-02" },
         { perIngestMicros: 0 },
         { footageMinutes: 0 },
-        { anthropicMicros: 35999 },
-        { openaiMicros: 17999 },
+        { anthropicMicros: 3299 },
+        { openaiMicros: 19499 },
         { fixedMicros: 79_985_002 },
       ])
         await expect(

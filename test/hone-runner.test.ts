@@ -225,7 +225,7 @@ async function setup(req = request(), policy = runtime) {
     coordinator: (env as Env).HONE_COORDINATOR,
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
-    status: { state: "empty" } as Record<string, unknown>,
+    status: { state: "empty", protocol: 2 } as Record<string, unknown>,
     loseAck: false,
     postStatus: 202,
     unavailable: false,
@@ -564,7 +564,7 @@ function unscreened(count = 1, downloads = 2) {
     cache: true,
     downloads,
     openaiMicros: 1200 * count,
-    anthropicMicros: 2300 * count,
+    anthropicMicros: 1600 * count,
     coverage: {
       complete: false,
       mode: "clips",
@@ -623,7 +623,24 @@ async function legacyReservation(req = request()) {
       .one();
     const legacy = JSON.parse(request) as BudgetRequest;
     delete legacy.screenWindows;
-    const held = holdBudget(sql, legacy, now, rates);
+    // One old review can exceed the entire new allowance for these two cuts.
+    if (!h.quote.upgrade) legacy.rankedClips = 2;
+    const fresh = holdBudget(sql, legacy, now, rates);
+    expect(fresh).toMatchObject({ clips: 2, anthropicMicros: 2 * 1_800 });
+    // Persist the old authorization in both places. A fresh unscreened
+    // quote costs less, but must not reprice an already-issued hold.
+    const anthropicMicros = fresh.clips * 36_000;
+    const held = {
+      ...fresh,
+      anthropicMicros,
+      totalMicros: fresh.totalMicros - fresh.anthropicMicros + anthropicMicros,
+    };
+    sql.exec(
+      "UPDATE hone_budget_jobs SET held=? WHERE team_id=? AND job_id=?",
+      JSON.stringify(held),
+      teamId,
+      h.ticket.id,
+    );
     sql.exec(
       "UPDATE hone_jobs SET quote=? WHERE id=?",
       JSON.stringify(held),
@@ -652,6 +669,25 @@ async function launch(h: Harness) {
   await h.step();
   await h.step();
   expect(h.posts()).toHaveLength(1);
+}
+
+async function cachedUpgrade(cachedClips: number) {
+  const medium = await setup(request("medium"));
+  await launch(medium);
+  medium.host.status = { ...complete(), cachedClips };
+  await medium.step();
+  await closed(medium);
+  const key = cachePath(guildId, teamId, medium.ticket.id);
+  const original = await film.head(key);
+  expect(original).not.toBeNull();
+  const deep = await setup(request("deep"));
+  expect(deep.quote).not.toHaveProperty("screenWindows");
+  expect(deep.quote).toMatchObject({
+    upgrade: true,
+    clips: cachedClips,
+    anthropicMicros: cachedClips * 1_800,
+  });
+  return { medium, key, original, deep };
 }
 
 async function restartBeforeDispatch(h: Harness) {
@@ -800,24 +836,42 @@ describe("Hone+ receipts and private media", () => {
     },
   );
 
-  it.each(["packet count", "screening charge", "audit count"])(
+  it.each([
+    ["packet count", {}, { cachedClips: 3 }],
+    [
+      "screening charge",
+      {},
+      { screening: { ...complete(10).screening, openaiMicros: 101 } },
+    ],
+    [
+      "audit count",
+      {},
+      { screening: { ...complete(10).screening, audited: 1 } },
+    ],
+    ["added crossChecks", {}, { crossChecks: 9 }],
+    ["explicit crossChecks matching the default", {}, { crossChecks: 10 }],
+    ["removed crossChecks", { crossChecks: 9 }, {}],
+    ["changed crossChecks", { crossChecks: 10 }, { crossChecks: 9 }],
+    [
+      "cachedClips moved to crossChecks",
+      { cachedClips: 9 },
+      { cachedClips: undefined, crossChecks: 9 },
+    ],
+  ] as const)(
     "rejects a changed Medium %s after eviction between clip batches",
-    async (field) => {
+    async (_, first, second) => {
       const h = await setup(request("medium"));
       await launch(h);
-      const result = complete(9);
-      h.host.status = { ...result, cachedClips: 2 };
+      // With ten primary reviews and nine retained cuts the same charges
+      // fit either nine or ten independent checks. Only the first receipt
+      // can authorize the remaining transfer.
+      const result = { ...complete(10), cachedClips: 2 };
+      result.clips = result.clips.slice(0, 9);
+      h.host.status = { ...result, ...first };
       await h.step();
       expect((await h.snapshot()).run).toMatchObject({ received: 8 });
       await evictDurableObject(h.stub);
-      // Individually valid receipts with the same total cannot replace the
-      // original screening breakdown partway through a transfer.
-      if (field === "packet count") h.host.status.cachedClips = 3;
-      else
-        h.host.status.screening = {
-          ...result.screening,
-          ...(field === "audit count" ? { audited: 1 } : { openaiMicros: 101 }),
-        };
+      h.host.status = { ...result, ...second };
       await h.step();
       expect(await h.job()).toMatchObject({
         state: "failed",
@@ -902,7 +956,7 @@ describe("Hone+ receipts and private media", () => {
       expect((await balance()).spent).toMatchObject({
         downloads: 2,
         openaiMicros: 12100,
-        anthropicMicros: 23100,
+        anthropicMicros: 16100,
       });
       await closed(h);
     },
@@ -1066,7 +1120,12 @@ describe("Hone+ receipts and private media", () => {
       },
     ]);
     expect(deep.quote).not.toHaveProperty("screenWindows");
-    deep.host.status = unscreened(1, 0);
+    expect(deep.quote).toMatchObject({
+      clips: 1,
+      openaiMicros: 18_000,
+      anthropicMicros: 1_800,
+    });
+    deep.host.status = { ...unscreened(1, 0), anthropicMicros: 1_800 };
     await deep.step();
     expect(await deep.job()).toMatchObject({ state: "complete", clips: 1 });
     expect(await film.head(zip)).toBeNull();
@@ -1215,6 +1274,64 @@ async function stageMaster(h: Harness, master = manifest(false)) {
 }
 
 describe("Hone+ timeline screening", () => {
+  for (const source of ["screened upload", "cached Deep upgrade"]) {
+    it.each([undefined, 1, "2"])(
+      `refuses a ${source} before staging with processor protocol %j`,
+      async (protocol) => {
+        const cached =
+          source === "cached Deep upgrade" ? await cachedUpgrade(2) : null;
+        const req = request();
+        const uploadKey = cached ? null : await upload(req, "goalie");
+        const h = cached?.deep ?? (await setup(req));
+        const before = await balance();
+        h.host.status =
+          protocol === undefined
+            ? { state: "empty" }
+            : { state: "empty", protocol };
+        await h.start();
+        await h.step();
+        await evictDurableObject(h.stub);
+        await h.step();
+        expect(h.traffic.map((r) => [r.method, r.path])).toEqual([
+          ["GET", "/status"],
+        ]);
+        expect(h.updates.at(-1)).toEqual({
+          action: "failed",
+          uncertain: false,
+          error: "incompatible",
+          usage: {
+            ...emptyUsage(),
+            processingMicros: h.quote.processingMicros,
+            attemptMicros: h.quote.attemptMicros,
+            footageMinutes: h.quote.footageMinutes,
+          },
+        });
+        const paidMicros = h.quote.processingMicros + h.quote.attemptMicros;
+        expect(await h.job()).toMatchObject({
+          state: "failed",
+          heldMicros: 0,
+          paidMicros,
+          clips: 0,
+        });
+        expect(await balance()).toMatchObject({
+          heldMicros: 0,
+          spentMicros: before.spentMicros + paidMicros,
+          spent: {
+            openaiMicros: before.spent.openaiMicros,
+            anthropicMicros: before.spent.anthropicMicros,
+            downloads: before.spent.downloads,
+          },
+        });
+        if (uploadKey) expect(await film.head(uploadKey)).toBeNull();
+        if (cached)
+          expect((await film.head(cached.key))?.version).toBe(
+            cached.original?.version,
+          );
+        await closed(h);
+      },
+    );
+  }
+
   it.each(["adjacent", "overlap", "gap", "legacy"] as const)(
     "checks screened coverage against the uploaded clock before copying clips (%s)",
     async (mode) => {
@@ -1278,7 +1395,7 @@ describe("Hone+ timeline screening", () => {
         summary: false,
         upgrade: false,
         openaiMicros: 9_000 + h.quote.clips * 18_000,
-        anthropicMicros: 9_000 + h.quote.clips * 36_000,
+        anthropicMicros: 9_000 + h.quote.clips * 1_800,
       });
       await h.start();
       await h.step();
@@ -1381,13 +1498,21 @@ describe("Hone+ timeline screening", () => {
   it("honors a legacy reservation without adding a screening pass after eviction", async () => {
     const h = await legacyReservation();
     expect(h.quote).not.toHaveProperty("screenWindows");
+    h.host.status = { state: "empty" };
     await h.start();
     await h.step();
     await evictDurableObject(h.stub);
     await h.step();
     expect(h.posts()).toHaveLength(1);
     expect(h.posts()[0]).not.toHaveProperty("screenWindows");
-    h.host.status = unscreened();
+    expect(h.posts()[0]).toMatchObject({
+      anthropicMicros: h.quote.clips * 36_000,
+    });
+    expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
+    await evictDurableObject(h.stub);
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({ launched: true });
+    h.host.status = { ...unscreened(), anthropicMicros: 36_000 };
     await h.step();
     expect(h.updates.at(-1)).not.toHaveProperty("result.screening");
     const job = await h.job();
@@ -1395,9 +1520,43 @@ describe("Hone+ timeline screening", () => {
     expect(job?.coverage).not.toHaveProperty("screening");
     expect((await balance()).spent).toMatchObject({
       openaiMicros: 1200,
-      anthropicMicros: 2300,
+      anthropicMicros: 36_000,
     });
     await closed(h);
+  });
+
+  it("settles an already launched legacy Deep upgrade at its original rate after eviction", async () => {
+    const medium = await legacyReservation(request("medium"));
+    medium.host.status = { state: "empty" };
+    await launch(medium);
+    medium.host.status = { ...unscreened(), cachedClips: 2 };
+    await medium.step();
+    await closed(medium);
+    expect(await storedExtras(medium)).toBe(2);
+
+    const deep = await legacyReservation(request("deep"));
+    deep.host.status = { state: "empty" };
+    await deep.start();
+    await deep.step();
+    await deep.step();
+    await deep.step();
+    expect(deep.posts()).toMatchObject([
+      { upgrade: true, maxClips: 2, anthropicMicros: 72_000 },
+    ]);
+    await evictDurableObject(deep.stub);
+    deep.host.status = { ...unscreened(1, 0), anthropicMicros: 36_000 };
+    await deep.step();
+    expect(await deep.job()).toMatchObject({
+      state: "complete",
+      clips: 1,
+      heldMicros: 0,
+      paidMicros: deep.quote.attemptMicros + 1200 + 36_000,
+    });
+    expect(deep.traffic.filter((r) => r.method === "PUT")).toMatchObject([
+      { path: "/cache" },
+    ]);
+    expect(await storedExtras(medium)).toBe(0);
+    await closed(deep);
   });
 
   it.each([3, 2])(
@@ -1644,10 +1803,103 @@ describe("Hone+ timeline screening", () => {
   );
 
   it.each([
+    [0, 2, 0],
+    [1, 2, 1],
+    [1, 36_000, 1_800],
+    [2, 36_000, 3_600],
+  ] as const)(
+    "settles two screened reviews with %i crossChecks and detailed charges %i and %i",
+    async (crossChecks, primary, secondary) => {
+      const h = await setup();
+      await launch(h);
+      const result = complete(2);
+      const totals = {
+        openaiMicros: result.screening.openaiMicros + primary,
+        anthropicMicros: result.screening.anthropicMicros + secondary,
+      };
+      h.host.status = {
+        ...result,
+        ...totals,
+        crossChecks,
+        clips: result.clips.slice(0, crossChecks),
+      };
+      await h.step();
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "complete",
+        result: { reviewed: 2, crossChecks, usage: totals },
+      });
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: crossChecks,
+        coverage: {
+          screening: { reviewed: 2, reviewedSeconds: 14, reviewedFrames: 8 },
+        },
+      });
+      expect(h.traffic.filter((r) => r.path.startsWith("/clip/"))).toHaveLength(
+        crossChecks,
+      );
+      expect(await balance()).toMatchObject({ heldMicros: 0, spent: totals });
+      await closed(h);
+    },
+  );
+
+  it.each([
+    ["negative", { crossChecks: -1 }],
+    ["fractional", { crossChecks: 0.5 }],
+    ["more than reviewed", { crossChecks: 3 }],
+    ["null", { crossChecks: null }],
+    ["text", { crossChecks: "1" }],
+    ["boolean", { crossChecks: true }],
+    ["unconfirmed cut", { clips: complete(2).clips }],
+    [
+      "unconfirmed cut at zero",
+      { crossChecks: 0, anthropicMicros: 100, clips: complete().clips },
+    ],
+    ["primary under minimum", { openaiMicros: 101 }],
+    ["primary over maximum", { openaiMicros: 36_101 }],
+    ["secondary under minimum", { anthropicMicros: 100 }],
+    ["secondary over maximum", { anthropicMicros: 1_901 }],
+    ["secondary charge at zero", { crossChecks: 0, anthropicMicros: 101 }],
+  ] as const)(
+    "rejects inconsistent screened crossChecks before any delivery (%s)",
+    async (_, change) => {
+      const h = await setup();
+      await launch(h);
+      // The routing charges are 100 each. Both remaining meters fit the
+      // full reservation, but they must also fit the actual call counts.
+      const report = {
+        ...complete(2),
+        clips: [],
+        crossChecks: 1,
+        anthropicMicros: 1_000,
+        ...change,
+      };
+      offerReplay(h, manifest(true, 2), report);
+      h.host.status.highlights = [shot];
+      const start = h.traffic.length;
+      await h.step();
+      expect(h.traffic.slice(start).map((t) => t.path)).toEqual(["/status"]);
+      expect(await replayKeys(ownPrefix(h))).toEqual([]);
+      await rejected(h, report);
+    },
+  );
+
+  it("accepts both detailed review limits on top of the actual screening charges", async () => {
+    const h = await setup();
+    await launch(h);
+    const totals = { openaiMicros: 18_100, anthropicMicros: 1_900 };
+    h.host.status = { ...complete(), ...totals };
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(await balance()).toMatchObject({ heldMicros: 0, spent: totals });
+    await closed(h);
+  });
+
+  it.each([
     ["openaiMicros", 2, 101],
     ["anthropicMicros", 2, 101],
     ["openaiMicros", 1, 18_101],
-    ["anthropicMicros", 1, 36_101],
+    ["anthropicMicros", 1, 1_901],
     ["openaiMicros", 0, 99],
     ["anthropicMicros", 0, 99],
     ["openaiMicros", 0, 101],
@@ -1698,50 +1950,179 @@ describe("Hone+ timeline screening", () => {
     },
   );
 
-  it("refuses a screening charge on a cache-only Deep upgrade without replacing the Medium packet", async () => {
-    const medium = await setup(request("medium"));
-    await launch(medium);
-    medium.host.status = complete();
-    await medium.step();
-    await closed(medium);
-    const key = cachePath(guildId, teamId, medium.ticket.id);
-    const original = await film.head(key);
-    expect(original).not.toBeNull();
-    const deep = await setup(request("deep"));
-    await deep.start();
-    await deep.step();
-    await deep.step();
-    await evictDurableObject(deep.stub);
-    await deep.step();
-    expect(deep.posts()).toMatchObject([
-      { upgrade: true, feeds: [], downloads: 0 },
-    ]);
-    expect(deep.posts()[0]).not.toHaveProperty("screenWindows");
-    deep.host.status = complete(1, 0);
-    await deep.step();
-    expect(deep.traffic.map((r) => r.path)).toEqual([
-      "/status",
-      "/cache",
-      "/status",
-      "/run",
-      "/status",
-    ]);
-    expect(deep.updates.at(-1)).toMatchObject({
-      action: "failed",
-      error: "delivery",
-      uncertain: false,
-      usage: { downloads: 0, openaiMicros: 1300, anthropicMicros: 2400 },
-    });
-    expect(await deep.job()).toMatchObject({
-      state: "failed",
-      clips: 0,
-      heldMicros: 0,
-    });
-    expect((await film.head(key))?.version).toBe(original?.version);
-    expect(await storedExtras(medium)).toBe(1);
-    expect(await medium.job()).toMatchObject({ state: "complete", clips: 1 });
-    await closed(deep);
-  });
+  it.each([0, 1])(
+    "settles two cached Deep reviews with %i crossChecks after a lost receipt",
+    async (crossChecks) => {
+      const { medium, deep, key } = await cachedUpgrade(2);
+      const before = await balance();
+      await deep.start();
+      await deep.step();
+      await deep.step();
+      await deep.step();
+      const result = unscreened(2, 0);
+      const totals = {
+        openaiMicros: 36_000,
+        anthropicMicros: crossChecks * 1_800,
+      };
+      deep.host.status = {
+        ...result,
+        ...totals,
+        crossChecks,
+        clips: result.clips.slice(0, crossChecks),
+      };
+      deep.host.loseAck = true;
+      await expect(deep.step()).rejects.toThrow("Lost receipt acknowledgement");
+      const receipt = deep.updates.at(-1);
+      expect(receipt).toMatchObject({
+        action: "complete",
+        result: { reviewed: 2, crossChecks, usage: totals },
+      });
+      const paidMicros =
+        deep.quote.attemptMicros + totals.openaiMicros + totals.anthropicMicros;
+      expect(await deep.job()).toMatchObject({
+        state: "complete",
+        clips: crossChecks,
+        paidMicros,
+        heldMicros: 0,
+      });
+      const settled = await balance();
+      expect(settled).toMatchObject({
+        spentMicros: before.spentMicros + paidMicros,
+        heldMicros: 0,
+        spent: {
+          openaiMicros: before.spent.openaiMicros + totals.openaiMicros,
+          anthropicMicros:
+            before.spent.anthropicMicros + totals.anthropicMicros,
+        },
+      });
+      const traffic = deep.traffic.length;
+      await evictDurableObject(deep.stub);
+      await deep.step();
+      expect(deep.updates.at(-1)).toEqual(receipt);
+      expect(deep.traffic).toHaveLength(traffic);
+      expect(await balance()).toEqual(settled);
+      expect(await storedExtras(medium)).toBe(0);
+      expect(await film.head(key)).toBeNull();
+      await closed(deep);
+    },
+  );
+
+  it.each([
+    ["a screening charge", 1, complete(1, 0)],
+    [
+      "one review over its limit",
+      2,
+      { ...unscreened(1, 0), anthropicMicros: 1_801 },
+    ],
+    [
+      "two reviews for one micro",
+      2,
+      { ...unscreened(2, 0), anthropicMicros: 1 },
+    ],
+    [
+      "a secondary charge without crossChecks",
+      2,
+      { ...unscreened(2, 0), crossChecks: 0, clips: [], anthropicMicros: 1 },
+    ],
+    [
+      "two cuts for one cross-check",
+      2,
+      { ...unscreened(2, 0), crossChecks: 1, anthropicMicros: 1_800 },
+    ],
+    [
+      "one cross-check over its limit",
+      2,
+      {
+        ...unscreened(2, 0),
+        crossChecks: 1,
+        clips: [],
+        anthropicMicros: 1_801,
+      },
+    ],
+    [
+      "one cross-check without its debit",
+      2,
+      { ...unscreened(2, 0), crossChecks: 1, clips: [], anthropicMicros: 0 },
+    ],
+    [
+      "two primary reviews for one micro",
+      2,
+      {
+        ...unscreened(2, 0),
+        crossChecks: 1,
+        clips: [],
+        openaiMicros: 1,
+        anthropicMicros: 1,
+      },
+    ],
+    [
+      "one primary review over its limit",
+      2,
+      {
+        ...unscreened(1, 0),
+        crossChecks: 0,
+        clips: [],
+        openaiMicros: 18_001,
+        anthropicMicros: 0,
+      },
+    ],
+  ] as const)(
+    "refuses %s on a cache-only Deep upgrade without replacing the Medium packet",
+    async (_, count, report) => {
+      const { medium, key, original, deep } = await cachedUpgrade(count);
+      const before = await balance();
+      await deep.start();
+      await deep.step();
+      await deep.step();
+      await evictDurableObject(deep.stub);
+      await deep.step();
+      expect(deep.posts()).toMatchObject([
+        { upgrade: true, feeds: [], downloads: 0 },
+      ]);
+      expect(deep.posts()[0]).not.toHaveProperty("screenWindows");
+      deep.host.status = report;
+      await deep.step();
+      expect(deep.traffic.map((r) => r.path)).toEqual([
+        "/status",
+        "/cache",
+        "/status",
+        "/run",
+        "/status",
+      ]);
+      const { openaiMicros, anthropicMicros } = report;
+      expect(deep.updates.at(-1)).toMatchObject({
+        action: "failed",
+        error: "delivery",
+        uncertain: false,
+        usage: { downloads: 0, openaiMicros, anthropicMicros },
+      });
+      const paidMicros =
+        deep.quote.attemptMicros + openaiMicros + anthropicMicros;
+      expect(await deep.job()).toMatchObject({
+        state: "failed",
+        clips: 0,
+        seen: 0,
+        paidMicros,
+        heldMicros: 0,
+      });
+      expect(await balance()).toMatchObject({
+        heldMicros: 0,
+        spentMicros: before.spentMicros + paidMicros,
+        spent: {
+          openaiMicros: before.spent.openaiMicros + openaiMicros,
+          anthropicMicros: before.spent.anthropicMicros + anthropicMicros,
+        },
+      });
+      for (const clip of report.clips)
+        expect(
+          await film.head(clipPath(guildId, teamId, deep.ticket.id, clip.id)),
+        ).toBeNull();
+      expect((await film.head(key))?.version).toBe(original?.version);
+      expect(await storedExtras(medium)).toBe(count);
+      expect(await medium.job()).toMatchObject({ state: "complete", clips: 1 });
+      await closed(deep);
+    },
+  );
 
   it.each(["missing", "unexpected read", "more clips than authorized"])(
     "retains only the raw master after an invalid zero-review receipt (%s)",
@@ -1856,7 +2237,7 @@ describe("Early team recording", () => {
         const h = legacy ? await legacyReservation() : await setup();
         await launch(h);
         const replay = manifest(true, 5);
-        const maximum = { openaiMicros: 2000, anthropicMicros: 2500 };
+        const maximum = { openaiMicros: 2000, anthropicMicros: 1800 };
         offerReplay(h, replay, {
           ...failedReview(scenario !== "confirmed failure"),
           ...maximum,
@@ -2226,7 +2607,7 @@ describe("Early team recording", () => {
     expect(await balance()).toEqual(paid);
     expect(paid).toMatchObject({
       heldMicros: 0,
-      spent: { downloads: 2, openaiMicros: 1300, anthropicMicros: 2400 },
+      spent: { downloads: 2, openaiMicros: 1300, anthropicMicros: 1700 },
     });
     expect(await versions()).toEqual(first);
     expect(replayRequests(h)).toEqual([
@@ -2488,7 +2869,7 @@ describe("Replay delivery failures", () => {
     expect((await balance()).spent).toMatchObject({
       downloads: 2,
       openaiMicros: 1300,
-      anthropicMicros: 2400,
+      anthropicMicros: 1700,
     });
     await closed(h);
   });
@@ -2534,7 +2915,7 @@ describe("Replay delivery failures", () => {
       ).toBeNull();
       expect(await balance()).toMatchObject({
         heldMicros: 0,
-        spent: { downloads: 2, openaiMicros: 1300, anthropicMicros: 2400 },
+        spent: { downloads: 2, openaiMicros: 1300, anthropicMicros: 1700 },
       });
       await closed(h);
     },
@@ -2563,6 +2944,42 @@ describe("Replay delivery failures", () => {
 });
 
 describe("Hone+ replay highlights", () => {
+  it.each([
+    [0, [shot], []],
+    [1, [shot, pass], []],
+    [1, [shot], [shot]],
+  ] as const)(
+    "limits highlights to %i crossChecks for two primary reviews (%j)",
+    async (crossChecks, proposed, expected) => {
+      const h = await setup();
+      await launch(h);
+      const report = complete(2);
+      h.host.status = {
+        ...report,
+        clips: [],
+        crossChecks,
+        anthropicMicros: report.screening.anthropicMicros + crossChecks,
+        replay: manifest(false, 2),
+        highlights: proposed,
+      };
+      h.host.loseAck = true;
+      await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+      // A positive routing charge alone cannot authorize any highlights.
+      const sidecar = await film.get(`${ownPrefix(h)}highlights.json`);
+      if (expected.length) expect(await sidecar?.json()).toEqual(expected);
+      else expect(sidecar).toBeNull();
+      await evictDurableObject(h.stub);
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: 0,
+        seen: 0,
+      });
+      await checkHighlightAccess(await locateGame(h, skater), [...expected]);
+      await closed(h);
+    },
+  );
+
   // The pass spans adjacent parts. The recovery is after a gap, in the
   // final part delivered by the second alarm.
   const highlights: ReplayHighlight[] = [
@@ -2742,7 +3159,7 @@ describe("Hone+ replay highlights", () => {
       const h = await setup(request(), {
         ...runtime,
         HONE_VIDEO_POLICY: JSON.stringify([
-          { ...rates, guildId, anthropicMicros: 2 * (113 * 1500 + 36_000) },
+          { ...rates, guildId, anthropicMicros: 2 * (113 * 1500 + 1_800) },
         ]),
       });
       expect(h.quote.clips).toBe(1);
@@ -3714,7 +4131,8 @@ describe("Hone+ interrupted submissions", () => {
     "lost response",
     "rejected",
     "unknown debit",
-    "over ceiling",
+    "over OpenAI ceiling",
+    "over Anthropic ceiling",
   ])(
     "keeps the full hold and never repeats POST /run after %s",
     async (reason) => {
@@ -3740,10 +4158,15 @@ describe("Hone+ interrupted submissions", () => {
             openaiMicros: 0,
             anthropicMicros: 0,
           };
-        if (reason === "over ceiling")
+        if (reason === "over OpenAI ceiling")
           h.host.status = {
             ...complete(),
             openaiMicros: h.quote.openaiMicros + 1,
+          };
+        if (reason === "over Anthropic ceiling")
+          h.host.status = {
+            ...complete(),
+            anthropicMicros: h.quote.anthropicMicros + 1,
           };
         await h.step();
       }
@@ -3849,7 +4272,7 @@ describe("Hone+ delivery boundaries", () => {
     expect((await balance()).spent).toMatchObject({
       downloads: 2,
       openaiMicros: 1300,
-      anthropicMicros: 2400,
+      anthropicMicros: 1700,
     });
     expect(
       await film.head(clipPath(guildId, teamId, h.ticket.id, "play-0")),

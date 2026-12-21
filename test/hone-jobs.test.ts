@@ -13,10 +13,8 @@ import { admit, blocks } from "../src/team/coaching/admission";
 import {
   type BudgetConfig,
   type BudgetQuote,
-  type BudgetRequest,
   debitStaging,
   getBudget,
-  holdBudget,
   quoteBudget,
 } from "../src/team/coaching/budget";
 import { emptyUsage, totalCost } from "../src/team/coaching/budget-pricing";
@@ -233,7 +231,7 @@ function report(
   const reads = ownGame
     ? [read]
     : [read, { ...read, side: "away" as const, metric: "scout2" as const }];
-  // One hour on a single game clock, 113 batches per provider. Strong
+  // One hour on a single game clock, 113 batches per provider. Detailed
   // reviews include abstentions, so only one of them needs a retained clip.
   const screening: ScreenReceipt | undefined =
     q.screenWindows === undefined
@@ -265,7 +263,7 @@ function report(
       downloadMinutes: q.downloadMinutes,
       footageMinutes: q.footageMinutes,
       openaiMicros: (screening?.openaiMicros ?? 0) + reviewed * 12_000,
-      anthropicMicros: (screening?.anthropicMicros ?? 0) + reviewed * 24_000,
+      anthropicMicros: (screening?.anthropicMicros ?? 0) + reviewed * 1_200,
     },
     clips: reviewed
       ? [
@@ -608,7 +606,7 @@ describe("Hone+ video admission", () => {
 });
 
 describe("Workshop timeline screening", () => {
-  it("requires a screening batch and one strong pair before debiting an upload", () =>
+  it("requires a screening batch and one detailed pair before debiting an upload", () =>
     run(({ sql, tx }) => {
       const start = {
         teamId: "t",
@@ -620,7 +618,7 @@ describe("Workshop timeline screening", () => {
       const minimum = {
         ...rates,
         openaiMicros: 19_500,
-        anthropicMicros: 37_500,
+        anthropicMicros: 3_300,
       };
       const stage = (config: BudgetConfig) =>
         tx(() => debitStaging(sql, start, now, config));
@@ -646,7 +644,11 @@ describe("Workshop timeline screening", () => {
         now,
         minimum,
       );
-      expect(q.clips).toBe(1);
+      expect(q).toMatchObject({
+        clips: 1,
+        openaiMicros: 19_500,
+        anthropicMicros: 3_300,
+      });
       expect(getBudget(sql, "t", now).spentMicros).toBe(7500);
     }));
 
@@ -685,7 +687,7 @@ describe("Workshop timeline screening", () => {
         anthropicMicros: 600,
       };
       result.usage.openaiMicros = 12_400;
-      result.usage.anthropicMicros = 24_600;
+      result.usage.anthropicMicros = 1_800;
       const reject = (change: Partial<AnalysisResult>) =>
         expect(
           () => update(q.jobId, { ...done, result: { ...result, ...change } }),
@@ -865,7 +867,7 @@ describe("Workshop timeline screening", () => {
         anthropicMicros: 100,
       });
       result.usage.openaiMicros = 12_100;
-      result.usage.anthropicMicros = 24_100;
+      result.usage.anthropicMicros = 1_300;
       for (const seconds of [20, 10.000001]) {
         s.reviewedSeconds = seconds;
         expect(() => update(q.jobId, done)).toThrow(InputError);
@@ -977,9 +979,9 @@ describe("Workshop timeline screening", () => {
 
   it.each([
     ["openaiMicros", 18_000],
-    ["anthropicMicros", 36_000],
+    ["anthropicMicros", 1_800],
   ] as const)(
-    "requires a separate %s debit for every strong pair",
+    "requires a separate %s debit for every detailed pair",
     (key, cap) =>
       run(({ sql, reserve, begin, update, budget }) => {
         const q = reserve(scout()).quote;
@@ -987,8 +989,11 @@ describe("Workshop timeline screening", () => {
         const done = complete(q, undefined, 2);
         const { result } = done;
         const routed = screen(result)[key];
-        for (const strong of [0, 1, 2 * cap + 1]) {
-          const usage = { ...result.usage, [key]: routed + strong };
+        const invalid = [0, 1, 2 * cap + 1];
+        // No issued reservation at the previous rate included screening.
+        if (key === "anthropicMicros") invalid.push(2 * 36_000);
+        for (const detailed of invalid) {
+          const usage = { ...result.usage, [key]: routed + detailed };
           expect(usage[key]).toBeLessThan(q[key]);
           expect(() =>
             update(q.jobId, { ...done, result: { ...result, usage } }),
@@ -1033,7 +1038,7 @@ describe("Scouting one fixture", () => {
         downloads: 0,
         footageMinutes: 0,
         openaiMicros: 6 * 18_000,
-        anthropicMicros: 6 * 36_000,
+        anthropicMicros: 6 * 1_800,
       });
       const paid = reserve(next).quote;
       expect(paid).toEqual({ ...q, state: "held" });
@@ -1050,28 +1055,247 @@ describe("Scouting one fixture", () => {
   });
   function legacyMedium({ sql, tx, reserve }: ReturnType<typeof harness>) {
     const fresh = reserve(scout()).quote;
-    // Recreate the actual pre-screening hold, including its summary
-    // allocation, in both the ledger and the dispatchable reservation.
-    const legacy = tx(() => {
-      const row = sql
-        .exec<{ request: string }>(
-          "DELETE FROM hone_budget_jobs WHERE team_id=? AND job_id=? RETURNING request",
-          fresh.teamId,
-          fresh.jobId,
-        )
-        .one();
-      const input = JSON.parse(row.request) as BudgetRequest;
-      delete input.screenWindows;
-      const hold = holdBudget(sql, input, now, rates);
+    // Restore an issued, unscreened Medium hold. Quoting again would
+    // silently replace the old 36,000 per review with today's rate.
+    expect(fresh.clips).toBe(40);
+    const legacy = {
+      ...fresh,
+      summary: true,
+      openaiMicros: 785_000,
+      anthropicMicros: 1_440_000,
+      totalMicros: 2_976_000,
+    };
+    delete legacy.screenWindows;
+    tx(() => {
+      sql.exec(
+        "UPDATE hone_budget_jobs SET request=json_remove(request,'$.screenWindows'),held=? WHERE team_id=? AND job_id=?",
+        JSON.stringify(legacy),
+        legacy.teamId,
+        legacy.jobId,
+      );
       sql.exec(
         "UPDATE hone_jobs SET quote=? WHERE id=?",
-        JSON.stringify(hold),
-        hold.jobId,
+        JSON.stringify(legacy),
+        legacy.jobId,
       );
-      return hold;
     });
     return { legacy, fresh };
   }
+
+  const reviewModes = ["screened", "cached"] as const;
+  function startReview(
+    h: ReturnType<typeof harness>,
+    source: (typeof reviewModes)[number],
+  ) {
+    const medium = h.reserve(scout()).quote;
+    h.begin(medium.jobId);
+    if (source === "screened") return medium;
+    h.update(medium.jobId, { ...complete(medium), cachedClips: 4 });
+    const deep = h.reserve(scout("deep")).quote;
+    expect(deep).toMatchObject({
+      upgrade: true,
+      clips: 4,
+      openaiMicros: 72_000,
+      anthropicMicros: 7_200,
+    });
+    expect(deep).not.toHaveProperty("screenWindows");
+    expect(h.begin(deep.jobId).previous).toBe(medium.jobId);
+    return deep;
+  }
+
+  it.each(reviewModes)(
+    "bounds %s cross-checks independently from Terra reviews and retained clips",
+    (source) =>
+      run((h) => {
+        const q = startReview(h, source);
+        const before = h.budget();
+        const done = complete(q, 2112.5, 3);
+        const result = { ...done.result, crossChecks: 2 };
+        const routed = result.screening ?? emptyUsage();
+        const send = (change: Partial<AnalysisResult>) =>
+          h.update(q.jobId, { ...done, result: { ...result, ...change } });
+        // These meters also fit three checks. Ignoring a malformed count
+        // or falling back to reviewed must not make a bad receipt valid.
+        result.usage.anthropicMicros = routed.anthropicMicros + 2_400;
+        for (const crossChecks of [-1, 1.5, 4, true, null, "2", NaN, Infinity])
+          expect(() => send({ crossChecks: crossChecks as number })).toThrow(
+            InputError,
+          );
+        for (const [key, amount] of [
+          ["anthropicMicros", 1],
+          ["anthropicMicros", 3_601],
+          ["openaiMicros", 2],
+          ["openaiMicros", 54_001],
+        ] as const) {
+          const usage = { ...result.usage, [key]: routed[key] + amount };
+          expect(usage[key]).toBeLessThan(q[key]);
+          expect(() => send({ usage })).toThrow(InputError);
+        }
+        const clips = [2112.5, 2132.5, 2152.5].map((at, i) => {
+          const clip = report(q, at, 1).clips[0];
+          if (!clip) throw new Error("Expected a retained clip");
+          return { ...clip, id: `cut-${i}` };
+        });
+        expect(() => send({ clips })).toThrow(InputError);
+        expect(h.budget()).toEqual(before);
+        result.usage.anthropicMicros =
+          routed.anthropicMicros + (q.upgrade ? 2 : 3_600);
+        result.usage.openaiMicros = routed.openaiMicros + 54_000;
+        expect(send({ clips: clips.slice(0, 2) })).toEqual({
+          state: "complete",
+        });
+        // The ledger tracks all reviewed cuts, including the abstention.
+        const receipt = h.estimate(scout(q.upgrade ? "deep" : "medium")).quote;
+        expect(receipt).toMatchObject({
+          jobId: q.jobId,
+          duplicate: true,
+          state: "settled",
+          clips: 3,
+        });
+        expect(videoJobs(h.sql, "t").find((j) => j.id === q.jobId)?.clips).toBe(
+          2,
+        );
+        expect(h.budget()).toMatchObject({
+          heldMicros: 0,
+          spentMicros: before.spentMicros + totalCost(result.usage),
+        });
+      }),
+  );
+
+  it.each(reviewModes)(
+    "settles %s Terra abstentions without a detailed Haiku charge or new evidence",
+    (source) =>
+      run((h) => {
+        const q = startReview(h, source);
+        const before = h.budget();
+        const done = complete(q, 2112.5, 2);
+        const { usage, screening } = done.result;
+        usage.anthropicMicros = screening?.anthropicMicros ?? 0;
+        const result = { ...done.result, clips: [] };
+        const submit = (change: Partial<AnalysisResult> = {}) =>
+          h.update(q.jobId, {
+            ...done,
+            result: { ...result, crossChecks: 0, ...change },
+          });
+        expect(() => h.update(q.jobId, { ...done, result })).toThrow(
+          InputError,
+        );
+        expect(() => submit({ clips: done.result.clips })).toThrow(InputError);
+        expect(() =>
+          submit({
+            usage: { ...usage, anthropicMicros: usage.anthropicMicros + 1 },
+          }),
+        ).toThrow(InputError);
+        expect(h.budget()).toEqual(before);
+        expect(submit()).toEqual({ state: "complete" });
+        expect(submit()).toEqual({ state: "complete" });
+        expect(
+          h.estimate(scout(q.upgrade ? "deep" : "medium")).quote,
+        ).toMatchObject({
+          jobId: q.jobId,
+          state: "settled",
+          clips: 2,
+        });
+        expect(h.budget()).toMatchObject({
+          heldMicros: 0,
+          spentMicros: before.spentMicros + totalCost(usage),
+          spent: {
+            anthropicMicros:
+              before.spent.anthropicMicros + usage.anthropicMicros,
+          },
+        });
+        expect(
+          videoJobs(h.sql, "t").find((j) => j.id === q.jobId),
+        ).toMatchObject({
+          clips: 0,
+          seen: 0,
+        });
+      }),
+  );
+
+  it.each([1, 2])(
+    "bounds cached Deep debits by the completed review count (%i of 4)",
+    (reviewed) =>
+      run((h) => {
+        const { update, budget } = h;
+        const q = startReview(h, "cached");
+        const before = budget();
+        const done = complete(q, 2112.5, reviewed);
+        const { result } = done;
+        expect(result).not.toHaveProperty("screening");
+        // One review may use its full packet. Two independently rounded
+        // calls cost at least two microdollars on each provider.
+        result.usage.anthropicMicros = reviewed === 1 ? 1_800 : 2;
+        result.usage.openaiMicros = reviewed === 1 ? 18_000 : 2;
+        for (const key of ["anthropicMicros", "openaiMicros"] as const) {
+          const invalid = result.usage[key] + (reviewed === 1 ? 1 : -1);
+          expect(invalid).toBeLessThan(q[key]);
+          const usage = { ...result.usage, [key]: invalid };
+          expect(() =>
+            update(q.jobId, { ...done, result: { ...result, usage } }),
+          ).toThrow(InputError);
+          expect(budget()).toEqual(before);
+        }
+        expect(update(q.jobId, done)).toEqual({ state: "complete" });
+        expect(budget()).toMatchObject({
+          heldMicros: 0,
+          spentMicros: before.spentMicros + totalCost(result.usage),
+        });
+      }),
+  );
+
+  function rejectLegacyCrossChecks(
+    update: ReturnType<typeof harness>["update"],
+    legacy: BudgetQuote,
+  ) {
+    const done = complete(legacy, 2112.5, 2);
+    done.result.usage.anthropicMicros = 1_200;
+    const result = { ...done.result, crossChecks: 1 };
+    expect(() => update(legacy.jobId, { ...done, result })).toThrow(InputError);
+  }
+
+  it("honors the previous per-review limit for an issued cached Deep upgrade", async () => {
+    const legacy = await run((h) => {
+      const { legacy: medium } = legacyMedium(h);
+      h.begin(medium.jobId);
+      h.update(medium.jobId, { ...complete(medium), cachedClips: 4 });
+      const q = h.reserve(scout("deep")).quote;
+      expect(q).toMatchObject({ upgrade: true, clips: 4, summary: false });
+      expect(q).not.toHaveProperty("screenWindows");
+      const held = { ...q, anthropicMicros: 144_000, totalMicros: 328_500 };
+      h.tx(() => {
+        h.sql.exec(
+          "UPDATE hone_budget_jobs SET held=? WHERE team_id=? AND job_id=?",
+          JSON.stringify(held),
+          held.teamId,
+          held.jobId,
+        );
+        h.sql.exec(
+          "UPDATE hone_jobs SET quote=? WHERE id=?",
+          JSON.stringify(held),
+          held.jobId,
+        );
+      });
+      return held;
+    });
+    await evictDurableObject(workshop());
+    await run(({ begin, update, budget }) => {
+      expect(begin(legacy.jobId).quote).toEqual(legacy);
+      const before = budget();
+      expect(before.heldMicros).toBe(legacy.totalMicros);
+      rejectLegacyCrossChecks(update, legacy);
+      const done = complete(legacy, 2112.5, 1);
+      done.result.usage.anthropicMicros = 36_001;
+      expect(() => update(legacy.jobId, done)).toThrow(InputError);
+      expect(budget()).toEqual(before);
+      done.result.usage.anthropicMicros = 36_000;
+      expect(update(legacy.jobId, done)).toEqual({ state: "complete" });
+      expect(budget()).toMatchObject({
+        heldMicros: 0,
+        spentMicros: before.spentMicros + totalCost(done.result.usage),
+      });
+    });
+  });
 
   it.each(["legacy", "cached Deep"])(
     "keeps an overage uncertain despite a stale screening receipt on %s",
@@ -1105,24 +1329,52 @@ describe("Scouting one fixture", () => {
       }),
   );
 
-  it("settles a legacy reservation after eviction and treats its packet as one available clip", async () => {
+  it("settles an issued unscreened hold at its old rate after eviction and prices the cached clip at the new rate", async () => {
     const { legacy, fresh } = await run(legacyMedium);
     await evictDurableObject(workshop());
     await run(({ sql, begin, update, budget, estimate }) => {
       expect(legacy).not.toHaveProperty("screenWindows");
       expect(legacy.summary).toBe(true);
       expect(begin(legacy.jobId).quote).toEqual(legacy);
+      rejectLegacyCrossChecks(update, legacy);
       expect(() => update(legacy.jobId, complete(fresh))).toThrow(InputError);
       expect(budget().heldMicros).toBe(legacy.totalMicros);
       const done = complete(legacy);
       expect(done.result).not.toHaveProperty("screening");
+      done.result.usage.anthropicMicros = legacy.clips * 36_000;
+      expect(done.result.usage.anthropicMicros).toBe(legacy.anthropicMicros);
+      expect(() =>
+        update(legacy.jobId, {
+          action: "meter",
+          usage: {
+            ...done.result.usage,
+            anthropicMicros: legacy.anthropicMicros + 1,
+          },
+        }),
+      ).toThrowError(expect.objectContaining({ code: "exceeded" }));
+      expect(
+        update(legacy.jobId, { action: "meter", usage: done.result.usage }),
+      ).toMatchObject({ state: "running" });
+      expect(budget().heldMicros).toBe(legacy.totalMicros);
       expect(update(legacy.jobId, done)).toEqual({ state: "complete" });
-      expect(budget().spent).toEqual(done.result.usage);
+      expect(update(legacy.jobId, done)).toEqual({ state: "complete" });
+      expect(budget()).toMatchObject({
+        heldMicros: 0,
+        spentMicros: 2_671_000,
+        spent: done.result.usage,
+      });
       expect(videoJobs(sql, "t")[0]?.coverage).toStrictEqual(
         done.result.coverage,
       );
       const deep = estimate(scout("deep")).quote;
-      expect(deep).toMatchObject({ upgrade: true, clips: 1 });
+      expect(deep).toMatchObject({
+        upgrade: true,
+        clips: 1,
+        summary: false,
+        openaiMicros: 18_000,
+        anthropicMicros: 1_800,
+        totalMicros: 132_300,
+      });
       expect(deep).not.toHaveProperty("screenWindows");
     });
   });

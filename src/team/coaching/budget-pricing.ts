@@ -93,10 +93,23 @@ export function checkedConfig(
 
 const ceilings = { quick: 0, medium: 40, deep: 60, own: 192 } as const;
 const blockMinutes = 30;
+// Reserve 15,000 input and 600 output tokens for Terra and a possible
+// independent Haiku check. Issued holds keep their original totals.
 export const openaiPacket = 18_000;
-export const anthropicPacket = 36_000;
+export const anthropicPacket = 1_800;
+export const previousPacket = 36_000;
 // Each provider gets up to 12,000 input and 600 output tokens per four windows.
 export const screeningBatch = 1_500;
+
+// Only an already issued, unscreened reservation can use the former tariff.
+// Determine this from the original server-side hold, never the processor.
+export function legacyFilmHold(quote: BudgetQuote) {
+  return (
+    quote.screenWindows === undefined &&
+    quote.clips > 0 &&
+    quote.anthropicMicros === quote.clips * previousPacket
+  );
+}
 
 export function checkedRequest(r: BudgetRequest): BudgetRequest {
   checkId(r.teamId);
@@ -218,7 +231,7 @@ export function priceBudget(
   const recordingMicros = recordingCost(config, downloads);
   const pool = own ? budget.own : budget.scout;
   const perGame = Math.floor(pool.availableMicros / gamesRemaining);
-  // Reserve the full game for both providers before sizing the paired reviews.
+  // Reserve the full game for both screeners before sizing detailed reviews.
   const screenWindows = upgrade ? undefined : request.screenWindows;
   const screening =
     screenWindows === undefined

@@ -109,6 +109,8 @@ export type AnalysisResult = {
   coverage: Coverage;
   clips: ReviewedClip[];
   reviewed: number;
+  /** Independent checks, omitted when every primary review was checked. */
+  crossChecks?: number;
   usage: BudgetUsage;
   screening?: ScreenReceipt;
 };

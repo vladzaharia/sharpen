@@ -1,7 +1,9 @@
 import type { BudgetQuote, BudgetUsage } from "./budget";
 import {
   anthropicPacket,
+  legacyFilmHold,
   openaiPacket,
+  previousPacket,
   screeningBatch,
 } from "./budget-pricing";
 import { expectVideo } from "./evidence";
@@ -127,7 +129,7 @@ function reviewedTime(
     remaining[index] = (remaining[index] ?? 0) - extra;
     stop = Math.max(stop, end);
   }
-  // A paid pair can abstain. Only those unretained cuts can account for
+  // A review can abstain. Only those unretained cuts can account for
   // additional time, and each cut must fit inside one recorded interval.
   const capacities: number[] = [];
   for (const left of remaining) {
@@ -147,7 +149,8 @@ function reviewedTime(
 }
 
 // Recheck both at delivery (before authorizing any clip/sidecar) and in the
-// Workshop transaction. The cheap pair cannot substitute for a strong pair.
+// Workshop transaction. Neither screening nor a lone detailed review
+// authorizes publication of a clip.
 export function checkedScreening(
   quote: BudgetQuote,
   seconds: number,
@@ -155,10 +158,31 @@ export function checkedScreening(
   total: Totals,
   request: VideoDispatch["request"] | undefined,
 ): Coverage["screening"] {
-  const { screening: s, reviewed, coverage } = result;
+  const { screening: s, reviewed, crossChecks = reviewed, coverage } = result;
   const limit = quote.screenWindows;
+  if (result.crossChecks !== undefined) {
+    expectVideo(
+      (limit !== undefined || quote.upgrade) &&
+        !legacyFilmHold(quote) &&
+        count(crossChecks, 0, reviewed) &&
+        Array.isArray(result.clips) &&
+        result.clips.length <= crossChecks,
+    );
+  }
   if (limit === undefined) {
     expectVideo(s === undefined);
+    if (quote.upgrade) {
+      // Cached work has no new routing calls or synthesis. Its total is
+      // bounded by the number actually reviewed, even on a partial delivery.
+      const rate = legacyFilmHold(quote) ? previousPacket : anthropicPacket;
+      expectVideo(
+        count(reviewed, 0, quote.clips) &&
+          Array.isArray(result.clips) &&
+          result.clips.length <= crossChecks &&
+          count(total.openaiMicros, reviewed, reviewed * openaiPacket) &&
+          count(total.anthropicMicros, crossChecks, crossChecks * rate),
+      );
+    }
     return;
   }
   expectVideo(
@@ -185,12 +209,13 @@ export function checkedScreening(
   const batches = Math.ceil(s.windows / 4);
   for (const key of ["openaiMicros", "anthropicMicros"] as const) {
     const packet = key === "openaiMicros" ? openaiPacket : anthropicPacket;
+    const calls = key === "openaiMicros" ? reviewed : crossChecks;
     expectVideo(
       count(s[key], batches, batches * screeningBatch) &&
         count(
           total[key],
-          s[key] + reviewed,
-          Math.min(quote[key], s[key] + reviewed * packet),
+          s[key] + calls,
+          Math.min(quote[key], s[key] + calls * packet),
         ),
     );
   }

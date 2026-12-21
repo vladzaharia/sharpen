@@ -9,6 +9,7 @@ import {
   checkId,
   checkNumber,
   emptyUsage,
+  legacyFilmHold,
   limitMicros,
   openaiPacket,
   priceBudget,
@@ -83,6 +84,8 @@ export type BudgetQuote = JobKey &
     level: BudgetLevel;
     totalMicros: number;
     clips: number;
+    /** Only on a settled receipt where some primary reviews needed no check. */
+    crossChecks?: number;
     /** Authorized timeline pass. Absent on legacy jobs, Quick and cache upgrades. */
     screenWindows?: number;
     summary: boolean;
@@ -96,6 +99,8 @@ export type BudgetSettlement = JobKey & {
   actual?: BudgetUsage;
   completed?: boolean;
   clips?: number;
+  /** A cache-only review with no candidates can finish on the primary alone. */
+  crossChecks?: number;
 };
 
 export type BudgetPool = {
@@ -595,13 +600,39 @@ export function settleBudget(
   const clips = settlement.clips ?? (completed ? hold.clips : 0);
   checkNumber(clips, hold.clips);
   if (completed && hold.upgrade && !clips) throw new BudgetError("evidence");
-  if (clips && (!completed || !usage.openaiMicros || !usage.anthropicMicros))
+  const { crossChecks } = settlement;
+  if (crossChecks !== undefined) {
+    checkNumber(crossChecks, clips);
+    if (
+      !completed ||
+      !settlement.actual ||
+      legacyFilmHold(hold) ||
+      (!hold.upgrade && hold.screenWindows === undefined)
+    )
+      throw new BudgetError("invalid");
+    if (
+      hold.upgrade &&
+      (usage.openaiMicros < clips ||
+        usage.openaiMicros > openaiPacket * clips ||
+        usage.anthropicMicros < crossChecks ||
+        usage.anthropicMicros > anthropicPacket * crossChecks)
+    )
+      throw new BudgetError("invalid");
+  }
+  const primaryOnly = hold.upgrade && crossChecks === 0;
+  if (
+    clips &&
+    (!completed ||
+      !usage.openaiMicros ||
+      (!usage.anthropicMicros && !primaryOnly))
+  )
     throw new BudgetError("invalid");
   const settled: BudgetQuote = {
     ...hold,
     ...usage,
     summary: completed && hold.summary && usage.openaiMicros > 0,
     clips,
+    ...(crossChecks !== undefined && crossChecks < clips && { crossChecks }),
     totalMicros: totalCost(usage),
     state: "settled",
   };

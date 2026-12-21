@@ -223,8 +223,8 @@ function settle(
         processingMicros: q.processingMicros,
         attemptMicros: q.attemptMicros,
         recordingMicros: q.recordingMicros,
-        openaiMicros: 12000,
-        anthropicMicros: 24000,
+        openaiMicros: (q.upgrade ? 0 : 10000) + 8000 * reviewed,
+        anthropicMicros: (q.upgrade ? 0 : 10000) + 1000 * reviewed,
       },
     },
   };
