@@ -219,8 +219,16 @@ describe("Seattle snapshot version", () => {
     expect(snapshot.sessions.some((s) => s.rinkId === "kent-valley")).toBe(
       false,
     );
+    expect(
+      snapshot.sessions
+        .filter((s) => s.posting)
+        .map(({ ref, posting }) => [ref, posting]),
+    ).toEqual([
+      ["405263", { fullGear: true, bringPucks: true }],
+      ["405553", { fullGear: true, bringPucks: true }],
+    ]);
     expect(snapshot.version).toBe(
-      "b0cbe6590dfc1c22427c148b32110b5610f1434ab9a160e69445f5158607ab62",
+      "5009a36240e5d8a01284e26e9e86a82c1a3ec0e4240ac67749caf80fbe6b19c7",
     );
   });
 });
