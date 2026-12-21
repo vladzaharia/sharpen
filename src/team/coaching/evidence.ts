@@ -3,7 +3,13 @@ import { lineupSettings } from "../smartmatch/method";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { ControlWindows, controlLimit } from "./control-windows";
 import { assignedNumbers, linkedFixture } from "./identity";
-import { comparisonGames, sharedCounters } from "./reads";
+import {
+  comparisonGames,
+  type DateRow,
+  directGames,
+  sharedCounters,
+  supportGames,
+} from "./reads";
 import {
   type ParentReplay,
   parentReplays,
@@ -40,6 +46,7 @@ type Bounds = {
 };
 type ClipRow = {
   game: string;
+  direct_game: string | null;
   job: string;
   fixture: string;
   starts_at: number;
@@ -519,6 +526,8 @@ function facts(
     .exec<ClipRow>(
       `WITH recent AS (
       SELECT j.*, CASE WHEN ${publishedReplay("?3")} THEN 1 ELSE 0 END replay,
+        CASE WHEN g.ends_at<=?3 AND (g.opponent_ref IS NOT NULL OR trim(g.opponent_team_id)<>'')
+          THEN g.id END direct_game,
         CASE WHEN j.level='deep' AND json_valid(j.request) THEN json_type(j.request,'$.replayParent')='text' END inherited
       FROM hone_jobs j LEFT JOIN games g ON j.game_id=g.id
       WHERE j.team_id=?1 AND j.state='complete' AND j.active=1 AND j.starts_at BETWEEN ?2 AND ?3
@@ -530,7 +539,7 @@ function facts(
       LEFT JOIN valid n ON n.job=j.id AND n.number=r.jersey
       WHERE j.our_side=r.side AND r.jersey IS NOT NULL
     ) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
-      ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
+      ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
         c.id clip,c.start,c.end,j.ends_at-j.starts_at seconds,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
         CASE WHEN c.source_only=0 THEN j.inherited ELSE 0 END inherited,
         c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.confidence,r.at,r.before_at,r.after_at,
@@ -581,16 +590,24 @@ function group<K>(rows: ClipRow[], key: (r: ClipRow) => K) {
   }
   return map;
 }
-const weight = (f: Finding) => {
+type Order = "report" | "film";
+const weight = (f: Finding, order: Order) => {
   const scout = topics[f.key].kind === "scout";
   const relevant = scout || isRisk(f.key) ? f.hits : f.seen - f.hits;
-  // Avoid promoting a one-off over a pattern in multiple games.
+  // A changed priority must not broaden existing playback grants.
+  const support =
+    order === "report" ? supportGames(f).length : comparisonGames(f).length;
   return (
     ((relevant + 1) / (f.seen + 4)) *
     Math.log2(2 + f.seen) *
-    Math.min(3, comparisonGames(f).length)
+    Math.min(3, support)
   );
 };
+
+const byWeight = (order: Order) => (a: Finding, b: Finding) =>
+  weight(b, order) - weight(a, order) ||
+  b.seen - a.seen ||
+  a.key.localeCompare(b.key);
 
 // Personal evidence has already passed the current assignment, attendance,
 // dispute and viewer checks. No chart lookup from a naked number.
@@ -754,10 +771,7 @@ function summarizeRows(
     if (seen && (hits > 0 || topics[key].kind !== "scout"))
       results.push({ key, hits, seen, unclear, games });
   }
-  return results.sort(
-    (a, b) =>
-      weight(b) - weight(a) || b.seen - a.seen || a.key.localeCompare(b.key),
-  );
+  return results.sort(byWeight("report"));
 }
 
 export type Evidence = {
@@ -778,6 +792,62 @@ export type Recall = (
   key: Metric,
   opponent?: string,
 ) => Finding | undefined;
+
+// Only supplement dates from the staff report. The display ID alone can
+// also identify a standalone scouting job. linkedFixture verifies both
+// clubs and the assignment, and direct_game excludes name-only opponents.
+function addOpponentMeetings(
+  matchups: Matchup[],
+  scouts: ScoutProfile[],
+  rows: ClipRow[],
+) {
+  const byGame = group(rows, (r) => r.game);
+  for (const scout of scouts) {
+    const match = matchups.find((m) => m.id === scout.id);
+    const dates = new Set(match ? directGames(match).map((g) => g.id) : []);
+    const meetings: DateRow[] = [];
+    for (const { key, games } of scout.findings)
+      for (const { id, at, seen } of games) {
+        if (!seen || dates.has(id)) continue;
+        const plays = byGame.get(id);
+        const first = plays?.[0];
+        if (
+          !plays ||
+          !first ||
+          plays.some(
+            (r) =>
+              r.direct_game !== id ||
+              !r.our_side ||
+              r.our_side !== first.our_side ||
+              r.side === r.our_side ||
+              subject(r) !== scout.id ||
+              r.starts_at !== at,
+          ) ||
+          !plays.some(
+            (r) =>
+              r.metric === key &&
+              (r.observed === 0 || r.observed === 1) &&
+              inside(r.confidence, 0.8, 1),
+          )
+        )
+          continue;
+        dates.add(id);
+        meetings.push({ id, title: subjectName(first), at });
+      }
+    meetings.sort((a, b) => b.at - a.at);
+    const latest = meetings[0];
+    if (!latest) continue;
+    if (match) match.meetings = meetings;
+    else
+      matchups.push({
+        id: scout.id,
+        name: latest.title,
+        findings: [],
+        units: [],
+        meetings,
+      });
+  }
+}
 
 function project(
   sql: Sql,
@@ -836,7 +906,9 @@ function project(
   for (const [id, plays] of group(scoutRows, subject)) {
     const first = plays[0];
     if (!id || !first) continue;
-    const findings = summarize(plays.map(shareable)).slice(0, staff ? 10 : 3);
+    const limit = staff ? 10 : 3;
+    const ranked = summarize(plays.map(shareable));
+    const findings = ranked.slice(0, limit);
     if (findings.length) {
       // The scouting report can contain additional footage in its owner's
       // own view. A lesson must be identical for everyone on the team.
@@ -854,6 +926,19 @@ function project(
         safe = findings.flatMap(
           (f) => common.find((o) => o.key === f.key) ?? [],
         );
+      }
+      // Playback was scoped to the original three or ten topics using
+      // all comparable dates. A change in support can promote counts, but
+      // cannot grant new markers in either the report or its shared subset.
+      if (ranked.length > limit) {
+        const film = new Set(
+          ranked
+            .sort(byWeight("film"))
+            .slice(0, limit)
+            .map((f) => f.key),
+        );
+        for (const f of [...findings, ...(safe ?? [])])
+          if (!film.has(f.key)) for (const game of f.games) game.clips = [];
       }
       scouts.push({
         id,
@@ -961,6 +1046,7 @@ function project(
       units: units.slice(0, 16),
     });
   }
+  addOpponentMeetings(matchups, scouts, scoutRows);
   return { report: { ...report, players, matchups }, parents, recall };
 }
 

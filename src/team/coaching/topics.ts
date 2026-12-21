@@ -121,6 +121,8 @@ export type ScoutProfile = {
 export type Matchup = {
   id: string;
   name: string;
+  /** Staff only. Direct dates with opponent evidence absent from our findings and units. */
+  meetings?: Pick<EvidenceGame, "id" | "title" | "at">[];
   findings: Finding[];
   units: { players: string[]; findings: Finding[] }[];
 };

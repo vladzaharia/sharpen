@@ -74,7 +74,7 @@
     "scheme": "scout7",
     "denom": "clear attempts with the release and destination in view",
     "action": "Stay above both defenders until recovery or a whistle. Give the retriever an outlet.",
-    "observed": "They send the puck from their half deep into our end.",
+    "observed": "They send the puck from their half deep into the attacking end.",
     "more": "Watch the official. Keep skating until the whistle.",
     "drill": 1,
     "kind": "scout"
@@ -104,7 +104,7 @@
     "scheme": "scout10",
     "denom": "entry attempts",
     "action": "Shorten your backward pushes as they slow. Hold the inside lane and call out the trailer.",
-    "observed": "Their carrier slows just outside our blue line while a second skater catches up.",
+    "observed": "Their carrier slows just before entering the zone while a second skater catches up.",
     "more": "If our centre cannot cover the trailer, protect the middle and let the carrier stay wide.",
     "drill": 25,
     "kind": "scout"
@@ -154,7 +154,7 @@
     "scheme": "scout15",
     "denom": "entries with the puck and skates visible at the line",
     "action": "Keep the puck carrier in front of you. Cover the inside lane and play to the whistle.",
-    "observed": "Their wing stays inside our zone ahead of the puck as the carrier slows.",
+    "observed": "Their wing stays in the attacking zone ahead of the puck as the carrier slows.",
     "more": "If the wing clears the zone before the puck enters, track the return. Keep defending until the whistle.",
     "drill": 25,
     "kind": "scout"

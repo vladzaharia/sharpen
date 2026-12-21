@@ -3215,6 +3215,7 @@ export const motion: Record<string, Pair> = {
     fallback: "If they cover the centre, use the wall only when it opens.",
     opportunity: "retrievals against a high forechecker",
     drill: 1,
+    transfer: "Play A. Pass when B curls into a clear lane.",
     show: {
       focus: "D",
       role: "Defender retrieving the puck",
@@ -3536,7 +3537,7 @@ export const motion: Record<string, Pair> = {
   },
   scout10: {
     watch:
-      "Their carrier slows just outside our blue line while a second skater catches up.",
+      "Their carrier slows just before entering the zone while a second skater catches up.",
     counter:
       "Shorten your backward pushes as they slow. Hold the inside lane and call out the trailer.",
     fallback:

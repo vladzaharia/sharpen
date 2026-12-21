@@ -241,7 +241,7 @@ function Workspace({
   const review = (
     target: Pick<
       ReviewProps,
-      "data" | "game" | "player" | "example" | "reports"
+      "data" | "game" | "player" | "example" | "reports" | "opponentRef"
     >,
     start: ReviewProps["start"] = "review",
   ) => (
@@ -445,6 +445,8 @@ function Workspace({
         {
           data,
           example: selected,
+          opponentRef:
+            page === "scouting" || page === "matchups" ? detail : undefined,
           game: page === "example" ? selected?.game : game,
           player,
         },

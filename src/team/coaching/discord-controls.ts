@@ -10,12 +10,15 @@ import {
 import { privateMessage } from "../../discord-ui";
 import { InputError } from "../../errors";
 import type { MessageRows } from "../../protocol";
-import { sha256Hex } from "../../sha256";
 import type { TeamContext } from "../discord";
 import { applyPractice } from "./practice";
 import type { PracticeChange } from "./practice-api";
+import { keyOf } from "./report-key";
 import { challenge } from "./service";
+import type { Metric } from "./topics";
 import { type CoachingActor, type HoneData, honeView } from "./view";
+
+export { keyOf };
 
 type ButtonStyle = 1 | 2 | 4;
 export type Option = {
@@ -51,11 +54,6 @@ export function check(
 ): asserts ok {
   if (!ok) throw new InputError(message);
 }
-
-// Team IDs and arguments each have 40 characters. Resolve a short key against
-// the current authorized projection, never a mutable list offset or a raw URL.
-export const keyOf = (item: unknown) =>
-  sha256Hex(new TextEncoder().encode(JSON.stringify(item))).slice(0, 16);
 
 export class Training {
   data: HoneData;
@@ -124,6 +122,8 @@ export class Training {
     section:
       | { drill: number; group: string }
       | { focus: string; recording?: string }
+      | { scout: string; key: Metric }
+      | { matchup: string }
       | { example: string; key: string }
       | { reel: string; replay: number }
       | { session: number | string }
@@ -156,6 +156,19 @@ export class Training {
       if (game) url.searchParams.set("game", game);
       if (section === "goalies") url.searchParams.set("detail", "findings");
       if (section === "replays" && game) url.searchParams.set("replay", "0");
+    } else if ("scout" in section || "matchup" in section) {
+      check(this.staff && this.data.hone && this.data.plus);
+      url.searchParams.set(
+        "section",
+        "scout" in section ? "scouting" : "matchups",
+      );
+      url.searchParams.set(
+        "detail",
+        "scout" in section
+          ? `${keyOf(section.scout)}.${section.key}`
+          : keyOf(section.matchup),
+      );
+      if (game) url.searchParams.set("game", game);
     } else if ("example" in section) {
       check(
         this.staff && this.data.hone && this.data.plus && !this.actor.review,

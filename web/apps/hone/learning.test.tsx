@@ -214,6 +214,48 @@ describe("Practice from a specific decision", () => {
     expect(match()).toBeUndefined();
   });
 
+  it("keeps a counter tied to a shared hit even if a club or date changes", () => {
+    const { data, counter, evidence } = fixture();
+    const read = required(evidence.scouts[0]);
+    const card = () => opportunityFor(data, scout, counter.key, "meeting");
+    const s = required(counter.samples[0]);
+    const jump = s.jump;
+    if (jump?.kind !== "clip") throw new Error("Missing scout clip");
+    expect(card()).toBe(counter);
+    const meeting = () =>
+      opportunityFor(
+        data,
+        { kind: "scout", id: scout.id, direct: true },
+        counter.key,
+      );
+    expect(meeting()).toBeUndefined();
+    evidence.matchups.push({
+      id: scout.id,
+      name: "Wings",
+      findings: [],
+      units: [],
+      meetings: [{ id: "meeting", at: last.startsAt, title: "Wings" }],
+    });
+    expect(meeting()).toBe(counter);
+    for (const change of [
+      { opponent: "elsewhere" },
+      { key: "scout1" as const },
+      { game: "other" },
+    ]) {
+      s.jump = { ...jump, ...change };
+      expect(card()).toBeUndefined();
+    }
+    // Expiring the footage doesn't invalidate a measured observation.
+    s.jump = undefined;
+    expect(card()).toBe(counter);
+    const row = required(read.findings[0]?.games[0]);
+    row.hits = 0;
+    expect(card()).toBeUndefined();
+    row.hits = 1;
+    read.group = [];
+    expect(card()).toBeUndefined();
+  });
+
   it.each(["hone", "plus"] as const)(
     "closes every coaching entry after losing %s",
     (flag) => {

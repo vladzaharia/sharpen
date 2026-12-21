@@ -1,11 +1,7 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
   .hs-brief,
-  .hs-heading,
-  .hs-plays > li,
-  .hs-observation,
-  .hs-replies,
-  .hs-answer {
+  .hs-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space);
@@ -26,48 +22,58 @@
   .hs-brief {
     gap: var(--review-gap) var(--space);
   }
-  .hs-plays:has(li + li) {
+  .hs-side {
+    min-block-size: var(--control-height);
+    align-content: center;
+  }
+  .hs-plays {
     background: var(--surface);
     border-radius: var(--radius-panel);
-  }
-  .hs-replies,
-  .hs-plays > li {
-    gap: var(--space-sm) var(--space);
-  }
-  .hs-plays > li {
-    padding-block: var(--space-xs) var(--review-gap);
   }
   .hs-plays > li + li {
     border-block-start: 1px solid var(--line);
   }
-  .hs-plays > li:not(:only-child) {
-    padding-inline: var(--review-inset);
+  .hs-plays > li:first-child h3 > button {
+    border-start-start-radius: var(--radius-panel);
+    border-start-end-radius: var(--radius-panel);
   }
-  .panel .hs-plays > li:only-child {
-    padding-block: 0;
+  .hs-plays > li:last-child h3 > button[aria-expanded="false"] {
+    border-end-start-radius: var(--radius-panel);
+    border-end-end-radius: var(--radius-panel);
   }
-  .hs-observation,
-  .hs-answer {
-    gap: var(--space-xs);
-  }
-  .hs-open.button {
-    justify-content: space-between;
-    inline-size: 100%;
-    padding: 0;
-    text-align: start;
-  }
-  .hs-open span:first-child,
-  .hs-observation .hr-count {
+  .hs-plays .hr-title {
     font-size: var(--text-lg);
   }
-  .hs-open span:last-child {
-    flex: none;
-    max-inline-size: 43%;
+  .hs-plays .hr-title .hr-count {
+    font-size: var(--text-lg);
+    white-space: nowrap;
   }
-  .hs-open span:last-child,
-  .hs-answer strong,
+  .hs-plays :where(h3) .hr-meta {
+    font-weight: var(--weight-regular);
+    margin-block-start: var(--space-xs);
+  }
+  .hs-body:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--review-gap);
+    align-items: start;
+    padding: var(--review-inset);
+  }
+  .hs-plays .hs-reply h3,
   .hs-bench .hr-spread > span {
     color: var(--accent);
+  }
+  .hs-evidence .button {
+    flex: 1 1 auto;
+  }
+  .hs-practice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    align-items: center;
+  }
+  .hs-practice .hs-drill {
+    flex: 1 1 14rem;
   }
   .hs-drill.button {
     display: grid;
@@ -88,8 +94,12 @@
   .hone-review .hs-bench .list-row {
     padding: var(--space-sm) var(--space-xs) var(--space-sm) var(--review-inset);
   }
-  .hs-bench .hr-spread > span {
-    font-size: var(--text-sm);
+  .hs-position {
+    display: grid;
+    color: var(--accent);
+  }
+  .hs-position .hr-meta {
+    font-weight: var(--weight-regular);
   }
   .hs-bench .list-row__action {
     max-inline-size: 100%;
@@ -139,17 +149,6 @@
     }
   }
   @container list-rows (inline-size >= 36rem) {
-    .hs-plays > li {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-      column-gap: calc(1.5 * var(--space));
-      padding-block: var(--space-sm) var(--space);
-    }
-    .hs-answer > strong {
-      display: flex;
-      align-items: center;
-      min-block-size: var(--control-height);
-      font-size: var(--text-lg);
-    }
     .hs-bench .list-row__text {
       grid-template-columns: 11rem minmax(0, 1fr);
       column-gap: var(--space);
@@ -158,32 +157,30 @@
     .hs-bench .list-row__end {
       margin-inline-start: calc(11rem + var(--space));
     }
-    .hs-bench .hr-spread {
-      display: grid;
-    }
     .hs-call {
       font-size: var(--text-lg);
     }
   }
   @container list-rows (inline-size >= 44rem) {
-    .hs-plays > li {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    .hs-body:not([hidden]) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: calc(1.5 * var(--space));
     }
-    .hs-replies {
-      grid-template-columns: minmax(0, 1fr) 9.5rem;
-      align-items: start;
+    .hs-body > * {
+      grid-column: 1;
     }
-    .hs-replies > .hs-drill {
-      margin-block-start: var(--space-sm);
+    .hs-body .hs-practice {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      padding-block-start: 0;
+      border: none;
     }
-    .hs-plays .hs-drill {
-      grid-template-columns: minmax(0, 1fr);
-      text-align: center;
-      gap: var(--space-xs);
+    .hs-practice .hs-drill {
+      grid-template-columns: min(40%, 11rem) minmax(0, 1fr);
     }
-    .hs-plays .hs-drill svg {
-      max-inline-size: 7rem;
-      justify-self: center;
+    .hs-body .hs-reply.hr-rule {
+      grid-column: 2;
+      grid-row: 3 / span 2;
     }
   }
   @container hone-review (inline-size >= 43rem) {
@@ -204,7 +201,11 @@
     .hs-team:not(:has(.hs-group)) .hs-related {
       grid-row: 1 / span 2;
     }
-    .hs-heading,
+    .hs-heading {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: clamp(var(--space), 3cqi, calc(1.5 * var(--space)));
+      align-items: center;
+    }
     .hs-brief:has(h2 + .hs-links > .button) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
       align-items: center;

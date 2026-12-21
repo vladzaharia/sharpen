@@ -24,6 +24,7 @@ import {
   frame as replayFrame,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
+import { checkScouting } from "./hone-scout-check.mjs";
 import { checkSessions } from "./hone-session-check.mjs";
 import {
   checkAway,
@@ -540,7 +541,11 @@ async function staffReview(t, traffic) {
   await checkDesk({ page, origin, output });
   await button(page, "Opponent brief").click();
   await button(page, "Bench").click();
-  await page.getByRole("button", { name: /^Inside pressure/ }).click();
+  await page
+    .getByRole("button", {
+      name: /^Wing on the puck side.*Their inside pressure/,
+    })
+    .click();
   await heading(page, "How to counter");
   const choice = button(page, "Counter");
   const board = page.locator(".hone-board");
@@ -1472,6 +1477,11 @@ async function runChecks() {
   if (replayOnly) return checkAccess();
   for (const [i, size] of sizes.entries()) {
     const staff = i === 1;
+    await check(
+      size,
+      { tier: "plus", staff: true, scouting: true },
+      checkScouting,
+    );
     await check(size, { tier: "plus", staff }, checkCoaching(capture));
     await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));
     await check(size, { tier: "plus" }, checkAway(capture));

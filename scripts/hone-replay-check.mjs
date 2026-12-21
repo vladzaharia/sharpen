@@ -520,7 +520,7 @@ async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await button(page, "Scouting").click();
   await button(page, "Ice Hogs vs Blue Team").click();
-  const watch = button(page, "Inside pressure · Watch clip · Ice Hogs");
+  const watch = button(page, "Watch 2:44 · Inside pressure · Ice Hogs");
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
   await watch.click();

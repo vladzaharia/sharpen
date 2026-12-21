@@ -63,6 +63,7 @@ import {
 } from "./model";
 import { Overall } from "./overall";
 import styles from "./personal.css?url";
+import { opponentCues } from "./preparation";
 
 function PersonalStyles() {
   return styles ? (
@@ -351,28 +352,36 @@ export function Preparation({ surface }: { surface: Surface }) {
   const goalie = brief?.role === "goalie";
   const focus = brief?.source === "personal" ? brief.focus : undefined;
   const review = brief?.recap;
-  const side =
-    game.kind === "game" || game.kind === "playoff"
-      ? scout(data, game.opponent)
-      : undefined;
-  const subject: Subject = {
-    kind: "scout",
-    id: game.opponent,
-    goalie,
-    group: true,
-  };
-  const team = brief?.team ?? [];
-  const against = brief?.against ?? [];
-  const fallback = focus ? undefined : brief?.focus;
-  const source: Subject =
-    brief?.source === "team"
-      ? { kind: "team", group: true }
-      : brief?.source === "scout"
-        ? subject
-        : { kind: "personal" };
+  const opponent =
+    brief?.counter &&
+    opponentCues({
+      surface,
+      name: scout(data, game.opponent)?.name ?? game.title,
+      subject: { kind: "scout", id: game.opponent, goalie, group: true },
+      brief,
+    });
+  const alongside = brief?.source !== "scout" && opponent?.first;
+  const unit = game.unit.length > 1 && (
+    <section className="hr-tight">
+      <h2>Your unit</h2>
+      <Panel className="hr-unit">
+        {game.unit.map((p) => (
+          <div key={`${p.position}-${p.number}-${p.name}`}>
+            <span className="hr-meta">{p.position}</span>
+            <JerseyDisc
+              size={40}
+              number={p.number}
+              variant={p.self ? "me" : "default"}
+            />
+            <strong>{p.name}</strong>
+          </div>
+        ))}
+      </Panel>
+    </section>
+  );
 
   return (
-    <div className="hr-grid">
+    <div className="hr-grid hr-personal">
       <PersonalStyles />
       <div className="hr-stack">
         <Identity
@@ -383,45 +392,38 @@ export function Preparation({ surface }: { surface: Surface }) {
           detail={`${game.title} · ${stamp(game.startsAt)}`}
         />
         <GameCues surface={surface} game={game.id} />
-        <Coaching
-          surface={surface}
-          subject={source}
-          focus={focus ?? fallback}
-          review={review}
-        />
-        {game.unit.length > 1 && (
-          <section className="hr-tight">
-            <h2>Your unit</h2>
-            <Panel className="hr-unit">
-              {game.unit.map((p) => (
-                <div key={`${p.position}-${p.number}-${p.name}`}>
-                  <span className="hr-meta">{p.position}</span>
-                  <JerseyDisc
-                    size={40}
-                    number={p.number}
-                    variant={p.self ? "me" : "default"}
-                  />
-                  <strong>{p.name}</strong>
-                </div>
-              ))}
-            </Panel>
-          </section>
-        )}
-      </div>
-      <div className="hr-stack">
-        {side && (
-          <Findings
-            title={`Against ${side.name}`}
-            subject={subject}
-            findings={against.filter((f) => f !== fallback)}
-            open={open}
+        {brief?.source === "scout" ? (
+          opponent?.first
+        ) : (
+          <Coaching
+            surface={surface}
+            subject={
+              brief?.source === "team"
+                ? { kind: "team", group: true }
+                : { kind: "personal" }
+            }
+            focus={brief?.focus}
+            review={review}
           />
         )}
+        {!alongside && unit}
+      </div>
+      {alongside && unit && (
+        <>
+          {alongside}
+          {unit}
+        </>
+      )}
+      <div className="hr-stack">
+        {!unit && alongside}
+        {opponent?.rest}
         {!goalie && (
           <Findings
             title="Team cues"
             subject={{ kind: "team", group: true }}
-            findings={team.filter((f) => f !== fallback).slice(0, 3)}
+            findings={(brief?.team ?? [])
+              .filter((f) => f !== brief?.focus)
+              .slice(0, 3)}
             open={open}
           />
         )}

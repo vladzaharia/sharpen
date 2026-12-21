@@ -11,7 +11,7 @@ export { currentFocus, gameFocus } from "../../../src/team/coaching/focus-cues";
 import type { Metric } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import type { Visit } from "./data";
-import type { FilmExample, Subject } from "./review/model";
+import { directGames, type FilmExample, type Subject } from "./review/model";
 
 export function learningVisit(source: LearningJump, study?: string): Visit {
   if (source.kind === "replay") {
@@ -117,6 +117,19 @@ export function opportunityFor(
     ? comparisonGames(finding).find((g) => g.seen)?.id
     : undefined;
   const date = game ?? reference;
+  // A staff report may include plays that cannot be turned into a shared
+  // lesson. Require a positive example in the eligible games for this club.
+  const shared =
+    subject.kind === "scout"
+      ? sharedCounters(
+          data.evidence?.scouts.find((s) => s.id === subject.id),
+        ).find((f) => f.key === key)
+      : undefined;
+  const direct =
+    subject.kind === "scout" && subject.direct
+      ? data.evidence?.matchups.find((m) => m.id === subject.id)
+      : undefined;
+  const meetings = direct && directGames(direct);
   return data.learning?.cards.find(
     (c) =>
       c.key === key &&
@@ -126,7 +139,16 @@ export function opportunityFor(
           (!date || s.game === date) &&
           (subject.kind !== "scout" ||
             ((c.role === "goalie") === !!subject.goalie &&
-              data.next?.opponent === subject.id)),
+              data.next?.opponent === subject.id &&
+              s.count?.hits &&
+              (!subject.direct || meetings?.some((g) => g.id === s.game)) &&
+              shared?.games.some((g) => g.id === s.game && g.hits > 0) &&
+              (!s.jump ||
+                (s.jump.kind === "clip" &&
+                  s.jump.subject === "scout" &&
+                  s.jump.opponent === subject.id &&
+                  s.jump.key === key &&
+                  s.jump.game === s.game)))),
       ),
   );
 }

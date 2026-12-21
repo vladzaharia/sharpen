@@ -206,6 +206,7 @@ export function Film({
   const topic = topics[key];
   const pair = motion[topic.scheme];
   const scouting = subject.kind === "scout";
+  const absent = scouting && !finding.hits;
   const goalie = counter(key, subject);
   const { action, drill } = goalie ?? topic;
   const setup = drillFor(key, !!goalie);
@@ -242,10 +243,18 @@ export function Film({
             {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
           </p>
         </div>
-        <div className="hr-tight hr-rule">
-          <h3>{response}</h3>
-          <p>{action}</p>
-        </div>
+        {absent ? (
+          <p className="hr-rule">
+            {game
+              ? "No matching plays in this game."
+              : "No matching plays in these games."}
+          </p>
+        ) : (
+          <div className="hr-tight hr-rule">
+            <h3>{response}</h3>
+            <p>{action}</p>
+          </div>
+        )}
       </Panel>
       <section
         className="hr-tight hr-teaching"
@@ -283,7 +292,7 @@ export function Film({
               <ArrowRight size={16} aria-hidden />
             </Button>
           )}
-          {card && surface.learn && (
+          {!absent && card && surface.learn && (
             <Button onClick={() => surface.learn?.(card.id)}>
               Practice from film
             </Button>

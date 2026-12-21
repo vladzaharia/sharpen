@@ -16,6 +16,7 @@ import { SERVER_SIGNATURE } from "../src/server-link";
 import { keyOf } from "../src/team/coaching/discord-controls";
 import { lessonSession } from "../src/team/coaching/lesson-session";
 import { topicLesson } from "../src/team/coaching/lessons";
+import { benchCall } from "../src/team/coaching/reads";
 import { coachingPanel } from "../src/team/coaching/service";
 import { topics } from "../src/team/coaching/topics";
 import { honeView } from "../src/team/coaching/view";
@@ -892,7 +893,9 @@ describe("Discord game cues", () => {
     const bench = await click(`${group}-prep`, captain);
     expect(bench.text).toContain("Goalie focus");
     expect(bench.text.split(cue.cue)).toHaveLength(2);
-    expect(bench.text).toContain(topics.scout3.action);
+    expect(bench.text.split(benchCall("scout3"))).toHaveLength(2);
+    expect(bench.text).toContain("Cover the slot pass.");
+    expect(bench.text).not.toContain(topics.scout3.action);
     expect(bench.options("Practice a drill")[0]?.value).toBe("7.3g");
     const skater = await click(`${personal}-prep`);
     expect(

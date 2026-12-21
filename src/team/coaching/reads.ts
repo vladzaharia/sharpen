@@ -3,6 +3,7 @@ import {
   type EvidenceGame,
   type Finding,
   isRisk,
+  type Matchup,
   type Metric,
   type ScoutProfile,
   topics,
@@ -25,6 +26,16 @@ export function gameDates(findings: Finding[], reviews: Recap[] = []) {
   return [...dates.values()].sort((a, b) => b.at - a.at);
 }
 
+export function directGames(match: Matchup) {
+  const own = gameDates([
+    ...match.findings,
+    ...match.units.flatMap((u) => u.findings),
+  ]);
+  if (!match.meetings?.length) return own;
+  const dates = new Map([...match.meetings, ...own].map((g) => [g.id, g]));
+  return [...dates.values()].sort((a, b) => b.at - a.at);
+}
+
 export function comparisonGames(f: Finding, id?: string) {
   const scope = id
     ? f.games.find((g) => g.id === id)
@@ -32,8 +43,14 @@ export function comparisonGames(f: Finding, id?: string) {
       f.games.find((g) => g.seen));
   return f.games.filter((g) => g.session === scope?.session);
 }
+export function supportGames(f: Finding) {
+  const games = comparisonGames(f);
+  return topics[f.key].kind === "scout"
+    ? games.filter((g) => g.seen > 0)
+    : games;
+}
 export function sampleLabel(f: Finding) {
-  const group = comparisonGames(f);
+  const group = supportGames(f);
   const unit = group[0]?.session ?? "game";
   return `${group.length} ${unit}${group.length === 1 ? "" : "s"}`;
 }
@@ -140,6 +157,34 @@ export function scoutReads(findings: Finding[]) {
 // Keep bench cues and shared film on the common, cross-camera projection.
 export function sharedCounters(scout?: ScoutProfile) {
   return scout?.group ?? scout?.findings ?? [];
+}
+
+// A captain can call out the response between shifts. Keep the longer
+// explanation, fallback and examples in the report.
+const calls: Partial<Record<Metric, string>> = {
+  scout0: "Let the first forward press. Stay inside the far wing.",
+  scout1: "Match the carrier’s speed. Keep them outside.",
+  scout2: "Slot covered? Close from inside as the pass goes to the point.",
+  scout3: "Cover the slot pass. Leave the post to the goalie.",
+  scout4: "Look up the boards. Curl below the hash marks and call if open.",
+  scout5:
+    "Chip softly up the boards only if our wing can follow onside at speed.",
+  scout6: "Get inside. Sweep loose rebounds wide. Stop if covered.",
+  scout7: "Skate back through the middle. Stay open above both defenders.",
+  scout8: "Scan before pickup. Pass low to our centre if the lane is clear.",
+  scout9: "Let the first forward press. Block the pass to their centre.",
+  scout10:
+    "As they slow, shorten your pushes. Stay inside and call out the trailer.",
+  scout11: "Find the far wing. Stay goal side, stick in the passing lane.",
+  scout12: "Close from inside as the pass travels. Stay balanced, stick down.",
+  scout13:
+    "Bank it back behind the net only if your partner calls and the lane is clear.",
+  scout14: "Scan on the turnover. Stay between the deepest wing and our net.",
+  scout15: "Keep the carrier in front. Protect the middle until the whistle.",
+} satisfies Record<Extract<Metric, `scout${number}`>, string>;
+
+export function benchCall(key: Metric) {
+  return calls[key] ?? topics[key].action;
 }
 
 export function benchReads(team: Finding[], opponent?: ScoutProfile) {
